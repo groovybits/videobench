@@ -14,7 +14,7 @@ Preview RGB PSNR and mean RGB changes use scaled pictures. Near-black and still-
 
 ## Inspect original pictures
 
-Run from the source folder with Python 3.11 or later, FFmpeg and ffprobe. Use two trusted, local, self-contained MP4 or MOV files. Run in a clean directory or choose a new output file.
+Use the [offline container](HOME.md#offline-analysis) to produce both reports, or run from the source folder with Python 3.11 or later, FFmpeg and ffprobe. Use two trusted, local, self-contained MP4 or MOV files. Run in a clean directory or choose a new output file.
 
 ```sh
 python3 tools/inspect_video.py reference.mp4 encode.mp4 > signals.json
@@ -25,7 +25,7 @@ The script reads the first video track of each file independently. It accepts pl
 * **Black and frozen video.** `blackdetect` uses a 98% picture threshold and 0.1 pixel threshold. `blackframe` separately counts pixels below code 32 in the 8-bit copy. `freezedetect` uses a 0.001 noise threshold for at least half a second. A freeze is marked retroactively from its start. Program stills and fades can look intentional or accidental.
 * **Blockiness.** FFmpeg `blockdetect` measures visible block artifacts on an 8-bit 4:2:0 copy. It does not expose the codec’s partition decisions or count encoded macroblocks. Missing measurements leave gaps.
 * **Color and precision.** `signalstats` runs before the 8-bit conversion. Y, U and V levels and frame differences can reveal changes in brightness, color or motion. Check pixel format, range, transfer and primaries. Active bits describe the code values in a picture. A low count in a flat field does not prove a conversion. A 10-bit reference and 8-bit delivery establish a difference in decoded formats, but cannot identify the step where it occurred.
-* **Frame timing.** The instrument plots PTS spacing and signed deviation from nominal spacing. The readout estimates fps from median positive spacing and counts intervals differing by over 20%. A rate switch, a large gap and variable-rate capture can all trigger it. Use the alignment map to distinguish missing content from a timing change.
+* **Frame timing.** The instrument plots PTS spacing, the reciprocal rate in fps for positive intervals and signed deviation from nominal spacing. The readout estimates fps from median positive spacing and counts intervals differing by over 20%. A rate switch, a large gap and variable-rate capture can all trigger it. Use the alignment map to distinguish missing content from a timing change.
 
 ## Reproduce the examples
 

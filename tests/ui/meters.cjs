@@ -10,7 +10,7 @@ run(async ({p, click, text, requests}) => {
   assert.equal(await text('position'), 'Pair 23 / 23');
   await click('prev');
   assert.equal(await cursor.inputValue(), '23');
-  for (const [id,name,n] of [['quality','quality.json',8],['signals','signals.json',30]]) {
+  for (const [id,name,n] of [['quality','quality.json',8],['signals','signals.json',32]]) {
     const panel = p.locator('#'+id+'-panel');
     await panel.locator('.q-example').click();
     const report = panel.locator('.q-report');
@@ -43,5 +43,5 @@ run(async ({p, click, text, requests}) => {
   await click('clear');
   assert.equal(await p.locator('.q-graph,.pv-chart').count(),0);
   assert.deepEqual(requests,[]);
-  console.log('Six preview, eight quality and 30 native plots. Scrub, examples, real imports, reset and 320–1440 px layouts passed.');
+  console.log('Six preview, eight quality and 32 native plots. Scrub, examples, real imports, reset and 320–1440 px layouts passed.');
 });

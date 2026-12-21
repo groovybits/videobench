@@ -29,7 +29,7 @@ If playback stalls, VideoBench keeps the completed deck. It can keep a usable pa
 
 ## Run locally
 
-[Home installation and queue settings](HOME.md) · [Docker and Podman Compose](compose.registry.yaml)
+[Home installation and queue settings](HOME.md) · [Docker and Podman Compose](compose.registry.yaml) · [Offline FFmpeg reports](HOME.md#offline-analysis)
 
 From the source folder, run `python3 tools/serve.py --open` with Python 3.11 or later. Or run `docker compose up --build` or `podman compose up --build` and open [the local bench](http://127.0.0.1:8080/). One comparison runs at a time by default. **Player setup** generates a command for 1–4 simultaneous comparisons. No footage goes to the queue.
 

@@ -15,7 +15,7 @@ export function qualityCommand(selected) {
   const score = model || options
     ? ';[vc][vr]libvmaf=model=' + model + options + ':log_fmt=json:log_path=quality.json[q]' : '';
   return [
-    'ffmpeg-phalign -hide_banner -nostdin -nostats',
+    'ffmpeg-phalign -hide_banner -nostdin -nostats -noauto_conversion_filters',
     '  -protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i reference.mp4',
     '  -protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i encode.mp4',
     "  -filter_complex '" + filter + score + "'",
@@ -115,7 +115,7 @@ export function parseSignalsReport(text) {
     for (const [i, f] of frames.entries()) {
       if (!f || Object.keys(f).some(key => !allowed.has(key)) ||
           !time(f.time_ms) || !time(f.pts_ms) || (!i && f.time_ms !== 0) ||
-          !(i ? time(f.delta_ms) && time(f.jitter_ms) : f.delta_ms === null && f.jitter_ms === null) ||
+          !(i ? time(f.delta_ms) && (time(f.jitter_ms) || f.jitter_ms === null) : f.delta_ms === null && f.jitter_ms === null) ||
           !Number.isInteger(f.black_pct) || !number(f.black_pct,0,100) ||
           ![0,1].includes(f.frozen) || ![0,1].includes(f.black) ||
           !(f.block === null || number(f.block,0,1e6))) throw invalid;
@@ -127,9 +127,19 @@ export function parseSignalsReport(text) {
         }
       }
     }
+    // FFmpeg reports integer microseconds. Use the same precision for rate and cadence.
+    const steps = frames.map(f => f.delta_ms === null ? null : Math.round(f.delta_ms * 1000));
+    const valid = steps.filter(d => d > 0).sort((x,y) => x-y);
+    const middle = Math.floor(valid.length/2);
+    const nominal = valid.length % 2 ? valid[middle]
+      : valid.length ? (valid[middle-1] + valid[middle])/2 : null;
+    const changed = nominal ? steps.slice(1).filter(d => Math.abs(d-nominal) > nominal * .2).length : 0;
+    const series = signals.map(field => summarize(field, frames.map(f => f[field[0]])));
+    series.splice(5, 0, summarize(['fps', 'Interval rate · fps', 2, 'min', 'Slowest'],
+      steps.map(d => d > 0 ? 1e6 / d : null)));
     return {format, bits, truncated, color, count:frames.length, pts:frames.map(f => f.pts_ms),
-      times:frames.map(f => f.time_ms),
-      series:signals.map(field => summarize(field, frames.map(f => f[field[0]]))).filter(Boolean)};
+      times:frames.map(f => f.time_ms), fps:nominal ? 1e6 / nominal : null,
+      changed, series:series.filter(Boolean)};
   });
 }
 
@@ -240,19 +250,17 @@ function showSignals(container, decks) {
   const [a,b] = decks;
   const depth = a.bits === b.bits ? 'Both inputs decode at ' + a.bits + ' bits.' :
     'Decoded depth differs · A ' + a.bits + ' bit / B ' + b.bits + ' bit. Check the transfer and range before attributing a loss.';
-  add(container, 'p', a.bits !== b.bits ? 'q-notice' : '', depth + ' Blockiness measures visible edges, not codec block sizes.');
+  add(container, 'p', a.bits !== b.bits ? 'q-notice' : '', depth + ' Blockiness estimates visible block artifacts. Codec block sizes are unavailable.');
   const rack = add(container, 'div', 'q-decks');
   for (const [i, data] of decks.entries()) {
     const deck = add(rack, 'div', i ? 'q-b' : 'q-a');
     const side = i ? 'B' : 'A';
     add(deck, 'h3', '', side + ' · ' + data.format + ' · ' + data.bits + ' bit · ' + data.count + ' frames');
-    const intervals = data.pts.slice(1).map((t,j) => t - data.pts[j]);
-    const valid = intervals.filter(d => d > 0).sort((x,y) => x-y);
-    if (valid.length) {
-      const step = valid[Math.floor(valid.length/2)];
-      const changed = intervals.filter(d => Math.abs(d-step) > step * .2).length;
-      add(deck, 'p', 'q-color', (1000/step).toFixed(2) + ' fps from median spacing · ' + changed +
-          ' intervals differ by over 20%. Inspect cadence for edits or variable timing.');
+    if (data.fps) {
+      add(deck, 'p', 'q-color', data.fps.toFixed(2) + ' fps from median spacing · ' + data.changed +
+          (data.changed === 1 ? ' interval differs' : ' intervals differ') + ' by over 20%. Check for edits or variable timing.');
+    } else {
+      add(deck, 'p', 'q-color', 'No positive frame interval to estimate the frame rate.');
     }
     if (data.color.length) add(deck, 'p', 'q-color', data.color.join(' · '));
     if (data.truncated) add(deck, 'p', 'q-notice', 'Excerpt only · more frames follow this report.');
@@ -348,7 +356,7 @@ export function mountQuality(panel) {
   const keys = add(top, 'div', 'q-keys');
   keys.setAttribute('role', 'group');
   keys.setAttribute('aria-label', 'Include in FFmpeg command');
-  add(panel, 'p', 'q-guide', 'Choose metrics, then run the command in a fresh folder with two trusted, self-contained MP4 files named reference.mp4 and encode.mp4. The custom ffmpeg-phalign build runs locally. Open its JSON report here. CAMBI measures banding on the decoded video. Scaling and RGB conversion change gradients, so the browser preview leaves CAMBI to FFmpeg.');
+  add(panel, 'p', 'q-guide', 'Choose metrics, then run the command in a fresh folder with two trusted, self-contained MP4 files named reference.mp4 and encode.mp4. The custom ffmpeg-phalign build scores 8-bit YUV420P locally without automatic pixel format conversion. Open its JSON report here. CAMBI measures banding on the decoded video. Scaling and RGB conversion change gradients, so the browser preview leaves CAMBI to FFmpeg.');
   const consoleBox = add(panel, 'div', 'q-console');
   const command = add(consoleBox, 'pre');
   command.tabIndex = 0;
@@ -359,6 +367,8 @@ export function mountQuality(panel) {
   add(details, 'summary', '', 'Input limits & outputs');
   add(details, 'p', '', 'Use a POSIX shell and ffmpeg-phalign with the Rust framealign filter and libvmaf. Tested on bridge.12. Use short, equal-size, limited-range 8-bit YUV420P clips. Both must finish before scoring. The limits are 2,048 frames per input and 268,435,456 pixels combined, about 64 frames per side at 1080p.');
   add(details, 'p', '', 'The command replaces alignment.log and, when scoring, quality.json. The log maps each pair to the original frame numbers. The report uses full-resolution matched pairs, per-plane PSNR, floating-point SSIM and full-reference CAMBI when selected. Browser previews use a separate sample map.');
+  const home = add(details, 'a', '', 'Run both reports with Docker or Podman ↗');
+  home.href = 'https://github.com/groovybits/videobench/blob/main/HOME.md#offline-analysis';
   const quality = importer(panel, info, 'quality.json', parseQualityReport, showReport);
   const {status} = quality;
   const signalReport = mountSignals(document.getElementById('signals-panel'));

@@ -61,3 +61,48 @@ Each slot covers preview capture and matching. Watching a completed result frees
 Keep the loopback binding. This server is for one trusted computer. It has no accounts, TLS termination, upload handler or remote command execution. The optional URL loader contacts the selected source. Queue requests carry no request body and use temporary tickets. Browser compute is cooperative. The queue cannot control other applications or separately launched terminal commands.
 
 Run `python3 -B tests/queue/server.py` for the scheduler and HTTP checks. To check an **idle test instance**, run `python3 -B tests/queue/container.py --port 8080 --jobs 1` from the matching source revision. It verifies the assets and briefly fills the queue. [Browser checks](tests/queue/browser.cjs) exercise contention and cancellation with the real player.
+
+## Offline analysis
+
+The public player image includes the browser matcher and queue. Build the optional [analysis image](tools/native/Dockerfile) from this repository for full-resolution scores and signal measurements. The first build needs internet access and can take several minutes. It compiles the Rust core and FFmpeg integration pinned in [suite.json](suite.json), with libvmaf 3.2.0. It also includes stock FFmpeg for the signal filters. No footage is needed to build it.
+
+### Quick start on macOS or Linux
+
+In the VideoBench source folder, run the following once. Substitute `podman` for `docker` if preferred. Use a trusted **local** engine. A remote engine would receive the samples.
+
+```sh
+docker build -f tools/native/Dockerfile -t localhost/ensomnia-analysis:local .
+mkdir -p samples
+```
+
+If the Mac Podman client stalls while copying the build context, run `podman machine list`, then `sh tools/native/build-machine.sh MACHINE_NAME` with the name shown. It builds inside that machine using only the required public files.
+
+Place two trusted, self-contained clips in `samples` as **reference.mp4** and **encode.mp4**. Use short clips of equal dimensions in limited-range 8-bit YUV420P for scoring. Try two seconds at 1080p30. The bridge accepts at most 2,048 frames per file and 268,435,456 pixels combined. For a 10-bit source, longer clips or different resolutions, choose the signals-only command.
+
+```sh
+sh tools/native/analyze.sh docker
+```
+
+```sh
+sh tools/native/analyze.sh podman signals
+```
+
+Either engine accepts either mode. The helper streams two files to temporary storage with networking disabled. No shared folder is required. Each run writes a fresh `samples/reports.*` directory. Open [Metrics](https://ensomnia.net/lab/videobench/#quality-panel) in the public or local player.
+
+* **Open quality.json** shows matched VMAF, PSNR, SSIM and CAMBI. Use `alignment.log` for the actual A and B frame numbers.
+* **Open signals.json** shows each original timeline. Check for black frames, freezes, blocking, color shifts, bit depth and irregular frame intervals. If scoring fails after signal analysis succeeds, this report is still available. See the [instrument guide](SIGNALS.md) for limits and interpretation.
+
+### Compose with a shared folder
+
+With a local Docker engine that can mount the project folder, use the same two inputs in a clean `samples` folder. Run the following from the project root on macOS or Linux.
+
+```sh
+docker compose -f compose.analysis.yaml build
+docker compose -f compose.analysis.yaml run --rm --user "$(id -u):$(id -g)" analysis
+```
+
+Append `signals` to the second command to skip scoring. The job refuses to overwrite previous reports. Move the three output files before repeating. For rootless Podman or machines without host mounts, use the streaming helper above. These offline commands are separate from the browser queue. They do not expose an upload endpoint.
+
+### Test without personal footage
+
+With the local analysis image, Python 3 and FFmpeg with 8-bit and 10-bit libx264, run `sh tests/quality/native.sh docker` or `sh tests/quality/native.sh podman`. The [test](tests/quality/native.sh) generates a missing frame, verifies all 47 pairs and eight quality traces, then checks mixed-depth and signals-only handling.

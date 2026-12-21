@@ -23,6 +23,8 @@ assert.equal(columns[1].psnr,undefined);
 assert.equal(columns[2].offset,-100);
 assert.deepEqual(columns[2].shift,[4,-2,3]);
 assert.equal(columns[2].b.black,0);
+assert.equal(columns[2].b.irregular,true);
+assert.equal(columns.at(-1).b.irregular,true);
 assert(Math.abs(columns[2].psnr - 48.1308) < .0001);
 assert.equal(columns[5].a.still,.5);
 assert.equal(columns[6].a.step,300);

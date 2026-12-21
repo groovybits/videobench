@@ -55,7 +55,8 @@ def metadata(text):
 
 def measurements(rows):
     intervals = [b['pts'] - a['pts'] for a, b in zip(rows, rows[1:])]
-    nominal = median(intervals) if intervals else None
+    positive = [d for d in intervals if d > 0]
+    nominal = median(positive) if positive else None
     black = frozen = 0
     frames = []
     for i, row in enumerate(rows):
@@ -77,9 +78,9 @@ def measurements(rows):
         frame = dict(time_ms=(row['pts'] - rows[0]['pts']) / 1000,
                      pts_ms=row['pts'] / 1000,
                      delta_ms=intervals[i-1] / 1000 if i else None,
-                     jitter_ms=(intervals[i-1] - nominal) / 1000 if i else None,
+                     jitter_ms=(intervals[i-1] - nominal) / 1000 if i and nominal is not None else None,
                      black_pct=row['blackframe.pblack'], black=black,
-                     frozen=frozen, block=row['block'])
+                     frozen=frozen, block=row.get('block'))
         for plane in 'yuv':
             key = 'signalstats.' + plane.upper()
             frame[plane] = row[key + 'AVG']
@@ -87,8 +88,8 @@ def measurements(rows):
             frame[plane + '_diff'] = row[key + 'DIF']
         frames.append(frame)
     return dict(frames=frames,
-                median_delta_ms=nominal / 1000 if intervals else None,
-                max_jitter_ms=max((abs(d - nominal) / 1000 for d in intervals), default=None),
+                median_delta_ms=nominal / 1000 if nominal is not None else None,
+                max_jitter_ms=max(abs(d - nominal) / 1000 for d in intervals) if nominal is not None else None,
                 nonpositive_deltas=sum(d <= 0 for d in intervals))
 
 

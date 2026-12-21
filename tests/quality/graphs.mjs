@@ -45,7 +45,11 @@ const signals = (...decks) => parseSignalsReport(JSON.stringify({videobench_sign
 const [left, right] = signals(a, b);
 assert.deepEqual(left.pts, [-5,24,75]);
 assert.deepEqual(left.times, [0,29,80]);
-assert.equal(left.series.length, 15);
+assert.equal(left.series.length, 16);
+assert.equal(left.fps,25);
+assert.equal(left.changed,2);
+assert.equal(right.fps,null);
+assert.deepEqual(left.series.find(r => r.key === 'fps').values,[null,1e6/29000,1e6/51000]);
 const metric = key => left.series.find(r => r.key === key);
 assert.equal(metric('frozen').mean, 1/3);
 assert.equal(metric('black_pct').value, 99);

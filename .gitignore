@@ -23,3 +23,6 @@ matcher/framealign.wasm
 playwright-report/
 test-results/
 __pycache__/
+
+/samples/
+signals.json

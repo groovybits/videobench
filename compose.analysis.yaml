@@ -1,0 +1,15 @@
+services:
+  analysis:
+    image: localhost/ensomnia-analysis:local
+    build:
+      context: .
+      dockerfile: tools/native/Dockerfile
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=128m
+    volumes:
+      - ./samples:/work

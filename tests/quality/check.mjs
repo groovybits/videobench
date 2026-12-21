@@ -20,6 +20,7 @@ try {
       symlinkSync(join(samples,'sound-b.mp4'), join(cwd, 'encode.mp4'));
       const chosen = switches.filter((_, i) => mask & (1 << i));
       const command = qualityCommand(new Set(chosen));
+      assert.match(command, /-noauto_conversion_filters/);
     assert.equal(command.match(/-protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i (reference|encode)\.mp4/g)?.length, 2);
       // The exact fixed POSIX snippet offered by the copy button. No user inputs.
       const result = spawnSync('/bin/sh', ['-c', command], {cwd, env: {PATH: bin}, timeout: 20000});

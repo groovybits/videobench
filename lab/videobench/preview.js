@@ -3,7 +3,9 @@
 function scan(samples) {
     const intervals = samples.slice(1).map((s,i) => s.timeUs - samples[i].timeUs)
         .filter(d => d > 0).sort((a,b) => a-b);
-    const median = intervals[Math.floor(intervals.length / 2)];
+    const middle = Math.floor(intervals.length / 2);
+    const median = intervals.length % 2 ? intervals[middle]
+        : intervals.length ? (intervals[middle - 1] + intervals[middle]) / 2 : null;
     let still = 0;
     return samples.map(({timeUs,image}, i) => {
         const data = image.data, prev = samples[i-1]?.image.data;

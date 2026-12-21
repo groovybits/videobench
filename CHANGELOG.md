@@ -2,7 +2,9 @@
 
 ## Development after Alpha 1 · December 21, 2026
 
-* [Inspect the graphs](SIGNALS.md) for scaled preview samples, aligned FFmpeg quality pairs and independently decoded source pictures. The [generated example](tools/example-reports.mjs) has 47 verified pairs and exposes source, encode and added CAMBI. [Native measurements](tools/inspect_video.py) include black and frozen intervals, blockiness, color, active bits and timing. [Browser checks](tests/ui/meters.cjs) cover all 44 plots.
+* [Run native analysis offline](HOME.md#offline-analysis) with Docker, Podman or Compose. [Generated tests](tests/quality/native.sh) check that the quality pass rejects silent pixel format conversion and preserves the original measurements. Added an interval-rate plot for each deck and corrected the median for even counts of frame intervals.
+
+* [Inspect the graphs](SIGNALS.md) for scaled preview samples, aligned FFmpeg quality pairs and independently decoded source pictures. The [generated example](tools/example-reports.mjs) has 47 verified pairs and exposes source, encode and added CAMBI. [Native measurements](tools/inspect_video.py) include black and frozen intervals, blockiness, color, active bits and timing. [Browser checks](tests/ui/meters.cjs) cover all 46 plots.
 
 * [Run at home](HOME.md) with Python, Docker, Podman or Compose. One server queue coordinates comparisons with 1–4 active slots, cancellation and stale ticket cleanup. The [server tests](tests/queue/server.py) and [browser tests](tests/queue/browser.cjs) cover admission and recovery. The static site uses local Web Locks where available.
 
