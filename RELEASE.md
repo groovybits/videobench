@@ -110,10 +110,19 @@ Every alpha, beta, release candidate and stable milestone gets one shared tag ac
 
 * **Alpha 3 work included in Beta 1** — Require gains on known start and end positions without false additions or lost verified pairs. Measure both input orders.
 * **Beta 1** — Freeze new compressed sources before tuning. Compare video alone and audio-assisted search with the same candidate budget in both orders. Include low motion, long gaps, graphics, repeated footage, blends, silence, replaced audio and independent sound and picture edits. Report misses, altered pairs, ambiguous matches and wrong-time pairs by source, plus time to regain lock after each cut.
-* **Beta 2** — Check physical iPhone Safari, Chrome and Firefox, frame-rate changes, missing HLS segments and HDR. Measure memory use and playback delay. Verify clean Docker, Compose and Podman runs on ARM64 and AMD64, including sound switching, reports, RogueDetect and Gallery playback.
+* **Beta 2** — Add the [perceptual frame activity graph and metric](#perceptual-frame-activity) before the release candidate. Check physical iPhone Safari, Chrome and Firefox, frame-rate changes, missing HLS segments and HDR. Measure memory use and playback delay. Verify clean Docker, Compose and Podman runs on ARM64 and AMD64, including sound switching, reports, RogueDetect and Gallery playback.
 * **Release candidate** — Freeze graph options, CLI and report formats. Rebuild from clean machines. Measure peak process memory and decoder use, verify full pixel budgets, complete an independent security review, and rehearse upgrades and rollback.
 * **Stable** — Publish the supported format matrix, end-to-end installation and demo instructions, and a signed-off regression report for the exact set. Require no unexplained new false matches or lost correct pairs on frozen controls. Document remaining ambiguity.
 * **Separate research** — Continuous live playback and recovery with bounded memory. The first stable target is bounded clips.
+
+### Perceptual frame activity
+
+**Beta 2 target, required before stable release.** Plot how much each picture changes from the preceding picture on the same deck. Let operators find quiet passages, possible freezes and sudden changes even when A and B have no common frames. The [first controlled measurement](tests/matcher/ACTIVITY.md) runs outside the player.
+
+* Compute the Hamming distance between consecutive valid 64-bit mean64 hashes. Keep the raw bit count and a fixed percentage of 64. One changed bit is 1.5625%. A magnified view should reveal small changes without rescaling the data for each clip. Display the whole frame and the most active region of a 3×3 grid separately.
+* Provide independent A and B graphs, a cursor with the original presentation time, a switch for each trace, and CSV and report fields for the counts, percentages, sampling interval and validity. Label sampled previews and native decodes. Mark the first frame, invalid hashes, missing samples and timeline discontinuities as unavailable. Never draw a line across a gap. Check variable frame rates.
+* Use a short time window to highlight sustained quiet or change. Cross-check with YUV differences, freeze detection, repeated pictures and cadence. Test small moving logos, tickers, flat pictures, fades, scene cuts, noise and re-encoding. A zero value alone cannot prove a hold. Measure false alarms and missed motion by duration.
+* Test activity as a search cue with an unchanged candidate budget in both directions. Measure recovered pairs, losses, ambiguous repeats, altered frames, wrong-time matches, time to regain lock and processing cost against Beta 1. Keep this cue out of quality scoring until it passes those checks on fresh material.
 
 ### Perceptual frame sync for primary and secondary feeds
 

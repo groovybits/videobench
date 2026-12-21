@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frame activity · Ensomnia Labs</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10181f;color:#edf5f3;font:16px/1.5 system-ui,sans-serif}main{max-width:1040px;margin:auto;padding:4vw 22px}header,nav,.legend,.readout{display:flex;align-items:center;justify-content:space-between;gap:.6rem 1.5rem;flex-wrap:wrap}h1{font-size:clamp(2rem,5vw,3rem);letter-spacing:-.05em;margin:10px 0 0}p{margin:8px 0 18px;color:#c0d0d4}header,small,.readout{font:600 .86rem/1.6 ui-monospace,monospace;color:#abc1ca}header{letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid #41515b;padding-bottom:14px}.panel{background:#18262f;border-radius:14px;border:1px solid #374952;padding:clamp(10px,2vw,22px)}select{border:1px solid #546a74;border-radius:6px;background:#111b22;color:#fff;font:inherit;padding:6px}input{accent-color:#80e7ce;cursor:pointer}#frame{width:100%;margin:16px 0}.legend{justify-content:flex-start;margin-top:16px}.a,strong{color:#80e7ce}.b{color:#ffbf87}svg{display:block;width:100%;touch-action:pan-y;cursor:crosshair}svg text{font:13px system-ui;fill:#bfd0d7}.readout{padding:10px 0;border-top:1px solid #41515b}.readout span{white-space:nowrap}h2{letter-spacing:-.02em;font-size:1.3rem;margin:20px 0 4px}.summary{font-variant-numeric:tabular-nums}small{font-weight:400}a{color:#80e7ce} @media(max-width:540px){main{padding:20px 10px}.legend,nav{font-size:14px;gap:6px}.readout{display:grid;gap:2px}select{max-width:100%}}
+</style>
+<main>
+<header><span>Ensomnia Labs / VideoBench</span><span>Research preview · 30 fps</span></header>
+<h1>When the picture changes</h1>
+<p>Follow a moving light across a fixed panel, then a cut to scrolling textures. The first and last seconds hold a single picture. The traces compare each frame with its predecessor.</p>
+<section class="panel" aria-label="Activity explorer">
+<nav aria-label="Graph settings">
+<select id="track" aria-label="Test video"><option value="4">H.264 · CRF 33</option><option value="3">Uncompressed source</option></select>
+<select id="scale" aria-label="Vertical scale"><option value="64">Full scale · 0–64 bits</option><option value="10">Detail · 0–10 bits</option></select>
+</nav>
+<div class="legend"><label class="a"><input id="whole" type="checkbox" checked> Whole frame</label>
+<label class="b"><input id="tile" type="checkbox" checked> Peak of 3×3 grid</label></div>
+<svg role="img" aria-label="Changed pHash bits against time. Use the slider to inspect each step."></svg>
+<input id="frame" type="range" min="1" max="175" value="96" aria-label="Inspect transition into frame">
+<div class="readout" aria-live="polite"></div>
+<small id="hint"></small>
+</section>
+<h2>Did the hash notice the moving light?</h2>
+<p class="summary"></p>
+<small>176 generated pictures · 175 transitions. The percentage counts changed bits out of 64. It does not estimate the area that moved or the accuracy of alignment. A zero can hide subtle movement. <a href="https://github.com/groovybits/videobench/blob/main/tests/matcher/ACTIVITY.md">Repeat this test</a>.</small>
+</main>
+<script>
+const rows=/*DATA*/[];
+const el=id=>document.getElementById(id);
+const svg=document.querySelector('svg'), slider=el('frame');
+const names={hold:'Hold',beacon:'Moving light',cut:'Cut',traffic:'Scrolling textures'};
+const fmt=v=>v+(v===1?' bit · ':' bits · ')+Number((100*v/64).toFixed(2))+'%';
+function draw(){
+ if (!rows.length) {el('hint').textContent='Generate this plot with activity.py --report and the compiled probe.';return}
+ const w=Math.max(300,svg.clientWidth),h=266,l=36,r=w-10,top=40,base=230;
+ const k=Number(el('track').value),max=Number(el('scale').value),n=Number(slider.value);
+ const x=i=>l+(r-l)*i/175,y=v=>base-(base-top)*Math.min(max,v)/max;
+ let graph='';
+ for(const [a,b,name] of [[0,30,'Hold'],[30,96,'Light'],[96,145,'Scroll'],[145,175,'Hold']]){
+   graph+='<text x="'+x((a+b)/2)+'" y="24" text-anchor="middle">'+name+'</text>';
+   if(a===30||a===96)graph+='<rect x="'+x(a)+'" y="'+top+'" width="'+(x(b)-x(a))+'" height="'+(base-top)+'" fill="'+(a===30?'#20393f':'#2a343a')+'"/>';
+ }
+ for(let j=0;j<=4;j++){
+   const v=max*j/4;
+   graph+='<path stroke="#435763" d="M'+l+' '+y(v)+'H'+r+'"/><text text-anchor="end" x="30" y="'+(y(v)+4)+'">'+v+'</text>';
+ }
+ for(let j=0;j<=5;j++)graph+='<text text-anchor="middle" x="'+x(j*30)+'" y="254">'+j+'s</text>';
+ for(const [id,col,color] of [['tile',k+2,'#ffbf87'],['whole',k,'#80e7ce']]){
+   if(!el(id).checked)continue;
+   graph+='<polyline fill="none" stroke-width="1.8" stroke="'+color+'" points="'+rows.map(row=>x(row[0])+','+y(row[col])).join(' ')+'"/>';
+   graph+='<circle fill="'+color+'" cx="'+x(n)+'" cy="'+y(rows[n-1][col])+'" r="4"/>';
+ }
+ graph+='<path stroke="#ffffff" stroke-dasharray="3 3" d="M'+x(n)+' '+top+'V'+base+'"/>';
+ svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.innerHTML=graph;
+ const row=rows[n-1];
+ document.querySelector('.readout').innerHTML='<span>'+names[row[1]]+' · '+n+' / 175 · '+(n/30).toFixed(3)+' s</span><span class="a">Whole '+fmt(row[k])+'</span><span class="b">Peak '+fmt(row[k+2])+'</span>';
+ el('hint').textContent=max===64?'Vertical axis in changed bits. Select Detail to inspect small changes.':'Traces above 10 bits are clipped here. The readout keeps the full values.';
+ const count=(name,tile)=>rows.filter(row=>row[1]===name&&(row[k]>0||(tile&&row[k+2]>0))).length;
+ document.querySelector('.summary').innerHTML='Whole-frame pHash changed on <strong>'+count('beacon',false)+' of 65</strong> steps. Checking for a change in either trace found <strong>'+count('beacon',true)+' of 65</strong>. During the two holds, either trace changed on '+count('hold',true)+' of 60 steps.';
+}
+svg.addEventListener('pointerdown',event=>{
+ const rect=svg.getBoundingClientRect();
+ slider.value=Math.round(((event.clientX-rect.left)*svg.viewBox.baseVal.width/rect.width-36)/(svg.viewBox.baseVal.width-46)*175);draw();
+});
+document.addEventListener('input',draw);window.addEventListener('resize',draw);draw();
+</script>
+</html>

@@ -8,6 +8,10 @@ Choose **Inspect separately** for unrelated footage. A comparison that finds no 
 
 **Start A** and **Start B** select local browser excerpts only. Imported FFmpeg reports have their own time bases and do not follow those controls. A saved preview CSV is separate from the native `signals.json` import.
 
+## Planned activity graph
+
+The [Beta 2 plan](RELEASE.md#perceptual-frame-activity) adds a separate change trace per deck. A value of 6.25% means four of 64 hash bits changed since the preceding picture. It does not measure the area of the picture that moved. See the [offline motion test](tests/matcher/ACTIVITY.md). Beta 1 still uses the existing still-run and cadence displays.
+
 ## Three timelines
 
 | Instrument | Time base | What to do |

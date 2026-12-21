@@ -1,5 +1,9 @@
 # VideoBench changes
 
+## In development
+
+* Schedule [perceptual activity](RELEASE.md#perceptual-frame-activity) for Beta 2. Add a [reproducible offline test](tests/matcher/ACTIVITY.md) for whole-picture and local hash changes on held and moving pictures, including H.264 compression. The Beta 1 player and matching rules are unchanged.
+
 ## [Ensomnia Labs video tools 0.2.0-beta.1](RELEASE.md)
 
 * Combine Alpha 3 recovery and the [Beta 1 equal-budget audio study](https://github.com/groovybits/ffmpeg-phalign/blob/ff44b10ac50e455a1063efc868adc112aa92d015/crate-test/BETA-AV.md) in this prerelease. Publish the frozen fixture checks and track unresolved blends and repeated pictures separately.
