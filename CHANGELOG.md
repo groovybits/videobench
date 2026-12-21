@@ -1,5 +1,9 @@
 # VideoBench changes
 
+## Roadmap updates
+
+* Added [perceptual frame sync for primary and secondary feeds](RELEASE.md#perceptual-frame-sync-for-primary-and-secondary-feeds) to the research plan, including a delay example and tests for loss and recovery of sync. The released player is unchanged.
+
 ## [Ensomnia Labs video tools 0.2.0-alpha.2](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-alpha.2)
 
 * [Inspect one or both decks](tests/ui/solo.cjs) with separate playheads, sound selection, scopes and signal traces. When a comparison finds zero pairs, keep both decks available and export independent signals without assigning pair scores.
