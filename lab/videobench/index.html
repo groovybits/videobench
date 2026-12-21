@@ -34,16 +34,17 @@
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Compare a short reference clip and its encode in your browser. FrameAlign pairs video samples so you can swipe between images, see gaps and check preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-alpha.1","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
-<link rel="stylesheet" href="./bench.css?v=queue4">
+<link rel="stylesheet" href="./bench.css?v=meters5">
 <link rel="stylesheet" href="./panels.css">
-<link rel="stylesheet" href="./quality.css">
-<script type="module" src="./bench.js?v=queue4"></script>
+<link rel="stylesheet" href="./quality.css?v=meters5">
+<link rel="stylesheet" href="./preview.css">
+<script type="module" src="./bench.js?v=meters5"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em></span></a>
-  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a href="#method">Method</a><a href="../">Back to Labs ↗</a></nav>
+  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a href="#quality-panel">Metrics</a><a href="../">Back to Labs ↗</a></nav>
 </header>
 <main id="main">
   <div class="intro">
@@ -152,6 +153,7 @@
   </p>
   <p id="status" role="status" aria-live="polite">Starting the example…</p>
   <section id="instruments"></section>
+  <section id="preview-panel" aria-label="Browser sample measurements" hidden></section>
   <section id="results" hidden aria-label="Analysis results">
     <div class="paper-head row"><div><div class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</div><h2>Alignment report</h2></div>
       <div class="paper-controls"><button type="button" id="download">Save CSV ↓</button><button type="button" id="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 13h12v8H6zM17 11h1"/></svg>Print</button></div>
@@ -173,6 +175,7 @@
     <p class="paper-foot">VideoBench &nbsp;·&nbsp; Browser samples &nbsp;·&nbsp; Preview resolution</p>
   </section>
   <section id="quality-panel" aria-label="Local FFmpeg quality tests"></section>
+  <section id="signals-panel" aria-label="Full-resolution signal measurements"></section>
   <section class="method" id="method">
     <h2>How to read the comparison</h2>
     <div class="explain">
@@ -189,7 +192,7 @@
       </div>
       <p id="setup-instructions"></p>
       <pre><code id="launch"></code></pre>
-      <p>Apply this setting at the next server start. Each extra slot can use another video decoder and more memory. <a href="https://github.com/groovybits/videobench/blob/main/HOME.md">Installation guide ↗</a></p>
+      <p>Apply this setting at the next server start. For Compose, download <a href="https://raw.githubusercontent.com/groovybits/videobench/main/compose.registry.yaml">compose.registry.yaml</a>. Each extra slot can use another video decoder and more memory. <a href="https://github.com/groovybits/videobench/blob/main/HOME.md">Installation guide ↗</a></p>
     </details>
     <details id="limits-details">
       <summary>Browser support, sample limits and privacy</summary>

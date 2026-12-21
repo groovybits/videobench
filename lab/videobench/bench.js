@@ -1,9 +1,10 @@
 // VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
 import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js';
-import { schedule, QueueError } from './queue.js';
+import { schedule, QueueError } from './queue.js?v=meters5';
 import { example } from './demo.js';
 import { transport, deltaImage } from './scopes.js';
-import { mountQuality } from './quality.js';
+import { mountQuality } from './quality.js?v=meters5';
+import { mountPreview } from './preview.js';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -69,6 +70,7 @@ for (const side of sides) {
         sync();status('Deck '+side.toUpperCase()+' ejected.');
     });
 }
+const signals=mountPreview($('preview-panel'));
 const quality=mountQuality($('quality-panel'));
 const player=transport({getResult:()=>result,files,seek:visit,wipe});
 $('print').addEventListener('click',()=>{
@@ -93,6 +95,7 @@ function sync() {
 function reset(message, help = '') {
     result = null;
     quality.clear();
+    signals.clear();
     player.reset();
     show('wipe', false);
     show('empty', true);
@@ -612,6 +615,7 @@ function visit(index) {
     display('details', 'Pair ' + (pos+1) + ' · B − A = ' + offset(left, right) +
         ' · Hash distance ' + p.distance + ' / 64 · Preview PSNR ' + psnr(p.mse));
     player.draw(left,right,p,pos);
+    signals.update(pos);
     wipe();
 }
 function present(demo, skipped = [false, false], truncated = [false, false], seek = false, identical = false, partial = [false, false]) {
@@ -664,6 +668,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     show('results', true);
     $('download').disabled = !pairs.length;
     const afterGap = demo ? pairs.findIndex(p => p.reference >= 10) : 0;
+    signals.show(result, i => { player.stop(); visit(i); });
     visit(afterGap);
     let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Drag the divider and step across the gap.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';

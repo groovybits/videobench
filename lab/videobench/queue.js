@@ -14,8 +14,8 @@ function setup() {
         hint = 'From the VideoBench source folder, run this command with Python 3.11 or later.';
         command = 'python3 tools/serve.py --open --jobs ' + jobs;
     } else if (tool.endsWith('compose')) {
-        hint = 'From the VideoBench source folder, run this command in a POSIX shell. Open http://127.0.0.1:8080/.';
-        command = 'VIDEOBENCH_JOBS=' + jobs + ' ' + tool + ' up --build';
+        hint = 'In the folder containing compose.registry.yaml, run this command in a POSIX shell. Open http://127.0.0.1:8080/.';
+        command = 'VIDEOBENCH_JOBS=' + jobs + ' ' + tool + ' -f compose.registry.yaml up -d';
     } else {
         command = tool + ' run --rm -p 127.0.0.1:8080:8080 -e VIDEOBENCH_JOBS=' + jobs +
             ' ghcr.io/groovybits/videobench:edge';

@@ -8,6 +8,8 @@ Compare two short videos, find where they diverge, and inspect corresponding pic
 
 ![Two sequences with one missing picture](lab/videobench-v1.jpg)
 
+[Run at home](HOME.md) · [Explore the graphs and CAMBI](SIGNALS.md)
+
 ## Try a missing frame
 
 Open the demo and step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Select Loop and Play, then switch the speaker between A and B to hear two test tones.
@@ -36,6 +38,10 @@ From the source folder, run `python3 tools/serve.py --open` with Python 3.11 or 
 Choose any combination of VMAF, PSNR, SSIM and full-reference CAMBI. With all four off, the command aligns and logs pairs only. Put `reference.mp4` and `encode.mp4` in an empty working directory. Copy the command from the page and run it there with the [patched FFmpeg build](https://github.com/groovybits/ffmpeg-phalign) on your PATH. It writes or replaces `alignment.log` and, when scoring, `quality.json`. See [Align before VMAF](https://ensomnia.net/lab/news/align-before-vmaf/).
 
 Use **Open quality.json** to inspect the resulting report. The browser cannot verify which clips generated an imported report. Check coverage and the frame map alongside the scores. FFmpeg logs use zero-based positions, while the browser displays one-based sample numbers.
+
+## Explore the instruments
+
+Six preview graphs follow the monitor. For full-resolution traces, select **Metrics** and then **Sample with CAMBI** or **Sample signals**. The samples use an independent FFmpeg test pattern. [Read the signal guide](SIGNALS.md) to import your own measurements, inspect original timestamps and interpret the limits of bit-usage and blockiness measurements.
 
 ## Verify the release
 

@@ -2,6 +2,8 @@
 
 ## Development after Alpha 1 · December 21, 2026
 
+* [Inspect the graphs](SIGNALS.md) for scaled preview samples, aligned FFmpeg quality pairs and independently decoded source pictures. The [generated example](tools/example-reports.mjs) has 47 verified pairs and exposes source, encode and added CAMBI. [Native measurements](tools/inspect_video.py) include black and frozen intervals, blockiness, color, active bits and timing. [Browser checks](tests/ui/meters.cjs) cover all 44 plots.
+
 * [Run at home](HOME.md) with Python, Docker, Podman or Compose. One server queue coordinates comparisons with 1–4 active slots, cancellation and stale ticket cleanup. The [server tests](tests/queue/server.py) and [browser tests](tests/queue/browser.cjs) cover admission and recovery. The static site uses local Web Locks where available.
 
 * [Keep the completed deck](tests/ui/stall.cjs) if the other stalls. Only the affected deck retries. Poll for missing seek events and [offer a direct tap](tests/ui/resume.cjs) if paused seeks stall. Label approximate timing and partial captures on screen, in print and in CSV (`seek_preview`, `a_partial`, `b_partial`). Cancel works during the prompt.

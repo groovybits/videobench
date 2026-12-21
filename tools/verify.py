@@ -10,8 +10,8 @@ SITE = ROOT / 'lab'
 ENGINE = SITE / 'videobench/engine'
 ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobench-v1.jpg']
 APP = [
-    'index.html', 'bench.js', 'queue.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
-    'bench.css', 'panels.css', 'quality.css', 'engine/NOTICE.txt', 'engine/source.zip',
+    'index.html', 'bench.js', 'queue.js', 'preview.js', 'example-reports.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
+    'bench.css', 'panels.css', 'quality.css', 'preview.css', 'engine/NOTICE.txt', 'engine/source.zip',
     'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',
 ]
 FILES = ASSETS + ['videobench/' + f for f in APP]

@@ -30,32 +30,107 @@ const fields = [
   ['psnr_cb', 'PSNR Cb · dB', 2],
   ['psnr_cr', 'PSNR Cr · dB', 2],
   ['float_ssim', 'SSIM', 5],
-  ['cambi_full_reference', 'CAMBI · added', 3],
+  ['cambi_full_reference', 'CAMBI · added', 3, 'max'],
+  ['cambi_source', 'CAMBI · source', 3, 'max'],
+  ['cambi', 'CAMBI · encode', 3, 'max'],
 ];
 
-// Recompute the means from individual pairs. Never render unknown keys or strings.
+// Retain real gaps in sparse signals. Resolve tied extrema to the first reading.
+function summarize([key, label, precision, direction = 'min', mark = 'Worst'], values) {
+  let sum = 0, n = 0, worst = null, low = Infinity, high = -Infinity;
+  const rank = value => direction === 'max' ? value : direction === 'abs' ? Math.abs(value) : -value;
+  values.forEach((value, i) => {
+    if (value === null) return;
+    if (worst === null || rank(value) > rank(values[worst])) worst = i;
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+    sum += value;
+    n++;
+  });
+  return n ? {key, label, precision, mean:sum/n, worst, value:values[worst], low, high, mark, values} : null;
+}
+
+// Recompute means from individual pairs. Never render unknown keys or strings.
 export function parseQualityReport(text) {
   const invalid = new Error('Invalid or incomplete FFmpeg quality report');
   if (typeof text !== 'string' || !text || text.length > maxBytes) throw invalid;
   const frames = JSON.parse(text)?.frames;
   if (!Array.isArray(frames) || !frames.length || frames.length > 2048 ||
       frames.some((f,i) => f?.frameNum !== i || !f.metrics || typeof f.metrics !== 'object' || Array.isArray(f.metrics))) throw invalid;
-  const rows = [];
-  for (const [key, label, precision] of fields) {
+  const series = [];
+  for (const field of fields) {
+    const [key] = field;
     if (!frames.some(f => Object.hasOwn(f.metrics, key))) continue;
-    const lowerIsBetter = key === 'cambi_full_reference';
-    let sum = 0, worst = 0;
-    for (const [i, {metrics}] of frames.entries()) {
+    series.push(summarize(field, frames.map(({metrics}) => {
       const value = metrics[key];
       if (!Object.hasOwn(metrics, key) || !Number.isFinite(value) || Math.abs(value) > 10000) throw invalid;
-      sum += value;
-      const prev = frames[worst].metrics[key];
-      if (lowerIsBetter ? value > prev : value < prev) worst = i;
-    }
-    rows.push({key, label, precision, mean: sum / frames.length, worst, value: frames[worst].metrics[key]});
+      return value;
+    })));
   }
-  if (!rows.length) throw invalid;
-  return {count: frames.length, rows};
+  if (!series.length) throw invalid;
+  // Full-reference CAMBI remains one primary metric. Expose both inputs on the graphs.
+  const full = series.some(r => r.key === 'cambi_full_reference');
+  const rows = full ? series.filter(r => !['cambi_source','cambi'].includes(r.key)) : series;
+  return {count:frames.length, rows, series};
+}
+
+const signals = [
+  ['black_pct', 'Black pixels · %', 1, 'max', 'Peak'],
+  ['black', 'Black interval · 0/1', 2, 'max', 'Peak'],
+  ['frozen', 'Freeze · 0/1', 2, 'max', 'Peak'],
+  ['block', 'Blockiness', 3, 'max', 'Peak'],
+  ['delta_ms', 'Frame interval · ms', 3, 'max', 'Longest'],
+  ['jitter_ms', 'Cadence error · ms', 3, 'abs', 'Largest ±'],
+  ...['y','u','v'].flatMap(key => [
+    [key, key.toUpperCase() + ' · code level', 2, 'max', 'Peak'],
+    [key+'_bits', key.toUpperCase() + ' · active bits', 2, 'min', 'Lowest'],
+    [key+'_diff', key.toUpperCase() + ' · change', 2, 'max', 'Peak'],
+  ]),
+];
+
+export function parseSignalsReport(text) {
+  const invalid = new Error('Invalid or incomplete VideoBench signal report');
+  if (typeof text !== 'string' || !text || text.length > maxBytes) throw invalid;
+  const data = JSON.parse(text);
+  if (data?.videobench_signals !== 1 || !Array.isArray(data.decks) || data.decks.length !== 2) throw invalid;
+  if (Object.keys(data).some(k => !['videobench_signals','decks'].includes(k))) throw invalid;
+  const number = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
+  const time = v => number(v, -1e12, 1e12);
+  return data.decks.map(deck => {
+    const {format, bits, frames, truncated = false} = deck;
+    const fmt = typeof format === 'string' && /^yuvj?(?:420|422|444)p(?:(9|10|12|14|16)le)?$/.exec(format);
+    const tags = ['color_range','color_space','color_transfer','color_primaries'];
+    const keys = new Set(['format','bits','frames','truncated','median_delta_ms','max_jitter_ms','nonpositive_deltas',...tags]);
+    if (Object.keys(deck).some(k => !keys.has(k))) throw invalid;
+    const color = tags.filter(key => Object.hasOwn(deck,key)).map(key => deck[key]);
+    if (!fmt || bits !== Number(fmt[1] || 8) || typeof truncated !== 'boolean' ||
+        color.some(v => typeof v !== 'string' || !/^[a-zA-Z0-9_.-]{1,48}$/.test(v)) || !Array.isArray(frames) ||
+        frames.length < 1 || frames.length > 2048) throw invalid;
+    for (const key of ['median_delta_ms','max_jitter_ms']) {
+      if (Object.hasOwn(deck,key) && deck[key] !== null && !time(deck[key])) throw invalid;
+    }
+    if (Object.hasOwn(deck,'nonpositive_deltas') && (!Number.isInteger(deck.nonpositive_deltas) ||
+        !number(deck.nonpositive_deltas,0,frames.length - 1))) throw invalid;
+    const allowed = new Set(['time_ms','pts_ms', ...signals.map(r => r[0])]);
+    for (const [i, f] of frames.entries()) {
+      if (!f || Object.keys(f).some(key => !allowed.has(key)) ||
+          !time(f.time_ms) || !time(f.pts_ms) || (!i && f.time_ms !== 0) ||
+          !(i ? time(f.delta_ms) && time(f.jitter_ms) : f.delta_ms === null && f.jitter_ms === null) ||
+          !Number.isInteger(f.black_pct) || !number(f.black_pct,0,100) ||
+          ![0,1].includes(f.frozen) || ![0,1].includes(f.black) ||
+          !(f.block === null || number(f.block,0,1e6))) throw invalid;
+      for (const key of ['y','u','v']) {
+        const depth = f[key+'_bits'];
+        if (depth !== null && !(Number.isInteger(depth) && number(depth,0,bits))) throw invalid;
+        for (const value of [f[key],f[key+'_diff']]) {
+          if (value !== null && !number(value, 0, 2**bits - 1)) throw invalid;
+        }
+      }
+    }
+    return {format, bits, truncated, color, count:frames.length, pts:frames.map(f => f.pts_ms),
+      times:frames.map(f => f.time_ms),
+      series:signals.map(field => summarize(field, frames.map(f => f[field[0]]))).filter(Boolean)};
+  });
 }
 
 function add(parent, tag, className, text) {
@@ -67,19 +142,201 @@ function add(parent, tag, className, text) {
   return el;
 }
 
-function showReport(container, {count, rows}) {
-  const table = add(container, 'table');
-  add(table, 'caption', '', 'Imported FFmpeg report · ' + count + (count === 1 ? ' pair' : ' pairs'));
-  const head = add(add(table, 'thead'), 'tr');
-  for (const name of ['Metric', 'Mean', 'Worst', 'Pair #']) add(head, 'th', '', name).scope = 'col';
-  const body = add(table, 'tbody');
-  for (const r of rows) {
-    const row = add(body, 'tr');
-    add(row, 'th', '', r.label).scope = 'row';
-    for (const value of [r.mean, r.value]) add(row, 'td', '', value.toFixed(r.precision));
-    add(row, 'td', '', String(r.worst));
+function scope(container, row, scrub, noun) {
+  const tile = add(container, 'div', 'q-graph');
+  const top = add(tile, 'div', 'q-readout');
+  add(top, 'b', '', row.label);
+  const current = add(top, 'span', 'q-value');
+  const format = n => n === null ? '—' : n.toFixed(row.precision);
+  const screen = add(tile, 'div', 'q-screen');
+  const scale = add(screen, 'div', 'q-scale');
+  add(scale, 'span', '', format(row.high));
+  add(scale, 'span', '', format(row.low));
+  const area = add(screen, 'div', 'q-trace');
+  const graph = add(area, 'canvas');
+  graph.width = 900;
+  graph.height = 130;
+  graph.setAttribute('role','img');
+  graph.setAttribute('aria-label', row.label + ' by ' + noun + ', range ' + format(row.low) + ' to ' + format(row.high));
+  const needle = add(area, 'i', 'q-needle');
+  const ctx = graph.getContext('2d');
+  const last = row.values.length - 1;
+  const x = i => last ? i / last : .5;
+  const y = v => row.high === row.low ? .5 : (row.high-v)/(row.high-row.low);
+  if (ctx) {
+  ctx.strokeStyle = ctx.fillStyle = container.closest('.q-b') ? '#ffc38b' : '#87ffcd';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  let connected = false;
+  row.values.forEach((v,i) => {
+    if (v === null) { connected = false; return; }
+    const u = 3 + x(i)*894, w = 6 + y(v)*118;
+    if (connected) ctx.lineTo(u,w);
+    else ctx.moveTo(u,w);
+    if (last < 60 || (!connected && row.values[i+1] == null)) ctx.fillRect(u-3,w-3,6,6);
+    connected = true;
+  });
+  ctx.stroke();
+  } else {
+    area.replaceChildren();
+    add(area,'span','', 'Use the slider for values');
   }
-  add(container, 'p', '', 'Means use only matched pictures. Lower CAMBI means less added banding. Pair # starts at 0 and points to the worst value in alignment.log. Check the skipped frames before relying on the mean.');
+  const stats = add(tile, 'div', 'q-stats');
+  add(stats, 'span', '', 'Mean ' + format(row.mean));
+  const jump = add(stats, 'button', '', row.mark + ' ' + format(row.value) + ' · #' + row.worst);
+  jump.setAttribute('aria-label', row.label + ' · ' + jump.textContent + ' · go to ' + noun);
+  function go(i) {
+    scrub.value = i;
+    scrub.dispatchEvent(new Event('input'));
+  }
+  jump.addEventListener('click', () => go(row.worst));
+  function move(e) {
+    const box = area.getBoundingClientRect();
+    go(Math.round(last*Math.min(1, Math.max(0, (e.clientX-box.left)/box.width))));
+  }
+  area.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    area.setPointerCapture(e.pointerId);
+    move(e);
+  });
+  area.addEventListener('pointermove', e => { if (area.hasPointerCapture(e.pointerId)) move(e); });
+  return i => {
+    current.textContent = format(row.values[i]);
+    needle.style.left = (100*x(i)) + '%';
+  };
+}
+
+function timeline(parent, data, noun) {
+  const box = add(parent, 'div', 'q-timeline');
+  const readout = add(box, 'div', 'q-index');
+  const bar = add(box, 'input', 'q-scrub');
+  bar.type = 'range';
+  bar.min = 0;
+  bar.max = data.count - 1;
+  bar.value = 0;
+  bar.disabled = data.count === 1;
+  bar.setAttribute('aria-label', 'Inspect ' + noun);
+  const plots = add(parent, 'div', 'q-plots');
+  const draw = data.series.map(row => scope(plots,row,bar,noun));
+  function update() {
+    const i = Number(bar.value);
+    const clock = data.times ? ' · ' + data.times[i].toFixed(3) + ' ms · PTS ' + data.pts[i].toFixed(3) + ' ms' : '';
+    readout.textContent = noun + ' #' + i + ' / ' + (data.count-1) + clock;
+    bar.setAttribute('aria-valuetext', readout.textContent);
+    for (const render of draw) render(i);
+  }
+  bar.addEventListener('input', update);
+  update();
+}
+
+function showReport(container, data) {
+  add(container, 'h3', '', 'Imported FFmpeg report · ' + data.count + (data.count === 1 ? ' pair' : ' pairs'));
+  add(container, 'p', '', 'Scrub the graphs or select a worst value. Pair numbers start at 0 in alignment.log. Means cover matched pictures only. Lower CAMBI indicates less banding.');
+  timeline(container, data, 'Pair');
+}
+
+function showSignals(container, decks) {
+  add(container, 'p', '', 'Each deck has its own frame numbers and timestamps. The plots use independent scales. Missing readings leave gaps. Active bit counts alone cannot prove a bit-depth conversion.');
+  const [a,b] = decks;
+  const depth = a.bits === b.bits ? 'Both inputs decode at ' + a.bits + ' bits.' :
+    'Decoded depth differs · A ' + a.bits + ' bit / B ' + b.bits + ' bit. Check the transfer and range before attributing a loss.';
+  add(container, 'p', a.bits !== b.bits ? 'q-notice' : '', depth + ' Blockiness measures visible edges, not codec block sizes.');
+  const rack = add(container, 'div', 'q-decks');
+  for (const [i, data] of decks.entries()) {
+    const deck = add(rack, 'div', i ? 'q-b' : 'q-a');
+    const side = i ? 'B' : 'A';
+    add(deck, 'h3', '', side + ' · ' + data.format + ' · ' + data.bits + ' bit · ' + data.count + ' frames');
+    const intervals = data.pts.slice(1).map((t,j) => t - data.pts[j]);
+    const valid = intervals.filter(d => d > 0).sort((x,y) => x-y);
+    if (valid.length) {
+      const step = valid[Math.floor(valid.length/2)];
+      const changed = intervals.filter(d => Math.abs(d-step) > step * .2).length;
+      add(deck, 'p', 'q-color', (1000/step).toFixed(2) + ' fps from median spacing · ' + changed +
+          ' intervals differ by over 20%. Inspect cadence for edits or variable timing.');
+    }
+    if (data.color.length) add(deck, 'p', 'q-color', data.color.join(' · '));
+    if (data.truncated) add(deck, 'p', 'q-notice', 'Excerpt only · more frames follow this report.');
+    timeline(deck, data, side + ' frame');
+  }
+}
+
+function importer(panel, info, filename, parse, render) {
+  const files = add(info, 'div', 'q-files');
+  const pick = add(files, 'input', filename === 'signals.json' ? 's-file' : 'q-file');
+  pick.type = 'file';
+  pick.accept = '.json,application/json';
+  pick.hidden = true;
+  const open = add(files, 'button', 'q-open', 'Open ' + filename);
+  const sample = add(files, 'button', 'q-example', filename === 'signals.json' ? 'Sample signals' : 'Sample with CAMBI');
+  const remove = add(files, 'button', '', 'Clear report');
+  remove.hidden = true;
+  const status = add(panel, 'p', 'q-status');
+  status.setAttribute('role','status');
+  const report = add(panel, 'div', 'q-report');
+  let revision = 0;
+  function clear() {
+    revision++;
+    pick.value = '';
+    report.replaceChildren();
+    remove.hidden = true;
+    status.textContent = '';
+  }
+  sample.addEventListener('click', async () => {
+    clear();
+    const current = revision;
+    status.textContent = 'Loading the generated example…';
+    try {
+      const {examples} = await import('./example-reports.js');
+      if (current !== revision) return;
+      render(report, parse(JSON.stringify(examples[filename])));
+      const heading = report.querySelector('h3');
+      if (filename === 'quality.json') heading.textContent = 'Test pattern · ' + heading.textContent.replace('Imported FFmpeg report', 'FFmpeg');
+      const source = add(report, 'p', 'q-notice', 'Separate FFmpeg example · A has 48 pictures. B drops picture 15 and closes the gap. These readings belong to the test pattern only.');
+      report.prepend(source);
+      remove.hidden = false;
+      status.textContent = 'Sample report · generated H.264 test pattern at 24 fps.';
+    } catch {
+      if (current !== revision) return;
+      clear();
+      status.textContent = 'Could not load this example. Try opening a local report.';
+    }
+  });
+  open.addEventListener('click', () => pick.click());
+  remove.addEventListener('click', () => { clear(); open.focus(); });
+  pick.addEventListener('change', async () => {
+    const file = pick.files[0];
+    if (!file) return;
+    clear();
+    const current = revision;
+    if (!/\.json$/i.test(file.name) || !file.size || file.size > maxBytes) {
+      status.textContent = 'Choose a JSON report up to 4 MiB.';
+      return;
+    }
+    remove.hidden = false;
+    status.textContent = 'Reading local report…';
+    try {
+      const text = await file.text();
+      if (revision !== current) return;
+      render(report, parse(text));
+      status.textContent = 'Report loaded locally. Check that it belongs to the clips you intended to test.';
+    } catch {
+      if (revision !== current) return;
+      clear();
+      status.textContent = 'Could not read this report. Choose ' + filename + ' from a successful run.';
+    }
+  });
+  return {clear, status};
+}
+
+function mountSignals(panel) {
+  if (!panel) return;
+  panel.replaceChildren();
+  add(panel, 'div', 'eyebrow', 'Local FFmpeg · Individual streams');
+  add(panel, 'h2', '', 'Signal analysis');
+  add(panel, 'p', 'q-guide', 'Inspect black frames, freezes, blockiness, color, cadence and precision. In the VideoBench checkout, use Python 3 with FFmpeg and ffprobe to inspect two trusted local MP4s. Each deck reports up to 2,048 frames.');
+  const box = add(panel, 'div', 'q-console');
+  add(box, 'pre', '', 'python3 tools/inspect_video.py reference.mp4 encode.mp4 > signals.json');
+  return importer(panel, box, 'signals.json', parseSignalsReport, showSignals);
 }
 
 export function mountQuality(panel) {
@@ -91,7 +348,7 @@ export function mountQuality(panel) {
   const keys = add(top, 'div', 'q-keys');
   keys.setAttribute('role', 'group');
   keys.setAttribute('aria-label', 'Include in FFmpeg command');
-  add(panel, 'p', 'q-guide', 'Choose metrics, then run the command in a fresh folder with two trusted, self-contained MP4 files named reference.mp4 and encode.mp4. The custom ffmpeg-phalign build runs locally. Open its JSON report here.');
+  add(panel, 'p', 'q-guide', 'Choose metrics, then run the command in a fresh folder with two trusted, self-contained MP4 files named reference.mp4 and encode.mp4. The custom ffmpeg-phalign build runs locally. Open its JSON report here. CAMBI measures banding on the decoded video. Scaling and RGB conversion change gradients, so the browser preview leaves CAMBI to FFmpeg.');
   const consoleBox = add(panel, 'div', 'q-console');
   const command = add(consoleBox, 'pre');
   command.tabIndex = 0;
@@ -102,19 +359,10 @@ export function mountQuality(panel) {
   add(details, 'summary', '', 'Input limits & outputs');
   add(details, 'p', '', 'Use a POSIX shell and ffmpeg-phalign with the Rust framealign filter and libvmaf. Tested on bridge.12. Use short, equal-size, limited-range 8-bit YUV420P clips. Both must finish before scoring. The limits are 2,048 frames per input and 268,435,456 pixels combined, about 64 frames per side at 1080p.');
   add(details, 'p', '', 'The command replaces alignment.log and, when scoring, quality.json. The log maps each pair to the original frame numbers. The report uses full-resolution matched pairs, per-plane PSNR, floating-point SSIM and full-reference CAMBI when selected. Browser previews use a separate sample map.');
-  const files = add(info, 'div', 'q-files');
-  const pick = add(files, 'input');
-  pick.type = 'file';
-  pick.accept = '.json,application/json';
-  pick.hidden = true;
-  const open = add(files, 'button', 'q-open', 'Open quality.json');
-  const remove = add(files, 'button', '', 'Clear report');
-  remove.hidden = true;
-  const status = add(panel, 'p', 'q-status');
-  status.setAttribute('role', 'status');
-  const report = add(panel, 'div', 'q-report');
+  const quality = importer(panel, info, 'quality.json', parseQualityReport, showReport);
+  const {status} = quality;
+  const signalReport = mountSignals(document.getElementById('signals-panel'));
   const selected = new Set(controls.map(c => c[0]));
-  let revision = 0;
   for (const [name, hint] of controls) {
     const key = add(keys, 'button');
     add(key, 'strong', '', name);
@@ -144,33 +392,5 @@ export function mountQuality(panel) {
       status.textContent = 'Command selected. Press ⌘C or Ctrl+C to copy.';
     }
   });
-  function clear() {
-    revision++;
-    pick.value = '';
-    report.replaceChildren();
-    remove.hidden = true;
-    status.textContent = '';
-  }
-  open.addEventListener('click', () => pick.click());
-  remove.addEventListener('click', () => { clear(); open.focus(); });
-  pick.addEventListener('change', async () => {
-    const file = pick.files[0];
-    if (!file) return;
-    clear();
-    const current = revision;
-    if (!/\.json$/i.test(file.name) || !file.size || file.size > maxBytes) {
-      status.textContent = 'Choose a JSON report up to 4 MiB.';
-      return;
-    }
-    try {
-      const text = await file.text();
-      if (revision !== current) return;
-      showReport(report, parseQualityReport(text));
-      remove.hidden = false;
-      status.textContent = 'Report loaded locally. Check that it belongs to the clips you intended to test.';
-    } catch {
-      if (revision === current) status.textContent = 'Could not read this report. Choose the quality.json from a successful run with at least one metric.';
-    }
-  });
-  return {clear};
+  return {clear() { quality.clear(); signalReport?.clear(); }};
 }

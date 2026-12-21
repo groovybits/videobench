@@ -1,0 +1,47 @@
+const assert = require('node:assert/strict');
+const run = require('./browser.cjs');
+run(async ({p, click, text, requests}) => {
+  const {examples} = await import('../../lab/videobench/example-reports.js');
+  assert.equal(await p.locator('.pv-chart').count(), 6);
+  const cursor = p.locator('.pv-scrub');
+  await cursor.press('Home');
+  assert.equal(await text('position'), 'Pair 1 / 23');
+  await cursor.press('End');
+  assert.equal(await text('position'), 'Pair 23 / 23');
+  await click('prev');
+  assert.equal(await cursor.inputValue(), '23');
+  for (const [id,name,n] of [['quality','quality.json',8],['signals','signals.json',30]]) {
+    const panel = p.locator('#'+id+'-panel');
+    await panel.locator('.q-example').click();
+    const report = panel.locator('.q-report');
+    await report.getByText(/Separate FFmpeg example/).waitFor();
+    assert.equal(await report.locator('.q-graph canvas').count(), n);
+    if (id === 'quality') {
+      assert.equal(await report.locator('.q-readout b').filter({hasText:'CAMBI'}).count(),3);
+      await report.locator('.q-scrub').press('End');
+      assert.match(await report.locator('.q-index').innerText(), /#46/);
+      const jump = report.locator('.q-graph').filter({hasText:'CAMBI · added'}).locator('.q-stats button');
+      const dest = (await jump.innerText()).split('#').at(-1);
+      await jump.click();
+      assert.equal(await report.locator('.q-scrub').inputValue(),dest);
+    } else {
+      await report.locator('.q-b .q-scrub').press('End');
+      assert.match(await report.locator('.q-b .q-index').innerText(), /#46/);
+      assert.match(await report.locator('.q-a .q-index').innerText(), /#0 /);
+    }
+    await panel.locator('input[type=file]').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(examples[name]))});
+    await panel.getByText(/Report loaded locally/).waitFor();
+    assert.equal(await report.locator('.q-graph canvas').count(),n);
+    assert.doesNotMatch(await report.innerText(),/Separate FFmpeg example/);
+    assert.equal(await text('position'),'Pair 22 / 23');
+  }
+  for (const width of [320,390,768,1440]) {
+    await p.setViewportSize({width,height:960});
+    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth+1), 'Overflow at ' + width);
+    assert(await p.evaluate(() => [...document.querySelectorAll('.q-graph canvas')].every(c => c.clientWidth > 60)));
+  }
+  await click('clear');
+  assert.equal(await p.locator('.q-graph,.pv-chart').count(),0);
+  assert.deepEqual(requests,[]);
+  console.log('Six preview, eight quality and 30 native plots. Scrub, examples, real imports, reset and 320–1440 px layouts passed.');
+});
