@@ -12,6 +12,8 @@ RUN curl -fsSL https://github.com/Netflix/vmaf/archive/refs/tags/v3.2.1.tar.gz -
     && meson setup vmaf-build vmaf-3.2.1/libvmaf --prefix=/opt/vmaf --libdir=lib \
          --buildtype=release --default-library=shared \
     && meson compile -C vmaf-build -j 2 && meson install -C vmaf-build \
+    && install -Dm644 vmaf-3.2.1/model/vmaf_v1.0.16/vmaf_v1.0.16_3d0h.json \
+         /opt/vmaf/share/libvmaf/model/vmaf_v1.0.16/vmaf_v1.0.16_3d0h.json \
     && echo 'e4cf8c147e1368b35497d772920bc92f98c1ad7853c1033d8a836947f427140e  /opt/vmaf/share/libvmaf/model/vmaf_v1.0.16/vmaf_v1.0.16_3d0h.json' | sha256sum -c -
 
 # Read exact research commits from the same lock as the browser release.
