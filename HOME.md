@@ -1,26 +1,26 @@
 # VideoBench at home
 
-Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and check that the example finds **23 pairs**. Pick two videos or try the same recording twice. Comparisons run in your browser. Local clips, filenames and numeric results stay in the tab.
+Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and check that the example finds **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Compare clips** for shared footage. See [the playback guide](README.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local clips, filenames and numeric results stay in the tab.
 
 ## Choose one way to start
 
 ### Docker or Podman
 
-The development image is [ghcr.io/groovybits/videobench](https://github.com/groovybits/videobench/pkgs/container/videobench). It targets Linux on AMD64 and ARM64. Start your container engine, then use one command.
+The Alpha 2 player image is [ghcr.io/groovybits/videobench](https://github.com/groovybits/videobench/pkgs/container/videobench). It targets Linux on AMD64 and ARM64. Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:edge
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-alpha.2
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:edge
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-alpha.2
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The moving `edge` tag tracks development. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/main/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-alpha.2/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -36,7 +36,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/heads/main.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-alpha.2.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
@@ -77,7 +77,7 @@ mkdir -p samples
 
 If the Mac Podman client stalls while copying the build context, run `podman machine list`, then `sh tools/native/build-machine.sh MACHINE_NAME` with the name shown. It builds inside that machine using only the required public files.
 
-Place two trusted, self-contained clips in `samples` as **reference.mp4** and **encode.mp4**. Use short clips of equal dimensions in limited-range 8-bit YUV420P for scoring. Try two seconds at 1080p30. The bridge accepts at most 2,048 frames per file and 268,435,456 pixels combined. For a 10-bit source, longer clips or different resolutions, choose the signals-only command.
+Place two trusted, self-contained clips in `samples` as **reference.mp4** and **encode.mp4**. Use short clips of equal dimensions in limited-range 8-bit YUV420P for scoring. Try two seconds at 1080p30. The bridge accepts at most 2,048 frames per file and 268,435,456 pixels combined. For unrelated footage, a 10-bit source, longer clips or different resolutions, choose the signals-only command. These tools read each file from the beginning within their own limits. Browser start times apply only to previews.
 
 ```sh
 sh tools/native/analyze.sh docker

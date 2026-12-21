@@ -98,7 +98,7 @@ function trace(grid, card, columns, seek) {
     }
     const step = w/columns.length;
     columns.forEach((c,i) => {
-        if (c.pair === undefined) {
+        if (c.pair === undefined && !c.independent) {
             ctx.fillStyle = '#ffba7630';
             ctx.fillRect(i*step,0,step,h);
         }
@@ -161,10 +161,21 @@ export function mountPreview(panel) {
     }
     function show(result, visit) {
         clear();
-        const {columns, matched} = previewSeries(result);
+        const single = !result.pairs.length;
+        const side = result.side ? 'b' : 'a';
+        const name = side.toUpperCase();
+        const {columns, matched} = single ? {
+            columns:scan(result.sequences[result.side]).map(sample => ({[side]:sample, independent:true})), matched:[]
+        } : previewSeries(result);
+        const channels = single ? [
+            {title:'Mean RGB',unit:'code',floor:0,ceiling:255,
+             lines:['R','G','B'].map((label,i) => ({label,color:['#ff988e','#99f1b0','#82c5ff'][i],
+                 read:c=>c[side].rgb[i],decimals:1}))},
+            ...cards.slice(3).map(card => ({...card, lines:[card.lines[result.side]]}))
+        ] : cards;
         if (!columns.length) return;
         const top = add(panel, 'div', 'pv-head');
-        add(top, 'h2', '', 'Preview signals');
+        add(top, 'h2', '', single ? 'Deck '+name+' signals' : 'Preview signals');
         const cursor = add(top, 'span', 'pv-index');
         const grid = add(panel, 'div', 'pv-grid');
         const scrubber = add(panel, 'input', 'pv-scrub');
@@ -173,30 +184,43 @@ export function mountPreview(panel) {
         scrubber.setAttribute('aria-label','Inspect preview signal samples');
         function seek(i) {
             const pair = columns[i].pair;
-            if (pair !== undefined) visit(pair);
+            if (single) visit(i);
+            else if (pair !== undefined) visit(pair);
             draw(i);
         }
         scrubber.oninput = () => seek(Number(scrubber.value)-1);
-        const traces = cards.map(card => trace(grid, card, columns, seek));
+        const traces = channels.map(card => trace(grid, card, columns, seek));
         function draw(i) {
             const c = columns[i];
             grid.style.setProperty('--playhead', ((i+.5)*100/columns.length) + '%');
-            cursor.textContent = (c.pair === undefined ? 'Unpaired' : 'Pair ' + (c.pair+1)) +
+            cursor.textContent = single ? 'Sample '+(i+1)+' · '+(c[side].timeUs/1e6).toFixed(3)+' s' : (c.pair === undefined ? 'Unpaired' : 'Pair ' + (c.pair+1)) +
                 ' · A ' + (c.a?.number ?? '—') + ' / B ' + (c.b?.number ?? '—');
             scrubber.value = String(i+1);
             scrubber.setAttribute('aria-valuetext', cursor.textContent);
             for (const write of traces) write(c);
         }
         const approximate = result.seek ? 'Approximate seek timing. ' : '';
-        add(panel, 'p', '', approximate + 'Drag a trace to inspect samples. Paired positions move the monitor. Shaded columns show unpaired samples. A is solid and B is dashed.');
+        add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag a trace to inspect samples. Paired positions move the monitor. Shaded columns show unpaired samples. A is solid and B is dashed.'));
         const notes = add(panel, 'details');
         add(notes, 'summary', '', 'How to read these signals');
-        add(notes, 'p', '', 'These graphs use scaled browser pictures. Vertical scales start at zero for unsigned values. For signed differences the center line is zero. Identical pictures show infinite PSNR at the top. Color shift is the change in each mean RGB code from A to B.');
+        if (single) add(notes, 'p', '', 'Mean RGB shows average red, green and blue levels in each scaled browser image.');
+        else add(notes, 'p', '', 'These graphs use scaled browser pictures. Vertical scales start at zero for unsigned values. For signed differences the center line is zero. Identical pictures show infinite PSNR at the top. Color shift is the change in each mean RGB code from A to B.');
         add(notes, 'p', '', 'Near black counts pixels where every RGB channel is 16 or below. A mark appears at 98%. Still runs use adjacent pictures with a mean absolute change of at most one code per channel. The marker starts at 0.5 seconds. A static scene can trigger it.');
         add(notes, 'p', '', 'Cadence shows the time between captured samples. Intervals more than 20% from the deck median are marked and interrupt still runs. Browser skips and seeking can mimic timing changes. Use source analysis to check frame rates, blocking and bit depth.');
-        render = pair => { if (matched[pair] !== undefined) draw(matched[pair]); };
+        render = single ? draw : pair => { if (matched[pair] !== undefined) draw(matched[pair]); };
         panel.hidden = false;
         draw(matched[Number(document.getElementById('timeline')?.value || 1)-1] ?? 0);
     }
-    return {clear, show, update:pair => render?.(pair)};
+    function exportRows(result) {
+        const rows = ['deck,sample,time_us,mean_r,mean_g,mean_b,near_black_pct,still_s,interval_ms,irregular,seek_preview,partial,capture_warning'];
+        for (const [side,samples] of result.sequences.entries()) {
+            for (const row of scan(samples)) {
+                rows.push([side ? 'B' : 'A',row.number,row.timeUs,...row.rgb.map(x=>x.toFixed(3)),
+                    row.black.toFixed(3),row.still,row.step,Number(row.irregular),Number(result.seek),
+                    Number(result.partial[side]),Number(result.skipped[side])].join(','));
+            }
+        }
+        return rows;
+    }
+    return {clear, show, exportRows, update:pair => render?.(pair)};
 }

@@ -1,0 +1,55 @@
+name: Coordinated Alpha 2 prerelease
+on:
+  push:
+    tags: ['suite-v0.2.0-alpha.2']
+permissions:
+  contents: read
+concurrency:
+  group: suite-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'groovybits/videobench'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify all five public source revisions and release assets
+        run: |
+          set -eu
+          test "$(jq -r .tag suite.json)" = "$GITHUB_REF_NAME"
+          python3 -B tools/verify.py
+          python3 -B tools/suite.py --remote
+          docker compose -f compose.registry.yaml config -q
+          version=$(jq -r .version suite.json)
+          git archive --format=zip --prefix=videobench/ -o "VideoBench-$version.zip" HEAD
+          sha256sum "VideoBench-$version.zip" compose.registry.yaml suite.json > SHA256SUMS
+      - name: Promote the tested commit image for both architectures
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/groovybits/videobench
+        run: |
+          set -eu
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          source="$IMAGE:sha-$(git rev-parse HEAD)"
+          target="$IMAGE:$(jq -r .version suite.json)"
+          docker buildx imagetools inspect --raw "$source" > /tmp/source-index.json
+          jq -e '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64","arm64"]' /tmp/source-index.json
+          docker buildx imagetools create --tag "$target" "$source"
+          docker buildx imagetools inspect --raw "$target" > /tmp/target-index.json
+          diff <(jq -S '.manifests' /tmp/source-index.json) <(jq -S '.manifests' /tmp/target-index.json)
+      - name: Publish one GitHub prerelease for the suite
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          version=$(jq -r .version suite.json)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "Ensomnia Labs video tools · $version" --notes-file RELEASE-NOTES.md \
+            "VideoBench-$version.zip" suite.json compose.registry.yaml SHA256SUMS

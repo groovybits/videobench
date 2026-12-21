@@ -1,10 +1,10 @@
 // VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
 import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js';
-import { schedule, QueueError } from './queue.js?v=meters6';
+import { schedule, QueueError } from './queue.js?v=alpha2';
 import { example } from './demo.js';
-import { transport, deltaImage } from './scopes.js';
-import { mountQuality } from './quality.js?v=meters6';
-import { mountPreview } from './preview.js?v=meters6';
+import { transport, deltaImage } from './scopes.js?v=alpha2';
+import { mountQuality } from './quality.js?v=alpha2';
+import { mountPreview } from './preview.js?v=alpha2';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -72,7 +72,7 @@ for (const side of sides) {
 }
 const signals=mountPreview($('preview-panel'));
 const quality=mountQuality($('quality-panel'));
-const player=transport({getResult:()=>result,files,seek:visit,wipe});
+const player=transport({getResult:()=>result,files,seek:visit,wipe,selectDeck});
 $('print').addEventListener('click',()=>{
     const gaps = $('gap-info'), before = gaps.open;
     if(!gaps.hidden)gaps.open=true;
@@ -86,6 +86,14 @@ function sync() {
         $('eject-'+side).disabled=!!task||!$('pick-'+side).classList.contains('picked');
         feedState[side].input.disabled=feedState[side].button.disabled=!!task;
     }
+    const available = sides.filter(side => files[side]);
+    $('inspect').disabled = !!task || !available.length;
+    show('inspect', !$('inspect').disabled);
+    display('inspect', available.length === 1 ? 'Inspect deck ' + available[0].toUpperCase() : 'Inspect separately');
+    for (const side of sides) {
+        show('cue-'+side, !!files[side] && !fromURL[side]);
+        for (const key of ['start-', 'back-', 'ahead-', 'zero-']) $(key+side).disabled = !!task;
+    }
     $('compare').disabled = !(files.a && files.b) || !!task;
     $('demo').disabled = !!task;
     $('clear').disabled = !!task || !(files.a || files.b || result);
@@ -94,6 +102,12 @@ function sync() {
 }
 function reset(message, help = '') {
     result = null;
+    $('image').setAttribute('aria-label','Swipe between reference on the left and encode on the right');
+    $('timeline').setAttribute('aria-label','Matched pair');
+    $('timeline').removeAttribute('aria-valuetext');
+    display('report-name','Alignment report');
+    show('save-signals',false);
+    show('download',true);
     quality.clear();
     signals.clear();
     player.reset();
@@ -125,6 +139,7 @@ function reset(message, help = '') {
     display('position', 'Pair —');
 }
 function choose(side, file, remote = false) {
+    $('start-'+side).value = '0';
     fromURL[side] = !!file && remote;
     files[side] = file;
     feedState[side].input.value='';feedState[side].box.open=false;
@@ -136,9 +151,9 @@ function choose(side, file, remote = false) {
 }
 function clear() {
     for (const side of sides) choose(side, null);
-    reset('Choose two clips', 'Or try the missing-sample demo.');
+    reset('Choose one or two clips', 'Or try the missing-sample demo.');
     sync();
-    status('Choose reference A and encode B to begin.');
+    status('Inspect one deck or load both to compare.');
 }
 function select(side, list, remote = false) {
     if (task || !list.length) return;
@@ -148,12 +163,27 @@ function select(side, list, remote = false) {
     for(const id of sides)if(!files[id])choose(id,null);
     choose(side, valid ? file : null, remote);
     const ready = files.a && files.b;
-    reset(ready ? 'Ready to align' : 'Choose two clips', ready ? 'Select Compare clips to begin.' : 'Select the other file to continue.');
+    reset(ready ? 'Ready to compare' : 'Deck loaded', ready ? 'Compare matching footage or inspect separately.' : 'Inspect this deck or load the other clip.');
     sync();
     if (!valid) status('Choose one nonempty video up to ' + limit + ' MiB for each side.', true);
-    else status(ready ? 'Keep this tab visible during comparison.' : 'Add the ' + (side === 'a' ? 'encode' : 'reference') + ' to continue.');
+    else status(ready ? 'Keep this tab visible during comparison.' : 'Inspect one deck or add a second clip to compare.');
 }
 for (const side of sides) {
+    const start = $('start-'+side);
+    function changed() {
+        if (task || !files[side]) return;
+        if (result) reset('Start changed', 'Run the preview again to apply the new times.');
+        status('Start times changed. Inspect or compare to load the new excerpts.');
+        sync();
+    }
+    start.addEventListener('input', changed);
+    for (const [action,delta] of [['back',-1],['ahead',1],['zero',0]]) {
+        $(action+'-'+side).addEventListener('click', () => {
+            const value = delta ? Math.max(0, (start.valueAsNumber || 0) + delta) : 0;
+            start.value = String(Math.round(value*1000)/1000);
+            changed();
+        });
+    }
     const zone = $('pick-' + side);
     $(side).addEventListener('change', e => select(side, e.target.files));
     zone.addEventListener('dragover', e => {
@@ -252,10 +282,16 @@ async function identify(file, side) {
     if (prefix.startsWith('\x1a\x45\xdf\xa3') && prefix.includes('webm')) return 'video/webm';
     throw new ClipError(side + ' needs a local MP4, MOV or WebM file.');
 }
-function capture(file, mime, side, remote, signal, expected, seek, progress) {
+function capture(file, mime, side, remote, signal, expected, seek, progress, startUs = 0) {
     return new Promise((resolve, reject) => {
         const video = document.createElement('video');
         check(signal);
+        const error = message => new ClipError(side + ' · ' + message);
+        const endUs = startUs + CLIP_SECONDS * 1e6;
+        if (!Number.isSafeInteger(startUs) || startUs < 0 || !Number.isSafeInteger(endUs))
+            return reject(error('Choose a nonnegative start time in seconds.'));
+        if (remote && startUs !== 0)
+            return reject(error('URL previews must start at zero. Choose a local file to select a start time.'));
         if (!seek && typeof video.requestVideoFrameCallback !== 'function')
             return reject(new RetryPreview());
         video.defaultMuted = true;
@@ -266,11 +302,12 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
         video.preload = seek ? 'auto' : 'metadata';
         const url = URL.createObjectURL(file.slice(0, file.size, mime));
         const samples = [];
-        let truncated = false;
+        // Keep the original media clock on both capture paths. Only the progress
+        // display and the 10 Hz sampling grid are relative to the chosen start.
+        let truncated = startUs !== 0, durationUs, limitUs;
         let finished = false, callback, ctx, aspect, width, height, lastPresented = 0, skipped = false;
-        const error = message => new ClipError(side + ' · ' + message);
         const abort = () => finish(signal.reason);
-        let idle, deadline, poll, target = 0, pending = false, partial = false;
+        let idle, deadline, poll, target = startUs, pending = false, partial = false;
         let waiting = false, manual = false;
         const resume = $('resume-deck');
         function stalled() {
@@ -298,9 +335,12 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
                 show('resume-deck', false);
                 display('placeholder', 'Starting ' + side + '…');
                 display('help', 'Keep this tab visible');
+                clearTimeout(deadline);
                 deadline = setTimeout(stalled, DECK_LIMIT);
                 expectProgress(8000);
                 try {
+                    // A blocked paused seek may need to be issued again on this tap.
+                    if (ctx && target) video.currentTime = target / 1e6;
                     video.play().catch(() => finish(error('Playback was blocked. Open the file locally and retry.')));
                 } catch { finish(error('The browser could not play this clip.')); }
             };
@@ -335,8 +375,10 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
             URL.revokeObjectURL(url);
             if (err) reject(err);
             else if (!seek && samples.length < 3 && (truncated || !samples.length || videoDuration >= 0.3)) reject(new RetryPreview());
-            else if (samples.length < 3) reject(error('Fewer than three pictures were presented. Try a longer excerpt.'));
-            else resolve({samples, aspect, skipped, truncated, partial, seek});
+            else if (samples.length < 3) reject(error(startUs
+                ? 'Fewer than three pictures at this start time. Choose an earlier start.'
+                : 'Fewer than three pictures were presented. Try a longer excerpt.'));
+            else resolve({samples, aspect, skipped, truncated, partial, seek, startUs, durationUs});
         }
         function checkSize() {
             const w = video.videoWidth, h = video.videoHeight;
@@ -346,6 +388,10 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
             if (aspect && Math.abs(w/h - aspect) > .001) throw error('The aspect ratio changed inside this clip.');
             if (!Number.isFinite(video.duration) || video.duration <= 0)
                 throw error('Choose a file with a known, positive duration.');
+            durationUs = Math.round(video.duration * 1e6);
+            if (startUs >= durationUs)
+                throw error('Start must be before the end of this clip (' + video.duration.toFixed(3) + ' s).');
+            limitUs = Math.min(endUs, durationUs);
             if (video.duration > CLIP_SECONDS + .001) {
                 if (remote) throw error('For a URL, choose an excerpt of four seconds or less.');
                 truncated = true;
@@ -354,7 +400,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
         function sample(timeUs) {
             ctx.drawImage(video, 0, 0, width, height);
             samples.push({timeUs, image:ctx.getImageData(0, 0, width, height)});
-            progress(timeUs/1e6, Math.min(CLIP_SECONDS, video.duration), samples.length, truncated);
+            progress((timeUs - startUs) / 1e6, (limitUs - startUs) / 1e6, samples.length, truncated);
             expectProgress();
         }
         // Some mobile browsers omit seeked or loadeddata. The readiness poll
@@ -365,23 +411,22 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
             try {
                 checkSize();
                 const now = Math.round(video.currentTime * 1e6);
-                const limit = Math.round(Math.min(CLIP_SECONDS, video.duration) * 1e6);
-                if (now >= limit) return finish();
+                if (now >= limitUs) return finish();
                 if (now < target || video.paused) return;
                 sample(now);
-                target = (Math.floor(now / SEEK_STEP_US) + 1) * SEEK_STEP_US;
-                if (target >= limit) finish();
+                target = startUs + (Math.floor((now - startUs) / SEEK_STEP_US) + 1) * SEEK_STEP_US;
+                if (target >= limitUs) finish();
             } catch (e) { finish(e); }
         }
         function sought() {
             if (finished || waiting || manual || !pending || video.seeking || video.readyState < 2) return;
             try {
-                if (Math.abs(video.currentTime - target/1e6) > .05) return;
+                if ((startUs && video.currentTime === 0) || Math.abs(video.currentTime - target/1e6) > .05) return;
                 pending = false;
                 checkSize();
                 sample(target);
                 target += SEEK_STEP_US;
-                if (target >= Math.round(Math.min(CLIP_SECONDS, video.duration)*1e6)) {
+                if (target >= limitUs) {
                     finish();
                     return;
                 }
@@ -396,12 +441,18 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
                 const timeUs = Math.round(meta.mediaTime * 1000000);
                 if (!Number.isSafeInteger(timeUs) || timeUs < 0 || (remote && timeUs > CLIP_SECONDS * 1000000 + 1000))
                     throw error('Presentation time is outside the supported range.');
-                if (meta.presentedFrames > lastPresented + 1) skipped = true;
+                // A seek may present the picture covering the requested instant,
+                // with a PTS just before it. Never count this preroll as evidence.
+                if (timeUs < startUs && !samples.length) {
+                    callback = video.requestVideoFrameCallback(frame);
+                    return;
+                }
+                if ((!startUs || samples.length) && meta.presentedFrames > lastPresented + 1) skipped = true;
                 lastPresented = meta.presentedFrames;
                 if (samples.length && timeUs < samples.at(-1).timeUs)
                     throw error('Timestamps run backwards in this clip.');
                 // End a local preview at the first excluded PTS. Do not copy or retime it.
-                if (!remote && (timeUs >= CLIP_SECONDS * 1000000 || samples.length >= SAMPLE_LIMIT)) {
+                if (!remote && (timeUs >= endUs || samples.length >= SAMPLE_LIMIT)) {
                     truncated = true;
                     finish();
                     return;
@@ -422,21 +473,25 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
             try {
                 checkSize();
                 aspect = video.videoWidth / video.videoHeight;
-                if (expected && Math.abs(aspect / expected - 1) > .015)
-                    throw error('Use matching display aspect ratios for a meaningful wipe.');
+                // A different shape can still be inspected on its own grid.
+                if (expected && Math.abs(aspect / expected - 1) > .015) expected = undefined;
                 [width, height] = grid(expected || aspect);
                 ctx = canvas(width, height);
                 if (waiting) return;
                 expectProgress();
                 if (seek) {
-                    if (manual) return;
+                    if (manual) {
+                        if (target) video.currentTime = target / 1e6;
+                        return;
+                    }
                     pending = true;
                     video.onloadeddata = video.oncanplay = video.onseeked = sought;
-                    if (video.currentTime > .05) video.currentTime = 0;
+                    if (target || video.currentTime > .05) video.currentTime = target / 1e6;
                     else sought();
                     return;
                 }
                 try {
+                    if (startUs) video.currentTime = startUs / 1e6;
                     video.playbackRate = .5;
                     callback = video.requestVideoFrameCallback(frame);
                     video.play().catch(stalled);
@@ -451,31 +506,32 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
 }
 // Keep real timestamps. For an approximate comparison select the closest
 // captured picture per 100 ms interval instead of reopening a completed deck.
-function sparse(samples) {
+function sparse(samples, startUs) {
     const buckets = new Map();
     for (const sample of samples) {
-        const slot = Math.round(sample.timeUs / SEEK_STEP_US);
-        const target = slot * SEEK_STEP_US;
-        if (target >= CLIP_SECONDS * 1e6) continue;
+        const slot = Math.round((sample.timeUs - startUs) / SEEK_STEP_US);
+        const target = startUs + slot * SEEK_STEP_US;
+        if (target >= startUs + CLIP_SECONDS * 1e6) continue;
         const prior = buckets.get(slot);
         if (!prior || Math.abs(sample.timeUs-target) < Math.abs(prior.timeUs-target))
             buckets.set(slot, sample);
     }
     return [...buckets.values()];
 }
-async function localClips(signal) {
+async function localClips(signal, starts, inspect) {
     const clips = [];
     let identical = false;
     for (const side of sides) {
         const id = side.toUpperCase();
         const file = files[side];
+        if (!file) { clips.push(null); continue; }
         display('placeholder', 'Opening ' + id + '…');
         display('help', 'Keep this tab visible');
         status('Checking clip ' + id + '…');
         const mime = await readHeader(file, id, signal);
         check(signal);
         if (file.type !== mime) files[side] = file.slice(0, file.size, mime);
-        if (side === 'b' && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
+        if (side === 'b' && starts.a === starts.b && files.a && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
             display('placeholder', 'Checking for identical files…');
             identical = await sameBytes(files.a, files.b, signal);
             check(signal);
@@ -491,12 +547,12 @@ async function localClips(signal) {
                 display('help', 'Approximate timing · up to 10 samples/s');
             }
             try {
-                clips.push(await capture(file, mime, id, fromURL[side], signal, clips[0]?.aspect, seek,
+                clips.push(await capture(file, mime, id, fromURL[side], signal, inspect ? undefined : clips[0]?.aspect, seek,
                     (time, duration, count, trimmed) => {
                         display('placeholder', (seek ? 'Sampling ' : 'Reading ') + id + ' · ' +
                             Math.floor(time * 100 / duration) + '%');
-                        display('help', (trimmed ? 'First 4 s · ' : '') + count + ' samples · keep this tab visible');
-                    }));
+                        display('help', (trimmed ? 'Excerpt · ' : '') + count + ' samples · keep this tab visible');
+                    }, starts[side]));
                 break;
             } catch (e) {
                 check(signal);
@@ -504,21 +560,23 @@ async function localClips(signal) {
             }
         }
     }
-    const seek = clips.some(clip => clip.seek);
-    const sequences = clips.map(clip => seek && !clip.seek ? sparse(clip.samples) : clip.samples);
-    if (sequences.some(samples => samples.length < 3))
-        throw new ClipError('Too few shared preview samples. Choose longer overlapping clips.');
-    return {seek, identical, sequences, skipped:clips.map(clip => clip.skipped),
-            partial:clips.map(clip => clip.partial), truncated:clips.map(clip => clip.truncated)};
+    const seek = clips.some(clip => clip?.seek);
+    const mismatch = clips.every(Boolean) && Math.abs(clips[1].aspect / clips[0].aspect - 1) > .015;
+    const sequences = clips.map(clip => !clip ? [] : seek && !clip.seek && !inspect && !mismatch
+        ? sparse(clip.samples, clip.startUs) : clip.samples);
+    const reason = inspect ? 'Independent inspection' : mismatch ? 'Different aspect ratios' :
+        sequences.some(samples => samples.length < 3) ? 'Too few shared samples' : '';
+    return {seek, identical, sequences, reason, skipped:clips.map(c => !!c?.skipped),
+            partial:clips.map(c => !!c?.partial), truncated:clips.map(c => !!c?.truncated)};
 }
-function packed(samples) {
+function packed(samples, startUs) {
     const {width, height} = samples[0].image;
     const preview = canvas(width, height), tiny = canvas(32, 32);
     tiny.imageSmoothingQuality = 'high';
     return samples.map(({image, timeUs}) => {
         preview.putImageData(image, 0, 0);
         tiny.drawImage(preview.canvas, 0, 0, 32, 32);
-        return {timeUs, thumbnail:thumbnail(tiny.getImageData(0, 0, 32, 32))};
+        return {timeUs:timeUs - startUs, thumbnail:thumbnail(tiny.getImageData(0, 0, 32, 32))};
     });
 }
 
@@ -578,6 +636,7 @@ function wipe() {
 function drawStrip(i, selected) {
     const el = $('strip-' + sides[i]), ctx = el.getContext('2d');
     const n = result.sequences[i].length;
+    if (!n) { ctx.clearRect(0,0,el.width,el.height); return; }
     const step = el.width / n;
     ctx.clearRect(0,0,el.width,el.height);
     for (let k = 0; k < n; k++) {
@@ -589,8 +648,54 @@ function drawStrip(i, selected) {
         ctx.fillRect(selected*step, 0, Math.max(step-1, 4), el.height);
     }
 }
+function sizeStage({width,height}) {
+    // Keep the drag surface exactly on the visible pixels, including on portrait inputs.
+    const fraction = (width/height) / (16/9);
+    $('stage').style.width = Math.min(1, fraction) * 100 + '%';
+    $('stage').style.height = Math.min(1, 1/fraction) * 100 + '%';
+    $('stage').classList.toggle('narrow', fraction < .9);
+    $('image').width = width;
+    $('image').height = height;
+}
+function selectDeck(side) {
+    if (!result || result.pairs.length || !result.sequences[side].length) return;
+    result.side = side;
+    const sequence = result.sequences[side], name = sides[side].toUpperCase();
+    const {image} = sequence[0];
+    sizeStage(image);
+    $('timeline').max = sequence.length;
+    $('timeline').setAttribute('aria-label','Deck '+name+' sample');
+    $('image').setAttribute('aria-label','Deck '+name+' independent preview');
+    display('grid', 'Deck '+name+' · '+image.width+' × '+image.height);
+    signals.show(result, i => { player.stop(); visit(i); });
+    visit(result.positions[side]);
+}
+function visitSolo(index) {
+    const {side,sequences,positions} = result;
+    const seq = sequences[side];
+    const pos = Math.max(0, Math.min(index,seq.length-1));
+    const sample = seq[pos], name = sides[side].toUpperCase();
+    positions[side] = pos;
+    $('timeline').value = pos+1;
+    $('timeline').disabled = seq.length < 2;
+    $('prev').disabled = pos===0;
+    $('next').disabled = pos===seq.length-1;
+    show('wipe',false);
+    show('empty',false);
+    for (const [i,key] of sides.entries()) {
+        const current = sequences[i][positions[i]];
+        display('clock-'+key, key.toUpperCase()+' '+(current ? time(current) : '—'));
+        drawStrip(i, i===side ? pos : undefined);
+    }
+    display('position',name+' · '+(pos+1)+' / '+seq.length);
+    display('details','Deck '+name+' · Sample '+(pos+1)+' · '+time(sample)+' · No comparative score.');
+    panel.putImageData(sample.image,0,0);
+    player.drawSolo(side,sample,pos);
+    signals.update(pos);
+}
 function visit(index) {
     if (!result) return;
+    if (!result.pairs.length) return visitSolo(index);
     const {pairs, sequences:[a,b]} = result;
     const pos = Math.max(0, Math.min(index, pairs.length - 1));
     const p = pairs[pos];
@@ -601,12 +706,6 @@ function visit(index) {
     drawStrip(1, p?.candidate);
     show('wipe', !!p);
     show('empty', !p);
-    if (!p) {
-        display('placeholder', 'No pairs accepted');
-        display('help', 'Try a longer excerpt with distinct shared motion.');
-        display('details', 'No image quality score is available without corresponding samples.');
-        return;
-    }
     const left = a[p.reference], right = b[p.candidate];
     $('timeline').value = pos + 1;
     display('position', 'Pair ' + (pos+1) + ' / ' + pairs.length);
@@ -632,21 +731,46 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         seek ? 'Seek preview · Up to 10 samples/s. Timing is approximate. Verify individual frames with a native decode.' : '',
     ].filter(Boolean).join(' ');
     const trimmed = ['A','B'].filter((_,i) => truncated[i]).join(' and ');
-    const preview = trimmed ? 'Automatically trimmed ' + trimmed +
+    const ranges = sequences.map((seq,i) => seq.length ?
+        sides[i].toUpperCase()+' '+time(seq[0])+' – '+time(seq.at(-1)) : '').filter(Boolean).join(' · ');
+    const preview = result.starts.a || result.starts.b ? 'Selected excerpts · '+ranges+'. Originals unchanged.' : trimmed ? 'Automatically trimmed ' + trimmed +
         ' to the first 4 seconds or 240 pictures at most. Originals unchanged.' : '';
     const affected = ['A','B'].filter((_,i) => skipped[i]).join(' and ');
     const warning = affected ? 'The browser reported skipped or uncaptured pictures on ' + affected +
         '. A gap may come from playback. Verify it against a native decode.' : '';
     display('sampling-note', [sampling, preview, warning].filter(Boolean).join(' '));
     show('sampling-note', !!(sampling || preview || warning));
-    const {width, height} = sequences[0][0].image;
-    // Keep the drag surface exactly on the visible pixels, including on portrait inputs.
-    const fraction = (width/height) / (16/9);
-    $('stage').style.width = Math.min(1, fraction) * 100 + '%';
-    $('stage').style.height = Math.min(1, 1/fraction) * 100 + '%';
-    $('stage').classList.toggle('narrow', fraction < .9);
-    $('image').width = width;
-    $('image').height = height;
+    const first = sequences.find(seq => seq.length)[0];
+    const {width,height} = first.image;
+    sizeStage(first.image);
+    if (!pairs.length) {
+        const {reason} = result;
+        const heading = reason || 'No shared pictures verified';
+        const both = sequences.every(seq => seq.length);
+        result.positions = [0,0];
+        display('identity', 'Independent' + (seek ? ' · 10 Hz' : ''));
+        display('count',reason ? '—' : '0');
+        display('quality','—');
+        display('report-name','Independent previews');
+        show('gap-info',false);
+        show('jump',false);
+        show('download',false);
+        $('download').disabled = true;
+        show('save-signals',true);
+        for (const [i,side] of sides.entries()) {
+            const n = sequences[i].length;
+            display('coverage-'+side,reason || !n ? '—' : '0.0%');
+            display('unpaired-'+side,n ? n+' samples' : 'Empty');
+        }
+        show('results',true);
+        show('sampling-note',true);
+        display('sampling-note',[heading, ranges, sampling, warning].filter(Boolean).join(' · '));
+        selectDeck(sequences[0].length ? 0 : 1);
+        status(heading + '. ' + (both ? 'Use A or B to play and inspect each deck.' : 'Play or scrub the loaded deck.') +
+            (reason ? '' : ' If the footage overlaps later, change the starts and compare again.') +
+            (seek ? ' Seek timing is approximate.' : '') + (warning ? ' '+warning : ''), !!warning);
+        return;
+    }
     $('timeline').max = Math.max(1,pairs.length);
     display('identity', demo ? 'Robot demo' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
     display('count', pairs.length);
@@ -672,14 +796,25 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     visit(afterGap);
     let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Drag the divider and step across the gap.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
-    if (!pairs.length) note = 'No reliable correspondence was found. Check the inputs for overlapping content.';
     if (preview) note = preview + ' ' + note;
     if (sampling) note = sampling + ' ' + note;
     if (warning) note += ' ' + warning;
     status(note, !!warning || !pairs.length);
 }
-async function run(demo) {
-    if (task || (!demo && (!files.a || !files.b))) return;
+async function run(demo, inspect = false) {
+    if (task || (!demo && !(inspect ? files.a || files.b : files.a && files.b))) return;
+    const starts = {a:0,b:0};
+    for (const side of sides) {
+        if (demo || !files[side] || fromURL[side]) continue;
+        const box = $('start-'+side);
+        const start = Math.round(box.valueAsNumber * 1e6);
+        if (!box.validity.valid || !Number.isSafeInteger(start) || start < 0) {
+            status('Start '+side.toUpperCase()+' must be in seconds with up to three decimals.',true);
+            box.focus();
+            return;
+        }
+        starts[side] = start;
+    }
     if (demo) for (const side of sides) {
         choose(side,null);
         $('pick-'+side).classList.add('picked');
@@ -702,14 +837,14 @@ async function run(demo) {
             check(signal);
             display('placeholder', demo ? 'Preparing the robot demo…' : 'Checking clips…');
             status('Preparing local previews…');
-            const {sequences, skipped, truncated, seek, identical, partial} = demo ? {sequences:await example(signal)} : await localClips(signal);
+            const {sequences, skipped, truncated, seek, identical, partial, reason} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect);
             check(signal);
             display('placeholder', 'Aligning samples…');
             display('help', 'FrameAlign · Rust in WebAssembly');
             status('Comparing both sequences…');
-            const pairs = await align(packed(sequences[0]), packed(sequences[1]), {signal});
+            const pairs = reason ? [] : await align(packed(sequences[0],starts.a), packed(sequences[1],starts.b), {signal});
             check(signal);
-            result = summarize(sequences, pairs);
+            result = {...summarize(sequences, pairs),reason,starts};
             present(demo, skipped, truncated, seek, identical, partial);
         });
     } catch (e) {
@@ -734,9 +869,12 @@ function download() {
             ...result.skipped.map(Number),...result.truncated.map(Number),Number(result.seek),
             Number(result.identical),...result.partial.map(Number)].join(','));
     }
+    saveRows(rows,'videobench-pairs.csv');
+}
+function saveRows(rows,filename) {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'], {type:'text/csv'}));
-    link.download = 'videobench-pairs.csv';
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -752,6 +890,10 @@ $('jump').addEventListener('click', () => {
 });
 $('clear').addEventListener('click', clear);
 $('download').addEventListener('click', download);
+$('inspect').addEventListener('click', () => run(false,true));
+$('save-signals').addEventListener('click', () => {
+    if (result && !result.pairs.length) saveRows(signals.exportRows(result),'videobench-signals.csv');
+});
 $('compare').addEventListener('click', () => run(false));
 $('demo').addEventListener('click', () => run(true));
 $('stop').addEventListener('click', () => task?.controller.abort());

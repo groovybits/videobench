@@ -32,6 +32,10 @@ def check(remote):
     require(json.loads((ROOT / 'package.json').read_text())['version'] == version, 'Incorrect package version')
     html = (ROOT / 'lab/videobench/index.html').read_text()
     require(spec['release'] in html and '"softwareVersion":"' + version + '"' in html, 'Incorrect web version')
+    image = 'ghcr.io/groovybits/videobench:' + version
+    for name in ['compose.registry.yaml', 'lab/videobench/queue.js', 'HOME.md']:
+        require(image in (ROOT / name).read_text(), 'Wrong player image in ' + name)
+    require('/' + tag + '/compose.registry.yaml' in html, 'Player must link the matching Compose file')
     require(set(spec['components']) == {'core', 'filter', 'gallery', 'rog', 'videobench'}, 'Incomplete release set')
     require(set(spec['test_support']) == {'ph'}, 'Missing package integration checks')
     require(set(spec['components']['filter']['filters']) == {'framealign','phalign','audioalign','avalign'}

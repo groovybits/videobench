@@ -2,6 +2,12 @@
 
 Open [VideoBench](https://ensomnia.net/lab/videobench/) and choose **Metrics**. Press **Sample with CAMBI** under **Quality tests**. The three CAMBI plots separate source banding, encode banding and the full-reference added-banding measurement. Lower values indicate less banding. Select **Worst** to jump to the largest added-banding value. For individual stream clocks and defects choose **Sample signals**. Both examples are real FFmpeg outputs from a synthetic 24 fps test pattern. They are independent of the picture on the monitor.
 
+## Independent decks
+
+Choose **Inspect separately** for unrelated footage. A comparison that finds no pairs also opens this view. Select **A** or **B** to change the picture, clock, waveform, vectorscope and four preview traces. Mean RGB, near-black percentage, still duration and sample intervals describe the active deck. **Save signals** writes one row per captured sample of each loaded deck. Filter by `deck` and use `time_us` for the position in that source. Sample numbers restart at 1 per deck. Equal sample numbers on different decks imply no correspondence.
+
+**Start A** and **Start B** select local browser excerpts only. Imported FFmpeg reports have their own time bases and do not follow those controls. A saved preview CSV is separate from the native `signals.json` import.
+
 ## Three timelines
 
 | Instrument | Time base | What to do |

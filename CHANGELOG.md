@@ -1,6 +1,10 @@
 # VideoBench changes
 
-## Development after Alpha 1 · December 21, 2026
+## [Ensomnia Labs video tools 0.2.0-alpha.2](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-alpha.2)
+
+* [Inspect one or both decks](tests/ui/solo.cjs) with separate playheads, sound selection, scopes and signal traces. When a comparison finds zero pairs, keep both decks available and export independent signals without assigning pair scores.
+* [Select different local start times](tests/ui/starts.cjs) with millisecond input precision. Preserve source positions in both CSV exports. Reuse one decode only for identical files with equal starts.
+* Pin the home player to `ghcr.io/groovybits/videobench:0.2.0-alpha.2`. Coordinate all five repositories under [one suite tag](RELEASE.md). The Rust matcher and Cargo versions are unchanged. See the [public roadmap](https://ensomnia.net/lab/roadmap/).
 
 * [Run native analysis offline](HOME.md#offline-analysis) with Docker, Podman or Compose. [Generated tests](tests/quality/native.sh) check that the quality pass rejects silent pixel format conversion and preserves the original measurements. Added an interval-rate plot for each deck and corrected the median for even counts of frame intervals.
 
@@ -10,9 +14,9 @@
 
 * [Keep the completed deck](tests/ui/stall.cjs) if the other stalls. Only the affected deck retries. Poll for missing seek events and [offer a direct tap](tests/ui/resume.cjs) if paused seeks stall. Label approximate timing and partial captures on screen, in print and in CSV (`seek_preview`, `a_partial`, `b_partial`). Cancel works during the prompt.
 * [Identical local files](tests/ui/identical.cjs) use one decode after a complete byte comparison. The CSV marks this with `identical_files`. A difference in the last byte requires independent decoding even when names, sizes and modification times match.
-* A local phone video longer than four seconds now opens automatically at the start. Each deck stops at four seconds or 240 presented pictures. Local MP4, MOV and WebM files can be up to 256 MiB and 4K UHD when the browser can decode them. Remote limits stay unchanged.
+* Longer phone videos open at the selected start, defaulting to zero. Each deck stops at four seconds or 240 presented pictures. Local MP4, MOV and WebM files can be up to 256 MiB and 4K UHD when the browser can decode them. Remote limits stay unchanged.
 * The preview and printed report name the trimmed decks. CSV appends `a_truncated` and `b_truncated` separately from capture warnings. No original file is changed.
-* [Generated phone regression](tests/ui/phone.cjs) covers 24-second portrait files, mixed durations, timestamps, cancellation, playback, print, CSV, UHD and the URL boundary. This update will travel with the next coordinated suite tag.
+* [Generated phone regression](tests/ui/phone.cjs) covers 24-second portrait files, mixed durations, timestamps, cancellation, playback, print, CSV, UHD and the URL boundary.
 
 ## [Ensomnia Labs video tools 0.2.0-alpha.1](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-alpha.1) · December 21, 2026
 

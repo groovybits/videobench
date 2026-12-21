@@ -382,3 +382,16 @@ radial-gradient(circle at center,#0a1115 0 4px,#797963 4.5px,#fffced 5.5px,trans
 }
 #sampling-note{padding:.7rem 1rem;color:#60280b;background:#fff0ca;border-left:4px solid #bb5319;font-weight:600;line-height:1.45;break-inside:avoid}
 .eyebrow a{text-decoration:underline;text-underline-offset:3px;color:var(--aqua)}
+
+/* Local excerpt controls inherit each deck's existing lamp color. */
+.cue{display:grid;grid-template-columns:auto 36px minmax(65px,1fr) 36px auto;gap:5px;align-items:center;margin-top:6px;padding-top:7px;border-top:1px solid #101920;box-shadow:inset 0 1px #a2bdcc44}
+.cue label,.cue button{font:650 .8rem var(--mono)}
+.cue label b,.cue button{color:var(--channel)}
+.cue button{border:1px solid #111a21;border-radius:4px;background:#202b34;min-height:38px;box-shadow:inset 0 1px #b4d3e746,0 2px 2px #101417;padding:0 6px}
+.cue button:not(:last-child){font-size:1.15rem}
+.cue input{font:600 1rem var(--mono);color:var(--channel);background:#101a20;border:1px solid #10181d;box-shadow:inset 0 1px 6px #0009,0 1px #9fb3bc6b;border-radius:4px;padding:5px 6px;width:100%;min-width:0;height:38px;cursor:text;text-align:center;appearance:textfield}
+.cue input::-webkit-inner-spin-button,.cue input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.cue input:invalid{border-color:#ffa681}
+.rack .inspect{grid-column:1/-1;margin:10px 10px 0;align-self:stretch;font-size:.9rem;min-height:42px;color:var(--aqua)}
+@media(max-width:440px){.cue{gap:4px;grid-template-columns:auto 34px minmax(48px,1fr) 34px auto}.cue label,.cue button{font-size:.75rem}.cue input{padding-inline:2px}}
+#wipe{position:absolute;inset:0}

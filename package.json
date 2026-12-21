@@ -1,12 +1,12 @@
 {
   "name": "ensomnia-videobench",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "private": true,
   "type": "module",
   "description": "Browser workbench for comparing matched video samples with FrameAlign",
   "scripts": {
     "test": "python3 tools/verify.py && node tests/privacy.mjs && sh tests/feed/test-feed.sh",
-    "test:browser": "node tests/ui/check.cjs && node tests/ui/controls.cjs && node tests/ui/phone.cjs && node tests/ui/stall.cjs && node tests/ui/identical.cjs && node tests/ui/resume.cjs",
+    "test:browser": "node tests/ui/check.cjs && node tests/ui/controls.cjs && node tests/ui/phone.cjs && node tests/ui/stall.cjs && node tests/ui/identical.cjs && node tests/ui/resume.cjs && node tests/ui/solo.cjs && node tests/ui/starts.cjs",
     "test:queue": "python3 -B tests/queue/server.py && node tests/queue/browser.cjs && node tests/ui/queue.cjs",
     "test:signals": "node tests/quality/preview.mjs && node tests/quality/graphs.mjs && python3 -B tests/quality/inspect_video.py && node tests/ui/meters.cjs",
     "test:quality": "node tests/quality/check.mjs",

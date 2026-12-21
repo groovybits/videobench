@@ -129,7 +129,7 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
   for (const file of [
     invalid('playlist.mp4', Buffer.from('#EXTM3U\nhttps://invalid.example.org/video.mp4')),
     invalid('truncated.mp4', readFileSync(fixture('a.mp4')).subarray(0, 32)),
-    'wide.mp4', 'portrait.webm',
+    'wide.mp4',
   ]) {
     await source('a', file);
     await compare();
@@ -137,7 +137,13 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
     assert.match(await text('status'), /local MP4|decode|4K UHD|duration|aspect|container|invalid/i);
     await released();
   }
-  console.log('Rejected five empty, malformed or incompatible clips.');
+  await source('a', 'portrait.webm');
+  await compare();
+  assert.match(await text('status'),/aspect/);
+  assert.equal(await text('quality'),'—');
+  assert(await p.locator('#play').isEnabled());
+  await released();
+  console.log('Rejected empty, malformed or oversized clips. Different aspect ratios stay playable.');
 
   // Simulate replacement while asynchronous JSON parsing is still pending.
   const stub = Buffer.from(JSON.stringify({
@@ -178,13 +184,17 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
     await compare();
     assert.equal(await text('count'), '47', await text('status'));
     await p.locator('#speed').selectOption('0.5');
+    const beforeSwitching = (await state()).totalURLs;
     await click('sound-a'); await click('play'); await play();
     await p.waitForFunction(() => window.lifecycle().audio === 1);
     await p.evaluate(() => {
       for (let j=0; j<40; j++) document.getElementById(j%2 ? 'sound-a' : 'sound-b').click();
     });
     await play();
-    assert.equal((await state()).audio, 1);
+    const switched = await state();
+    assert.equal(switched.audio, 1);
+    assert.equal(switched.totalURLs - beforeSwitching, 2, 'Reuse one sound URL per deck');
+    assert.equal(switched.activeURLs, 2);
     await click('eject-b');
     await cleared();
     await click('clear');
@@ -220,7 +230,7 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
   await p.waitForFunction(() => window.lifecycle().activeURLs === 0);
   await click('clear'); await cleared();
   const stats = await state();
-  assert.equal(stats.peakURLs, 1);
+  assert.equal(stats.peakURLs, 2);
   assert.equal(stats.peakWorkers, 1);
   assert.equal(stats.peakAudio, 1);
   assert.deepEqual(requests, []);

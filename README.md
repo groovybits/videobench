@@ -1,10 +1,10 @@
 # VideoBench
 
-**Ensomnia Labs video tools · Alpha 1** · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Alpha 2** · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
-Compare two short videos, find where they diverge, and inspect corresponding pictures on a common timeline. The browser runs the Rust FrameAlign matcher in WebAssembly. VideoBench is a research preview from [Christi Kennedy at Ensomnia Labs](https://ensomnia.net/lab/about/).
+Inspect one video, play two unrelated clips independently, or compare matching footage on a common timeline. The browser runs the Rust FrameAlign matcher in WebAssembly. VideoBench is a research preview from [Christi Kennedy at Ensomnia Labs](https://ensomnia.net/lab/about/).
 
 ![Two sequences with one missing picture](lab/videobench-v1.jpg)
 
@@ -14,18 +14,24 @@ Compare two short videos, find where they diverge, and inspect corresponding pic
 
 Open the demo and step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Select Loop and Play, then switch the speaker between A and B to hear two test tones.
 
-For your own material, drop the reference into A and the encode into B. Select **Compare clips** and keep the tab visible. Local MP4, MOV and WebM files can be up to 256 MiB and 4K UHD. VideoBench automatically compares the first four seconds or 240 presented pictures of each file, whichever comes first. Original files stay intact. The page and printout identify trimmed decks. The CSV fields `a_truncated` and `b_truncated` flag that cutoff separately from playback problems. Use similar framing and the same display aspect ratio. The browser must support the codecs.
+## Choose a start for each deck
 
-**Identical files** appear in both decks after one decode. VideoBench verifies every byte of equal-sized local files before reusing a preview. The matcher still runs. CSV `identical_files=1` records that both decks share one decode. This is a self-comparison and cannot test whether independent decodes dropped different pictures.
+Load a local MP4, MOV or WebM on A, B or both. Each file can be up to 256 MiB and 4K UHD if the browser supports its codecs. Enter **Start A** and **Start B** in seconds, with up to three decimal places. The buttons move one second at a time or reset to zero. Leave room for at least three captured pictures on each loaded deck. Each preview starts there and captures up to four seconds or 240 presented pictures, whichever comes first. Keep the tab visible. Changing a start clears the previous result. Run the inspection or comparison again to capture the new excerpts. Your files stay intact.
+
+* **Inspect deck A** or **Inspect deck B** opens a single source. With two loaded, **Inspect separately** skips matching. Select A or B to play, step, scrub or loop that deck. Each keeps its own position. Sound starts muted. Choosing a speaker also selects that deck in independent mode. **Save signals** exports each loaded timeline to `videobench-signals.csv`.
+* **Compare clips** looks for the same pictures in both excerpts. For example, if B has a five-second introduction, try A at `0` and B at `5`. The paired CSV retains each source clock in `a_time_us` and `b_time_us`. The difference `b_minus_a_us` includes the chosen offset. The page, printout and CSV (`a_truncated`, `b_truncated`) flag excerpts separately from capture problems.
+* **Zero pairs** means the matcher found no reliable correspondence in these excerpts. Both decks remain playable independently. A dash means matching was skipped, including for incompatible display aspect ratios or too few samples. Wipe, difference, pair scores and pair CSV require accepted pairs.
+
+**Identical files with the same start** appear in both decks after one decode. VideoBench verifies every byte of equal-sized local files before reusing a preview. In comparison mode the matcher still runs. In a paired CSV, `identical_files=1` records that both decks share one decode. This is a self-comparison and cannot test whether independent decodes dropped different pictures.
 
 If playback stalls, VideoBench keeps the completed deck. It can keep a usable partial excerpt or retry only the affected deck by seeking. If the browser also blocks paused seeks, tap **Tap to play A** or **Tap to play B** on the monitor to continue. Cancel works while waiting.
 
-**Seek preview** limits the comparison to ten samples per second on each side. The completed side keeps the nearest captured picture per time slot and its original timestamp. The recovered side uses seek targets or the playback clock. The CSV sets `seek_preview` to 1. Treat timing as approximate. **Partial preview** marks early stops on screen, in print and in CSV (`a_partial`, `b_partial`). Inspect these results visually and use native FrameAlign or FFmpeg for frame counts, edits and precise timing.
+**Seek preview** limits the comparison to ten samples per second on each side. The completed side keeps the nearest captured picture per time slot and its original timestamp. The recovered side uses seek targets or the playback clock. The CSV sets `seek_preview` to 1. Treat timing as approximate. **Partial preview** marks early stops on screen, in print and in CSV (`a_partial`, `b_partial` for pairs, `partial` per deck for signals). Inspect these results visually and use native FrameAlign or FFmpeg for frame counts, edits and precise timing.
 
 * Local files stay in the tab. No video goes to an analysis server. **Clear** releases both sources.
 * The optional URL loader contacts the selected host from your browser. Use trusted public HTTPS links with CORS access. The URL limit is four seconds, 20 MiB, 1080p and 240 samples. It accepts MP4, WebM or one 1–4 second fragmented MP4 segment from an unencrypted HLS media playlist. The host sees the request. Redirects, credentials, master playlists and continuous streams are unsupported.
 * Matching uses video only. The speaker follows the selected clip's timestamps. A gap can cause an audible jump. The browser can skip presentations, so inspect a gap before classifying it as an edit.
-* The CSV and printable report describe matched browser samples. A value of 1 in `a_capture_warning` or `b_capture_warning` means the browser reported missed or uncaptured pictures on that deck. A zero cannot establish a complete decode. The preview score pools RGB error on scaled pictures. Independent FFmpeg tests work on full-resolution pairs.
+* In paired mode the CSV and printable report describe matched browser samples. A value of 1 in `a_capture_warning` or `b_capture_warning` means the browser reported missed or uncaptured pictures on that deck. A zero cannot establish a complete decode. The preview score pools RGB error on scaled pictures. Independent FFmpeg tests work on full-resolution pairs.
 
 ## Run locally
 
@@ -41,7 +47,7 @@ Use **Open quality.json** to inspect the resulting report. The browser cannot ve
 
 ## Explore the instruments
 
-Six preview graphs follow the monitor. For full-resolution traces, select **Metrics** and then **Sample with CAMBI** or **Sample signals**. The samples use an independent FFmpeg test pattern. [Read the signal guide](SIGNALS.md) to import your own measurements, inspect original timestamps and interpret the limits of bit-usage and blockiness measurements.
+Four preview graphs follow the active independent deck. Paired playback shows six graphs. For full-resolution traces, select **Metrics** and then **Sample with CAMBI** or **Sample signals**. The samples use an independent FFmpeg test pattern. [Read the signal guide](SIGNALS.md) to import your own measurements, inspect original timestamps and interpret the limits of bit-usage and blockiness measurements.
 
 ## Verify the release
 
@@ -69,12 +75,16 @@ node tests/quality/check.mjs
 npm install --ignore-scripts
 export CHROME_PATH="/path/to/chrome"
 npm run test:browser
+npm run test:signals
+npm run test:queue
 node tests/ui/stress.cjs
 ```
 
 To test a stalled second deck, denied playback, cancellation and reset with generated 24-second MOV files in desktop WebKit, install the Playwright WebKit browser and run these commands. The HEVC case requires libx265 and platform HEVC decoding. The mobile viewport does not emulate iPhone hardware.
 
 ```sh
+VIDEOBENCH_WEBKIT=1 node tests/ui/solo.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/starts.cjs
 VIDEOBENCH_WEBKIT=1 node tests/ui/identical.cjs
 VIDEOBENCH_WEBKIT=1 node tests/ui/resume.cjs
 VIDEOBENCH_WEBKIT=1 node tests/ui/stall.cjs
