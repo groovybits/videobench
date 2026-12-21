@@ -2,7 +2,7 @@
 // Keep native blob playback, seeking, image capture and the WASM matcher real.
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
-const {readFileSync} = require('node:fs');
+const {readFileSync, appendFileSync, copyFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
 run(async ({p, click, text, done, fixture, requests}) => {
@@ -14,11 +14,22 @@ run(async ({p, click, text, done, fixture, requests}) => {
   execFileSync('ffmpeg', ['-nostdin','-loglevel','error','-n','-f','lavfi',
     '-i','testsrc2=size=360x640:rate=30:duration=24',...codec,'-threads','2',
     '-preset','ultrafast','-pix_fmt','yuv420p','-movflags','+faststart',movie]);
-  for (const id of ['a','b']) await p.locator('#'+id).setInputFiles(movie);
+  // Distinct files with the same picture timeline must take independent paths.
+  const second = fixture('second.mov');
+  copyFileSync(movie, second);
+  appendFileSync(second, Buffer.from([0,0,0,8,102,114,101,101]));
+  await p.locator('#a').setInputFiles(movie);
+  await p.locator('#b').setInputFiles(second);
   await p.evaluate(() => {
     const proto = HTMLVideoElement.prototype, playback = proto.play;
     const callbacks = proto.requestVideoFrameCallback;
     let firstDeck;
+    window.loadedSizes = [];
+    const blobURL = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = blob => {
+      if (blob.type.startsWith('video/')) window.loadedSizes.push(blob.size);
+      return blobURL(blob);
+    };
     window.captureStats = {plays:0, firstLast:0, stalled:0};
     proto.play = function () {
       ++window.captureStats.plays;
@@ -54,13 +65,13 @@ run(async ({p, click, text, done, fixture, requests}) => {
     await p.emulateMedia({media:'screen'});
     const [file] = await Promise.all([p.waitForEvent('download'),click('download')]);
     const [head,...lines] = readFileSync(await file.path(),'utf8').trim().split(/\r?\n/);
-    assert(head.endsWith('a_truncated,b_truncated,seek_preview'));
+    assert(head.endsWith('a_truncated,b_truncated,seek_preview,identical_files,a_partial,b_partial'));
     assert.equal(lines.length, count);
     for (const line of lines) {
       const row = line.split(',');
-      assert.deepEqual(row.slice(-3), ['1','1','1']);
-      assert.equal(row[2], row[3]);
-      assert(+row[2] < 4000000 && +row[2] % 100000 === 0);
+      assert.deepEqual(row.slice(-6), ['1','1','1','0','0','0']);
+      assert(Math.abs(+row[2] - +row[3]) <= 50000);
+      assert(+row[2] < 4000000 && +row[3] % 100000 === 0);
     }
     await checkCleanup();
     console.log(hevc ? 'HEVC' : 'H.264', count, 'matched samples. Separate seek and trim flags.');
@@ -68,6 +79,9 @@ run(async ({p, click, text, done, fixture, requests}) => {
   await click('compare');
   await checkSampled();
   const stats = await p.evaluate(() => window.captureStats);
+  const loads = await p.evaluate(() => window.loadedSizes);
+  assert.equal(loads.length, 3);
+  assert.deepEqual(loads, [loads[0],loads[0]+8,loads[0]+8], 'A must never be reopened when B stalls');
   assert.equal(stats.plays, 2);
   assert(stats.firstLast >= 4, 'A did not reach the excerpt boundary');
   assert.equal(stats.stalled, 1);

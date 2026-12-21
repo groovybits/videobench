@@ -2,7 +2,7 @@
 // Count lifetimes here rather than assuming GC or OS memory reclamation.
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
-const {readFileSync} = require('node:fs');
+const {readFileSync, copyFileSync, appendFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
 run(async ({p, click, text, done, fixture, media, requests}) => {
@@ -196,7 +196,10 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
     'testsrc2=size=320x180:rate=60:duration=4','-vf','scale=1920:1080:flags=neighbor',
     '-an','-c:v','libx264','-preset','ultrafast','-crf','28','-threads','2','-pix_fmt','yuv420p',
     fixture('limit.mp4')]);
-  await pair('limit.mp4', 'limit.mp4');
+  // Exercise two independent decodes, even on the identical picture timeline.
+  copyFileSync(fixture('limit.mp4'), fixture('limit-b.mp4'));
+  appendFileSync(fixture('limit-b.mp4'), Buffer.from([0,0,0,8,102,114,101,101]));
+  await pair('limit.mp4', 'limit-b.mp4');
   await compare();
   const n = Number(await text('count'));
   const presented = await Promise.all(['a','b'].map(async side =>
@@ -206,7 +209,8 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
   const [download] = await Promise.all([p.waitForEvent('download'), click('download')]);
   const rows = readFileSync(await download.path(), 'utf8').trim().split('\n').slice(1);
   assert.equal(rows.length, n);
-  // Same file in both decks. A missed presentation can change the sample
+  assert.doesNotMatch(await text('sampling-note'), /Identical files/);
+  // Same pictures in both decks. A missed presentation can change the sample
   // index but no accepted pair should connect two different source times.
   for (const row of rows) {
     const [, , timeA, timeB] = row.split(',');

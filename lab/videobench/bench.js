@@ -186,6 +186,41 @@ function readHeader(file, side, signal) {
         identify(file, side).then(mime => settle(resolve, mime), err => settle(reject, err));
     });
 }
+// Equal names, sizes and modification dates do not establish file identity.
+// Compare small slices, never buffer two entire phone recordings. If the check
+// runs out of time, the ordinary independent decoder is still available.
+async function sameBytes(a, b, signal) {
+    if (a.size !== b.size || fromURL.a || fromURL.b) return false;
+    check(signal);
+    const reader = new FileReader();
+    let expired = false;
+    const stop = () => { expired = true; reader.abort(); };
+    const deadline = setTimeout(stop, 6000);
+    signal.addEventListener('abort', stop, {once:true});
+    const read = chunk => new Promise((resolve, reject) => {
+        reader.onload = () => resolve(new Uint8Array(reader.result));
+        reader.onerror = reader.onabort = reject;
+        reader.readAsArrayBuffer(chunk);
+    });
+    try {
+        const stride = 1024 * 1024;
+        for (let pos = 0; pos < a.size; pos += stride) {
+            const end = Math.min(pos + stride, a.size);
+            const x = await read(a.slice(pos, end));
+            const y = await read(b.slice(pos, end));
+            if (expired || x.length !== end-pos || x.length !== y.length) return false;
+            for (let i = 0; i < x.length; ++i) if (x[i] !== y[i]) return false;
+        }
+        return !expired;
+    } catch {
+        check(signal);
+        return false;
+    } finally {
+        clearTimeout(deadline);
+        signal.removeEventListener('abort', stop);
+    }
+}
+
 function check(signal) {
     if (signal.aborted) throw signal.reason;
 }
@@ -231,11 +266,44 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
         let finished = false, callback, ctx, aspect, width, height, lastPresented = 0, skipped = false;
         const error = message => new ClipError(side + ' · ' + message);
         const abort = () => finish(signal.reason);
-        let idle, target = 0, pending = false;
-        const stalled = () => finish(seek
-            ? error('The browser could not read this preview. Try a local H.264 MP4.')
-            : new RetryPreview());
-        const deadline = setTimeout(stalled, DECK_LIMIT);
+        let idle, deadline, poll, target = 0, pending = false, partial = false;
+        let waiting = false, manual = false;
+        const resume = $('resume-deck');
+        function stalled() {
+            if (finished || waiting) return;
+            if (!remote && samples.length >= 3 && (seek || samples.at(-1).timeUs - samples[0].timeUs >= 250000)) {
+                partial = skipped = true;
+                return finish();
+            }
+            if (!seek) return finish(new RetryPreview());
+            if (manual) return finish(error('Playback did not advance. Save the video on this device and retry.'));
+            // iOS can require a tap on this particular media element. Keep the
+            // other deck and start playback synchronously in the click handler.
+            waiting = true;
+            pending = false;
+            clearTimeout(idle);
+            clearTimeout(deadline);
+            display('placeholder', 'Playback paused on ' + side);
+            display('help', 'Tap below to continue the comparison.');
+            status('Waiting for playback permission on ' + side + '.');
+            resume.textContent = 'Tap to play ' + side;
+            resume.onclick = () => {
+                if (finished || !waiting) return;
+                waiting = false;
+                manual = true;
+                show('resume-deck', false);
+                display('placeholder', 'Starting ' + side + '…');
+                display('help', 'Keep this tab visible');
+                deadline = setTimeout(stalled, DECK_LIMIT);
+                expectProgress(8000);
+                try {
+                    video.play().catch(() => finish(error('Playback was blocked. Open the file locally and retry.')));
+                } catch { finish(error('The browser could not play this clip.')); }
+            };
+            show('resume-deck', true);
+            deadline = setTimeout(() => finish(error('Playback paused. Compare again and tap Play when prompted.')), 60000);
+        }
+        deadline = setTimeout(stalled, DECK_LIMIT);
         function expectProgress(ms = IDLE_LIMIT) {
             clearTimeout(idle);
             idle = setTimeout(stalled, ms);
@@ -245,7 +313,11 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
             finished = true;
             clearTimeout(deadline);
             clearTimeout(idle);
+            clearInterval(poll);
+            resume.onclick = null;
+            show('resume-deck', false);
             signal.removeEventListener('abort', abort);
+            const videoDuration = video.duration;
             const quality = seek ? null : video.getVideoPlaybackQuality?.();
             // An intentional cutoff may already have presented the first frame outside the excerpt.
             skipped ||= !!quality?.droppedVideoFrames || (!truncated && (quality?.totalVideoFrames ?? 0) > samples.length);
@@ -258,9 +330,9 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
             video.remove();
             URL.revokeObjectURL(url);
             if (err) reject(err);
-            else if (!seek && samples.length < 3 && truncated) reject(new RetryPreview());
+            else if (!seek && samples.length < 3 && (truncated || !samples.length || videoDuration >= 0.3)) reject(new RetryPreview());
             else if (samples.length < 3) reject(error('Fewer than three pictures were presented. Try a longer excerpt.'));
-            else resolve({samples, aspect, skipped, truncated});
+            else resolve({samples, aspect, skipped, truncated, partial, seek});
         }
         function checkSize() {
             const w = video.videoWidth, h = video.videoHeight;
@@ -281,10 +353,24 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
             progress(timeUs/1e6, Math.min(CLIP_SECONDS, video.duration), samples.length, truncated);
             expectProgress();
         }
-        // Fallback uses the same sparse clock on both decks, never a mixture of
-        // requested seek times and presentation timestamps. Keep the video paused.
+        // Some mobile browsers omit seeked or loadeddata. The readiness poll
+        // also handles playback started directly by the user after stalled seeks.
+        function tick() {
+            if (finished || waiting || !ctx || video.seeking || video.readyState < 2) return;
+            if (!manual) return sought();
+            try {
+                checkSize();
+                const now = Math.round(video.currentTime * 1e6);
+                const limit = Math.round(Math.min(CLIP_SECONDS, video.duration) * 1e6);
+                if (now >= limit) return finish();
+                if (now < target || video.paused) return;
+                sample(now);
+                target = (Math.floor(now / SEEK_STEP_US) + 1) * SEEK_STEP_US;
+                if (target >= limit) finish();
+            } catch (e) { finish(e); }
+        }
         function sought() {
-            if (finished || !pending || video.seeking || video.readyState < 2) return;
+            if (finished || waiting || manual || !pending || video.seeking || video.readyState < 2) return;
             try {
                 if (Math.abs(video.currentTime - target/1e6) > .05) return;
                 pending = false;
@@ -327,7 +413,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
         }
         signal.addEventListener('abort', abort, {once:true});
         video.onerror = () => finish(error('The browser could not decode this file. Try H.264 in MP4.'));
-        video.onended = () => { if (!seek) finish(); };
+        video.onended = () => { if (!seek || manual) finish(); };
         video.onloadedmetadata = () => {
             try {
                 checkSize();
@@ -336,12 +422,14 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
                     throw error('Use matching display aspect ratios for a meaningful wipe.');
                 [width, height] = grid(expected || aspect);
                 ctx = canvas(width, height);
+                if (waiting) return;
                 expectProgress();
                 if (seek) {
+                    if (manual) return;
                     pending = true;
                     video.onloadeddata = video.oncanplay = video.onseeked = sought;
-                    if (video.readyState >= 2 && video.currentTime === 0) sought();
-                    else video.currentTime = 0;
+                    if (video.currentTime > .05) video.currentTime = 0;
+                    else sought();
                     return;
                 }
                 try {
@@ -352,41 +440,72 @@ function capture(file, mime, side, remote, signal, expected, seek, progress) {
             } catch (e) { finish(e); }
         };
         expectProgress(8000);
+        if (seek) poll = setInterval(tick, 40);
         $('decoding').append(video);
         video.src = url;
     });
 }
-async function localClips(signal, seek = false) {
+// Keep real timestamps. For an approximate comparison select the closest
+// captured picture per 100 ms interval instead of reopening a completed deck.
+function sparse(samples) {
+    const buckets = new Map();
+    for (const sample of samples) {
+        const slot = Math.round(sample.timeUs / SEEK_STEP_US);
+        const target = slot * SEEK_STEP_US;
+        if (target >= CLIP_SECONDS * 1e6) continue;
+        const prior = buckets.get(slot);
+        if (!prior || Math.abs(sample.timeUs-target) < Math.abs(prior.timeUs-target))
+            buckets.set(slot, sample);
+    }
+    return [...buckets.values()];
+}
+async function localClips(signal) {
     const clips = [];
+    let identical = false;
     for (const side of sides) {
         const id = side.toUpperCase();
         const file = files[side];
-        status(seek ? 'Playback stalled. Sampling both decks by time…' : 'Checking clip ' + id + '…');
-        display('placeholder', (seek ? 'Sampling ' : 'Opening ') + id + '…');
-        display('help', seek ? 'Approximate timing · 10 samples/s' : 'Keep this tab visible');
+        display('placeholder', 'Opening ' + id + '…');
+        display('help', 'Keep this tab visible');
+        status('Checking clip ' + id + '…');
         const mime = await readHeader(file, id, signal);
         check(signal);
-        // Both the muted decoder and speaker must use the recognized container.
         if (file.type !== mime) files[side] = file.slice(0, file.size, mime);
-        try {
-            const clip = await capture(file, mime, id, fromURL[side], signal, clips[0]?.aspect, seek,
-                (time, duration, count, trimmed) => {
-                    display('placeholder', (seek ? 'Sampling ' : 'Reading ') + id + ' · ' +
-                        Math.floor(time * 100 / duration) + '%');
-                    display('help', (trimmed ? 'First 4 s · ' : '') + count + ' samples · keep this tab visible');
-                });
-            clips.push(clip);
-        } catch (e) {
+        if (side === 'b' && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
+            display('placeholder', 'Checking for identical files…');
+            identical = await sameBytes(files.a, files.b, signal);
             check(signal);
-            if (seek || !(e instanceof RetryPreview)) throw e;
-            // Discard a successful first pass if only B stalled. Never retry
-            // a cancelled operation, an unsupported file or an input limit.
-            clips.length = 0;
-            return localClips(signal, true);
+            if (identical) {
+                clips.push(clips[0]);
+                break;
+            }
+        }
+        for (const seek of [false, true]) {
+            if (seek) {
+                status('Playback stalled on ' + id + '. Sampling that deck by time…');
+                display('placeholder', 'Sampling ' + id + '…');
+                display('help', 'Approximate timing · up to 10 samples/s');
+            }
+            try {
+                clips.push(await capture(file, mime, id, fromURL[side], signal, clips[0]?.aspect, seek,
+                    (time, duration, count, trimmed) => {
+                        display('placeholder', (seek ? 'Sampling ' : 'Reading ') + id + ' · ' +
+                            Math.floor(time * 100 / duration) + '%');
+                        display('help', (trimmed ? 'First 4 s · ' : '') + count + ' samples · keep this tab visible');
+                    }));
+                break;
+            } catch (e) {
+                check(signal);
+                if (seek || !(e instanceof RetryPreview)) throw e;
+            }
         }
     }
-    return {seek, sequences:clips.map(clip => clip.samples), skipped:clips.map(clip => clip.skipped),
-            truncated:clips.map(clip => clip.truncated)};
+    const seek = clips.some(clip => clip.seek);
+    const sequences = clips.map(clip => seek && !clip.seek ? sparse(clip.samples) : clip.samples);
+    if (sequences.some(samples => samples.length < 3))
+        throw new ClipError('Too few shared preview samples. Choose longer overlapping clips.');
+    return {seek, identical, sequences, skipped:clips.map(clip => clip.skipped),
+            partial:clips.map(clip => clip.partial), truncated:clips.map(clip => clip.truncated)};
 }
 function packed(samples) {
     const {width, height} = samples[0].image;
@@ -494,15 +613,22 @@ function visit(index) {
     player.draw(left,right,p,pos);
     wipe();
 }
-function present(demo, skipped = [false, false], truncated = [false, false], seek = false) {
+function present(demo, skipped = [false, false], truncated = [false, false], seek = false, identical = false, partial = [false, false]) {
     const {sequences, pairs, gaps, mean} = result;
     result.skipped = skipped;
     result.truncated = truncated;
     result.seek = seek;
-    const sampling = seek ? 'Seek preview · 10 samples/s. Both clocks show approximate seek times. Use a native decode to verify individual frames.' : '';
+    result.identical = identical;
+    result.partial = partial;
+    const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
+    const sampling = [
+        identical ? 'Identical files · Both decks use the same decoded pictures.' : '',
+        ended ? 'Partial preview · Capture stopped early on ' + ended + '.' : '',
+        seek ? 'Seek preview · Up to 10 samples/s. Timing is approximate. Verify individual frames with a native decode.' : '',
+    ].filter(Boolean).join(' ');
     const trimmed = ['A','B'].filter((_,i) => truncated[i]).join(' and ');
     const preview = trimmed ? 'Automatically trimmed ' + trimmed +
-        ' to the first 4 seconds or 240 pictures, whichever came first. Originals unchanged.' : '';
+        ' to the first 4 seconds or 240 pictures at most. Originals unchanged.' : '';
     const affected = ['A','B'].filter((_,i) => skipped[i]).join(' and ');
     const warning = affected ? 'The browser reported skipped or uncaptured pictures on ' + affected +
         '. A gap may come from playback. Verify it against a native decode.' : '';
@@ -517,7 +643,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     $('image').width = width;
     $('image').height = height;
     $('timeline').max = Math.max(1,pairs.length);
-    display('identity', demo ? 'Robot demo' : seek ? 'Seek preview · 10 Hz' : trimmed ? 'Trimmed preview' : 'Your clips');
+    display('identity', demo ? 'Robot demo' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
     display('count', pairs.length);
     display('grid', width + ' × ' + height + ' previews');
     display('quality', psnr(mean));
@@ -561,7 +687,7 @@ async function run(demo) {
     status('Preparing local previews…');
     sync();
     try {
-        const {sequences, skipped, truncated, seek} = demo ? {sequences:await example(signal)} : await localClips(signal);
+        const {sequences, skipped, truncated, seek, identical, partial} = demo ? {sequences:await example(signal)} : await localClips(signal);
         check(signal);
         display('placeholder', 'Aligning samples…');
         display('help', 'FrameAlign · Rust in WebAssembly');
@@ -569,7 +695,7 @@ async function run(demo) {
         const pairs = await align(packed(sequences[0]), packed(sequences[1]), {signal});
         check(signal);
         result = summarize(sequences, pairs);
-        present(demo, skipped, truncated, seek);
+        present(demo, skipped, truncated, seek, identical, partial);
     } catch (e) {
         const reason = signal.aborted ? signal.reason : e;
         const message = reason instanceof ClipError ? reason.message : signal.aborted ? 'Comparison cancelled.'
@@ -584,12 +710,13 @@ async function run(demo) {
 function download() {
     if (!result) return;
     const {sequences:[a,b], pairs} = result;
-    const rows = ['a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db,a_capture_warning,b_capture_warning,a_truncated,b_truncated,seek_preview'];
+    const rows = ['a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db,a_capture_warning,b_capture_warning,a_truncated,b_truncated,seek_preview,identical_files,a_partial,b_partial'];
     for (const p of pairs) {
         const left = a[p.reference], right = b[p.candidate];
         rows.push([p.reference+1,p.candidate+1,left.timeUs,right.timeUs,right.timeUs-left.timeUs,p.distance,
             p.mse.toFixed(6),p.mse === 0 ? 'Inf' : (10*Math.log10(255*255/p.mse)).toFixed(4),
-            ...result.skipped.map(Number),...result.truncated.map(Number),Number(result.seek)].join(','));
+            ...result.skipped.map(Number),...result.truncated.map(Number),Number(result.seek),
+            Number(result.identical),...result.partial.map(Number)].join(','));
     }
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'], {type:'text/csv'}));

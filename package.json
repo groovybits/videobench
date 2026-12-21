@@ -6,7 +6,7 @@
   "description": "Browser workbench for comparing matched video samples with FrameAlign",
   "scripts": {
     "test": "python3 tools/verify.py && node tests/privacy.mjs && sh tests/feed/test-feed.sh",
-    "test:browser": "node tests/ui/check.cjs && node tests/ui/controls.cjs && node tests/ui/phone.cjs && node tests/ui/stall.cjs",
+    "test:browser": "node tests/ui/check.cjs && node tests/ui/controls.cjs && node tests/ui/phone.cjs && node tests/ui/stall.cjs && node tests/ui/identical.cjs && node tests/ui/resume.cjs",
     "test:quality": "node tests/quality/check.mjs",
     "test:stress": "node tests/matcher/stress.mjs && node tests/ui/stress.cjs",
     "test:suite": "sh tests/suite/native.sh"

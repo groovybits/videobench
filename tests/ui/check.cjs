@@ -6,8 +6,8 @@ run(async ({p, click, text, done, fixture, requests}) => {
   async function checkMap(sourceLength, missing, warning = ['0','0']) {
     const [download] = await Promise.all([p.waitForEvent('download'), click('download')]);
     const [header, ...lines] = readFileSync(await download.path(), 'utf8').trim().split(/\r?\n/);
-    assert(header.endsWith(',a_capture_warning,b_capture_warning,a_truncated,b_truncated,seek_preview'));
-    for (const line of lines) assert.deepEqual(line.split(',').slice(-5), [...warning,'0','0','0']);
+    assert(header.endsWith(',a_capture_warning,b_capture_warning,a_truncated,b_truncated,seek_preview,identical_files,a_partial,b_partial'));
+    for (const line of lines) assert.deepEqual(line.split(',').slice(-8), [...warning,'0','0','0','0','0','0']);
     const pairs = lines.map(line => line.split(',').slice(0, 2).map(Number));
     const expected = Array.from({length: sourceLength - 1}, (_, i) => {
       const b = i + 1;
@@ -98,7 +98,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   assert.match(await report.innerText(), /86\.50/);
   assert.match(await report.innerText(), /0\.125/);
   await compare('portrait.webm', 'portrait.webm');
-  assert(await p.locator('#sampling-note').isHidden());
+  assert.match(await text('sampling-note'), /^Identical files · Both decks use the same decoded pictures\.$/);
   assert.equal(await report.innerText(), '');
   assert.equal(await text('count'), '10');
 
