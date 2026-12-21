@@ -1,5 +1,14 @@
 # VideoBench changes
 
+## [Ensomnia Labs video tools 0.2.0-alpha.1](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-alpha.1) · December 21, 2026
+
+* Coordinate all five repositories under [one release manifest](suite.json). Keep existing Cargo versions. See the [test results and roadmap](RELEASE.md) for supported uses and known limits.
+* Report browser capture warnings separately for A and B in the printed report and CSV. This appends two fields to the CSV. Existing columns retain their positions. Reset the monitor geometry when switching aspect ratios.
+* Allocate media buffers as bytes arrive. Cancel rejected responses, validate MP4 box sizes, handle stalled reads and worker setup errors, and keep failure messages independent of user URLs.
+* Use the detected media type for audio and video. Restrict copied FFmpeg commands to two local MP4 inputs with external track references disabled.
+* Add repeated playback, real worker, report, app policy, native regression checks and FFmpeg boundary tests. See [privacy and security limits](SECURITY.md).
+* Preserve all existing picture matching algorithms. This milestone changes validation, reporting and how the projects ship together.
+
 ## [0.1.0](https://github.com/groovybits/videobench/releases/tag/v0.1.0) · December 21, 2026
 
 First public research preview at [Ensomnia Labs](https://ensomnia.net/lab/videobench/).

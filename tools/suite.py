@@ -1,0 +1,72 @@
+"""Check the coordinated release against local checkouts or public GitHub tags."""
+import argparse
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = json.loads((ROOT / 'suite.json').read_text())
+tag = spec['tag']
+
+
+def require(value, message):
+    if not value:
+        raise SystemExit(message)
+
+
+def git(path, *args):
+    return subprocess.check_output(['git', '-C', str(path), *args], text=True,
+                                   timeout=45, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'}).strip()
+
+
+def check(remote):
+    version = spec['version']
+    require(re.fullmatch(r'\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?', version), 'Invalid suite version')
+    require(tag == 'suite-v' + version, 'Unexpected tag')
+    require(spec['stage'] == (version.split('-')[1].split('.')[0] if '-' in version else 'stable'),
+            'Stage does not match version')
+    require(spec['release'] == 'https://github.com/groovybits/videobench/releases/tag/' + tag,
+            'Incorrect release URL')
+    require(json.loads((ROOT / 'package.json').read_text())['version'] == version, 'Incorrect package version')
+    html = (ROOT / 'lab/videobench/index.html').read_text()
+    require(spec['release'] in html and '"softwareVersion":"' + version + '"' in html, 'Incorrect web version')
+    require(set(spec['components']) == {'core', 'filter', 'gallery', 'rog', 'videobench'}, 'Incomplete release set')
+    require(set(spec['test_support']) == {'ph'}, 'Missing package integration checks')
+    require(set(spec['components']['filter']['filters']) == {'framealign','phalign','audioalign','avalign'}
+            and spec['components']['rog']['filters'] == ['roguedetect'], 'Incomplete filter list')
+    for name, entry in {**spec['components'], **spec['test_support']}.items():
+        repo, rev = entry['source'], entry['revision']
+        require(re.fullmatch(r'groovybits/[a-z0-9-]+', repo), 'Unexpected repository')
+        if name == 'videobench':
+            require(rev == tag, 'Website must use coordinated release tag')
+            rev = git(ROOT, 'rev-parse', 'HEAD')
+        require(re.fullmatch('[0-9a-f]{40}', rev), 'Missing commit pin')
+        if remote:
+            if name not in spec['components']:
+                continue
+            ref = 'refs/tags/' + tag
+            output = git(ROOT, 'ls-remote', '--tags', 'https://github.com/' + repo + '.git', ref, ref + '^{}')
+            refs = {refname: oid for oid,refname in (line.split() for line in output.splitlines())}
+            require(refs.get(ref + '^{}', refs.get(ref)) == rev, 'Tag mismatch in ' + repo)
+        else:
+            if name == 'videobench':
+                continue
+            require(os.environ.get(name), f'Set {name} to the path of {repo} at {rev}')
+            path = Path(os.environ[name]).resolve()
+            require(git(path, 'rev-parse', 'HEAD') == rev, 'Checkout mismatch in ' + repo)
+            require(not git(path, 'status', '--porcelain', '--untracked-files=no'), 'Tracked changes in ' + repo)
+            if 'crate' in entry:
+                manifest = (path / 'Cargo.toml').read_text()
+                require(f'version = "{entry["version"]}"' in manifest and
+                        f'name = "{entry["crate"]}"' in manifest, 'Wrong crate in ' + repo)
+            if name == 'gallery':
+                require((path / 'VERSION').read_text().strip() == entry['version'], 'Incorrect Gallery version')
+        print(repo, rev, 'verified')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--remote', action='store_true', help='Check public tags via GitHub HTTPS')
+    check(parser.parse_args().remote)

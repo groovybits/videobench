@@ -1,0 +1,38 @@
+// Inspect the release's static page policy and report boundary without any network.
+import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
+import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
+const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
+const html = file('index.html');
+const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
+assert.equal(policy.length, 1);
+const segments = policy[0].split('content="')[1].slice(0,-1).split(';').map(s => s.trim().split(/\s+/));
+const actual = Object.fromEntries(segments.map(([key,...values]) => [key, values]));
+assert.equal(segments.length, Object.keys(actual).length);
+const deny = ['default-src','connect-src','base-uri','form-action','frame-src','object-src'];
+assert.deepEqual(actual, {
+  ...Object.fromEntries(deny.map(key => [key, ["'none'"]])),
+  'script-src': ["'self'", "'wasm-unsafe-eval'"], 'style-src': ["'self'"],
+  'worker-src': ["'self'"], 'img-src': ["'self'"], 'media-src': ['blob:']
+});
+assert.match(html, /name="referrer" content="no-referrer"/);
+assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./bench.js']);
+for (const name of ['bench.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js']) {
+  assert.doesNotMatch(file(name), /\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|innerHTML|outerHTML|insertAdjacentHTML|eval)\b/, name);
+}
+const frames=Array.from({length:2048}, (_,frameNum)=>({frameNum,metrics:{vmaf:frameNum%100}}));
+const data=JSON.stringify({frames});
+for(let i=0;i<25;i++){
+  const report=parseQualityReport(data);
+  assert.equal(report.count,2048);
+  assert.equal(report.rows[0].worst,0);
+  assert.equal(report.rows[0].mean,frames.reduce((sum,f)=>sum+f.metrics.vmaf,0)/frames.length);
+}
+for (const bad of [true,undefined,{},[],null,'', ' '.repeat(4194305),
+  JSON.stringify({frames:[...frames, {frameNum:2048,metrics:{vmaf:99}}]})]) {
+  assert.throws(()=>parseQualityReport(bad));
+}
+const command=qualityCommand(new Set(['VMAF']));
+assert.equal(command, qualityCommand(new Set(['VMAF','user input'])));
+assert.equal(command.split('-protocol_whitelist file').length-1,2);
+console.log('PASS page policy, static storage and rendering checks, 25 × 2,048 report rows, command isolation.');

@@ -10,6 +10,11 @@ const HLS_ERROR = 'Choose an unencrypted fMP4 media playlist with a same-origin 
 const NETWORK_ERROR = 'Could not read this clip. Check the URL and CORS access. Redirects and logins are unsupported.';
 const TIME_ERROR = 'The HTTPS clip took too long to load. Try a shorter or smaller sample.';
 const MEDIA_ERROR = 'The response is not a supported, self-contained MP4 or WebM clip.';
+const SIZE_ERROR = 'Choose a clip no larger than 20 MiB.';
+const LIST_SIZE_ERROR = 'Playlist exceeds 128 KiB.';
+const INIT_SIZE_ERROR = 'HLS initialization exceeds 1 MiB.';
+const messages = new Set([URL_ERROR, HLS_ERROR, NETWORK_ERROR, TIME_ERROR, MEDIA_ERROR,
+    SIZE_ERROR, LIST_SIZE_ERROR, INIT_SIZE_ERROR]);
 class FeedError extends Error {}
 function invalid(reason) { throw new FeedError(reason); }
 
@@ -88,36 +93,48 @@ const types = {
     segment: ['video/mp4','application/mp4','video/iso.segment','application/octet-stream']
 };
 async function read(url, kind, limit, signal) {
+    if (signal.aborted) invalid(TIME_ERROR);
     const response = await fetch(url.href, {
         method:'GET', mode:'cors', credentials:'omit', referrerPolicy:'no-referrer',
         redirect:'error', cache:'no-store', signal
     });
-    const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-    if (response.status !== 200 || response.redirected || !response.body ||
-        (response.url && response.url !== url.href)) invalid(NETWORK_ERROR);
-    if (!types[kind].includes(mime)) invalid(kind === 'playlist' ? HLS_ERROR : MEDIA_ERROR);
-    const tooLarge = kind === 'playlist' ? 'Playlist exceeds 128 KiB.' :
-        kind === 'init' ? 'HLS initialization exceeds 1 MiB.' : 'Choose a clip no larger than 20 MiB.';
-    const length = response.headers.get('content-length');
-    if (length && (!/^\d+$/.test(length) || Number(length) > limit)) invalid(tooLarge);
-    // A server may omit Content-Length or return compressed content. Count
-    // decoded bytes while reading instead of allocating an unbounded Blob.
-    const data = new Uint8Array(limit);
-    const reader = response.body.getReader();
-    let size = 0;
+    const reader = response.body?.getReader();
     try {
+        if (signal.aborted) invalid(TIME_ERROR);
+        if (response.status !== 200 || response.redirected || !reader ||
+            (response.url && response.url !== url.href)) invalid(NETWORK_ERROR);
+        const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+        if (!types[kind].includes(mime)) invalid(kind === 'playlist' ? HLS_ERROR : MEDIA_ERROR);
+        const tooLarge = kind === 'playlist' ? LIST_SIZE_ERROR : kind === 'init' ? INIT_SIZE_ERROR : SIZE_ERROR;
+        const length = response.headers.get('content-length');
+        if (length !== null && (!/^\d+$/.test(length) || Number(length) > limit)) invalid(tooLarge);
+        // Length can be missing or compressed. Grow from actual decoded bytes,
+        // keeping a single bounded buffer even with many tiny chunks.
+        let data = new Uint8Array(0), size = 0;
         for (;;) {
             const {value,done} = await reader.read();
+            if (signal.aborted) invalid(TIME_ERROR);
             if (done) break;
             if (value.length > limit - size) invalid(tooLarge);
+            if (size + value.length > data.length) {
+                const capacity = Math.max(65536, data.length * 2, size + value.length);
+                const next = new Uint8Array(Math.min(capacity, limit));
+                next.set(data.subarray(0, size));
+                data = next;
+            }
             data.set(value, size);
             size += value.length;
         }
+        if (!size) invalid(MEDIA_ERROR);
+        return data.subarray(0, size);
+    } catch (err) {
+        // Stop an unread or oversized body immediately. Never wait on the
+        // remote endpoint to acknowledge cancellation before reporting failure.
+        reader?.cancel().catch(()=>{});
+        throw err;
     } finally {
-        reader.releaseLock();
+        reader?.releaseLock();
     }
-    if (!size) invalid(MEDIA_ERROR);
-    return data.subarray(0, size);
 }
 
 function checkMP4(data, kind) {
@@ -132,6 +149,9 @@ function checkMP4(data, kind) {
         const size = view.getUint32(offset);
         if (size < 8 || size > data.length - offset ||
             (!offset && (kind === 'segment' ? !['styp','sidx','moof','emsg'].includes(name) : name !== 'ftyp'))) invalid(MEDIA_ERROR);
+        if ((name === 'ftyp' || name === 'moov') && boxes.has(name)) invalid(MEDIA_ERROR);
+        if (kind === 'segment' && name === 'mdat' && !boxes.has('moof')) invalid(HLS_ERROR);
+        if (kind === 'init' && name === 'moof') invalid(HLS_ERROR);
         boxes.add(name);
         offset += size;
     }
@@ -182,10 +202,16 @@ export async function loadFeed(raw, {signal} = {}) {
     const stopped = () => new DOMException('HTTPS import cancelled.', 'AbortError');
     if (signal?.aborted) throw stopped();
     return new Promise((resolve, reject) => {
-        const worker = new Worker(new URL('./feed.js', import.meta.url), {type:'module',credentials:'omit'});
+        let worker;
+        try { worker = new Worker(new URL('./feed.js', import.meta.url), {type:'module',credentials:'omit'}); }
+        catch { return reject(new FeedError(NETWORK_ERROR)); }
+        let finished = false;
         const finish = (fn, value) => {
+            if (finished) return;
+            finished = true;
             clearTimeout(timer);
             signal?.removeEventListener('abort', abort);
+            worker.onmessage = worker.onerror = worker.onmessageerror = null;
             worker.terminate();
             fn(value);
         };
@@ -194,11 +220,17 @@ export async function loadFeed(raw, {signal} = {}) {
         const fail = () => finish(reject, new FeedError(NETWORK_ERROR));
         worker.onerror = worker.onmessageerror = fail;
         worker.onmessage = ({data}) => {
-            if (data?.error) return finish(reject, new FeedError(data.error));
-            if (!(data?.file instanceof Blob) || data.file.size < 1 || data.file.size > MEDIA_LIMIT) return fail();
+            if (data?.error) return finish(reject, new FeedError(messages.has(data.error) ? data.error : NETWORK_ERROR));
+            if (!(data?.file instanceof File) || data.file.size < 1 || data.file.size > MEDIA_LIMIT) return fail();
+            const hls = /\.m3u8$/i.test(url.pathname);
+            const ext = /\.webm$/i.test(url.pathname) ? 'webm' : 'mp4';
+            const name = hls ? 'HLS-segment.mp4' : 'HTTPS-clip.' + ext;
+            if (data.kind !== (hls ? 'hls' : 'direct') || data.file.name !== name ||
+                data.file.type !== 'video/' + ext) return fail();
             finish(resolve, data);
         };
         signal?.addEventListener('abort', abort, {once:true});
-        worker.postMessage(url.href);
+        try { worker.postMessage(url.href); }
+        catch { fail(); }
     });
 }

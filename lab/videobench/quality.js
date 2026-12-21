@@ -15,7 +15,9 @@ export function qualityCommand(selected) {
   const score = model || options
     ? ';[vc][vr]libvmaf=model=' + model + options + ':log_fmt=json:log_path=quality.json[q]' : '';
   return [
-    'ffmpeg-phalign -hide_banner -nostdin -nostats -i reference.mp4 -i encode.mp4',
+    'ffmpeg-phalign -hide_banner -nostdin -nostats',
+    '  -protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i reference.mp4',
+    '  -protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i encode.mp4',
     "  -filter_complex '" + filter + score + "'",
     (score ? "  -map '[q]'" : "  -map '[vr]' -map '[vc]'") + ' -f null - 2>alignment.log',
   ].join(' \\\n');
@@ -34,7 +36,7 @@ const fields = [
 // Recompute the means from individual pairs. Never render unknown keys or strings.
 export function parseQualityReport(text) {
   const invalid = new Error('Invalid or incomplete FFmpeg quality report');
-  if (!text || text.length > maxBytes) throw invalid;
+  if (typeof text !== 'string' || !text || text.length > maxBytes) throw invalid;
   const frames = JSON.parse(text)?.frames;
   if (!Array.isArray(frames) || !frames.length || frames.length > 2048 ||
       frames.some((f,i) => f?.frameNum !== i || !f.metrics || typeof f.metrics !== 'object' || Array.isArray(f.metrics))) throw invalid;
@@ -45,7 +47,7 @@ export function parseQualityReport(text) {
     let sum = 0, worst = 0;
     for (const [i, {metrics}] of frames.entries()) {
       const value = metrics[key];
-      if (!Number.isFinite(value) || Math.abs(value) > 10000) throw invalid;
+      if (!Object.hasOwn(metrics, key) || !Number.isFinite(value) || Math.abs(value) > 10000) throw invalid;
       sum += value;
       const prev = frames[worst].metrics[key];
       if (lowerIsBetter ? value > prev : value < prev) worst = i;
@@ -89,7 +91,7 @@ export function mountQuality(panel) {
   const keys = add(top, 'div', 'q-keys');
   keys.setAttribute('role', 'group');
   keys.setAttribute('aria-label', 'Include in FFmpeg command');
-  add(panel, 'p', 'q-guide', 'Choose metrics, then run the command in your terminal with the custom ffmpeg-phalign build. Use a fresh folder with reference.mp4 and encode.mp4. The browser only prepares the command and reads the report.');
+  add(panel, 'p', 'q-guide', 'Choose metrics, then run the command in a fresh folder with two trusted, self-contained MP4 files named reference.mp4 and encode.mp4. The custom ffmpeg-phalign build runs locally. Open its JSON report here.');
   const consoleBox = add(panel, 'div', 'q-console');
   const command = add(consoleBox, 'pre');
   command.tabIndex = 0;

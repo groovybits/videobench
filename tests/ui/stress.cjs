@@ -1,0 +1,224 @@
+// Reuse a single tab. All media, report content and HTTP replies are synthetic.
+// Count lifetimes here rather than assuming GC or OS memory reclamation.
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const {readFileSync} = require('node:fs');
+const run = require('./browser.cjs');
+
+run(async ({p, click, text, done, fixture, media, requests}) => {
+  const source = (id, file) => p.locator('#' + id).setInputFiles(
+    typeof file === 'string' ? fixture(file) : file);
+  const pair = async (a, b) => { await source('a', a); await source('b', b); };
+  const report = p.locator('#quality-panel .q-report');
+  const quality = p.locator('#quality-panel input[type=file]');
+  const submit = (name, buffer) => quality.setInputFiles({name, buffer, mimeType:'application/json'});
+  const compare = async () => { await click('compare'); await done(); };
+  const play = () => p.locator('#play[aria-pressed=true]').waitFor();
+  const state = () => p.evaluate(() => window.lifecycle());
+  async function released() {
+    const {activeURLs, activeWorkers, videos, audio} = await state();
+    assert.deepEqual({activeURLs, activeWorkers, videos, audio},
+      {activeURLs:0, activeWorkers:0, videos:0, audio:0});
+  }
+  async function cleared() {
+    await released();
+    assert.equal(await text('count'), '');
+    assert.equal(await report.innerText(), '');
+    assert(await p.locator('#compare').isDisabled());
+    assert(await p.locator('#play').isDisabled());
+    assert.equal(await p.locator('#sound-off').getAttribute('aria-pressed'), 'true');
+    for (const id of ['a','b']) {
+      assert.equal(await p.locator('#url-'+id).inputValue(), '');
+      assert.equal(await p.locator('#'+id).inputValue(), '');
+    }
+  }
+
+  await p.evaluate(() => {
+    const urls = new Set(), workers = new Set(), sources = new Set();
+    const create = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL);
+    let totalURLs=0, totalWorkers=0, peakURLs=0, peakWorkers=0, peakAudio=0;
+    URL.createObjectURL = obj => {
+      const id = create(obj);
+      urls.add(id); totalURLs++; peakURLs = Math.max(peakURLs, urls.size);
+      return id;
+    };
+    URL.revokeObjectURL = id => { urls.delete(id); revoke(id); };
+    window.Worker = class extends Worker {
+      constructor(...args) {
+        super(...args);
+        workers.add(this); totalWorkers++; peakWorkers = Math.max(peakWorkers, workers.size);
+      }
+      terminate() { workers.delete(this); super.terminate(); }
+    };
+    // Drop references as soon as the monitor releases its source.
+    window.Audio = class extends Audio {
+      play() {
+        sources.add(this); peakAudio = Math.max(peakAudio, sources.size);
+        return super.play();
+      }
+      load() {
+        if (this.paused && !this.hasAttribute('src')) sources.delete(this);
+        return super.load();
+      }
+    };
+    window.lifecycle = () => ({
+      activeURLs: urls.size, activeWorkers: workers.size, videos: document.querySelectorAll('video').length,
+      audio: sources.size, totalURLs, totalWorkers, peakURLs, peakWorkers, peakAudio,
+    });
+  });
+
+  await click('clear');
+  for (let i = 0; i < 25; i++) {
+    await click('demo');
+    await done();
+    assert.equal(await text('count'), '23', await text('status'));
+    await p.evaluate(() => {
+      for (const key of ['prev', 'next', 'mode-delta', 'mode-wipe', 'jump']) {
+        document.getElementById(key).click();
+      }
+    });
+    await click('clear');
+    await cleared();
+  }
+  console.log('25 demo, transport and clear cycles passed.');
+
+  // Pause the worker GET before any response arrives, then cancel from the UI.
+  const remote = media + 'sound-a.mp4';
+  let signal, deadline;
+  const blocked = new Promise(resolve => { signal = resolve; });
+  const hold = route => signal(route);
+  await p.context().route(remote, hold);
+  await p.locator('#feed-a summary').click();
+  await p.locator('#url-a').fill(remote);
+  await click('load-a');
+  const pending = await Promise.race([
+    blocked,
+    new Promise((_, reject) => {
+      deadline = setTimeout(() => reject(new Error('Expected a synthetic clip request')), 5000);
+    }),
+  ]).finally(() => clearTimeout(deadline));
+  try {
+    assert.equal(pending.request().method(), 'GET');
+    assert.equal((await state()).activeWorkers, 1);
+    await click('stop'); await done();
+    assert.match(await text('status'), /cancelled/i);
+    await cleared();
+  } finally {
+    await pending.abort();
+    await p.context().unroute(remote, hold);
+  }
+
+  await pair('a.mp4', 'b.mp4');
+  for (let i = 0; i < 10; i++) {
+    await click('compare');
+    await p.waitForFunction(() => document.querySelector('#decoding video')?.currentTime > 0);
+    await click('stop'); await done();
+    assert.match(await text('status'), /cancelled/i);
+    assert(await p.locator('#compare').isEnabled());
+    await released();
+  }
+  console.log('Cancelled one in-flight URL worker and ten active decodes.');
+
+  const invalid = (name, buffer) => ({name, mimeType:'video/mp4', buffer});
+  for (const size of [0, 20 * 1024 * 1024 + 1]) {
+    await source('a', invalid('size.mp4', Buffer.alloc(size)));
+    assert(await p.locator('#compare').isDisabled());
+    assert.match(await text('status'), /20 MiB/);
+    await released();
+  }
+  for (const file of [
+    invalid('playlist.mp4', Buffer.from('#EXTM3U\nhttps://invalid.example.org/video.mp4')),
+    invalid('truncated.mp4', readFileSync(fixture('a.mp4')).subarray(0, 32)),
+    'wide.mp4', 'long.mp4', 'portrait.webm',
+  ]) {
+    await source('a', file);
+    await compare();
+    assert.equal(await text('count'), '');
+    assert.match(await text('status'), /local MP4|decode|1080p|four seconds|aspect|container|invalid/i);
+    await released();
+  }
+  console.log('Rejected seven empty, oversized, malformed or incompatible clips.');
+
+  // Simulate replacement while asynchronous JSON parsing is still pending.
+  const stub = Buffer.from(JSON.stringify({
+    frames:Array.from({length:2048}, (_,frameNum)=>({frameNum, metrics:{vmaf:80}})),
+  }));
+  await submit('limit.json', stub);
+  await report.getByText(/2048 pairs/).waitFor();
+  await source('a', 'a.mp4');
+  assert.equal(await report.innerText(), '');
+  await p.evaluate(() => {
+    const original = File.prototype.text;
+    File.prototype.text = function () {
+      File.prototype.text = original;
+      const file = this;
+      return new Promise(resolve => {
+        window.resumeReport = async () => resolve(await original.call(file));
+      });
+    };
+  });
+  await submit('slow.json', stub);
+  await p.waitForFunction(() => !!window.resumeReport);
+  await source('b', 'sound-b.mp4');
+  await p.evaluate(() => window.resumeReport());
+  assert.equal(await report.innerText(), '');
+  for (const [name, buffer] of [
+    ['wrong.txt', stub], ['empty.json', Buffer.alloc(0)], ['invalid.json', Buffer.from('{"frames":false}')],
+    ['huge.json', Buffer.alloc(4 * 1024 * 1024 + 1)],
+  ]) {
+    await submit(name, buffer);
+    const expected = name === 'invalid.json' ? /Could not read/ : /Choose a JSON/;
+    await p.locator('#quality-panel .q-status').getByText(expected).waitFor();
+    assert.equal(await report.innerText(), '');
+  }
+  console.log('Report limits and stale import handling passed.');
+
+  for (let i = 0; i < 3; i++) {
+    await pair('sound-a.mp4','sound-b.mp4');
+    await compare();
+    assert.equal(await text('count'), '47', await text('status'));
+    await p.locator('#speed').selectOption('0.5');
+    await click('sound-a'); await click('play'); await play();
+    await p.waitForFunction(() => window.lifecycle().audio === 1);
+    await p.evaluate(() => {
+      for (let j=0; j<40; j++) document.getElementById(j%2 ? 'sound-a' : 'sound-b').click();
+    });
+    await play();
+    assert.equal((await state()).audio, 1);
+    await click('eject-b');
+    await cleared();
+    await click('clear');
+    await cleared();
+  }
+  console.log('Three H.264 comparisons, 120 speaker switches and playback ejections passed.');
+
+  execFileSync('ffmpeg', ['-nostdin','-loglevel','error','-n','-f','lavfi','-i',
+    'testsrc2=size=320x180:rate=60:duration=4','-vf','scale=1920:1080:flags=neighbor',
+    '-an','-c:v','libx264','-preset','ultrafast','-crf','28','-threads','2','-pix_fmt','yuv420p',
+    fixture('limit.mp4')]);
+  await pair('limit.mp4', 'limit.mp4');
+  await compare();
+  const n = Number(await text('count'));
+  const presented = await Promise.all(['a','b'].map(async side =>
+    Number((await text('unpaired-'+side)).match(/of (\d+) unpaired/)?.[1])));
+  assert(n > 0 && presented.every(total => n <= total && total <= 240), await text('status'));
+  if (presented.some(k => k < 240)) assert.match(await text('status'), /skipped|uncaptured/i);
+  const [download] = await Promise.all([p.waitForEvent('download'), click('download')]);
+  const rows = readFileSync(await download.path(), 'utf8').trim().split('\n').slice(1);
+  assert.equal(rows.length, n);
+  // Same file in both decks. A missed presentation can change the sample
+  // index but no accepted pair should connect two different source times.
+  for (const row of rows) {
+    const [, , timeA, timeB] = row.split(',');
+    assert.equal(timeA, timeB, 'Wrong source time on a self-comparison: ' + row);
+  }
+  console.log('4 s 1080p60 self-comparison. Presented', presented, 'paired', n, 'of 240.');
+  await p.waitForFunction(() => window.lifecycle().activeURLs === 0);
+  await click('clear'); await cleared();
+  const stats = await state();
+  assert.equal(stats.peakURLs, 1);
+  assert.equal(stats.peakWorkers, 1);
+  assert.equal(stats.peakAudio, 1);
+  assert.deepEqual(requests, []);
+  console.log('Lifecycle counters after cleanup', stats);
+});

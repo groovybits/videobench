@@ -371,3 +371,5 @@ radial-gradient(circle at center,#0a1115 0 4px,#797963 4.5px,#fffced 5.5px,trans
  #results #gap-info::details-content{content-visibility:visible;display:block}
  #results .paper-foot{font-size:8pt}
 }
+#sampling-note{padding:.7rem 1rem;color:#60280b;background:#fff0ca;border-left:4px solid #bb5319;font-weight:600;line-height:1.45;break-inside:avoid}
+.eyebrow a{text-decoration:underline;text-underline-offset:3px;color:var(--aqua)}

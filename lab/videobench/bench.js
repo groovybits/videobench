@@ -94,6 +94,10 @@ function reset(message, help = '') {
     show('results', false);
     $('gaps').replaceChildren();
     $('gap-info').open = false;
+    $('sampling-note').textContent = '';
+    show('sampling-note', false);
+    $('stage').style.width = $('stage').style.height = '';
+    $('stage').classList.remove('narrow');
     for (const id of ['count','grid','quality','coverage-a','coverage-b','unpaired-a','unpaired-b','details','gap-label'])
         display(id, '');
     $('image').width = 320;
@@ -115,7 +119,7 @@ function reset(message, help = '') {
 function choose(side, file) {
     files[side] = file;
     feedState[side].input.value='';feedState[side].box.open=false;
-    const name = file ? file.name.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 128)
+    const name = file ? file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 128) || 'Local clip'
                       : 'Choose or drop ' + (side === 'a' ? 'original' : 'encode');
     display('name-' + side, name);
     $('pick-' + side).classList.toggle('picked', !!file);
@@ -236,7 +240,8 @@ function capture(file, mime, side, signal, expected, progress) {
                 lastPresented = meta.presentedFrames;
                 if (samples.length && timeUs < samples.at(-1).timeUs)
                     throw error('Timestamps run backwards in this clip.');
-                if (!samples.length || timeUs > samples.at(-1).timeUs) {
+                if (samples.length && timeUs === samples.at(-1).timeUs) skipped = true;
+                else {
                     if (samples.length >= SAMPLE_LIMIT) throw error('More than 240 samples. Try a shorter excerpt.');
                     ctx.drawImage(video, 0, 0, width, height);
                     samples.push({timeUs, image: ctx.getImageData(0, 0, width, height)});
@@ -273,13 +278,15 @@ async function localClips(signal) {
         status('Checking clip ' + id + '…');
         const mime = await identify(file, id);
         check(signal);
+        // Both the muted decoder and speaker must use the recognized container.
+        if (file.type !== mime) files[side] = file.slice(0, file.size, mime);
         const clip = await capture(file, mime, id, signal, clips[0]?.aspect, (time, duration, count) => {
             display('placeholder', 'Reading ' + id + ' · ' + Math.floor(time * 100 / duration) + '%');
             display('help', count + ' samples · keep this tab visible');
         });
         clips.push(clip);
     }
-    return {sequences:clips.map(clip => clip.samples), skipped:clips.some(clip => clip.skipped)};
+    return {sequences:clips.map(clip => clip.samples), skipped:clips.map(clip => clip.skipped)};
 }
 function packed(samples) {
     const {width, height} = samples[0].image;
@@ -387,8 +394,14 @@ function visit(index) {
     player.draw(left,right,p,pos);
     wipe();
 }
-function present(demo, skipped) {
+function present(demo, skipped = [false, false]) {
     const {sequences, pairs, gaps, mean} = result;
+    result.skipped = skipped;
+    const affected = ['A','B'].filter((_,i) => skipped[i]).join(' and ');
+    const warning = affected ? 'The browser reported skipped or uncaptured pictures on ' + affected +
+        '. A gap may come from playback. Verify it against a native decode.' : '';
+    display('sampling-note', warning);
+    show('sampling-note', !!warning);
     const {width, height} = sequences[0][0].image;
     // Keep the drag surface exactly on the visible pixels, including on portrait inputs.
     const fraction = (width/height) / (16/9);
@@ -422,8 +435,8 @@ function present(demo, skipped) {
     let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Drag the divider and step across the gap.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
     if (!pairs.length) note = 'No reliable correspondence was found. Check the inputs for overlapping content.';
-    if (skipped) note += ' The browser reported skipped or uncaptured frames. Try shorter clips before interpreting gaps.';
-    status(note, skipped || !pairs.length);
+    if (warning) note += ' ' + warning;
+    status(note, !!warning || !pairs.length);
 }
 async function run(demo) {
     if (task || (!demo && (!files.a || !files.b))) return;
@@ -465,11 +478,12 @@ async function run(demo) {
 function download() {
     if (!result) return;
     const {sequences:[a,b], pairs} = result;
-    const rows = ['a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db'];
+    const rows = ['a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db,a_capture_warning,b_capture_warning'];
     for (const p of pairs) {
         const left = a[p.reference], right = b[p.candidate];
         rows.push([p.reference+1,p.candidate+1,left.timeUs,right.timeUs,right.timeUs-left.timeUs,p.distance,
-            p.mse.toFixed(6),p.mse === 0 ? 'Inf' : (10*Math.log10(255*255/p.mse)).toFixed(4)].join(','));
+            p.mse.toFixed(6),p.mse === 0 ? 'Inf' : (10*Math.log10(255*255/p.mse)).toFixed(4),
+            ...result.skipped.map(Number)].join(','));
     }
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'], {type:'text/csv'}));

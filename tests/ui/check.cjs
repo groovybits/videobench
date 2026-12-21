@@ -3,9 +3,11 @@ const {readFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
 run(async ({p, click, text, done, fixture, requests}) => {
-  async function checkMap(sourceLength, missing) {
+  async function checkMap(sourceLength, missing, warning = ['0','0']) {
     const [download] = await Promise.all([p.waitForEvent('download'), click('download')]);
-    const lines = readFileSync(await download.path(), 'utf8').trim().split('\n').slice(1);
+    const [header, ...lines] = readFileSync(await download.path(), 'utf8').trim().split(/\r?\n/);
+    assert(header.endsWith(',a_capture_warning,b_capture_warning'));
+    for (const line of lines) assert.deepEqual(line.split(',').slice(-2), warning);
     const pairs = lines.map(line => line.split(',').slice(0, 2).map(Number));
     const expected = Array.from({length: sourceLength - 1}, (_, i) => {
       const b = i + 1;
@@ -64,6 +66,24 @@ run(async ({p, click, text, done, fixture, requests}) => {
   assert.equal(await text('count'), '47', await text('status'));
   await checkMap(48, 16);
 
+  // Report an uncaptured presentation only on deck B, regardless of host load.
+  await p.evaluate(() => {
+    const proto = HTMLVideoElement.prototype, real = proto.getVideoPlaybackQuality;
+    let called = 0;
+    proto.getVideoPlaybackQuality = function () {
+      if (++called === 1) return real.call(this);
+      proto.getVideoPlaybackQuality = real;
+      return {droppedVideoFrames: 1};
+    };
+  });
+  await click('compare');
+  await done();
+  assert.match(await text('sampling-note'), /on B\./);
+  await p.emulateMedia({media:'print'});
+  assert(await p.locator('#sampling-note').isVisible());
+  await p.emulateMedia({media:'screen'});
+  await checkMap(48, 16, ['0','1']);
+
   // Synthetic two-row parser fixture only. No native FFmpeg scores are asserted here.
   const frames = [
     {frameNum: 0, metrics: {vmaf: 85, cambi_full_reference: .05}},
@@ -77,6 +97,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   assert.match(await report.innerText(), /86\.50/);
   assert.match(await report.innerText(), /0\.125/);
   await compare('portrait.webm', 'portrait.webm');
+  assert(await p.locator('#sampling-note').isHidden());
   assert.equal(await report.innerText(), '');
   assert.equal(await text('count'), '10');
 

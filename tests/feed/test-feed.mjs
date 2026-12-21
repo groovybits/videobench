@@ -13,21 +13,16 @@ const mp4 = local('sample.mp4'), webm = local('sample.webm');
 const init = local('init.mp4'), first = local('list0.m4s');
 const manifest = String(local('list.m3u8'));
 const list = url('list.m3u8');
-let calls = [], routes = new Map(), workerCount=0;
+let calls = [], routes = new Map(), workerCount=0, terminations=0;
+const requests = [];
 globalThis.fetch = async (address, options) => {
     calls.push(address);
-    assert.equal(options.method, 'GET');
-    assert.equal(options.redirect,'error');
-    assert.equal(options.credentials,'omit');
-    assert.equal(options.mode,'cors');
-    assert.equal(options.cache,'no-store');
-    assert.equal(options.referrerPolicy,'no-referrer');
-    assert.equal(options.body, undefined);
-    assert.ok(options.signal instanceof AbortSignal);
-    assert.ok(routes.has(address), 'Unexpected request');
-    return routes.get(address)();
+    // Save the policy for assertions outside the loader's error handler.
+    // A rejected request must not turn a policy test into a false pass.
+    requests.push({expected:routes.has(address), options});
+    return routes.get(address)(options);
 };
-globalThis.Worker = class {
+const MockWorker = globalThis.Worker = class {
     constructor(moduleURL, options) {
         assert.equal(moduleURL.href,new URL('../../lab/videobench/feed.js',import.meta.url).href);
         assert.equal(options.type,'module');
@@ -35,7 +30,11 @@ globalThis.Worker = class {
         this.id = ++workerCount;
         this.live = true;
     }
-    terminate() { this.live = false; }
+    terminate() {
+        assert.ok(this.live, 'Worker terminated more than once');
+        this.live = false;
+        terminations++;
+    }
     async postMessage(raw) {
         if (!this.live) return;
         const worker = this;
@@ -162,4 +161,198 @@ const chunked = new ReadableStream({start(c) {
 }});
 mock(url('chunks.mp4'),chunked,'video/mp4');
 assert.deepEqual(Buffer.from(await (await loadFeed(url('chunks.mp4'))).file.arrayBuffer()),mp4);cases++;
+
+const direct=url('sample.mp4'), header=url('init.mp4'), part=url('list0.m4s');
+// Validate the entire playlist before any child request. The first qualifying
+// segment wins. Never fetch the remainder or carry the playlist query over.
+for (const duration of [1,4]) {
+    fixture(manifest.replace(/#EXTINF:[^,]+,/, '#EXTINF:'+duration+','));
+    const result = await loadFeed(list);
+    assert.equal(result.duration,duration);
+    assert.deepEqual(calls,[list,header,part]);cases++;
+}
+fixture(manifest.replace(/#EXTINF:[^,]+,/, '#EXTINF:0.9,'));
+mock(url('list1.m4s'),local('list1.m4s'),'video/mp4');
+assert.equal((await loadFeed(list)).duration,2);
+assert.deepEqual(calls,[list,header,url('list1.m4s')]);cases++;
+fixture();
+const queried=list+'?sample=1';
+mock(queried,manifest,'application/x-mpegurl');
+assert.equal((await loadFeed(queried)).kind,'hls');
+assert.deepEqual(calls,[queried,header,part]);cases++;
+for (const text of [
+    Buffer.from([0xff, 0xfe]), manifest.replace('list1.m4s','nested.m3u8'),
+    manifest.replace('list1.m4s','init.mp4'), manifest.replace('list1.m4s','list1.m4s#part'),
+    manifest.replace('list1.m4s','#EXT-X-DISCONTINUITY\nlist1.m4s'),
+    manifest.replace('list1.m4s','#EXT-X-GAP\nlist1.m4s'),
+    manifest.replace('list1.m4s','x'.repeat(4097)+'.m4s'),
+    manifest.replace('list1.m4s','#EXT-X-KEY:METHOD=NONE\nlist1.m4s'),
+    manifest.replace('list1.m4s','#EXT-X-MAP:URI="init.mp4"\nlist1.m4s'),
+    manifest.replace('list1.m4s','#EXT-X-ENDLIST\nlist1.m4s'),
+    manifest.replace('list1.m4s','#EXTINF:2,\nlist1.m4s'),
+    manifest.replace('list1.m4s','https://media.example.com:8080/list1.m4s'),
+    manifest.replace('init.mp4','init.m3u8'), manifest+'#EXTINF:1,\nnext.m4s'
+]) {
+    fixture(text);
+    await assert.rejects(loadFeed(list));
+    assert.deepEqual(calls,[list]);cases++;
+}
+
+// A rejected response should relinquish its body, including when no length is
+// provided or the actual stream crosses its limit in the middle of a chunk.
+const mpeg='application/vnd.apple.mpegurl';
+for (const [address, payload, mime, length, expected] of [
+    [list, [Buffer.alloc(128*1024), Buffer.alloc(1)], mpeg, '1', /128 KiB/],
+    [list, [], mpeg, '131073', /128 KiB/],
+    [header, [Buffer.alloc(1024*1024-1),Buffer.alloc(2)], 'video/mp4', null, /1 MiB/],
+    [part, [], 'video/mp4', String(20*1024*1024-init.length+1), /20 MiB/],
+    [direct, [], 'video/mp4', '20971521', /20 MiB/],
+    [direct, [], 'video/mp4', '12.5', /20 MiB/],
+    [direct, [], 'video/mp4', '', /20 MiB/],
+    [direct, [], 'text/plain', null, /self-contained/],
+]) {
+    fixture();
+    let cancelled = 0;
+    const stream = new ReadableStream({
+        start(c) { for (const bytes of payload) c.enqueue(bytes); },
+        cancel() { cancelled++; }
+    });
+    mock(address,stream,mime,length===null ? {} : {'content-length':length});
+    await assert.rejects(loadFeed(address===direct ? direct : list),expected);
+    assert.equal(cancelled,1);assert.equal(stream.locked,false);
+    assert.equal(calls.at(-1),address);cases++;
+}
+for (const status of [204,206,404,429,503]) {
+    fixture();
+    routes.set(direct,()=>new Response(status===204 ? null : mp4,
+        {status,headers:{'content-type':'video/mp4'}}));
+    await assert.rejects(loadFeed(direct),/CORS/);
+    assert.deepEqual(calls,[direct]);cases++;
+}
+for (const [attribute,value] of [['redirected',true], ['url', url('other.mp4')]]) {
+    fixture();
+    routes.set(direct,()=>Object.defineProperty(new Response(mp4,
+        {headers:{'content-type':'video/mp4'}}),attribute,{value}));
+    await assert.rejects(loadFeed(direct),/CORS/);cases++;
+}
+for (const address of [list,header,part,direct]) {
+    fixture();
+    const stream=new ReadableStream({
+        start(c) { c.enqueue(Buffer.alloc(16)); },
+        pull(c) { c.error(new Error('fixture detail')); }
+    });
+    mock(address,stream,address===list ? mpeg : 'video/mp4');
+    await assert.rejects(loadFeed(address===direct ? direct : list),
+        err=>/CORS/.test(err.message) && !err.message.includes('fixture detail'));
+    assert.equal(stream.locked,false);assert.equal(calls.at(-1),address);cases++;
+}
+
+// Exercise all three limits together. Reuse the same 64 KiB padding block to
+// produce a declared ISO BMFF free box without a second large input buffer.
+function box(name, length=8) {
+    const bytes=Buffer.alloc(8);
+    bytes.writeUInt32BE(length);
+    bytes.write(name,4);
+    return bytes;
+}
+function padded(file, length) {
+    const padding=Buffer.alloc(64*1024);
+    const extra=length-file.byteLength;
+    return new ReadableStream({start(c) {
+        c.enqueue(file); c.enqueue(box('free',extra));
+        for (let n=extra-8; n>0; n-=padding.length) c.enqueue(padding.subarray(0,n));
+        c.close();
+    }});
+}
+const initLimit=1024*1024, mediaLimit=20*initLimit;
+const fillerSize=128*1024-Buffer.byteLength(manifest);
+const filler=('#'+'a'.repeat(2046)+'\n').repeat(Math.floor(fillerSize/2048))
+    +'#'+'a'.repeat(fillerSize%2048-2)+'\n';
+const fullList=manifest.replace('#EXTM3U\n','#EXTM3U\n'+filler);
+assert.equal(Buffer.byteLength(fullList),128*1024);
+fixture(fullList);
+mock(header,padded(init,initLimit),'video/mp4');
+mock(part,padded(first,mediaLimit-initLimit),'video/iso.segment');
+assert.equal((await loadFeed(list)).file.size,mediaLimit);
+assert.deepEqual(calls,[list,header,part]);cases++;
+for (const [address, bytes] of [
+    [direct,Buffer.concat([mp4,box('ftyp')])], [direct,Buffer.concat([mp4,box('moov')])],
+    [header,Buffer.concat([init,box('moof')])],
+    [part,Buffer.concat([box('styp'),box('mdat'),first])]
+]) {
+    fixture(); mock(address,bytes,'video/mp4');
+    await assert.rejects(loadFeed(address===direct ? direct : list));
+    assert.equal(calls.at(-1),address);cases++;
+}
+
+// Force the inner deadline during a pending read at each stage. A real fetch
+// rejects the body on abort. Reproduce that behavior entirely in memory.
+for (const address of [list,header,part,direct]) {
+    fixture();
+    const deadlines=[];
+    globalThis.setTimeout=(fn,ms,...args)=>{
+        if (ms===15000) deadlines.push(fn);
+        return makeTimer(fn,ms,...args);
+    };
+    let aborted=false;
+    routes.set(address,({signal})=>new Response(new ReadableStream({
+        start(c) {
+            signal.addEventListener('abort',()=>{
+                aborted=true; c.error(new Error('fixture timed out'));
+            }, {once:true});
+            c.enqueue(Buffer.alloc(16));
+        },
+        pull() { deadlines[1](); }
+    }), {headers:{'content-type':address===list ? mpeg : 'video/mp4'}}));
+    try {
+        await assert.rejects(loadFeed(address===direct ? direct : list),/too long/);
+        assert.equal(deadlines.length,2);assert.equal(aborted,true);
+        assert.equal(calls.at(-1),address);cases++;
+    } finally { globalThis.setTimeout=makeTimer; }
+}
+
+// Simulate setup, dispatch, and delivery failures at the worker boundary.
+// Keep browser diagnostic text out of page errors and release the worker.
+fixture();
+const quietError = err => /CORS/.test(err.message) && !err.message.includes('fixture detail');
+try {
+    globalThis.Worker=class { constructor(){throw new Error('fixture detail');} };
+    await assert.rejects(loadFeed(direct),quietError);cases++;
+    for (const dispatch of [
+        () => { throw new Error('fixture detail'); },
+        worker => worker.onerror({message:'fixture detail'}),
+        worker => worker.onmessageerror({}),
+        worker => worker.onmessage({data:{error:'fixture detail'}}),
+        worker => worker.onmessage({data:{kind:'direct',file:new Blob([mp4])}}),
+        worker => worker.onmessage({data:{kind:'direct',file:new File([mp4],'unexpected.mp4',{type:'video/mp4'})}}),
+        worker => worker.onmessage({data:{kind:'hls',file:new File([mp4],'HTTPS-clip.mp4',{type:'video/mp4'})}}),
+        worker => worker.onmessage({data:{kind:'direct',file:new File([mp4],'HTTPS-clip.mp4',{type:'text/plain'})}}),
+    ]) {
+        globalThis.Worker=class extends MockWorker { postMessage(){dispatch(this);} };
+        await assert.rejects(loadFeed(direct),quietError);cases++;
+    }
+    let late;
+    globalThis.Worker=class extends MockWorker { postMessage(){late=this.onmessage;} };
+    const stop = new AbortController();
+    const pending=loadFeed(direct,{signal:stop.signal});
+    stop.abort();
+    late({data:{error:'fixture detail'}});
+    await assert.rejects(pending,{name:'AbortError'});cases++;
+    assert.deepEqual(calls,[]);
+} finally { globalThis.Worker=MockWorker; }
+assert.equal(terminations,workerCount);
+for (const {expected, options} of requests) {
+    assert.ok(expected, 'Unexpected request');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.mode,'cors');
+    assert.equal(options.cache,'no-store');
+    assert.equal(options.referrerPolicy,'no-referrer');
+    assert.equal(options.body, undefined);
+    assert.equal(options.headers, undefined);
+    assert.ok(options.signal instanceof AbortSignal);
+    assert.ok(options.signal.aborted, 'Worker did not close its fetch controller');
+}
 console.log(cases,'offline URL, format, policy, size and cancellation tests passed. All responses supplied by local fixtures.');
+console.log(requests.length,'mock GETs checked.',terminations,'workers terminated.');

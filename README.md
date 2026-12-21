@@ -1,5 +1,7 @@
 # VideoBench
 
+**Ensomnia Labs video tools · Alpha 1** · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
 Compare two short videos, find where they diverge, and inspect corresponding pictures on a common timeline. The browser runs the Rust FrameAlign matcher in WebAssembly. VideoBench is a research preview from [Christi Kennedy at Ensomnia Labs](https://ensomnia.net/lab/about/).
@@ -15,7 +17,7 @@ For your own material, drop the reference into A and the encode into B. Select *
 * Local files stay in the tab. No video goes to an analysis server. **Clear** releases both sources.
 * The optional URL loader contacts the selected host from your browser. Use trusted public HTTPS links with CORS access. It accepts MP4, WebM or one 1–4 second fragmented MP4 segment from an unencrypted HLS media playlist. The host sees the request. Redirects, credentials, master playlists and continuous streams are unsupported.
 * Matching uses video only. The speaker follows the selected clip's timestamps. A gap can cause an audible jump. The browser can skip presentations, so inspect a gap before classifying it as an edit.
-* The CSV and printable report describe matched browser samples. The preview score pools RGB error on scaled pictures. Independent FFmpeg tests work on full-resolution pairs.
+* The CSV and printable report describe matched browser samples. A value of 1 in `a_capture_warning` or `b_capture_warning` means the browser reported missed or uncaptured pictures on that deck. A zero cannot establish a complete decode. The preview score pools RGB error on scaled pictures. Independent FFmpeg tests work on full-resolution pairs.
 
 ## Run locally
 
@@ -40,8 +42,10 @@ Use **Open quality.json** to inspect the resulting report. The browser cannot ve
 Run from the repository root. The offline tests use generated media. Only the explicit `--live` check requests the published web files.
 
 ```sh
-# Standard library only, Python 3.10 or later
+# Standard libraries only, Python 3.11 or later and Node.js 24
 python3 tools/verify.py
+node tests/privacy.mjs
+node tests/matcher/stress.mjs
 python3 tools/verify.py --live
 
 # Rust 1.100.1 with wasm32-unknown-unknown installed, Node.js 24 and a POSIX shell
@@ -57,7 +61,9 @@ node tests/quality/check.mjs
 
 # Playwright with a Chrome or Chromium build that decodes H.264 and AAC
 npm install --ignore-scripts
-CHROME_PATH="/path/to/chrome" npm run test:browser
+export CHROME_PATH="/path/to/chrome"
+npm run test:browser
+node tests/ui/stress.cjs
 ```
 
 With Playwright's Chromium installed and suitable codec support, omit `CHROME_PATH`. Browser tests use temporary profiles and intercept media requests locally. To generate the example clips for manual testing, run `sh tests/ui/fixtures.sh`. The printed temporary folder contains `sound-a.mp4` and `sound-b.mp4`. Delete the folder after the comparison.
