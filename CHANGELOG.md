@@ -1,5 +1,9 @@
 # VideoBench changes
 
+## Unreleased · Native quality analysis
+
+* Pin libvmaf 3.2.1 and the 1080p v1 model. Compare v1, No Enhancement Gain and legacy scores on the same matched SDR pictures. Report NEG in the existing VMAF field. Keep diagnostics for unsupported sources. See the [offline instructions](HOME.md) and [alignment benchmark](https://github.com/groovybits/ffmpeg-phalign/tree/main/benchmark).
+
 ## [Ensomnia Labs video tools 0.2.0-beta.2](RELEASE.md)
 
 * Add independent whole-picture and peak 3×3 perceptual activity, detail view, quiet-run indicators and CSV export. Keep gaps visible. Add native signal report v2 with v1 import support and [reproducible controls](tests/matcher/ACTIVITY.md).

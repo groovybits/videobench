@@ -1,0 +1,32 @@
+name: Native SDR quality checks
+on:
+  push:
+    branches: ['main']
+    tags: ['suite-v*', 'native-v*']
+    paths:
+      - 'tools/native/**'
+      - 'tools/inspect_video.py'
+      - 'tests/quality/native.sh'
+      - '.github/workflows/native-quality.yml'
+      - '.dockerignore'
+      - 'suite.json'
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.repository == 'groovybits/videobench' && !github.event.deleted && (github.ref == 'refs/heads/main' || github.event.created)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require tagged commit on main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - name: Build offline analysis image and verify models
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          docker build -f tools/native/Dockerfile -t localhost/ensomnia-analysis:local .
+          sh tests/quality/native.sh docker

@@ -5,13 +5,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config python3 rustc xxd xz-utils && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 
-# Match the reference VMAF demo, including the built-in vmaf_v0.6.1 model.
-RUN curl -fsSL https://github.com/Netflix/vmaf/archive/refs/tags/v3.2.0.tar.gz -o vmaf.tar.gz \
-    && echo 'a28f93f3b4fa65601be324587072e32a6a704a304ba7b1aec9b70b3f709bc1dc  vmaf.tar.gz' | sha256sum -c - \
+# The v3.2.1 tag still reports 3.2.0 in JSON. Pin the source and explicit SDR model.
+RUN curl -fsSL https://github.com/Netflix/vmaf/archive/refs/tags/v3.2.1.tar.gz -o vmaf.tar.gz \
+    && echo '5df7386911bc15fd1ca783132528748d219768ae4fc5f8e0b61184f041648092  vmaf.tar.gz' | sha256sum -c - \
     && tar -xzf vmaf.tar.gz \
-    && meson setup vmaf-build vmaf-3.2.0/libvmaf --prefix=/opt/vmaf --libdir=lib \
+    && meson setup vmaf-build vmaf-3.2.1/libvmaf --prefix=/opt/vmaf --libdir=lib \
          --buildtype=release --default-library=shared \
-    && meson compile -C vmaf-build -j 2 && meson install -C vmaf-build
+    && meson compile -C vmaf-build -j 2 && meson install -C vmaf-build \
+    && echo 'e4cf8c147e1368b35497d772920bc92f98c1ad7853c1033d8a836947f427140e  /opt/vmaf/share/libvmaf/model/vmaf_v1.0.16/vmaf_v1.0.16_3d0h.json' | sha256sum -c -
 
 # Read exact research commits from the same lock as the browser release.
 COPY suite.json .
@@ -36,6 +37,7 @@ FROM docker.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98a
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg python3 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /opt/vmaf/lib/libvmaf.so* /usr/local/lib/
+COPY --from=build /opt/vmaf/share/libvmaf/model/vmaf_v1.0.16/vmaf_v1.0.16_3d0h.json /opt/vmaf/share/libvmaf/model/vmaf_v1.0.16/
 COPY --from=build /usr/local/bin/ffmpeg-phalign /usr/local/bin/
 COPY tools/inspect_video.py tools/native/run.sh /opt/analysis/
 RUN ldconfig && ffmpeg-phalign -hide_banner -filters > /tmp/filters \
