@@ -1,0 +1,102 @@
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const run = require('./browser.cjs');
+
+run(async ({p, click, text, done, fixture, requests}) => {
+  async function checkMap(sourceLength, missing) {
+    const [download] = await Promise.all([p.waitForEvent('download'), click('download')]);
+    const lines = readFileSync(await download.path(), 'utf8').trim().split('\n').slice(1);
+    const pairs = lines.map(line => line.split(',').slice(0, 2).map(Number));
+    const expected = Array.from({length: sourceLength - 1}, (_, i) => {
+      const b = i + 1;
+      return [b < missing ? b : b + 1, b];
+    });
+    assert.deepEqual(pairs, expected);
+  }
+
+  for (const width of [1400, 960, 800, 390, 320]) {
+    await p.setViewportSize({width, height: 1600});
+    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth + 1), 'Overflow at ' + width);
+  }
+  await p.setViewportSize({width: 1280, height: 980});
+
+  const split = p.locator('#split');
+  const box = await split.boundingBox();
+  const y = box.y + box.height / 2;
+  await p.mouse.move(box.x + box.width / 2, y);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width * .74, y, {steps: 8});
+  await p.mouse.up();
+  assert(Math.abs(Number(await split.inputValue()) - 74) < 2);
+  await split.press('Home');
+  await split.press('ArrowRight');
+  assert.equal(await split.inputValue(), '1');
+  await click('prev');
+  assert.equal(await text('position'), 'Pair 9 / 23');
+  await click('next');
+  await click('jump');
+  assert.match(await text('details'), /Adjacent gap A 10/);
+  await p.locator('#gap-info summary').click();
+  assert.equal(await text('gaps'), 'A 10');
+  await checkMap(24, 10);
+  await click('clear');
+
+  async function compare(a, b, cancel = false) {
+    for (const [id, file] of [['a', a], ['b', b]]) {
+      await p.locator('#' + id).setInputFiles(typeof file === 'string' ? fixture(file) : file);
+    }
+    await click('compare');
+    if (cancel) await click('stop');
+    await done();
+  }
+
+  await p.locator('#a').setInputFiles({
+    name: 'oversize.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(20 * 1024 * 1024 + 1),
+  });
+  assert.match(await text('status'), /20 MiB/);
+  assert(await p.locator('#compare').isDisabled());
+  await compare('wide.mp4', 'b.mp4');
+  assert.match(await text('status'), /1080p/);
+  await compare('black.mp4', 'b.mp4');
+  assert.equal(await text('count'), '0');
+  assert(await p.locator('#download').isDisabled());
+  await compare('a.mp4', 'b.mp4');
+  assert.equal(await text('count'), '47', await text('status'));
+  await checkMap(48, 16);
+
+  // Synthetic two-row parser fixture only. No native FFmpeg scores are asserted here.
+  const frames = [
+    {frameNum: 0, metrics: {vmaf: 85, cambi_full_reference: .05}},
+    {frameNum: 1, metrics: {vmaf: 88, cambi_full_reference: .20}},
+  ];
+  await p.locator('#quality-panel input[type=file]').setInputFiles({
+    name: 'stub.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({frames})),
+  });
+  const report = p.locator('#quality-panel .q-report');
+  await report.getByText(/2 pairs/).waitFor();
+  assert.match(await report.innerText(), /86\.50/);
+  assert.match(await report.innerText(), /0\.125/);
+  await compare('portrait.webm', 'portrait.webm');
+  assert.equal(await report.innerText(), '');
+  assert.equal(await text('count'), '10');
+
+  await compare('portrait.webm', 'a.mp4');
+  assert.match(await text('status'), /aspect/);
+  await compare('long.mp4', 'a.mp4');
+  assert.match(await text('status'), /four seconds/);
+  await compare({
+    name: '<img src=foo>.mp4', mimeType: 'video/mp4', buffer: Buffer.from('#EXTM3U\nhttps://example.invalid'),
+  }, 'a.mp4');
+  assert.match(await text('status'), /local MP4/);
+  await compare('a.mp4', 'b.mp4', true);
+  assert.match(await text('status'), /cancelled/);
+  await click('clear');
+  assert.equal(await p.locator('video').count(), 0);
+  assert.equal(await text('count'), '');
+  assert.equal(await text('name-a'), 'Choose or drop original');
+  await click('demo');
+  await done();
+  assert.equal(await text('count'), '23');
+  assert.deepEqual(requests, []);
+  console.log('Exact demo and H.264 maps, VP9, wipe, layout, stub JSON import, invalid inputs and reset passed.');
+});

@@ -1,0 +1,83 @@
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const {rmSync} = require('node:fs');
+const path = require('node:path');
+const {chromium} = require('playwright');
+
+const lab = path.resolve(__dirname, '../../lab');
+const base = 'https://bench.example.org/lab/';
+const media = 'https://clips.example.org/';
+const bench = base + 'videobench/';
+const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
+const files = [
+  'index.html', 'bench.css', 'panels.css', 'quality.css', 'quality.js', 'bench.js',
+  'demo.js', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js',
+  'engine/framealign.wasm',
+];
+const clips = ['sound-a.mp4', 'sound-b.mp4', 'sample.m3u8', 'init.mp4', 'sample0.m4s'];
+
+async function run(test) {
+  const dir = execFileSync('sh', [path.join(__dirname, 'fixtures.sh')], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
+  }).trimEnd();
+  assert.match(path.basename(dir), /^videobench\.[a-zA-Z0-9]{8}$/);
+  const fixture = name => path.join(dir, name);
+  const errors = [], requests = [];
+  let browser;
+  try {
+    browser = await chromium.launch({
+      executablePath: process.env.CHROME_PATH || undefined,
+      args: ['--disable-background-networking', '--disable-extensions', '--disable-gpu',
+             '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND'],
+    });
+    const context = await browser.newContext({
+      viewport: {width: 1400, height: 980}, serviceWorkers: 'block',
+    });
+    // Playwright fulfills every allowed HTTP request from the checkout or fixtures.
+    await context.route('**/*', route => {
+      const req = route.request(), url = req.url();
+      if (url.startsWith('blob:')) return route.continue();
+      if (req.method() === 'GET' && !req.postData()) {
+        const file = url.startsWith(bench) && (url.slice(bench.length) || 'index.html');
+        const asset = url.startsWith(base) && url.slice(base.length);
+        const clip = url.startsWith(media) && url.slice(media.length);
+        if (files.includes(file)) return route.fulfill({path: path.join(lab, 'videobench', file)});
+        if (assets.includes(asset)) return route.fulfill({path: path.join(lab, asset)});
+        if (clips.includes(clip) && !req.headers().cookie && !req.headers().referer) {
+          requests.push(clip);
+          return route.fulfill({
+            path: fixture(clip),
+            contentType: clip.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : 'video/mp4',
+            headers: {'access-control-allow-origin': '*'},
+          });
+        }
+      }
+      errors.push('Unexpected request ' + url);
+      return route.abort();
+    });
+
+    const p = await context.newPage();
+    p.on('pageerror', error => errors.push(error.message));
+    p.on('console', entry => { if (entry.type() === 'error') errors.push(entry.text()); });
+    p.setDefaultTimeout(5000);
+    const click = id => p.locator('#' + id).click();
+    const text = id => p.locator('#' + id).innerText();
+    const done = () => p.waitForFunction(() => !document.querySelector('#demo').disabled, null, {timeout: 28000});
+    await p.goto(bench);
+    await done();
+    assert.equal(await text('count'), '23', await text('status'));
+    assert.deepEqual(requests, []);
+    assert(await p.evaluate(() => !!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')),
+           'Set CHROME_PATH to a browser with H.264 and AAC support.');
+    await test({p, click, text, done, fixture, media, requests, clips});
+    assert.deepEqual(errors, []);
+  } finally {
+    try { await browser?.close(); }
+    finally { rmSync(dir, {recursive: true, force: true}); }
+  }
+}
+
+module.exports = test => run(test).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

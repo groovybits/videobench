@@ -1,0 +1,755 @@
+mod align;
+mod audio_cli;
+mod cadence;
+mod chroma;
+mod consensus;
+mod context;
+mod decode;
+mod engine;
+mod excursion;
+mod exposure;
+mod features;
+mod hash;
+mod hls;
+mod holds;
+mod input;
+pub mod mean64;
+mod mixture;
+mod neighborhood;
+mod overlay;
+mod recovery;
+mod refine;
+mod replay;
+mod report;
+mod sadd;
+mod scenes;
+mod sequence;
+mod source;
+mod sparse;
+mod temporal;
+mod texture;
+mod timing;
+mod trace;
+mod window;
+
+use std::env;
+use std::ffi::OsString;
+use std::fs::OpenOptions;
+use std::io::{self, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+const HELP: &str =
+    "FrameAlign - match pictures in two local files, streams or bounded live captures
+
+Usage: framealign [OPTIONS] REFERENCE CANDIDATE
+       framealign --scenes [OPTIONS] INPUT
+       framealign --audio-fingerprints REFERENCE [CANDIDATE]
+       framealign --audio-align REFERENCE CANDIDATE
+       framealign --av-align REFERENCE CANDIDATE
+
+  Audio modes require two local files up to 12 seconds. Measure the first audio
+  streams as 48 kHz mono. AV mode runs the full video checks independently.
+
+  -o, --output FILE   Write a new JSON report. Default is stdout.
+  --phash METHOD      DCT pHash threshold: median63 (default) or mean64
+  --max-distance N    Maximum different hash bits, 0-63 (default 8)
+  --margin N          Minimum hash lead over runner-up, 1-63 (default 4)
+  --window N          Radius during normal tracking (default 4)
+  --search N          Radius for initial lock or recovery (default 96)
+  --context           Check motion before and after a pair (temporal, check-mixes)
+  --blend-guard       Review persistent fractional offsets (requires --check-mixes)
+  --texture           Review fine detail beyond the hash cutoff (mean64, check-mixes)
+  --relock            Seek distant matching sequences and report timed steps
+  --guard-chroma      Withhold persistent color timing conflicts (experimental)
+  --guard-replays     Withhold pairs with competing runs in either input
+  --trace-gaps        Report unscored timing hints (mean64, SADD, up to 2048 frames)
+  --scenes            Report hard cuts and repeat candidates without changing pairs
+  --sadd              Measure luma and chroma changes and test color ties
+  --temporal          Try motion windows for ambiguous frames (experimental)
+  --check-mixes       Withhold suspected temporal mixtures (experimental)
+  --recover-overlays  Match unchanged regions around fixed overlays (experimental)
+  --global            Compare all frame combinations with thumbnail refinement
+  --hash-only         Global hash matching without thumbnails
+  --left-range RANGE  Interpret reference samples as full or limited range
+  --right-range RANGE Interpret candidate samples as full or limited range
+  --left-raw SPEC     Uncompressed reference, e.g. 640x360:yuv420p:24
+  --right-raw SPEC    Uncompressed candidate, e.g. 1920x1080:yuv420p10le:30000/1001
+  --duration SECONDS  Bound both captures by media time (default 10 on URL/stdin)
+  --frames N          Stop after at most N pictures per side
+  --timeout SECONDS   Wall-clock deadline per capture (default duration + 30 on streams)
+  --left-video N      Select reference video by zero-based video ordinal
+  --right-video N     Select candidate video by zero-based video ordinal
+  --left-program ID   Select a program number in the reference transport stream
+  --right-program ID  Select a program number in the candidate transport stream
+  --                  Treat remaining arguments as input names
+
+Use a single - for standard input. Trusted URLs may use HTTP(S), RTSP(S),
+RTMP(S), UDP, RTP, SRT or TCP when supported by the installed FFmpeg.
+Both inputs open concurrently. Alignment runs after the bounded capture.
+A partial or complete result describes the sampled interval only.
+  -h, --help          Show this help
+  -V, --version       Show the version
+
+Pairs are zero-based [reference, candidate, Hamming distance].
+A complete map describes coverage only. Check gaps before comparing quality.
+Exit codes: 0 some pairs, 1 error, 2 no pairs. Requires FFmpeg on PATH
+or FRAMEALIGN_FFMPEG set to its executable. For short clips, up to
+100,000 frames per file. Global modes allow 100,000,000 comparisons.";
+
+#[derive(Debug)]
+struct Options {
+    files: [PathBuf; 2],
+    output: Option<PathBuf>,
+    distance: u32,
+    margin: u32,
+    refine: bool,
+    global: bool,
+    relock: bool,
+    texture: bool,
+    blend_guard: bool,
+    context: bool,
+    temporal: bool,
+    sadd: bool,
+    scenes: bool,
+    guard_replays: bool,
+    guard_chroma: bool,
+    trace_gaps: bool,
+    single: bool,
+    mean64: bool,
+    check_mixes: bool,
+    recover_overlays: bool,
+    radius: usize,
+    search: usize,
+    ranges: [Option<&'static str>; 2],
+    raw: [Option<input::RawSpec>; 2],
+    kinds: [source::Kind; 2],
+    selections: [source::Select; 2],
+    duration: Option<f64>,
+    frames: Option<usize>,
+    timeout: Option<u64>,
+}
+
+enum Action {
+    Run(Box<Options>),
+    Help,
+    Version,
+}
+
+fn number(arg: Option<OsString>, flag: &str, min: u32) -> Result<u32, String> {
+    arg.and_then(|v| v.to_str().and_then(|s| s.parse::<u32>().ok()))
+        .filter(|v| (min..=63).contains(v))
+        .ok_or_else(|| format!("{flag} requires a whole number from {min} to 63"))
+}
+
+fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
+    let mut selections = [source::Select::default(), source::Select::default()];
+    let (mut duration, mut frames, mut timeout) = (None, None, None);
+    let mut args = args.into_iter();
+    let mut files = Vec::new();
+    let mut output = None;
+    let mut refine = true;
+    let mut global = false;
+    let mut relock = false;
+    let mut texture = false;
+    let mut blend_guard = false;
+    let mut context = false;
+    let mut temporal = false;
+    let mut sadd = false;
+    let mut scenes = false;
+    let mut guard_replays = false;
+    let mut guard_chroma = false;
+    let mut trace_gaps = false;
+    let mut mean64 = false;
+    let mut check_mixes = false;
+    let mut recover_overlays = false;
+    let mut radius = None;
+    let mut search = None;
+    let mut ranges = [None, None];
+    let mut raw = [None, None];
+    let (mut distance, mut margin) = (8, 4);
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("-") => files.push(PathBuf::from("-")),
+            Some("--duration") => {
+                duration = Some(
+                    args.next()
+                        .and_then(|s| s.to_str()?.parse::<f64>().ok())
+                        .filter(|d| (0.001..=86400.0).contains(d))
+                        .ok_or("--duration needs 0.001 to 86400 seconds")?,
+                );
+            }
+            Some("--frames") => {
+                frames = Some(
+                    args.next()
+                        .and_then(|s| s.to_str()?.parse::<usize>().ok())
+                        .filter(|n| (1..=decode::MAX_FRAMES).contains(n))
+                        .ok_or("--frames needs 1 to 100000 pictures")?,
+                );
+            }
+            Some("--timeout") => {
+                timeout = Some(
+                    args.next()
+                        .and_then(|s| s.to_str()?.parse::<u64>().ok())
+                        .filter(|n| (1..=172800).contains(n))
+                        .ok_or("--timeout needs 1 to 172800 seconds")?,
+                );
+            }
+            Some(
+                flag @ ("--left-video" | "--right-video" | "--left-program" | "--right-program"),
+            ) => {
+                let idx = usize::from(flag.starts_with("--right"));
+                let value = args
+                    .next()
+                    .and_then(|s| s.to_str()?.parse::<u16>().ok())
+                    .ok_or_else(|| format!("{flag} needs a nonnegative integer up to 65535"))?;
+                if flag.ends_with("program") {
+                    selections[idx].program = Some(value)
+                } else {
+                    selections[idx].video = usize::from(value)
+                }
+            }
+            Some("--help" | "-h") => return Ok(Action::Help),
+            Some("--version" | "-V") => return Ok(Action::Version),
+            Some("--hash-only") => refine = false,
+            Some("--global") => global = true,
+            Some("--relock") => relock = true,
+            Some("--texture") => texture = true,
+            Some("--context") => context = true,
+            Some("--blend-guard") => blend_guard = true,
+            Some("--check-mixes") => check_mixes = true,
+            Some("--recover-overlays") => recover_overlays = true,
+            Some("--sadd") => sadd = true,
+            Some("--guard-chroma") => guard_chroma = true,
+            Some("--trace-gaps") => trace_gaps = true,
+            Some("--guard-replays") => guard_replays = true,
+            Some("--scenes") => scenes = true,
+            Some("--phash") => {
+                mean64 = match args.next().as_deref().and_then(|s| s.to_str()) {
+                    Some("mean64") => true,
+                    Some("median63") => false,
+                    _ => return Err("--phash requires median63 or mean64".into()),
+                }
+            }
+            Some("--temporal") => temporal = true,
+            Some(flag @ ("--window" | "--search")) => {
+                let value = args
+                    .next()
+                    .and_then(|n| n.to_str().and_then(|s| s.parse::<usize>().ok()))
+                    .filter(|v| (1..=4096).contains(v))
+                    .ok_or_else(|| format!("{flag} requires 1 to 4096 frames"))?;
+                if flag == "--window" {
+                    radius = Some(value)
+                } else {
+                    search = Some(value)
+                }
+            }
+            Some(flag @ ("--left-range" | "--right-range")) => {
+                let side = usize::from(flag == "--right-range");
+                if ranges[side].is_some() {
+                    return Err(format!("duplicate {flag}"));
+                }
+                ranges[side] = Some(match args.next().as_deref().and_then(|v| v.to_str()) {
+                    Some("limited") => "limited",
+                    Some("full") => "full",
+                    _ => return Err(format!("{flag} requires full or limited")),
+                });
+            }
+            Some(flag @ ("--left-raw" | "--right-raw")) => {
+                let idx = usize::from(flag == "--right-raw");
+                if raw[idx].is_some() {
+                    return Err(format!("duplicate {flag}"));
+                }
+                raw[idx] = Some(
+                    args.next()
+                        .and_then(|s| s.into_string().ok())
+                        .ok_or("missing raw format")?
+                        .parse()?,
+                );
+            }
+            Some("--") => {
+                files.extend(args.map(PathBuf::from));
+                break;
+            }
+            Some("--output" | "-o") => {
+                if output.is_some() {
+                    return Err("supply only one report path".into());
+                }
+                let dest = args.next().ok_or("--output requires a file name")?;
+                output = Some(PathBuf::from(dest));
+            }
+            Some("--max-distance") => distance = number(args.next(), "--max-distance", 0)?,
+            Some("--margin") => margin = number(args.next(), "--margin", 1)?,
+            Some(s) if s.starts_with('-') => {
+                return Err(format!("unknown option {s}. Use --help for usage"))
+            }
+            _ => files.push(PathBuf::from(arg)),
+        }
+    }
+    let single = scenes && files.len() == 1;
+    if single {
+        // The single-input path never opens a second decoder.
+        if raw[1].is_some()
+            || ranges[1].is_some()
+            || selections[1].video != 0
+            || selections[1].program.is_some()
+        {
+            return Err("right-side input options require two inputs".into());
+        }
+        files.push(PathBuf::new());
+    }
+    let files: [PathBuf; 2] = files
+        .try_into()
+        .map_err(|_| "expected two video inputs. Use --help for usage")?;
+    let kinds = [
+        source::Kind::detect(&files[0])?,
+        if single {
+            source::Kind::File
+        } else {
+            source::Kind::detect(&files[1])?
+        },
+    ];
+    if kinds == [source::Kind::Stdin; 2] {
+        return Err("only one input can read stdin".into());
+    }
+    for i in 0..2 {
+        if kinds[i] != source::Kind::File && raw[i].is_some() {
+            return Err("raw layout requires a regular file. Pipe self-describing media such as MPEG-TS or Y4M".into());
+        }
+    }
+    if kinds.iter().any(|k| *k != source::Kind::File) {
+        if duration.is_none() && frames.is_none() {
+            duration = Some(10.0);
+        }
+        timeout.get_or_insert_with(|| duration.map_or(120, |s| s.ceil() as u64 + 30));
+    }
+    if trace_gaps
+        && (single || !refine || !sadd || !mean64 || frames.is_some_and(|n| n > trace::MAX))
+    {
+        return Err("--trace-gaps needs two inputs, --phash mean64, --sadd and at most 2048 frames per input".into());
+    }
+    if guard_chroma && (single || !refine) {
+        return Err("--guard-chroma requires two inputs with thumbnails".into());
+    }
+    if guard_replays && (single || !refine) {
+        return Err("--guard-replays requires two inputs with thumbnails".into());
+    }
+    if global && !refine {
+        return Err("choose --global or --hash-only".into());
+    }
+    if !refine && check_mixes {
+        return Err("--check-mixes needs thumbnails".into());
+    }
+    global |= !refine;
+    if texture && (global || !mean64 || !check_mixes) {
+        return Err("--texture requires tracking, --phash mean64 and --check-mixes".into());
+    }
+    if context && (!check_mixes || !temporal || global) {
+        return Err("--context requires tracking, --temporal and --check-mixes".into());
+    }
+    if blend_guard && !check_mixes {
+        return Err("--blend-guard requires --check-mixes".into());
+    }
+    if global && relock {
+        return Err("--relock requires tracking mode".into());
+    }
+    if global && recover_overlays {
+        return Err("--recover-overlays requires tracking mode".into());
+    }
+    if global && sadd {
+        return Err("--sadd requires tracking mode".into());
+    }
+    if global && temporal {
+        return Err("--temporal requires tracking mode".into());
+    }
+    if global && (radius.is_some() || search.is_some()) {
+        return Err("window sizes require tracking mode".into());
+    }
+    let radius = radius.unwrap_or(4);
+    let search = search.unwrap_or(96.max(radius));
+    if search < radius {
+        return Err("--search must cover --window".into());
+    }
+    Ok(Action::Run(Box::new(Options {
+        files,
+        output,
+        distance,
+        margin,
+        refine,
+        global,
+        relock,
+        texture,
+        blend_guard,
+        context,
+        temporal,
+        sadd,
+        scenes,
+        guard_replays,
+        guard_chroma,
+        trace_gaps,
+        single,
+        mean64,
+        check_mixes,
+        recover_overlays,
+        radius,
+        search,
+        raw,
+        ranges,
+        kinds,
+        selections,
+        duration,
+        frames,
+        timeout,
+    })))
+}
+
+fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, String> {
+    if let Some(path) = &opts.output {
+        if path.symlink_metadata().is_ok() {
+            return Err(format!("output already exists: {}", path.display()));
+        }
+    }
+    if opts.single {
+        let (features::Prepared { clip, colors, .. }, clock) = decode::single(&opts)?;
+        let n = clip.hashes.len();
+        let view = scenes::report(
+            scenes::Input {
+                hashes: &clip.hashes,
+                colors: &colors,
+            },
+            None,
+            [clock.monotonic_pts(n), None],
+            opts.mean64,
+        );
+        let data = format!("{{\"scenes\":{view},\"left_timing\":{}}}\n", clock.json(n));
+        write_report(
+            &opts,
+            data.as_bytes(),
+            &format!("{n} pictures | scene overview"),
+        )?;
+        return Ok(0);
+    }
+    let ((left, lclock), (right, rclock)) = decode::both(&opts)?;
+    let tuning = engine::Tuning {
+        distance: opts.distance,
+        margin: opts.margin,
+        refine: opts.refine,
+        global: opts.global,
+        relock: opts.relock,
+        texture: opts.texture,
+        blend_guard: opts.blend_guard,
+        context: opts.context,
+        guard_replays: opts.guard_replays,
+        temporal: opts.temporal,
+        sadd: opts.sadd,
+        check_mixes: opts.check_mixes,
+        recover_overlays: opts.recover_overlays,
+        radius: opts.radius,
+        search: opts.search,
+    };
+    let engine::Outcome {
+        map: a,
+        context,
+        detail,
+        recovered,
+        picked,
+        overlay,
+        review,
+    } = engine::compare_prepared(&left, &right, &tuning)?;
+    let hints = opts.trace_gaps.then(|| {
+        trace::review(
+            &left,
+            &right,
+            [&left.thumbnails, &right.thumbnails],
+            &a,
+            [
+                lclock.monotonic_pts(left.colors.len()).unwrap_or_default(),
+                rclock.monotonic_pts(right.colors.len()).unwrap_or_default(),
+            ],
+        )
+    });
+    let features::Prepared {
+        clip: first,
+        colors: lc,
+        ..
+    } = left;
+    let features::Prepared {
+        clip: second,
+        colors: rc,
+        ..
+    } = right;
+    let mut data = report::json(&a, &opts, &lclock, &rclock, &recovered);
+    if opts.sadd {
+        sadd::append(&mut data, &lc, &rc, &a, &picked);
+        holds::append(
+            &mut data,
+            [&lc, &rc],
+            [&lclock, &rclock],
+            [&first.hashes, &second.hashes],
+            &a,
+            &opts,
+        );
+    }
+
+    if let Some(v) = overlay {
+        v.append(&mut data, &a);
+    }
+    if let Some(r) = review {
+        r.append(&mut data);
+    }
+    if opts.context {
+        data.truncate(data.trim_end().len() - 1);
+        data.push_str(&format!(
+            ",\n  \"context_recovered_left\": {context:?}\n}}\n"
+        ));
+    }
+    if opts.texture {
+        data.truncate(data.trim_end().len() - 1);
+        data.push_str(&format!(
+            ",\n  \"texture_recovered_left\": {detail:?}\n}}\n"
+        ));
+    }
+    if opts.relock {
+        let steps = cadence::observe(
+            &a.pairs,
+            lclock.monotonic_pts(first.hashes.len()).unwrap_or_default(),
+            rclock
+                .monotonic_pts(second.hashes.len())
+                .unwrap_or_default(),
+        );
+        cadence::append(&mut data, &steps);
+    }
+    if let Some(h) = hints {
+        trace::append(&mut data, &h);
+    }
+    if opts.scenes {
+        let view = scenes::report(
+            scenes::Input {
+                hashes: &first.hashes,
+                colors: &lc,
+            },
+            Some(scenes::Input {
+                hashes: &second.hashes,
+                colors: &rc,
+            }),
+            [
+                lclock.monotonic_pts(first.hashes.len()),
+                rclock.monotonic_pts(second.hashes.len()),
+            ],
+            opts.mean64,
+        );
+        data.truncate(data.trim_end().len() - 1);
+        data.push_str(&format!(",\n  \"scenes\": {view}\n}}\n"));
+    }
+    if let Some(measurement) = sound {
+        let audio = measurement.json(
+            &a.pairs,
+            lclock.monotonic_pts(first.hashes.len()).unwrap_or_default(),
+            rclock
+                .monotonic_pts(second.hashes.len())
+                .unwrap_or_default(),
+        );
+        data.truncate(data.trim_end().len() - 1);
+        data.push_str(&format!(",\n  \"audio\": {audio}\n}}\n"));
+    }
+    write_report(
+        &opts,
+        data.as_bytes(),
+        &format!(
+            "{} | {} pairs | {} reference gaps | {} candidate gaps",
+            report::status(&a),
+            a.pairs.len(),
+            a.left.len() - a.pairs.len(),
+            a.right.len() - a.pairs.len()
+        ),
+    )?;
+    Ok(if a.pairs.is_empty() { 2 } else { 0 })
+}
+
+fn write_report(opts: &Options, data: &[u8], summary: &str) -> Result<(), String> {
+    if let Some(path) = &opts.output {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
+        file.write_all(data)
+            .and_then(|_| file.sync_all())
+            .map_err(|e| format!("incomplete report {}: {e}", path.display()))?;
+        eprintln!("{summary} | {}", path.display());
+    } else {
+        let mut out = io::stdout().lock();
+        out.write_all(data)
+            .and_then(|_| out.flush())
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn run() -> Result<u8, String> {
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    if args
+        .first()
+        .is_some_and(|arg| arg == "--audio-fingerprints")
+    {
+        println!("{}", audio_cli::prints(&args[1..])?);
+        return Ok(0);
+    }
+    if let Some(mode @ ("--audio-align" | "--av-align")) = args.first().and_then(|v| v.to_str()) {
+        let files = &args[1..];
+        let sound = audio_cli::measure(files)?;
+        if mode == "--audio-align" {
+            println!("{}", sound.json(&[], &[], &[]));
+            return Ok(0);
+        }
+        let flags = [
+            "--phash",
+            "mean64",
+            "--temporal",
+            "--sadd",
+            "--check-mixes",
+            "--recover-overlays",
+            "--relock",
+            "--texture",
+            "--blend-guard",
+            "--context",
+            "--guard-replays",
+            "--guard-chroma",
+            "--",
+        ];
+        let Action::Run(opts) = parse(
+            flags
+                .into_iter()
+                .map(OsString::from)
+                .chain(files.iter().cloned()),
+        )?
+        else {
+            unreachable!()
+        };
+        return compute(*opts, Some(sound));
+    }
+    match parse(args)? {
+        Action::Run(opts) => compute(*opts, None),
+        Action::Help => {
+            println!("{HELP}");
+            Ok(0)
+        }
+        Action::Version => {
+            println!("framealign {}", env!("CARGO_PKG_VERSION"));
+            Ok(0)
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(code) => ExitCode::from(code),
+        Err(err) => {
+            eprintln!("framealign: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn opts(args: &str) -> Result<Action, String> {
+        parse(args.split_whitespace().map(OsString::from))
+    }
+    #[test]
+    fn validates_flags_and_separator() {
+        let Action::Run(o) = opts("--margin 3 --max-distance 0 -o x -- -test.mp4 b").unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(o.distance, 0);
+        assert_eq!(o.margin, 3);
+        assert_eq!(o.files[0], PathBuf::from("-test.mp4"));
+        assert_eq!(o.output, Some(PathBuf::from("x")));
+    }
+    #[test]
+    fn phash_threshold_is_explicit() {
+        for (args, mean64) in [
+            ("a b", false),
+            ("--phash mean64 a b", true),
+            ("--phash median63 a b", false),
+        ] {
+            let Action::Run(o) = opts(args).unwrap() else {
+                panic!()
+            };
+            assert_eq!(o.mean64, mean64);
+        }
+    }
+    #[test]
+    fn refuse_invalid_arguments() {
+        for args in [
+            "",
+            "foo",
+            "a b c",
+            "--unknown a b",
+            "--phash random a b",
+            "--temporal --global a b",
+            "--texture a b",
+            "--guard-replays --hash-only a b",
+            "--guard-chroma --hash-only a b",
+            "--guard-chroma --scenes a",
+            "--guard-replays --scenes a",
+            "--context a b",
+            "--context --temporal a b",
+            "--context --check-mixes a b",
+            "--blend-guard a b",
+            "--texture --check-mixes a b",
+            "--texture --phash mean64 a b",
+            "--relock --global a b",
+            "--relock --hash-only a b",
+            "--temporal --hash-only a b",
+            "--check-mixes --hash-only a b",
+            "--recover-overlays --global a b",
+            "--margin 0 a b",
+            "--margin 64 a b",
+            "--max-distance 64 a b",
+            "--max-distance -1 a b",
+            "a b -o",
+            "-o x -o y a b",
+        ] {
+            assert!(opts(args).is_err(), "{args}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+    fn parsed(s: &str) -> Result<Box<Options>, String> {
+        if let Action::Run(v) = parse(s.split_whitespace().map(OsString::from))? {
+            Ok(v)
+        } else {
+            Err("expected analysis".into())
+        }
+    }
+    #[test]
+    fn range_is_per_input_and_optional() {
+        assert_eq!(parsed("a b").unwrap().ranges, [None, None]);
+        assert_eq!(
+            parsed("--right-range full a b").unwrap().ranges,
+            [None, Some("full")]
+        );
+        assert_eq!(
+            parsed("--right-range limited --left-range full a b")
+                .unwrap()
+                .ranges,
+            [Some("full"), Some("limited")]
+        );
+    }
+    #[test]
+    fn ranges_are_fixed_labels() {
+        for arg in [
+            "--left-range",
+            "--right-range full,negate a b",
+            "--left-range full --left-range limited a b",
+        ] {
+            assert!(parsed(arg).is_err());
+        }
+    }
+}

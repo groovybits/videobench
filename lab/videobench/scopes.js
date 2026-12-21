@@ -1,0 +1,285 @@
+// Displays are derived from the two unmodified preview images, never the wipe.
+const make = (type, text, cls) => {
+    const n = document.createElement(type);
+    if (text) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+};
+const pad = n => String(n).padStart(2, '0');
+export function counter(sample) {
+    if (!sample) return '--:--.---';
+    const ms = Math.round(sample.timeUs / 1000);
+    return pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms/1000)%60)+'.'+String(ms%1000).padStart(3,'0');
+}
+const w=420, h=200;
+function scale(ctx) {
+    ctx.clearRect(0,0,w,h);
+    ctx.strokeStyle='#346e525e';
+    ctx.lineWidth=1;
+    ctx.beginPath();
+    for (let x=0; x<=w; x+=35) {ctx.moveTo(x+.5,0);ctx.lineTo(x+.5,h)}
+    for (let y=0; y<=h; y+=25) {ctx.moveTo(0,y+.5);ctx.lineTo(w,y+.5)}
+    ctx.stroke();
+}
+function plot(ctx, frames, vector) {
+    scale(ctx);
+    if (vector) {
+        ctx.strokeStyle='#5799778c';
+        ctx.beginPath();
+        for (const r of [45,89]) {ctx.moveTo(w/2+r,h/2);ctx.arc(w/2,h/2,r,0,Math.PI*2)}
+        ctx.stroke();
+    }
+    const img=ctx.getImageData(0,0,w,h);
+    const color=[[109,255,180],[255,178,76]];
+    // Density per grid bin, not a connected line between unrelated samples.
+    for (let k=0;k<2;k++) {
+        const a=frames[k].image, pixels=a.data;
+        const bins=new Uint16Array(w*h);
+        for (let j=0;j<pixels.length;j+=4) {
+            const r=pixels[j],g=pixels[j+1],b=pixels[j+2];
+            const l=.2126*r+.7152*g+.0722*b;
+            let x,y;
+            if (vector) {
+                x=Math.round(w/2 + (b-l)/1.8556*.72);
+                y=Math.round(h/2 - (r-l)/1.5748*.72);
+            } else {
+                x=Math.floor((j/4%a.width)*(w-1)/Math.max(a.width-1,1));
+                y=Math.round(8+(255-l)*(h-16)/255);
+            }
+            bins[y*w+x]++;
+        }
+        const p=img.data;
+        for(let j=0;j<bins.length;j++) {
+            if(!bins[j]) continue;
+            const f=Math.min(1,.35+.13*Math.log2(bins[j]));
+            for(let c=0;c<3;c++)p[j*4+c]+=color[k][c]*f;
+            p[j*4+3]=255;
+        }
+    }
+    ctx.putImageData(img,0,0);
+    ctx.fillStyle='#c0fbd0';ctx.font='14px monospace';
+    if (vector) {
+        for (const [v,x,y] of [['+Cr',219,15],['−Cr',219,193],['−Cb',75,96],['+Cb',313,96]]) ctx.fillText(v,x,y);
+    } else {ctx.fillText('255',4,16);ctx.fillText('0',4,194)}
+}
+export function deltaImage(a,b) {
+    const image=new ImageData(a.width,a.height);
+    for(let i=0;i<image.data.length;i+=4) {
+        for(let c=0;c<3;c++) image.data[i+c]=Math.abs(a.data[i+c]-b.data[i+c])*8;
+        image.data[i+3]=255;
+    }
+    return image;
+}
+function difference(ctx,frames) {
+    const d=deltaImage(frames[0].image,frames[1].image);
+    const tmp=document.createElement('canvas');tmp.width=d.width;tmp.height=d.height;
+    tmp.getContext('2d').putImageData(d,0,0);
+    const fac=Math.min(w/d.width,h/d.height),dw=d.width*fac,dh=d.height*fac;
+    ctx.clearRect(0,0,w,h);
+    ctx.drawImage(tmp,(w-dw)/2,(h-dh)/2,dw,dh);
+}
+function readout(ctx,[a,b],p) {
+    scale(ctx);
+    ctx.fillStyle='#98ffad';ctx.shadowColor='#62f798';ctx.shadowBlur=4;
+    ctx.font='bold 19px monospace';
+    const rows=[
+        ['REF  A',counter(a)],['ENC  B',counter(b)],
+        ['B − A',((b.timeUs-a.timeUs)/1000).toFixed(2)+' ms'],
+        ['HASH DIST.',p.distance+' / 64'],
+        ['RGB PSNR',p.mse?(10*Math.log10(65025/p.mse)).toFixed(2)+' dB':'∞ dB']
+    ];
+    for (const [i,[title,value]] of rows.entries()) {
+        ctx.textAlign='left';ctx.fillText(title,17,32+i*36);
+        ctx.textAlign='right';ctx.fillText(value,w-17,32+i*36);
+    }
+    ctx.textAlign='left';ctx.shadowBlur=0;
+}
+// Each slot is independently wired. Add instruments by registering a pure renderer.
+const tools=[
+    ['Pair data',readout,'Preview timings and quality'],
+    ['Waveform',(ctx,f)=>plot(ctx,f,false),'Relative luma · 0–255'],
+    ['Vectorscope',(ctx,f)=>plot(ctx,f,true),'Relative chroma · Cb / Cr'],
+    ['Difference',difference,'Absolute RGB error · 8× gain'],
+    ['Off',null,'Standby']
+];
+export function rack(parent) {
+    const header=make('div',null,'rackheading');
+    header.append(make('h2','Signal monitors'),make('span','A  Reference','texta'),make('span','B  Encode','textb'));
+    const slots=make('div',null,'slotgrid');
+    parent.setAttribute('aria-label','Preview signal monitors');
+    parent.append(header,slots);
+    let current=null;
+    const renders=[0,1,2].map(i=>{
+        const slot=make('article',null,'scopeBox'),top=make('div'),picker=make('select'),canvas=make('canvas'),caption=make('small');
+        picker.setAttribute('aria-label','Instrument '+(i+1));
+        for (const [key] of tools) picker.add(new Option(key,key));
+        picker.selectedIndex=i;
+        canvas.width=w;canvas.height=h;canvas.setAttribute('role','img');
+        top.append(make('span','0'+(i+1)),picker);
+        slot.append(top,canvas,caption); slots.append(slot);
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        function draw(){
+            const [name,render,note]=tools[picker.selectedIndex];
+            canvas.setAttribute('aria-label',name+' · '+note);
+            caption.textContent=note;
+            if (!current||!render) {
+                ctx.clearRect(0,0,w,h);ctx.fillStyle='#578765';ctx.font='18px monospace';
+                ctx.fillText(render?'NO PAIR':'STANDBY',18,36);
+            } else render(ctx,current.frames,current.pair);
+        }
+        picker.addEventListener('change',draw);
+        return draw;
+    });
+    return (a,b,pair)=>{current=pair?{frames:[a,b],pair}:null;for(const render of renders)render()};
+}
+
+// One audible element at a time, limited to the chosen clip. Keep audio in
+// source time. Never decode an entire user track into an unbounded PCM array.
+export function transport({getResult,files,seek,wipe}) {
+    const el=id=>document.getElementById(id);
+    const bank=make('div',null,'keybank');
+    const video=make('div',null,'vb-group'), speaker=make('div',null,'vb-group soundkeys');
+    const label=make('span','Speaker');
+    const volume=make('input');
+    volume.type='range';volume.id='speaker-level';volume.min='0';volume.max='100';volume.value='65';
+    volume.setAttribute('aria-label','Speaker volume');
+    const level=()=>Number(volume.value)/100;
+    volume.oninput=()=>{
+        if(audio)audio.volume=level();
+        if(oscillator)gain.gain.setTargetAtTime(.055*level(),ctx.currentTime,.012);
+    };
+    const hint=make('small','Sound off','speaker-note');
+    hint.id='speaker-note';hint.setAttribute('role','status');
+    const modeTag=document.querySelector('.screen-mode');
+    const buttons=[];
+    function key(row,id,title,text,fn,pressed){
+        const b=make('button',text,'tv-key');
+        b.type='button';b.id=id;b.title=title;b.setAttribute('aria-label',title);
+        if (pressed!==undefined) b.setAttribute('aria-pressed',String(pressed));
+        b.addEventListener('click',fn);buttons.push(b);row.append(b);return b;
+    }
+    let current=0, playing=false, loop=false, mode='wipe', sound='off', timer=0, last=0, elapsed=0, rate=1;
+    let audio=null, objectURL='', token=0, previous=-1, ctx, oscillator, gain, changes=0;
+    const lights=(group,active)=>{for(const [id,b] of Object.entries(group))b.setAttribute('aria-pressed',String(id===active))};
+    const idx=p=>sound==='a'?p.reference:p.candidate;
+    const clip=()=>getResult()?.sequences[sound==='a'?0:1];
+    const sourceTime=()=>clip()?.[idx(getResult().pairs[current])]?.timeUs/1e6;
+    function silence() {
+        token++;
+        previous=-1;
+        if(audio) {audio.pause();audio.removeAttribute('src');audio.load();audio=null}
+        if(objectURL) {URL.revokeObjectURL(objectURL);objectURL=''}
+        if(oscillator){oscillator.stop();oscillator.disconnect();gain.disconnect();oscillator=null}
+        if(ctx){ctx.close().catch(()=>{});ctx=null}
+    }
+    function announce(){
+        hint.textContent=sound==='off'?'Muted': (files[sound]?'Source '+sound.toUpperCase()+' · native audio if present':'Demo tone '+sound.toUpperCase())+
+            (changes?' · '+changes+' timing jump'+(changes===1?'':'s'):'');
+    }
+    function startAudio() {
+        silence();announce();
+        if(sound==='off'||!playing)return;
+        const stamp=token;
+        function failed() {if(stamp===token){silence();hint.textContent='Sound unavailable · try another source or codec'}}
+        try {
+            if(!files[sound]){
+                ctx=new AudioContext();
+                oscillator=ctx.createOscillator();gain=ctx.createGain();
+                oscillator.frequency.value=sound==='a'?330:494;
+                gain.gain.value=.055*level();oscillator.connect(gain).connect(ctx.destination);oscillator.start();
+                ctx.resume().catch(failed);
+                return;
+            }
+            const a=audio=new Audio();
+            a.disableRemotePlayback=true;
+            a.volume=level();a.preload='auto';a.playbackRate=rate;
+            objectURL=URL.createObjectURL(files[sound]);a.src=objectURL;
+            a.onerror=failed;
+            a.onloadedmetadata=()=>{if(stamp===token){a.currentTime=sourceTime();a.playbackRate=rate}};
+            a.currentTime=sourceTime();previous=idx(getResult().pairs[current]);
+            a.play().catch(failed);
+        } catch { failed() }
+    }
+    function followAudio() {
+        if(!playing||sound==='off')return;
+        const n=idx(getResult().pairs[current]);
+        const jumped=previous>=0 && (n!==previous+1 || Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(current-1)))>15000);
+        previous=n;
+        if(jumped){changes++;announce()}
+        if(audio&&audio.readyState>=1&&(jumped||(!audio.seeking&&Math.abs(audio.currentTime-sourceTime())>.105))){
+            audio.currentTime=sourceTime();
+            if(audio.paused&&playing)audio.play().catch(()=>{});
+        }
+    }
+    function clock(i){
+        const r=getResult(),p=r.pairs[Math.max(i,0)];
+        return r.sequences[0][p.reference].timeUs;
+    }
+    function stop() {
+        cancelAnimationFrame(timer);playing=false;silence();
+        play.textContent='▶';play.title='Play matched pairs';play.setAttribute('aria-label',play.title);
+        play.setAttribute('aria-pressed','false');
+    }
+    function step(t){
+        if(!playing)return;
+        elapsed+=Math.max(0,t-last)*1000*rate;last=t;
+        const n=getResult().pairs.length;
+        // Show every matched sample, honoring A's clock. Pause rather than
+        // racing through several images when the rendering thread is busy.
+        const dt=current+1<n ? clock(current+1)-clock(current) : clock(current)-clock(current-1);
+        if(elapsed>=dt){
+            elapsed=Math.min(elapsed-dt,dt);
+            if(current+1<n){seek(current+1);followAudio()}
+            else if(loop){seek(0);elapsed=0;startAudio()}
+            else {stop();return}
+        }
+        timer=requestAnimationFrame(step);
+    }
+    function toggle(){
+        if(playing){stop();return}
+        const n=getResult()?.pairs.length||0;if(n<2)return;
+        if(current===n-1)seek(0);
+        elapsed=0;changes=0;last=performance.now();playing=true;
+        play.textContent='Ⅱ';play.title='Pause playback';play.setAttribute('aria-label',play.title);
+        play.setAttribute('aria-pressed','true');startAudio();timer=requestAnimationFrame(step);
+    }
+    const home=key(video,'rewind','Return to first pair','↤',()=>{stop();seek(0)});
+    const play=key(video,'play','Play matched pairs','▶',toggle,false);
+    const repeat=key(video,'loop','Loop matched pairs','Loop',()=>{loop=!loop;repeat.setAttribute('aria-pressed',String(loop))},false);
+    const speed=make('select',null,'tv-key');speed.id='speed';speed.setAttribute('aria-label','Playback speed');
+    for (const v of [.25,.5,1,2])speed.add(new Option(v+'×',String(v)));
+    speed.value='1';speed.onchange=()=>{rate=Number(speed.value);if(audio)audio.playbackRate=rate};
+    buttons.push(speed);video.append(speed);
+    const views={};
+    function changeMode(name) {
+        mode=name;lights(views,mode);modeTag.textContent=({wipe:'A / B   WIPE',a:'REF   A',b:'ENC   B',delta:'DIFF   ×8'})[mode];
+        wipe();
+    }
+    for(const [id,title,text] of [['a','Reference picture','A'],['wipe','Wipe comparison','Wipe'],['b','Encoded picture','B'],['delta','Absolute difference, eight times gain','Δ×8']])
+        views[id]=key(video,'mode-'+id,title,text,()=>changeMode(id),id==='wipe');
+    const monitor=document.querySelector('.review');
+    if(document.fullscreenEnabled)key(video,'enlarge','Toggle full screen','⛶',async()=>{
+        try{if(document.fullscreenElement)await document.exitFullscreen();else await monitor.requestFullscreen()}catch{hint.textContent='Full screen unavailable'}
+    });
+    const sources={};speaker.append(label);
+    for(const [id,title,text] of [['a','Listen to reference A','A'],['b','Listen to encode B','B'],['off','Mute both sources','Mute']])
+        sources[id]=key(speaker,'sound-'+id,title,text,()=>{sound=id;lights(sources,sound);changes=0;startAudio()},id==='off');
+    speaker.append(volume,hint);buttons.push(volume);
+    bank.append(video,speaker);document.querySelector('.transport').append(bank);
+    for(const id of ['prev','next','timeline','jump','print'])el(id)?.addEventListener(id==='timeline'?'input':'click',stop,true);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+    window.addEventListener('beforeprint',stop);
+    const rackDisplay=rack(el('instruments'));
+    function draw(left,right,pair,position) {
+        current=position||0;
+        for(const key of buttons)key.disabled=!pair;
+        if(pair){play.disabled=getResult().pairs.length<2;home.disabled=current===0}
+        el('counter-a').textContent=counter(left);el('counter-b').textContent=counter(right);
+        rackDisplay(left,right,pair);
+    }
+    function reset(){
+        stop();sound='off';changes=0;lights(sources,sound);announce();
+        draw();changeMode('wipe');
+    }
+    return {draw,reset,stop,view:()=>mode};
+}

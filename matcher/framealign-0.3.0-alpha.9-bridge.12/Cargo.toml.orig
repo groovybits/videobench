@@ -1,0 +1,69 @@
+[package]
+name = "framealign"
+version = "0.3.0-alpha.9-bridge.12"
+edition = "2021"
+rust-version = "1.75"
+description = "Match video frames, trace gaps, compare audio fingerprints and measure relative A/V timing in Rust and on the command line"
+authors = ["Christi Kennedy"]
+license = "LGPL-2.1-or-later"
+repository = "https://github.com/groovybits/framealign"
+homepage = "https://ensomnia.net/lab/"
+readme = "CRATE.md"
+keywords = ["video", "ffmpeg", "alignment", "phash", "broadcast"]
+categories = ["multimedia::audio", "multimedia::video", "command-line-utilities"]
+include = [
+    "/Cargo.toml",
+    "/Cargo.lock",
+    "/adaptive.rs",
+    "/audio.rs",
+    "/audio_cli.rs",
+    "/CRATE.md",
+    "/LICENSE",
+    "/main.rs",
+    "/bridge.rs",
+    "/api.rs",
+    "/align.rs",
+    "/cadence.rs",
+    "/chroma.rs",
+    "/consensus.rs",
+    "/context.rs",
+    "/decode.rs",
+    "/engine.rs",
+    "/excursion.rs",
+    "/exposure.rs",
+    "/features.rs",
+    "/fingerprints.rs",
+    "/hash.rs",
+    "/hls.rs",
+    "/holds.rs",
+    "/input.rs",
+    "/mean64.rs",
+    "/mixture.rs",
+    "/neighborhood.rs",
+    "/trace.rs",
+    "/overlay.rs",
+    "/recovery.rs",
+    "/refine.rs",
+    "/replay.rs",
+    "/report.rs",
+    "/sadd.rs",
+    "/scenes.rs",
+    "/sequence.rs",
+    "/source.rs",
+    "/sparse.rs",
+    "/temporal.rs",
+    "/texture.rs",
+    "/timing.rs",
+    "/window.rs",
+]
+
+[lib]
+path = "bridge.rs"
+crate-type = ["rlib", "staticlib"]
+
+[profile.release]
+lto = "thin"
+
+[[bin]]
+name = "framealign"
+path = "main.rs"

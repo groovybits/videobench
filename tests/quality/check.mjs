@@ -1,0 +1,63 @@
+// Native, offline integration checks against the generated media in ../ui.
+import {strict as assert} from 'node:assert';
+import {mkdtempSync, readFileSync, rmSync, symlinkSync, existsSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {dirname, join} from 'node:path';
+
+import {execFileSync, spawnSync} from 'node:child_process';
+import {qualityCommand, parseQualityReport} from '../../lab/videobench/quality.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const bin = process.env.PATH;
+const samples = execFileSync('sh',[join(here,'../ui/fixtures.sh')],{encoding:'utf8'}).trim();
+const switches = ['VMAF', 'PSNR', 'SSIM', 'CAMBI'];
+const metrics = [['vmaf'], ['psnr_y','psnr_cb','psnr_cr'], ['float_ssim'], ['cambi_full_reference']];
+try {
+  for (let mask = 0; mask < 16; mask++) {
+    const cwd = mkdtempSync(join(here, '.test-'));
+    try {
+      symlinkSync(join(samples,'sound-a.mp4'), join(cwd, 'reference.mp4'));
+      symlinkSync(join(samples,'sound-b.mp4'), join(cwd, 'encode.mp4'));
+      const chosen = switches.filter((_, i) => mask & (1 << i));
+      const command = qualityCommand(new Set(chosen));
+      // The exact fixed POSIX snippet offered by the copy button. No user inputs.
+      const result = spawnSync('/bin/sh', ['-c', command], {cwd, env: {PATH: bin}, timeout: 20000});
+      const log = readFileSync(join(cwd, 'alignment.log'), 'utf8');
+      assert.equal(result.status, 0, log);
+      const pairs = [...log.matchAll(/pair=(\d+) reference=(\d+) candidate=(\d+)/g)].map(m=>m.slice(1).map(Number));
+      assert.deepEqual(pairs, Array.from({length:47}, (_, i) => [i, i < 15 ? i : i+1, i]));
+      const file = join(cwd, 'quality.json');
+      assert.equal(existsSync(file), !!mask);
+      if (mask) {
+        const text = readFileSync(file, 'utf8');
+        const {count, rows} = parseQualityReport(text);
+        const {pooled_metrics} = JSON.parse(text);
+        assert.equal(count, 47);
+        assert.deepEqual(rows.map(r => r.key), metrics.filter((_,i) => mask & (1 << i)).flat());
+        for (const r of rows) {
+          assert.ok(Math.abs(pooled_metrics[r.key].mean - r.mean) < 1e-6);
+          assert.equal(pooled_metrics[r.key][r.key === 'cambi_full_reference' ? 'max' : 'min'], r.value);
+        }
+        console.log(mask, count, 'pairs', rows.map(r => r.key + '=' + r.mean.toFixed(r.precision)).join(' '));
+      } else console.log(mask, '47 pairs, alignment only');
+    } finally {
+      rmSync(cwd, {recursive:true});
+    }
+  }
+} finally {
+  rmSync(samples, {recursive:true});
+}
+assert.equal(qualityCommand(new Set(['untrusted'])), qualityCommand(new Set()));
+const frame = {frameNum:0, metrics:{vmaf:77, unknown:'<tag>'}};
+const parseFrames = rows => parseQualityReport(JSON.stringify({frames:rows}));
+assert.equal(parseFrames([frame]).rows.length, 1);
+for (const bad of [
+  [], [null], [false], [{frameNum:1, metrics:{vmaf:1}}],
+  [{frameNum:0, metrics:{vmaf:'<tag>'}}], [{frameNum:0, metrics:{vmaf:1e20}}],
+  [{frameNum:0, metrics:{unknown:0}}], [frame, {frameNum:1, metrics:{float_ssim:1}}],
+  Array.from({length:2049}, (_,frameNum) => ({frameNum, metrics:{vmaf:1}})),
+]) assert.throws(() => parseFrames(bad));
+for (const bad of ['not json','null','{"frames":[{"frameNum":0,"metrics":{"vmaf":1e400}}]}',' '.repeat(4*1024*1024+1)]) {
+  assert.throws(() => parseQualityReport(bad));
+}
+console.log('PASS 16 command combinations, exact alignment maps and parser checks.');

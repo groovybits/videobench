@@ -1,0 +1,68 @@
+"""Validate deployable files offline. Optionally compare the public site byte for byte."""
+import argparse
+from hashlib import sha256
+from pathlib import Path
+from urllib.request import Request, urlopen
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+SITE = ROOT / 'lab'
+ENGINE = SITE / 'videobench/engine'
+ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobench-v1.jpg']
+APP = [
+    'index.html', 'bench.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
+    'bench.css', 'panels.css', 'quality.css', 'engine/NOTICE.txt', 'engine/source.zip',
+    'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',
+]
+FILES = ASSETS + ['videobench/' + f for f in APP]
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def verify():
+    files = set()
+    for p in SITE.rglob('*'):
+        require(not p.is_symlink(), f'Unexpected symlink {p.name}')
+        if p.is_file():
+            files.add(p.relative_to(SITE).as_posix())
+    require(files == set(FILES), f'Unexpected or missing paths {files ^ set(FILES)}')
+    data = (ENGINE / 'framealign.wasm').read_bytes()
+    require(sha256(data).hexdigest() in (ENGINE / 'NOTICE.txt').read_text(encoding='utf-8'),
+            'Module digest differs from NOTICE.txt')
+    with ZipFile(ENGINE / 'source.zip') as z:
+        names = z.namelist()
+        require(len(names) == len(set(names)), 'Duplicate source entry')
+        for name in names:
+            rel = Path(name).relative_to('videobench-engine')
+            require('..' not in rel.parts, 'Unexpected path in source bundle')
+            base = ENGINE if str(rel) in {'worker.js','framealign.js','NOTICE.txt'} else ROOT / 'matcher'
+            src = base / rel
+            require(not src.is_symlink() and z.read(name) == src.read_bytes(),
+                    f'Source bundle mismatch for {name}')
+        for key in ['web.rs','build.sh','native.rs','verify.sh','framealign.js','worker.js',
+                    'NOTICE.txt','framealign-0.3.0-alpha.9-bridge.12/bridge.rs']:
+            require('videobench-engine/' + key in names, f'Missing source {key}')
+    print(f'Checked {len(files)} public files, module digest and {len(names)} source entries.')
+
+
+def compare():
+    for name in FILES:
+        url = 'https://ensomnia.net/lab/' + name
+        local = (SITE / name).read_bytes()
+        request = Request(url, headers={'Accept-Encoding':'identity', 'User-Agent':'VideoBench-release-check'})
+        with urlopen(request, timeout=20) as response:
+            require(response.status == 200 and response.geturl() == url, f'Unexpected response for {name}')
+            require(response.read(len(local)+1) == local, f'Live file differs for {name}')
+        print('Matched', name)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--live', action='store_true', help='Read the public assets from ensomnia.net')
+    options = parser.parse_args()
+    verify()
+    if options.live:
+        compare()

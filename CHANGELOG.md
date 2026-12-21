@@ -1,0 +1,25 @@
+# VideoBench changes
+
+## [0.1.0](https://github.com/groovybits/videobench/releases/tag/v0.1.0) · December 21, 2026
+
+First public research preview at [Ensomnia Labs](https://ensomnia.net/lab/videobench/).
+
+* Compare short MP4, WebM or single-segment fMP4 HLS inputs with the FrameAlign bridge.12 WebAssembly adapter.
+* Wipe, step, loop and compare picture differences. Switch A/B audio separately, adjust level and see timing jumps.
+* Inspect timestamps, luma waveform and chroma vectorscope. Print a gap report or save the one-based pair map as CSV.
+* Select VMAF, PSNR, SSIM and CAMBI independently in the command generator and import a native JSON report.
+* Ship the matcher sources, notices, rebuild instructions and generated test cases with the browser code.
+
+### Evidence
+
+| Check | Observed result |
+| --- | --- |
+| [Native vs WebAssembly](matcher/test.mjs) | 16 comparisons, 688 identical result rows with the same input samples |
+| [URL loader](tests/feed/test-feed.mjs) | 77 offline checks passed, including cancellation and request limits |
+| [Browser](tests/ui/) | 23 demo pairs, 47 H.264 pairs after dropping A16, 10 portrait VP9 pairs |
+| [FFmpeg switches](tests/quality/check.mjs) | All 16 combinations recovered the expected 47 surviving pairs |
+| [Website comparison](tools/verify.py) | All 18 published files matched the checkout |
+
+On the generated 640 × 360 H.264 example, reference picture 16 is absent from B. A17 matches B16, with B about 41.67 ms earlier. Native means over matched pairs were VMAF 98.37, luma PSNR 47.10 dB, SSIM 0.99670 and added CAMBI 0.328. Results can vary with codec and metric versions. These cases test the implementation and do not estimate accuracy on unseen material.
+
+See the [reproduction steps](README.md#verify-the-release).

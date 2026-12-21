@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; media-src blob:; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1217">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>VideoBench · Compare matched video frames with FrameAlign · Ensomnia Labs</title>
+<meta name="description" content="Compare a short reference clip and its encode in your browser. FrameAlign pairs video samples so you can swipe between images, see gaps and check preview PSNR.">
+<meta name="author" content="Christi Kennedy">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+<link rel="canonical" href="https://ensomnia.net/lab/videobench/">
+<link rel="icon" type="image/svg+xml" href="../assets/mark.svg">
+<link rel="apple-touch-icon" href="../touch-icon.png">
+<link rel="alternate" type="application/atom+xml" title="Ensomnia Labs news" href="../feed.xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ensomnia Labs">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://ensomnia.net/lab/videobench/">
+<meta property="og:title" content="VideoBench · Compare matched video frames with FrameAlign · Ensomnia Labs">
+<meta property="og:description" content="Compare a short reference clip and its encode in your browser. FrameAlign pairs video samples so you can swipe between images, see gaps and check preview PSNR.">
+<meta property="og:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
+<meta property="og:image:secure_url" content="https://ensomnia.net/lab/videobench-v1.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="2400">
+<meta property="og:image:height" content="1260">
+<meta property="og:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="VideoBench · Compare matched video frames with FrameAlign · Ensomnia Labs">
+<meta name="twitter:description" content="Compare a short reference clip and its encode in your browser. FrameAlign pairs video samples so you can swipe between images, see gaps and check preview PSNR.">
+<meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
+<meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Compare a short reference clip and its encode in your browser. FrameAlign pairs video samples so you can swipe between images, see gaps and check preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
+<link rel="stylesheet" href="./bench.css">
+<link rel="stylesheet" href="./panels.css">
+<link rel="stylesheet" href="./quality.css">
+<script type="module" src="./bench.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to comparison</a>
+<header>
+  <a class="brand" href="../"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em></span></a>
+  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a href="#method">Method</a><a href="../">Back to Labs ↗</a></nav>
+</header>
+<main id="main">
+  <div class="intro">
+    <div><div class="eyebrow">FrameAlign <b>/</b> WebAssembly</div><h1>Video<span>Bench</span></h1></div>
+    <p>Click a tape or drop a clip into each deck. Drag the divider to compare matching pictures.</p>
+  </div>
+  <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
+  <div class="bench">
+    <section class="inputs" aria-labelledby="select-title">
+      <div class="rack">
+        <div class="bar row"><h2 id="select-title"><i aria-hidden="true"></i> Source decks</h2><span aria-hidden="true">A / B</span></div>
+        <div class="deck deck-a">
+          <div class="deck-top">
+            <div class="deck-name"><span class="badge">A</span><strong>Reference</strong></div>
+            <div class="vent" aria-hidden="true"></div>
+            <div class="time-window" aria-label="Deck A time"><span aria-hidden="true" class="led"></span><span id="counter-a">--:--.---</span></div>
+          </div>
+          <div class="deck-body">
+            <div class="pick" id="pick-a">
+              <div class="well" aria-hidden="true"><i></i></div>
+              <div class="tape">
+                <div class="shell" aria-hidden="true"><i></i><i></i></div>
+                <div class="spine">
+                  <b aria-hidden="true">A</b>
+                  <span class="title-strip" id="name-a" dir="auto">Choose or drop original</span>
+                  <span class="ridges" aria-hidden="true"></span>
+                </div>
+              </div>
+              <input id="a" type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-label="Choose a reference clip" aria-describedby="limits name-a">
+            </div>
+            <div class="feed" id="feed-a"></div>
+            <label class="select-file" for="a">Choose file ↑</label>
+            <button type="button" class="eject key" id="eject-a" disabled aria-label="Eject Reference tape">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 12h14L10 4Z M3 15h14v2H3Z"/></svg>
+              Eject
+            </button>
+          </div>
+        </div>
+        <div class="deck deck-b">
+          <div class="deck-top">
+            <div class="deck-name"><span class="badge">B</span><strong>Encode</strong></div>
+            <div class="vent" aria-hidden="true"></div>
+            <div class="time-window" aria-label="Deck B time"><span aria-hidden="true" class="led"></span><span id="counter-b">--:--.---</span></div>
+          </div>
+          <div class="deck-body">
+            <div class="pick" id="pick-b">
+              <div class="well" aria-hidden="true"><i></i></div>
+              <div class="tape">
+                <div class="shell" aria-hidden="true"><i></i><i></i></div>
+                <div class="spine">
+                  <b aria-hidden="true">B</b>
+                  <span class="title-strip" id="name-b" dir="auto">Choose or drop encode</span>
+                  <span class="ridges" aria-hidden="true"></span>
+                </div>
+              </div>
+              <input id="b" type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-label="Choose an encoded clip" aria-describedby="limits name-b">
+            </div>
+            <div class="feed" id="feed-b"></div>
+            <label class="select-file" for="b">Choose file ↑</label>
+            <button type="button" class="eject key" id="eject-b" disabled aria-label="Eject Encode tape">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 12h14L10 4Z M3 15h14v2H3Z"/></svg>
+              Eject
+            </button>
+          </div>
+        </div>
+        <div class="controller">
+          <button id="compare" type="button" class="primary key" disabled><i aria-hidden="true"></i>Compare clips</button>
+          <button id="stop" type="button" class="primary key" hidden><i aria-hidden="true"></i>Cancel</button>
+          <button type="button" class="key" id="demo" disabled>Run demo</button>
+          <button type="button" class="key" id="clear" disabled>Clear</button>
+        </div>
+      </div>
+      <p class="limit" id="limits">MP4 or WebM · 4 seconds · 20 MiB · 1080p per clip. <a href="#limits-details">Clip requirements</a></p>
+    </section>
+    <section class="review" aria-label="Matched sample viewer">
+      <div class="bar row"><h2><i aria-hidden="true"></i> Picture monitor</h2><div class="grille" aria-hidden="true"></div><span class="screen-mode">A / B &nbsp; WIPE</span></div>
+      <div class="bezel">
+      <div class="screen" id="screen">
+        <div id="stage">
+        <canvas width="320" height="180" id="image" aria-label="Swipe between reference on the left and encode on the right"></canvas>
+        <div id="wipe" hidden>
+          <span class="tag tag-a">A <b>Reference</b></span><span class="tag tag-b">B <b>Encode</b></span>
+          <span class="divider" id="divider" aria-hidden="true"><i>‹ ›</i></span>
+          <input title="Drag to compare" aria-label="Percentage of the reference image visible" type="range" id="split" min="0" max="100" value="50">
+        </div>
+        </div>
+        <div id="empty"><strong id="placeholder">Starting VideoBench…</strong><span id="help">The demo runs locally.</span></div>
+      </div>
+      </div>
+      <div class="transport">
+        <div class="row">
+          <div class="identity" id="identity">Demo</div>
+          <div id="position">Pair —</div>
+        </div>
+        <div class="scrub">
+          <button id="prev" type="button" disabled aria-label="Previous matched pair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5 9 12l9 7z"/></svg></button>
+          <input type="range" id="timeline" min="1" max="1" value="1" aria-label="Matched pair" disabled>
+          <button id="next" type="button" disabled aria-label="Next matched pair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
+        </div>
+        <div class="row clocks"><span id="clock-a">A &nbsp;—</span><span id="clock-b">B &nbsp;—</span></div>
+      </div>
+    </section>
+  </div>
+  <p class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+    <span><strong>Local processing.</strong> Files stay in this tab. A URL connects your browser to the selected host. No video is uploaded to Ensomnia Labs.</span>
+  </p>
+  <p id="status" role="status" aria-live="polite">Starting the example…</p>
+  <section id="instruments"></section>
+  <section id="results" hidden aria-label="Analysis results">
+    <div class="paper-head row"><div><div class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</div><h2>Alignment report</h2></div>
+      <div class="paper-controls"><button type="button" id="download">Save CSV ↓</button><button type="button" id="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 13h12v8H6zM17 11h1"/></svg>Print</button></div>
+    </div>
+    <dl class="summary">
+      <div><dt>Matched pairs</dt><dd id="count"></dd><small id="grid"></small></div>
+      <div><dt>Reference coverage</dt><dd id="coverage-a"></dd><small id="unpaired-a"></small></div>
+      <div><dt>Encode coverage</dt><dd id="coverage-b"></dd><small id="unpaired-b"></small></div>
+      <div><dt>Preview PSNR</dt><dd id="quality"></dd><small>Pooled RGB · matched only</small></div>
+    </dl>
+    <div class="sample-map">
+      <div class="strip"><span>A</span><canvas id="strip-a" width="960" height="22" aria-label="Reference match map"></canvas></div>
+      <div class="strip"><span>B</span><canvas id="strip-b" width="960" height="22" aria-label="Encode match map"></canvas></div>
+      <div class="row legend"><div><span>Paired</span><span>Unpaired</span><span>Selected</span></div><button type="button" id="jump" hidden>Next gap →</button></div>
+    </div>
+    <p id="details"></p>
+    <details id="gap-info"><summary id="gap-label">Unpaired samples</summary><ol id="gaps"></ol></details>
+    <p class="paper-foot">VideoBench &nbsp;·&nbsp; Browser samples &nbsp;·&nbsp; Preview resolution</p>
+  </section>
+  <section id="quality-panel" aria-label="Local FFmpeg quality tests"></section>
+  <section class="method" id="method">
+    <h2>How to read the comparison</h2>
+    <div class="explain">
+      <article><h3>Matching</h3><p>The Rust <a href="../#framealign">FrameAlign</a> engine pairs small color thumbnails in sequence. A similar picture can still be the wrong moment. Check the wipe and timestamps before drawing conclusions.</p></article>
+      <article><h3>Coverage</h3><p>Each strip shows one clip in sample order. An unpaired sample can mean an edit, compression damage, a repeated image or a missed browser presentation. A gap alone cannot prove a drop.</p></article>
+      <article><h3>Preview PSNR</h3><p>We pool squared RGB differences across the matched previews. Scaling and browser color conversion affect this number. For full-resolution quality tests, <a href="../news/align-before-vmaf/">run FFmpeg with VMAF</a>.</p></article>
+    </div>
+    <details id="limits-details">
+      <summary>Browser support, sample limits and privacy</summary>
+      <p>Choose two short MP4 or WebM files your browser can play. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Each clip must be at most 20 MiB and four seconds, with 32–1,920 pixels per side, at most 2,073,600 pixels per picture and at most 240 video samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
+      <p>Keep this tab visible while decoding. The browser supplies presented pictures with media times and may skip frames. Sample numbers start at 1 and need not match your file’s original frame numbers. Times are relative to each browser media timeline. A positive B − A means the corresponding sample occurs later in the encode.</p>
+      <p>Both clips share a preview grid of at most 57,600 pixels. FrameAlign compares 32 × 32 thumbnails. A hash distance of zero means both 64-bit perceptual hashes agree. The pictures can still differ. Use the standalone tool for precise decoded-frame analysis, audio and longer material.</p>
+      <p>VideoBench uses the browser’s built-in video decoders. Use trusted clips and an up-to-date browser. Select Clear or close this page to release the clips. Only the numeric comparison is included if you save pair data.</p>
+    </details>
+  </section>
+</main>
+<footer><a href="../about/">Christi Kennedy · Ensomnia Labs</a><a href="./engine/NOTICE.txt">FrameAlign · LGPL-2.1-or-later</a><a href="./engine/source.zip">Matcher source ↓</a><a href="../">Back to Labs ↑</a></footer>
+<div id="decoding" aria-hidden="true"></div>
+</body>
+</html>

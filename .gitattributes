@@ -1,0 +1,7 @@
+# Preserve deployed bytes and the unpacked source package across checkouts.
+lab/** -text
+matcher/** -text
+matcher/framealign-*/** linguist-vendored
+matcher/rust-notices/** linguist-vendored
+lab/videobench/engine/source.zip binary
+lab/videobench/engine/framealign.wasm binary

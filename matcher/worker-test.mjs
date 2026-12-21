@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Run the actual module under Node, intercept the one allowed request locally.
+import { parentPort, workerData } from 'node:worker_threads';
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+
+const wasm = new URL('./framealign.wasm', workerData);
+globalThis.fetch = async (url, options) => {
+    assert.equal(url.href, wasm.href);
+    assert.equal(options.mode, 'same-origin');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'error');
+    assert.ok(!options.body);
+    return new Response(await readFile(wasm));
+};
+globalThis.self = {
+    postMessage: result => parentPort.postMessage(result),
+    close: () => parentPort.close()
+};
+await import(workerData);
+parentPort.once('message', data => self.onmessage({data}));

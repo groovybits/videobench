@@ -1,0 +1,81 @@
+# VideoBench
+
+[Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
+
+Compare two short videos, find where they diverge, and inspect corresponding pictures on a common timeline. The browser runs the Rust FrameAlign matcher in WebAssembly. VideoBench is a research preview from [Christi Kennedy at Ensomnia Labs](https://ensomnia.net/lab/about/).
+
+![Two sequences with one missing picture](lab/videobench-v1.jpg)
+
+## Try a missing frame
+
+Open the demo and step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Select Loop and Play, then switch the speaker between A and B to hear two test tones.
+
+For your own material, drop the reference into A and the encode into B. Select **Compare clips** and keep the tab visible. Each deck accepts up to 4 seconds, 20 MiB, 1080p and 240 samples. Use similar framing and the same display aspect ratio. The browser must support the codecs.
+
+* Local files stay in the tab. No video goes to an analysis server. **Clear** releases both sources.
+* The optional URL loader contacts the selected host from your browser. Use trusted public HTTPS links with CORS access. It accepts MP4, WebM or one 1–4 second fragmented MP4 segment from an unencrypted HLS media playlist. The host sees the request. Redirects, credentials, master playlists and continuous streams are unsupported.
+* Matching uses video only. The speaker follows the selected clip's timestamps. A gap can cause an audible jump. The browser can skip presentations, so inspect a gap before classifying it as an edit.
+* The CSV and printable report describe matched browser samples. The preview score pools RGB error on scaled pictures. Independent FFmpeg tests work on full-resolution pairs.
+
+## Run locally
+
+The checkout includes a ready-to-use WebAssembly module. Serve the static files over HTTP to enable modules and workers.
+
+```sh
+git clone https://github.com/groovybits/videobench.git
+cd videobench
+python3 -m http.server 8080 --bind 127.0.0.1 --directory lab
+```
+
+Open [the local bench](http://127.0.0.1:8080/videobench/). The other Labs pages are separate from this checkout. No account, server application or package installation is needed to run the comparison.
+
+## Full-resolution quality
+
+Choose any combination of VMAF, PSNR, SSIM and full-reference CAMBI. With all four off, the command aligns and logs pairs only. Put `reference.mp4` and `encode.mp4` in an empty working directory. Copy the command from the page and run it there with the [patched FFmpeg build](https://github.com/groovybits/ffmpeg-phalign) on your PATH. It writes or replaces `alignment.log` and, when scoring, `quality.json`. See [Align before VMAF](https://ensomnia.net/lab/news/align-before-vmaf/).
+
+Use **Open quality.json** to inspect the resulting report. The browser cannot verify which clips generated an imported report. Check coverage and the frame map alongside the scores. FFmpeg logs use zero-based positions, while the browser displays one-based sample numbers.
+
+## Verify the release
+
+Run from the repository root. The offline tests use generated media. Only the explicit `--live` check requests the published web files.
+
+```sh
+# Standard library only, Python 3.10 or later
+python3 tools/verify.py
+python3 tools/verify.py --live
+
+# Rust 1.100.1 with wasm32-unknown-unknown installed, Node.js 24 and a POSIX shell
+sh matcher/build.sh
+cmp matcher/framealign.wasm lab/videobench/engine/framealign.wasm
+sh matcher/verify.sh ../lab/videobench/engine
+
+# FFmpeg with libx264, libvpx-vp9 and AAC, plus ffprobe and Node.js 24
+sh tests/feed/test-feed.sh
+
+# Also needs ffmpeg-phalign with framealign and libvmaf on PATH
+node tests/quality/check.mjs
+
+# Playwright with a Chrome or Chromium build that decodes H.264 and AAC
+npm install --ignore-scripts
+CHROME_PATH="/path/to/chrome" npm run test:browser
+```
+
+With Playwright's Chromium installed and suitable codec support, omit `CHROME_PATH`. Browser tests use temporary profiles and intercept media requests locally. To generate the example clips for manual testing, run `sh tests/ui/fixtures.sh`. The printed temporary folder contains `sound-a.mp4` and `sound-b.mp4`. Delete the folder after the comparison.
+
+## Source map
+
+| Component | What to look for |
+| --- | --- |
+| [Browser interface](lab/videobench/) | Tape decks, sampled decoding, pair navigation, CSV and print |
+| [Monitor and scopes](lab/videobench/scopes.js) | Transport, A/B audio, waveform, vectorscope and difference |
+| [HTTPS loader](lab/videobench/feed.js) | Bounded worker requests and HLS parsing |
+| [FFmpeg panel](lab/videobench/quality.js) | Filter graph generation and local report validation |
+| [Rust adapter](matcher/web.rs) | Bounded buffers and WebAssembly entry points |
+| [FrameAlign sources](matcher/framealign-0.3.0-alpha.9-bridge.12/) | Pinned snapshot of the [published crate](https://crates.io/crates/framealign/0.3.0-alpha.9-bridge.12) |
+| [Tests](tests/) | Generated media, URL policy, browser controls and native scoring |
+
+The [corresponding source bundle](lab/videobench/engine/source.zip) combines `matcher/` with the two JavaScript files and notices from [engine/](lab/videobench/engine/). Its [build notes](matcher/README.md) explain how to replace the matcher independently. Keep algorithm development in the upstream Rust project so the CLI, FFmpeg and browser can share improvements.
+
+## Notices
+
+Copyright © 2026 Christi Kennedy. The Rust matcher and its WebAssembly adapter are LGPL-2.1-or-later. See the [license and notices](lab/videobench/engine/NOTICE.txt) and [Rust third-party notices](matcher/rust-notices/). This release preserves the existing terms. No additional license is granted here for the separate site interface, branding or artwork.

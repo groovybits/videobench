@@ -1,0 +1,15 @@
+{
+  "name": "ensomnia-videobench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser workbench for comparing matched video samples with FrameAlign",
+  "scripts": {
+    "test": "python3 tools/verify.py && sh tests/feed/test-feed.sh",
+    "test:browser": "node tests/ui/check.cjs && node tests/ui/controls.cjs",
+    "test:quality": "node tests/quality/check.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

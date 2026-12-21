@@ -1,0 +1,503 @@
+// VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
+import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js';
+import { example } from './demo.js';
+import { transport, deltaImage } from './scopes.js';
+import { mountQuality } from './quality.js';
+import { loadFeed, validateFeedURL } from './feed.js';
+
+const $ = id => document.getElementById(id);
+const sides = ['a', 'b'];
+const FILE_BYTES = 20 * 1024 * 1024;
+const SAMPLE_LIMIT = Math.min(MAX_FRAMES, 240);
+const CLIP_SECONDS = 4;
+const PREVIEW_PIXELS = 320 * 180;
+const TIME_LIMIT = 24000;
+const files = {a:null, b:null};
+let task = null, result = null;
+const panel = $('image').getContext('2d', {alpha:false});
+const display = (id, text) => { $(id).textContent = text; };
+const show = (id, visible) => { $(id).hidden = !visible; };
+function status(text, problem = false) {
+    display('status', text);
+    $('status').classList.toggle('problem', problem);
+}
+// No URL is used unless the visitor activates that deck's Load button.
+// The feed worker receives only the address, never a local File or result.
+const feedState={};
+for (const side of sides) {
+    const box = document.createElement('details'), toggle = document.createElement('summary');
+    const controls=document.createElement('div'), input=document.createElement('input'), button=document.createElement('button'), help=document.createElement('small');
+    toggle.textContent='Load a URL';
+    input.type='url';input.id='url-'+side;input.placeholder='https://…';input.autocomplete='off';input.spellcheck=false;
+    input.maxLength=4096;
+    input.setAttribute('aria-label','Public video URL for '+side.toUpperCase());
+    button.type='button';button.id='load-'+side;button.textContent='Load';
+    help.textContent='Use a trusted public HTTPS link. Your browser contacts its host directly. MP4, WebM or one 1–4 s fMP4 segment from an unencrypted .m3u8 media playlist. CORS permission required. No logins or redirects.';
+    controls.append(input,button);box.append(toggle,controls,help);$('feed-'+side).append(box);
+    feedState[side]={input,button,box};
+    input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();button.click()}});
+    box.addEventListener('toggle',()=>{if(!box.open)input.value=''});
+    button.addEventListener('click',async()=>{
+        if(task)return;
+        try {validateFeedURL(input.value)}
+        catch(e){status(e.message,true);return}
+        player.stop();
+        const controller=new AbortController();
+        task={controller,feed:side};
+        const request=loadFeed(input.value,{signal:controller.signal});
+        input.value='';sync();
+        status('Loading source '+side.toUpperCase()+' directly from its host…');
+        let data;
+        try {data=await request}
+        catch(e) {status(controller.signal.aborted?'URL load cancelled.':e.message,true)}
+        finally{task=null;sync()}
+        if(!controller.signal.aborted&&data){
+            box.open=false;
+            select(side,[data.file]);
+            if(data.kind==='hls')status('Loaded one HLS segment in deck '+side.toUpperCase()+'. Compare only overlapping excerpts.');
+        }
+    });
+    $('eject-'+side).addEventListener('click',()=>{
+        if(task)return;
+        if(!files[side])return clear();
+        choose(side,null);reset('Deck '+side.toUpperCase()+' empty','Choose another sample to compare.');
+        sync();status('Deck '+side.toUpperCase()+' ejected.');
+    });
+}
+const quality=mountQuality($('quality-panel'));
+const player=transport({getResult:()=>result,files,seek:visit,wipe});
+$('print').addEventListener('click',()=>{
+    const gaps = $('gap-info'), before = gaps.open;
+    if(!gaps.hidden)gaps.open=true;
+    window.addEventListener('afterprint',()=>{gaps.open=before},{once:true});
+    window.print();
+});
+
+function sync() {
+    for (const side of sides) {
+        $(side).disabled = !!task;
+        $('eject-'+side).disabled=!!task||!$('pick-'+side).classList.contains('picked');
+        feedState[side].input.disabled=feedState[side].button.disabled=!!task;
+    }
+    $('compare').disabled = !(files.a && files.b) || !!task;
+    $('demo').disabled = !!task;
+    $('clear').disabled = !!task || !(files.a || files.b || result);
+    show('compare', !task);
+    show('stop', !!task);
+}
+function reset(message, help = '') {
+    result = null;
+    quality.clear();
+    player.reset();
+    show('wipe', false);
+    show('empty', true);
+    show('results', false);
+    $('gaps').replaceChildren();
+    $('gap-info').open = false;
+    for (const id of ['count','grid','quality','coverage-a','coverage-b','unpaired-a','unpaired-b','details','gap-label'])
+        display(id, '');
+    $('image').width = 320;
+    $('image').height = 180;
+    for (const side of sides) {
+        const map = $('strip-' + side);
+        map.getContext('2d').clearRect(0, 0, map.width, map.height);
+        display('clock-' + side, side.toUpperCase() + '  —');
+    }
+    for (const id of ['prev', 'next', 'timeline']) $(id).disabled = true;
+    $('timeline').max = 1;
+    $('timeline').value = 1;
+    $('split').value = 50;
+    display('placeholder', message);
+    display('help', help);
+    display('identity', 'VideoBench');
+    display('position', 'Pair —');
+}
+function choose(side, file) {
+    files[side] = file;
+    feedState[side].input.value='';feedState[side].box.open=false;
+    const name = file ? file.name.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 128)
+                      : 'Choose or drop ' + (side === 'a' ? 'original' : 'encode');
+    display('name-' + side, name);
+    $('pick-' + side).classList.toggle('picked', !!file);
+    $(side).value = '';
+}
+function clear() {
+    for (const side of sides) choose(side, null);
+    reset('Choose two clips', 'Or try the missing-sample demo.');
+    sync();
+    status('Choose reference A and encode B to begin.');
+}
+function select(side, list) {
+    if (task || !list.length) return;
+    const file = list[0];
+    const valid = list.length === 1 && file && file.size > 0 && file.size <= FILE_BYTES;
+    for(const id of sides)if(!files[id])choose(id,null);
+    choose(side, valid ? file : null);
+    const ready = files.a && files.b;
+    reset(ready ? 'Ready to align' : 'Choose two clips', ready ? 'Select Compare clips to begin.' : 'Select the other file to continue.');
+    sync();
+    if (!valid) status('Choose one nonempty video up to 20 MiB for each side.', true);
+    else status(ready ? 'Keep this tab visible during comparison.' : 'Add the ' + (side === 'a' ? 'encode' : 'reference') + ' to continue.');
+}
+for (const side of sides) {
+    const zone = $('pick-' + side);
+    $(side).addEventListener('change', e => select(side, e.target.files));
+    zone.addEventListener('dragover', e => {
+        e.preventDefault();
+        if (!task) zone.classList.add('over');
+    });
+    zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+    zone.addEventListener('drop', e => {
+        e.preventDefault();
+        zone.classList.remove('over');
+        select(side, e.dataTransfer.files);
+    });
+}
+// Prevent dropping a file outside a picker from navigating away.
+for (const event of ['dragover', 'drop']) window.addEventListener(event, e => e.preventDefault());
+
+class ClipError extends Error {}
+function check(signal) {
+    if (signal.aborted) throw signal.reason;
+}
+function grid(aspect) {
+    // At most 57,600 RGBA pixels per sample, including portrait clips.
+    const w = Math.floor(Math.sqrt(PREVIEW_PIXELS * aspect));
+    const h = Math.floor(Math.sqrt(PREVIEW_PIXELS / aspect));
+    return [w, h];
+}
+function canvas(w, h) {
+    const el = document.createElement('canvas');
+    el.width = w;
+    el.height = h;
+    const ctx = el.getContext('2d', {alpha:false, willReadFrequently:true});
+    if (!ctx) throw new ClipError('A canvas could not be created. Try a shorter sample.');
+    return ctx;
+}
+async function identify(file, side) {
+    // Restrict local blobs to self-contained video containers. Never resolve a
+    // filename as a URL or interpret a user-provided playlist or HTML document.
+    const head = new Uint8Array(await file.slice(0, 256).arrayBuffer());
+    const prefix = String.fromCharCode(...head);
+    if (head.length >= 16 && prefix.slice(4, 8) === 'ftyp') return 'video/mp4';
+    if (prefix.startsWith('\x1a\x45\xdf\xa3') && prefix.includes('webm')) return 'video/webm';
+    throw new ClipError(side + ' needs a local MP4 or WebM file.');
+}
+function capture(file, mime, side, signal, expected, progress) {
+    return new Promise((resolve, reject) => {
+        const video = document.createElement('video');
+        if (typeof video.requestVideoFrameCallback !== 'function') {
+            return reject(new ClipError('This browser lacks video frame callbacks. Use a current browser or run the demo.'));
+        }
+        check(signal);
+        video.muted = true;
+        video.playsInline = true;
+        video.disableRemotePlayback = true;
+        video.disablePictureInPicture = true;
+        video.preload = 'metadata';
+        const url = URL.createObjectURL(file.slice(0, file.size, mime));
+        const samples = [];
+        let finished = false, callback, ctx, aspect, width, height, lastPresented = 0, skipped = false;
+        const error = message => new ClipError(side + ' · ' + message);
+        const abort = () => finish(signal.reason);
+        function finish(err) {
+            if (finished) return;
+            finished = true;
+            signal.removeEventListener('abort', abort);
+            const quality = video.getVideoPlaybackQuality?.();
+            skipped ||= !!quality?.droppedVideoFrames || (quality?.totalVideoFrames ?? 0) > samples.length;
+            video.onloadedmetadata = video.onended = video.onerror = video.onresize = null;
+            if (callback !== undefined) video.cancelVideoFrameCallback(callback);
+            video.pause();
+            video.removeAttribute('src');
+            video.load();
+            video.remove();
+            URL.revokeObjectURL(url);
+            if (err) reject(err);
+            else if (samples.length < 3) reject(error('Fewer than three pictures were presented. Try a longer excerpt.'));
+            else resolve({samples, aspect, skipped});
+        }
+        function checkSize() {
+            const w = video.videoWidth, h = video.videoHeight;
+            if (w < 32 || h < 32 || w > 1920 || h > 1920 || w*h > 1920*1080 || w/h > 4 || w/h < .25)
+                throw error('Use a picture up to 1080p, with an aspect ratio between 1:4 and 4:1.');
+            if (aspect && Math.abs(w/h - aspect) > .001) throw error('The aspect ratio changed inside this clip.');
+            if (!Number.isFinite(video.duration) || video.duration <= 0 || video.duration > CLIP_SECONDS + .001)
+                throw error('Choose an excerpt of four seconds or less.');
+        }
+        function frame(now, meta) {
+            if (finished) return;
+            try {
+                checkSize();
+                const timeUs = Math.round(meta.mediaTime * 1000000);
+                if (!Number.isSafeInteger(timeUs) || timeUs < 0 || timeUs > CLIP_SECONDS * 1000000 + 1000)
+                    throw error('Presentation time is outside the supported range.');
+                if (meta.presentedFrames > lastPresented + 1) skipped = true;
+                lastPresented = meta.presentedFrames;
+                if (samples.length && timeUs < samples.at(-1).timeUs)
+                    throw error('Timestamps run backwards in this clip.');
+                if (!samples.length || timeUs > samples.at(-1).timeUs) {
+                    if (samples.length >= SAMPLE_LIMIT) throw error('More than 240 samples. Try a shorter excerpt.');
+                    ctx.drawImage(video, 0, 0, width, height);
+                    samples.push({timeUs, image: ctx.getImageData(0, 0, width, height)});
+                    progress(meta.mediaTime, video.duration, samples.length);
+                }
+                callback = video.requestVideoFrameCallback(frame);
+            } catch (e) { finish(e); }
+        }
+        signal.addEventListener('abort', abort, {once:true});
+        video.onerror = () => finish(error('The browser could not decode this file. Try H.264 in MP4.'));
+        video.onended = () => finish();
+        video.onloadedmetadata = () => {
+            try {
+                checkSize();
+                aspect = video.videoWidth / video.videoHeight;
+                if (expected && Math.abs(aspect / expected - 1) > .015)
+                    throw error('Use matching display aspect ratios for a meaningful wipe.');
+                [width, height] = grid(expected || aspect);
+                ctx = canvas(width, height);
+                video.playbackRate = .5;
+                callback = video.requestVideoFrameCallback(frame);
+                video.play().catch(() => finish(error('Playback was blocked or the codec is unsupported.')));
+            } catch (e) { finish(e); }
+        };
+        $('decoding').append(video);
+        video.src = url;
+    });
+}
+async function localClips(signal) {
+    const clips = [];
+    for (const side of sides) {
+        const id = side.toUpperCase();
+        const file = files[side];
+        status('Checking clip ' + id + '…');
+        const mime = await identify(file, id);
+        check(signal);
+        const clip = await capture(file, mime, id, signal, clips[0]?.aspect, (time, duration, count) => {
+            display('placeholder', 'Reading ' + id + ' · ' + Math.floor(time * 100 / duration) + '%');
+            display('help', count + ' samples · keep this tab visible');
+        });
+        clips.push(clip);
+    }
+    return {sequences:clips.map(clip => clip.samples), skipped:clips.some(clip => clip.skipped)};
+}
+function packed(samples) {
+    const {width, height} = samples[0].image;
+    const preview = canvas(width, height), tiny = canvas(32, 32);
+    tiny.imageSmoothingQuality = 'high';
+    return samples.map(({image, timeUs}) => {
+        preview.putImageData(image, 0, 0);
+        tiny.drawImage(preview.canvas, 0, 0, 32, 32);
+        return {timeUs, thumbnail:thumbnail(tiny.getImageData(0, 0, 32, 32))};
+    });
+}
+
+function mse(a, b) {
+    const x = a.data, y = b.data;
+    let total = 0;
+    for (let i = 0; i < x.length; i += 4)
+        total += (x[i] - y[i]) ** 2 + (x[i+1] - y[i+1]) ** 2 + (x[i+2] - y[i+2]) ** 2;
+    return total / (3 * a.width * a.height);
+}
+function summarize(sequences, pairs) {
+    const [a, b] = sequences;
+    const gaps = [];
+    const used = [new Set(), new Set()];
+    let total = 0;
+    for (const p of pairs) {
+        used[0].add(p.reference);
+        used[1].add(p.candidate);
+        p.mse = mse(a[p.reference].image, b[p.candidate].image);
+        total += p.mse;
+    }
+    // Account for leading and trailing material as well as holes between pairs.
+    for (let i = 0; i <= pairs.length; i++) {
+        const start = [(pairs[i-1]?.reference ?? -1)+1, (pairs[i-1]?.candidate ?? -1)+1];
+        const end = [pairs[i]?.reference ?? a.length, pairs[i]?.candidate ?? b.length];
+        const ranges = [];
+        for (let j = 0; j < 2; j++) {
+            if (start[j] < end[j]) {
+                const last = end[j] > start[j]+1 ? '–' + end[j] : '';
+                ranges.push(sides[j].toUpperCase() + ' ' + (start[j]+1) + last);
+            }
+        }
+        if (ranges.length) gaps.push({pos:Math.min(i, pairs.length-1), label:ranges.join(' and ')});
+    }
+    return {sequences, pairs, gaps, used, mean:pairs.length ? total / pairs.length : null};
+}
+const psnr = score => score === null ? '—' : score === 0 ? '∞ dB' : (10*Math.log10(255*255 / score)).toFixed(2) + ' dB';
+const time = sample => (sample.timeUs / 1e6).toFixed(3) + ' s';
+const offset = (a,b) => (b.timeUs > a.timeUs ? '+' : '') + ((b.timeUs - a.timeUs)/1000).toFixed(1) + ' ms';
+function wipe() {
+    if (!result?.pairs.length) return;
+    const ratio = Number($('split').value);
+    $('divider').style.left = ratio + '%';
+    const {sequences:[a,b], pairs} = result;
+    const pair = pairs[Number($('timeline').value) - 1];
+    const left = a[pair.reference].image, right = b[pair.candidate].image;
+    const view=player.view();
+    show('wipe',view==='wipe');
+    if(view!=='wipe'){
+        panel.putImageData(view==='delta'?deltaImage(left,right):view==='a'?left:right,0,0);
+        return;
+    }
+    const x = Math.round(left.width * ratio / 100);
+    panel.putImageData(right, 0, 0);
+    if (x) panel.putImageData(left, 0, 0, 0, 0, x, left.height);
+}
+function drawStrip(i, selected) {
+    const el = $('strip-' + sides[i]), ctx = el.getContext('2d');
+    const n = result.sequences[i].length;
+    const step = el.width / n;
+    ctx.clearRect(0,0,el.width,el.height);
+    for (let k = 0; k < n; k++) {
+        ctx.fillStyle = result.used[i].has(k) ? '#87e6cc' : '#ffb787';
+        ctx.fillRect(k*step, 4, Math.max(1, step-1), el.height-8);
+    }
+    if (selected !== undefined) {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(selected*step, 0, Math.max(step-1, 4), el.height);
+    }
+}
+function visit(index) {
+    if (!result) return;
+    const {pairs, sequences:[a,b]} = result;
+    const pos = Math.max(0, Math.min(index, pairs.length - 1));
+    const p = pairs[pos];
+    $('prev').disabled = !p || pos === 0;
+    $('next').disabled = !p || pos + 1 === pairs.length;
+    $('timeline').disabled = pairs.length < 2;
+    drawStrip(0, p?.reference);
+    drawStrip(1, p?.candidate);
+    show('wipe', !!p);
+    show('empty', !p);
+    if (!p) {
+        display('placeholder', 'No pairs accepted');
+        display('help', 'Try a longer excerpt with distinct shared motion.');
+        display('details', 'No image quality score is available without corresponding samples.');
+        return;
+    }
+    const left = a[p.reference], right = b[p.candidate];
+    $('timeline').value = pos + 1;
+    display('position', 'Pair ' + (pos+1) + ' / ' + pairs.length);
+    display('clock-a', 'A ' + (p.reference+1) + ' · ' + time(left));
+    display('clock-b', 'B ' + (p.candidate+1) + ' · ' + time(right));
+    display('details', 'Pair ' + (pos+1) + ' · B − A = ' + offset(left, right) +
+        ' · Hash distance ' + p.distance + ' / 64 · Preview PSNR ' + psnr(p.mse));
+    player.draw(left,right,p,pos);
+    wipe();
+}
+function present(demo, skipped) {
+    const {sequences, pairs, gaps, mean} = result;
+    const {width, height} = sequences[0][0].image;
+    // Keep the drag surface exactly on the visible pixels, including on portrait inputs.
+    const fraction = (width/height) / (16/9);
+    $('stage').style.width = Math.min(1, fraction) * 100 + '%';
+    $('stage').style.height = Math.min(1, 1/fraction) * 100 + '%';
+    $('stage').classList.toggle('narrow', fraction < .9);
+    $('image').width = width;
+    $('image').height = height;
+    $('timeline').max = Math.max(1,pairs.length);
+    display('identity', demo ? 'Robot demo' : 'Your clips');
+    display('count', pairs.length);
+    display('grid', width + ' × ' + height + ' previews');
+    display('quality', psnr(mean));
+    for (const [i, side] of sides.entries()) {
+        const n = sequences[i].length;
+        display('coverage-' + side, (pairs.length*100/n).toFixed(1) + '%');
+        display('unpaired-' + side, (n-pairs.length) + ' of ' + n + ' unpaired');
+    }
+    display('gap-label', gaps.length + ' unpaired ' + (gaps.length === 1 ? 'range' : 'ranges'));
+    show('gap-info', gaps.length > 0);
+    show('jump', !!gaps.length && !!pairs.length);
+    for (const gap of gaps) {
+        const item = document.createElement('li');
+        item.textContent = gap.label;
+        $('gaps').append(item);
+    }
+    show('results', true);
+    $('download').disabled = !pairs.length;
+    const afterGap = demo ? pairs.findIndex(p => p.reference >= 10) : 0;
+    visit(afterGap);
+    let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Drag the divider and step across the gap.'
+                    : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
+    if (!pairs.length) note = 'No reliable correspondence was found. Check the inputs for overlapping content.';
+    if (skipped) note += ' The browser reported skipped or uncaptured frames. Try shorter clips before interpreting gaps.';
+    status(note, skipped || !pairs.length);
+}
+async function run(demo) {
+    if (task || (!demo && (!files.a || !files.b))) return;
+    if (demo) for (const side of sides) {
+        choose(side,null);
+        $('pick-'+side).classList.add('picked');
+        display('name-'+side,side==='a'?'Robot demo · Master':'Robot demo · Copy');
+    }
+    if(!demo)for(const side of sides){feedState[side].input.value='';feedState[side].box.open=false}
+    const controller = new AbortController();
+    task = {demo, controller};
+    const {signal} = controller;
+    const deadline = setTimeout(() => controller.abort(new ClipError('Comparison timed out. Try shorter clips.')), TIME_LIMIT);
+    reset(demo ? 'Preparing the robot demo…' : 'Checking clips…');
+    status('Preparing local previews…');
+    sync();
+    try {
+        const {sequences, skipped} = demo ? {sequences:await example(signal)} : await localClips(signal);
+        check(signal);
+        display('placeholder', 'Aligning samples…');
+        display('help', 'FrameAlign · Rust in WebAssembly');
+        status('Comparing both sequences…');
+        const pairs = await align(packed(sequences[0]), packed(sequences[1]), {signal});
+        check(signal);
+        result = summarize(sequences, pairs);
+        present(demo, skipped);
+    } catch (e) {
+        const reason = signal.aborted ? signal.reason : e;
+        const message = reason instanceof ClipError ? reason.message : signal.aborted ? 'Comparison cancelled.'
+            : 'Could not compare the samples. Try a supported browser with WebAssembly enabled and two short, playable clips.';
+        reset('Comparison stopped', message);
+        status(message, true);
+    } finally {
+        clearTimeout(deadline);
+        task = null;
+        sync();
+    }
+}
+function download() {
+    if (!result) return;
+    const {sequences:[a,b], pairs} = result;
+    const rows = ['a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db'];
+    for (const p of pairs) {
+        const left = a[p.reference], right = b[p.candidate];
+        rows.push([p.reference+1,p.candidate+1,left.timeUs,right.timeUs,right.timeUs-left.timeUs,p.distance,
+            p.mse.toFixed(6),p.mse === 0 ? 'Inf' : (10*Math.log10(255*255/p.mse)).toFixed(4)].join(','));
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([rows.join('\r\n')+'\r\n'], {type:'text/csv'}));
+    link.download = 'videobench-pairs.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+$('split').addEventListener('input', wipe);
+$('timeline').addEventListener('input', () => visit(Number($('timeline').value)-1));
+$('prev').addEventListener('click', () => visit(Number($('timeline').value)-2));
+$('next').addEventListener('click', () => visit(Number($('timeline').value)));
+$('jump').addEventListener('click', () => {
+    if (!result?.pairs.length || !result.gaps.length) return;
+    const next = result.gaps.find(g => g.pos >= Number($('timeline').value)) || result.gaps[0];
+    visit(next.pos);
+    display('details', $('details').textContent + ' · Adjacent gap ' + next.label);
+});
+$('clear').addEventListener('click', clear);
+$('download').addEventListener('click', download);
+$('compare').addEventListener('click', () => run(false));
+$('demo').addEventListener('click', () => run(true));
+$('stop').addEventListener('click', () => task?.controller.abort());
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && task && !task.demo)
+        task.controller.abort(new ClipError('Comparison stopped while the tab was hidden. Keep the tab visible and retry.'));
+});
+window.addEventListener('pagehide', () => {
+    task?.controller.abort();
+    clear();
+});
+run(true);
