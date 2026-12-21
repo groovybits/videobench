@@ -120,24 +120,24 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
   console.log('Cancelled one in-flight URL worker and ten active decodes.');
 
   const invalid = (name, buffer) => ({name, mimeType:'video/mp4', buffer});
-  for (const size of [0, 20 * 1024 * 1024 + 1]) {
+  for (const size of [0]) {
     await source('a', invalid('size.mp4', Buffer.alloc(size)));
     assert(await p.locator('#compare').isDisabled());
-    assert.match(await text('status'), /20 MiB/);
+    assert.match(await text('status'), /256 MiB/);
     await released();
   }
   for (const file of [
     invalid('playlist.mp4', Buffer.from('#EXTM3U\nhttps://invalid.example.org/video.mp4')),
     invalid('truncated.mp4', readFileSync(fixture('a.mp4')).subarray(0, 32)),
-    'wide.mp4', 'long.mp4', 'portrait.webm',
+    'wide.mp4', 'portrait.webm',
   ]) {
     await source('a', file);
     await compare();
     assert.equal(await text('count'), '');
-    assert.match(await text('status'), /local MP4|decode|1080p|four seconds|aspect|container|invalid/i);
+    assert.match(await text('status'), /local MP4|decode|4K UHD|duration|aspect|container|invalid/i);
     await released();
   }
-  console.log('Rejected seven empty, oversized, malformed or incompatible clips.');
+  console.log('Rejected five empty, malformed or incompatible clips.');
 
   // Simulate replacement while asynchronous JSON parsing is still pending.
   const stub = Buffer.from(JSON.stringify({

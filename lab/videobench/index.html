@@ -36,7 +36,7 @@
 <link rel="stylesheet" href="./bench.css">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./quality.css">
-<script type="module" src="./bench.js"></script>
+<script type="module" src="./bench.js?v=excerpt1"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to comparison</a>
@@ -47,7 +47,7 @@
 <main id="main">
   <div class="intro">
     <div><div class="eyebrow">FrameAlign <b>/</b> WebAssembly <b>·</b> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-alpha.1">Alpha 1</a></div><h1>Video<span>Bench</span></h1></div>
-    <p>Click a tape or drop a clip into each deck. Drag the divider to compare matching pictures.</p>
+    <p>Choose a video for each deck. Longer files start with a four-second preview. Drag the divider to compare matching pictures.</p>
   </div>
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
   <div class="bench">
@@ -71,7 +71,7 @@
                   <span class="ridges" aria-hidden="true"></span>
                 </div>
               </div>
-              <input id="a" type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-label="Choose a reference clip" aria-describedby="limits name-a">
+              <input id="a" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Choose a reference clip" aria-describedby="limits name-a">
             </div>
             <div class="feed" id="feed-a"></div>
             <label class="select-file" for="a">Choose file ↑</label>
@@ -98,7 +98,7 @@
                   <span class="ridges" aria-hidden="true"></span>
                 </div>
               </div>
-              <input id="b" type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-label="Choose an encoded clip" aria-describedby="limits name-b">
+              <input id="b" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Choose an encoded clip" aria-describedby="limits name-b">
             </div>
             <div class="feed" id="feed-b"></div>
             <label class="select-file" for="b">Choose file ↑</label>
@@ -115,7 +115,7 @@
           <button type="button" class="key" id="clear" disabled>Clear</button>
         </div>
       </div>
-      <p class="limit" id="limits">MP4 or WebM · 4 seconds · 20 MiB · 1080p per clip. <a href="#limits-details">Clip requirements</a></p>
+      <p class="limit" id="limits">Local files · First 4 seconds automatically · 256 MiB max. <a href="#limits-details">Clip requirements</a></p>
     </section>
     <section class="review" aria-label="Matched sample viewer">
       <div class="bar row"><h2><i aria-hidden="true"></i> Picture monitor</h2><div class="grille" aria-hidden="true"></div><span class="screen-mode">A / B &nbsp; WIPE</span></div>
@@ -181,8 +181,8 @@
     </div>
     <details id="limits-details">
       <summary>Browser support, sample limits and privacy</summary>
-      <p>Choose two short MP4 or WebM files your browser can play. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Each clip must be at most 20 MiB and four seconds, with 32–1,920 pixels per side, at most 2,073,600 pixels per picture and at most 240 video samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
-      <p>Keep this tab visible while decoding. The browser supplies presented pictures with media times and may skip frames. If the browser reports a skipped picture, the printed report names the affected deck and the CSV repeats a 1 in its capture warning column. A 0 only means the browser reported no issue. Sample numbers start at 1 and need not match your file’s original frame numbers. Times are relative to each browser media timeline. A positive B − A means the corresponding sample occurs later in the encode.</p>
+      <p>Choose two MP4, MOV or WebM files your browser can play. Longer local files are trimmed automatically for this preview. Your originals stay untouched. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Local files can be up to 256 MiB and 4K UHD. We compare the first four seconds or 240 presented pictures per deck, whichever comes first. URLs still require at most 20 MiB, four seconds, 1080p and 240 samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
+      <p>Keep this tab visible while decoding. The printout names trimmed decks. In the CSV, a_truncated and b_truncated mark intentional cuts with a 1. The browser supplies presented pictures with media times and may skip frames. If the browser reports a skipped picture, the printed report names the affected deck and the CSV repeats a 1 in its capture warning column. A 0 only means the browser reported no issue. Sample numbers start at 1 and need not match your file’s original frame numbers. Times are relative to each browser media timeline. A positive B − A means the corresponding sample occurs later in the encode.</p>
       <p>Both clips share a preview grid of at most 57,600 pixels. FrameAlign compares 32 × 32 thumbnails. A hash distance of zero means both 64-bit perceptual hashes agree. The pictures can still differ. Use the standalone tool for precise decoded-frame analysis, audio and longer material.</p>
       <p>VideoBench uses the browser’s built-in video decoders. Use trusted clips and an up-to-date browser. Select Clear or close this page to release the clips. Only the numeric comparison is included if you save pair data.</p>
     </details>

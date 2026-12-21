@@ -6,8 +6,8 @@ run(async ({p, click, text, done, fixture, requests}) => {
   async function checkMap(sourceLength, missing, warning = ['0','0']) {
     const [download] = await Promise.all([p.waitForEvent('download'), click('download')]);
     const [header, ...lines] = readFileSync(await download.path(), 'utf8').trim().split(/\r?\n/);
-    assert(header.endsWith(',a_capture_warning,b_capture_warning'));
-    for (const line of lines) assert.deepEqual(line.split(',').slice(-2), warning);
+    assert(header.endsWith(',a_capture_warning,b_capture_warning,a_truncated,b_truncated'));
+    for (const line of lines) assert.deepEqual(line.split(',').slice(-4), [...warning,'0','0']);
     const pairs = lines.map(line => line.split(',').slice(0, 2).map(Number));
     const expected = Array.from({length: sourceLength - 1}, (_, i) => {
       const b = i + 1;
@@ -52,13 +52,14 @@ run(async ({p, click, text, done, fixture, requests}) => {
     await done();
   }
 
-  await p.locator('#a').setInputFiles({
-    name: 'oversize.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(20 * 1024 * 1024 + 1),
-  });
-  assert.match(await text('status'), /20 MiB/);
+  const {openSync, ftruncateSync, closeSync} = require('node:fs');
+  const sparse = openSync(fixture('oversize.mp4'), 'wx');
+  try { ftruncateSync(sparse, 256 * 1024 * 1024 + 1); } finally { closeSync(sparse); }
+  await p.locator('#a').setInputFiles(fixture('oversize.mp4'));
+  assert.match(await text('status'), /256 MiB/);
   assert(await p.locator('#compare').isDisabled());
   await compare('wide.mp4', 'b.mp4');
-  assert.match(await text('status'), /1080p/);
+  assert.match(await text('status'), /4K UHD/);
   await compare('black.mp4', 'b.mp4');
   assert.equal(await text('count'), '0');
   assert(await p.locator('#download').isDisabled());
@@ -103,8 +104,9 @@ run(async ({p, click, text, done, fixture, requests}) => {
 
   await compare('portrait.webm', 'a.mp4');
   assert.match(await text('status'), /aspect/);
-  await compare('long.mp4', 'a.mp4');
-  assert.match(await text('status'), /four seconds/);
+  await compare('long.mp4', 'long.mp4');
+  assert.match(await text('sampling-note'), /trimmed A and B/);
+  assert(+await text('count') > 0);
   await compare({
     name: '<img src=foo>.mp4', mimeType: 'video/mp4', buffer: Buffer.from('#EXTM3U\nhttps://example.invalid'),
   }, 'a.mp4');
