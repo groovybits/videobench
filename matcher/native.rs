@@ -3,8 +3,24 @@
 use framealign::{align_frames, Options, FRAME_BYTES};
 use std::io::{self, Read};
 
+#[allow(dead_code)]
+#[path = "framealign-0.3.0-alpha.9-bridge.12/mean64.rs"]
+mod mean64;
+
 fn main() {
     let mut input = io::stdin().lock();
+    if std::env::args().nth(1).as_deref() == Some("--activity") {
+        let hash = mean64::Mean64::new();
+        let mut plane = [0; 1024];
+        while input.read(&mut plane[..1]).unwrap() != 0 {
+            input.read_exact(&mut plane[1..]).unwrap();
+            match hash.hash(&plane) {
+                Some(bits) => println!("{bits}"),
+                None => println!("null"),
+            }
+        }
+        return;
+    }
     let mut get_num = || {
         let mut n = [0; 4];
         input.read_exact(&mut n).unwrap();

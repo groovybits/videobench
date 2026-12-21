@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {previewSeries} from '../../lab/videobench/preview.js';
 
 const sample = (timeUs, r, g = r, b = r) => ({
-  timeUs, image:{data:new Uint8ClampedArray([r,g,b,255,r,g,b,255])},
+  timeUs, image:{width:2,height:1,data:new Uint8ClampedArray([r,g,b,255,r,g,b,255])},
 });
 const first = [0,1,2,3,4,5,6,7].map(i => sample(i * 100000, 16));
 first[6] = sample(800000,16);

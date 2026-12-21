@@ -8,9 +8,17 @@ Choose **Inspect separately** for unrelated footage. A comparison that finds no 
 
 **Start A** and **Start B** select local browser excerpts only. Imported FFmpeg reports have their own time bases and do not follow those controls. A saved preview CSV is separate from the native `signals.json` import.
 
-## Planned activity graph
+## Perceptual activity
 
-The [Beta 2 plan](RELEASE.md#perceptual-frame-activity) adds a separate change trace per deck. A value of 6.25% means four of 64 hash bits changed since the preceding picture. It does not measure the area of the picture that moved. See the [offline motion test](tests/matcher/ACTIVITY.md). Beta 1 still uses the existing still-run and cadence displays.
+Compare successive pictures **within each deck**. Try the demo, scrub to a peak, then switch off **Whole** to isolate **Peak 3×3**. The latter shows the largest change among usable regions. A ticker can move in one region while most of the picture stays still. Each trace counts changed bits in a 64-bit mean hash. Four changed bits give 6.25% regardless of the clip. This percentage measures hash distance. It cannot tell you what percentage of pixels moved.
+
+**Detail ×8** expands the first eight bits on the graph. Readouts and exports retain the actual measurement. The first sample, an unusable hash, a reported missing presentation or a clock discontinuity can leave a gap. An isolated interval over 1.5 times the largest adjacent positive interval is treated conservatively. A real rate transition can also produce unusual spacing. Use the original clock and check the native decode.
+
+Browser quiet runs require at least 250 ms of unchanged valid hashes across the whole picture and all nine tiles with little RGB change. Small motions can still escape detection. Review quiet passages alongside stills, cadence and native freeze detection before calling a fault.
+
+Export the activity panel to keep the individual sample clocks, counts, percentages and gap indicators, including unpaired samples. The usual pair report still describes accepted pairs. The [offline motion test](tests/matcher/ACTIVITY.md) shows what the regional measurement can pick up.
+
+Native `signals.json` v2 adds two traces to each deck, for 18 per source. Open an older v1 report to see the original metrics without invented activity values. A native decode uses scaled luma from the original file. The browser uses RGB previews and the pictures actually presented. Sampling, scaling and color conversion can change the measurements. Compare events by timestamp, allowing for the selected excerpt.
 
 ## Three timelines
 

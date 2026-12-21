@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {rmSync} = require('node:fs');
 const path = require('node:path');
-const {chromium, webkit} = require('playwright');
+const {chromium, webkit, firefox} = require('playwright');
+const gecko = process.env.VIDEOBENCH_FIREFOX === '1';
 const mobileWebKit = process.env.VIDEOBENCH_WEBKIT === '1';
 
 const lab = path.resolve(__dirname, '../../lab');
@@ -26,7 +27,7 @@ async function run(test) {
   const errors = [], requests = [];
   let browser;
   try {
-    browser = mobileWebKit ? await webkit.launch() : await chromium.launch({
+    browser = gecko ? await firefox.launch() : mobileWebKit ? await webkit.launch() : await chromium.launch({
       executablePath: process.env.CHROME_PATH || undefined,
       args: ['--disable-background-networking', '--disable-extensions', '--disable-gpu',
              '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND'],
@@ -40,7 +41,7 @@ async function run(test) {
       const req = route.request(), url = req.url();
       if (url.startsWith('blob:')) return route.continue();
       if (req.method() === 'GET' && !req.postData()) {
-        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|quality|queue|preview|scopes)\.(?:js|css))\?v=beta1$/, '$1') || 'index.html');
+        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|quality|queue|preview|scopes|engine\/framealign|example-reports)\.(?:js|css))\?v=beta2$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
         if (files.includes(file)) return route.fulfill({path: path.join(lab, 'videobench', file)});

@@ -90,11 +90,13 @@ run(async ({p, click, text, done, fixture, requests}) => {
   // Report an uncaptured presentation only on deck B, regardless of host load.
   await p.evaluate(() => {
     const proto = HTMLVideoElement.prototype, real = proto.getVideoPlaybackQuality;
-    let called = 0;
+    // A retry can query the first video twice. Identify B by its authored
+    // 47/24 second duration, preserving any other real quality counters.
     proto.getVideoPlaybackQuality = function () {
-      if (++called === 1) return real.call(this);
+      const actual = real.call(this);
+      if (Math.abs(this.duration - 47/24) > .01) return actual;
       proto.getVideoPlaybackQuality = real;
-      return {droppedVideoFrames: 1};
+      return {totalVideoFrames:actual.totalVideoFrames, droppedVideoFrames:1};
     };
   });
   await click('compare');

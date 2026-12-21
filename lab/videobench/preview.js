@@ -1,3 +1,63 @@
+import {activityHashes} from './engine/framealign.js?v=beta2';
+
+// Thumbnails are never copied into the report. A weak key lets Clear release the
+// descriptor along with its image, including single-source and identical decks.
+const hashes = new WeakMap();
+function descriptor(image) {
+    if (!hashes.has(image)) hashes.set(image, activityHashes(image));
+    return hashes.get(image);
+}
+export async function prepareActivity(sequences, signal) {
+    let start = performance.now();
+    for (const samples of new Set(sequences)) {
+        for (const sample of samples) {
+            if (signal.aborted) throw signal.reason;
+            descriptor(sample.image);
+            if (performance.now()-start >= 12) {
+                await new Promise(resolve => setTimeout(resolve, 0));
+                start = performance.now();
+            }
+        }
+    }
+}
+
+function distance(x,y) {
+    if (x == null || y == null) return null;
+    let count = 0;
+    for (let changed = x ^ y; changed; changed &= changed-1n) count++;
+    return count;
+}
+
+// Compare consecutive samples on one source clock, never A against B. An
+// isolated long step can be a missed sample. A sustained rate change is valid.
+function transition(samples, i) {
+    const sample = samples[i], prev = samples[i-1];
+    const empty = {bits:null, peak:null, region:null, tiles:0};
+    if (!prev) return {...empty, gap:'first'};
+    const dt = sample.timeUs-prev.timeUs;
+    const neighbors = [prev.timeUs-samples[i-2]?.timeUs, samples[i+1]?.timeUs-sample.timeUs]
+        .filter(d => d > 0);
+    if (sample.interrupted) return {...empty, gap:'capture'};
+    if (!(dt > 0) || (neighbors.length && dt > 1.5*Math.max(...neighbors)))
+        return {...empty, gap:'clock'};
+    const a = descriptor(prev.image), b = descriptor(sample.image);
+    const bits = distance(a[0],b[0]);
+    let peak = null, region = null, tiles = 0;
+    for (let k = 1; k <= 9; k++) {
+        const d = distance(a[k], b[k]);
+        if (d == null) continue;
+        tiles++;
+        if (peak == null || d > peak) {
+            peak = d;
+            region = d ? k : null;
+        }
+    }
+    const gap = bits == null && !tiles ? 'low_contrast' : bits == null ? 'whole_invalid'
+        : tiles < 9 ? 'partial_grid' : '';
+    return {bits,peak,region,tiles,gap};
+}
+const percent = bits => bits == null ? '' : bits * 100 / 64;
+
 // Preview measurements use only the bounded, scaled RGBA samples already in memory.
 // Keep source samples that were rejected for quality scoring visible in the traces.
 function scan(samples) {
@@ -6,7 +66,7 @@ function scan(samples) {
     const middle = Math.floor(intervals.length / 2);
     const median = intervals.length % 2 ? intervals[middle]
         : intervals.length ? (intervals[middle - 1] + intervals[middle]) / 2 : null;
-    let still = 0;
+    let still = 0, quiet = 0;
     return samples.map(({timeUs,image}, i) => {
         const data = image.data, prev = samples[i-1]?.image.data;
         const count = data.length / 4;
@@ -20,9 +80,12 @@ function scan(samples) {
             if (prev) difference += Math.abs(x-prev[k]) + Math.abs(y-prev[k+1]) + Math.abs(z-prev[k+2]);
         }
         // A missed presentation cannot be used to extend a still interval.
-        still = dt > 0 && !irregular && difference <= 3*count ? still + dt : 0;
+        const change = transition(samples,i);
+        const steady = dt > 0 && !irregular && !samples[i].interrupted && difference <= 3*count;
+        still = steady ? still + dt : 0;
+        quiet = steady && change.bits === 0 && change.peak === 0 && change.tiles === 9 ? quiet + dt : 0;
         return {number:i+1, timeUs, rgb:[r/count,g/count,b/count], black:100*dark/count,
-            still:still/1e6, step:dt > 0 ? dt/1000 : null, irregular};
+            ...change, quiet:quiet/1e6, still:still/1e6, step:dt > 0 ? dt/1000 : null, irregular};
     });
 }
 
@@ -152,7 +215,129 @@ function trace(grid, card, columns, seek) {
     });
 }
 
-export function mountPreview(panel) {
+const readActivity = bits => bits == null ? '—' :
+    bits + (bits === 1 ? ' bit' : ' bits') + ' · ' + Number(percent(bits).toFixed(2)) + '%';
+const seconds = us => (us/1e6).toFixed(3)+' s';
+const missing = {first:'First sample',clock:'Clock gap',capture:'Capture gap',
+    low_contrast:'Low contrast',whole_invalid:'Whole frame unavailable',partial_grid:'Partial grid'};
+function activitySummary(key, samples) {
+    const valid = samples.filter(s => s.bits !== null);
+    const full = valid.length ? readActivity(Math.max(...valid.map(s => s.bits))) : 'unavailable';
+    const tiles = samples.filter(s => s.peak !== null);
+    const peak = tiles.length ? readActivity(Math.max(...tiles.map(s => s.peak))) : 'unavailable';
+    const quiet = Math.max(0,...samples.map(s => s.quiet));
+    return 'Deck '+key.toUpperCase()+' · Whole max '+full+' · Region max '+peak+
+        ' · '+valid.length+'/'+(samples.length-1)+' whole-frame steps measured'+
+        (quiet >= 0.25 ? ' · Longest quiet run '+quiet.toFixed(2)+' s' : '');
+}
+
+// Each trace has its own PTS axis. A pointer seeks the same column used by
+// the other instruments, including when the selected sample was unpaired.
+function activityPlots(panel, columns, seek, settings, save) {
+    const root = add(panel,'section','pa');
+    root.setAttribute('aria-label','Perceptual activity');
+    const top = add(root,'div','pv-head');
+    add(top,'h2','','Perceptual activity');
+    const switches = add(top,'div','pa-controls');
+    const plots = add(root,'div','pa-plots');
+    const updates = [], painters = [];
+    let current;
+    for (const [id, label] of [['whole','Whole'],['peak','Peak 3×3'],['detail','Detail ×8']]) {
+        const button = add(switches,'button','pa-'+id,label);
+        button.type = 'button';
+        button.setAttribute('aria-pressed',String(settings[id]));
+        button.onclick = () => {
+            settings[id] = !settings[id];
+            button.setAttribute('aria-pressed',String(settings[id]));
+            painters.forEach(paint => paint());
+            updates.forEach(update => update(current));
+        };
+    }
+    if (save) {
+        const button = add(switches,'button','pa-save','Save signals ↓');
+        button.type = 'button';
+        button.onclick = save;
+    }
+    for (const key of ['a','b']) {
+        const indices = columns.flatMap((c,i) => c[key] ? [i] : []);
+        if (!indices.length) continue;
+        const rows = indices.map(i => columns[i][key]);
+        const start = rows[0].timeUs, end = rows.at(-1).timeUs;
+        const position = row => end === start ? .5 : (row.timeUs-start)/(end-start);
+        const el = add(plots,'div','pv-channel pa-deck');
+        const title = add(el,'div','pv-title','Deck '+key.toUpperCase());
+        const clock = add(title,'span');
+        const chart = add(el,'div','pa-chart');
+        const canvas = add(chart,'canvas');
+        canvas.setAttribute('aria-hidden','true');
+        const w = canvas.width = 960, h = canvas.height = 185;
+        const ctx = canvas.getContext('2d');
+        const scale = add(chart,'span','pv-scale');
+        const readout = add(el,'div','pv-values');
+        const whole = add(readout,'span','pa-whole');
+        const region = add(readout,'span','pa-peak');
+        const detail = add(el,'div','pa-note');
+        function paint() {
+            const limit = settings.detail ? 8 : 64;
+            scale.textContent = !settings.whole && !settings.peak ? 'Traces off' :
+                !ctx ? 'Readout only' : limit+' bits · '+percent(limit)+'%'+(settings.detail ? ' cap' : '');
+            if (!ctx) return;
+            ctx.clearRect(0,0,w,h);
+            for (const [toggle,field,color] of [['peak','peak',amber],['whole','bits',mint]]) {
+                if (!settings[toggle]) continue;
+                ctx.setLineDash(toggle==='peak' ? [12,6] : []);
+                ctx.strokeStyle = ctx.fillStyle = color;
+                ctx.lineWidth = 4;
+                let connected = false;
+                ctx.beginPath();
+                for (const row of rows) {
+                    const v = row[field];
+                    if (v == null) { connected = false; continue; }
+                    const x = w*position(row), y = h-10-(h-20)*Math.min(1,v/limit);
+                    if (connected) ctx.lineTo(x,y);
+                    else ctx.moveTo(x,y);
+                    if (!connected || v > limit) ctx.fillRect(x-4,y-4,8,8);
+                    connected = true;
+                }
+                ctx.stroke();
+            }
+        }
+        painters.push(paint);
+        paint();
+        function scrub(e) {
+            const box = chart.getBoundingClientRect();
+            const t = start + (end-start)*(e.clientX-box.left)/box.width;
+            const nearest = rows.reduce((best,r,i) =>
+                Math.abs(r.timeUs-t) < Math.abs(rows[best].timeUs-t) ? i : best, 0);
+            seek(indices[nearest]);
+        }
+        chart.onpointerdown = e => {
+            if (!e.isPrimary || e.button!==0) return;
+            chart.setPointerCapture(e.pointerId);
+            scrub(e);
+        };
+        chart.onpointermove = e => { if (chart.hasPointerCapture(e.pointerId)) scrub(e); };
+        updates.push(c => {
+            const row = c[key];
+            chart.classList.toggle('pa-no-cursor',!row);
+            if (row) chart.style.setProperty('--playhead',position(row)*100+'%');
+            clock.textContent = row ? seconds(row.timeUs)+(row.step ? ' · '+row.step.toFixed(1)+' ms' : '') : 'Unpaired';
+            whole.hidden = !settings.whole;
+            region.hidden = !settings.peak;
+            whole.textContent = 'Whole '+readActivity(row?.bits);
+            region.textContent = 'Peak '+readActivity(row?.peak);
+            detail.textContent = row ? [missing[row.gap],
+                settings.peak && row.region ? 'Region '+row.region+' of 9' : '',
+                settings.peak && row.gap === 'partial_grid' ? row.tiles+' valid' : '',
+                row.quiet >= .25 ? 'Quiet '+row.quiet.toFixed(2)+' s' : ''].filter(Boolean).join(' · ') : '';
+        });
+    }
+    add(root,'p','','Each deck uses its own clock. Solid mint tracks the whole picture. Dashed orange tracks the busiest region. Detail caps the graph at 8 bits and preserves the full readings.');
+    return column => { current = column; updates.forEach(update => update(column)); };
+}
+
+export function mountPreview(panel, save) {
+    const settings = {whole:true,peak:true,detail:false};
     let render = null;
     function clear() {
         render = null;
@@ -174,6 +359,7 @@ export function mountPreview(panel) {
             ...cards.slice(3).map(card => ({...card, lines:[card.lines[result.side]]}))
         ] : cards;
         if (!columns.length) return;
+        const activity = activityPlots(panel, columns, seek, settings, single ? null : save);
         const top = add(panel, 'div', 'pv-head');
         add(top, 'h2', '', single ? 'Deck '+name+' signals' : 'Preview signals');
         const cursor = add(top, 'span', 'pv-index');
@@ -192,6 +378,7 @@ export function mountPreview(panel) {
         const traces = channels.map(card => trace(grid, card, columns, seek));
         function draw(i) {
             const c = columns[i];
+            activity(c);
             grid.style.setProperty('--playhead', ((i+.5)*100/columns.length) + '%');
             cursor.textContent = single ? 'Sample '+(i+1)+' · '+(c[side].timeUs/1e6).toFixed(3)+' s' : (c.pair === undefined ? 'Unpaired' : 'Pair ' + (c.pair+1)) +
                 ' · A ' + (c.a?.number ?? '—') + ' / B ' + (c.b?.number ?? '—');
@@ -203,6 +390,7 @@ export function mountPreview(panel) {
         add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag a trace to inspect samples. Paired positions move the monitor. Shaded columns show unpaired samples. A is solid and B is dashed.'));
         const notes = add(panel, 'details');
         add(notes, 'summary', '', 'How to read these signals');
+        add(notes,'p','','Activity compares each picture to the previous sample on that deck. One changed hash bit is 1.5625% of 64. Region numbers run left to right from the top. Missing steps and low-contrast hashes leave gaps. A partial grid uses only valid regions. A quiet run needs 250 ms with no hash changes across the full grid and little RGB change. Small movements can still escape detection.');
         if (single) add(notes, 'p', '', 'Mean RGB shows average red, green and blue levels in each scaled browser image.');
         else add(notes, 'p', '', 'These graphs use scaled browser pictures. Vertical scales start at zero for unsigned values. For signed differences the center line is zero. Identical pictures show infinite PSNR at the top. Color shift is the change in each mean RGB code from A to B.');
         add(notes, 'p', '', 'Near black counts pixels where every RGB channel is 16 or below. A mark appears at 98%. Still runs use adjacent pictures with a mean absolute change of at most one code per channel. The marker starts at 0.5 seconds. A static scene can trigger it.');
@@ -212,15 +400,19 @@ export function mountPreview(panel) {
         draw(matched[Number(document.getElementById('timeline')?.value || 1)-1] ?? 0);
     }
     function exportRows(result) {
-        const rows = ['deck,sample,time_us,mean_r,mean_g,mean_b,near_black_pct,still_s,interval_ms,irregular,seek_preview,partial,capture_warning'];
+        const rows = ['deck,sample,time_us,mean_r,mean_g,mean_b,near_black_pct,still_s,interval_ms,irregular,seek_preview,partial,capture_warning,activity_bits,activity_pct,activity_peak_bits,activity_peak_pct,activity_region,activity_tiles,activity_gap,quiet_s'];
         for (const [side,samples] of result.sequences.entries()) {
             for (const row of scan(samples)) {
                 rows.push([side ? 'B' : 'A',row.number,row.timeUs,...row.rgb.map(x=>x.toFixed(3)),
                     row.black.toFixed(3),row.still,row.step,Number(row.irregular),Number(result.seek),
-                    Number(result.partial[side]),Number(result.skipped[side])].join(','));
+                    Number(result.partial[side]),Number(result.skipped[side]),row.bits,percent(row.bits),
+                    row.peak,percent(row.peak),row.region,row.tiles,row.gap,row.quiet].join(','));
             }
         }
         return rows;
     }
-    return {clear, show, exportRows, update:pair => render?.(pair)};
+    function summary(result) {
+        return result.sequences.map((samples,i) => samples.length ? activitySummary(i ? 'b':'a', scan(samples)) : '').filter(Boolean);
+    }
+    return {clear, show, summary, exportRows, update:pair => render?.(pair)};
 }

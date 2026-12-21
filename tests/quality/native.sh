@@ -23,6 +23,10 @@ keys = {'vmaf','psnr_y','psnr_cb','psnr_cr','float_ssim','cambi_source','cambi',
 assert len(quality) == 47 and all(keys <= q['metrics'].keys() for q in quality)
 assert [tuple(map(int,m)) for m in pairs] == [(i,i+int(i>=15),i) for i in range(47)]
 assert [len(d['frames']) for d in signals] == [48,47]
+assert all(d['frames'][0]['activity_gap'] == 'first' for d in signals)
+assert all(any(f['activity_peak_bits'] for f in d['frames'][1:]) for d in signals)
+assert all(f['activity_pct'] == f['activity_bits']*100/64
+           for d in signals for f in d['frames'] if f['activity_bits'] is not None)
 assert all(f['block'] is not None for d in signals for f in d['frames'])
 PY
 )

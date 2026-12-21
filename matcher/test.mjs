@@ -95,3 +95,75 @@ await assert.rejects(pending,{name:"AbortError"});
 await assert.rejects(align(max,max,{signal:ctrl.signal}),{name:"AbortError"});
 assert.equal(running,0);
 console.log('Native/WASM parity verified for', trials, 'comparisons and', entries, 'output rows. Bounds and cancellation passed.');
+
+// Construct each plane independently with exact source/destination overlaps.
+// This reference uses no row integrals and does not derive the full-frame
+// sample from the nine tiles. Rust evaluates the actual gated mean64 hash.
+const {activityHashes} = await import(new URL('./framealign.js?v=beta2', root));
+function plane({width, height, data}, k) {
+  const edge = k === 0 ? 32 : 96;
+  const left = k === 0 ? 0 : (k - 1) % 3 * 32;
+  const top = k === 0 ? 0 : Math.floor((k - 1) / 3) * 32;
+  const result = Buffer.alloc(1024);
+  for (let j = 0; j < result.length; j++) {
+    const x0 = (left + j % 32) * width, x1 = x0 + width;
+    const y0 = (top + Math.floor(j / 32)) * height, y1 = y0 + height;
+    let sum = 0;
+    for (let y = Math.floor(y0 / edge); y * edge < y1; y++) {
+      const h = Math.min(y1, (y + 1) * edge) - Math.max(y0, y * edge);
+      for (let x = Math.floor(x0 / edge); x * edge < x1; x++) {
+        const w = Math.min(x1, (x + 1) * edge) - Math.max(x0, x * edge);
+        const p = 4 * (y * width + x);
+        sum += w * h * (299 * data[p] + 587 * data[p + 1] + 114 * data[p + 2]);
+      }
+    }
+    result[j] = Math.round(sum / (1000 * width * height));
+  }
+  return result;
+}
+const expectedInputs = [], actualHashes = [];
+function checkActivity(image) {
+  const hashes = activityHashes(image);
+  assert.equal(hashes.length, 10);
+  for (let k = 0; k < hashes.length; k++) {
+    expectedInputs.push(plane(image, k));
+    actualHashes.push(hashes[k]);
+  }
+  return hashes;
+}
+for (const image of [undefined, {}, {width: 1, height: 1, data: new Uint8Array(3)},
+    {width: 0, height: 4, data: new Uint8Array(0)},
+    {width: 1, height: 1, data: new Float32Array(4)},
+    {width: 1.5, height: 2, data: new Uint8Array(12)},
+    {width: 320, height: 181, data: new Uint8Array(320 * 181 * 4)}]) {
+  assert.throws(() => activityHashes(image), TypeError);
+}
+const blank = {width: 96, height: 96, data: new Uint8ClampedArray(96 * 96 * 4).fill(127)};
+assert.deepEqual(checkActivity(blank), Array(10).fill(null));
+for (let y = 64; y < 96; y++) {
+  for (let x = 64; x < 96; x++) {
+    const p = 4 * (y * 96 + x);
+    blank.data.fill(220 - 6 * (x - 64), p, p + 3);
+  }
+}
+const corner = checkActivity(blank);
+assert.deepEqual(corner.slice(1,9), Array(8).fill(null));
+assert.equal(corner[9], 0xaa00000000000000n);
+let seed = 1572246;
+for (const [width,height] of [[1,1],[3,2],[32,32],[96,96],[320,180],[180,320],[181,317],[241,167]]) {
+  for (let i = 0; i < 8; i++) {
+    const data = new Uint8ClampedArray(4 * width * height);
+    for (let j = 0; j < data.length; j++) {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      data[j] = j % 4 === 3 ? 255 : i ? seed >>> 24 : 126 + (seed >>> 30);
+    }
+    checkActivity({width, height, data});
+  }
+}
+const output = spawnSync(process.argv[2], ['--activity'], {
+  input: Buffer.concat(expectedInputs), encoding: 'utf8',
+});
+assert.equal(output.status, 0, output.stderr || output.error?.message);
+const expectedHashes = output.stdout.trim().split('\n').map(s => s === 'null' ? null : BigInt(s));
+assert.deepEqual(actualHashes, expectedHashes);
+console.log('Frame and 3×3 regional activity hashes match native mean64 on', actualHashes.length, 'planes.');

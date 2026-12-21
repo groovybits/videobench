@@ -20,7 +20,11 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -35,6 +39,18 @@ jobs:
           docker compose down
           VIDEOBENCH_JOBS=2 VIDEOBENCH_PORT=18763 docker compose up -d
           python3 -B tests/queue/container.py --jobs 2 --port 18763
+      - name: Check the local image with Podman where available
+        run: |
+          set -eu
+          if ! command -v podman >/dev/null; then
+            echo "Podman unavailable on this host. Compose checks completed."
+            exit 0
+          fi
+          image=localhost/ensomnia-videobench:local
+          docker save "$image" | podman load
+          cid=$(podman run -d --pull=never --rm --read-only --cap-drop ALL --security-opt=no-new-privileges --pids-limit 96 -p 127.0.0.1:18764:8080 -e VIDEOBENCH_PORT=18764 "$image")
+          trap 'podman stop -t 2 "$cid" >/dev/null' EXIT
+          python3 -B tests/queue/container.py --port 18764 --jobs 1
       - if: always()
         run: docker compose down
   publish:

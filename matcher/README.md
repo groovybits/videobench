@@ -38,6 +38,33 @@ thumbnail(imageData) on a 32 × 32 RGBA canvas image to make the array. Call
 await align(a, b, {signal}) with an optional AbortSignal. A fresh module worker
 is stopped on completion, cancellation or after a 12-second timeout.
 
+## Perceptual activity
+
+The synchronous display helper `activityHashes(image)` in framealign.js
+accepts an opaque 8-bit RGBA preview (ImageData) with at most 57,600 pixels
+and dimensions from 1 through 4,096. It returns ten entries. The full
+picture comes first, then nine regions in row-major order, starting at the
+upper left. Each entry is an unsigned 64-bit BigInt or null where the
+preview lacks contrast. The helper keeps no pictures after a call.
+
+For consecutive valid pictures in the same stream, count the set bits of
+the XOR of corresponding hashes. The count divided by 64 is the fraction
+of hash bits that changed. Skip invalid regions and mark the comparison
+unavailable across missing pictures or breaks in the source clock. Low
+activity alone does not establish that a picture is frozen.
+
+The helper area-averages RGB-derived gray (0.299 R + 0.587 G + 0.114 B)
+before rounding to 8 bits. It builds a 32 × 32 plane for the whole frame
+and another for each region. These are derived from the browser preview.
+The matcher continues to use its own packed thumbnails and runs only when
+alignment is requested. This display port of mean64.rs has no influence
+on alignment or quality scores.
+
+The offline test computes exact box overlaps independently, runs the
+bundled Rust mean64 on all planes and compares results with JavaScript.
+The cases include flat and low-contrast inputs, odd sizes, portrait and
+landscape pictures and a single textured corner.
+
 ## Limits and evidence
 
 The wrapper accepts up to 300 samples per side at relative times from 0 through

@@ -41,3 +41,22 @@
   .pv-values>span{white-space:normal;overflow-wrap:anywhere}
 }
 @media print{#preview-panel{display:none!important}}
+/* Separate source clocks remain visible even when the pair map has holes. */
+.pa{padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid #546671}
+.pa-controls,.pa-plots{display:flex;flex-wrap:wrap;gap:6px}
+.pa-controls button{padding:6px 10px;min-height:36px;background:#101b22;
+  border:1px solid #56656b;border-radius:5px;color:#ced6db;font:.8rem var(--mono)}
+.pa-controls button[aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 1px 5px #0f3432}
+.pa .pa-whole,.pa-detail[aria-pressed=true]{color:#90fbd5}
+.pa .pa-peak{color:#ffb57a}
+.pa-controls button[aria-pressed=false]{color:#bdc7ca;background:#24313b}
+.pa-plots{gap:10px}
+.pa-deck{flex:1 1 345px;min-width:0}
+.pa-chart{position:relative;cursor:crosshair;touch-action:pan-y;overflow:hidden;border-radius:4px;background:
+ linear-gradient(90deg,#77fdc220 1px,transparent 1px) 0 0/10% 100%,
+ linear-gradient(#77fdc21c 1px,transparent 1px) 0 0/100% 25%,radial-gradient(ellipse,#092d23,#03140f)}
+.pa-chart canvas{display:block;width:100%;height:clamp(72px,7vw,105px)}
+.pa-chart:not(.pa-no-cursor):after{content:"";position:absolute;inset:0 auto 0 clamp(0px,var(--playhead),calc(100% - 2px));width:2px;background:white;box-shadow:0 0 5px #fff9;pointer-events:none}
+.pa-note{font:.76rem/1.5 var(--mono);min-height:1.5em;color:#cbdcdf}
+#activity-summary{font:600 .8rem/1.6 var(--mono);white-space:pre-line;overflow-wrap:anywhere;break-inside:avoid}
+@media(max-width:540px){.pa-controls button{min-height:42px}.pa .pv-values{flex-direction:column;align-items:start}}

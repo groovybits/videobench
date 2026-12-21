@@ -20,6 +20,11 @@ adapter. The FrameAlign matching logic is unchanged. The browser loads
 framealign.wasm separately. You can replace it with a compatible build
 in a local copy. See README.md in the source archive.
 
+For the activity display, framealign.js includes a JavaScript adaptation
+of the bundled mean64.rs hash. The browser adapter tests compare this
+implementation with native Rust on generated whole and regional images.
+No activity values enter the matcher.
+
 SHA-256 of the distributed WebAssembly module
 be986d95e8da3a5fcb61b146206d1a8e4f80fcdbb5d575203f41354070a9311a
 

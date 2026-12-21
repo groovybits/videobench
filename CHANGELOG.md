@@ -1,10 +1,12 @@
 # VideoBench changes
 
-## In development
+## [Ensomnia Labs video tools 0.2.0-beta.2](RELEASE.md)
 
-* Schedule [perceptual activity](RELEASE.md#perceptual-frame-activity) for Beta 2. Add a [reproducible offline test](tests/matcher/ACTIVITY.md) for whole-picture and local hash changes on held and moving pictures, including H.264 compression. The Beta 1 player and matching rules are unchanged.
+* Add independent whole-picture and peak 3×3 perceptual activity, detail view, quiet-run indicators and CSV export. Keep gaps visible. Add native signal report v2 with v1 import support and [reproducible controls](tests/matcher/ACTIVITY.md).
+* Make area sampling deterministic before browser matching and reuse the downloaded clip for a bounded retry. Test HLS interruptions, playback, VFR, HDR and both queue sizes. Run Docker Compose checks on Linux AMD64 and ARM64.
+* Keep native revisions and scoring rules unchanged. Publish rerun counts, headless Firefox capture limits and outstanding phone verification in the [release record](RELEASE.md#verification-scope).
 
-## [Ensomnia Labs video tools 0.2.0-beta.1](RELEASE.md)
+## [Ensomnia Labs video tools 0.2.0-beta.1](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.1/RELEASE.md)
 
 * Combine Alpha 3 recovery and the [Beta 1 equal-budget audio study](https://github.com/groovybits/ffmpeg-phalign/blob/ff44b10ac50e455a1063efc868adc112aa92d015/crate-test/BETA-AV.md) in this prerelease. Publish the frozen fixture checks and track unresolved blends and repeated pictures separately.
 * Retry one affected short local capture at quarter speed when a browser skips picture callbacks. Keep the better complete capture. Test a forced missed callback and preserve the separate warnings about decoder drops.

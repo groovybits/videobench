@@ -1,10 +1,10 @@
 // VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
-import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js';
-import { schedule, QueueError } from './queue.js?v=beta1';
+import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta2';
+import { schedule, QueueError } from './queue.js?v=beta2';
 import { example } from './demo.js';
-import { transport, deltaImage } from './scopes.js?v=beta1';
-import { mountQuality } from './quality.js?v=beta1';
-import { mountPreview } from './preview.js?v=beta1';
+import { transport, deltaImage } from './scopes.js?v=beta2';
+import { mountQuality } from './quality.js?v=beta2';
+import { mountPreview, prepareActivity } from './preview.js?v=beta2';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -70,7 +70,7 @@ for (const side of sides) {
         sync();status('Deck '+side.toUpperCase()+' ejected.');
     });
 }
-const signals=mountPreview($('preview-panel'));
+const signals=mountPreview($('preview-panel'), saveSignals);
 const quality=mountQuality($('quality-panel'));
 const player=transport({getResult:()=>result,files,seek:visit,wipe,selectDeck});
 $('print').addEventListener('click',()=>{
@@ -373,6 +373,16 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
             video.removeAttribute('src');
             video.load();
             video.remove();
+            // WebKit may still be cancelling a range read after load() detaches
+            // the source. Stop playback immediately, then release the Blob
+            // before allowing another job to start. No delay on normal reads.
+            if (signal.aborted) {
+                setTimeout(() => {
+                    URL.revokeObjectURL(url);
+                    reject(signal.reason);
+                }, 100);
+                return;
+            }
             URL.revokeObjectURL(url);
             if (err) reject(err);
             else if (!seek && samples.length < 3 && (truncated || !samples.length || videoDuration >= 0.3)) reject(new RetryPreview());
@@ -398,9 +408,11 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                 truncated = true;
             }
         }
+        let interrupted = false;
         function sample(timeUs) {
             ctx.drawImage(video, 0, 0, width, height);
-            samples.push({timeUs, image:ctx.getImageData(0, 0, width, height)});
+            samples.push({timeUs, interrupted, image:ctx.getImageData(0, 0, width, height)});
+            interrupted = false;
             progress((timeUs - startUs) / 1e6, (limitUs - startUs) / 1e6, samples.length, truncated);
             expectProgress();
         }
@@ -448,7 +460,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                     callback = video.requestVideoFrameCallback(frame);
                     return;
                 }
-                if ((!startUs || samples.length) && meta.presentedFrames > lastPresented + 1) skipped = true;
+                if ((!startUs || samples.length) && meta.presentedFrames > lastPresented + 1) skipped = interrupted = true;
                 lastPresented = meta.presentedFrames;
                 if (samples.length && timeUs < samples.at(-1).timeUs)
                     throw error('Timestamps run backwards in this clip.');
@@ -458,7 +470,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                     finish();
                     return;
                 }
-                if (samples.length && timeUs === samples.at(-1).timeUs) skipped = true;
+                if (samples.length && timeUs === samples.at(-1).timeUs) skipped = interrupted = true;
                 else {
                     if (samples.length >= SAMPLE_LIMIT) throw error('More than 240 samples. Try a shorter excerpt.');
                     sample(timeUs);
@@ -555,9 +567,9 @@ async function localClips(signal, starts, inspect) {
                         display('help', (trimmed ? 'Excerpt · ' : '') + count + ' samples · keep this tab visible');
                     }, starts[side], rate);
                 let clip = await read(.5);
-                // A busy compositor can skip callbacks even for a short local file.
+                // A short URL clip is already a local Blob. Retry without a new network request.
                 // Retry only that deck, once, and never merge clocks or frames.
-                if (clip.missed && !seek && !fromURL[side] && !clip.truncated && !clip.partial &&
+                if (clip.missed && !seek && !clip.truncated && !clip.partial &&
                     clip.durationUs <= 2500000 && clip.samples.length <= 60) {
                     check(signal);
                     status('Retrying ' + id + ' at quarter speed after missed pictures…');
@@ -586,14 +598,42 @@ async function localClips(signal, starts, inspect) {
     return {seek, identical, sequences, reason, skipped:clips.map(c => !!c?.skipped),
             partial:clips.map(c => !!c?.partial), truncated:clips.map(c => !!c?.truncated)};
 }
+// A canvas may ignore imageSmoothingQuality and sample only a few pixels
+// inside a thumbnail cell. Integrate all source pixels with integer weights.
+// This affects the 32 x 32 matcher input only. Never touch displayed pictures.
+function weights(size) {
+    return Array.from({length:32}, (_,cell) => {
+        const parts = [];
+        for (let j=cell*size; j<(cell+1)*size;) {
+            const i = Math.floor(j/32);
+            const end = Math.min((i+1)*32, (cell+1)*size);
+            parts.push([i,end-j]);
+            j = end;
+        }
+        return parts;
+    });
+}
 function packed(samples, startUs) {
     const {width, height} = samples[0].image;
-    const preview = canvas(width, height), tiny = canvas(32, 32);
-    tiny.imageSmoothingQuality = 'high';
+    const xs = weights(width), ys = weights(height);
+    const area = width*height;
+    const rgb = new Uint8ClampedArray(32*32*4);
     return samples.map(({image, timeUs}) => {
-        preview.putImageData(image, 0, 0);
-        tiny.drawImage(preview.canvas, 0, 0, 32, 32);
-        return {timeUs:timeUs - startUs, thumbnail:thumbnail(tiny.getImageData(0, 0, 32, 32))};
+        let k = 0;
+        for (const rows of ys) for (const cols of xs) {
+            let r = 0, g = 0, b = 0;
+            for (const [y,h] of rows) for (const [x,w] of cols) {
+                const j = 4*(y*width+x);
+                r += image.data[j]*h*w;
+                g += image.data[j+1]*h*w;
+                b += image.data[j+2]*h*w;
+            }
+            rgb[k++] = Math.round(r/area);
+            rgb[k++] = Math.round(g/area);
+            rgb[k++] = Math.round(b/area);
+            rgb[k++] = 255;
+        }
+        return {timeUs:timeUs - startUs, thumbnail:thumbnail(rgb)};
     });
 }
 
@@ -741,6 +781,8 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     result.seek = seek;
     result.identical = identical;
     result.partial = partial;
+    display('activity-summary', ['Perceptual activity · '+(seek ? 'seek samples' : 'browser samples'),
+        ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
         identical ? 'Identical files · Both decks use the same decoded pictures.' : '',
@@ -861,6 +903,9 @@ async function run(demo, inspect = false) {
             status('Comparing both sequences…');
             const pairs = reason ? [] : await align(packed(sequences[0],starts.a), packed(sequences[1],starts.b), {signal});
             check(signal);
+            display('placeholder','Measuring picture activity…');
+            await prepareActivity(sequences, signal);
+            check(signal);
             result = {...summarize(sequences, pairs),reason,starts};
             present(demo, skipped, truncated, seek, identical, partial);
         });
@@ -908,9 +953,10 @@ $('jump').addEventListener('click', () => {
 $('clear').addEventListener('click', clear);
 $('download').addEventListener('click', download);
 $('inspect').addEventListener('click', () => run(false,true));
-$('save-signals').addEventListener('click', () => {
-    if (result && !result.pairs.length) saveRows(signals.exportRows(result),'videobench-signals.csv');
-});
+function saveSignals() {
+    if (result) saveRows(signals.exportRows(result),'videobench-signals.csv');
+}
+$('save-signals').addEventListener('click', saveSignals);
 $('compare').addEventListener('click', () => run(false));
 $('demo').addEventListener('click', () => run(true));
 $('stop').addEventListener('click', () => task?.controller.abort());

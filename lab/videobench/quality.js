@@ -88,11 +88,39 @@ const signals = [
   ]),
 ];
 
+const activityFields = ['activity_bits', 'activity_pct', 'activity_peak_bits', 'activity_peak_pct',
+  'activity_tiles', 'activity_gap'];
+const activityTracks = [
+  ['activity_bits', 'pHash · Whole', 0, 'max', 'Peak'],
+  ['activity_peak_bits', 'pHash · Peak 3×3', 0, 'max', 'Peak'],
+];
+
+function validActivity(f, i, frames) {
+  const {activity_gap:gap, activity_tiles:tiles, delta_ms:step} = f;
+  if (!Number.isInteger(tiles) || tiles < 0 || tiles > 9) return false;
+  for (const key of ['activity', 'activity_peak']) {
+    const bits = f[key+'_bits'], pct = f[key+'_pct'];
+    if (bits === null ? pct !== null : !Number.isInteger(bits) || bits < 0 || bits > 64 || pct !== bits*100/64) return false;
+  }
+  if ((tiles === 0) !== (f.activity_peak_bits === null)) return false;
+  // Validate the clock before using it for spacing or accepting a transition.
+  const us = n => Math.round(n*1000);
+  if ([f.pts_ms, f.time_ms, step].some(d => d !== null && us(d)/1000 !== d)) return false;
+  if (us(f.pts_ms) - us(frames[0].pts_ms) !== us(f.time_ms) ||
+      (i && us(f.pts_ms) - us(frames[i-1].pts_ms) !== us(step))) return false;
+  const neighbors = [i-1, i+1].filter(j => j > 0 && j < frames.length)
+    .map(j => us(frames[j].delta_ms)).filter(d => d > 0);
+  const expected = !i ? 'first' : step <= 0 ? 'clock'
+    : neighbors.length && us(step) > 1.5 * Math.max(...neighbors) ? 'interval' : null;
+  return gap === expected && (gap === null || (tiles === 0 && f.activity_bits === null));
+}
+
 export function parseSignalsReport(text) {
   const invalid = new Error('Invalid or incomplete VideoBench signal report');
   if (typeof text !== 'string' || !text || text.length > maxBytes) throw invalid;
   const data = JSON.parse(text);
-  if (data?.videobench_signals !== 1 || !Array.isArray(data.decks) || data.decks.length !== 2) throw invalid;
+  const hasActivity = data?.videobench_signals === 2;
+  if ((!hasActivity && data?.videobench_signals !== 1) || !Array.isArray(data.decks) || data.decks.length !== 2) throw invalid;
   if (Object.keys(data).some(k => !['videobench_signals','decks'].includes(k))) throw invalid;
   const number = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
   const time = v => number(v, -1e12, 1e12);
@@ -111,7 +139,7 @@ export function parseSignalsReport(text) {
     }
     if (Object.hasOwn(deck,'nonpositive_deltas') && (!Number.isInteger(deck.nonpositive_deltas) ||
         !number(deck.nonpositive_deltas,0,frames.length - 1))) throw invalid;
-    const allowed = new Set(['time_ms','pts_ms', ...signals.map(r => r[0])]);
+    const allowed = new Set(['time_ms','pts_ms', ...signals.map(r => r[0]), ...(hasActivity ? activityFields : [])]);
     for (const [i, f] of frames.entries()) {
       if (!f || Object.keys(f).some(key => !allowed.has(key)) ||
           !time(f.time_ms) || !time(f.pts_ms) || (!i && f.time_ms !== 0) ||
@@ -127,6 +155,7 @@ export function parseSignalsReport(text) {
         }
       }
     }
+    if (hasActivity && !frames.every(validActivity)) throw invalid;
     // FFmpeg reports integer microseconds. Use the same precision for rate and cadence.
     const steps = frames.map(f => f.delta_ms === null ? null : Math.round(f.delta_ms * 1000));
     const valid = steps.filter(d => d > 0).sort((x,y) => x-y);
@@ -137,7 +166,12 @@ export function parseSignalsReport(text) {
     const series = signals.map(field => summarize(field, frames.map(f => f[field[0]])));
     series.splice(5, 0, summarize(['fps', 'Interval rate · fps', 2, 'min', 'Slowest'],
       steps.map(d => d > 0 ? 1e6 / d : null)));
+    if (hasActivity) {
+      const activity = activityTracks.map(field => summarize(field, frames.map(f => f[field[0]])));
+      series.unshift(...activity.filter(Boolean).map(r => ({...r, activity:true, low:0, high:64})));
+    }
     return {format, bits, truncated, color, count:frames.length, pts:frames.map(f => f.pts_ms),
+      activity:hasActivity ? frames : null, timed:hasActivity && steps.slice(1).every(d => d > 0),
       times:frames.map(f => f.time_ms), fps:nominal ? 1e6 / nominal : null,
       changed, series:series.filter(Boolean)};
   });
@@ -152,7 +186,7 @@ function add(parent, tag, className, text) {
   return el;
 }
 
-function scope(container, row, scrub, noun) {
+function scope(container, row, scrub, noun, times) {
   const tile = add(container, 'div', 'q-graph');
   const top = add(tile, 'div', 'q-readout');
   add(top, 'b', '', row.label);
@@ -171,8 +205,8 @@ function scope(container, row, scrub, noun) {
   const needle = add(area, 'i', 'q-needle');
   const ctx = graph.getContext('2d');
   const last = row.values.length - 1;
-  const x = i => last ? i / last : .5;
-  const y = v => row.high === row.low ? .5 : (row.high-v)/(row.high-row.low);
+  const x = i => !last ? .5 : times ? times[i]/times[last] : i/last;
+  const y = v => row.high === row.low ? .5 : (row.high-Math.min(row.high,v))/(row.high-row.low);
   if (ctx) {
   ctx.strokeStyle = ctx.fillStyle = container.closest('.q-b') ? '#ffc38b' : '#87ffcd';
   ctx.lineWidth = 2.6;
@@ -192,7 +226,7 @@ function scope(container, row, scrub, noun) {
     add(area,'span','', 'Use the slider for values');
   }
   const stats = add(tile, 'div', 'q-stats');
-  add(stats, 'span', '', 'Mean ' + format(row.mean));
+  add(stats, 'span', '', 'Mean ' + (row.activity ? row.mean.toFixed(2) : format(row.mean)));
   const jump = add(stats, 'button', '', row.mark + ' ' + format(row.value) + ' · #' + row.worst);
   jump.setAttribute('aria-label', row.label + ' · ' + jump.textContent + ' · go to ' + noun);
   function go(i) {
@@ -202,7 +236,15 @@ function scope(container, row, scrub, noun) {
   jump.addEventListener('click', () => go(row.worst));
   function move(e) {
     const box = area.getBoundingClientRect();
-    go(Math.round(last*Math.min(1, Math.max(0, (e.clientX-box.left)/box.width))));
+    const ratio = Math.min(1, Math.max(0, (e.clientX-box.left)/box.width));
+    if (!times) return go(Math.round(last*ratio));
+    let lo = 0, hi = last;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (x(mid) < ratio) lo = mid + 1;
+      else hi = mid;
+    }
+    go(lo && ratio - x(lo-1) < x(lo) - ratio ? lo-1 : lo);
   }
   area.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !e.isPrimary) return;
@@ -211,9 +253,52 @@ function scope(container, row, scrub, noun) {
   });
   area.addEventListener('pointermove', e => { if (area.hasPointerCapture(e.pointerId)) move(e); });
   return i => {
-    current.textContent = format(row.values[i]);
+    const v = row.values[i];
+    current.textContent = row.activity && v !== null
+      ? v + (v === 1 ? ' bit · ' : ' bits · ') + Number((v*100/64).toFixed(2)) + '%' : format(v);
     needle.style.left = (100*x(i)) + '%';
   };
+}
+
+export function activityCSV(frames) {
+  // Only numeric values and the three fixed gap codes pass validation.
+  const keys = ['pts_ms', 'time_ms', 'delta_ms', ...activityFields];
+  return ['frame,' + keys.join(','), ...frames.map((row,i) => [i,...keys.map(k => row[k])].join(','))].join('\r\n') + '\r\n';
+}
+
+function activityPanel(parent, data, noun, redraw) {
+  const controls = add(parent, 'div', 'q-activity q-files');
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', noun + ' activity');
+  const note = add(parent, 'p', 'q-color');
+  const hidden = new Set();
+  let zoom = false;
+  const details = () => {
+    note.textContent = (data.timed ? 'Source time' : 'Frame order · irregular timestamps') +
+      (zoom ? ' · Detail shows 0–8 bits. Readouts keep the full values.' : ' · Activity scale 0–64 bits.');
+  };
+  details();
+  for (const [key,label] of [['activity_bits','Whole'],['activity_peak_bits','Peak 3×3'],['zoom','Detail']]) {
+    const btn = add(controls, 'button', '', label);
+    btn.disabled = !data.series.some(r => key === 'zoom' ? r.activity : r.key === key);
+    btn.setAttribute('aria-pressed', String(!btn.disabled && key !== 'zoom'));
+    btn.addEventListener('click', () => {
+      if (key === 'zoom') zoom = !zoom;
+      else if (hidden.has(key)) hidden.delete(key);
+      else hidden.add(key);
+      btn.setAttribute('aria-pressed', String(key === 'zoom' ? zoom : !hidden.has(key)));
+      details();
+      redraw(data.series.filter(r => !hidden.has(r.key)).map(r => r.activity && zoom ? {...r,high:8} : r));
+    });
+  }
+  const save = add(controls, 'button', '', 'Activity CSV');
+  save.addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([activityCSV(data.activity)], {type:'text/csv'}));
+    link.download = 'videobench-activity-' + noun[0] + '.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
 }
 
 function timeline(parent, data, noun) {
@@ -226,17 +311,29 @@ function timeline(parent, data, noun) {
   bar.value = 0;
   bar.disabled = data.count === 1;
   bar.setAttribute('aria-label', 'Inspect ' + noun);
+  if (data.activity) activityPanel(parent, data, noun, redraw);
   const plots = add(parent, 'div', 'q-plots');
-  const draw = data.series.map(row => scope(plots,row,bar,noun));
+  let draw;
+  function redraw(series) {
+    plots.replaceChildren();
+    draw = series.map(row => scope(plots,row,bar,noun,data.timed ? data.times : null));
+    update();
+  }
   function update() {
     const i = Number(bar.value);
     const clock = data.times ? ' · ' + data.times[i].toFixed(3) + ' ms · PTS ' + data.pts[i].toFixed(3) + ' ms' : '';
     readout.textContent = noun + ' #' + i + ' / ' + (data.count-1) + clock;
+    if (data.activity) {
+      const f = data.activity[i];
+      const gap = {first:'First frame', clock:'Clock discontinuity', interval:'Long interval'}[f.activity_gap];
+      readout.textContent += ' · ' + (gap || (f.activity_tiles + '/9 regions' +
+        (f.activity_bits === null ? ' · whole unavailable' : '')));
+    }
     bar.setAttribute('aria-valuetext', readout.textContent);
     for (const render of draw) render(i);
   }
   bar.addEventListener('input', update);
-  update();
+  redraw(data.series);
 }
 
 function showReport(container, data) {
@@ -246,8 +343,11 @@ function showReport(container, data) {
 }
 
 function showSignals(container, decks) {
-  add(container, 'p', '', 'Each deck has its own frame numbers and timestamps. The plots use independent scales. Missing readings leave gaps. Active bit counts alone cannot prove a bit-depth conversion.');
+  add(container, 'p', '', 'Each deck has its own frame numbers and timestamps. Missing readings leave gaps. Active bit counts alone cannot prove a bit-depth conversion.');
   const [a,b] = decks;
+  add(container, 'p', '', a.activity ?
+    'Activity compares consecutive frames within each deck. Read changed bits out of 64 for the whole picture and the busiest of nine regions. Flat areas and clock gaps can leave blanks. A zero alone cannot confirm a freeze.' :
+    'This older report has no activity readings. Run the latest signal tool to add them.');
   const depth = a.bits === b.bits ? 'Both inputs decode at ' + a.bits + ' bits.' :
     'Decoded depth differs · A ' + a.bits + ' bit / B ' + b.bits + ' bit. Check the transfer and range before attributing a loss.';
   add(container, 'p', a.bits !== b.bits ? 'q-notice' : '', depth + ' Blockiness estimates visible block artifacts. Codec block sizes are unavailable.');
@@ -294,7 +394,7 @@ function importer(panel, info, filename, parse, render) {
     const current = revision;
     status.textContent = 'Loading the generated example…';
     try {
-      const {examples} = await import('./example-reports.js');
+      const {examples} = await import('./example-reports.js?v=beta2');
       if (current !== revision) return;
       render(report, parse(JSON.stringify(examples[filename])));
       const heading = report.querySelector('h3');
@@ -341,7 +441,7 @@ function mountSignals(panel) {
   panel.replaceChildren();
   add(panel, 'div', 'eyebrow', 'Local FFmpeg · Individual streams');
   add(panel, 'h2', '', 'Signal analysis');
-  add(panel, 'p', 'q-guide', 'Inspect black frames, freezes, blockiness, color, cadence and precision. In the VideoBench checkout, use Python 3 with FFmpeg and ffprobe to inspect two trusted local MP4s. Each deck reports up to 2,048 frames.');
+  add(panel, 'p', 'q-guide', 'Inspect perceptual activity, black frames, freezes, blockiness, color, cadence and precision. In the VideoBench checkout, use Python 3 with FFmpeg and ffprobe to inspect two trusted local MP4s. Each deck reports up to 2,048 frames.');
   const box = add(panel, 'div', 'q-console');
   add(box, 'pre', '', 'python3 tools/inspect_video.py reference.mp4 encode.mp4 > signals.json');
   return importer(panel, box, 'signals.json', parseSignalsReport, showSignals);

@@ -19,7 +19,7 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   const note = p.locator('#sampling-note');
   async function checkExcerpt(flags, seconds) {
     const count = Number(await text('count'));
-    assert(count >= 25 * seconds && count <= 30 * seconds + 1, await text('status'));
+    assert(count >= 25 * seconds && count <= 30 * seconds + 1, count+' pairs. '+await text('status'));
     assert(await note.isVisible());
     assert.match(await note.innerText(), /first (?:4|four)|truncat|excerpt/i);
     await p.emulateMedia({media:'print'});

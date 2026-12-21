@@ -1,6 +1,6 @@
 // Offline data checks for the plots. The native FFmpeg combinations are in check.mjs.
 import {strict as assert} from 'node:assert';
-import {parseQualityReport, parseSignalsReport} from '../../lab/videobench/quality.js';
+import {activityCSV, parseQualityReport, parseSignalsReport} from '../../lab/videobench/quality.js';
 
 const parse = values => parseQualityReport(JSON.stringify({
   frames:values.map((metrics, frameNum) => ({frameNum, metrics})),
@@ -76,3 +76,36 @@ for (const change of [
   {u_bits:9}, {v_bits:1.5}, {v_diff:'<span>'}, {pts_ms:null}, {y_diff:undefined}, {other:0},
 ]) assert.throws(() => signals(a, {...a, frames:[{...first,...change}]}));
 console.log('PASS metric curves, CAMBI inputs, two independent clocks, sparse extrema and invalid reports.');
+
+// Version 2 has independent, timestamped whole-picture and local pHash changes.
+const blank = {activity_bits:null, activity_pct:null, activity_peak_bits:null,
+  activity_peak_pct:null, activity_tiles:0, activity_gap:null};
+const change = {activity_bits:1, activity_pct:1.5625, activity_peak_bits:64,
+  activity_peak_pct:100, activity_tiles:6, activity_gap:null};
+const steps = [0,40,80,180,220,220,260];
+const v2 = steps.map((time_ms,i) => ({...first, time_ms, pts_ms:time_ms-5,
+  delta_ms:i ? time_ms-steps[i-1] : null, ...change}));
+for (const [i,gap] of [[0,'first'],[3,'interval'],[5,'clock']]) {
+  Object.assign(v2[i],blank,{activity_gap:gap});
+}
+Object.assign(v2[2],blank);
+const parseV2 = frames => parseSignalsReport(JSON.stringify({
+  videobench_signals:2, decks:[{...a,frames},{...a,frames:v2.slice(0,5)}],
+}));
+const [one,two] = parseV2(v2);
+assert(!one.timed && two.timed);
+assert.equal(one.series.filter(row => row.activity).length,2);
+assert.deepEqual(one.series[0].values,[null,1,null,null,1,null,1]);
+assert.equal(one.series[0].low,0);
+assert.equal(one.series[0].high,64);
+assert.equal(one.series[1].mean,64);
+assert.equal(activityCSV(one.activity).split('\r\n')[2],'1,35,40,40,1,1.5625,64,100,6,');
+assert.equal(activityCSV(one.activity).split('\r\n')[4],'3,175,180,100,,,,,0,interval');
+for (const [i,patch] of [[0,change],[1,{activity_bits:-1}],[1,{activity_peak_bits:65}],
+  [1,{activity_pct:1}],[1,{activity_peak_pct:'100'}],[1,{activity_tiles:0}],
+  [1,{activity_tiles:10}],[1,{activity_peak_bits:1.5}],[1,{activity_gap:undefined}],
+  [1,{activity_gap:'=formula'}],[1,{pts_ms:12}],[1,{time_ms:40.0001}],
+  [3,change],[5,change],[2,{activity_bits:0}],[1,{activity_peak_bits:null}]]
+) assert.throws(() => parseV2(v2.map((f,j) => j === i ? {...f,...patch} : f)));
+assert.throws(() => signals({...a,frames:v2},a));
+console.log('PASS activity v2, clocks, inactive tiles, fixed scale, CSV and gaps.');

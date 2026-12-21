@@ -1,6 +1,6 @@
 # VideoBench
 
-**Ensomnia Labs video tools · Beta 1** · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Beta 2** · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -53,7 +53,7 @@ Use **Open quality.json** to inspect the resulting report. The browser cannot ve
 
 ## Explore the instruments
 
-Four preview graphs follow the active independent deck. Paired playback shows six graphs. For full-resolution traces, select **Metrics** and then **Sample with CAMBI** or **Sample signals**. The samples use an independent FFmpeg test pattern. [Read the signal guide](SIGNALS.md) to import your own measurements, inspect original timestamps and interpret the limits of bit-usage and blockiness measurements.
+A separate [activity panel](SIGNALS.md#perceptual-activity) plots each deck’s whole picture and busiest region on its own clock, including when the clips share no pairs. Four preview graphs follow the active independent deck. Paired playback shows six graphs. For full-resolution traces, select **Metrics** and then **Sample with CAMBI** or **Sample signals**. The samples use an independent FFmpeg test pattern. [Read the signal guide](SIGNALS.md) to import your own measurements, inspect original timestamps and interpret the limits of bit-usage and blockiness measurements.
 
 ## Verify the release
 
@@ -85,6 +85,16 @@ npm run test:signals
 npm run test:queue
 node tests/ui/stress.cjs
 ```
+
+The chart tests run on the built-in demo. Install the corresponding Playwright engines for the alternate browsers. The cadence check uses generated media. Set `HDR_FFMPEG` to a build with zscale and tonemap to exercise the optional HDR conversion.
+
+```sh
+VIDEOBENCH_FIREFOX=1 node tests/ui/activity.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/activity.cjs
+npm run test:cadence
+```
+
+The demo, both chart switches, detail view, cursor and activity CSV passed in Chrome, desktop WebKit and Firefox. In the 30 fps portrait test, headless Firefox missed presentations even with slower playback. It fell below our target of 100 of 120 pictures. The player flags observed skips. For frame counts, use the native decode. Physical iPhone Safari remains unverified. A mobile viewport only exercises layout and desktop browser behavior.
 
 To test a stalled second deck, denied playback, cancellation and reset with generated 24-second MOV files in desktop WebKit, install the Playwright WebKit browser and run these commands. The HEVC case requires libx265 and platform HEVC decoding. The mobile viewport does not emulate iPhone hardware.
 
