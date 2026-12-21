@@ -12,7 +12,9 @@ Compare two short videos, find where they diverge, and inspect corresponding pic
 
 Open the demo and step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Select Loop and Play, then switch the speaker between A and B to hear two test tones.
 
-For your own material, drop the reference into A and the encode into B. Select **Compare clips** and keep the tab visible. Local MP4, MOV and WebM files can be up to 256 MiB and 4K UHD. VideoBench automatically compares the first four seconds or 240 presented pictures of each file, whichever comes first. Original files stay intact. The page and printout identify trimmed decks. The last two CSV fields, `a_truncated` and `b_truncated`, flag that cutoff separately from playback problems. Use similar framing and the same display aspect ratio. The browser must support the codecs.
+For your own material, drop the reference into A and the encode into B. Select **Compare clips** and keep the tab visible. Local MP4, MOV and WebM files can be up to 256 MiB and 4K UHD. VideoBench automatically compares the first four seconds or 240 presented pictures of each file, whichever comes first. Original files stay intact. The page and printout identify trimmed decks. The CSV fields `a_truncated` and `b_truncated` flag that cutoff separately from playback problems. Use similar framing and the same display aspect ratio. The browser must support the codecs.
+
+If playback stalls, the browser blocks play, or video frame callbacks are unavailable, VideoBench retries both clips once using paused seeks every 100 ms. **Seek preview** marks this mode on screen and in print. The CSV sets `seek_preview` to 1. The two clocks are approximate seek targets. Use this mode to inspect the pictures and native FrameAlign or FFmpeg to verify individual frames, edits and timing.
 
 * Local files stay in the tab. No video goes to an analysis server. **Clear** releases both sources.
 * The optional URL loader contacts the selected host from your browser. Use trusted public HTTPS links with CORS access. The URL limit is four seconds, 20 MiB, 1080p and 240 samples. It accepts MP4, WebM or one 1–4 second fragmented MP4 segment from an unencrypted HLS media playlist. The host sees the request. Redirects, credentials, master playlists and continuous streams are unsupported.
@@ -64,6 +66,13 @@ npm install --ignore-scripts
 export CHROME_PATH="/path/to/chrome"
 npm run test:browser
 node tests/ui/stress.cjs
+```
+
+To test a stalled second deck, denied playback, cancellation and reset with generated 24-second MOV files in desktop WebKit, install the Playwright WebKit browser and run these commands. The HEVC case requires libx265 and platform HEVC decoding. The mobile viewport does not emulate iPhone hardware.
+
+```sh
+VIDEOBENCH_WEBKIT=1 node tests/ui/stall.cjs
+VIDEOBENCH_WEBKIT=1 VIDEOBENCH_HEVC=1 node tests/ui/stall.cjs
 ```
 
 With Playwright's Chromium installed and suitable codec support, omit `CHROME_PATH`. Browser tests use temporary profiles and intercept media requests locally. To generate the example clips for manual testing, run `sh tests/ui/fixtures.sh`. The printed temporary folder contains `sound-a.mp4` and `sound-b.mp4`. Delete the folder after the comparison.

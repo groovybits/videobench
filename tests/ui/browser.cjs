@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {rmSync} = require('node:fs');
 const path = require('node:path');
-const {chromium} = require('playwright');
+const {chromium, webkit} = require('playwright');
+const mobileWebKit = process.env.VIDEOBENCH_WEBKIT === '1';
 
 const lab = path.resolve(__dirname, '../../lab');
 const base = 'https://bench.example.org/lab/';
@@ -25,20 +26,21 @@ async function run(test) {
   const errors = [], requests = [];
   let browser;
   try {
-    browser = await chromium.launch({
+    browser = mobileWebKit ? await webkit.launch() : await chromium.launch({
       executablePath: process.env.CHROME_PATH || undefined,
       args: ['--disable-background-networking', '--disable-extensions', '--disable-gpu',
              '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND'],
     });
     const context = await browser.newContext({
-      viewport: {width: 1400, height: 980}, serviceWorkers: 'block',
+      viewport: mobileWebKit ? {width:390,height:844} : {width:1400,height:980},
+      isMobile:mobileWebKit, hasTouch:mobileWebKit, serviceWorkers:'block',
     });
     // Playwright fulfills every allowed HTTP request from the checkout or fixtures.
     await context.route('**/*', route => {
       const req = route.request(), url = req.url();
       if (url.startsWith('blob:')) return route.continue();
       if (req.method() === 'GET' && !req.postData()) {
-        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^bench\.js\?v=excerpt1$/, 'bench.js') || 'index.html');
+        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^(bench\.(?:js|css))\?v=preview2$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
         if (files.includes(file)) return route.fulfill({path: path.join(lab, 'videobench', file)});
@@ -62,7 +64,7 @@ async function run(test) {
     p.setDefaultTimeout(5000);
     const click = id => p.locator('#' + id).click();
     const text = id => p.locator('#' + id).innerText();
-    const done = () => p.waitForFunction(() => !document.querySelector('#demo').disabled, null, {timeout: 28000});
+    const done = () => p.waitForFunction(() => !document.querySelector('#demo').disabled, null, {timeout: 70000});
     await p.goto(bench);
     await done();
     assert.equal(await text('count'), '23', await text('status'));

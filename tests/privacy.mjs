@@ -16,7 +16,7 @@ assert.deepEqual(actual, {
   'worker-src': ["'self'"], 'img-src': ["'self'"], 'media-src': ['blob:']
 });
 assert.match(html, /name="referrer" content="no-referrer"/);
-assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./bench.js?v=excerpt1']);
+assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./bench.js?v=preview2']);
 for (const name of ['bench.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js']) {
   assert.doesNotMatch(file(name), /\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|innerHTML|outerHTML|insertAdjacentHTML|eval)\b/, name);
 }

@@ -205,8 +205,9 @@ li+li{margin-top:6px}
 #limits-details{max-width:85ch}
 footer{padding-block:20px 32px;border-top:1px solid var(--line);flex-wrap:wrap;gap:16px}
 footer a{padding-block:9px}
-#decoding{position:fixed;bottom:0;left:0;display:flex;pointer-events:none;overflow:hidden}
-#decoding video{width:2px;height:2px;opacity:.005}
+#decoding:empty{display:none}
+#decoding{display:flex;min-height:0;max-height:48%;pointer-events:none}
+#decoding video{display:block;width:100%;max-width:200px;height:100%;max-height:126px;object-fit:contain;border-radius:4px}
 
 /* A continuous-feed measurement slip. No video or filenames go to the printer. */
 #results{--paper:#f5f0df;--type:#253b39;--side:clamp(16px,2.6vw,31px);

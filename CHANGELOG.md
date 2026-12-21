@@ -2,6 +2,7 @@
 
 ## Development after Alpha 1 · December 21, 2026
 
+* Each deck now has its own deadline. If playback stalls or the browser blocks presentation, [both decks retry](tests/ui/stall.cjs) on the same 10 Hz seek clock. The page, printed report and CSV (`seek_preview`) identify the approximate times. Stop cancels either pass.
 * A local phone video longer than four seconds now opens automatically at the start. Each deck stops at four seconds or 240 presented pictures. Local MP4, MOV and WebM files can be up to 256 MiB and 4K UHD when the browser can decode them. Remote limits stay unchanged.
 * The preview and printed report name the trimmed decks. CSV appends `a_truncated` and `b_truncated` separately from capture warnings. No original file is changed.
 * [Generated phone regression](tests/ui/phone.cjs) covers 24-second portrait files, mixed durations, timestamps, cancellation, playback, print, CSV, UHD and the URL boundary. This update will travel with the next coordinated suite tag.
