@@ -1,24 +1,23 @@
-## VideoBench Alpha 2
+## Ensomnia Labs video tools · Beta 1
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Roadmap](https://ensomnia.net/lab/roadmap/) · [Run locally](https://github.com/groovybits/videobench/blob/suite-v0.2.0-alpha.2/HOME.md)
+[Recovery examples and checks](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.1/RELEASE.md) · [Run locally](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.1/HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-* Set a start time in seconds for each local file. Preview up to four seconds or 240 pictures from each point. The files stay in the browser.
-* Use **Inspect separately** to play either deck, switch sound, inspect picture signals and export source times. One file works too. With no verified overlap, both previews remain available and the player withholds comparison scores.
-* Use **Compare clips** for shared footage. Check the wipe and timing before interpreting a score. Inspect per-sample graphs or import the full-resolution FFmpeg reports described in the [signal guide](https://github.com/groovybits/videobench/blob/suite-v0.2.0-alpha.2/SIGNALS.md).
-* Run the versioned home player on Linux ARM64 or AMD64 with Docker or Podman. The default is one analysis slot with a queue. The supplied Compose file and the setup panel support additional slots.
+For two finished files with a long lead-in or insertion, opt into a wider search when local tracking leaves gaps. FrameAlign reuses the prepared descriptors. A retry must retain the previously accepted local pairs and confirm the additions.
 
-```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-alpha.2
-```
+* In the native CLI use `--sadd --file-recovery`. Leave `--global` and `--relock` off.
+* In the patched FFmpeg `framealign` or `avalign` filter use `file_recovery=1`. This option and `relock=1` are mutually exclusive. Use only with completed local files. The filters still buffer the bounded inputs.
+* A short local capture with missed presentations gets one slower retry on that deck. The browser matcher still uses the previous WebAssembly build. The home player image serves the browser workbench and queue. Build the native tools separately from the pinned source for the new option.
+
+## What the tests established
+
+Beta 1 includes the Alpha 3 file-recovery changes and the first frozen A/V comparison. In 30 targeted comparisons, conditional recovery returned 3,204 of 3,204 eligible pairs with no extras. Unconditional relock returned 3,192 eligible and 83 extra pairs. On 24 different compressed comparisons, both found 1,527 of 1,888 eligible pairs (80.88%). Both still accepted 17 altered and 12 ambiguous repeat positions.
+
+In the [equal-budget experiment](https://github.com/groovybits/ffmpeg-phalign/blob/ff44b10ac50e455a1063efc868adc112aa92d015/crate-test/BETA-AV.md), audio added 21 correct proposals over picture-only search. All came from one low-motion frame-rate conversion. Both experimental searches admitted extra repeats, so the new proposals stay out of VMAF and other scores.
+
+The native tools use source builds. This release does not update crates.io. The Gallery run skipped PHP-dependent checks and HDR conversion. See [the verification record](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.1/RELEASE.md#verification-scope) for scope, limits and commands.
 
 ## One release, five projects
 
-[VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-alpha.2) · [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-alpha.2) · [FFmpeg PHAlign and audio filters](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-alpha.2) · [RogueDetect](https://github.com/groovybits/ffmpeg-roguedetect/tree/suite-v0.2.0-alpha.2) · [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-alpha.2)
+[VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.1) · [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.1) · [FFmpeg PHAlign and audio filters](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.1) · [RogueDetect](https://github.com/groovybits/ffmpeg-roguedetect/tree/suite-v0.2.0-beta.1) · [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.1)
 
-The source archive and image run the browser player. The companion projects are pinned in the attached manifest. Their package versions and matcher settings remain unchanged.
-
-## Test coverage and limits
-
-Generated 24 and 25 second portrait clips exercised independent playback. In a separate test with a five-second lead-in, selecting the overlapping portions recovered the known offset in the exported timestamps. The native known-edit test reproduced 119 expected pairs across 12 quality paths. These are controlled examples. See [checks and limitations](https://github.com/groovybits/videobench/blob/suite-v0.2.0-alpha.2/RELEASE.md) to reproduce them.
-
-Browser decoding varies by device. The 10 Hz fallback samples by time and may miss frames. URL previews still start at zero. Physical iPhone validation, the combined pixel limit, and broader HDR testing remain open.
+The manifest distinguishes the native source versions from the browser matcher. Consult the release checks for limits on interpretation. Physical iPhone validation, Firefox, HDR and clean container installs remain Beta 2 work.

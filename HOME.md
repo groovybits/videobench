@@ -6,21 +6,21 @@ Start one copy on the computer where you want to use it. Open [VideoBench on thi
 
 ### Docker or Podman
 
-The Alpha 2 player image is [ghcr.io/groovybits/videobench](https://github.com/groovybits/videobench/pkgs/container/videobench). It targets Linux on AMD64 and ARM64. Start your container engine, then use one command.
+Use the [Beta 1 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-alpha.2
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.1
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-alpha.2
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.1
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The moving `edge` tag tracks development. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-alpha.2/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.1/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -36,7 +36,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-alpha.2.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-beta.1.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
@@ -65,6 +65,8 @@ Run `python3 -B tests/queue/server.py` for the scheduler and HTTP checks. To che
 ## Offline analysis
 
 The public player image includes the browser matcher and queue. Build the optional [analysis image](tools/native/Dockerfile) from this repository for full-resolution scores and signal measurements. The first build needs internet access and can take several minutes. It compiles the Rust core and FFmpeg integration pinned in [suite.json](suite.json), with libvmaf 3.2.0. It also includes stock FFmpeg for the signal filters. No footage is needed to build it.
+
+The [file recovery option](RELEASE.md#recover-pairs-in-completed-files) is available in the native build. The browser and the supplied quality commands retain their previous matching settings.
 
 ### Quick start on macOS or Linux
 

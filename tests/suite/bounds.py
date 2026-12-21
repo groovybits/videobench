@@ -94,7 +94,12 @@ def run(ff, audio):
             counts[side] += 1
             check(ff, audio, name, video=counts, reject='Batch limit exceeded')
         check(ff, audio, name, options='=relock=2', reject="Error applying option 'relock'")
-        print(name, 'accepted 2048 pictures and rejected 2049 on either side. Invalid boolean rejected.')
+        check(ff, audio, name, options='=file_recovery=1')
+        check(ff, audio, name, options='=file_recovery=2', reject="Error applying option 'file_recovery'")
+        check(ff, audio, name, options='=file_recovery=1:relock=1',
+              reject='Choose file_recovery or relock')
+        print(name, 'accepted 2048 pictures and rejected 2049 on either side.',
+              'File recovery preserved the control. Invalid booleans and conflicting modes rejected.')
     for name in ['audioalign', 'avalign']:
         for limit in [24000, 576000]:
             check(ff, audio, name, samples=(limit, limit))

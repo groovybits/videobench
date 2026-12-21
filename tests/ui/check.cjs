@@ -63,7 +63,27 @@ run(async ({p, click, text, done, fixture, requests}) => {
   await compare('black.mp4', 'b.mp4');
   assert.equal(await text('count'), '0');
   assert(await p.locator('#download').isDisabled());
+  // Simulate a missing callback on A. The browser should reread just that
+  // file at quarter speed and return the entire known map without guessing.
+  await p.evaluate(() => {
+    const proto = HTMLVideoElement.prototype;
+    const frame = proto.requestVideoFrameCallback;
+    const play = proto.play;
+    window.rates = [];
+    proto.play = function (...args) {
+      window.rates.push(this.playbackRate);
+      return play.apply(this, args);
+    };
+    window.restorePlay = () => { proto.play = play; };
+    proto.requestVideoFrameCallback = function (callback) {
+      proto.requestVideoFrameCallback = frame;
+      return frame.call(this, () => frame.call(this, callback));
+    };
+  });
   await compare('a.mp4', 'b.mp4');
+  const rates = await p.evaluate(() => { window.restorePlay(); return window.rates; });
+  assert.deepEqual(rates.slice(0, 3), [.5, .25, .5]);
+  assert(rates.length <= 4);
   assert.equal(await text('count'), '47', await text('status'));
   await checkMap(48, 16);
 

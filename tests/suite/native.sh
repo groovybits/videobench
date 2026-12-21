@@ -14,6 +14,7 @@ for project in "$core" "$filter"; do
 done
 python3 "$ph/crate-test/check.py" "$core" "$filter" "$ff"
 python3 "$filter/test_bridge.py" "$ff" "$cli" --enhanced --context
+python3 "$filter/test_file_recovery.py" "$ff" "$cli"
 python3 "$filter/test_audioalign.py" "$cli" "$ff" --vmaf
 python3 "$filter/test_scene_overview.py" "$cli" "$ff"
 python3 "$filter/test_sadd.py" "$ff"

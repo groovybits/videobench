@@ -1,6 +1,8 @@
 """Validate deployable files offline. Optionally compare the public site byte for byte."""
 import argparse
 from hashlib import sha256
+import json
+import re
 from pathlib import Path
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
@@ -29,9 +31,16 @@ def verify():
         if p.is_file():
             files.add(p.relative_to(SITE).as_posix())
     require(files == set(FILES), f'Unexpected or missing paths {files ^ set(FILES)}')
+    # Browser and native tools can advance independently within a suite.
+    browser = json.loads((ROOT / 'suite.json').read_text())['browser_matcher']
+    notice = (ENGINE / 'NOTICE.txt').read_text(encoding='utf-8')
+    require(browser['source'] == 'groovybits/framealign'
+            and re.fullmatch('[0-9a-f]{40}', browser['revision'])
+            and f"https://github.com/{browser['source']}/tree/{browser['revision']}" in notice
+            and f"FrameAlign {browser['version']} for WebAssembly" in notice,
+            'Browser source pin differs from NOTICE.txt')
     data = (ENGINE / 'framealign.wasm').read_bytes()
-    require(sha256(data).hexdigest() in (ENGINE / 'NOTICE.txt').read_text(encoding='utf-8'),
-            'Module digest differs from NOTICE.txt')
+    require(sha256(data).hexdigest() in notice, 'Module digest differs from NOTICE.txt')
     with ZipFile(ENGINE / 'source.zip') as z:
         names = z.namelist()
         require(len(names) == len(set(names)), 'Duplicate source entry')
@@ -43,7 +52,7 @@ def verify():
             require(not src.is_symlink() and z.read(name) == src.read_bytes(),
                     f'Source bundle mismatch for {name}')
         for key in ['web.rs','build.sh','native.rs','verify.sh','framealign.js','worker.js',
-                    'NOTICE.txt','framealign-0.3.0-alpha.9-bridge.12/bridge.rs']:
+                    'NOTICE.txt',f"framealign-{browser['version']}/bridge.rs"]:
             require('videobench-engine/' + key in names, f'Missing source {key}')
     print(f'Checked {len(files)} public files, module digest and {len(names)} source entries.')
 

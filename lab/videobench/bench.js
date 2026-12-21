@@ -1,10 +1,10 @@
 // VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
 import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js';
-import { schedule, QueueError } from './queue.js?v=alpha2';
+import { schedule, QueueError } from './queue.js?v=beta1';
 import { example } from './demo.js';
-import { transport, deltaImage } from './scopes.js?v=alpha2';
-import { mountQuality } from './quality.js?v=alpha2';
-import { mountPreview } from './preview.js?v=alpha2';
+import { transport, deltaImage } from './scopes.js?v=beta1';
+import { mountQuality } from './quality.js?v=beta1';
+import { mountPreview } from './preview.js?v=beta1';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -282,7 +282,7 @@ async function identify(file, side) {
     if (prefix.startsWith('\x1a\x45\xdf\xa3') && prefix.includes('webm')) return 'video/webm';
     throw new ClipError(side + ' needs a local MP4, MOV or WebM file.');
 }
-function capture(file, mime, side, remote, signal, expected, seek, progress, startUs = 0) {
+function capture(file, mime, side, remote, signal, expected, seek, progress, startUs = 0, rate = .5) {
     return new Promise((resolve, reject) => {
         const video = document.createElement('video');
         check(signal);
@@ -364,7 +364,8 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
             const videoDuration = video.duration;
             const quality = seek ? null : video.getVideoPlaybackQuality?.();
             // An intentional cutoff may already have presented the first frame outside the excerpt.
-            skipped ||= !!quality?.droppedVideoFrames || (!truncated && (quality?.totalVideoFrames ?? 0) > samples.length);
+            const missed = skipped || (!truncated && (quality?.totalVideoFrames ?? 0) > samples.length);
+            skipped = missed || !!quality?.droppedVideoFrames;
             video.onloadedmetadata = video.onended = video.onerror = video.onresize = null;
             video.onloadeddata = video.onseeked = video.oncanplay = null;
             if (callback !== undefined) video.cancelVideoFrameCallback?.(callback);
@@ -378,7 +379,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
             else if (samples.length < 3) reject(error(startUs
                 ? 'Fewer than three pictures at this start time. Choose an earlier start.'
                 : 'Fewer than three pictures were presented. Try a longer excerpt.'));
-            else resolve({samples, aspect, skipped, truncated, partial, seek, startUs, durationUs});
+            else resolve({samples, aspect, skipped, missed, truncated, partial, seek, startUs, durationUs});
         }
         function checkSize() {
             const w = video.videoWidth, h = video.videoHeight;
@@ -492,7 +493,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                 }
                 try {
                     if (startUs) video.currentTime = startUs / 1e6;
-                    video.playbackRate = .5;
+                    video.playbackRate = rate;
                     callback = video.requestVideoFrameCallback(frame);
                     video.play().catch(stalled);
                 } catch { stalled(); }
@@ -547,12 +548,28 @@ async function localClips(signal, starts, inspect) {
                 display('help', 'Approximate timing · up to 10 samples/s');
             }
             try {
-                clips.push(await capture(file, mime, id, fromURL[side], signal, inspect ? undefined : clips[0]?.aspect, seek,
+                const read = rate => capture(file, mime, id, fromURL[side], signal, inspect ? undefined : clips[0]?.aspect, seek,
                     (time, duration, count, trimmed) => {
                         display('placeholder', (seek ? 'Sampling ' : 'Reading ') + id + ' · ' +
                             Math.floor(time * 100 / duration) + '%');
                         display('help', (trimmed ? 'Excerpt · ' : '') + count + ' samples · keep this tab visible');
-                    }, starts[side]));
+                    }, starts[side], rate);
+                let clip = await read(.5);
+                // A busy compositor can skip callbacks even for a short local file.
+                // Retry only that deck, once, and never merge clocks or frames.
+                if (clip.missed && !seek && !fromURL[side] && !clip.truncated && !clip.partial &&
+                    clip.durationUs <= 2500000 && clip.samples.length <= 60) {
+                    check(signal);
+                    status('Retrying ' + id + ' at quarter speed after missed pictures…');
+                    try {
+                        const next = await read(.25);
+                        if (!next.partial && !next.truncated && next.samples.length > clip.samples.length) clip = next;
+                    } catch (e) {
+                        check(signal);
+                        if (!(e instanceof RetryPreview || e instanceof ClipError)) throw e;
+                    }
+                }
+                clips.push(clip);
                 break;
             } catch (e) {
                 check(signal);

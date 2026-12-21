@@ -30,6 +30,8 @@ def check(remote):
     require(spec['release'] == 'https://github.com/groovybits/videobench/releases/tag/' + tag,
             'Incorrect release URL')
     require(json.loads((ROOT / 'package.json').read_text())['version'] == version, 'Incorrect package version')
+    workflow = (ROOT / '.github/workflows/suite.yml').read_text()
+    require(f"tags: ['{tag}']" in workflow, 'Release workflow must trigger on the exact suite tag')
     html = (ROOT / 'lab/videobench/index.html').read_text()
     require(spec['release'] in html and '"softwareVersion":"' + version + '"' in html, 'Incorrect web version')
     image = 'ghcr.io/groovybits/videobench:' + version
@@ -46,7 +48,7 @@ def check(remote):
         if name == 'videobench':
             require(rev == tag, 'Website must use coordinated release tag')
             rev = git(ROOT, 'rev-parse', 'HEAD')
-        require(re.fullmatch('[0-9a-f]{40}', rev), 'Missing commit pin')
+        require(re.fullmatch('[0-9a-f]{40}', rev), f'Missing commit pin for {name}')
         if remote:
             if name not in spec['components']:
                 continue

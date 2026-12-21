@@ -1,5 +1,13 @@
 # VideoBench changes
 
+## [Ensomnia Labs video tools 0.2.0-beta.1](RELEASE.md)
+
+* Combine Alpha 3 recovery and the [Beta 1 equal-budget audio study](https://github.com/groovybits/ffmpeg-phalign/blob/ff44b10ac50e455a1063efc868adc112aa92d015/crate-test/BETA-AV.md) in this prerelease. Publish the frozen fixture checks and track unresolved blends and repeated pictures separately.
+* Retry one affected short local capture at quarter speed when a browser skips picture callbacks. Keep the better complete capture. Test a forced missed callback and preserve the separate warnings about decoder drops.
+* Add [optional file recovery](RELEASE.md#recover-pairs-in-completed-files) to the native FrameAlign CLI and the patched FFmpeg `framealign` and `avalign` filters. Include the recovery comparison and [option checks](tests/suite/bounds.py) in the [native test run](tests/suite/native.sh).
+* Track the [unchanged browser matcher](matcher/README.md) separately from the native source revisions in [suite.json](suite.json). Verify its revision and version against the distributed notices and source archive.
+* Update the home player image reference, Compose file and player setup command together.
+
 ## Roadmap updates
 
 * Added [perceptual frame sync for primary and secondary feeds](RELEASE.md#perceptual-frame-sync-for-primary-and-secondary-feeds) to the research plan, including a delay example and tests for loss and recovery of sync. The released player is unchanged.

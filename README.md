@@ -1,6 +1,6 @@
 # VideoBench
 
-**Ensomnia Labs video tools · Alpha 2** · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Beta 1** · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -9,6 +9,12 @@ Inspect one video, play two unrelated clips independently, or compare matching f
 ![Two sequences with one missing picture](lab/videobench-v1.jpg)
 
 [Run at home](HOME.md) · [Explore the graphs and CAMBI](SIGNALS.md)
+
+[Frozen A/V results](https://github.com/groovybits/ffmpeg-phalign/blob/ff44b10ac50e455a1063efc868adc112aa92d015/crate-test/BETA-AV.md) · [Reproduce the comparisons](RELEASE.md#repeat-the-tests)
+
+If a short local clip misses picture callbacks, the player can retry that deck once at quarter speed. It retains the first capture unless the complete retry gives more samples. Native decode remains the way to verify a gap.
+
+[File recovery](RELEASE.md#recover-pairs-in-completed-files) is an opt-in feature of the native FrameAlign CLI and patched FFmpeg. The browser continues to use its existing WebAssembly matcher. The [manifest](suite.json) records the two versions separately.
 
 ## Try a missing frame
 
