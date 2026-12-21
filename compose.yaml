@@ -1,0 +1,14 @@
+services:
+  videobench:
+    build: .
+    image: localhost/ensomnia-videobench:local
+    ports:
+      - "127.0.0.1:${VIDEOBENCH_PORT:-8080}:8080"
+    environment:
+      VIDEOBENCH_PORT: "${VIDEOBENCH_PORT:-8080}"
+      VIDEOBENCH_JOBS: "${VIDEOBENCH_JOBS:-1}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 96
+    restart: unless-stopped

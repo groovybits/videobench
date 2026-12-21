@@ -11,7 +11,7 @@ const media = 'https://clips.example.org/';
 const bench = base + 'videobench/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
-  'index.html', 'bench.css', 'panels.css', 'quality.css', 'quality.js', 'bench.js',
+  'index.html', 'bench.css', 'panels.css', 'quality.css', 'quality.js', 'bench.js', 'queue.js',
   'demo.js', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js',
   'engine/framealign.wasm',
 ];
@@ -40,7 +40,7 @@ async function run(test) {
       const req = route.request(), url = req.url();
       if (url.startsWith('blob:')) return route.continue();
       if (req.method() === 'GET' && !req.postData()) {
-        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^(bench\.(?:js|css))\?v=decks3$/, '$1') || 'index.html');
+        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^(bench\.(?:js|css))\?v=queue4$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
         if (files.includes(file)) return route.fulfill({path: path.join(lab, 'videobench', file)});

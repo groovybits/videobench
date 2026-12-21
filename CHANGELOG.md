@@ -2,6 +2,8 @@
 
 ## Development after Alpha 1 · December 21, 2026
 
+* [Run at home](HOME.md) with Python, Docker, Podman or Compose. One server queue coordinates comparisons with 1–4 active slots, cancellation and stale ticket cleanup. The [server tests](tests/queue/server.py) and [browser tests](tests/queue/browser.cjs) cover admission and recovery. The static site uses local Web Locks where available.
+
 * [Keep the completed deck](tests/ui/stall.cjs) if the other stalls. Only the affected deck retries. Poll for missing seek events and [offer a direct tap](tests/ui/resume.cjs) if paused seeks stall. Label approximate timing and partial captures on screen, in print and in CSV (`seek_preview`, `a_partial`, `b_partial`). Cancel works during the prompt.
 * [Identical local files](tests/ui/identical.cjs) use one decode after a complete byte comparison. The CSV marks this with `identical_files`. A difference in the last byte requires independent decoding even when names, sizes and modification times match.
 * A local phone video longer than four seconds now opens automatically at the start. Each deck stops at four seconds or 240 presented pictures. Local MP4, MOV and WebM files can be up to 256 MiB and 4K UHD when the browser can decode them. Remote limits stay unchanged.

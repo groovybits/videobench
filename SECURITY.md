@@ -12,3 +12,7 @@ Use short, trusted material. VideoBench is a static browser interface with no me
 * The browser never executes the FFmpeg command. It uses fixed filenames and known switches, with local file inputs, the MOV/MP4 demuxer and external track references disabled. Run it as an ordinary user in a fresh directory with trusted files. It writes alignment.log and, with metrics, quality.json. It is not a sandbox for untrusted media.
 
 [The release checks](RELEASE.md) exercise these controls with local generated samples, simulated requests and normal boundary cases. Independent review, full resource measurements and cross-platform coverage remain open. For a sensitive issue, use a private reporting channel with the maintainer. Keep footage, tokens, personal paths and signed URLs out of public issues.
+
+## Home launcher
+
+The home launcher serves a fixed asset list and accepts same-origin, empty POSTs for temporary queue slots. Its page permits same-origin connections to reach the queue. The public static build retains its no-connections page policy. Both use browser workers for matching. Keep the home service on loopback and use a single replica. There is no media upload endpoint. Slot limits are cooperative, apply per server process and do not limit separately launched FFmpeg commands. See [home installation](HOME.md).

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="videobench-queue" content="static">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; media-src blob:; worker-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c1217">
@@ -33,10 +34,10 @@
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Compare a short reference clip and its encode in your browser. FrameAlign pairs video samples so you can swipe between images, see gaps and check preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-alpha.1","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
-<link rel="stylesheet" href="./bench.css?v=decks3">
+<link rel="stylesheet" href="./bench.css?v=queue4">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./quality.css">
-<script type="module" src="./bench.js?v=decks3"></script>
+<script type="module" src="./bench.js?v=queue4"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to comparison</a>
@@ -179,6 +180,17 @@
       <article><h3>Coverage</h3><p>Each strip shows one clip in sample order. An unpaired sample can mean an edit, compression damage, a repeated image or a missed browser presentation. A gap alone cannot prove a drop.</p></article>
       <article><h3>Preview PSNR</h3><p>We pool squared RGB differences across the matched previews. Scaling and browser color conversion affect this number. For full-resolution quality tests, <a href="../news/align-before-vmaf/">run FFmpeg with VMAF</a>.</p></article>
     </div>
+    <details id="setup">
+      <summary>Player setup · <span id="queue-mode">Comparison queue</span></summary>
+      <p id="queue-info">Video stays in your browser. Each comparison occupies one slot until the report is ready.</p>
+      <div class="setup-controls">
+        <label>Run at home <select id="runtime"><option>Docker</option><option>Podman</option><option>Docker Compose</option><option>Podman Compose</option><option>Python</option></select></label>
+        <label>Simultaneous comparisons <select id="slots"><option value="1">1 · recommended</option><option>2</option><option>3</option><option>4</option></select></label>
+      </div>
+      <p id="setup-instructions"></p>
+      <pre><code id="launch"></code></pre>
+      <p>Apply this setting at the next server start. Each extra slot can use another video decoder and more memory. <a href="https://github.com/groovybits/videobench/blob/main/HOME.md">Installation guide ↗</a></p>
+    </details>
     <details id="limits-details">
       <summary>Browser support, sample limits and privacy</summary>
       <p>Choose two MP4, MOV or WebM files your browser can play. Longer local files are trimmed automatically for this preview. Your originals stay untouched. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Local files can be up to 256 MiB and 4K UHD. We compare the first four seconds or 240 presented pictures per deck, whichever comes first. URLs still require at most 20 MiB, four seconds, 1080p and 240 samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>

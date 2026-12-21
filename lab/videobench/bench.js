@@ -1,5 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
 import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js';
+import { schedule, QueueError } from './queue.js';
 import { example } from './demo.js';
 import { transport, deltaImage } from './scopes.js';
 import { mountQuality } from './quality.js';
@@ -687,18 +688,28 @@ async function run(demo) {
     status('Preparing local previews…');
     sync();
     try {
-        const {sequences, skipped, truncated, seek, identical, partial} = demo ? {sequences:await example(signal)} : await localClips(signal);
-        check(signal);
-        display('placeholder', 'Aligning samples…');
-        display('help', 'FrameAlign · Rust in WebAssembly');
-        status('Comparing both sequences…');
-        const pairs = await align(packed(sequences[0]), packed(sequences[1]), {signal});
-        check(signal);
-        result = summarize(sequences, pairs);
-        present(demo, skipped, truncated, seek, identical, partial);
+        await schedule(controller, position => {
+            const message = position ? 'Queued · position ' + position : 'Queued for comparison';
+            display('placeholder', message);
+            display('help', 'Starts automatically when a slot opens.');
+            status(message + ' · Cancel to leave the queue.');
+        }, async () => {
+            check(signal);
+            display('placeholder', demo ? 'Preparing the robot demo…' : 'Checking clips…');
+            status('Preparing local previews…');
+            const {sequences, skipped, truncated, seek, identical, partial} = demo ? {sequences:await example(signal)} : await localClips(signal);
+            check(signal);
+            display('placeholder', 'Aligning samples…');
+            display('help', 'FrameAlign · Rust in WebAssembly');
+            status('Comparing both sequences…');
+            const pairs = await align(packed(sequences[0]), packed(sequences[1]), {signal});
+            check(signal);
+            result = summarize(sequences, pairs);
+            present(demo, skipped, truncated, seek, identical, partial);
+        });
     } catch (e) {
         const reason = signal.aborted ? signal.reason : e;
-        const message = reason instanceof ClipError ? reason.message : signal.aborted ? 'Comparison cancelled.'
+        const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message : signal.aborted ? 'Comparison cancelled.'
             : 'Could not compare the samples. Try a supported browser with WebAssembly enabled and two short, playable clips.';
         reset('Comparison stopped', message);
         status(message, true);

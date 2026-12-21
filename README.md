@@ -27,15 +27,9 @@ If playback stalls, VideoBench keeps the completed deck. It can keep a usable pa
 
 ## Run locally
 
-The checkout includes a ready-to-use WebAssembly module. Serve the static files over HTTP to enable modules and workers.
+[Home installation and queue settings](HOME.md) · [Docker and Podman Compose](compose.registry.yaml)
 
-```sh
-git clone https://github.com/groovybits/videobench.git
-cd videobench
-python3 -m http.server 8080 --bind 127.0.0.1 --directory lab
-```
-
-Open [the local bench](http://127.0.0.1:8080/videobench/). The other Labs pages are separate from this checkout. No account, server application or package installation is needed to run the comparison.
+From the source folder, run `python3 tools/serve.py --open` with Python 3.11 or later. Or run `docker compose up --build` or `podman compose up --build` and open [the local bench](http://127.0.0.1:8080/). One comparison runs at a time by default. **Player setup** generates a command for 1–4 simultaneous comparisons. No footage goes to the queue.
 
 ## Full-resolution quality
 

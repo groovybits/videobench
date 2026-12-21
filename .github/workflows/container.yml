@@ -1,0 +1,63 @@
+name: VideoBench container
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'compose.yaml'
+      - 'lab/**'
+      - 'tools/serve.py'
+      - 'tools/verify.py'
+      - 'tests/queue/**'
+      - '.github/workflows/container.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: videobench-edge
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -B tools/verify.py
+          python3 -B tests/queue/server.py
+          docker compose config -q
+          docker compose up -d --build
+          python3 -B tests/queue/container.py
+          docker compose down
+          VIDEOBENCH_JOBS=2 VIDEOBENCH_PORT=18763 docker compose up -d
+          python3 -B tests/queue/container.py --jobs 2 --port 18763
+      - if: always()
+        run: docker compose down
+  publish:
+    needs: test
+    if: github.repository == 'groovybits/videobench' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Publish the development image for ARM64 and AMD64
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/groovybits/videobench
+        run: |
+          docker buildx create --use --driver docker-container
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:sha-$GITHUB_SHA" --tag "$IMAGE:edge" .
+          docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA"

@@ -22,3 +22,4 @@ quality.json
 matcher/framealign.wasm
 playwright-report/
 test-results/
+__pycache__/
