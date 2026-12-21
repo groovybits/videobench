@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {qualityCommand, parseQualityReport, parseSignalsReport} from '../lab/videobench/quality.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
-const dir = execFileSync('sh', [join(root,'tests/ui/fixtures.sh')], {encoding:'utf8'}).trimEnd();
+const dir = execFileSync('sh', [join(root,'tests/ui/fixtures.sh'),'quality'], {encoding:'utf8'}).trimEnd();
 try {
   const files=['reference.mp4','encode.mp4'];
   for (const [i,file] of files.entries()) copyFileSync(join(dir,i?'b.mp4':'a.mp4'),join(dir,file));
@@ -19,7 +19,7 @@ try {
   const {series} = parseQualityReport(report);
   const frames = pairs.map(([frameNum]) => ({frameNum,
     metrics:Object.fromEntries(series.map(r=>[r.key,r.values[frameNum]]))}));
-  assert.equal(series.length,8);
+  assert.equal(series.length,10);
   const signals = execFileSync('python3', ['-B',join(root,'tools/inspect_video.py'),...files],
     {encoding:'utf8',cwd:dir,timeout:60000});
   const decks = parseSignalsReport(signals);

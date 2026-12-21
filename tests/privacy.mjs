@@ -16,7 +16,7 @@ assert.deepEqual(actual, {
   'worker-src': ["'self'"], 'img-src': ["'self'"], 'media-src': ['blob:']
 });
 assert.match(html, /name="referrer" content="no-referrer"/);
-assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./bench.js?v=beta2']);
+assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./bench.js?v=beta2-vmaf321']);
 for (const name of ['bench.js', 'queue.js', 'preview.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js']) {
   assert.doesNotMatch(file(name), /\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|innerHTML|outerHTML|insertAdjacentHTML|eval)\b/, name);
 }
@@ -35,4 +35,7 @@ for (const bad of [true,undefined,{},[],null,'', ' '.repeat(4194305),
 const command=qualityCommand(new Set(['VMAF']));
 assert.equal(command, qualityCommand(new Set(['VMAF','user input'])));
 assert.equal(command.split('-protocol_whitelist file').length-1,2);
+assert.match(command, /vmaf_v1\.0\.16_3d0h\.json/);
+assert.match(command, /version=vmaf_v0\.6\.1neg/);
+assert(!command.includes('user input'));
 console.log('PASS page policy, static storage and rendering checks, 25 × 2,048 report rows, command isolation.');

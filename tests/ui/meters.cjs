@@ -10,7 +10,7 @@ run(async ({p, click, text, requests}) => {
   assert.equal(await text('position'), 'Pair 23 / 23');
   await click('prev');
   assert.equal(await cursor.inputValue(), '23');
-  for (const [id,name,n] of [['quality','quality.json',8],['signals','signals.json',36]]) {
+  for (const [id,name,n] of [['quality','quality.json',10],['signals','signals.json',36]]) {
     const panel = p.locator('#'+id+'-panel');
     await panel.locator('.q-example').click();
     const report = panel.locator('.q-report');
@@ -18,6 +18,7 @@ run(async ({p, click, text, requests}) => {
     assert.equal(await report.locator('.q-graph canvas').count(), n);
     if (id === 'quality') {
       assert.equal(await report.locator('.q-readout b').filter({hasText:'CAMBI'}).count(),3);
+      assert.equal(await report.locator('.q-readout b').filter({hasText:'VMAF'}).count(),3);
       await report.locator('.q-scrub').press('End');
       assert.match(await report.locator('.q-index').innerText(), /#46/);
       const jump = report.locator('.q-graph').filter({hasText:'CAMBI · added'}).locator('.q-stats button');
@@ -50,5 +51,5 @@ run(async ({p, click, text, requests}) => {
   await click('clear');
   assert.equal(await p.locator('.q-graph,.pv-chart').count(),0);
   assert.deepEqual(requests,[]);
-  console.log('Six preview, eight quality and 36 native plots. Scrub, examples, real imports, reset and 320–1440 px layouts passed.');
+  console.log('Six preview, ten quality and 36 native plots. Scrub, examples, real imports, reset and 320–1440 px layouts passed.');
 });

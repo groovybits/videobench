@@ -3,7 +3,7 @@ import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta2';
 import { schedule, QueueError } from './queue.js?v=beta2';
 import { example } from './demo.js';
 import { transport, deltaImage } from './scopes.js?v=beta2';
-import { mountQuality } from './quality.js?v=beta2';
+import { mountQuality } from './quality.js?v=beta2-vmaf321';
 import { mountPreview, prepareActivity } from './preview.js?v=beta2';
 import { loadFeed, validateFeedURL } from './feed.js';
 

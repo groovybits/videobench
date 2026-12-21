@@ -6,6 +6,23 @@ trap 'rm -rf "$dir"' EXIT
 (
     cd "$dir"
     encode() { ffmpeg -nostdin -loglevel error -n "$@"; }
+    if [ "${1:-}" = quality ] || [ "${1:-}" = quality-short ]; then
+        model=vmaf_v1.0.16_3d0h.json
+        folder=share/libvmaf/model/vmaf_v1.0.16
+        for prefix in /opt/vmaf /opt/homebrew/opt/libvmaf /usr/local/opt/libvmaf /usr/local /usr; do
+            if [ -f "$prefix/$folder/$model" ]; then cp "$prefix/$folder/$model" "$model"; break; fi
+        done
+        if [ -n "${VMAF_MODEL_FILE:-}" ]; then cp "$VMAF_MODEL_FILE" "$model"; fi
+        test -f "$model" || { echo "Set VMAF_MODEL_FILE to the absolute path of $model" >&2; exit 1; }
+        duration=2; gap=15
+        if [ "$1" = quality-short ]; then duration=0.5; gap=5; fi
+        encode -f lavfi -i "testsrc2=size=1920x1080:rate=24:duration=$duration" -an \
+            -vf setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709 \
+            -c:v libx264 -crf 13 -threads 1 a.mp4
+        encode -i a.mp4 -vf "select='not(eq(n,$gap))',setpts=N/(24*TB)" \
+            -an -c:v libx264 -crf 21 -threads 1 b.mp4
+        exit 0
+    fi
 
     encode -f lavfi -i 'testsrc2=size=640x360:rate=24:duration=2' -an -c:v libx264 -crf 13 -threads 2 a.mp4
     encode -i a.mp4 -vf "select='not(eq(n,15))',setpts=N/(24*TB)" -an -c:v libx264 -crf 21 -threads 2 b.mp4

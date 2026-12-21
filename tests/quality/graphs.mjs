@@ -14,6 +14,17 @@ assert.equal(quality.count, 3);
 assert.deepEqual(quality.rows.map(r => r.key),
   ['vmaf','psnr_y','psnr_cb','psnr_cr','float_ssim','cambi_full_reference']);
 assert.equal(quality.series.length, 8);
+const native = {vmaf_alias:'neg', frames:[
+  {frameNum:0,metrics:{neg:78, v1:90, legacy:80, vmaf:78}},
+  {frameNum:1,metrics:{neg:77, v1:82, legacy:82, vmaf:77}},
+]};
+const traces = parseQualityReport(JSON.stringify(native)).series;
+assert.deepEqual(traces.map(t => t.key), ['neg','v1','legacy']);
+assert.deepEqual(traces.map(t => t.mean), [77.5,86,81]);
+native.frames[1].metrics.vmaf = 79;
+assert.throws(() => parseQualityReport(JSON.stringify(native)));
+assert.deepEqual(parse([{neg:92, v1:96, legacy:94}]).rows.map(t => t.key), ['neg','v1','legacy']);
+assert.throws(() => parse([{neg:10}, {neg:null}]));
 for (const row of quality.series) {
   assert.equal(row.worst, row.key === 'cambi_source' ? 0 : 1);
   assert.equal(row.value, row.values[row.worst]);

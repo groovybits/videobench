@@ -1,21 +1,44 @@
 // Keep the command independent of filenames, URLs and imported reports.
 const controls = [
-  ['VMAF', 'Perceptual quality'],
+  ['VMAF', 'NEG · v1 · legacy'],
   ['PSNR', 'Signal error', 'name=psnr'],
   ['SSIM', 'Structure', 'name=float_ssim'],
   ['CAMBI', 'Added banding', 'name=cambi\\\\:full_ref=true'],
 ];
 const filter = '[0:v:0][1:v:0]framealign=relock=1:texture=1:blend_guard=1:context=1:guard_chroma=1:guard_replays=1[vr][vc]';
+const modelFile = 'vmaf_v1.0.16_3d0h.json';
+const models = 'path=' + modelFile + '\\\\:name=v1\\\\:cambi.enc_width=1920\\\\:cambi.enc_height=1080\\\\:cambi.enc_bitdepth=8' +
+  '|version=vmaf_v0.6.1neg\\\\:name=neg|version=vmaf_v0.6.1\\\\:name=legacy';
+// Keep this static. Never interpolate file-picker values or report fields into shell text.
+const preflight = [
+  "python3 -I - <<'CHECK' &&",
+  "import hashlib, json, pathlib, subprocess",
+  "from fractions import Fraction",
+  "model = pathlib.Path('" + modelFile + "')",
+  "if not model.is_file() or hashlib.sha256(model.read_bytes()).hexdigest() != 'e4cf8c147e1368b35497d772920bc92f98c1ad7853c1033d8a836947f427140e':",
+  "    raise SystemExit('Missing or incorrect Netflix model file: ' + model.name)",
+  "expected = dict(width=1920, height=1080, pix_fmt='yuv420p', interlaced_frame=0,",
+  "    color_range='tv', color_space='bt709', color_primaries='bt709', color_transfer='bt709')",
+  "for path in ('reference.mp4', 'encode.mp4'):",
+  "    info = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-threads', '1',",
+  "        '-protocol_whitelist', 'file', '-f', 'mov', '-enable_drefs', '0', '-use_absolute_path', '0',",
+  "        '-max_pixels', '2073600', '-read_intervals', '%+#65', '-select_streams', 'v:0',",
+  "        '-show_entries', 'stream=avg_frame_rate:frame=' + ','.join(expected), '-of', 'json', path], timeout=60))",
+  "    if (not 1 <= len(info['frames']) <= 64 or not 0 < Fraction(info['streams'][0]['avg_frame_rate']) <= 30",
+  "            or any(f.get(k) != v for f in info['frames'] for k, v in expected.items())):",
+  "        raise SystemExit(path + ' needs 1–64 tagged SDR BT.709 limited 8-bit 1080p frames at up to 30 fps.')",
+  'CHECK', '',
+].join('\n');
 
 export function qualityCommand(selected) {
   const features = controls.filter(([name, , feature]) => feature && selected.has(name)).map(c => c[2]);
   // An explicit empty model disables libvmaf's implicit default VMAF model.
-  const model = selected.has('VMAF') ? 'version=vmaf_v0.6.1' : '';
+  const model = selected.has('VMAF') ? models : '';
   const options = features.length ? ':feature=' + features.join('|') : '';
   const score = model || options
-    ? ';[vc][vr]libvmaf=model=' + model + options + ':log_fmt=json:log_path=quality.json[q]' : '';
-  return [
-    'ffmpeg-phalign -hide_banner -nostdin -nostats -noauto_conversion_filters',
+    ? ';[vc][vr]libvmaf=model=' + model + options + ':n_threads=1:log_fmt=json:log_path=quality.json[q]' : '';
+  return (model ? preflight : '') + [
+    'ffmpeg-phalign -hide_banner -nostdin -nostats -xerror -noauto_conversion_filters -filter_complex_threads 1',
     '  -protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i reference.mp4',
     '  -protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i encode.mp4',
     "  -filter_complex '" + filter + score + "'",
@@ -25,6 +48,9 @@ export function qualityCommand(selected) {
 
 const maxBytes = 4 * 1024 * 1024;
 const fields = [
+  ['neg', 'VMAF NEG · 0.6.1', 2],
+  ['v1', 'VMAF v1 · 3H', 2],
+  ['legacy', 'VMAF legacy · 0.6.1', 2],
   ['vmaf', 'VMAF', 2],
   ['psnr_y', 'PSNR Y · dB', 2],
   ['psnr_cb', 'PSNR Cb · dB', 2],
@@ -54,12 +80,16 @@ function summarize([key, label, precision, direction = 'min', mark = 'Worst'], v
 export function parseQualityReport(text) {
   const invalid = new Error('Invalid or incomplete FFmpeg quality report');
   if (typeof text !== 'string' || !text || text.length > maxBytes) throw invalid;
-  const frames = JSON.parse(text)?.frames;
+  const data = JSON.parse(text);
+  const frames = data?.frames;
   if (!Array.isArray(frames) || !frames.length || frames.length > 2048 ||
       frames.some((f,i) => f?.frameNum !== i || !f.metrics || typeof f.metrics !== 'object' || Array.isArray(f.metrics))) throw invalid;
   const series = [];
+  const alias = data.vmaf_alias === 'neg';
+  if (alias && !frames.every(({metrics}) => Object.hasOwn(metrics, 'neg') && metrics.neg === metrics.vmaf)) throw invalid;
   for (const field of fields) {
     const [key] = field;
+    if (key === 'vmaf' && alias) continue;
     if (!frames.some(f => Object.hasOwn(f.metrics, key))) continue;
     series.push(summarize(field, frames.map(({metrics}) => {
       const value = metrics[key];
@@ -338,6 +368,9 @@ function timeline(parent, data, noun) {
 
 function showReport(container, data) {
   add(container, 'h3', '', 'Imported FFmpeg report · ' + data.count + (data.count === 1 ? ' pair' : ' pairs'));
+  if (data.series.some(row => row.key === 'neg')) {
+    add(container, 'p', '', 'NEG limits enhancement gain. Compare each trace against the same model in other runs. Standard v1 uses a 1080p SDR viewing distance of three picture heights.');
+  }
   add(container, 'p', '', 'Scrub the graphs or select a worst value. Pair numbers start at 0 in alignment.log. Means cover matched pictures only. Lower CAMBI indicates less banding.');
   timeline(container, data, 'Pair');
 }
@@ -394,7 +427,7 @@ function importer(panel, info, filename, parse, render) {
     const current = revision;
     status.textContent = 'Loading the generated example…';
     try {
-      const {examples} = await import('./example-reports.js?v=beta2');
+      const {examples} = await import('./example-reports.js?v=beta2-vmaf321');
       if (current !== revision) return;
       render(report, parse(JSON.stringify(examples[filename])));
       const heading = report.querySelector('h3');
@@ -457,6 +490,11 @@ export function mountQuality(panel) {
   keys.setAttribute('role', 'group');
   keys.setAttribute('aria-label', 'Include in FFmpeg command');
   add(panel, 'p', 'q-guide', 'Choose metrics, then run the command in a fresh folder with two trusted, self-contained MP4 files named reference.mp4 and encode.mp4. The custom ffmpeg-phalign build scores 8-bit YUV420P locally without automatic pixel format conversion. Open its JSON report here. CAMBI measures banding on the decoded video. Scaling and RGB conversion change gradients, so the browser preview leaves CAMBI to FFmpeg.');
+  const guide = add(panel, 'p', 'q-guide', 'For VMAF use libvmaf 3.2.1, Python 3 and ffprobe. Use 1–64 progressive, limited-range BT.709 SDR frames at 1920×1080 and up to 30 fps. For smaller SDR clips, switch VMAF off. For HDR or unknown color tags, use Signal analysis. Save this Netflix model beside both clips as ');
+  const modelLink = add(guide, 'a', '', modelFile);
+  modelLink.href = 'https://raw.githubusercontent.com/Netflix/vmaf/v3.2.1/model/vmaf_v1.0.16/' + modelFile;
+  modelLink.target = '_blank';
+  modelLink.rel = 'noopener noreferrer';
   const consoleBox = add(panel, 'div', 'q-console');
   const command = add(consoleBox, 'pre');
   command.tabIndex = 0;
@@ -465,7 +503,7 @@ export function mountQuality(panel) {
   const info = add(panel, 'div', 'q-info');
   const details = add(info, 'details');
   add(details, 'summary', '', 'Input limits & outputs');
-  add(details, 'p', '', 'Use a POSIX shell and ffmpeg-phalign with the Rust framealign filter and libvmaf. Tested on bridge.12. Use short, equal-size, limited-range 8-bit YUV420P clips. Both must finish before scoring. The limits are 2,048 frames per input and 268,435,456 pixels combined, about 64 frames per side at 1080p.');
+  add(details, 'p', '', 'Use a POSIX shell and ffmpeg-phalign with the Rust framealign filter and libvmaf. The VMAF command verifies the file digest and video tags before running NEG, standard v1 and legacy on the same pairs. Use short, equal-size, limited-range 8-bit YUV420P clips. Both must finish before scoring. The bridge limits are 2,048 frames per input and 268,435,456 pixels combined.');
   add(details, 'p', '', 'The command replaces alignment.log and, when scoring, quality.json. The log maps each pair to the original frame numbers. The report uses full-resolution matched pairs, per-plane PSNR, floating-point SSIM and full-reference CAMBI when selected. Browser previews use a separate sample map.');
   const home = add(details, 'a', '', 'Run both reports with Docker or Podman ↗');
   home.href = 'https://github.com/groovybits/videobench/blob/main/HOME.md#offline-analysis';

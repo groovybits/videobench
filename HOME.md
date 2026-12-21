@@ -91,8 +91,14 @@ sh tools/native/analyze.sh podman signals
 
 Either engine accepts either mode. The helper streams two files to temporary storage with networking disabled. No shared folder is required. Each run writes a fresh `samples/reports.*` directory. Open [Metrics](https://ensomnia.net/lab/videobench/#quality-panel) in the public or local player.
 
-* **Open quality.json** shows matched VMAF, PSNR, SSIM and CAMBI. The offline wrapper uses **NEG** (`vmaf_v0.6.1neg`) as its primary `vmaf` value to limit enhancement gain. The JSON retains separately named `neg`, `v1` (standard `vmaf_v1.0.16_3d0h` with CAMBI encoding dimensions 1920×1080 and depth 8) and `legacy` (`vmaf_v0.6.1` for historical comparisons) scores for the same pairs. Compare like models across runs. The browser's separate copyable command still uses the historical model. See `alignment.log` for the original A and B frame numbers.
+* **Open quality.json** shows matched VMAF, PSNR, SSIM and CAMBI. The offline wrapper uses **NEG** (`vmaf_v0.6.1neg`) as its primary `vmaf` value to limit enhancement gain. The browser plots `neg`, `v1` (standard `vmaf_v1.0.16_3d0h` with CAMBI encoding dimensions 1920×1080 and depth 8) and `legacy` (`vmaf_v0.6.1` for historical comparisons) separately for the same pairs. Compare like models across runs. Older single-score reports keep their VMAF trace. See `alignment.log` for the original A and B frame numbers.
 * **Open signals.json** shows each original timeline. Check for black frames, freezes, blocking, color shifts, bit depth and irregular frame intervals. If scoring fails after signal analysis succeeds, this report is still available. See the [instrument guide](SIGNALS.md) for limits and interpretation.
+
+### Run the copied command outside Docker
+
+For the VMAF option use Python 3, ffprobe and a patched FFmpeg with libvmaf 3.2.1. Save [the Netflix v1 model](https://raw.githubusercontent.com/Netflix/vmaf/v3.2.1/model/vmaf_v1.0.16/vmaf_v1.0.16_3d0h.json) as `vmaf_v1.0.16_3d0h.json` beside the two MP4s. The copied command checks its SHA-256 and the SDR metadata before scoring. The 1080p profile assumes a viewing distance of three picture heights. For smaller SDR footage turn VMAF off and select PSNR and SSIM. The Docker image includes the model.
+
+The offline tests and example generator find the model in standard Homebrew, Linux and container locations. Set `VMAF_MODEL_FILE` to the absolute JSON path for other installations.
 
 ### Compose with a shared folder
 
