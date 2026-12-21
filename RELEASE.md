@@ -111,6 +111,16 @@ Follow [the browser and WebAssembly instructions](README.md#verify-the-release) 
 
 After publication, `python3 tools/suite.py --remote` checks the five public GitHub tag targets from a Git checkout of this release. `python3 tools/verify.py --live` compares the 22 deployed files to the checkout. A later website deployment may legitimately differ.
 
+### Optional combined pixel check
+
+Run the [combined pixel test](tests/suite/combined_pixels.py) separately on a machine with room for at least 384 MiB of picture data plus FFmpeg and matcher overhead. Supply the patched executable from the build above. The test generates its own input locally, runs one graph at a time and discards its temporary audio.
+
+```sh
+python3 -B tests/suite/combined_pixels.py "$ff"
+```
+
+For each of `framealign` and `avalign`, two streams of 128 pictures at 1024 × 1024 reach the 268,435,456-pixel batch limit exactly. The test requires all 128 pairs, equal packet checksums and contiguous output clocks. It then adds one picture to each side in separate runs. Both over-limit runs must report a batch-limit error before emitting any packets. The [standard checks](tests/suite/bounds.py) exercise the separate 2,048-picture limit with small frames. These tests cover filter behavior only. Measure peak process memory separately.
+
 ## Release policy and roadmap
 
 Every alpha, beta, release candidate and stable milestone gets one shared tag across all five projects, a version manifest, release notes, evidence and a list of exceptions. Unchanged packages keep the same commit and Cargo version. The suite manifest also pins the standalone package-test harness separately. Development commits can proceed independently between coordinated releases.

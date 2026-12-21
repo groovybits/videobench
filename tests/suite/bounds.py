@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 def sound_fixture(path):
     # One sample past the audio limit, with deterministic nonperiodic content.
     subprocess.run([
-        'ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
+        'ffmpeg', '-nostdin', '-v', 'error', '-cpucount', '2', '-filter_threads', '1',
+        '-f', 'lavfi', '-i',
         'anoisesrc=r=48000:amplitude=0.25:seed=621,atrim=end_sample=576001',
         '-c:a', 'pcm_s16le', path,
     ], timeout=15, check=True)
@@ -22,10 +23,11 @@ def sound_fixture(path):
     assert stream['time_base'] == '1/48000' and stream['duration_ts'] == 576001
 
 
-def check(ff, audio, name, *, video=(8, 8), samples=(24000, 24000), options='', reject=None):
-    # Keep pictures small. This tests the per-side frame cap independently of
-    # the combined pixel budget, without allocating a full 1080p batch.
-    cmd = [ff, '-nostdin', '-hide_banner', '-nostats', '-filter_complex_threads', '1']
+def check(ff, audio, name, *, video=(8, 8), samples=(24000, 24000), options='', reject=None,
+          size='96x64'):
+    # Only the separate combined-pixel test uses large generated pictures.
+    cmd = [ff, '-nostdin', '-hide_banner', '-nostats', '-cpucount', '2',
+           '-filter_complex_threads', '1']
     sources = []
     inputs = ''
     labels = []
@@ -33,7 +35,7 @@ def check(ff, audio, name, *, video=(8, 8), samples=(24000, 24000), options='', 
     has_audio = name in ('audioalign', 'avalign')
     if has_video:
         for i, n in enumerate(video):
-            sources.append(f'testsrc2=size=96x64:rate=24,trim=end_frame={n}[v{i}]')
+            sources.append(f'testsrc2=size={size}:rate=24,trim=end_frame={n}[v{i}]')
         inputs += '[v0][v1]'
         labels += ['[x]', '[y]']
     if has_audio:
@@ -52,7 +54,7 @@ def check(ff, audio, name, *, video=(8, 8), samples=(24000, 24000), options='', 
     cmd.extend(['-threads', '1', '-f', 'framecrc', '-'])
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     log = proc.stderr
-    info = (name, options, video, samples, proc.returncode, log[-1300:])
+    info = (name, options, video, size, samples, proc.returncode, log[-1300:])
     packets = [[] for _ in labels]
     for row in proc.stdout.splitlines():
         if row.startswith('#') or not row:
