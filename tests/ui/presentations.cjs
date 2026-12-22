@@ -16,12 +16,15 @@ run(async ({p,click,text,done,fixture,requests}) => {
   await p.evaluate(() => {
     const proto = HTMLVideoElement.prototype;
     const frame = proto.requestVideoFrameCallback;
+    window.clockLog = [];
     let count = 0;
     window.counterGap = 3;
     proto.requestVideoFrameCallback = function(callback) {
-      return frame.call(this,(now,meta) => callback(now,{
-        ...meta, presentedFrames:++count + (meta.mediaTime >= 123 ? window.counterGap : 0),
-      }));
+      return frame.call(this,(now,meta) => {
+        const presentedFrames = ++count + (meta.mediaTime >= 123 ? window.counterGap : 0);
+        window.clockLog.push([meta.mediaTime,this.currentTime,meta.presentedFrames,presentedFrames]);
+        callback(now,{...meta,presentedFrames});
+      });
     };
 
   });
@@ -29,6 +32,7 @@ run(async ({p,click,text,done,fixture,requests}) => {
   await done();
   await click('tab-report');
   const note = await text('sampling-note');
+  if (!note) console.log('No report',await text('status'),JSON.stringify(await p.evaluate(()=>window.clockLog)));
   assert.match(note,/A 122\..*123\./);
   assert.match(note,/A · \d+ samples retained, 3 presentations missed/);
   await click('tab-streams');
@@ -39,7 +43,10 @@ run(async ({p,click,text,done,fixture,requests}) => {
   await click('inspect');
   await done();
   await click('tab-report');
-  assert.doesNotMatch(await text('sampling-note'),/presentations missed/);
+  const replay = await text('sampling-note');
+  if (!replay) console.log('No replay',await text('status'),JSON.stringify(await p.evaluate(()=>window.clockLog)));
+  assert.match(replay,/A 122\..*123\./);
+  assert.doesNotMatch(replay,/presentations missed/);
   await click('tab-streams');
   assert.match(await text('streams-panel'),/Missed presentations\s*0/);
   assert.deepEqual(requests,[]);
