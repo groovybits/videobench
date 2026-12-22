@@ -6,7 +6,7 @@ Build VideoBench from this checkout, then run the following from the repository 
 python3 desktop/macos/tests/background/run.py
 ```
 
-Pass `--app PATH` for a different build from the same checkout. The runner verifies the bundled player against the current source, compiles a temporary copy of the Swift app with a test launch routine, and uses a separate bundle identifier. Its window appears briefly and orders itself out during processing. It never drives the installed app.
+Pass `--runs 3` to exercise three independent launches with the same build. The first failure stops the check. Pass `--app PATH` for a different build from the same checkout. The runner verifies the bundled player against the current source, compiles a temporary copy of the Swift app with a test launch routine, and uses a separate bundle identifier. Its window appears briefly and orders itself out during processing. It never drives the installed app.
 
 The test loads two generated 32-picture MP4 encodes, supplying the same files to the native registration function and WebKit file inputs. It checks that the window becomes hidden during an active job, cancels that job from the hidden page, and verifies that the app releases the activity without showing partial results. It then repeats the comparison without cancelling. The page must finish and produce its actual pairs CSV while the window remains hidden. The runner does not poll WebKit while hidden. FFprobe checks the two timelines independently. Any lost pair, changed timestamp, capture warning, partial pass, seek-based preview or identical-file shortcut fails the test.
 

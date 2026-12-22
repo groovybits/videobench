@@ -91,6 +91,7 @@ def main():
     parser.add_argument("--app", type=Path, default=MAC / "build/VideoBench.app")
     parser.add_argument("--scratch", type=Path, help="Parent of the auto-removed test directory")
     parser.add_argument("--phone", action="store_true", help="Also test late excerpts, both orders and a 12-frame deletion")
+    parser.add_argument("--runs", type=int, default=1, choices=range(1, 11), help="Repeat the hide and return cycle in fresh launches")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=args.scratch, prefix="background-") as tmp:
         folder = Path(tmp).resolve()
@@ -101,9 +102,11 @@ def main():
                 "testsrc2=size=320x180:rate=16:duration=2", "-c:v", "libx264", "-g", "16",
                 "-bf", "2", "-threads", "1", "-pix_fmt", "yuv420p", "-crf", str(quality),
                 "-movflags", "+faststart", clip)
-        report = folder / "pairs.csv"
-        run(exe, *clips, report, HERE / "page.js", timeout=70)
-        run(sys.executable, HERE.parent / "check-export.py", report, *clips, "--require-clean")
+        for attempt in range(args.runs):
+            report = folder / f"pairs-{attempt}.csv"
+            print(f"Background run {attempt+1} of {args.runs}", flush=True)
+            run(exe, *clips, report, HERE / "page.js", timeout=70)
+            run(sys.executable, HERE.parent / "check-export.py", report, *clips, "--require-clean")
         if args.phone:
             excerpts(exe, folder)
 
