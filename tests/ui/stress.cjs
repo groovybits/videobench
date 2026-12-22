@@ -150,6 +150,7 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
     frames:Array.from({length:2048}, (_,frameNum)=>({frameNum, metrics:{vmaf:80}})),
   }));
   await submit('limit.json', stub);
+  await click('tab-quality');
   await report.getByText(/2048 pairs/).waitFor();
   await source('a', 'a.mp4');
   assert.equal(await report.innerText(), '');
@@ -216,6 +217,7 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
     Number((await text('unpaired-'+side)).match(/of (\d+) unpaired/)?.[1])));
   assert(n > 0 && presented.every(total => n <= total && total <= 240), await text('status'));
   if (presented.some(k => k < 240)) assert.match(await text('status'), /skipped|uncaptured/i);
+  await click('tab-report');
   const [download] = await Promise.all([p.waitForEvent('download'), click('download')]);
   const rows = readFileSync(await download.path(), 'utf8').trim().split('\n').slice(1);
   assert.equal(rows.length, n);

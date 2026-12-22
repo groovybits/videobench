@@ -7,12 +7,43 @@ function descriptor(image) {
     if (!hashes.has(image)) hashes.set(image, activityHashes(image));
     return hashes.get(image);
 }
+// The capture buffer is immutable. Cache only scalars, so switching decks,
+// printing and exporting never repeat the picture measurements.
+const levels = new WeakMap();
+function pictureLevels(image) {
+    if (levels.has(image)) return levels.get(image);
+    const {data} = image, count = data.length / 4;
+    // Accumulate around the first pixel to keep uniform fields at zero RMS.
+    const yCode = (r,g,b) => 2126*r + 7152*g + 722*b;
+    const origin = yCode(data[0],data[1],data[2]);
+    let r = 0, g = 0, b = 0, dark = 0, bright = 0, limits = 0, spread = 0, squares = 0;
+    for (let k = 0; k < data.length; k += 4) {
+        const x = data[k], y = data[k+1], z = data[k+2];
+        const low = Math.min(x,y,z), high = Math.max(x,y,z);
+        r += x; g += y; b += z;
+        if (high <= 16) ++dark;
+        if (low >= 239) ++bright;
+        if (low === 0 || high === 255) ++limits;
+        spread += high-low;
+        const code = yCode(x,y,z) - origin;
+        squares += code*code;
+    }
+    const mean = yCode(r,g,b)/count;
+    const variance = squares/count - (mean-origin)**2;
+    const stats = {rgb:[r/count,g/count,b/count], black:100*dark/count,
+        white:100*bright/count, limits:100*limits/count, spread:spread/count,
+        luma:mean/10000, contrast:Math.sqrt(Math.max(0,variance))/10000};
+    levels.set(image, stats);
+    return stats;
+}
+
 export async function prepareActivity(sequences, signal) {
     let start = performance.now();
     for (const samples of new Set(sequences)) {
         for (const sample of samples) {
             if (signal.aborted) throw signal.reason;
             descriptor(sample.image);
+            pictureLevels(sample.image);
             if (performance.now()-start >= 12) {
                 await new Promise(resolve => setTimeout(resolve, 0));
                 start = performance.now();
@@ -58,6 +89,17 @@ function transition(samples, i) {
 }
 const percent = bits => bits == null ? '' : bits * 100 / 64;
 
+function isSteady(data, prev) {
+    if (data.length !== prev.length) return false;
+    const limit = 3*data.length/4;
+    let difference = 0;
+    for (let k = 0; k < data.length; k += 4) {
+        difference += Math.abs(data[k]-prev[k]) + Math.abs(data[k+1]-prev[k+1]) + Math.abs(data[k+2]-prev[k+2]);
+        if (difference > limit) return false;
+    }
+    return true;
+}
+
 // Preview measurements use only the bounded, scaled RGBA samples already in memory.
 // Keep source samples that were rejected for quality scoring visible in the traces.
 function scan(samples) {
@@ -68,23 +110,17 @@ function scan(samples) {
         : intervals.length ? (intervals[middle - 1] + intervals[middle]) / 2 : null;
     let still = 0, quiet = 0;
     return samples.map(({timeUs,image}, i) => {
-        const data = image.data, prev = samples[i-1]?.image.data;
-        const count = data.length / 4;
+        const picture = pictureLevels(image);
         const dt = i ? timeUs - samples[i-1].timeUs : 0;
         const irregular = dt > 0 && Math.abs(dt - median) > median * .2;
-        let r = 0, g = 0, b = 0, dark = 0, difference = 0;
-        for (let k = 0; k < data.length; k += 4) {
-            const x = data[k], y = data[k+1], z = data[k+2];
-            r += x; g += y; b += z;
-            if (x <= 16 && y <= 16 && z <= 16) ++dark;
-            if (prev) difference += Math.abs(x-prev[k]) + Math.abs(y-prev[k+1]) + Math.abs(z-prev[k+2]);
-        }
         // A missed presentation cannot be used to extend a still interval.
         const change = transition(samples,i);
-        const steady = dt > 0 && !irregular && !samples[i].interrupted && difference <= 3*count;
+        const adjacent = i > 0 && change.gap !== 'capture' && change.gap !== 'clock';
+        const delta = adjacent ? picture.luma - pictureLevels(samples[i-1].image).luma : null;
+        const steady = adjacent && !irregular && isSteady(image.data, samples[i-1].image.data);
         still = steady ? still + dt : 0;
         quiet = steady && change.bits === 0 && change.peak === 0 && change.tiles === 9 ? quiet + dt : 0;
-        return {number:i+1, timeUs, rgb:[r/count,g/count,b/count], black:100*dark/count,
+        return {number:i+1, timeUs, ...picture, delta,
             ...change, quiet:quiet/1e6, still:still/1e6, step:dt > 0 ? dt/1000 : null, irregular};
     });
 }
@@ -115,7 +151,7 @@ export function previewSeries({sequences, pairs}) {
 const mint = '#90fbd5', amber = '#ffb57a';
 const lanes = (key, decimals, alert) => ['a', 'b'].map((id,n) => ({
     label:id.toUpperCase(), color:n ? amber : mint, dashed:!!n,
-    read:c => c[id]?.[key], warn:c => c[id] && alert(c[id]), decimals,
+    read:c => c[id]?.[key], warn:c => c[id] && alert?.(c[id]), decimals,
 }));
 const cards = [
     {title:'RGB PSNR', unit:'dB', floor:0, ceiling:60, lines:[
@@ -128,6 +164,14 @@ const cards = [
     {title:'Near black', unit:'%', floor:0, ceiling:100, lines:lanes('black', 1, s => s.black >= 98)},
     {title:'Still run', unit:'s', floor:0, ceiling:.5, lines:lanes('still', 2, s => s.still >= .5)},
     {title:'Cadence', unit:'ms', floor:0, ceiling:1, lines:lanes('step', 1, s => s.irregular)},
+];
+const pictureCards = [
+    {title:'Mean luma', unit:'code', floor:0, ceiling:255, lines:lanes('luma', 1)},
+    {title:'RMS contrast', unit:'code', floor:0, ceiling:128, lines:lanes('contrast', 1)},
+    {title:'Luma change', unit:'Δ code', symmetric:true, lines:lanes('delta', 1)},
+    {title:'Color spread', unit:'code', floor:0, ceiling:10, lines:lanes('spread', 1)},
+    {title:'Near white', unit:'%', floor:0, ceiling:100, lines:lanes('white', 1)},
+    {title:'RGB limits', unit:'%', floor:0, ceiling:100, lines:lanes('limits', 1)},
 ];
 
 function add(parent, tag, cls, text) {
@@ -337,12 +381,17 @@ function activityPlots(panel, columns, seek, settings, save) {
 }
 
 export function mountPreview(panel, save) {
-    const settings = {whole:true,peak:true,detail:false};
+    const settings = {whole:true,peak:true,detail:false,picture:false};
     let render = null;
+    function empty(container) {
+        // Release backing stores before allocating the next set on mobile.
+        for (const screen of container.querySelectorAll('canvas')) screen.width = 0;
+        container.replaceChildren();
+    }
     function clear() {
         render = null;
         panel.hidden = true;
-        panel.replaceChildren();
+        empty(panel);
     }
     function show(result, visit) {
         clear();
@@ -352,16 +401,23 @@ export function mountPreview(panel, save) {
         const {columns, matched} = single ? {
             columns:scan(result.sequences[result.side]).map(sample => ({[side]:sample, independent:true})), matched:[]
         } : previewSeries(result);
-        const channels = single ? [
+        const perDeck = list => single ? list.map(card => ({...card, lines:[card.lines[result.side]]})) : list;
+        const overview = single ? [
             {title:'Mean RGB',unit:'code',floor:0,ceiling:255,
              lines:['R','G','B'].map((label,i) => ({label,color:['#ff988e','#99f1b0','#82c5ff'][i],
                  read:c=>c[side].rgb[i],decimals:1}))},
-            ...cards.slice(3).map(card => ({...card, lines:[card.lines[result.side]]}))
+            ...perDeck(cards.slice(3))
         ] : cards;
         if (!columns.length) return;
         const activity = activityPlots(panel, columns, seek, settings, single ? null : save);
         const top = add(panel, 'div', 'pv-head');
         add(top, 'h2', '', single ? 'Deck '+name+' signals' : 'Preview signals');
+        const modes = add(top, 'div', 'pa-controls pv-modes');
+        modes.setAttribute('role', 'group');
+        modes.setAttribute('aria-label', 'Preview graphs');
+        const main = add(modes, 'button', 'pv-overview', 'Overview');
+        const picture = add(modes, 'button', 'pv-picture', 'Picture levels');
+        main.type = picture.type = 'button';
         const cursor = add(top, 'span', 'pv-index');
         const grid = add(panel, 'div', 'pv-grid');
         const scrubber = add(panel, 'input', 'pv-scrub');
@@ -375,7 +431,18 @@ export function mountPreview(panel, save) {
             draw(i);
         }
         scrubber.oninput = () => seek(Number(scrubber.value)-1);
-        const traces = channels.map(card => trace(grid, card, columns, seek));
+        let traces;
+        function choose(showPicture, index) {
+            settings.picture = showPicture;
+            main.setAttribute('aria-pressed', String(!showPicture));
+            picture.setAttribute('aria-pressed', String(showPicture));
+            empty(grid);
+            const channels = showPicture ? perDeck(pictureCards) : overview;
+            traces = channels.map(card => trace(grid, card, columns, seek));
+            draw(index);
+        }
+        main.onclick = () => { if (settings.picture) choose(false, Number(scrubber.value)-1); };
+        picture.onclick = () => { if (!settings.picture) choose(true, Number(scrubber.value)-1); };
         function draw(i) {
             const c = columns[i];
             activity(c);
@@ -394,19 +461,23 @@ export function mountPreview(panel, save) {
         if (single) add(notes, 'p', '', 'Mean RGB shows average red, green and blue levels in each scaled browser image.');
         else add(notes, 'p', '', 'These graphs use scaled browser pictures. Vertical scales start at zero for unsigned values. For signed differences the center line is zero. Identical pictures show infinite PSNR at the top. Color shift is the change in each mean RGB code from A to B.');
         add(notes, 'p', '', 'Near black counts pixels where every RGB channel is 16 or below. A mark appears at 98%. Still runs use adjacent pictures with a mean absolute change of at most one code per channel. The marker starts at 0.5 seconds. A static scene can trigger it.');
+        add(notes, 'p', '', 'Picture levels use 8-bit browser previews. Luma weights red, green and blue by 0.2126, 0.7152 and 0.0722. RMS contrast is the standard deviation of luma. Luma change compares the mean with the previous sample on the same deck and skips gaps.');
+        add(notes, 'p', '', 'Color spread averages the difference between the highest and lowest channels per pixel. Near white counts pixels with all channels at 239 or above. RGB limits counts pixels touching 0 or 255 on any channel. An endpoint can be intentional and cannot establish source clipping.');
         add(notes, 'p', '', 'Cadence shows the time between captured samples. Intervals more than 20% from the deck median are marked and interrupt still runs. Browser skips and seeking can mimic timing changes. Use source analysis to check frame rates, blocking and bit depth.');
         render = single ? draw : pair => { if (matched[pair] !== undefined) draw(matched[pair]); };
         panel.hidden = false;
-        draw(matched[Number(document.getElementById('timeline')?.value || 1)-1] ?? 0);
+        choose(settings.picture, matched[Number(document.getElementById('timeline')?.value || 1)-1] ?? 0);
     }
     function exportRows(result) {
-        const rows = ['deck,sample,time_us,mean_r,mean_g,mean_b,near_black_pct,still_s,interval_ms,irregular,seek_preview,partial,capture_warning,activity_bits,activity_pct,activity_peak_bits,activity_peak_pct,activity_region,activity_tiles,activity_gap,quiet_s'];
+        const rows = ['deck,sample,time_us,mean_r,mean_g,mean_b,near_black_pct,still_s,interval_ms,irregular,seek_preview,partial,capture_warning,activity_bits,activity_pct,activity_peak_bits,activity_peak_pct,activity_region,activity_tiles,activity_gap,quiet_s,mean_luma,rms_contrast,luma_change,mean_rgb_spread,near_white_pct,rgb_limit_pct'];
         for (const [side,samples] of result.sequences.entries()) {
             for (const row of scan(samples)) {
                 rows.push([side ? 'B' : 'A',row.number,row.timeUs,...row.rgb.map(x=>x.toFixed(3)),
                     row.black.toFixed(3),row.still,row.step,Number(row.irregular),Number(result.seek),
                     Number(result.partial[side]),Number(result.skipped[side]),row.bits,percent(row.bits),
-                    row.peak,percent(row.peak),row.region,row.tiles,row.gap,row.quiet].join(','));
+                    row.peak,percent(row.peak),row.region,row.tiles,row.gap,row.quiet,
+                    row.luma.toFixed(3),row.contrast.toFixed(3),row.delta?.toFixed(3),
+                    row.spread.toFixed(3),row.white.toFixed(3),row.limits.toFixed(3)].join(','));
             }
         }
         return rows;

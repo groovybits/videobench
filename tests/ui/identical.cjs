@@ -5,6 +5,7 @@ const {appendFileSync, copyFileSync, mkdirSync, statSync, utimesSync} = require(
 const run = require('./browser.cjs');
 
 run(async ({p, click, done, fixture, text, requests}) => {
+  await click('tab-report');
   const movie = fixture('source.mov');
   execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-n', '-f', 'lavfi',
     '-i', 'testsrc2=size=360x640:rate=30:duration=24', '-c:v', 'libx264',

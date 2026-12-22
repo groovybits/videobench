@@ -12,7 +12,7 @@ const media = 'https://clips.example.org/';
 const bench = base + 'videobench/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
-  'index.html', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'quality.js', 'bench.js', 'queue.js', 'preview.js', 'example-reports.js',
+  'index.html', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'filters.js', 'sync.js', 'example-reports.js',
   'demo.js', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js',
   'engine/framealign.wasm',
 ];
@@ -41,7 +41,7 @@ async function run(test) {
       const req = route.request(), url = req.url();
       if (url.startsWith('blob:')) return route.continue();
       if (req.method() === 'GET' && !req.postData()) {
-        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|quality|queue|preview|scopes|engine\/framealign|example-reports)\.(?:js|css))\?v=beta2(?:-vmaf321)?$/, '$1') || 'index.html');
+        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|quality|queue|preview|scopes|audio-meter|cadence|console|filters|sync|engine\/framealign|example-reports)\.(?:js|css))\?v=(?:console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
         if (files.includes(file)) return route.fulfill({path: path.join(lab, 'videobench', file)});
@@ -67,6 +67,10 @@ async function run(test) {
     const text = id => p.locator('#' + id).innerText();
     const done = () => p.waitForFunction(() => !document.querySelector('#demo').disabled, null, {timeout: 70000});
     await p.goto(bench);
+    await done();
+    assert.equal(await text('count'), '');
+    assert.equal(await p.locator('.bay:visible').count(), 1);
+    await click('demo');
     await done();
     assert.equal(await text('count'), '23', await text('status'));
     assert.deepEqual(requests, []);

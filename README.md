@@ -18,7 +18,7 @@ If a short local clip misses picture callbacks, the player can retry that deck o
 
 ## Try a missing frame
 
-Open the demo and step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Select Loop and Play, then switch the speaker between A and B to hear two test tones.
+Select **Run demo** on the empty bench. In **Cadence**, select **Gap ›** to inspect the missing picture with its neighbors. Use **Before** and **After** to switch between the surrounding pairs. Or step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Select Loop and Play, then switch the speaker between A and B to hear two test tones.
 
 ## Choose a start for each deck
 
@@ -53,7 +53,13 @@ For VMAF, follow the [model setup](HOME.md#run-the-copied-command-outside-docker
 
 ## Explore the instruments
 
-A separate [activity panel](SIGNALS.md#perceptual-activity) plots each deck’s whole picture and busiest region on its own clock, including when the clips share no pairs. Four preview graphs follow the active independent deck. Paired playback shows six graphs. For full-resolution traces, select **Metrics** and then **Sample with CAMBI** or **Sample signals**. The samples use an independent FFmpeg test pattern. [Read the signal guide](SIGNALS.md) to import your own measurements, inspect original timestamps and interpret the limits of bit-usage and blockiness measurements.
+The bench opens with empty decks. Choose one instrument below the monitor. Switching instruments preserves playback position. Click **Report** to export or print the alignment map. The current source builds on Beta 2. The tagged suite and its pinned container retain the release interface.
+
+* **Streams** shows display size, file duration, size and average data rate, browser presentation statistics and sample intervals for each input.
+* **Picture** switches between overview and level graphs. The [activity traces](SIGNALS.md#perceptual-activity) retain each deck’s clock, including when clips share no pairs.
+* **Cadence** shows the rate ratio and gaps per deck. Select an unpaired picture to see it between its actual neighbors. Export the map as CSV.
+* **Audio** measures up to four seconds per deck. Choose **Measure A**, then **Measure B**. Open **A/V sync** for video offset and, where there is sufficient evidence, relative drift.
+* **Quality** and **Signals** import native measurements. **Filters** offers 34 local commands and a searchable inventory from an installed build. See the [instrument guide and reproducible checks](SIGNALS.md).
 
 ## Verify the release
 

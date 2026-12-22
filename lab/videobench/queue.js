@@ -52,7 +52,9 @@ async function request(action, ticket) {
     try {
         const response = await fetch('/_queue/' + action, {
             method:'POST', mode:'same-origin', credentials:'omit', redirect:'error',
-            cache:'no-store', referrerPolicy:'no-referrer', keepalive:action === 'release',
+            // WebKit otherwise sends Origin: null, which the loopback queue
+            // must reject. Only send the local origin back to itself.
+            cache:'no-store', referrerPolicy:'origin', keepalive:action === 'release',
             headers, signal:timeout.signal,
         });
         if (response.status === 429) throw new QueueError('The home queue is full. Try again when a slot opens.');

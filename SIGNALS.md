@@ -1,10 +1,43 @@
 # Read the instruments
 
-Open [VideoBench](https://ensomnia.net/lab/videobench/) and choose **Metrics**. Press **Sample with CAMBI** under **Quality tests**. The three CAMBI plots separate source banding, encode banding and the full-reference added-banding measurement. Lower values indicate less banding. Select **Worst** to jump to the largest added-banding value. For individual stream clocks and defects choose **Sample signals**. Both examples are real FFmpeg outputs from a synthetic 24 fps test pattern. They are independent of the picture on the monitor.
+Open [VideoBench](https://ensomnia.net/lab/videobench/). Choose **Quality** to import `quality.json`. The three CAMBI plots separate source banding, encode banding and the full-reference added-banding measurement. Select **Worst** to inspect the largest added-banding value. Open **Signals** for individual stream clocks, macroblocking and other defects from `signals.json`. Imported reports have their own timelines.
+
+## Frame rates and gaps
+
+**Cadence** gives each paired picture a shared column. A short horizontal line marks the missing partner of an unpaired sample. Choose **Gap ›** to stop playback and inspect that picture between its neighbors on the same deck. Select **Before** or **After** to see a verified pair. Scrub inside a multi-picture gap to inspect the other unpaired samples. The CSV uses one-based sample numbers, original timestamps in microseconds and blank fields for missing partners.
+
+A conversion is a candidate when the clocks are regular, enough pictures match across similar durations and their sample counts change. Timing warnings suppress the verdict. The browser can miss presentations, and a matching failure can also leave a gap. Neither proves a source frame was lost. Full-resolution **Signals** compares decoded rates without assigning partners.
+
+In the [24 to 30 fps test](tests/ui/conversion.cjs), 48 input pictures became 60. The browser accepted 36 pairs in either direction. All 36 agreed with hashes of the decoded frames before the second encode. There were 12 gap ranges, each containing one unpaired picture on the 24 fps side and two on the 30 fps side. The test demonstrates 75% coverage of the 48 distinct original pictures. It is a generated two-second example. The missing pairs remain open for alignment research.
+
+## Relative audio timing
+
+After a comparison, open **Audio** and measure each deck. The browser renders silently from its chosen start, retaining level summaries for up to four seconds. Read the first two rendered channels, sample peak, RMS, quiet time, full-scale sample count and normalized L/R correlation. The render rate can differ from the encoded rate. Peak and RMS have different meanings from true peak and integrated loudness. Use the FFmpeg loudness command for those measures.
+
+**A/V sync** plots video time B minus A on accepted pairs. For relative audio drift, compare the 5 ms RMS envelopes in 400 ms windows spaced 250 ms apart. Search within 300 ms of the local picture offset. Reject weak or competing peaks, discontinuities and unstable picture timing. Subtract the first accepted audio-minus-picture difference. A rise of 80 ms means B sound moved 80 ms later relative to its pictures compared with the baseline. A fixed delay cancels. Use the AVAlign command for a constant differential estimate. Neither graph establishes lip sync from a single feed.
+
+The [browser test](tests/ui/console.cjs) inserts 80 ms of silence at two seconds in one AAC track. Chrome, Firefox and mobile-emulated WebKit recovered the step on the test system. Browser timing and sound content limit resolution. Silence, repeating tones, unrelated clips, partial captures and time-sampled fallbacks can leave the graph empty.
+
+## FFmpeg outputs
+
+Select **Filters** to search by name or function. Choose A or B for a single-input command. Two-input chains select both automatically. Run the displayed command in a fresh local folder with trusted MP4 files using the displayed filenames. The page never executes a shell command. Some outputs require the custom FFmpeg build. Expand **Inspect an installed FFmpeg build** and import the text from `ffmpeg -hide_banner -filters` to search all filters available in that build.
+
+The [34 presets](lab/videobench/filters.js) cover matched-picture quality, gap logs, perceptual hashes, A/V offsets, black and frozen runs, cadence, field order, color range, macroblocking, blur, audio timing, levels, silence, phase, scope movies and conversion outputs. The codec block overlay needs decoder support. The blockiness graph measures visible artifacts.
+
+From the repository with FFmpeg, the patched build and Playwright installed, run these local checks.
+
+```sh
+node tests/quality/filters.mjs --smoke
+node tests/quality/cadence.mjs
+node tests/quality/audio-meter.mjs
+node tests/quality/sync.mjs
+node tests/ui/conversion.cjs
+node tests/ui/console.cjs
+```
 
 ## Independent decks
 
-Choose **Inspect separately** for unrelated footage. A comparison that finds no pairs also opens this view. Select **A** or **B** to change the picture, clock, waveform, vectorscope and four preview traces. Mean RGB, near-black percentage, still duration and sample intervals describe the active deck. **Save signals** writes one row per captured sample of each loaded deck. Filter by `deck` and use `time_us` for the position in that source. Sample numbers restart at 1 per deck. Equal sample numbers on different decks imply no correspondence.
+Choose **Inspect separately** for unrelated footage. A comparison that finds no pairs also opens this view. Select **A** or **B** to change the picture, clock, waveform, vectorscope and preview traces. Choose **Picture** to switch to mean luma, RMS contrast, luma change, RGB spread, near-white and limit percentages. Mean RGB, near-black percentage, still duration and sample intervals describe the active deck. **Save signals** writes one row per captured sample of each loaded deck. Filter by `deck` and use `time_us` for the position in that source. Sample numbers restart at 1 per deck. Equal sample numbers on different decks imply no correspondence.
 
 **Start A** and **Start B** select local browser excerpts only. Imported FFmpeg reports have their own time bases and do not follow those controls. A saved preview CSV is separate from the native `signals.json` import.
 

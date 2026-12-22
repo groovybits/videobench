@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const run = require('./browser.cjs');
 run(async ({p, click, text, requests}) => {
+  await click('tab-picture');
   const {examples} = await import('../../lab/videobench/example-reports.js');
   assert.equal(await p.locator('.pv-chart').count(), 6);
   const cursor = p.locator('.pv-scrub');
@@ -12,9 +13,10 @@ run(async ({p, click, text, requests}) => {
   assert.equal(await cursor.inputValue(), '23');
   for (const [id,name,n] of [['quality','quality.json',10],['signals','signals.json',36]]) {
     const panel = p.locator('#'+id+'-panel');
-    await panel.locator('.q-example').click();
+    await click('tab-'+id);
+    await panel.locator('input[type=file]').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(examples[name]))});
     const report = panel.locator('.q-report');
-    await report.getByText(/Separate FFmpeg example/).waitFor();
+    await panel.getByText(/Report loaded locally/).waitFor();
     assert.equal(await report.locator('.q-graph canvas').count(), n);
     if (id === 'quality') {
       assert.equal(await report.locator('.q-readout b').filter({hasText:'CAMBI'}).count(),3);
@@ -46,10 +48,10 @@ run(async ({p, click, text, requests}) => {
   for (const width of [320,390,768,1440]) {
     await p.setViewportSize({width,height:960});
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth+1), 'Overflow at ' + width);
-    assert(await p.evaluate(() => [...document.querySelectorAll('.q-graph canvas')].every(c => c.clientWidth > 60)));
+    assert(await p.evaluate(() => [...document.querySelectorAll('.bay:not([hidden]) .q-graph canvas')].every(c => c.clientWidth > 60)));
   }
   await click('clear');
   assert.equal(await p.locator('.q-graph,.pv-chart').count(),0);
   assert.deepEqual(requests,[]);
-  console.log('Six preview, ten quality and 36 native plots. Scrub, examples, real imports, reset and 320–1440 px layouts passed.');
+  console.log('Six preview, ten quality and 36 native plots. Scrub, local imports and reloads, reset and 320–1440 px layouts passed.');
 });

@@ -1,3 +1,4 @@
+import {nativeCadence} from './cadence.js?v=console1';
 // Keep the command independent of filenames, URLs and imported reports.
 const controls = [
   ['VMAF', 'NEG · v1 · legacy'],
@@ -108,7 +109,7 @@ const signals = [
   ['black_pct', 'Black pixels · %', 1, 'max', 'Peak'],
   ['black', 'Black interval · 0/1', 2, 'max', 'Peak'],
   ['frozen', 'Freeze · 0/1', 2, 'max', 'Peak'],
-  ['block', 'Blockiness', 3, 'max', 'Peak'],
+  ['block', 'Macroblocking · blockdetect', 3, 'max', 'Peak'],
   ['delta_ms', 'Frame interval · ms', 3, 'max', 'Longest'],
   ['jitter_ms', 'Cadence error · ms', 3, 'abs', 'Largest ±'],
   ...['y','u','v'].flatMap(key => [
@@ -378,6 +379,7 @@ function showReport(container, data) {
 function showSignals(container, decks) {
   add(container, 'p', '', 'Each deck has its own frame numbers and timestamps. Missing readings leave gaps. Active bit counts alone cannot prove a bit-depth conversion.');
   const [a,b] = decks;
+  add(container, 'p', 'q-color', nativeCadence(decks));
   add(container, 'p', '', a.activity ?
     'Activity compares consecutive frames within each deck. Read changed bits out of 64 for the whole picture and the busiest of nine regions. Flat areas and clock gaps can leave blanks. A zero alone cannot confirm a freeze.' :
     'This older report has no activity readings. Run the latest signal tool to add them.');
@@ -408,7 +410,6 @@ function importer(panel, info, filename, parse, render) {
   pick.accept = '.json,application/json';
   pick.hidden = true;
   const open = add(files, 'button', 'q-open', 'Open ' + filename);
-  const sample = add(files, 'button', 'q-example', filename === 'signals.json' ? 'Sample signals' : 'Sample with CAMBI');
   const remove = add(files, 'button', '', 'Clear report');
   remove.hidden = true;
   const status = add(panel, 'p', 'q-status');
@@ -422,26 +423,6 @@ function importer(panel, info, filename, parse, render) {
     remove.hidden = true;
     status.textContent = '';
   }
-  sample.addEventListener('click', async () => {
-    clear();
-    const current = revision;
-    status.textContent = 'Loading the generated example…';
-    try {
-      const {examples} = await import('./example-reports.js?v=beta2-vmaf321');
-      if (current !== revision) return;
-      render(report, parse(JSON.stringify(examples[filename])));
-      const heading = report.querySelector('h3');
-      if (filename === 'quality.json') heading.textContent = 'Test pattern · ' + heading.textContent.replace('Imported FFmpeg report', 'FFmpeg');
-      const source = add(report, 'p', 'q-notice', 'Separate FFmpeg example · A has 48 pictures. B drops picture 15 and closes the gap. These readings belong to the test pattern only.');
-      report.prepend(source);
-      remove.hidden = false;
-      status.textContent = 'Sample report · generated H.264 test pattern at 24 fps.';
-    } catch {
-      if (current !== revision) return;
-      clear();
-      status.textContent = 'Could not load this example. Try opening a local report.';
-    }
-  });
   open.addEventListener('click', () => pick.click());
   remove.addEventListener('click', () => { clear(); open.focus(); });
   pick.addEventListener('change', async () => {
@@ -474,7 +455,7 @@ function mountSignals(panel) {
   panel.replaceChildren();
   add(panel, 'div', 'eyebrow', 'Local FFmpeg · Individual streams');
   add(panel, 'h2', '', 'Signal analysis');
-  add(panel, 'p', 'q-guide', 'Inspect perceptual activity, black frames, freezes, blockiness, color, cadence and precision. In the VideoBench checkout, use Python 3 with FFmpeg and ffprobe to inspect two trusted local MP4s. Each deck reports up to 2,048 frames.');
+  add(panel, 'p', 'q-guide', 'Inspect macroblocking, perceptual activity, black frames, freezes, color, cadence and precision. In the VideoBench checkout, use Python 3 with FFmpeg and ffprobe to inspect two trusted local MP4s. Each deck reports up to 2,048 frames.');
   const box = add(panel, 'div', 'q-console');
   add(box, 'pre', '', 'python3 tools/inspect_video.py reference.mp4 encode.mp4 > signals.json');
   return importer(panel, box, 'signals.json', parseSignalsReport, showSignals);

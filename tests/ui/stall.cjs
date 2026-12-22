@@ -6,6 +6,7 @@ const {readFileSync, appendFileSync, copyFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
 run(async ({p, click, text, done, fixture, requests}) => {
+  await click('tab-report');
   await p.setViewportSize({width:390,height:844});
   const movie = fixture('portrait.mov');
   const hevc = process.env.VIDEOBENCH_HEVC === '1';

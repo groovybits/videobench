@@ -3,6 +3,7 @@ const {readFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
 run(async ({p, click, text, done, fixture, requests}) => {
+  await click('tab-report');
   async function checkMap(sourceLength, missing, warning = ['0','0']) {
     const [download] = await Promise.all([p.waitForEvent('download'), click('download')]);
     const [header, ...lines] = readFileSync(await download.path(), 'utf8').trim().split(/\r?\n/);
@@ -112,6 +113,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
     {frameNum: 0, metrics: {vmaf: 85, cambi_full_reference: .05}},
     {frameNum: 1, metrics: {vmaf: 88, cambi_full_reference: .20}},
   ];
+  await click('tab-quality');
   await p.locator('#quality-panel input[type=file]').setInputFiles({
     name: 'stub.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({frames})),
   });

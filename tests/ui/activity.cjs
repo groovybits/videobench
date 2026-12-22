@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 require('./browser.cjs')(async({p,click,text,requests})=>{
+  await click('tab-picture');
   const panel=p.locator('.pa'), charts=panel.locator('.pa-chart');
   assert.equal(await charts.count(),2);
   assert.match(await text('activity-summary'), /Deck A .*23\/23.*\nDeck B .*22\/22/);
@@ -23,11 +24,27 @@ require('./browser.cjs')(async({p,click,text,requests})=>{
   const lines=readFileSync(await file.path(),'utf8').trim().split(/\r?\n/);
   assert.equal(lines.length,48);
   assert.match(lines[0],/activity_bits,activity_pct,activity_peak_bits,activity_peak_pct/);
+  assert.match(lines[0],/,mean_luma,rms_contrast,luma_change,mean_rgb_spread,near_white_pct,rgb_limit_pct$/);
+  const before=await cursor.inputValue();
+  const picture=p.locator('.pv-picture');
+  await picture.click();
+  assert.equal(await picture.getAttribute('aria-pressed'),'true');
+  assert.equal(await p.locator('.pv-chart').count(),6);
+  assert.match(await p.locator('.pv-grid').innerText(),/RMS contrast/);
+  const readings=p.locator('.pv-grid .pv-values').first().locator('span');
+  assert.match(await readings.first().innerText(),/^A \d/);
+  assert.match(await readings.last().innerText(),/^B \d/);
+  assert.equal(await cursor.inputValue(),before);
   for(const width of [320,390,1440]){
     await p.setViewportSize({width,height:960});
     assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth+1),'Overflow at '+width);
   }
   await cursor.press('End');
+  const end=await cursor.inputValue();
+  await p.locator('.pv-overview').click();
+  assert.equal(await picture.getAttribute('aria-pressed'),'false');
+  assert.equal(await cursor.inputValue(),end);
+  assert.match(await p.locator('.pv-grid').innerText(),/RGB PSNR/);
   if(process.env.ACTIVITY_SCREENSHOT)await panel.screenshot({path:process.env.ACTIVITY_SCREENSHOT});
   await click('clear');
   assert.equal(await charts.count(),0);

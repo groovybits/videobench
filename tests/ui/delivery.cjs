@@ -97,6 +97,7 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
   await click('play');
   const {compare, ready, play, advance, heap} = await p.evaluate(() => window.deliveryStats);
   assert(compare < ready && ready <= play && play < advance);
+  await click('tab-report');
   const [download] = await Promise.all([p.waitForEvent('download'), click('download')]);
   const lines = readFileSync(await download.path(), 'utf8').trim().split(/\r?\n/).slice(1);
   assert.equal(lines.length, pairs);

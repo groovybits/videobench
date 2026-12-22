@@ -5,6 +5,7 @@ const {readFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
 run(async ({p, click, text, done, fixture, requests}) => {
+  await click('tab-report');
   const encode = (name, input) => execFileSync('ffmpeg', [
     '-nostdin','-v','error','-n','-f','lavfi','-i',input,'-c:v','libx264',
     '-preset','ultrafast','-threads','2','-pix_fmt','yuv420p','-qp','18',

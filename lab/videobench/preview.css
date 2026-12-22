@@ -47,7 +47,7 @@
 .pa-controls button{padding:6px 10px;min-height:36px;background:#101b22;
   border:1px solid #56656b;border-radius:5px;color:#ced6db;font:.8rem var(--mono)}
 .pa-controls button[aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 1px 5px #0f3432}
-.pa .pa-whole,.pa-detail[aria-pressed=true]{color:#90fbd5}
+.pa .pa-whole,.pa-detail[aria-pressed=true],.pv-modes button[aria-pressed=true]{color:#90fbd5}
 .pa .pa-peak{color:#ffb57a}
 .pa-controls button[aria-pressed=false]{color:#bdc7ca;background:#24313b}
 .pa-plots{gap:10px}

@@ -6,6 +6,7 @@ const {readFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
 run(async ({p, click, text, done, fixture, media, requests, clips}) => {
+  await click('tab-report');
   const encode = (...args) => execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-n', ...args]);
   const source = fixture('phone.mp4');
   encode('-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30:duration=24',

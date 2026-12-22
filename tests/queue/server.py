@@ -134,6 +134,7 @@ class LoopbackTests(unittest.TestCase):
             finally:
                 conn.close()
 
+        post('join', headers={'Origin': 'null', 'X-VideoBench': '1'}, expected=403)
         post('join', headers={'Origin': origin}, expected=403)
         post('join', headers={'Origin': 'http://localhost:' + str(port), 'X-VideoBench': '1'}, expected=403)
         post('join', payload=b'no media', expected=400)

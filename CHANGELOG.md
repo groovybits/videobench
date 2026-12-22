@@ -1,5 +1,13 @@
 # VideoBench changes
 
+## Unreleased · VideoBench instruments
+
+* Replace the automatic demo and stacked examples with one selectable instrument beneath the monitor. Keep the optional deck demo, report printing and deep links. [Check the console](tests/ui/console.cjs).
+* Add [cadence and gap inspection](SIGNALS.md#frame-rates-and-gaps), side-by-side sample clocks, actual neighboring pictures, gap navigation and CSV. Verify [both directions of 24 and 30 fps](tests/ui/conversion.cjs) against decoded picture hashes.
+* Add deck statistics, [six picture measurements](tests/quality/preview.mjs), [bounded audio meters](tests/quality/audio-meter.mjs) and [relative A/V drift](tests/quality/sync.mjs). Distinguish browser samples from native measurements.
+* Add [34 locally tested FFmpeg commands](tests/quality/filters.mjs), searchable build inventories, conversion outputs and codec block overlays. Keep macroblocking measurements in the Signals report.
+* Restore home queue compatibility with WebKit. Send just the loopback origin on same-origin queue requests and retain rejection of null origins. [Queue tests](tests/queue/server.py).
+
 ## Unreleased · Native quality analysis
 
 * Pin libvmaf 3.2.1 and the 1080p v1 model. Compare v1, No Enhancement Gain and legacy scores on the same matched SDR pictures. Report NEG in the existing VMAF field. Keep diagnostics for unsupported sources. See the [offline instructions](HOME.md) and [alignment benchmark](https://github.com/groovybits/ffmpeg-phalign/tree/main/benchmark).

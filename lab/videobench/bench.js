@@ -1,10 +1,11 @@
 // VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
 import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta2';
-import { schedule, QueueError } from './queue.js?v=beta2';
+import { schedule, QueueError } from './queue.js?v=console1';
 import { example } from './demo.js';
 import { transport, deltaImage } from './scopes.js?v=beta2';
-import { mountQuality } from './quality.js?v=beta2-vmaf321';
-import { mountPreview, prepareActivity } from './preview.js?v=beta2';
+import { mountQuality } from './quality.js?v=console1';
+import { mountPreview, prepareActivity } from './preview.js?v=console1';
+import { mountConsole } from './console.js?v=console1';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -73,6 +74,8 @@ for (const side of sides) {
 const signals=mountPreview($('preview-panel'), saveSignals);
 const quality=mountQuality($('quality-panel'));
 const player=transport({getResult:()=>result,files,seek:visit,wipe,selectDeck});
+const desk = mountConsole({files, saveRows, stop: () => player.stop(),
+    seek: i => { player.stop(); visit(i); }});
 $('print').addEventListener('click',()=>{
     const gaps = $('gap-info'), before = gaps.open;
     if(!gaps.hidden)gaps.open=true;
@@ -110,6 +113,7 @@ function reset(message, help = '') {
     show('download',true);
     quality.clear();
     signals.clear();
+    desk.clear();
     player.reset();
     show('wipe', false);
     show('empty', true);
@@ -151,7 +155,7 @@ function choose(side, file, remote = false) {
 }
 function clear() {
     for (const side of sides) choose(side, null);
-    reset('Choose one or two clips', 'Or try the missing-sample demo.');
+    reset('Ready for a clip', 'Load deck A or B to begin.');
     sync();
     status('Inspect one deck or load both to compare.');
 }
@@ -363,6 +367,9 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
             signal.removeEventListener('abort', abort);
             const videoDuration = video.duration;
             const quality = seek ? null : video.getVideoPlaybackQuality?.();
+            const metadata = {width:video.videoWidth, height:video.videoHeight, duration:videoDuration,
+                mime, bytes:file.size, remote, seek, presented:quality?.totalVideoFrames,
+                dropped:quality?.droppedVideoFrames};
             // An intentional cutoff may already have presented the first frame outside the excerpt.
             const missed = skipped || (!truncated && (quality?.totalVideoFrames ?? 0) > samples.length);
             skipped = missed || !!quality?.droppedVideoFrames;
@@ -389,7 +396,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
             else if (samples.length < 3) reject(error(startUs
                 ? 'Fewer than three pictures at this start time. Choose an earlier start.'
                 : 'Fewer than three pictures were presented. Try a longer excerpt.'));
-            else resolve({samples, aspect, skipped, missed, truncated, partial, seek, startUs, durationUs});
+            else resolve({samples, metadata, aspect, skipped, missed, truncated, partial, seek, startUs, durationUs});
         }
         function checkSize() {
             const w = video.videoWidth, h = video.videoHeight;
@@ -595,7 +602,7 @@ async function localClips(signal, starts, inspect) {
         ? sparse(clip.samples, clip.startUs) : clip.samples);
     const reason = inspect ? 'Independent inspection' : mismatch ? 'Different aspect ratios' :
         sequences.some(samples => samples.length < 3) ? 'Too few shared samples' : '';
-    return {seek, identical, sequences, reason, skipped:clips.map(c => !!c?.skipped),
+    return {seek, identical, sequences, reason, metadata:clips.map(c => c?.metadata), skipped:clips.map(c => !!c?.skipped),
             partial:clips.map(c => !!c?.partial), truncated:clips.map(c => !!c?.truncated)};
 }
 // A canvas may ignore imageSmoothingQuality and sample only a few pixels
@@ -749,6 +756,7 @@ function visitSolo(index) {
     panel.putImageData(sample.image,0,0);
     player.drawSolo(side,sample,pos);
     signals.update(pos);
+    desk.update(pos);
 }
 function visit(index) {
     if (!result) return;
@@ -772,6 +780,7 @@ function visit(index) {
         ' · Hash distance ' + p.distance + ' / 64 · Preview PSNR ' + psnr(p.mse));
     player.draw(left,right,p,pos);
     signals.update(pos);
+    desk.update(pos);
     wipe();
 }
 function present(demo, skipped = [false, false], truncated = [false, false], seek = false, identical = false, partial = [false, false]) {
@@ -781,6 +790,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     result.seek = seek;
     result.identical = identical;
     result.partial = partial;
+    desk.show(result);
     display('activity-summary', ['Perceptual activity · '+(seek ? 'seek samples' : 'browser samples'),
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
@@ -896,7 +906,7 @@ async function run(demo, inspect = false) {
             check(signal);
             display('placeholder', demo ? 'Preparing the robot demo…' : 'Checking clips…');
             status('Preparing local previews…');
-            const {sequences, skipped, truncated, seek, identical, partial, reason} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect);
+            const {sequences, skipped, truncated, seek, identical, partial, reason, metadata} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect);
             check(signal);
             display('placeholder', 'Aligning samples…');
             display('help', 'FrameAlign · Rust in WebAssembly');
@@ -906,7 +916,7 @@ async function run(demo, inspect = false) {
             display('placeholder','Measuring picture activity…');
             await prepareActivity(sequences, signal);
             check(signal);
-            result = {...summarize(sequences, pairs),reason,starts};
+            result = {...summarize(sequences, pairs),reason,starts,metadata};
             present(demo, skipped, truncated, seek, identical, partial);
         });
     } catch (e) {
@@ -968,4 +978,4 @@ window.addEventListener('pagehide', () => {
     task?.controller.abort();
     clear();
 });
-run(true);
+clear();

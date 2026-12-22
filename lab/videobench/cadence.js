@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Sample indices and pair IDs are zero-based internally. PTS always stays on
+// the original deck clock, including excerpts with different start times.
+const ids = ['A','B'];
+const fixed = (value, places=2) => Number.isFinite(value) ? value.toFixed(places) : '—';
+const stateLabel = {
+    pair:'Paired', drop:'Possible B skip', insert:'Possible B insert',
+    repeat:'Possible repeat', unknown:'Unpaired', solo:'Independent',
+};
+
+function clock(times) {
+    const steps = times.map((t,i) => i ? t - times[i-1] : null);
+    const valid = steps.slice(1).filter(d => d > 0).sort((a,b) => a-b);
+    const n = valid.length, mid = Math.floor(n/2);
+    const median = !n ? null : n%2 ? valid[mid] : (valid[mid-1]+valid[mid])/2;
+    const ordered = n > 0 && n === times.length-1;
+    // Allow for clocks rounded to whole milliseconds. Long or irregular
+    // intervals are evidence about timing, never proof of a dropped frame.
+    const irregular = steps.map(d => d !== null && (!(d > 0) ||
+        Math.abs(d-median) > Math.max(1100, .04*median)));
+    const outliers = irregular.filter(Boolean).length;
+    const hz = ordered ? n*1e6/(times.at(-1)-times[0]) : null;
+    return {times, steps, hz, median, irregular, outliers, ordered, stable:ordered && n>=5 && !outliers};
+}
+
+// Small integer ratios describe sample counts over the same span. Do not
+// round arbitrary clocks into a familiar TV standard.
+function ratioText(ratio) {
+    for (let a=1; a<=12; a++) {
+        const b = Math.round(ratio*a);
+        if (b && b<=12 && Math.abs(b/a-ratio) < ratio*.003)
+            return a+' A : '+b+' B';
+    }
+    return fixed(ratio,3)+'× B/A';
+}
+
+function compare(clocks, pairs, limited) {
+    const [a,b] = clocks;
+    if (!pairs.length) return 'Independent clocks · No shared anchors for rate conversion or gap detection.';
+    if (limited) return 'Capture limited · Source rates and gap causes are uncertain.';
+    if (!a.ordered || !b.ordered) return 'Insufficient or non-increasing timestamps.';
+    if (a.outliers || b.outliers) return 'Uneven spacing · Check the interval marks before inferring a conversion.';
+    if (!a.stable || !b.stable || pairs.length < 6) return 'Too few matched samples to infer a conversion.';
+    const ratio = b.hz/a.hz;
+    if (Math.abs(ratio-1) < .01) return 'Similar rates · Less than 1% apart. Individual gaps can still occur.';
+    const first = pairs[0], last = pairs.at(-1);
+    const da = a.times[last.reference]-a.times[first.reference];
+    const db = b.times[last.candidate]-b.times[first.candidate];
+    const label = 'A '+fixed(a.hz)+' → B '+fixed(b.hz)+' samples/s';
+    const shorter = Math.min(last.reference-first.reference,last.candidate-first.candidate)+1;
+    if (pairs.length < .75*shorter) return label+' · Too few shared pictures across the span to infer a conversion.';
+    if (Math.min(da,db) < 250000 || last.reference-first.reference === last.candidate-first.candidate ||
+        Math.abs(da-db) > Math.max(a.median,b.median,.03*Math.max(da,db)))
+        return label+' · Different pacing. The paired spans do not establish a conversion.';
+    return label+' · Possible rate conversion · '+ratioText(ratio);
+}
+
+// Native signal reports contain decoded, independent frame clocks. A rate
+// difference is measurable, but no pair map is available in this report.
+export function nativeCadence(decks) {
+    const [a,b] = decks.map(deck => clock(deck.pts.map(t => Math.round(t*1000))));
+    if (!a.ordered || !b.ordered) return 'Rate comparison needs increasing PTS on both decks.';
+    const label = 'Decoded cadence · A '+fixed(a.hz,3)+' / B '+fixed(b.hz,3)+' fps over the measured spans.';
+    if (!a.stable || !b.stable) return label+' Short or irregular timing limits the rate comparison.';
+    return label + (Math.abs(b.hz/a.hz-1) < .01 ? ' Rates are within 1%.' :
+        ' Rate ratio '+ratioText(b.hz/a.hz)+'. Verifying a conversion requires aligned pictures.');
+}
+
+function samePicture(a,b) {
+    if (!a || !b || a.width!==b.width || a.height!==b.height || !a.data?.length ||
+        a.data.length!==b.data?.length) return false;
+    if (a === b) return true;
+    for (let i=0; i<a.data.length; i++) if (a.data[i]!==b.data[i]) return false;
+    return true;
+}
+
+// A column contains either a verified pair or exactly one independent sample.
+// Never align two rejected samples with each other, even in equal-length runs.
+export function cadenceReport(result) {
+    const {sequences, pairs} = result;
+    const clocks = sequences.map(seq => clock(seq.map(s => s.timeUs)));
+    const warnings = sequences.map((seq,k) => !!(result.skipped?.[k] || seq.some(s=>s.interrupted)));
+    const limited = !!result.seek || warnings.some(Boolean) || !!result.partial?.some(Boolean);
+    const comparison = compare(clocks,pairs,limited);
+    const columns = [], ranges = [], matched = [];
+    const solo = sequences.map((seq,k) => seq.map((s,i) =>
+        ({state:'solo', samples:k ? [null,i] : [i,null]})));
+    if (pairs.length) {
+        const start = [0,0];
+        for (let p=0; p<=pairs.length; p++) {
+            const pair = pairs[p];
+            const end = [pair?.reference ?? sequences[0].length, pair?.candidate ?? sequences[1].length];
+            const counts = end.map((v,k)=>v-start[k]);
+            if (counts.some(Boolean)) {
+                const before = p>0 ? p-1 : null, after = pair ? p : null;
+                const reason = limited ? 'capture' : !p || !pair ? 'edge' :
+                    counts.every(Boolean) ? 'both' : clocks.some(c=>!c.ordered || c.outliers) ? 'timing' : '';
+                const range = {index:ranges.length, first:columns.length, before, after, counts, reason};
+                ranges.push(range);
+                for (let k=0; k<2; k++) {
+                    const seq = sequences[k];
+                    for (let i=start[k]; i<end[k]; i++) {
+                        let state = 'unknown', neighbor = null;
+                        if (!reason) {
+                            state = k ? 'insert' : 'drop';
+                            for (const j of [i-1,i+1]) {
+                                if (samePicture(seq[i].image,seq[j]?.image)) {
+                                    state = 'repeat';
+                                    neighbor = j;
+                                    break;
+                                }
+                            }
+                        }
+                        columns.push({state, samples:k ? [null,i] : [i,null], range, neighbor});
+                    }
+                }
+            }
+            if (pair) {
+                matched.push(columns.length);
+                columns.push({state:'pair', pair:p, samples:end});
+                start[0] = end[0]+1;
+                start[1] = end[1]+1;
+            }
+        }
+    }
+    return {clocks, columns, solo, ranges, matched, warnings, limited, comparison};
+}
+
+const one = index => index == null ? '' : index+1;
+export function cadenceRows(report, result) {
+    const {columns, solo, clocks, warnings} = report;
+    const rows = ['slot,state,pair,pair_before,pair_after,a_sample,a_time_us,a_step_us,b_sample,b_time_us,b_step_us,repeat_neighbor,a_samples_per_s,b_samples_per_s,seek_preview,a_capture_warning,b_capture_warning,a_partial,b_partial,a_trimmed,b_trimmed'];
+    for (const [slot,col] of (columns.length ? columns : solo.flat()).entries()) {
+        const samples = col.samples.flatMap((i,k) => i == null ? ['','',''] : [one(i),clocks[k].times[i],clocks[k].steps[i]]);
+        rows.push([columns.length ? slot+1 : '', col.state, one(col.pair), one(col.range?.before), one(col.range?.after),
+            ...samples, one(col.neighbor), ...clocks.map(c=>c.hz?.toFixed(5)), Number(!!result.seek),
+            ...warnings.map(Number), ...ids.map((_,k)=>Number(!!result.partial?.[k])),
+            ...ids.map((_,k)=>Number(!!result.truncated?.[k]))].join(','));
+    }
+    return rows;
+}
+
+function add(parent, tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text) n.textContent = text;
+    if (tag==='button') n.type = 'button';
+    parent.append(n);
+    return n;
+}
+
+const palette = {pair:'#7ce5c3', solo:'#80c9e8', drop:'#ffb16a', insert:'#80c9e8', repeat:'#c5acf9', unknown:'#9cacb9'};
+const reasons = {
+    edge:'Outside the paired span.',
+    both:'Both decks have unpaired samples here. Their relative order is unknown.',
+    capture:'Capture limitations prevent assigning a cause.',
+    timing:'Uneven timing prevents assigning a cause.',
+};
+
+// Fixed strips paint while hidden and scale without observing layout. Only the
+// cursor and values change during playback, including at narrow phone widths.
+function strip(root,k,columns,clock,inspect) {
+    const row = add(root,'div','cd-lane');
+    add(row,'b','',ids[k]);
+    const rail = add(row,'div','cd-rail');
+    const canvas = add(rail,'canvas');
+    canvas.setAttribute('aria-hidden','true');
+    const width=canvas.width=1440, height=canvas.height=64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+        const pitch = width/columns.length, bar = Math.max(1,pitch-Math.min(3,pitch*.15));
+        columns.forEach((col,i) => {
+            const index = col.samples[k], x = i*pitch;
+            if (index == null) {
+                ctx.fillStyle = '#677682';
+                ctx.fillRect(x,29,bar,5);
+                return;
+            }
+            ctx.fillStyle = palette[col.state];
+            ctx.fillRect(x,9,bar,height-18);
+            if (clock.irregular[index]) {
+                ctx.fillStyle = '#ff776b';
+                ctx.fillRect(x,0,bar,8);
+            }
+        });
+    } else {
+        rail.textContent = 'Readout only';
+    }
+    function jump(event) {
+        const {left,width} = rail.getBoundingClientRect();
+        if (width>0) inspect(Math.floor((event.clientX-left)*columns.length/width));
+    }
+    rail.onpointerdown = e => {
+        if (e.isPrimary && e.button===0) {
+            rail.setPointerCapture(e.pointerId);
+            jump(e);
+        }
+    };
+    rail.onpointermove = e => { if (rail.hasPointerCapture(e.pointerId)) jump(e); };
+    return add(root,'div','cd-time');
+}
+
+function clockReadout(parent,clock,k) {
+    if (!clock.times.length) return;
+    const card = add(parent,'div','cd-clock '+(k ? 'cd-b':'cd-a'));
+    add(card,'b','',ids[k]+'  '+fixed(clock.hz,3)+' samples/s');
+    add(card,'span','',clock.times.length+' samples · '+(clock.median ?
+        fixed(clock.median/1000,3)+' ms median · '+clock.outliers+' irregular' : 'No positive intervals'));
+}
+
+export function mountCadence(host,{seek,stop,saveRows}) {
+    let follow = null;
+    function clear() {
+        follow = null;
+        for (const canvas of host.querySelectorAll('canvas')) canvas.width = 0;
+        host.replaceChildren();
+    }
+    function show(result) {
+        clear();
+        if (!result.sequences.some(seq=>seq.length)) return;
+        const report = cadenceReport(result);
+        const {clocks,columns,matched,ranges,solo,warnings,comparison} = report;
+        const paired = columns.length>0;
+        const root = add(host,'div','cadence');
+        const header = add(root,'div','cd-head');
+        add(header,'h2','',paired ? 'Cadence & gaps' : 'Sample cadence');
+        const save = add(header,'button','cd-save','Export CSV ↓');
+        save.onclick = () => saveRows(cadenceRows(report,result),'videobench-cadence.csv');
+        const stats = add(root,'div','cd-clocks');
+        clocks.forEach((clock,k)=>clockReadout(stats,clock,k));
+        add(root,'p','cd-verdict',comparison);
+        const notices = [
+            result.seek ? 'Seek preview · Up to 10 samples/s. Times are approximate.' : '',
+            ...ids.map((id,k)=>warnings[k] ? 'Possible missed capture on '+id+'.' : ''),
+            result.partial?.some(Boolean) ? 'Capture ended early.' : '',
+            result.truncated?.some(Boolean) ? 'Excerpt only.' : '',
+        ];
+        if (notices.some(Boolean)) add(root,'p','cd-warning',notices.filter(Boolean).join(' '));
+        if (ranges.length) {
+            const unpaired=clocks.map(c=>c.times.length-matched.length);
+            const patterns=new Map();
+            for (const {counts:[a,b]} of ranges) {
+                const name='A ×'+a+' / B ×'+b;
+                patterns.set(name,(patterns.get(name)||0)+1);
+            }
+            const [pattern,count]=[...patterns].sort((a,b)=>b[1]-a[1])[0];
+            add(root,'p','cd-totals',matched.length+' pairs · Unpaired samples A '+unpaired[0]+
+                ' / B '+unpaired[1]+' · '+ranges.length+(ranges.length===1?' gap':' gaps')+
+                (count>=2?' · '+count+' gaps with '+pattern:''));
+        }
+        const map = add(root,'div','cd-map');
+        const legend = add(root,'div','cd-legend');
+        for (const [state,label] of Object.entries(stateLabel)) {
+            const count = columns.filter(c=>c.state===state).length;
+            if (paired ? !count : state!=='solo') continue;
+            const item = add(legend,'span','',paired ? label+' · '+count : label);
+            item.style.setProperty('--cd-color',palette[state]);
+        }
+        if (paired && ranges.length) add(legend,'span','cd-blank','No pair');
+        if (clocks.some(c=>c.outliers)) add(legend,'span','cd-uneven','Irregular step');
+        const slider = add(root,'input','cd-slider');
+        slider.type='range'; slider.min='0'; slider.step='1';
+        slider.setAttribute('aria-label','Inspect cadence samples');
+        const note = add(root,'p','cd-index');
+        const nav = add(root,'div','cd-nav');
+        const previous = add(nav,'button','cd-prev','‹ Gap');
+        const next = add(nav,'button','cd-next','Gap ›');
+        const before = add(nav,'button','cd-before');
+        const after = add(nav,'button','cd-after');
+        nav.hidden = !ranges.length;
+        // Show the actual picture in a hole, without assigning a partner.
+        const stripView=add(root,'div','cd-neighbors');
+        const tiles=[-1,0,1].map(offset=>{
+            const figure=add(stripView,'figure',offset===0?'cd-focus':'');
+            const canvas=add(figure,'canvas');
+            const caption=add(figure,'figcaption');
+            return {offset,canvas,caption};
+        });
+        const details = add(root,'details');
+        add(details,'summary','','Reading the map');
+        add(details,'p','','Indices count captured samples from 1 within each excerpt. Times use the original deck clocks. Rates use elapsed time between the first and last samples. Red marks flag nonpositive steps or intervals off the median by more than 4% and 1.1 ms.');
+        add(details,'p','',paired ? 'Each column holds a matched pair or a single unpaired sample. Select a gap to inspect it without moving the monitor, then jump to an adjacent pair. Blank slots indicate no verified partner. Columns are equally spaced regardless of time.' :
+            'The map follows the active deck. Switch decks on the monitor to inspect the other clock. Independent samples have no cross-deck gap labels.');
+        if (paired) add(details,'p','','With A as reference, a sample only in A can indicate a skip in B, and one only in B can indicate an insert. A repeat exactly matches an adjacent scaled image on the same deck. Still scenes, captures and matching errors can mimic these events. Confirm conversions and source frame numbers with a native decode.');
+        let active, cells, values;
+        function build() {
+            active = paired ? -1 : result.side ?? (solo[0].length ? 0 : 1);
+            cells = paired ? columns : solo[active];
+            for (const screen of map.querySelectorAll('canvas')) screen.width = 0;
+            map.replaceChildren();
+            values = clocks.map((c,k)=>paired || k===active ? strip(map,k,cells,c,inspect) : null);
+            slider.max=String(Math.max(0,cells.length-1));
+            slider.disabled=cells.length<2;
+        }
+        function draw(i) {
+            const col = cells[i];
+            if (!col) return;
+            const gap = col.range;
+            slider.value = String(i);
+            map.style.setProperty('--cd-position',100*(i+.5)/cells.length+'%');
+            for (const [k,readout] of values.entries()) {
+                if (!readout) continue;
+                const n = col.samples[k], c = clocks[k];
+                readout.textContent = n==null ? ids[k]+' · — No paired sample' :
+                    ids[k]+' #'+(n+1)+' · '+fixed(c.times[n]/1e6,6)+' s'+
+                    (c.steps[n] == null ? '' : ' · Δ '+fixed(c.steps[n]/1000,3)+' ms');
+            }
+            const detail = gap ? 'Gap '+(gap.index+1)+'/'+ranges.length+' · '+stateLabel[col.state]+
+                (col.neighbor!=null ? ' of '+ids[col.samples[0]==null ? 1 : 0]+' #'+one(col.neighbor) : '')+
+                (gap.reason ? ' · '+reasons[gap.reason] : '') :
+                paired ? 'Pair '+one(col.pair)+'/'+matched.length+' · '+ranges.length+(ranges.length===1?' gap range':' gap ranges') :
+                'Deck '+ids[active]+' · Sample '+(i+1)+'/'+cells.length;
+            note.textContent = detail;
+            slider.setAttribute('aria-valuetext',[detail,...values.filter(Boolean).map(n=>n.textContent)].join(' · '));
+            before.hidden = gap?.before == null;
+            after.hidden = gap?.after == null;
+            stripView.hidden=!gap;
+            if (gap) {
+                const k=col.samples[0]==null?1:0;
+                for (const {offset,canvas,caption} of tiles) {
+                    const n=col.samples[k]+offset;
+                    const sample=result.sequences[k][n];
+                    const title=offset<0?'Previous':offset>0?'Next':'Unpaired';
+                    caption.textContent=sample?title+' · '+ids[k]+' #'+one(n):'Excerpt edge';
+                    canvas.setAttribute('aria-label',caption.textContent);
+                    canvas.width=sample?.image?.width || 1;
+                    canvas.height=sample?.image?.height || 1;
+                    if (sample?.image) canvas.getContext('2d')?.putImageData(sample.image,0,0);
+                }
+                before.textContent = 'Before · Pair '+one(gap.before);
+                after.textContent = 'After · Pair '+one(gap.after);
+            }
+        }
+        function inspect(index) {
+            const i = Math.max(0, Math.min(cells.length-1,index));
+            if (!cells[i]) return;
+            if (!paired) seek(i);
+            else if (cells[i].pair!=null) seek(cells[i].pair);
+            else stop?.();
+            draw(i);
+        }
+        function move(direction) {
+            const i=Number(slider.value), selected=cells[i].range;
+            const g = selected ? selected.index+direction : direction===1 ?
+                ranges.findIndex(r=>r.first>i) : ranges.findLastIndex(r=>r.first<i);
+            inspect((ranges[g] ?? ranges[direction===1?0:ranges.length-1]).first);
+        }
+        previous.onclick=()=>move(-1);
+        next.onclick=()=>move(1);
+        function jump(which) {
+            const pair = cells[Number(slider.value)]?.range?.[which];
+            if (pair!=null) seek(pair);
+        }
+        before.onclick=()=>jump('before');
+        after.onclick=()=>jump('after');
+        slider.oninput=()=>inspect(Number(slider.value));
+        follow = index => {
+            if (!paired && active!==result.side && result.side!=null) build();
+            draw(paired ? matched[index] : index);
+        };
+        build();
+        draw(paired ? matched[0] : 0);
+    }
+    return {show,clear,update:index=>follow?.(index)};
+}

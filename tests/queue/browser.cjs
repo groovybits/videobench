@@ -60,6 +60,7 @@ async function check(browser, jobs) {
     assert.equal(held.position, 0);
     assert.equal(held.limit, jobs);
     await page.goto(url);
+    await page.locator('#demo').click();
     if (jobs === 1) {
       await page.locator('#placeholder').filter({hasText:'Queued'}).waitFor();
       await counts(1, 1);
@@ -70,6 +71,7 @@ async function check(browser, jobs) {
       await counts(0, 0);
       await page.locator('#demo').click();
     }
+    await page.locator('#tab-report').click();
     await page.locator('#count').filter({hasText:/^23$/}).waitFor();
     await page.locator('#demo:enabled').waitFor();
     if (jobs === 2) {

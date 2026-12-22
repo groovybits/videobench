@@ -77,6 +77,7 @@ run(async ({p, click, done, fixture, text, requests}) => {
   await click('compare');
   await check();
   assert.match(await text('sampling-note'), /Partial preview.*A and B/);
+  await click('tab-report');
   const [file] = await Promise.all([p.waitForEvent('download'),click('download')]);
   const [header,...rows] = readFileSync(await file.path(),'utf8').trim().split(/\r?\n/);
   assert(header.endsWith('seek_preview,identical_files,a_partial,b_partial'));
