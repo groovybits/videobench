@@ -132,6 +132,7 @@ function reset(message, help = '') {
     display('report-name','Alignment report');
     show('save-signals',false);
     show('download',true);
+    $('download').disabled = true;
     signals.clear();
     desk.clear();
     player.reset();
@@ -1665,7 +1666,7 @@ async function run(demo, inspect = false) {
     }
 }
 function download() {
-    if (!result) return;
+    if (!result?.pairs.length) return;
     const {sequences:[a,b], pairs} = result;
     const rows = ['a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db,a_capture_warning,b_capture_warning,a_truncated,b_truncated,seek_preview,identical_files,a_partial,b_partial'];
     for (const p of pairs) {
