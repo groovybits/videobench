@@ -17,7 +17,7 @@ for (const [page, entry] of [['index.html', 'bench.js'], ['tools.html', 'tools.j
     'worker-src': ["'self'"], 'img-src': ["'self'"], 'media-src': ['blob:']
   });
   assert.match(html, /name="referrer" content="no-referrer"/);
-  assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./' + entry + '?v=beta6']);
+  assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./' + entry + (page === 'index.html' ? '?v=desk1' : '?v=beta6')]);
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
     assert.match(html, /href="\.\/tools\.css\?v=beta6"/);
