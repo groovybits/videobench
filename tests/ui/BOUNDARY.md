@@ -47,3 +47,16 @@ node tests/ui/boundary-check.cjs "$tmp"
 ```
 
 Use a sibling checkout of ffmpeg-phalign containing the cited commit. Set CHROME_PATH to a Chrome executable to use it in place of bundled Chromium. The WebKit runner uses a narrow touch viewport on a Mac. Device testing remains open.
+
+## Moving part of the context past the edit
+
+A separate pilot compared two additional calls on the same grouped output. The control repeated the grouped retry unchanged. The alternative allowed 8 to 16 consecutive earlier matches next to an internal edit and required the rest of the 32 matches on the far side. Both alternatives keep the same 300-picture cap and the same forward and reverse agreement checks. Use the setup above, then run the following.
+
+```sh
+node tests/ui/boundary.cjs --stress --context > "$tmp/context-stress.json"
+VIDEOBENCH_WEBKIT=1 node tests/ui/boundary.cjs --context > "$tmp/context-standard.json"
+```
+
+In Chrome 159 on the stress case, the deleted original pictures cover A indices 229 through 240. Only eleven matches separate the deletion and a second gap, so the original 16-picture check reaches back across the cut. The control recovered nothing. Checking 11 earlier and 21 later pictures recovered A 252–267 paired to B 300–315. The real deletion remained unpaired. The forward deletion score rose from 508 to 524 of 528, taking the stress total to 4,768 of 4,811. The reverse score stayed at 523 of 528 and 4,767 overall. WebKit 26.5 on the standard case stayed at 4,810 in both directions with either retry. No wrong or ambiguous additions and no lost pairs in these two runs.
+
+Each output includes `repeated`, `shifted` and the added index pairs under `added` for each case and direction. This follow-up used a single engine for each set. It still needs independent sources and other engines. The one-picture difference between directions remains open. The three-engine results above describe the earlier grouped retry only.

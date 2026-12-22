@@ -11,6 +11,7 @@ const bridge=readFileSync(process.env.VIDEOBENCH_FIXTURE_BRIDGE);
 const digest=b=>createHash('sha256').update(b).digest('hex');
 assert.equal(digest(bridge),'a0b168517fc80af47a4816aab9c174668b7d17e02c562b9217357e99da45a4dc');
 const stress=process.argv.includes('--stress');
+const contextCheck=process.argv.includes('--context');
 const width=96,height=54,bytes=width*height*3,N=540;
 const seq=n=>Array.from({length:n},(_,i)=>i);
 const original=seq(N);
@@ -118,20 +119,33 @@ run(async({p,fixture,done,requests})=>{
         await load('other',encode(fixture(name+'.mp4'),ids,stress?29:24,stress?30:60));
         const item={name,lead};
         for(const reverse of [false,true]){
-            const [prior,initial,trial]=await p.evaluate(async reverse=>{
+            const [prior,initial,trial,repeated,shifted]=await p.evaluate(async ({reverse,contextCheck})=>{
                 const {compareWindows,bridgeWindows,retryEdit}=window.methods;
                 const {signal}=new AbortController();
                 const parts=reverse?[window.other,window.master]:[window.master,window.other];
                 const prior=await compareWindows(parts,{a:0,b:0},signal);
                 const initial=await bridgeWindows(parts,prior,compareWindows,signal);
                 const trial=await retryEdit(parts,initial,compareWindows,signal);
-                return [prior,initial,trial].map(rows=>rows.map(p=>[p.reference,p.candidate,p.distance]));
-            },reverse);
+                const runs=[prior,initial,trial];
+                if(contextCheck) {
+                    runs.push(await retryEdit(parts,trial,compareWindows,signal));
+                    runs.push(await retryEdit(parts,trial,compareWindows,signal,true));
+                }
+                return runs.map(rows=>rows.map(p=>[p.reference,p.candidate,p.distance]));
+            },{reverse,contextCheck});
             const inputs=reverse?[ids,original]:[original,ids];
             const score=summarize(prior,trial,...inputs);
             score.initial=summarize(prior,initial,...inputs).correct;
             const retry=summarize(initial,trial,...inputs);
             score.retryLost=retry.lost;
+            if(contextCheck){
+                score.repeated=summarize(trial,repeated,...inputs);
+                score.shifted=summarize(trial,shifted,...inputs);
+                score.added=shifted.filter(([i])=>!trial.some(([j])=>i===j)).map(([i,j])=>[i,j]);
+                for(const extra of [score.repeated,score.shifted]){
+                    assert.equal(extra.lost+extra.wrong+extra.uncertain,0,name+' retry');
+                }
+            }
             score.holes=trial.flatMap(([i,j],k)=>k && (i!==trial[k-1][0]+1 || j!==trial[k-1][1]+1)?
                 [[trial[k-1][0]+1,i-trial[k-1][0]-1,j-trial[k-1][1]-1]]:[]);
             item[reverse?'reverse':'forward']=score;

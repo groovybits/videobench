@@ -67,3 +67,19 @@ test('bounded retries and cancellation leave no partial result',async()=>{
         return all;
     },controller.signal),{name:'AbortError'});
 });
+
+test('shift context only if at least eight earlier matches follow the cut',async()=>{
+    for(const count of [7,8,11]) {
+        const rows=sequence(80).map((_,i)=>({reference:i,candidate:i,distance:0}))
+            .filter((_,i)=>i<30 || (i>=42 && i!==42+count));
+        for (const shift of [false,true]) {
+            const probes=[];
+            const out=await retryEdit([sequence(80),sequence(80)],rows,async([a])=>{
+                probes.push([a[0].timeUs/40000,a.length]);
+                return [];
+            },signal,shift);
+            assert.deepEqual(out,rows);
+            assert.deepEqual(probes,shift && count>=8?[[14,45+count],[42,33]]:[[14,45+count]]);
+        }
+    }
+});
