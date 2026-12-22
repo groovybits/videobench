@@ -247,3 +247,35 @@ The local research build used the pinned Dockerfile, the existing [container tes
 | Emulated AMD64 | 3 | 5.591 s | 57.63 MB |
 
 Research pushes that touch the player, queue or deterministic clock tests run the existing two-platform container workflow. Registry publication remains limited to main in that workflow. Repeat the [published image checks](../queue/PUBLISHED.md) for the coordinated candidate.
+
+### Results on December 22
+
+[Player and test code](https://github.com/groovybits/videobench/tree/6b1dfa35d95a047300de20d35e56bdad8a4636a8) · [Data and checksums](presentation-results.json) · [Native CPU container jobs](https://github.com/groovybits/videobench/actions/runs/51152541110)
+
+| Firefox 153 runs | Two video tracks | Two short reads | Byte-identical exports vs ordinary controls |
+|---|---:|---:|---:|
+| Normal capture | 32/32 | 32/32 | 1/2 |
+| Paired early reads | 32/32 | 32/32 | 2/2 |
+| Injected clock jump | 32/32 | 32/32 | 0/2 |
+| Isolated repeat | 32/32 | 32/32 | 1/2 |
+
+All eight fallback comparisons returned all 32 pictures with the expected timestamps and identities. These runs reused the same generated sequence. They do not represent 256 different source pictures. The paired observer caught three stale early reads across the two fallback paths. All three were correct at the deferred read. No earlier correct read became wrong.
+
+**The strict Firefox export check remains open.** Four of eight comparisons had different warning fields. Only one of the four runs passed both byte comparisons. Chrome 159 and desktop WebKit 26.5 each passed both on their recorded run. Across the six browser runs, every exported CSV matched one of two independently reconstructed 32-row reports. The only difference was the two capture-warning fields. The warnings remain visible. A known sequence lets us verify completeness here. An arbitrary clip may contain a real gap.
+
+Three Firefox runs of the independent card test each found 27/27 eligible pairs in both directions, zero incorrect pairs, no losses and no accepted hold. All six unrelated comparisons returned zero pairs, blank quality and a disabled export. The separate Firefox portrait check with the experimental reader verified all 240 timestamp pairs, 160 audio bins per deck and the 80 ms change in delay. The late zoom, HLS duration and second-deck stall checks passed.
+
+To reproduce the report hashes, use the header from a pairs export, CRLF line endings and a final CRLF. The two warnings are identical on both decks because this fixture uses identical files.
+
+```python
+import hashlib
+from pathlib import Path
+
+header = Path("videobench-pairs.csv").read_text().splitlines()[0]
+for flag in (0, 1):
+    rows = [header] + [
+        f"{i+1},{i+1},{i*62500},{i*62500},0,0,0.000000,Inf,{flag},{flag},0,0,0,1,0,0"
+        for i in range(32)
+    ]
+    print(flag, hashlib.sha256(("\r\n".join(rows)+"\r\n").encode()).hexdigest())
+```

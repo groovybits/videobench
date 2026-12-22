@@ -2,6 +2,8 @@
 
 ## After Beta 6
 
+* [Record four Firefox repeats](tests/ui/CAPTURE.md#results-on-december-22) with 32/32 pictures on both fallbacks. The two warning columns still varied in four of eight export comparisons. Three separate cut and hold runs retained all 27 eligible pairs in each direction.
+
 * [Verify pictures as well as browser timestamps](tests/ui/CAPTURE.md#verify-the-picture-behind-each-firefox-timestamp). Wait for the opening picture on short local files, handle provisional callbacks and require retries to preserve earlier timestamps and pixels. Check real repeated frames, cuts, unrelated clips, cancellation and playback fallback separately.
 * [Generate a physical iPhone test kit](tests/ui/IPHONE.md) with independent starts, an audio delay, a twelve-frame cut and expected pair maps.
 

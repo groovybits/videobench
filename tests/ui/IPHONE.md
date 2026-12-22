@@ -49,3 +49,13 @@ PY
 ```
 
 Keep each attempt, including warnings, wrong pairs, missing pairs, repeated images, export failures and cancellations. A timestamp match alone cannot establish pixel identity. Record any checks that could not run as untested. Keep device evidence separate from the fixed alignment benchmark.
+
+## Reuse the fixtures for VideoBench Desktop on macOS
+
+Keep a separate record for the standalone Mac window. Note the app build, macOS version, rendering engine, player revision and whether the app uses the hosted player or bundled assets. Use the same two source clocks and expected pair maps above. Compare a run in the app with a run in the browser using the same player revision.
+
+* Open the files from Finder, cancel the file picker once and reselect a deck. Confirm local playback, audio routing, wipe and export. Reopen the app and verify that the expected version loaded.
+* Use a dedicated window title for OBS window capture. Check the preview after resizing, covering the app with another window, then reopening. Verify that unrelated windows and file pickers stay out of the captured picture. A preview is sufficient for this check.
+* For a bundled build, repeat with the network disconnected. For a hosted build, record the connection requirement and verify that a failed page load has a recovery path. Keep public-site asset checks and Mac packaging checks separate.
+
+No physical Safari or native Mac result can be inferred from the desktop browser automation.
