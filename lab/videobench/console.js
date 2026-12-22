@@ -156,6 +156,7 @@ function streams(host,result) {
             ['First picture',sec(seq[0].timeUs/1000)],['Last picture',sec(seq.at(-1).timeUs/1000)],
             ['Observed rate',rate+' Hz'],['Capture',info?.overview?'Overview':result.seek?'Time sampling':'Presentation'],
             ['Browser frames',info?.presented??'—'],['Browser drops',info?.dropped??'—'],
+            ['Missed presentations',info?.callbackMisses??'—'],
             ['Paired',result.pairs.length || '—'],['Capture gaps',result.skipped[i]?'Possible':'None reported']);
         stats(card,items);
         const deltas=seq.slice(1).map((s,k)=>(s.timeUs-seq[k].timeUs)/1000);
@@ -163,7 +164,7 @@ function streams(host,result) {
         trace(card,'Sample intervals · ms',ink[i],deltas.map((v,k)=>({x:k/Math.max(1,deltas.length-1),y:v})),
             [0,peak*1.05],['#2','Max '+peak.toFixed(1)+' ms','#'+seq.length]);
     }
-    add(host,'p','caveat','File average includes all tracks. Browser sampling and dropped presentations affect the observed rate. Check Signals for decoded frame timing and color metadata.');
+    add(host,'p','caveat','File average includes all tracks. Browser sampling and dropped presentations affect the observed rate. Missed presentations count browser callbacks skipped during capture. They do not identify source frame loss. Check Signals for decoded frame timing and color metadata.');
 }
 
 function soundCard(host, track, index, saveRows) {
