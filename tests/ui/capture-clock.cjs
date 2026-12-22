@@ -14,6 +14,7 @@ function section(from,to) {
   return source.slice(start,end);
 }
 const code = [
+  'const trustedPreview = false;',
   section('class ClipError','\n\n'),
   section('function check(signal)','function canvas('),
   section('function validSize(video','// Keep real timestamps.'),

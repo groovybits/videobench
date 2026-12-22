@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "6.6"
+BUILD = "7.1"
 MINIMUM = "14.0"
 
 

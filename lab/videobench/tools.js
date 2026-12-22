@@ -1,5 +1,5 @@
-import {mountQuality} from './quality.js?v=beta6';
-import {mountFilters} from './filters.js?v=beta6';
+import {mountQuality} from './quality.js?v=beta7';
+import {mountFilters} from './filters.js?v=beta7';
 
 const el = id => document.getElementById(id);
 const slots = el('slots'), runtime = el('runtime');
@@ -16,7 +16,7 @@ function setup() {
         command = 'VIDEOBENCH_JOBS=' + jobs + ' ' + tool + ' -f compose.registry.yaml up -d';
     } else {
         command = tool + ' run --rm -p 127.0.0.1:8080:8080 -e VIDEOBENCH_JOBS=' + jobs +
-            ' ghcr.io/groovybits/videobench:0.2.0-beta.6';
+            ' ghcr.io/groovybits/videobench:0.2.0-beta.7';
     }
     el('launch').textContent = command;
     el('setup-instructions').textContent = hint;

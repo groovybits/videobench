@@ -1,16 +1,20 @@
-# Ensomnia Labs video tools · Beta 6
+# Ensomnia Labs video tools · Beta 7 preview
+
+[Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
+
+**Development build.** Beta 7 tags, packages and images below are planned. For current downloads see the [released suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6).
 
 [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.6` to five projects. The [release workflow](.github/workflows/suite.yml) checks all five tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-beta.7` to five projects. The [release workflow](.github/workflows/suite.yml) checks all five tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.6) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-alpha.9-bridge.17](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.6) | Rust CLI and library, source version `0.3.0-alpha.9-bridge.17` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.6) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.1.0-alpha.6` |
-| [RogueDetect](https://github.com/groovybits/ffmpeg-roguedetect/tree/suite-v0.2.0-beta.6) | Separate FFmpeg filter for one- or two-picture interruptions |
-| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.6) | Version 1.5.2, delivery and quality inspection |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.7) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.7](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.7) | Rust CLI and library, source version `0.3.0-beta.7` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.7) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.7` |
+| [RogueDetect](https://github.com/groovybits/ffmpeg-roguedetect/tree/suite-v0.2.0-beta.7) | Separate FFmpeg filter for one- or two-picture interruptions |
+| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.7) | Version 1.5.2, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -110,7 +114,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.6
+tag=suite-v0.2.0-beta.7
 for repo in videobench framealign ffmpeg-phalign ffmpeg-roguedetect hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1

@@ -1,5 +1,11 @@
 # VideoBench changes
 
+## Beta 7 preview · unreleased
+
+* Add the [local AVC control](tests/ui/PREVIEW.md), isolate direct reads in a worker, discard failed batches and label playback fallback.
+* Clear the download state on cancellation. Check real picture and sound CSVs with [the phone kit](tests/ui/IPHONE.md).
+* Pin both candidate Rust sources and the matching browser rebuild. Share the development player with macOS preview 7.1. See [release notes](RELEASE-NOTES.md).
+
 ## After Beta 6
 
 * [Check the five projects, both Rust packages, command-line tools, Mac player and public assets together](tools/RELEASE-SYNC.md). [Homebrew recipes](https://github.com/groovybits/homebrew-ensomnia) are available for the released command-line pair.

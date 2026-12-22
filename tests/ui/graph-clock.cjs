@@ -7,6 +7,8 @@ const rate=48000,lead=48048,step=3840;
 const ff=(...args)=>execFileSync('ffmpeg',['-nostdin','-v','error',...args],{maxBuffer:32*1024*1024});
 // Repeat the same four-second measurement late in 24 s / 25 s portrait clips.
 const portrait=process.env.VIDEOBENCH_PORTRAIT==='1';
+const preview=process.env.VIDEOBENCH_AVC_PREVIEW==='1';
+if (preview) assert(!process.env.VIDEOBENCH_FIXTURE_CLOCK,'Preview needs an unmodified player');
 const shift=portrait?18:0;
 const startOf=id=>shift+(id==='a'?.5:1.501);
 function makePair(fixture){
@@ -80,6 +82,9 @@ const main=async({p,click,done,fixture,text,requests})=>{
   }
   await el('span').fill('4');await click('compare');await done();
   console.log('Reader',messages,'pairs',await text('count'),await text('status'));
+  if (preview) {
+    for (const id of ['A','B']) assert((await text('sampling-note')).includes(id+' · AVC decoder preview.'),await text('sampling-note'));
+  }
   if (process.env.VIDEOBENCH_FIXTURE_CLOCK) {
     assert.deepEqual(messages.sort(),['clock-direct A 240','clock-direct B 240']);
   }
@@ -157,8 +162,12 @@ async function run(test) {
     p.setDefaultTimeout(9000);
     const click=id=>p.locator('#'+id).click();
     const done=()=>p.locator('#demo:enabled').waitFor({timeout:65000});
-    await p.goto(url);
+    await p.goto(url+(preview?'#avc-preview':''));
     await done();
+    if (preview) {
+      assert(!await p.isChecked('#avc-control'));
+      await p.check('#avc-control');
+    }
     await test({p,click,done,fixture:name=>join(dir,name),text:id=>p.locator('#'+id).innerText(),requests});
   } finally {
     await browser?.close();
@@ -166,4 +175,5 @@ async function run(test) {
     rmSync(dir,{recursive:true,force:true});
   }
 }
-run(main).catch(e=>{console.error(e);process.exitCode=1});
+module.exports=run;
+if (require.main===module) run(main).catch(e=>{console.error(e);process.exitCode=1});

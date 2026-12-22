@@ -29,7 +29,7 @@ function make(path,hole) {
 }
 function adapter(){
     let js=player;
-    const key="function capture(file, mime, side, remote, signal, expected, seek, progress, startUs = 0, rate = .5) {";
+    const key='function capture(file, mime, side, remote, signal, expected, seek, progress,';
     assert.equal(js.split(key).length,2);
     // Only the generated test page observes video events. An omitted
     // delivery keeps the native presentation number and PTS on all others.

@@ -1,6 +1,10 @@
 # VideoBench
 
-**Ensomnia Labs video tools · Beta 6** · [Beta 7 and later milestones](RELEASE.md#beta-3-to-stable) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+[Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
+
+**Development build.** Beta 7 tags, packages and images below are planned. For current downloads see the [released suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6).
+
+**Ensomnia Labs video tools · Beta 7 preview** · [Beta 7 and later milestones](RELEASE.md#beta-3-to-stable) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -14,7 +18,7 @@ Inspect one video, play two unrelated clips independently, or compare matching f
 
 If a short local clip misses picture callbacks, the player can retry that deck once at quarter speed. It retains the first capture unless the complete retry gives more samples. Native decode remains the way to verify a gap.
 
-[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the bridge.17 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
+[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.3.0-beta.7 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
 
 [Broadcast format tests](tests/broadcast/BROADCAST.md) · [Native fidelity, MXF, live inputs and hosting roadmap](RELEASE.md#broadcast-input-and-production-roadmap)
 
@@ -142,7 +146,7 @@ With Playwright's Chromium installed and suitable codec support, omit `CHROME_PA
 | [HTTPS loader](lab/videobench/feed.js) | Bounded worker requests and HLS parsing |
 | [FFmpeg panel](lab/videobench/quality.js) | Filter graph generation and local report validation |
 | [Rust adapter](matcher/web.rs) | Bounded buffers and WebAssembly entry points |
-| [FrameAlign sources](matcher/framealign-0.3.0-alpha.9-bridge.17/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/26c4d359c6f228cec0539eafc472d73630e3e8db) for this build |
+| [FrameAlign sources](matcher/framealign-0.3.0-beta.7/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/6117138ec8f0f28098c8e4709f9ea8c7b0402038) for this build |
 | [Tests](tests/) | Generated media, URL policy, browser controls and native scoring |
 
 The [corresponding source bundle](lab/videobench/engine/source.zip) combines `matcher/` with the two JavaScript files and notices from [engine/](lab/videobench/engine/). Its [build notes](matcher/README.md) explain how to replace the matcher independently. Keep algorithm development in the upstream Rust project so the CLI, FFmpeg and browser can share improvements.

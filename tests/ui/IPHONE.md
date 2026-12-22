@@ -2,6 +2,8 @@
 
 **Device result pending.** These are targets for a real iPhone. Generating files or running desktop WebKit does not qualify a build. Record the device model, iOS version, Safari version, build revision, URL, date and orientation. A public Beta 6 run covers Beta 6 only.
 
+For a development preview, record the [selected capture path](PREVIEW.md) and keep ordinary and preview exports separate.
+
 ## Prepare offline
 
 From the VideoBench checkout, use Node, FFmpeg with libx264 and AAC, and FFprobe. Choose a new output directory.

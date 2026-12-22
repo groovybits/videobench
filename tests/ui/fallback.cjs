@@ -27,8 +27,6 @@ async function install(p) {
     js=js.replace(before,()=>after);
   }
   // The trial is local to this page. Leave the existing playback branch intact.
-  const capture = 'video.onloadedmetadata = () => {\n            try {\n                checkSize();';
-  once(capture,capture.replace('= ()','= async ()'));
   // Playback can retry short clips at quarter speed, or switch to seek.
   // Keep the fallback on that deck for the rest of this job only.
   once('function capture(file,', 'class RetryFixturePlayback extends Error {}\nconst fallbackByJob = new WeakMap();\nfunction capture(file,');
@@ -77,7 +75,7 @@ async function install(p) {
     once(stamp,stamp+`
                 (window.trial.ticks??=[]).push([meta.presentedFrames,timeUs,
                     Math.round(video.currentTime*1e6),rate,samples.length,callbackMisses,video.paused]);`);
-    const quality='const quality = seek ? null : video.getVideoPlaybackQuality?.();';
+    const quality='const quality = seek || avc ? null : video.getVideoPlaybackQuality?.();';
     once(quality,quality+`
             (window.trial.quality??=[]).push([quality?.totalVideoFrames,quality?.droppedVideoFrames,
                 samples.length,skipped]);`);
@@ -288,6 +286,7 @@ run(async ({p, fixture, click, text, done, requests}) => {
       assert.match(status,/Comparison cancelled/);
       assert.equal(await p.locator('#sampling-note').isVisible(),false);
       assert.equal(await p.locator('#download').isVisible(),false);
+      assert(await p.isDisabled('#download'));
       assert.equal(await p.locator('#results').isVisible(),false);
       assert.equal(await text('count'),'');
       assert.equal(t.times,undefined);

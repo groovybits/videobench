@@ -2,6 +2,10 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
+## Preview 7.1
+
+The universal local preview includes the shared Beta 7 player. The package and loopback checks verified all 36 assets, both executable architectures, byte ranges and idle timeout. This ad hoc test build has its own app identity. Physical Intel operation and public distribution are unverified. Use the native picker for local media. The [optional browser experiment](../../tests/ui/PREVIEW.md) is separate.
+
 ## Background comparison in Preview 6.6
 
 Use **Choose file** on each deck for a local MP4 or MOV. Choose **Compare** or **Inspect** and switch apps. You can cover or minimize the window. Leave VideoBench running and the Mac awake. Return to see the report or export CSV. **Stop** ends the job and discards incomplete results. The Streams panel identifies the Mac decoder and shows the decoded picture count separately from the retained sample count.

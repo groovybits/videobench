@@ -1,14 +1,17 @@
 // VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
-import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta6';
-import { schedule, QueueError } from './queue.js?v=beta6';
+import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta7';
+import { schedule, QueueError } from './queue.js?v=beta7';
 import { example, demoTones } from './demo.js?v=tones1';
-import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=beta6';
+import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=beta7';
 import { mountPreview, prepareActivity } from './preview.js?v=shelf1';
-import { mountConsole } from './console.js?v=counts1';
+import { mountConsole } from './console.js?v=beta7';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
 const sides = ['a', 'b'];
+const trustedPreview = location.hash === '#avc-preview' && window.isSecureContext;
+$('avc-preview').hidden = !trustedPreview;
+$('avc-control').checked = false;
 const EQUALITY_BYTES = 256 * 1024 * 1024, URL_MIB = 20;
 const OVERVIEW_LIMIT = 16000;
 const DECK_PIXELS = 32 * 1024 * 1024;
@@ -106,6 +109,7 @@ function sync() {
     $('inspect').disabled = !!task || !available.length;
     show('analysis-range', available.some(side => !fromURL[side]));
     $('span').disabled = !!task;
+    $('avc-control').disabled = !!task;
     $('full').disabled = !!task || (!$('span').value && !$('span').validity.badInput);
     show('inspect', !$('inspect').disabled);
     show('local-actions', !$('inspect').disabled);
@@ -132,6 +136,7 @@ function reset(message, help = '') {
     display('report-name','Alignment report');
     show('save-signals',false);
     show('download',true);
+    $('download').disabled = true;
     signals.clear();
     desk.clear();
     player.reset();
@@ -331,6 +336,40 @@ async function identify(file, side) {
     if (prefix.startsWith('\x1a\x45\xdf\xa3') && prefix.includes('webm')) return 'video/webm';
     throw new ClipError(side + ' needs a local MP4, MOV or WebM file.');
 }
+// A separate worker owns one complete batch for this deck. Release the
+// decoder, the packet index and the scratch canvas together on every exit.
+function previewBatch(request, signal) {
+    return new Promise(resolve => {
+        let worker, timer, settled = false;
+        const cancel = () => stop(null);
+        function stop(rows) {
+            if (settled) return;
+            settled = true;
+            signal.removeEventListener('abort',cancel);
+            clearTimeout(timer);
+            worker?.terminate();
+            resolve(rows);
+        }
+        if (signal.aborted) return cancel();
+        try {
+            worker = new Worker(new URL('./engine/capture-worker.js?v=beta7',import.meta.url),{type:'module'});
+            signal.addEventListener('abort',cancel,{once:true});
+            timer = setTimeout(cancel,15000);
+            worker.onerror = event => { event.preventDefault(); cancel(); };
+            worker.onmessageerror = cancel;
+            worker.onmessage = ({data}) => {
+                const {capacity,start,end,width,height} = request;
+                const valid = Array.isArray(data) && data.length >= 3 && data.length <= capacity &&
+                    data.every(({timeUs,image},i)=>Number.isSafeInteger(timeUs) && timeUs >= start && timeUs < end &&
+                        (!i || timeUs > data[i-1].timeUs) && image instanceof ImageData &&
+                        image.width === width && image.height === height);
+                stop(valid ? data : null);
+            };
+            worker.postMessage(request);
+        } catch { cancel(); }
+    });
+}
+
 function validSize(video,remote) {
     const w = video.videoWidth, h = video.videoHeight;
     const maxSide = remote ? 1920 : 3840;
@@ -353,7 +392,8 @@ function improvesCapture(prior, next) {
         return other?.timeUs === timeUs && samePixels(image, other.image);
     });
 }
-function capture(file, mime, side, remote, signal, expected, seek, progress, startUs = 0, rate = .5) {
+class RetryPlayback extends Error {}
+function capture(file, mime, side, remote, signal, expected, seek, progress, startUs = 0, rate = .5, preview = false) {
     return new Promise((resolve, reject) => {
         const video = document.createElement('video');
         check(signal);
@@ -387,6 +427,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
         let presentationTimer, pendingUs;
         let startTimer, paintTimer, primedZero = false;
         let provisionalUs;
+        let previewController, avc = false;
         // A browser can announce a future picture, then walk its clock back.
         // Keep these events separate from losses on committed presentations.
         const corrections = [];
@@ -482,8 +523,9 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
             resume.onclick = null;
             show('resume-deck', false);
             signal.removeEventListener('abort', abort);
+            previewController?.abort();
             const videoDuration = video.duration;
-            const quality = seek ? null : video.getVideoPlaybackQuality?.();
+            const quality = seek || avc ? null : video.getVideoPlaybackQuality?.();
             const reconciled = !err && corrections.length > 0 && completeAfterCorrection(quality);
             if (reconciled) {
                 // No other interruption occurred. Keep raw callback counts visible.
@@ -492,7 +534,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
             const metadata = {width:video.videoWidth, height:video.videoHeight, duration:videoDuration,
                 analysisDuration:(limitUs-startUs)/1e6, overview:!!bucketUs,
                 mime, bytes:file.size, remote, seek, presented:quality?.totalVideoFrames,
-                dropped:quality?.droppedVideoFrames,
+                dropped:quality?.droppedVideoFrames, avc, avcFallback:!!preview && !avc,
                 callbackMisses:seek || !lastPresented ? undefined : callbackMisses,
                 clockCorrections:reconciled ? corrections.length : 0,
                 retained:samples.length};
@@ -729,7 +771,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                 finish();
             }
         };
-        video.onloadedmetadata = () => {
+        video.onloadedmetadata = async () => {
             try {
                 checkSize();
                 aspect = video.videoWidth / video.videoHeight;
@@ -756,6 +798,28 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                     if (target || video.currentTime > .05) video.currentTime = target / 1e6;
                     else sought();
                     return;
+                }
+                // Explicit development opt-in, trusted local AVC controls only.
+                // Never feed URLs, seeks, Mac native captures or partially read
+                // previews into this path. Keep playback paused until it settles.
+                if (preview && !preview.attempted && !remote && !segment && rate === .5) {
+                    preview.attempted = true;
+                    previewController = new AbortController();
+                    expectProgress(17000);
+                    const rows = await previewBatch({file,start:startUs,end:limitUs,width,height,capacity,
+                        displayWidth:video.videoWidth,displayHeight:video.videoHeight},previewController.signal);
+                    if (finished) return;
+                    check(signal);
+                    checkSize(true);
+                    if (rows) {
+                        avc = true;
+                        samples.push(...rows);
+                        finish();
+                        return;
+                    }
+                    // While indexing, a paused element can already have painted
+                    // its first picture. Discard it before starting callback capture.
+                    return finish(new RetryPlayback());
                 }
                 try {
                     if (startUs) video.currentTime = startUs / 1e6;
@@ -920,6 +984,10 @@ async function localClips(signal, starts, inspect, job = {}) {
             if (document.hidden) throw new ClipError(id+' · This clip needs visible playback. Return to VideoBench and retry.');
             display('help', 'Playback fallback · Keep the window visible');
         }
+        // Keep the preview request attached to this deck through slow retries
+        // and seek fallback. No sample or clock is carried across attempts.
+        const preview = trustedPreview && $('avc-control').checked && !fromURL[side] &&
+            mime === 'video/mp4' && file.size <= 256*1024*1024 ? {attempted:false} : null;
         for (const seek of [false, true]) {
             if (seek) {
                 status('Playback stalled on ' + id + '. Sampling that deck by time…');
@@ -927,13 +995,21 @@ async function localClips(signal, starts, inspect, job = {}) {
                 display('help', 'Approximate timing · up to 10 samples/s');
             }
             try {
-                const attempt = rate => capture(file, mime, id, fromURL[side], signal, inspect ? undefined : clips[0]?.aspect, seek,
+                const onePass = rate => capture(file, mime, id, fromURL[side], signal, inspect ? undefined : clips[0]?.aspect, seek,
                     (time, duration, count, trimmed) => {
                         display('placeholder', (seek ? 'Sampling ' : 'Reading ') + id + ' · ' +
                             Math.floor(time * 100 / duration) + '%');
                         display('help', (trimmed ? 'Excerpt · ' : '') + time.toFixed(1) + ' / ' +
                             duration.toFixed(1) + ' s · ' + count + ' samples · keep this tab visible');
-                    }, starts[side], rate);
+                    }, starts[side], rate, preview);
+                async function attempt(rate) {
+                    try { return await onePass(rate); }
+                    catch (e) {
+                        if (!(e instanceof RetryPlayback)) throw e;
+                        check(signal);
+                        return onePass(rate);
+                    }
+                }
                 async function read(rate) {
                     try { return await attempt(rate); }
                     catch (e) {
@@ -1272,6 +1348,8 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
+        ...sides.map((side,i)=>result.metadata?.[i]?.avc ? side.toUpperCase()+' · AVC decoder preview.' :
+            result.metadata?.[i]?.avcFallback ? side.toUpperCase()+' · AVC preview unavailable. Used playback.' : ''),
         result.metadata?.some(m => m?.clockRestart) ? 'Rechecked from the start after a playback clock jump.' : '',
         result.metadata?.some(m => m?.overview) ? 'Overview · Time sampling covers the full range. Choose a shorter analysis length for more detail.' : '',
         identical ? 'Identical files · Both decks use the same decoded pictures.' : '',
@@ -1665,7 +1743,7 @@ async function run(demo, inspect = false) {
     }
 }
 function download() {
-    if (!result) return;
+    if (!result?.pairs.length) return;
     const {sequences:[a,b], pairs} = result;
     const rows = ['a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db,a_capture_warning,b_capture_warning,a_truncated,b_truncated,seek_preview,identical_files,a_partial,b_partial'];
     for (const p of pairs) {

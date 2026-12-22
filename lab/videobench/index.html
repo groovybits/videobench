@@ -33,20 +33,20 @@
 <meta name="twitter:description" content="Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.6","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
-<link rel="stylesheet" href="./bench.css?v=beta6">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.7","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
+<link rel="stylesheet" href="./bench.css?v=beta7">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=console1">
 <link rel="stylesheet" href="./console.css?v=shelf1">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=counts1"></script>
+<script type="module" src="./bench.js?v=beta7"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6">Beta 6</a></div><h1>Video<span>Bench</span></h1></div>
+    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7" title="Beta 7 preview">Beta 7</a></div><h1>Video<span>Bench</span></h1></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a class="tools-link" href="./tools.html" target="_blank" rel="noopener">Tools &amp; setup ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
@@ -132,6 +132,7 @@
           <input id="span" type="number" min="0.001" step="0.001" placeholder="To end" inputmode="decimal" autocomplete="off">
           <button type="button" id="full">Full clip</button>
         </div>
+        <label id="avc-preview" hidden><input type="checkbox" id="avc-control" autocomplete="off"> Decode trusted AVC test clips directly · Preview</label>
         <div id="local-actions" hidden>
           <button type="button" id="watch" class="primary key" hidden>▶ Play</button>
           <button type="button" id="inspect" class="inspect key" hidden>Inspect separately</button>
@@ -195,7 +196,7 @@
     </div>
     <section id="results" hidden aria-label="Analysis results">
     <div class="paper-head row"><div><div class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</div><h2 id="report-name">Alignment report</h2></div>
-      <div class="paper-controls"><button type="button" id="download">Save CSV ↓</button><button id="save-signals" type="button" hidden>Save signals ↓</button><button type="button" id="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 13h12v8H6zM17 11h1"/></svg>Print</button></div>
+      <div class="paper-controls"><button type="button" id="download" disabled>Save CSV ↓</button><button id="save-signals" type="button" hidden>Save signals ↓</button><button type="button" id="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 13h12v8H6zM17 11h1"/></svg>Print</button></div>
     </div>
     <dl class="summary">
       <div><dt>Matched pairs</dt><dd id="count"></dd><small id="grid"></small></div>

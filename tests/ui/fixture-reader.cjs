@@ -19,8 +19,6 @@ module.exports = async function installFixtureReader(page, url, observe) {
     const summary = 'result = {...summarize(sequences, pairs),reason,starts,metadata};';
     once(summary, summary+'\n('+observe.toString()+')(sequences);');
   }
-  const capture = 'video.onloadedmetadata = () => {\n            try {\n                checkSize();';
-  once(capture, capture.replace('= ()', '= async ()'));
   const playback = '                try {\n                    if (startUs) video.currentTime';
   once(playback, `                if (!remote && !segment && !seek && /^drift-[ab]\\.mp4$/.test(file.name)) {
                     const track = await readTrack(file, signal);
