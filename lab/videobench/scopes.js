@@ -174,9 +174,12 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     volume.type='range';volume.id='speaker-level';volume.min='0';volume.max='100';volume.value='65';
     volume.setAttribute('aria-label','Speaker volume');
     const level=()=>Number(volume.value)/100;
+    // The demo tones peak near 0.66. Keep listening levels at the original
+    // gentle 0.055 ceiling without scaling the samples sent to the graphs.
+    const demoGain=()=>level()/12;
     volume.oninput=()=>{
         if(audio)audio.volume=level();
-        if(oscillator)gain.gain.setTargetAtTime(.055*level(),ctx.currentTime,.012);
+        if(toneSource)gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.012);
     };
     const hint=make('small','Sound off','speaker-note');
     hint.id='speaker-note';hint.setAttribute('role','status');
@@ -189,7 +192,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         b.addEventListener('click',fn);buttons.push(b);row.append(b);return b;
     }
     let current=0, playing=false, loop=false, mode='wipe', sound='off', timer=0, last=0, elapsed=0, rate=1;
-    let audio=null, token=0, previous=-1, ctx, oscillator, gain, changes=0;
+    let audio=null, token=0, previous=-1, ctx, toneSource, gain, changes=0;
     const lights=(group,active)=>{for(const [id,b] of Object.entries(group))b.setAttribute('aria-pressed',String(id===active))};
     // A solo timeline indexes one deck directly. Never invent a pair for playback.
     let solo=null;
@@ -216,12 +219,20 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
             audio.onloadedmetadata=audio.onerror=null;
             audio.pause();audio.removeAttribute('src');audio.load();audio=null;
         }
-        if(oscillator){oscillator.stop();oscillator.disconnect();gain.disconnect();oscillator=null}
+        if(toneSource){toneSource.stop();toneSource.disconnect();gain.disconnect();toneSource=null}
         if(ctx){ctx.close().catch(()=>{});ctx=null}
     }
     function announce(){
         hint.textContent=sound==='off'?'Muted': (files[sound]?'Source '+sound.toUpperCase()+' · native audio if present':'Demo tone '+sound.toUpperCase())+
             (changes?' · '+changes+' timing jump'+(changes===1?'':'s'):'');
+    }
+    function cueTone(buffer) {
+        if(toneSource){toneSource.stop();toneSource.disconnect()}
+        toneSource=ctx.createBufferSource();
+        toneSource.buffer=buffer;
+        toneSource.playbackRate.value=rate;
+        toneSource.connect(gain);
+        toneSource.start(0,sourceTime());
     }
     function startAudio() {
         silence();announce();
@@ -229,11 +240,16 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         const stamp=token;
         function failed() {if(stamp===token){silence();hint.textContent='Sound unavailable · try another source or codec'}}
         try {
-            if(!files[sound]){
+            if(getResult().tones){
+                const {samples,sampleRate}=getResult().tones[sound==='a'?0:1];
                 ctx=new AudioContext();
-                oscillator=ctx.createOscillator();gain=ctx.createGain();
-                oscillator.frequency.value=sound==='a'?330:494;
-                gain.gain.value=.055*level();oscillator.connect(gain).connect(ctx.destination);oscillator.start();
+                const buffer=ctx.createBuffer(1,samples.length,sampleRate);
+                buffer.copyToChannel(samples,0);
+                gain=ctx.createGain();
+                gain.gain.value=demoGain();
+                gain.connect(ctx.destination);
+                previous=idx();
+                cueTone(buffer);
                 ctx.resume().catch(failed);
                 return;
             }
@@ -253,7 +269,10 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         const n=idx();
         const jumped=previous>=0 && (n!==previous+1 || Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(current-1)))>15000);
         previous=n;
-        if(jumped){changes++;announce()}
+        if(jumped){
+            changes++;announce();
+            if(toneSource)cueTone(toneSource.buffer);
+        }
         if(audio&&audio.readyState>=1&&(jumped||(!audio.seeking&&Math.abs(audio.currentTime-sourceTime())>.105))){
             audio.currentTime=sourceTime();
             if(audio.paused&&playing)audio.play().catch(()=>{});
@@ -306,7 +325,11 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     const repeat=key(video,'loop','Loop matched pairs','Loop',()=>{loop=!loop;repeat.setAttribute('aria-pressed',String(loop))},false);
     const speed=make('select',null,'tv-key');speed.id='speed';speed.setAttribute('aria-label','Playback speed');
     for (const v of [.25,.5,1,2])speed.add(new Option(v+'×',String(v)));
-    speed.value='1';speed.onchange=()=>{rate=Number(speed.value);if(audio)audio.playbackRate=rate};
+    speed.value='1';speed.onchange=()=>{
+        rate=Number(speed.value);
+        if(audio)audio.playbackRate=rate;
+        if(toneSource)toneSource.playbackRate.value=rate;
+    };
     buttons.push(speed);video.append(speed);
     const views={};
     function setMode(name) {

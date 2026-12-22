@@ -4,6 +4,14 @@ const run = require('./browser.cjs');
 run(async ({p, click, text, done, media, requests, clips}) => {
   // Only inspect the two synthetic tones decoded in this test page.
   await p.evaluate(() => {
+    const start=AudioBufferSourceNode.prototype.start;
+    window.tones=[];
+    AudioBufferSourceNode.prototype.start=function(when,offset,...rest){
+      const samples=this.buffer.getChannelData(0);
+      const cycles=samples.reduce((count,s,i)=>count+(s>0 && samples[i-1]<=0),0);
+      window.tones.push([Math.round(cycles/this.buffer.duration),offset]);
+      return start.call(this,when,offset,...rest);
+    };
     const Original = window.Audio;
     window.testAudio = [];
     window.Audio = class extends Original {
@@ -25,6 +33,15 @@ run(async ({p, click, text, done, media, requests, clips}) => {
     };
   });
 
+  await click('sound-a');
+  await click('play');
+  await click('sound-b');
+  await click('sound-off');
+  await click('play');
+  const tones=await p.evaluate(()=>window.tones);
+  assert.deepEqual(tones.map(row=>row[0]),[400,600]);
+  assert.equal(tones[0][1],1.25);
+  assert(tones[1][1]>=1.125);
   await click('mode-delta');
   assert(await p.locator('#wipe').isHidden());
   await click('mode-wipe');

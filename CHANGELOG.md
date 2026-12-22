@@ -2,6 +2,7 @@
 
 ## Unreleased · VideoBench instruments
 
+* Feed the robot demo’s test tones to both the speaker and the audio graphs. Show the measured [125 ms A/V timing change](SIGNALS.md#relative-audio-timing) and distinguish an empty deck, silent AAC and video without an audio track in [browser tests](tests/ui/console.cjs).
 * Replace the automatic demo and stacked examples with one selectable instrument beneath the monitor. Keep the optional deck demo, report printing and deep links. [Check the console](tests/ui/console.cjs).
 * Add [cadence and gap inspection](SIGNALS.md#frame-rates-and-gaps), side-by-side sample clocks, actual neighboring pictures, gap navigation and CSV. Verify [both directions of 24 and 30 fps](tests/ui/conversion.cjs) against decoded picture hashes.
 * Add deck statistics, [six picture measurements](tests/quality/preview.mjs), [bounded audio meters](tests/quality/audio-meter.mjs) and [relative A/V drift](tests/quality/sync.mjs). Distinguish browser samples from native measurements.

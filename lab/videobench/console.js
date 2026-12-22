@@ -1,7 +1,7 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
 import {mountFilters} from './filters.js?v=console1';
 import {mountCadence} from './cadence.js?v=console1';
-import {analyzeAudio} from './audio-meter.js?v=console1';
+import {analyzeAudio,createMeter} from './audio-meter.js?v=console1';
 import {videoOffsets,estimateDrift} from './sync.js?v=console1';
 
 const get = id => document.getElementById(id);
@@ -239,6 +239,7 @@ export function mountConsole({files,seek,stop,saveRows}) {
         stats(panel,[['Usable windows',good.length+' / '+windows.length],['Last change',ms(good.at(-1).drift)],
             ['Largest change',ms(good.reduce((a,b)=>Math.abs(a.drift)>Math.abs(b.drift)?a:b).drift)],
             ['Min correlation',Math.min(...good.map(p=>p.r)).toFixed(2)]]);
+        if (result.tones) add(panel,'p','','Demo · B skips one picture at 8 fps. Its sound continues, so it falls 125 ms behind the picture.');
         add(panel,'p','caveat','Positive means B sound moved later relative to picture than at the first accepted window. The estimate compares 400 ms of sound every 250 ms, searching ±300 ms around the picture match. Blanks indicate insufficient evidence. Browser playback timing can vary. This cannot establish absolute lip sync.');
         const rows=['deck_a_time_ms,video_offset_ms,rendered_audio_offset_ms,relative_av_drift_ms,correlation',
             ...windows.map(w=>[w.time+result.starts.a/1000,w.video,w.audio,w.drift,w.r].map(field).join(','))];
@@ -254,13 +255,22 @@ export function mountConsole({files,seek,stop,saveRows}) {
         for (const [i,side] of sides.entries()) {
             const card=add(grid,'article','meter side-'+i);
             const top=add(card,'div','meter-top');
-            add(top,'h3','','Deck '+letter(i)+' · Browser audio');
-            const file=files[side];
-            if (!file || !result.sequences[i].length) {
-                add(card,'p','',file?'No preview available.':'Load and inspect a clip with audio.');
+            const tone=result.tones?.[i];
+            const title=tone?'Demo tone · '+tone.frequency+' Hz':'Browser audio';
+            add(top,'h3','','Deck '+letter(i)+' · '+title);
+            if (tone) {
+                const meter=createMeter(tone.sampleRate,tone.samples.length/tone.sampleRate);
+                meter.push([tone.samples]);
+                tracks[i]={...meter.result(),start:0};
+                soundCard(card,tracks[i],i,saveRows);
                 continue;
             }
-            const hint=add(card,'p','caveat','Ready for a silent scan.');
+            const file=files[side];
+            if (!file || !result.sequences[i].length) {
+                add(card,'p','',file?'No preview available.':'Deck '+letter(i)+' is empty.');
+                continue;
+            }
+            const hint=add(card,'p','caveat','Select Measure '+letter(i)+' to scan this video’s soundtrack with the speaker muted.');
             hint.setAttribute('role','status');
             const out=add(card,'div');
             const start=result.starts[side]/1e6;
@@ -296,7 +306,9 @@ export function mountConsole({files,seek,stop,saveRows}) {
             button.id='measure-'+side;
             buttons.push(button);
         }
-        add(sound,'p','caveat','Measures the first two rendered channels at most. Quiet time uses intervals below −60 dBFS. Full-scale counts samples at or above ±1. Measure both tracks for the A/V sync graph.');
+        add(sound,'p','caveat',result.tones
+            ? 'Demo tones share the same level changes. The speaker plays these samples at reduced volume. Open A/V sync to see what happens when B skips a picture.'
+            : 'Measures up to two rendered channels. Quiet time uses intervals below −60 dBFS. Full-scale counts samples at or above ±1. Measure both tracks for the A/V sync graph.');
         showSync();
     }
     return {show,clear,update(i){position=i;cadence.update(i);cursor?.(i);}};

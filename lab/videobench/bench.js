@@ -1,11 +1,11 @@
 // VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
 import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta2';
 import { schedule, QueueError } from './queue.js?v=console1';
-import { example } from './demo.js';
-import { transport, deltaImage } from './scopes.js?v=beta2';
+import { example, demoTones } from './demo.js?v=tones1';
+import { transport, deltaImage } from './scopes.js?v=tones1';
 import { mountQuality } from './quality.js?v=console1';
 import { mountPreview, prepareActivity } from './preview.js?v=console1';
-import { mountConsole } from './console.js?v=console1';
+import { mountConsole } from './console.js?v=tones1';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -863,7 +863,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     const afterGap = demo ? pairs.findIndex(p => p.reference >= 10) : 0;
     signals.show(result, i => { player.stop(); visit(i); });
     visit(afterGap);
-    let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Drag the divider and step across the gap.'
+    let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Step across the gap or open Audio and A/V sync to see its effect.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
     if (preview) note = preview + ' ' + note;
     if (sampling) note = sampling + ' ' + note;
@@ -917,6 +917,7 @@ async function run(demo, inspect = false) {
             await prepareActivity(sequences, signal);
             check(signal);
             result = {...summarize(sequences, pairs),reason,starts,metadata};
+            if (demo) result.tones = demoTones(sequences);
             present(demo, skipped, truncated, seek, identical, partial);
         });
     } catch (e) {

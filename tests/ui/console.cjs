@@ -37,6 +37,12 @@ async function run() {
         const [url]=await once(lines,'line',{signal:AbortSignal.timeout(6000)});
         assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/videobench\/$/);
         makePair(dir);
+        // A silent track is valid PCM. A video without a track has no levels.
+        for (const kind of ['silent','video-only']) {
+            const audio=kind==='silent'?['-f','lavfi','-i','anullsrc=r=48000:cl=mono:d=2','-c:a','aac']:['-an'];
+            execFileSync('ffmpeg',['-nostdin','-v','error','-n','-f','lavfi','-i','testsrc2=size=256x144:rate=12:duration=2',
+                ...audio,'-c:v','libx264','-threads','1',join(dir,kind+'.mp4')]);
+        }
         const mobile=process.env.VIDEOBENCH_WEBKIT==='1';
         browser=mobile?await webkit.launch():process.env.VIDEOBENCH_FIREFOX==='1'?await firefox.launch():
             await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--mute-audio']});
@@ -70,6 +76,21 @@ async function run() {
         await click('demo');
         await p.locator('#demo:enabled').waitFor();
         assert.equal(await p.locator('#count').textContent(),'23',[await p.locator('#status').innerText(), ...issues].join(' '));
+        await tab('audio');
+        const audio=p.locator('#audio-panel');
+        assert.equal(await audio.locator('.trace').count(),4);
+        assert.match(await audio.innerText(),/Demo tone · 400 Hz/);
+        assert.match(await audio.innerText(),/Demo tone · 600 Hz/);
+        assert.doesNotMatch(await audio.innerText(),/Load and inspect|empty/);
+        assert.equal(await p.locator('#sound-off').getAttribute('aria-pressed'),'true');
+        await snap('demo-levels');
+        await tab('sync');
+        assert.equal(await p.locator('#sync-panel .trace').count(),2);
+        const [demoTiming]=await Promise.all([p.waitForEvent('download'),
+            p.getByRole('button',{name:'Save A/V timing'}).click()]);
+        const drift=readFileSync(await demoTiming.path(),'utf8').trim().split(/\r?\n/).slice(1).map(row=>row.split(',')[3]);
+        assert.deepEqual(drift,['0','0','0','0','','','125','125','125','125','']);
+        await snap('demo-drift');
         await tab('cadence');
         await p.locator('.cd-next').click();
         assert.match(await p.locator('.cd-index').innerText(),/Gap 1\/1.*Possible B skip/);
@@ -133,6 +154,24 @@ async function run() {
         console.log('Measured 80 ms step in '+end.length+' windows:',end.map(r=>r[3]).join(', '),'ms');
         await click('clear');
         assert.equal(await p.locator('.trace,.cd-map,.readings').count(),0);
+        for (const kind of ['silent','video-only']) {
+            await p.locator('#a').setInputFiles(join(dir,kind+'.mp4'));
+            await click('inspect');
+            await p.locator('#demo:enabled').waitFor({timeout:30000});
+            await tab('audio');
+            assert.match(await audio.innerText(),/Deck B is empty/);
+            assert.equal(await audio.locator('.trace').count(),0);
+            await click('measure-a');
+            await p.locator('#measure-a').filter({hasText:'Measure'}).waitFor({timeout:16000});
+            if (kind==='silent') {
+                assert.match(await audio.innerText(),/100.0%/,await audio.innerText());
+                assert(await audio.locator('.trace').count()>=2);
+            } else {
+                assert.match(await audio.innerText(),/No playable audio track/,await audio.innerText());
+                assert.equal(await audio.locator('.trace').count(),0);
+            }
+            await click('clear');
+        }
         assert.deepEqual(issues,[]);
         console.log('PASS single instrument, gap navigation, 320–1366 px, filter inventory, clip data, audio, drift, reset.');
     } finally {

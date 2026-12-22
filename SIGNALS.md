@@ -12,7 +12,9 @@ In the [24 to 30 fps test](tests/ui/conversion.cjs), 48 input pictures became 60
 
 ## Relative audio timing
 
-After a comparison, open **Audio** and measure each deck. The browser renders silently from its chosen start, retaining level summaries for up to four seconds. Read the first two rendered channels, sample peak, RMS, quiet time, full-scale sample count and normalized L/R correlation. The render rate can differ from the encoded rate. Peak and RMS have different meanings from true peak and integrated loudness. Use the FFmpeg loudness command for those measures.
+**Run demo** generates two mono test tones at 400 Hz and 600 Hz with the same changing level pattern. The speaker and the meter use the same samples. **Audio** graphs both channels automatically and **A/V sync** shows the measured change. B skips a picture at 8 fps and keeps its sound continuous, so its sound falls 125 ms behind its pictures. Gaps in the graph identify windows where the timing test abstains.
+
+For your own videos, inspect or compare clips and select **Measure A** or **Measure B** under **Audio**. The browser renders silently from its chosen start, retaining level summaries for up to four seconds. Read the first two rendered channels, sample peak, RMS, quiet time, full-scale sample count and normalized L/R correlation. The render rate can differ from the encoded rate. Peak and RMS have different meanings from true peak and integrated loudness. Use the FFmpeg loudness command for those measures.
 
 **A/V sync** plots video time B minus A on accepted pairs. For relative audio drift, compare the 5 ms RMS envelopes in 400 ms windows spaced 250 ms apart. Search within 300 ms of the local picture offset. Reject weak or competing peaks, discontinuities and unstable picture timing. Subtract the first accepted audio-minus-picture difference. A rise of 80 ms means B sound moved 80 ms later relative to its pictures compared with the baseline. A fixed delay cancels. Use the AVAlign command for a constant differential estimate. Neither graph establishes lip sync from a single feed.
 
