@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "6.4"
+BUILD = "6.5"
 MINIMUM = "14.0"
 
 
@@ -27,7 +27,7 @@ def strip_metadata(app):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def make_app(staging, architectures):
+def make_app(staging, architectures, preview):
     app = staging / "VideoBench.app"
     contents = app / "Contents"
     resources = contents / "Resources"
@@ -38,10 +38,11 @@ def make_app(staging, architectures):
     version = manifest["upstreamUIVersion"].split("-")[0]
     run("iconutil", "-c", "icns", ROOT / "Artwork/VideoBench.iconset",
         "-o", resources / "VideoBench.icns")
+    name = "VideoBench Preview" if preview else "VideoBench"
     info = {
-        "CFBundleIdentifier": IDENTIFIER,
-        "CFBundleName": "VideoBench",
-        "CFBundleDisplayName": "VideoBench",
+        "CFBundleIdentifier": IDENTIFIER + (".preview" if preview else ""),
+        "CFBundleName": name,
+        "CFBundleDisplayName": name,
         "CFBundleExecutable": "VideoBench",
         "CFBundlePackageType": "APPL",
         "CFBundleIconFile": "VideoBench.icns",
@@ -61,8 +62,8 @@ def make_app(staging, architectures):
     for arch in architectures:
         target = staging / ("VideoBench-" + arch)
         run("xcrun", "swiftc", "-O", "-target", arch + "-apple-macos" + MINIMUM,
-            "-module-cache-path", staging / "ModuleCache", ROOT / "Sources/StaticServer.swift",
-            ROOT / "Sources/main.swift", "-framework", "AppKit", "-framework", "WebKit",
+            "-module-cache-path", staging / "ModuleCache", *sorted((ROOT / "Sources").glob("*.swift")),
+            "-framework", "AppKit", "-framework", "WebKit",
             "-o", target)
         slices.append(target)
     if len(slices) == 1:
@@ -83,6 +84,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", choices=["arm64", "x86_64", "universal"], default="universal")
     parser.add_argument("--output-dir", choices=["build", "dist"], default="build")
+    parser.add_argument("--preview", action="store_true", help="Use a separate app identity for side-by-side testing")
     args = parser.parse_args()
     arches = ["arm64", "x86_64"] if args.arch == "universal" else [args.arch]
     dest = ROOT / args.output_dir
@@ -92,10 +94,10 @@ def main():
     dest.mkdir(exist_ok=True)
     if app.exists():
         previous = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-        if previous.get("CFBundleIdentifier") != IDENTIFIER:
+        if previous.get("CFBundleIdentifier") != IDENTIFIER + (".preview" if args.preview else ""):
             raise SystemExit("Another application occupies the output directory")
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
-        staged = make_app(Path(tmp), arches)
+        staged = make_app(Path(tmp), arches, args.preview)
         previous = dest / "VideoBench.previous.app"
         if previous.exists() or previous.is_symlink():
             raise SystemExit("Review the previous backup in " + str(previous))

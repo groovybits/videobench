@@ -14,6 +14,7 @@ final class PrintMessageHandler: NSObject, WKScriptMessageHandler {
 final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, NSWindowDelegate {
     let server: StaticServer
     let web: WKWebView
+    let capture = CaptureBridge()
     weak var appDelegate: BenchApp?
     private var downloads = [ObjectIdentifier: (URL, URL)]()
     private var activeDownloads = [ObjectIdentifier: WKDownload]()
@@ -25,15 +26,21 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         configuration.allowsAirPlayForMediaPlayback = false
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.userContentController.addUserScript(WKUserScript(source: "window.print = function() { window.webkit.messageHandlers.printReport.postMessage(null); };", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if !tools {
+            configuration.preferences.inactiveSchedulingPolicy = .none
+            configuration.userContentController.addScriptMessageHandler(capture, contentWorld: .page, name: "videoBenchCapture")
+        }
         web = WKWebView(frame: .zero, configuration: configuration)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 940), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = tools ? "VideoBench Tools" : "VideoBench"
+        let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "VideoBench"
+        window.title = tools ? appName + " Tools" : appName
         window.minSize = NSSize(width: 840, height: 560)
         window.contentView = web
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.fullScreenPrimary]
         window.tabbingMode = .disallowed
         super.init(window: window)
+        capture.owner = self
         window.delegate = self
         let printHandler = PrintMessageHandler(); printHandler.target = self
         configuration.userContentController.add(printHandler, name: "printReport")
@@ -49,6 +56,8 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     required init?(coder: NSCoder) { fatalError("Not used") }
     func windowWillClose(_ notification: Notification) {
         isClosing = true
+        capture.reset()
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "videoBenchCapture", contentWorld: .page)
         web.stopLoading()
         cancelDownloads()
         appDelegate?.windows.removeAll { $0 === self }
@@ -104,7 +113,11 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let self, !self.isClosing else { completionHandler(nil); return }
+            if panel.urls.count == 1 { self.capture.authorize(panel.urls[0]) }
+            completionHandler(panel.urls)
+        }
     }
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = NSAlert(); alert.messageText = "VideoBench"; alert.informativeText = message
@@ -155,7 +168,11 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled { return }
         showError(error)
     }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        capture.reset()
+    }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        capture.reset()
         let alert = NSAlert(); alert.messageText = "VideoBench needs to reload"
         alert.informativeText = "The video workspace stopped. Reload it, then choose your clips again."
         alert.addButton(withTitle: "Reload"); alert.addButton(withTitle: "Cancel")
@@ -198,7 +215,7 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         if !flag { _ = makeWindow() }; return true
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ notification: Notification) { windows.forEach { $0.cancelDownloads() }; server?.stop() }
+    func applicationWillTerminate(_ notification: Notification) { windows.forEach { $0.capture.reset(); $0.cancelDownloads() }; server?.stop() }
     private var current: BenchWindow? { windows.first { $0.window === NSApp.keyWindow } ?? windows.first }
     @objc func newComparison() { _ = makeWindow() }
     @objc func showTools() { _ = makeWindow(tools: true) }

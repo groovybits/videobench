@@ -1,0 +1,162 @@
+import Foundation
+import WebKit
+
+// Only a file picked in this window can become a deck. No filesystem path or
+// network URL is accepted from the page. Forget grants on navigation or close.
+private struct Pick {
+    let url: URL
+    let size: Int
+    let modified: Date
+    let identity: AnyHashable
+
+    init?(_ selected: URL) {
+        guard selected.isFileURL else { return nil }
+        let file = selected.resolvingSymlinksInPath()
+        guard let info = try? file.resourceValues(forKeys: [
+            .isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .fileResourceIdentifierKey
+        ]), info.isRegularFile == true, let bytes = info.fileSize, bytes > 0,
+        let date = info.contentModificationDate, let id = info.fileResourceIdentifier as? AnyHashable else { return nil }
+        url = file
+        size = bytes
+        modified = date
+        identity = id
+    }
+    func matches(_ data: [String: Any]) -> Bool {
+        guard let name = data["name"] as? String, name == url.lastPathComponent,
+              data["size"] as? Int == size, let ms = data["modified"] as? Double else { return false }
+        return abs(ms - modified.timeIntervalSince1970 * 1000) < 2
+    }
+    var current: Bool {
+        guard let now = Pick(url) else { return false }
+        return now.identity == identity && now.size == size && now.modified == modified
+    }
+}
+
+// Only the private serial queue touches the reader. Ask for one small batch
+// at a time so a covered window cannot leave an unbounded pile of pixel data.
+private final class DecodeJob {
+    var reader: MovieReader?
+    var file: Pick?
+    func close() {
+        reader?.cancel()
+        reader = nil
+        file = nil
+    }
+    func pull() throws -> [String: Any] {
+        guard let reader else { throw CocoaError(.fileReadUnknown) }
+        var frames = [[String: Any]]()
+        var bytes = 0
+        while frames.count < 16 && bytes < 768 * 1024 {
+            guard let frame = try reader.next() else {
+                guard file?.current == true else { throw CocoaError(.fileReadUnknown) }
+                close()
+                return ["frames":frames, "done":true]
+            }
+            bytes += frame.rgba.count
+            frames.append(["us":frame.timeUs, "pixels":frame.rgba.base64EncodedString()])
+        }
+        return ["frames":frames, "done":false]
+    }
+}
+
+final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
+    weak var owner: BenchWindow?
+    private let queue = DispatchQueue(label: "net.ensomnia.videobench.decode", qos: .userInitiated)
+    private var pending = [Pick]()
+    private var decks = [String: Pick]()
+    private var job: DecodeJob?
+    private var activity: NSObjectProtocol?
+    private var busy = false
+    var isActive: Bool { activity != nil }
+
+    func authorize(_ url: URL) {
+        if let grant = Pick(url) {
+            pending = Array(pending.suffix(1)) + [grant]
+        }
+    }
+    func stop() {
+        if let old = job { queue.async { old.close() } }
+        job = nil
+        busy = false
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
+    }
+    func reset() {
+        stop()
+        pending.removeAll()
+        decks.removeAll()
+    }
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage,
+                               replyHandler reply: @escaping (Any?, String?) -> Void) {
+        guard let owner, message.webView === owner.web, message.frameInfo.isMainFrame,
+              let url = message.frameInfo.request.url,
+              owner.server.localPath(url) == "lab/videobench/index.html",
+              let data = message.body as? [String: Any], let op = data["op"] as? String else {
+            reply(nil, "Unavailable")
+            return
+        }
+        let side = data["side"] as? String ?? ""
+        switch op {
+        case "select":
+            guard !isActive, side == "a" || side == "b" else { reply(false,nil); return }
+            decks[side] = nil
+            let matching = pending.indices.filter { pending[$0].matches(data) }
+            guard matching.count == 1, let index = matching.first else { reply(false,nil); return }
+            decks[side] = pending.remove(at: index)
+            reply(true,nil)
+            return
+        case "begin":
+            guard !isActive else { reply(nil,"Already comparing"); return }
+            job = DecodeJob()
+            activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
+                reason: "Compare local video clips in VideoBench")
+            reply(true,nil)
+            return
+        case "end":
+            stop()
+            reply(true,nil)
+            return
+        default: break
+        }
+        guard let job, !busy, let pick = decks[side], ["inspect","open","pull"].contains(op)
+            else { reply(nil,"Unavailable clip"); return }
+        busy = true
+        queue.async {
+            let response: [String: Any]
+            do {
+                switch op {
+                case "inspect":
+                    job.close()
+                    guard pick.current else { throw CocoaError(.fileReadUnknown) }
+                    let details = try MovieReader.inspect(url: pick.url)
+                    response = ["width": details.width, "height": details.height, "durationUs": details.durationUs]
+                case "open":
+                    guard job.reader == nil, pick.current,
+                          let start = data["startUs"] as? Int, let end = data["endUs"] as? Int,
+                          let width = data["width"] as? Int, let height = data["height"] as? Int
+                    else { throw CocoaError(.fileReadUnknown) }
+                    job.file = pick
+                    job.reader = try MovieReader(url: pick.url, startUs: start, endUs: end, width: width, height: height)
+                    response = ["opened":true]
+                default:
+                    guard job.file?.identity == pick.identity else { throw CocoaError(.fileReadUnknown) }
+                    response = try job.pull()
+                }
+            } catch {
+                job.close()
+                DispatchQueue.main.async {
+                    if self.job === job { self.busy = false }
+                    reply(nil, "Cannot read this local video")
+                }
+                return
+            }
+            DispatchQueue.main.async {
+                guard self.job === job else { reply(nil,"Cancelled"); return }
+                self.busy = false
+                reply(response,nil)
+            }
+        }
+    }
+}
