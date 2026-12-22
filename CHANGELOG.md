@@ -2,6 +2,9 @@
 
 ## After Beta 6
 
+* Local clips chosen through the Mac app can now use the macOS decoder to continue comparison while the window is covered. The desktop transport tracks playback while hidden and cues the decks on return. Browser-only capture still stops on a hidden tab.
+* [Recheck the Firefox warning columns](tests/ui/CAPTURE.md#firefox-capture-warning-checks). All eight CSV comparisons agreed on the revised build. Keep the earlier failures and the unresolved WebKit counter discrepancy in the test history.
+
 * [Record four Firefox repeats](tests/ui/CAPTURE.md#results-on-december-22) with 32/32 pictures on both fallbacks. The two warning columns still varied in four of eight export comparisons. Three separate cut and hold runs retained all 27 eligible pairs in each direction.
 
 * [Verify pictures as well as browser timestamps](tests/ui/CAPTURE.md#verify-the-picture-behind-each-firefox-timestamp). Wait for the opening picture on short local files, handle provisional callbacks and require retries to preserve earlier timestamps and pixels. Check real repeated frames, cuts, unrelated clips, cancellation and playback fallback separately.
