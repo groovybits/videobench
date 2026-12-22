@@ -48,6 +48,7 @@ run(async ({p, click, done, fixture, text, requests}) => {
     await click('compare');
     await done();
     const count = Number(await text('count'));
+    if (await note.isVisible()) console.log('Capture report', await note.innerText());
     assert(count >= 100 && count <= 120, count + ' pairs · ' + await text('status'));
     assert.equal(await p.evaluate(() => window.videoLoads), expected);
     assert.equal(await p.locator('#decoding video').count(), 0);

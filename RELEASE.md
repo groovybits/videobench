@@ -150,7 +150,7 @@ python3 -B "$ph/benchmark/experiments/audio-assist/measure.py" "$cli" "$ff" > au
 
 Follow [the browser and WebAssembly instructions](README.md#verify-the-release) for independent decks, paired controls, queue contention, signal charts, stress and WebKit tests. Use [the container checks](HOME.md#boundaries-and-checks) on an idle home instance and [test offline analysis](HOME.md#test-without-personal-footage) with generated media. Test equipment affects presentation counts. The native helper checks require Python assertions and Cargo offline mode after dependencies have been fetched. See [known limits](SECURITY.md).
 
-After publication, `python3 tools/suite.py --remote` checks the five public GitHub tag targets from a Git checkout of this release. `python3 tools/verify.py --live` compares the 30 deployed files to the checkout. A later website deployment may legitimately differ.
+After publication, `python3 tools/suite.py --remote` checks the five public GitHub tag targets from a Git checkout of this release. `python3 tools/verify.py --live` compares each deployed file with the checkout, including the separate tools page. The Beta 6 check covered 33 files and the player directory URL. A later website deployment may legitimately differ.
 
 ## Release policy and roadmap
 

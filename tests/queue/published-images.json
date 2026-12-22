@@ -1,0 +1,33 @@
+{
+  "checked_utc": "2026-12-22T18:16:23+00:00",
+  "registry": "ghcr.io/groovybits/videobench",
+  "scope": "Anonymous registry metadata only. Revision is the org.opencontainers.image.revision label verified in both platform configs per index. No layer downloads or runtime checks.",
+  "indexes": [
+    {
+      "tags": ["edge", "sha-04ee177eba2d082246df6c9b5c33cb34696d4c10"],
+      "digest": "sha256:9881af6b9396d479c0a3ebe35a172dd200e5e8120bc97409424c28bbc94359d7",
+      "revision": "04ee177eba2d082246df6c9b5c33cb34696d4c10",
+      "linux/amd64": {
+        "manifest": "sha256:b052598bcf541010de61345e0ec62dee50728413ca56888382184e347718c7fe",
+        "config": "sha256:a3c2f3c812761c42e258f1fd9f642d554c75b1567ca10004b446f8aef10dfc27"
+      },
+      "linux/arm64": {
+        "manifest": "sha256:b60fa47baed218154eedd51b0914a38b1cdf21bb33383b4c7dab1f84a9557369",
+        "config": "sha256:dc4216e5582b95f44386a18836006dfd4c98e84b0c5086ede379c7c79efe07cb"
+      }
+    },
+    {
+      "tags": ["0.2.0-beta.6"],
+      "digest": "sha256:b1ec023365a09c58af5bdacc93a3117810bdb9779176a06e30939f5617a10a2a",
+      "revision": "c2629dee1ea00d7d1cc00afb63e7df804eb448a1",
+      "linux/amd64": {
+        "manifest": "sha256:0a992b0384eeaf84abc14b2dfee7248d2c4d6d6343a52b1b4cfabb22f55e2999",
+        "config": "sha256:5ff0db00939a3a57cada19c7eafc507d0c4a927002f80fdd2d26fb421fa3a6f4"
+      },
+      "linux/arm64": {
+        "manifest": "sha256:50c4cbfaea8ca107d53e4f26bd7fad5c1a87b3a69452ad7f41980f4c14d836bb",
+        "config": "sha256:e46befe7634010038d2f6647a8a5759409a39f5644d2cd434a590025890fa8ba"
+      }
+    }
+  ]
+}

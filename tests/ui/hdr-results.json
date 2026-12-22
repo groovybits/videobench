@@ -1,0 +1,322 @@
+{
+  "scope": "Generated 192 by 112 10-bit BT.2020 signals at 15 fps for 2 seconds, Deck A through original playback. Pixel differences verify motion only. Display luminance and color fidelity were not measured.",
+  "ffmpeg": "9.0.1",
+  "runs": [
+    {
+      "browser": "chromium 159.0.8154.113",
+      "graphics": "default",
+      "observations": [
+        {
+          "meta": {
+            "codec_name": "hevc",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 292,
+          "from": 0.059,
+          "to": 0.5751,
+          "size": [
+            192,
+            112
+          ]
+        },
+        {
+          "meta": {
+            "codec_name": "hevc",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "arib-std-b67",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 325,
+          "from": 0.0514,
+          "to": 0.5518,
+          "size": [
+            192,
+            112
+          ]
+        },
+        {
+          "meta": {
+            "codec_name": "vp9",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 248,
+          "from": 0.0556,
+          "to": 0.5556,
+          "size": [
+            192,
+            112
+          ]
+        },
+        {
+          "meta": {
+            "codec_name": "vp9",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "arib-std-b67",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 311,
+          "from": 0.0609,
+          "to": 0.5611,
+          "size": [
+            192,
+            112
+          ]
+        }
+      ]
+    },
+    {
+      "browser": "webkit 26.5",
+      "graphics": "default",
+      "observations": [
+        {
+          "meta": {
+            "codec_name": "hevc",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 318,
+          "from": 0.06598850052786302,
+          "to": 0.5668757490568161,
+          "size": [
+            192,
+            112
+          ]
+        },
+        {
+          "meta": {
+            "codec_name": "hevc",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "arib-std-b67",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 337,
+          "from": 0.07012875100082588,
+          "to": 0.57097083445228,
+          "size": [
+            192,
+            112
+          ]
+        },
+        {
+          "meta": {
+            "codec_name": "vp9",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 239,
+          "from": 0.065030208,
+          "to": 0.581687834,
+          "size": [
+            192,
+            112
+          ]
+        },
+        {
+          "meta": {
+            "codec_name": "vp9",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "arib-std-b67",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 286,
+          "from": 0.054606876,
+          "to": 0.557466293,
+          "size": [
+            192,
+            112
+          ]
+        }
+      ]
+    },
+    {
+      "browser": "firefox 153.0",
+      "graphics": "default",
+      "observations": [
+        {
+          "meta": {
+            "codec_name": "hevc",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 316,
+          "from": 0.163763,
+          "to": 0.703462,
+          "size": [
+            192,
+            112
+          ]
+        },
+        {
+          "meta": {
+            "codec_name": "hevc",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "arib-std-b67",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 316,
+          "from": 0.084414,
+          "to": 0.623572,
+          "size": [
+            192,
+            112
+          ]
+        },
+        {
+          "meta": {
+            "codec_name": "vp9",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 296,
+          "from": 0.083469,
+          "to": 0.623253,
+          "size": [
+            192,
+            112
+          ]
+        },
+        {
+          "meta": {
+            "codec_name": "vp9",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "arib-std-b67",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 286,
+          "from": 0.124654,
+          "to": 0.667,
+          "size": [
+            192,
+            112
+          ]
+        }
+      ]
+    },
+    {
+      "browser": "chromium 159.0.8154.113",
+      "graphics": "--disable-gpu",
+      "observations": [
+        {
+          "meta": {
+            "codec_name": "hevc",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "browser rejected",
+          "reason": 4
+        },
+        {
+          "meta": {
+            "codec_name": "hevc",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "arib-std-b67",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "browser rejected",
+          "reason": 4
+        },
+        {
+          "meta": {
+            "codec_name": "vp9",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "smpte2084",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 256,
+          "from": 0.0569,
+          "to": 0.5736,
+          "size": [
+            192,
+            112
+          ]
+        },
+        {
+          "meta": {
+            "codec_name": "vp9",
+            "pix_fmt": "yuv420p10le",
+            "color_range": "tv",
+            "color_space": "bt2020nc",
+            "color_transfer": "arib-std-b67",
+            "color_primaries": "bt2020",
+            "nb_read_frames": "30"
+          },
+          "outcome": "moving picture",
+          "pixelsChanged": 297,
+          "from": 0.0599,
+          "to": 0.5761,
+          "size": [
+            192,
+            112
+          ]
+        }
+      ]
+    }
+  ]
+}

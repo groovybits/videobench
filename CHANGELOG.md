@@ -2,6 +2,20 @@
 
 ## After Beta 6
 
+* [Record four Firefox repeats](tests/ui/CAPTURE.md#results-on-december-22) with 32/32 pictures on both fallbacks. The two warning columns still varied in four of eight export comparisons. Three separate cut and hold runs retained all 27 eligible pairs in each direction.
+
+* [Verify pictures as well as browser timestamps](tests/ui/CAPTURE.md#verify-the-picture-behind-each-firefox-timestamp). Wait for the opening picture on short local files, handle provisional callbacks and require retries to preserve earlier timestamps and pixels. Check real repeated frames, cuts, unrelated clips, cancellation and playback fallback separately.
+* [Generate a physical iPhone test kit](tests/ui/IPHONE.md) with independent starts, an audio delay, a twelve-frame cut and expected pair maps.
+
+* [Check the published Podman images and rollback](tests/queue/PUBLISHED.md) using versioned assets, one and three queue slots and fixed resource limits.
+
+* [Run the MP4 index worker with the player](tests/ui/CAPTURE.md#feed-the-worker-index-to-the-player) in desktop tests. Check late portrait selections, drift exports and a single clean decoder restart after an incomplete packet. Keep ordinary playback differences visible.
+
+* [Check decoder fallback and cancellation](tests/ui/CAPTURE.md#exercise-fallback-after-an-unsupported-track-or-partial-decode). Record differences between browser timestamps, sampled pixels and exported pairs. Firefox playback can repeat a picture while advancing the clock.
+* [Compare MP4Box.js packet tables](tests/ui/CAPTURE.md#read-an-mp4-packet-table-in-a-browser-worker) and decoded picture numbers against FFprobe and the generated sequence at the start, after a late seek and after a backward seek.
+
+* Compare [the 59.94 fps picture and sound graphs](tests/ui/CAPTURE.md#check-the-5994-fps-picture-and-sound-graphs) with FFprobe timestamps and a separate FFmpeg audio measurement. The packet experiment runs only on generated fixtures in a local browser test.
+* [Check original playback of 10-bit HDR-tagged signals](tests/ui/CAPTURE.md#original-playback-of-10-bit-hdr-tagged-signals) in three desktop engines and separate browser codec rejection from a player failure.
 * Keep the workbench surface behind all seven instruments. Read both decks side by side on laptops, with picture and sound timing on matching axes. Longer readings and expanded help use the page. [Instrument checks](tests/ui/instruments.cjs) cover the bottom controls, gap thumbnails, tab switching and playback position.
 
 * Keep both decks, the picture, transport and the selected instrument together on a laptop. On phones, show the tapes side by side and fold the setup after playback starts or a pair is found. **Edit decks** restores it. [Layout checks](tests/ui/compact.cjs) use the demo and generated local video at six viewport sizes.

@@ -1,0 +1,194 @@
+{
+  "date": "2026-12-22",
+  "player_sha256": "d2ee50a7cd1a657d9c26489562f137b9e5cc315d6b1279757f63102d2c8c33e9",
+  "purpose": "Generated 16 fps desktop playback checks. Outside the 386 native comparisons.",
+  "before": {
+    "player": "773aa0daf9cc862d810d00af8050e30a2daac9ea",
+    "two_track": 28,
+    "persistent_short_read": 28,
+    "per_case": 32
+  },
+  "notes": {
+    "i1": "Firefox without extra callback observers",
+    "i2": "Firefox with simultaneous early canvas and callback logging",
+    "i3": "Firefox forced clock jump on repeated short packet at eight pictures",
+    "iwk": "Desktop WebKit with callback logging",
+    "ichrome": "Desktop Chrome",
+    "i4": "Isolated Firefox without extra callback observers"
+  },
+  "columns": [
+    "retained",
+    "verified_pixels",
+    "early_observations",
+    "corrected_early",
+    "lost_early",
+    "ambiguous",
+    "accepted_pairs",
+    "csv_sha256_prefix"
+  ],
+  "reports": {
+    "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4": {
+      "a_capture_warning": 0,
+      "b_capture_warning": 0,
+      "reports": 28
+    },
+    "9be3eb86265ef04ea7a7499b50b80995538269e6c88a8bc0a8ebf842cd3e7b19": {
+      "a_capture_warning": 1,
+      "b_capture_warning": 1,
+      "reports": 8
+    }
+  },
+  "fallback": [
+    {
+      "trial": "i1",
+      "browser": "Browser 153.0",
+      "ordinary_multi": [32,32,0,0,0,0,32,"5d3f3921"],
+      "unsupported_multi": [32,32,0,0,0,0,32,"5d3f3921"],
+      "ordinary_plain": [32,32,0,0,0,0,32,"9be3eb86"],
+      "fault_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "recover_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "retry_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "differences": [
+        "fault CSV differs from ordinary"
+      ],
+      "passed": false
+    },
+    {
+      "trial": "i2",
+      "browser": "Browser 153.0",
+      "ordinary_multi": [32,32,4,2,0,0,32,"5d3f3921"],
+      "unsupported_multi": [32,32,1,1,0,0,32,"5d3f3921"],
+      "ordinary_plain": [32,32,1,1,0,0,32,"5d3f3921"],
+      "fault_plain": [32,32,2,2,0,0,32,"5d3f3921"],
+      "recover_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "retry_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "differences": [],
+      "passed": true
+    },
+    {
+      "trial": "i3",
+      "browser": "Browser 153.0",
+      "ordinary_multi": [32,32,0,0,0,0,32,"5d3f3921"],
+      "unsupported_multi": [32,32,0,0,0,0,32,"9be3eb86"],
+      "ordinary_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "fault_plain": [32,32,0,0,0,0,32,"9be3eb86"],
+      "recover_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "retry_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "differences": [
+        "unsupported CSV differs from ordinary",
+        "fault CSV differs from ordinary"
+      ],
+      "passed": false
+    },
+    {
+      "trial": "i4",
+      "browser": "Browser 153.0",
+      "ordinary_multi": [32,32,0,0,0,0,32,"9be3eb86"],
+      "unsupported_multi": [32,32,0,0,0,0,32,"5d3f3921"],
+      "ordinary_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "fault_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "recover_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "retry_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "differences": [
+        "unsupported CSV differs from ordinary"
+      ],
+      "passed": false
+    },
+    {
+      "trial": "iwk",
+      "browser": "Browser 26.5",
+      "ordinary_multi": [32,32,0,0,0,0,32,"9be3eb86"],
+      "unsupported_multi": [32,32,0,0,0,0,32,"9be3eb86"],
+      "ordinary_plain": [32,32,0,0,0,0,32,"9be3eb86"],
+      "fault_plain": [32,32,0,0,0,0,32,"9be3eb86"],
+      "recover_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "retry_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "differences": [],
+      "passed": true
+    },
+    {
+      "trial": "ichrome",
+      "browser": "Browser 159.0.8154.113",
+      "ordinary_multi": [32,32,0,0,0,0,32,"5d3f3921"],
+      "unsupported_multi": [32,32,0,0,0,0,32,"5d3f3921"],
+      "ordinary_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "fault_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "recover_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "retry_plain": [32,32,0,0,0,0,32,"5d3f3921"],
+      "differences": [],
+      "passed": true
+    }
+  ],
+  "controls_columns": [
+    "accepted",
+    "unexpected",
+    "missing"
+  ],
+  "separate_files": [
+    {
+      "trial": "i1",
+      "cut": [
+        27,
+        0,
+        0
+      ],
+      "reverse cut": [
+        27,
+        0,
+        0
+      ],
+      "unrelated": "0 pairs, quality —",
+      "reverse unrelated": "0 pairs, quality —",
+      "passed": true
+    },
+    {
+      "trial": "i2",
+      "cut": [
+        27,
+        0,
+        0
+      ],
+      "reverse cut": [
+        27,
+        0,
+        0
+      ],
+      "unrelated": "0 pairs, quality —",
+      "reverse unrelated": "0 pairs, quality —",
+      "passed": true
+    },
+    {
+      "trial": "i4",
+      "cut": [
+        27,
+        0,
+        0
+      ],
+      "reverse cut": [
+        27,
+        0,
+        0
+      ],
+      "unrelated": "0 pairs, quality —",
+      "reverse unrelated": "0 pairs, quality —",
+      "passed": true
+    }
+  ],
+  "source": "6b1dfa35d95a047300de20d35e56bdad8a4636a8",
+  "container_workflow": "https://github.com/groovybits/videobench/actions/runs/51152541110",
+  "other_checks": {
+    "synthetic_clock_cases": 25,
+    "firefox": {
+      "portrait_numbered_direct": 240,
+      "audio_bins_per_side": 160,
+      "reference_audio_delay_ms": [
+        1001,
+        1081
+      ],
+      "hls_duration": "pass",
+      "late_zoom": "pass",
+      "second_deck_stall": "pass"
+    },
+    "physical_iphone": "pending"
+  }
+}

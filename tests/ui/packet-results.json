@@ -1,0 +1,662 @@
+{
+  "date": "2026-12-22",
+  "scope": "Generated AVC on desktop only. See CAPTURE.md for conditions, CSV gates and limitations.",
+  "runs": [
+    {
+      "desktop": "chromium 159.0.8154.113",
+      "index": [
+        {
+          "file": "tail.mp4",
+          "packets": 7793,
+          "metadataBytes": 158282,
+          "editTicks": 2002,
+          "attempts": [
+            {
+              "first": 0,
+              "last": 239,
+              "count": 240
+            },
+            {
+              "first": 7440,
+              "last": 7673,
+              "count": 180
+            },
+            {
+              "first": 480,
+              "last": 659,
+              "count": 149
+            }
+          ]
+        },
+        {
+          "file": "head.mp4",
+          "packets": 7793,
+          "metadataBytes": 131072,
+          "editTicks": 2002,
+          "attempts": [
+            {
+              "first": 0,
+              "last": 239,
+              "count": 240
+            },
+            {
+              "first": 7440,
+              "last": 7673,
+              "count": 180
+            },
+            {
+              "first": 480,
+              "last": 659,
+              "count": 149
+            }
+          ]
+        }
+      ],
+      "landscape": {
+        "selectedPairs": 240,
+        "exactPairs": 240,
+        "offsetOver1ms": 0,
+        "levels": [
+          "Audio bins a 160 0.5 4.5",
+          "Audio bins b 160 1.501 5.501"
+        ],
+        "driftMs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80
+        ]
+      },
+      "portrait": {
+        "selectedPairs": 240,
+        "exactPairs": 240,
+        "offsetOver1ms": 0,
+        "levels": [
+          "Audio bins a 160 18.5 22.5",
+          "Audio bins b 160 19.501 23.501"
+        ],
+        "driftMs": [
+          0,
+          -5,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          75,
+          75,
+          75,
+          80,
+          80,
+          80,
+          80
+        ]
+      },
+      "recovery": {
+        "passedFullGate": true,
+        "cases": [
+          {
+            "case": "ordinary-multi",
+            "attemptedDecoders": 0,
+            "closed": 0,
+            "firstAttemptDiscarded": 0,
+            "projected": 0,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 1,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          },
+          {
+            "case": "unsupported-multi",
+            "attemptedDecoders": 0,
+            "closed": 0,
+            "firstAttemptDiscarded": 0,
+            "projected": 0,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 1,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          },
+          {
+            "case": "ordinary-plain",
+            "attemptedDecoders": 0,
+            "closed": 0,
+            "firstAttemptDiscarded": 0,
+            "projected": 0,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 1,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          },
+          {
+            "case": "fault-plain",
+            "attemptedDecoders": 2,
+            "closed": 2,
+            "firstAttemptDiscarded": 27,
+            "projected": 54,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 1,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          },
+          {
+            "case": "recover-plain",
+            "attemptedDecoders": 2,
+            "closed": 2,
+            "firstAttemptDiscarded": 27,
+            "projected": 59,
+            "committedDirect": 32,
+            "aborted": false,
+            "playbackAttempts": 0,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          },
+          {
+            "case": "cancel-plain",
+            "attemptedDecoders": 1,
+            "closed": 1,
+            "firstAttemptDiscarded": 0,
+            "projected": 27,
+            "committedDirect": 0,
+            "aborted": true,
+            "playbackAttempts": 0,
+            "timestamps": 0,
+            "adjacentEqualRGBAus": []
+          },
+          {
+            "case": "retry-plain",
+            "attemptedDecoders": 1,
+            "closed": 1,
+            "firstAttemptDiscarded": 0,
+            "projected": 32,
+            "committedDirect": 32,
+            "aborted": false,
+            "playbackAttempts": 0,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          }
+        ]
+      }
+    },
+    {
+      "desktop": "webkit 26.5",
+      "index": [
+        {
+          "file": "tail.mp4",
+          "packets": 7793,
+          "metadataBytes": 158282,
+          "editTicks": 2002,
+          "attempts": [
+            {
+              "first": 0,
+              "last": 239,
+              "count": 240
+            },
+            {
+              "first": 7440,
+              "last": 7673,
+              "count": 180
+            },
+            {
+              "first": 480,
+              "last": 659,
+              "count": 149
+            }
+          ]
+        },
+        {
+          "file": "head.mp4",
+          "packets": 7793,
+          "metadataBytes": 131072,
+          "editTicks": 2002,
+          "attempts": [
+            {
+              "first": 0,
+              "last": 239,
+              "count": 240
+            },
+            {
+              "first": 7440,
+              "last": 7673,
+              "count": 180
+            },
+            {
+              "first": 480,
+              "last": 659,
+              "count": 149
+            }
+          ]
+        }
+      ],
+      "landscape": {
+        "selectedPairs": 240,
+        "exactPairs": 240,
+        "offsetOver1ms": 0,
+        "levels": [
+          "Audio bins a 160 0.5 4.5",
+          "Audio bins b 160 1.501 5.501"
+        ],
+        "driftMs": [
+          0,
+          0,
+          0,
+          5,
+          5,
+          5,
+          5,
+          null,
+          85,
+          80,
+          80,
+          80,
+          80,
+          85,
+          85
+        ]
+      },
+      "portrait": {
+        "selectedPairs": 240,
+        "exactPairs": 240,
+        "offsetOver1ms": 0,
+        "levels": [
+          "Audio bins a 160 18.5 22.5",
+          "Audio bins b 160 19.501 23.501"
+        ],
+        "driftMs": [
+          0,
+          -5,
+          -5,
+          -5,
+          -5,
+          -5,
+          -5,
+          null,
+          75,
+          75,
+          75,
+          75,
+          70,
+          70,
+          75
+        ]
+      },
+      "recovery": {
+        "passedFullGate": true,
+        "cases": [
+          {
+            "case": "ordinary-multi",
+            "attemptedDecoders": 0,
+            "closed": 0,
+            "firstAttemptDiscarded": 0,
+            "projected": 0,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 2,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "9be3eb86265ef04ea7a7499b50b80995538269e6c88a8bc0a8ebf842cd3e7b19",
+            "reportedSkips": true
+          },
+          {
+            "case": "unsupported-multi",
+            "attemptedDecoders": 0,
+            "closed": 0,
+            "firstAttemptDiscarded": 0,
+            "projected": 0,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 2,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "9be3eb86265ef04ea7a7499b50b80995538269e6c88a8bc0a8ebf842cd3e7b19",
+            "reportedSkips": true
+          },
+          {
+            "case": "ordinary-plain",
+            "attemptedDecoders": 0,
+            "closed": 0,
+            "firstAttemptDiscarded": 0,
+            "projected": 0,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 2,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "9be3eb86265ef04ea7a7499b50b80995538269e6c88a8bc0a8ebf842cd3e7b19",
+            "reportedSkips": true
+          },
+          {
+            "case": "fault-plain",
+            "attemptedDecoders": 2,
+            "closed": 2,
+            "firstAttemptDiscarded": 27,
+            "projected": 55,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 2,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "9be3eb86265ef04ea7a7499b50b80995538269e6c88a8bc0a8ebf842cd3e7b19",
+            "reportedSkips": true
+          },
+          {
+            "case": "recover-plain",
+            "attemptedDecoders": 2,
+            "closed": 2,
+            "firstAttemptDiscarded": 26,
+            "projected": 58,
+            "committedDirect": 32,
+            "aborted": false,
+            "playbackAttempts": 0,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          },
+          {
+            "case": "cancel-plain",
+            "attemptedDecoders": 1,
+            "closed": 1,
+            "firstAttemptDiscarded": 0,
+            "projected": 28,
+            "committedDirect": 0,
+            "aborted": true,
+            "playbackAttempts": 0,
+            "timestamps": 0,
+            "adjacentEqualRGBAus": []
+          },
+          {
+            "case": "retry-plain",
+            "attemptedDecoders": 1,
+            "closed": 1,
+            "firstAttemptDiscarded": 0,
+            "projected": 32,
+            "committedDirect": 32,
+            "aborted": false,
+            "playbackAttempts": 0,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          }
+        ]
+      }
+    },
+    {
+      "desktop": "firefox 153.0",
+      "index": [
+        {
+          "file": "tail.mp4",
+          "packets": 7793,
+          "metadataBytes": 158282,
+          "editTicks": 2002,
+          "attempts": [
+            {
+              "first": 0,
+              "last": 239,
+              "count": 240
+            },
+            {
+              "first": 7440,
+              "last": 7673,
+              "count": 180
+            },
+            {
+              "first": 480,
+              "last": 659,
+              "count": 149
+            }
+          ]
+        },
+        {
+          "file": "head.mp4",
+          "packets": 7793,
+          "metadataBytes": 131072,
+          "editTicks": 2002,
+          "attempts": [
+            {
+              "first": 0,
+              "last": 239,
+              "count": 240
+            },
+            {
+              "first": 7440,
+              "last": 7673,
+              "count": 180
+            },
+            {
+              "first": 480,
+              "last": 659,
+              "count": 149
+            }
+          ]
+        }
+      ],
+      "landscape": {
+        "selectedPairs": 240,
+        "exactPairs": 240,
+        "offsetOver1ms": 0,
+        "levels": [
+          "Audio bins a 160 0.5 4.5",
+          "Audio bins b 160 1.501 5.501"
+        ],
+        "driftMs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80
+        ]
+      },
+      "portrait": {
+        "selectedPairs": 240,
+        "exactPairs": 240,
+        "offsetOver1ms": 0,
+        "levels": [
+          "Audio bins a 160 18.5 22.5",
+          "Audio bins b 160 19.501 23.501"
+        ],
+        "driftMs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          null,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80,
+          80
+        ]
+      },
+      "recovery": {
+        "passedFullGate": false,
+        "cases": [
+          {
+            "case": "ordinary-multi",
+            "attemptedDecoders": 0,
+            "closed": 0,
+            "firstAttemptDiscarded": 0,
+            "projected": 0,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 1,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          },
+          {
+            "case": "unsupported-multi",
+            "attemptedDecoders": 0,
+            "closed": 0,
+            "firstAttemptDiscarded": 0,
+            "projected": 0,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 1,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [
+              [
+                937500,
+                1000000
+              ],
+              [
+                1062500,
+                1125000
+              ],
+              [
+                1187500,
+                1250000
+              ],
+              [
+                1312500,
+                1375000
+              ],
+              [
+                1437500,
+                1500000
+              ]
+            ],
+            "acceptedPairs": 22,
+            "csvSHA256": "cd1781591b9801f26de7aeb39996a97d343c299fe6ca15b82d2e33078de3636d",
+            "reportedSkips": false
+          },
+          {
+            "case": "ordinary-plain",
+            "attemptedDecoders": 0,
+            "closed": 0,
+            "firstAttemptDiscarded": 0,
+            "projected": 0,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 1,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          },
+          {
+            "case": "fault-plain",
+            "attemptedDecoders": 2,
+            "closed": 2,
+            "firstAttemptDiscarded": 8,
+            "projected": 15,
+            "committedDirect": 0,
+            "aborted": false,
+            "playbackAttempts": 1,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [
+              [
+                187500,
+                250000
+              ]
+            ],
+            "acceptedPairs": 30,
+            "csvSHA256": "2980b7389408f1ad256d10637abc3c5ea446d6cdbe9c55a9c44a996904b66e1f",
+            "reportedSkips": false
+          },
+          {
+            "case": "recover-plain",
+            "attemptedDecoders": 2,
+            "closed": 2,
+            "firstAttemptDiscarded": 7,
+            "projected": 39,
+            "committedDirect": 32,
+            "aborted": false,
+            "playbackAttempts": 0,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          },
+          {
+            "case": "cancel-plain",
+            "attemptedDecoders": 1,
+            "closed": 1,
+            "firstAttemptDiscarded": 0,
+            "projected": 25,
+            "committedDirect": 0,
+            "aborted": true,
+            "playbackAttempts": 0,
+            "timestamps": 0,
+            "adjacentEqualRGBAus": []
+          },
+          {
+            "case": "retry-plain",
+            "attemptedDecoders": 1,
+            "closed": 1,
+            "firstAttemptDiscarded": 0,
+            "projected": 32,
+            "committedDirect": 32,
+            "aborted": false,
+            "playbackAttempts": 0,
+            "timestamps": 32,
+            "adjacentEqualRGBAus": [],
+            "acceptedPairs": 32,
+            "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+            "reportedSkips": false
+          }
+        ]
+      }
+    }
+  ]
+}

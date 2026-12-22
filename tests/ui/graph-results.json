@@ -1,0 +1,234 @@
+{
+  "scope": "Desktop browsers on one Mac, 240 expected pairs per run. A missing field means the check was not recorded. Runs with fewer pairs fail before audio measurement.",
+  "ffmpegAudioOffsetsMs": [
+    1001,
+    1081
+  ],
+  "expectedVideoOffsetMs": 1001,
+  "runs": [
+    {
+      "engine": "chrome",
+      "capture": "presentation",
+      "pairs": 240,
+      "warning": false,
+      "allChecksPassed": true,
+      "driftMs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        null,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80
+      ]
+    },
+    {
+      "engine": "webkit",
+      "capture": "presentation",
+      "pairs": 221,
+      "warning": true,
+      "allChecksPassed": false
+    },
+    {
+      "engine": "firefox",
+      "capture": "presentation",
+      "pairs": 45,
+      "warning": true,
+      "allChecksPassed": false
+    },
+    {
+      "engine": "chrome",
+      "capture": "packet fixture",
+      "pairs": 240,
+      "warning": false,
+      "allChecksPassed": true,
+      "driftMs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        null,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80
+      ]
+    },
+    {
+      "engine": "webkit",
+      "capture": "packet fixture",
+      "pairs": 240,
+      "warning": false,
+      "allChecksPassed": true,
+      "driftMs": [
+        0,
+        0,
+        0,
+        5,
+        5,
+        5,
+        5,
+        null,
+        85,
+        80,
+        80,
+        80,
+        80,
+        85,
+        85
+      ]
+    },
+    {
+      "engine": "firefox",
+      "capture": "packet fixture",
+      "pairs": 240,
+      "warning": false,
+      "allChecksPassed": true,
+      "driftMs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        null,
+        85,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80
+      ]
+    },
+    {
+      "engine": "webkit",
+      "capture": "quarter speed",
+      "pairs": 229,
+      "warning": false,
+      "allChecksPassed": false,
+      "exactClockPairs": 228,
+      "absoluteOffsetErrorAbove1ms": 0
+    },
+    {
+      "engine": "firefox",
+      "capture": "quarter speed",
+      "pairs": 63,
+      "warning": true,
+      "allChecksPassed": false,
+      "exactClockPairs": 52,
+      "absoluteOffsetErrorAbove1ms": 11
+    },
+    {
+      "engine": "webkit",
+      "capture": "presentation",
+      "pairs": 226,
+      "warning": true,
+      "allChecksPassed": false,
+      "exactClockPairs": 225,
+      "absoluteOffsetErrorAbove1ms": 0
+    },
+    {
+      "engine": "firefox",
+      "capture": "presentation",
+      "pairs": 79,
+      "warning": true,
+      "allChecksPassed": false,
+      "exactClockPairs": 68,
+      "absoluteOffsetErrorAbove1ms": 11
+    },
+    {
+      "engine": "chrome",
+      "capture": "packet fixture",
+      "pairs": 240,
+      "warning": false,
+      "allChecksPassed": true,
+      "exactClockPairs": 240,
+      "absoluteOffsetErrorAbove1ms": 0,
+      "driftMs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        null,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80
+      ]
+    },
+    {
+      "engine": "webkit",
+      "capture": "packet fixture",
+      "pairs": 240,
+      "warning": false,
+      "allChecksPassed": true,
+      "exactClockPairs": 240,
+      "absoluteOffsetErrorAbove1ms": 0,
+      "driftMs": [
+        null,
+        0,
+        0,
+        0,
+        0,
+        5,
+        5,
+        null,
+        85,
+        80,
+        80,
+        80,
+        80,
+        80,
+        85
+      ]
+    },
+    {
+      "engine": "firefox",
+      "capture": "packet fixture",
+      "pairs": 240,
+      "warning": false,
+      "allChecksPassed": true,
+      "exactClockPairs": 240,
+      "absoluteOffsetErrorAbove1ms": 0,
+      "driftMs": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        null,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80,
+        80
+      ]
+    }
+  ]
+}
