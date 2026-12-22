@@ -178,6 +178,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     // gentle 0.055 ceiling without scaling the samples sent to the graphs.
     const demoGain=()=>level()/12;
     volume.oninput=()=>{
+        source?.listen(sound, level());
         if(audio)audio.volume=level();
         if(toneSource)gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.012);
     };
@@ -195,7 +196,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     let audio=null, token=0, previous=-1, ctx, toneSource, gain, changes=0;
     const lights=(group,active)=>{for(const [id,b] of Object.entries(group))b.setAttribute('aria-pressed',String(id===active))};
     // A solo timeline indexes one deck directly. Never invent a pair for playback.
-    let solo=null;
+    let solo=null, source=null;
     const count=()=>solo===null?getResult()?.pairs.length||0:getResult().sequences[solo].length;
     const idx=()=>{
         if(solo!==null)return current;
@@ -284,7 +285,11 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     }
     function labelControls(){
         const deck=solo===0?'A':'B';
-        const labels=[
+        const labels=source ? [
+            [home,'Return to source starts'],
+            [repeat,'Loop source playback'],
+            [play,playing?'Pause playback':'Play sources']
+        ] : [
             [home,solo===null?'Return to first pair':'Rewind deck '+deck],
             [repeat,solo===null?'Loop matched pairs':'Loop deck '+deck],
             [play,playing?'Pause playback':solo===null?'Play matched pairs':'Play deck '+deck]
@@ -294,7 +299,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         }
     }
     function stop() {
-        cancelAnimationFrame(timer);playing=false;silence();
+        cancelAnimationFrame(timer);playing=false;silence();source?.pause();
         play.textContent='▶';labelControls();
         play.setAttribute('aria-pressed','false');
     }
@@ -314,19 +319,25 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     }
     function toggle(){
         if(playing){stop();return}
+        if(source){
+            playing=true;play.textContent='Ⅱ';labelControls();
+            play.setAttribute('aria-pressed','true');
+            source.play(rate,()=>loop);
+            return;
+        }
         const n=count();if(n<2)return;
         if(current===n-1)seek(0);
         elapsed=0;changes=0;last=performance.now();playing=true;
         play.textContent='Ⅱ';labelControls();
         play.setAttribute('aria-pressed','true');startAudio();timer=requestAnimationFrame(step);
     }
-    const home=key(video,'rewind','Return to first pair','↤',()=>{stop();seek(0)});
+    const home=key(video,'rewind','Return to first pair','↤',()=>{stop();if(source)source.seek(0);else seek(0)});
     const play=key(video,'play','Play matched pairs','▶',toggle,false);
     const repeat=key(video,'loop','Loop matched pairs','Loop',()=>{loop=!loop;repeat.setAttribute('aria-pressed',String(loop))},false);
     const speed=make('select',null,'tv-key');speed.id='speed';speed.setAttribute('aria-label','Playback speed');
     for (const v of [.25,.5,1,2])speed.add(new Option(v+'×',String(v)));
     speed.value='1';speed.onchange=()=>{
-        rate=Number(speed.value);
+        rate=Number(speed.value);source?.speed(rate);
         if(audio)audio.playbackRate=rate;
         if(toneSource)toneSource.playbackRate.value=rate;
     };
@@ -358,6 +369,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     const sources={};speaker.append(label);
     function listen(id){
         sound=id;lights(sources,sound);changes=0;
+        if(source){source.listen(sound,level());announce();return}
         if(solo!==null&&id!=='off'&&id!==mode)return selectSolo(id==='a'?0:1);
         startAudio();
     }
@@ -402,9 +414,19 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         el('counter-'+name).textContent=counter(sample);
         rackDisplay(side===0?sample:null,side===1?sample:null,null,current);
     }
+    function activateSource(value){
+        source=value;
+        for(const key of buttons)key.disabled=false;
+        for(const side of ['a','b'])views[side].disabled=sources[side].disabled=!files[side];
+        views.delta.disabled=true;
+        views.wipe.disabled=!(files.a && files.b);
+        changeMode(views.wipe.disabled ? (files.a?'a':'b') : 'wipe');
+        source.listen(sound,level());
+        toggle();
+    }
     function reset(){
-        stop();releaseAudioURLs();sound='off';changes=0;lights(sources,sound);announce();
+        stop();source=null;labelControls();releaseAudioURLs();sound='off';changes=0;lights(sources,sound);announce();
         draw();changeMode('wipe');
     }
-    return {draw,drawSolo,selectSolo,reset,stop,view:()=>mode};
+    return {draw,drawSolo,selectSolo,activateSource,reset,stop,view:()=>mode};
 }

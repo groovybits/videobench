@@ -1,5 +1,10 @@
 # VideoBench changes
 
+## Unreleased
+
+* Play up to 120 seconds from each local start with a wipe and selectable audio. Use **Set starts here** to cue a four-second inspection or comparison. The native monitor compares elapsed time visually. Scores still require matched samples.
+* [Playback regression test](tests/ui/playback.cjs) covers two 126-second H.264/AAC files, different starts, shorter decks, speaker changes, seeking and switching back to analysis. Set `VIDEOBENCH_FULL_PLAYBACK=1` for the uninterrupted two-minute test at 2× speed.
+
 ## [Ensomnia Labs video tools 0.2.0-beta.4](RELEASE.md)
 
 * Pin FrameAlign bridge.15 across VideoBench, the Rust CLI and the FFmpeg integration. The browser still matches captured thumbnails. The native regional pass can use changes before and after a picture to establish a first match in low-motion footage.

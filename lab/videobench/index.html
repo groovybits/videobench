@@ -34,14 +34,14 @@
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.4","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
-<link rel="stylesheet" href="./bench.css?v=beta2">
+<link rel="stylesheet" href="./bench.css?v=play120">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./quality.css?v=beta2-vmaf321">
 <link rel="stylesheet" href="./preview.css?v=console1">
 <link rel="stylesheet" href="./console.css?v=console1">
 <link rel="stylesheet" href="./cadence.css?v=console1">
 <link rel="stylesheet" href="./filters.css?v=console1">
-<script type="module" src="./bench.js?v=beta4"></script>
+<script type="module" src="./bench.js?v=play120"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to comparison</a>
@@ -52,7 +52,7 @@
 <main id="main">
   <div class="intro">
     <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.4">Beta 4</a></div><h1>Video<span>Bench</span></h1></div>
-    <p>Cue each deck, then compare shared footage or inspect each clip separately.</p>
+    <p>Play up to two minutes from each local start. Inspect or compare a four-second sample.</p>
   </div>
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
   <div class="bench">
@@ -127,7 +127,10 @@
             <button type="button" id="zero-b" aria-label="Reset B start to zero">Zero</button>
           </div>
         </div>
-        <button type="button" id="inspect" class="inspect key" hidden>Inspect separately</button>
+        <div id="local-actions" hidden>
+          <button type="button" id="watch" class="primary key" hidden>▶ Play up to 120 s</button>
+          <button type="button" id="inspect" class="inspect key" hidden>Inspect separately</button>
+        </div>
         <div class="controller">
           <button id="compare" type="button" class="primary key" disabled><i aria-hidden="true"></i>Compare clips</button>
           <button id="stop" type="button" class="primary key" hidden><i aria-hidden="true"></i>Cancel</button>
@@ -135,7 +138,7 @@
           <button type="button" class="key" id="clear" disabled>Clear</button>
         </div>
       </div>
-      <p class="limit" id="limits">Local files · Up to 4 s from each start · 256 MiB per clip. <a href="#limits-details">Clip requirements</a></p>
+      <p class="limit" id="limits">Local files · Up to 120 s playback · 4 s analysis · 256 MiB per clip. <a href="#limits-details">Clip requirements</a></p>
     </section>
     <section class="review" aria-label="Video preview monitor">
       <div class="bar row"><h2><i aria-hidden="true"></i> Picture monitor</h2><div class="grille" aria-hidden="true"></div><span class="screen-mode">A / B &nbsp; WIPE</span></div>
@@ -143,6 +146,7 @@
       <div class="screen" id="screen">
         <div id="stage">
         <canvas width="320" height="180" id="image" aria-label="Swipe between reference on the left and encode on the right"></canvas>
+        <div id="originals" hidden></div>
         <div id="wipe" hidden>
           <span class="tag tag-a">A <b>Reference</b></span><span class="tag tag-b">B <b>Encode</b></span>
           <span class="divider" id="divider" aria-hidden="true"><i>‹ ›</i></span>
@@ -162,6 +166,7 @@
           <input type="range" id="timeline" min="1" max="1" value="1" aria-label="Matched pair" disabled>
           <button id="next" type="button" disabled aria-label="Next matched pair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
         </div>
+        <button type="button" class="key" id="cue-now" hidden>Set starts here</button>
         <div class="row clocks"><span id="clock-a">A &nbsp;—</span><span id="clock-b">B &nbsp;—</span></div>
       </div>
     </section>
@@ -259,7 +264,7 @@
     </details>
     <details id="limits-details">
       <summary>Browser support, sample limits and privacy</summary>
-      <p>Choose one or two MP4, MOV or WebM files your browser can play. Longer local files are trimmed automatically for this preview. Your originals stay untouched. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Local files can be up to 256 MiB and 4K UHD. Enter a start point in seconds for each local file. We sample up to four seconds or 240 pictures from that point. Start at zero for URLs. If the decks have no match, switch A or B to inspect each preview without a quality comparison. URLs still require at most 20 MiB, four seconds, 1080p and 240 samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
+      <p>Choose one or two MP4, MOV or WebM files your browser can play. Play up to 120 seconds from each local start. Both decks follow elapsed time, so the wipe can show unrelated footage. A shorter deck holds its last picture while the other continues. Scrub and choose Set starts here to examine a particular moment. Your originals stay untouched. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Local files can be up to 256 MiB and 4K UHD. Enter a start point in seconds for each local file. Compare clips and Inspect sample up to four seconds or 240 pictures from that point. Only Compare clips can produce matched scores. Start at zero for URLs. If the decks have no match, switch A or B to inspect each preview without a quality comparison. URLs still require at most 20 MiB, four seconds, 1080p and 240 samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
       <p>Keep this tab visible while decoding. The printout names trimmed decks. In the CSV, a_truncated and b_truncated mark intentional cuts with a 1. Identical local files with the same start time share one decode after a byte-for-byte check. If one deck stalls, the other keeps its pictures. Tap the play button on the monitor if asked. A seek preview uses up to ten samples per second on both decks and shows approximate timing. The CSV marks a seek preview with seek_preview set to 1. A partial preview means capture ended early on a deck. Look for a_partial or b_partial. During normal playback the browser supplies presented pictures with media times and may skip frames. If the browser reports a skipped picture, the printed report names the affected deck and the CSV repeats a 1 in its capture warning column. A 0 only means the browser reported no issue. Sample numbers start at 1 and need not match your file’s original frame numbers. Times are relative to each browser media timeline. A positive B − A means the corresponding sample occurs later in the encode.</p>
       <p>Each preview uses at most 57,600 pixels. Matched clips share the same grid. Beta 4 compares 32 × 32 thumbnails and can retry gaps once after capture. For full-resolution regional recovery, use the native commands in Filters or Quality. For optional audio guidance, see A/V offset change in Filters. A hash distance of zero means both 64-bit perceptual hashes agree. The pictures can still differ. Use the standalone tool for precise decoded-frame analysis, audio and longer material.</p>
       <p>VideoBench uses the browser’s built-in video decoders. Use trusted clips and an up-to-date browser. Select Clear or close this page to release the clips. Only the numeric comparison is included if you save pair data.</p>

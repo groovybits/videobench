@@ -2,7 +2,7 @@
 import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta4';
 import { schedule, QueueError } from './queue.js?v=beta4';
 import { example, demoTones } from './demo.js?v=tones1';
-import { transport, deltaImage } from './scopes.js?v=tones1';
+import { transport, deltaImage, counter } from './scopes.js?v=play120';
 import { mountQuality } from './quality.js?v=beta4';
 import { mountPreview, prepareActivity } from './preview.js?v=console1';
 import { mountConsole } from './console.js?v=beta4';
@@ -20,7 +20,7 @@ const DECK_LIMIT = 20000;
 const IDLE_LIMIT = 2500;
 const SEEK_STEP_US = 100000;
 const files = {a:null, b:null};
-let task = null, result = null;
+let task = null, result = null, movie = null;
 const panel = $('image').getContext('2d', {alpha:false});
 const display = (id, text) => { $(id).textContent = text; };
 const show = (id, visible) => { $(id).hidden = !visible; };
@@ -92,6 +92,8 @@ function sync() {
     const available = sides.filter(side => files[side]);
     $('inspect').disabled = !!task || !available.length;
     show('inspect', !$('inspect').disabled);
+    show('local-actions', !$('inspect').disabled);
+    show('watch', !$('inspect').disabled && !movie && available.every(side => !fromURL[side]));
     display('inspect', available.length === 1 ? 'Inspect deck ' + available[0].toUpperCase() : 'Inspect separately');
     for (const side of sides) {
         show('cue-'+side, !!files[side] && !fromURL[side]);
@@ -115,6 +117,14 @@ function reset(message, help = '') {
     signals.clear();
     desk.clear();
     player.reset();
+    movie?.dispose();
+    movie = null;
+    show('image',true);
+    show('originals',false);
+    show('cue-now',false);
+    $('timeline').min = 1;
+    $('prev').setAttribute('aria-label','Previous matched pair');
+    $('next').setAttribute('aria-label','Next matched pair');
     show('wipe', false);
     show('empty', true);
     show('results', false);
@@ -167,17 +177,20 @@ function select(side, list, remote = false) {
     for(const id of sides)if(!files[id])choose(id,null);
     choose(side, valid ? file : null, remote);
     const ready = files.a && files.b;
-    reset(ready ? 'Ready to compare' : 'Deck loaded', ready ? 'Compare matching footage or inspect separately.' : 'Inspect this deck or load the other clip.');
+    const local = !fromURL.a && !fromURL.b;
+    reset(ready ? 'Ready to compare' : 'Deck loaded', local ? 'Play up to two minutes or analyze a four-second sample.' :
+        ready ? 'Compare matching footage or inspect separately.' : 'Inspect this deck or load the other clip.');
     sync();
     if (!valid) status('Choose one nonempty video up to ' + limit + ' MiB for each side.', true);
-    else status(ready ? 'Keep this tab visible during comparison.' : 'Inspect one deck or add a second clip to compare.');
+    else status(local ? 'Set your start times and choose Play, Inspect or Compare.' :
+        ready ? 'Keep this tab visible during comparison.' : 'Inspect one deck or add a second clip to compare.');
 }
 for (const side of sides) {
     const start = $('start-'+side);
     function changed() {
         if (task || !files[side]) return;
-        if (result) reset('Start changed', 'Run the preview again to apply the new times.');
-        status('Start times changed. Inspect or compare to load the new excerpts.');
+        if (result || movie) reset('Start changed', 'Run the preview again to apply the new times.');
+        status('Start times changed. Play, inspect or compare from the new starts.');
         sync();
     }
     start.addEventListener('input', changed);
@@ -285,6 +298,11 @@ async function identify(file, side) {
         return prefix.slice(8, 12) === 'qt  ' && file.type === 'video/quicktime' ? 'video/quicktime' : 'video/mp4';
     if (prefix.startsWith('\x1a\x45\xdf\xa3') && prefix.includes('webm')) return 'video/webm';
     throw new ClipError(side + ' needs a local MP4, MOV or WebM file.');
+}
+function validSize(video,remote) {
+    const w = video.videoWidth, h = video.videoHeight;
+    const maxSide = remote ? 1920 : 3840;
+    return w >= 32 && h >= 32 && w <= maxSide && h <= maxSide && w*h <= maxSide*maxSide*9/16 && w/h <= 4 && w/h >= .25;
 }
 function capture(file, mime, side, remote, signal, expected, seek, progress, startUs = 0, rate = .5) {
     return new Promise((resolve, reject) => {
@@ -400,8 +418,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
         }
         function checkSize() {
             const w = video.videoWidth, h = video.videoHeight;
-            const maxSide = remote ? 1920 : 3840;
-            if (w < 32 || h < 32 || w > maxSide || h > maxSide || w*h > maxSide*maxSide*9/16 || w/h > 4 || w/h < .25)
+            if (!validSize(video,remote))
                 throw error('Use a picture up to ' + (remote ? '1080p' : '4K UHD') + ', with an aspect ratio between 1:4 and 4:1.');
             if (aspect && Math.abs(w/h - aspect) > .001) throw error('The aspect ratio changed inside this clip.');
             if (!Number.isFinite(video.duration) || video.duration <= 0)
@@ -681,6 +698,7 @@ const psnr = score => score === null ? '—' : score === 0 ? '∞ dB' : (10*Math
 const time = sample => (sample.timeUs / 1e6).toFixed(3) + ' s';
 const offset = (a,b) => (b.timeUs > a.timeUs ? '+' : '') + ((b.timeUs - a.timeUs)/1000).toFixed(1) + ' ms';
 function wipe() {
+    if (movie) return movie.render(player.view(), Number($('split').value));
     if (!result?.pairs.length) return;
     const ratio = Number($('split').value);
     $('divider').style.left = ratio + '%';
@@ -863,15 +881,14 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     const afterGap = demo ? pairs.findIndex(p => p.reference >= 10) : 0;
     signals.show(result, i => { player.stop(); visit(i); });
     visit(afterGap);
-    let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Step across the gap or open Audio and A/V sync to see its effect.'
+    let note = demo ? 'Demo · Loop and Play repeat the same three-second test. A has 24 samples. B has less detail and skips sample 10. Choose local clips for up to two minutes of playback.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
     if (preview) note = preview + ' ' + note;
     if (sampling) note = sampling + ' ' + note;
     if (warning) note += ' ' + warning;
     status(note, !!warning || !pairs.length);
 }
-async function run(demo, inspect = false) {
-    if (task || (!demo && !(inspect ? files.a || files.b : files.a && files.b))) return;
+function readStarts(demo=false) {
     const starts = {a:0,b:0};
     for (const side of sides) {
         if (demo || !files[side] || fromURL[side]) continue;
@@ -884,6 +901,202 @@ async function run(demo, inspect = false) {
         }
         starts[side] = start;
     }
+    return starts;
+}
+// Source playback uses the browser's native decoders. It never creates sample
+// arrays, pair indices or scores. The shorter source holds at its own end.
+const PLAY_SECONDS = 120;
+function sourceSession(clips) {
+    const master = clips.reduce((a,b) => a.length >= b.length ? a : b);
+    const duration = master.length;
+    const slider = $('timeline');
+    let current = 0, timer = 0, generation = 0, lastCorrection = 0;
+    const stamp = seconds => counter({timeUs:seconds*1e6});
+    function update(elapsed) {
+        current = Math.max(0, Math.min(duration, elapsed));
+        slider.value = Math.round(current*1000);
+        slider.setAttribute('aria-valuetext', current.toFixed(3)+' seconds');
+        display('position', stamp(current).slice(0,5)+' / '+stamp(duration).slice(0,5));
+        $('prev').disabled = current === 0;
+        $('next').disabled = current >= duration;
+        $('cue-now').disabled = clips.some(c => current >= c.length);
+        for (const c of clips) {
+            const clock = stamp(c.start + Math.min(c.length, current));
+            display('counter-'+c.side, clock);
+            display('clock-'+c.side, c.side.toUpperCase()+' '+clock+(current >= c.length ? ' · End' : ''));
+        }
+    }
+    function seek(elapsed) {
+        update(elapsed);
+        for (const c of clips) c.video.currentTime = c.start + Math.min(c.length, current);
+    }
+    function listen(sound, level) {
+        for (const c of clips) {
+            c.video.volume = level;
+            c.video.muted = c.side !== sound;
+        }
+    }
+    function speed(rate) {
+        for (const c of clips) c.video.playbackRate = rate;
+    }
+    function pause() {
+        generation++;
+        cancelAnimationFrame(timer);
+        for (const c of clips) c.video.pause();
+    }
+    function play(rate, loop) {
+        if (current >= duration) seek(0);
+        const version = ++generation;
+        speed(rate);
+        function tick(now) {
+            if (version !== generation) return;
+            const v = master.video;
+            const elapsed = v.ended ? duration : v.currentTime - master.start;
+            if (elapsed >= duration) {
+                pause();
+                seek(duration);
+                if (loop()) play(rate, loop);
+                else player.stop();
+                return;
+            }
+            // Follow a real media clock, including buffering and rate changes.
+            // Correct gross deck skew without repeatedly seeking a slow decoder.
+            for (const c of clips) {
+                if (c === master || c.video.seeking || v.seeking) continue;
+                if (elapsed >= c.length) {
+                    if (!c.video.paused) c.video.pause();
+                } else if (now-lastCorrection > 500 && Math.abs(c.video.currentTime-c.start-elapsed) > .12) {
+                    c.video.currentTime = c.start + elapsed;
+                    lastCorrection = now;
+                }
+            }
+            if (Math.abs(current-elapsed) >= .025) update(elapsed);
+            timer = requestAnimationFrame(tick);
+        }
+        Promise.all(clips.filter(c => current < c.length).map(c => c.video.play())).catch(() => {
+            if (version !== generation) return;
+            player.stop();
+            status('Tap Play on the monitor to resume local playback.', true);
+        });
+        timer = requestAnimationFrame(tick);
+    }
+    function render(view, split) {
+        show('wipe', view === 'wipe');
+        $('divider').style.left = split + '%';
+        for (const c of clips) {
+            const left = view==='wipe' ? (c.side==='b' ? split : 0) : (c.side===view ? 0 : 100);
+            const right = view==='wipe' && c.side==='a' ? 100-split : 0;
+            c.video.style.clipPath = 'inset(0 '+right+'% 0 '+left+'%)';
+        }
+    }
+    function cue() {
+        for (const c of clips) $('start-'+c.side).value = (c.start + current).toFixed(3);
+    }
+    show('empty',false);
+    show('image',false);
+    show('originals',true);
+    show('cue-now',true);
+    display('identity','Source playback');
+    slider.min = 0;
+    slider.max = Math.round(duration*1000);
+    slider.disabled = false;
+    slider.setAttribute('aria-label','Elapsed source time');
+    $('prev').setAttribute('aria-label','Back one second');
+    $('next').setAttribute('aria-label','Forward one second');
+    seek(0);
+    return {play, pause, speed, listen, seek, render, cue};
+}
+function openSource(clip, controller) {
+    const {video, side, start, url} = clip;
+    const name = side.toUpperCase();
+    const {signal} = controller;
+    return new Promise((resolve,reject) => {
+        check(signal);
+        const abort = () => reject(signal.reason);
+        signal.addEventListener('abort', abort, {once:true});
+        function fail(message) {
+            const error = new ClipError(name+' · '+message);
+            if (signal.aborted) return;
+            if (task?.controller === controller) controller.abort(error);
+            else {
+                reset('Playback stopped',error.message);
+                status(error.message,true);
+                sync();
+            }
+        }
+        video.muted = video.defaultMuted = video.playsInline = true;
+        video.disableRemotePlayback = video.disablePictureInPicture = true;
+        video.preload = 'auto';
+        video.onerror = () => fail('Cannot play this file. Try a local H.264 MP4.');
+        video.onloadedmetadata = () => {
+            if (!validSize(video,false)) return fail('Use a picture up to 4K UHD with an aspect ratio between 1:4 and 4:1.');
+            if (!Number.isFinite(video.duration) || video.duration <= 0) return fail('Choose a file with a known, positive duration.');
+            if (start >= video.duration) return fail('Start must be before the end of this clip ('+video.duration.toFixed(3)+' s).');
+            clip.length = Math.min(PLAY_SECONDS, video.duration-start);
+            signal.removeEventListener('abort', abort);
+            video.onresize = () => {
+                if (!validSize(video,false)) fail('Picture size changed beyond the local playback limit.');
+            };
+            resolve();
+        };
+        $('originals').append(video);
+        video.src = url;
+    });
+}
+async function watch() {
+    const loaded = sides.filter(side => files[side]);
+    if (task || !loaded.length || loaded.some(side => fromURL[side])) return;
+    const starts = readStarts();
+    if (!starts) return;
+    const controller = new AbortController(), {signal} = controller;
+    reset('Opening local video…');
+    status('Opening the local sources…');
+    task = {controller};
+    sync();
+    const clips = [];
+    signal.addEventListener('abort', () => {
+        for (const {video,url} of clips) {
+            video.onresize = video.onerror = video.onloadedmetadata = null;
+            video.pause();
+            video.removeAttribute('src');
+            video.load();
+            video.remove();
+            // Let WebKit cancel the in-flight range read after detaching the video.
+            setTimeout(() => URL.revokeObjectURL(url),500);
+        }
+    }, {once:true});
+    try {
+        await schedule(controller, () => status('Queued for local playback…'), async () => {
+            const types = await Promise.all(loaded.map(side => readHeader(files[side],side.toUpperCase(),signal)));
+            check(signal);
+            for (const [i,side] of loaded.entries()) {
+                const url = URL.createObjectURL(files[side].slice(0,files[side].size,types[i]));
+                clips.push({side,url,start:starts[side]/1e6,video:document.createElement('video')});
+            }
+            const timeout = setTimeout(() => controller.abort(new ClipError('Local playback could not open the selected file in time.')), READ_LIMIT);
+            try { await Promise.all(clips.map(c => openSource(c, controller))); }
+            finally { clearTimeout(timeout); }
+        });
+        check(signal);
+        movie = {...sourceSession(clips), dispose:() => controller.abort()};
+        status('Playing by elapsed time from each start. Set starts here to analyze up to 4 s with Inspect or Compare.');
+        player.activateSource(movie);
+    } catch (e) {
+        const reason = signal.aborted ? signal.reason : e;
+        const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message :
+            signal.aborted ? 'Playback cancelled.' : 'Could not open local playback. Try a supported MP4.';
+        controller.abort();
+        reset('Playback stopped',message);
+        status(message,true);
+    } finally {
+        task = null;
+        sync();
+    }
+}
+async function run(demo, inspect = false) {
+    if (task || (!demo && !(inspect ? files.a || files.b : files.a && files.b))) return;
+    const starts = readStarts(demo);
+    if (!starts) return;
     if (demo) for (const side of sides) {
         choose(side,null);
         $('pick-'+side).classList.add('picked');
@@ -952,9 +1165,22 @@ function saveRows(rows,filename) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 $('split').addEventListener('input', wipe);
-$('timeline').addEventListener('input', () => visit(Number($('timeline').value)-1));
-$('prev').addEventListener('click', () => visit(Number($('timeline').value)-2));
-$('next').addEventListener('click', () => visit(Number($('timeline').value)));
+$('watch').addEventListener('click', watch);
+$('cue-now').addEventListener('click', () => {
+    if (!movie || task) return;
+    movie.cue();
+    reset('Start points set', 'Choose Inspect or Compare for a four-second sample.');
+    sync();
+    status('Start points set from the monitor. Play or analyze from here.');
+});
+function scrub(delta) {
+    const pos = Number($('timeline').value);
+    if (movie) movie.seek(pos/1000 + delta);
+    else visit(pos - 1 + delta);
+}
+$('timeline').addEventListener('input', () => scrub(0));
+$('prev').addEventListener('click', () => scrub(-1));
+$('next').addEventListener('click', () => scrub(1));
 $('jump').addEventListener('click', () => {
     if (!result?.pairs.length || !result.gaps.length) return;
     const next = result.gaps.find(g => g.pos >= Number($('timeline').value)) || result.gaps[0];

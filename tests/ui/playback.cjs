@@ -1,0 +1,114 @@
+// Exercise both native decoders with real, independently cued H.264/AAC clips.
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const run = require('./browser.cjs');
+
+run(async ({p,click,text,done,fixture,requests}) => {
+  const el = id => p.locator('#'+id);
+  const load = (side,name) => el(side).setInputFiles(fixture(name));
+  const videos = p.locator('#originals video');
+  const state = () => videos.evaluateAll(vs => vs.map(v=>({
+    time:v.currentTime, muted:v.muted, paused:v.paused, rate:v.playbackRate, mask:v.style.clipPath,
+  })));
+  const seek = pos => el('timeline').evaluate((s,pos) => {
+    s.value = pos;
+    s.dispatchEvent(new Event('input'));
+  },pos);
+  const watch = async () => {await click('watch');await done()};
+  for(const [side, hz] of [['a',440],['b',880]]) {
+    const file = 'source-'+side+'.mp4';
+    execFileSync('ffmpeg',['-nostdin','-v','error','-n','-f','lavfi','-i',
+      'testsrc2=size=160x96:rate=10:duration=126','-f','lavfi','-i',
+      'sine=frequency='+hz+':duration=126','-c:v','libx264','-preset','ultrafast',
+      '-threads','2','-g','20','-c:a','aac',fixture(file)]);
+    await load(side,file);
+    await el('start-'+side).fill(side==='a'?'1':'4');
+  }
+  await p.setViewportSize({width:320,height:840});
+  assert(await p.evaluate(()=>document.body.scrollWidth <= innerWidth + 1));
+  await watch();
+  assert.equal(await videos.count(),2,await text('status'));
+  assert.equal(await el('timeline').getAttribute('max'),'120000');
+  assert.equal(await text('count'),'');
+  assert(await el('results').isHidden());
+  assert(await el('mode-delta').isDisabled());
+  assert(await el('wipe').isVisible());
+  assert(await p.evaluate(()=>document.body.scrollWidth <= innerWidth + 1));
+  assert.match(await text('position'), /02:00/);
+  await p.waitForFunction(()=>[...document.querySelectorAll('#originals video')].every(v=>v.readyState>=2 && !v.paused));
+  assert((await state()).every(v=>v.muted));
+  await click('sound-a');
+  assert.deepEqual((await state()).map(v=>v.muted),[false,true]);
+  await click('sound-b');
+  assert.deepEqual((await state()).map(v=>v.muted),[true,false]);
+  await click('sound-off');
+  await click('mode-b');
+  assert(await el('wipe').isHidden());
+  await click('mode-wipe');
+  await el('split').evaluate(s=>{s.value=34;s.dispatchEvent(new Event('input'))});
+  assert.match((await state())[0].mask,/66%/);
+  assert.match((await state())[1].mask,/34%/);
+  if (process.env.VIDEOBENCH_FULL_PLAYBACK === '1') {
+    await click('rewind');
+    await el('speed').selectOption('2');
+    await click('play');
+    const then = Date.now();
+    await p.waitForFunction(()=>document.querySelector('#timeline').value==='120000',null,{timeout:90000});
+    const pair = await state();
+    assert(Date.now()-then>=58000);
+    assert(pair.every((v,i)=>v.paused && Math.abs(v.time-[121,124][i])<.1),JSON.stringify(pair));
+    console.log('PASS full 120 seconds at 2× with no manual seeks.');
+  }
+  await seek(72625);
+  const pair = await state();
+  for(const [i,v] of pair.entries()){
+    assert(v.paused);
+    assert(Math.abs(v.time-[73.625,76.625][i])<.01,JSON.stringify(pair));
+  }
+  await click('next');
+  await click('prev');
+  await el('speed').selectOption('2');
+  assert((await state()).every(v=>v.rate===2));
+  await click('play');
+  await p.waitForFunction(()=>Number(document.querySelector('#timeline').value)>74200);
+  await seek(119400);
+  await click('play');
+  await p.waitForFunction(()=>document.querySelector('#timeline').value==='120000');
+  assert((await state()).every(v=>v.paused));
+  await click('rewind');
+  assert.equal(await el('timeline').inputValue(),'0');
+  await seek(65000);
+  await click('cue-now');
+  assert.equal(await videos.count(),0);
+  assert.equal(await el('start-a').inputValue(),'66.000');
+  assert.equal(await el('start-b').inputValue(),'69.000');
+  await el('start-b').fill('140');
+  await watch();
+  assert.match(await text('status'),/B .*Start must be before/);
+  assert.equal(await videos.count(),0);
+  await load('b','sound-b.mp4');
+  await watch();
+  await seek(4000);
+  assert.match(await text('clock-b'),/End/);
+  assert(await el('cue-now').isDisabled());
+  assert.equal(await el('timeline').getAttribute('max'),'60000');
+  await click('eject-b');
+  assert.equal(await videos.count(),0);
+  await watch();
+  assert.equal(await videos.count(),1);
+  assert(await el('mode-wipe').isDisabled());
+  assert(await el('sound-b').isDisabled());
+  assert.equal(await el('mode-a').getAttribute('aria-pressed'),'true');
+  await el('start-a').fill('124');
+  assert.equal(await videos.count(),0);
+  await click('inspect');
+  await done();
+  assert.equal(await el('timeline').getAttribute('min'),'1');
+  assert(await el('timeline').isEnabled(),await text('status'));
+  await click('clear');
+  await click('demo');
+  await done();
+  assert.equal(await text('count'),'23');
+  assert.deepEqual(requests,[]);
+  console.log('PASS two-minute native playback, starts, wipe, sound, end, cue, solo, cleanup and analysis.');
+});
