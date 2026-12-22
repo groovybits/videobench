@@ -19,6 +19,7 @@ run(async ({p,click,text,done,fixture,requests}) => {
   for (const [side, file] of [['a','full.mp4'],['b','full.mov']]) await el(side).setInputFiles(fixture(file));
   assert.equal(await el('span').inputValue(),'');
   assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
+  assert(await el('full').isDisabled());
   let fetches=0;
   p.context().on('request',req=>{ if (req.url().endsWith('framealign.wasm')) fetches++; });
   await click('compare');
@@ -51,6 +52,7 @@ run(async ({p,click,text,done,fixture,requests}) => {
   assert.match(await text('sampling-note'),/Selected excerpts.*8\.5.*10\./);
   await click('full');
   assert.equal(await el('span').inputValue(),'');
+  assert(await el('full').isDisabled());
   assert.equal(await text('count'),'');
   assert.deepEqual(requests,[]);
   console.log('PASS zoom, input validation and reset');

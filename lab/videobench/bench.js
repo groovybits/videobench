@@ -94,7 +94,8 @@ function sync() {
     const available = sides.filter(side => files[side]);
     $('inspect').disabled = !!task || !available.length;
     show('analysis-range', available.some(side => !fromURL[side]));
-    $('span').disabled = $('full').disabled = !!task;
+    $('span').disabled = !!task;
+    $('full').disabled = !!task || (!$('span').value && !$('span').validity.badInput);
     show('inspect', !$('inspect').disabled);
     show('local-actions', !$('inspect').disabled);
     show('watch', !$('inspect').disabled && !movie && available.every(side => !fromURL[side]));
@@ -639,7 +640,8 @@ async function localClips(signal, starts, inspect) {
                     (time, duration, count, trimmed) => {
                         display('placeholder', (seek ? 'Sampling ' : 'Reading ') + id + ' · ' +
                             Math.floor(time * 100 / duration) + '%');
-                        display('help', (trimmed ? 'Excerpt · ' : '') + count + ' samples · keep this tab visible');
+                        display('help', (trimmed ? 'Excerpt · ' : '') + time.toFixed(1) + ' / ' +
+                            duration.toFixed(1) + ' s · ' + count + ' samples · keep this tab visible');
                     }, starts[side], rate);
                 let clip = await read(.5);
                 // A short URL clip is already a local Blob. Retry without a new network request.

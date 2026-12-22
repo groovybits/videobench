@@ -124,7 +124,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   assert.match(await report.innerText(), /86\.50/);
   assert.match(await report.innerText(), /0\.125/);
   await compare('portrait.webm', 'portrait.webm');
-  assert.match(await text('sampling-note'), /^Identical files · Both decks use the same decoded pictures\.$/);
+  assert.match(await text('sampling-note'), /^Identical files · Both decks use the same decoded pictures\. Full clip · A 0\.000 s – 0\.900 s · B 0\.000 s – 0\.900 s\.$/);
   assert.equal(await report.innerText(), '');
   assert.equal(await text('count'), '10');
 
