@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 //! Optional second pass for completed, bounded files. Audio can redirect
 //! one guess. It cannot bypass the reciprocal picture or replay tests.
+mod bracket;
+pub use bracket::interior;
 mod field_order;
 mod guard;
 mod half_rate;

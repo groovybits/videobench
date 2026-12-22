@@ -4,9 +4,17 @@ Christi Kennedy · [Ensomnia Labs](https://ensomnia.net/lab/)
 
 Preliminary Rust library and command-line tool for locating corresponding pictures across video edits. The matcher can withhold ambiguous pictures. A skipped picture alone cannot establish a deletion or a blend. Check coverage before comparing quality scores.
 
-## Regional recovery · bridge.15 research
+## Regional recovery · bridge.16 research
 
 Build both tools from the matching research branches. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/research/regional-rc) uses this Rust implementation. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
+
+### Filling gaps at double or half rate
+
+The native CLI and the FFmpeg bridge use the same optional regional pass. Three consecutive accepted pairs must describe two intervals at the same 1:2 or 2:1 cadence. Only interior integer slots are considered. Both decks must have at most 256 pictures. The check skips irregular clocks, disagreement over elapsed time, explicit rejections and possible replays. A new pair cannot extend the search.
+
+For each proposed pair, compare each center with the previous and next picture on both sides. The luma difference projected toward each alternative must stay below one quarter of that step in at least five of nine moving regions and across the grid. The sampled pictures must also have correlation above 0.98. If both clips have matching black side bars throughout, the nine local votes can be taken inside the visible image. Whole-picture correlation, the overall margin and the color check still apply. The output retains the original pixels and timestamps. This does not turn on a live scan.
+
+### Additional regional checks
 
 The field-order check looks for alternating motion at field rates around 50 or 60 pictures per second. It can withhold three to seven isolated matches within seven picture times when motion across two steps still agrees. A full 25-picture window and regular timestamps are required. A rejection leaves a gap. No picture is reordered or substituted. Use the exact pair map to see which pictures reach downstream metrics.
 

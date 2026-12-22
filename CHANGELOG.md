@@ -1,12 +1,16 @@
 # VideoBench changes
 
-## Unreleased
+## [Ensomnia Labs video tools 0.2.0-beta.5](RELEASE.md)
+
+* [Public player release checks](RELEASE.md#publishing-the-static-player) reject private file permissions before deployment and verify the directory and its files afterward.
+* Pin FrameAlign bridge.16 for the browser, Rust CLI and FFmpeg. The native regional pass checks both neighbors in nine regions between [three matching pairs](RELEASE.md#half-and-double-rate-video). Include its regression tests in the native workflow and local test suite.
+* [Review the fixed comparison](RELEASE.md#verification-scope) alongside separate transport disruptions, edited 24 to 30 fps conversions and VMAF inputs. Keep one known omission on the separate 48 fps diagnostic visible.
 
 * Repeat the demo for two minutes with a separate progress bar and automatic stop. Only the original sample is scored. [Replay test](tests/ui/replay.cjs) checks pause, rewind, expiry and exit. Use `VIDEOBENCH_FULL_DEMO=1` to run the entire demo replay at 2× speed.
 * Play up to 120 seconds from each local start with a wipe and selectable audio. Use **Set starts here** to cue a four-second inspection or comparison. The native monitor compares elapsed time visually. Scores still require matched samples.
 * [Playback regression test](tests/ui/playback.cjs) covers two 126-second H.264/AAC files, different starts, shorter decks, speaker changes, seeking and switching back to analysis. Set `VIDEOBENCH_FULL_PLAYBACK=1` for the uninterrupted two-minute test at 2× speed.
 
-## [Ensomnia Labs video tools 0.2.0-beta.4](RELEASE.md)
+## [Ensomnia Labs video tools 0.2.0-beta.4](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.4/RELEASE.md)
 
 * Pin FrameAlign bridge.15 across VideoBench, the Rust CLI and the FFmpeg integration. The browser still matches captured thumbnails. The native regional pass can use changes before and after a picture to establish a first match in low-motion footage.
 * Check motion over equal elapsed time near a 2:1 cut when audio supports the timing. [Compare the native commands](RELEASE.md#optional-audio) on the same clips.

@@ -2,13 +2,13 @@
 
 Christi Kennedy · Ensomnia Labs · LGPL-2.1-or-later
 
-This archive contains the browser adapter, the FrameAlign 0.3.0-alpha.9-bridge.15
+This archive contains the browser adapter, the FrameAlign 0.3.0-alpha.9-bridge.16
 Rust sources, a native reference runner and a local parity test. The library
 matches decoded picture samples. It receives no audio or media files.
 
 ## Completed sample matching
 
-Beta 4 uses `align_file_frames` with the enhanced settings and unconditional
+Beta 5 uses `align_file_frames` with the enhanced settings and unconditional
 relock disabled. The matcher tries local tracking first. On qualifying gaps,
 it can retry once using the prepared thumbnails. Both sample arrays must
 be complete when the worker starts. A gap in browser capture still means
@@ -16,7 +16,8 @@ that some pictures may never have reached the matcher.
 
 The browser uses three 32 × 32 planes per picture. The native regional
 recovery pass needs additional decoded YUV pictures and runs separately in
-the CLI and FFmpeg. The native benchmark score does not measure browser
+the CLI and FFmpeg. The native three-anchor check uses this additional picture data.
+The native benchmark score does not measure browser
 capture or thumbnail-only accuracy.
 
 ## Build or replace the matcher
@@ -102,6 +103,6 @@ conversion uses full-range gray and limited-range Cb/Cr approximated from
 RGB. Browser frame delivery, scale and color conversion can differ from
 FFmpeg. Native parity tests cover identical input bytes and timestamps.
 
-* Source commit [e87955e](https://github.com/groovybits/framealign/tree/e87955ed70d0819f07a535cfd66a8c4d354370ef)
-* [FrameAlign sources included in this build](framealign-0.3.0-alpha.9-bridge.15/Cargo.toml)
+* Source commit [b261b17](https://github.com/groovybits/framealign/tree/b261b170b2db47cb1d34d7b62c27ce4df12a5386)
+* [FrameAlign sources included in this build](framealign-0.3.0-alpha.9-bridge.16/Cargo.toml)
 * The license and standard library notices are in NOTICE.txt and rust-notices/.

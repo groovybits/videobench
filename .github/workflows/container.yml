@@ -9,6 +9,8 @@ on:
       - 'lab/**'
       - 'tools/serve.py'
       - 'tools/verify.py'
+      - 'tools/deploy_zip.py'
+      - 'tools/test_deploy_zip.py'
       - 'tests/queue/**'
       - '.github/workflows/container.yml'
   workflow_dispatch:
@@ -32,6 +34,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -B tools/verify.py
+          python3 -B tools/test_deploy_zip.py
           python3 -B tests/queue/server.py
           docker compose config -q
           docker compose up -d --build

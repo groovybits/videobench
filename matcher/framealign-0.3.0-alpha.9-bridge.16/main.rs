@@ -632,6 +632,9 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
             added.retain(|&[i, _]| a.left[i] == align::Reason::Matched);
             ticker_added.retain(|&[i, _]| a.left[i] == align::Reason::Matched);
         }
+        let interior = regional::interior(sources, (w, h), &a.pairs);
+        added.extend(a.merge_program(&interior));
+        added.sort_unstable();
         let withheld = !repeat_gaps.is_empty()
             || !temporal_mixes.is_empty()
             || !review.initial_withheld.is_empty()

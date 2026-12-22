@@ -1,7 +1,7 @@
-name: Coordinated Beta 4 prerelease
+name: Coordinated Beta 5 prerelease
 on:
   push:
-    tags: ['suite-v0.2.0-beta.4']
+    tags: ['suite-v0.2.0-beta.5']
 permissions:
   contents: read
 concurrency:
@@ -24,6 +24,7 @@ jobs:
           set -eu
           test "$(jq -r .tag suite.json)" = "$GITHUB_REF_NAME"
           python3 -B tools/verify.py
+          python3 -B tools/test_deploy_zip.py
           python3 -B tools/suite.py --remote
           docker compose -f compose.registry.yaml config -q
           version=$(jq -r .version suite.json)

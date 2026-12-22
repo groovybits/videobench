@@ -13,7 +13,7 @@ for project in "$core" "$filter"; do
         # Release checks for field timing, cadence, quiet scenes and audio.
         cargo test --manifest-path "$project/Cargo.toml" --locked --offline --lib -- \
             regional::field_order:: regional::half_rate::tests::exact_subsampling \
-            regional::quiet:: regional::transition:: regional::sound_support:: audio::tests::
+            regional::bracket:: regional::quiet:: regional::transition:: regional::sound_support:: audio::tests::
     else
         cargo test --manifest-path "$project/Cargo.toml" --locked --offline
     fi

@@ -162,6 +162,9 @@ fn compare(
             summary.record_initial(&result.map, &temporal_mixes);
         }
         result.map.withhold_initial(&temporal_mixes);
+        let interior =
+            regional::interior(pass.sources, (pass.width, pass.height), &result.map.pairs);
+        let inside = result.map.merge_program(&interior).len();
         let removed_additions = repeat_gaps
             .iter()
             .chain(&temporal_mixes)
@@ -175,7 +178,7 @@ fn compare(
             seed = seed::recover(&mut result.map, [&left, &right], pass.sources, &review);
         }
         *pass.stats = [
-            (added - removed_additions) as u32,
+            (added - removed_additions + inside) as u32,
             (review.repeats.len() + repeat_gaps.len()) as u32,
             (review.conflicts.len() + review.ticker_conflicts.len() + review.time_conflicts.len())
                 as u32,

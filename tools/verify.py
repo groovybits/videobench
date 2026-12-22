@@ -58,14 +58,16 @@ def verify():
 
 
 def compare():
-    for name in FILES:
+    for name in ['videobench/', *FILES]:
         url = 'https://ensomnia.net/lab/' + name
+        if name.endswith('/'):
+            name += 'index.html'
         local = (SITE / name).read_bytes()
-        request = Request(url, headers={'Accept-Encoding':'identity', 'User-Agent':'VideoBench-release-check'})
+        request = Request(url, headers={'Accept-Encoding':'identity', 'Cache-Control':'no-cache', 'User-Agent':'VideoBench-release-check'})
         with urlopen(request, timeout=20) as response:
             require(response.status == 200 and response.geturl() == url, f'Unexpected response for {name}')
             require(response.read(len(local)+1) == local, f'Live file differs for {name}')
-        print('Matched', name)
+        print('Matched directory' if url.endswith('/') else 'Matched', name)
 
 
 if __name__ == '__main__':
