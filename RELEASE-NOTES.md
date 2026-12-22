@@ -1,15 +1,13 @@
-## Ensomnia Labs video tools · Beta 2
+[Try VideoBench](https://ensomnia.net/lab/videobench/?v=beta3) · [Roadmap](https://ensomnia.net/lab/roadmap/) · [Run locally](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.3/HOME.md)
 
-[Evidence and limits](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.2/RELEASE.md) · [Run locally](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.2/HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
+Beta 3 brings the same bridge.14 Rust source to VideoBench, FrameAlign and FFmpeg. The browser can retry gaps in captured thumbnails. The native FFmpeg commands add regional checks on decoded pictures. Explore cadence, gaps, audio, signal graphs and independent decks. Click **Run demo**, then **Cadence** and **Gap** to jump to the missing picture.
 
-Open the [VideoBench demo](https://ensomnia.net/lab/videobench/). Scrub the new activity traces to see when a whole picture changes or a single region starts moving. Use **Detail ×8** for small changes. The displays and CSV retain each deck’s clock even with unrelated footage. A blank interval means evidence is missing. Check the [signal guide](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.2/SIGNALS.md#perceptual-activity) before interpreting a quiet run as a freeze.
+On the [fixed native evaluation](https://github.com/groovybits/ffmpeg-phalign/blob/4efca74b711cc45130741242e21c7509095ba0a7/benchmark/experiments/beta3/FIELDS.md), 7,934 of 18,354 eligible pairs matched, up 378 since Beta 2. No previous correct pair was lost. The field-order fix removed 18 wrong development timestamps. In evaluation, 54 target comparisons still produced no pairs. Four incorrect boundary pairs remain on a separate ticker control. Browser captures have different limits.
 
-* The native signals report adds whole-picture and regional changes on each source. Version 1 imports remain supported.
-* More consistent browser thumbnails brought the Firefox demo from 20 to all 23 expected pairs. Short downloaded clips can retry capture from memory when callbacks are missed.
-* Beta 1 native pins are unchanged. The rerun found 3,204 / 3,204 eligible pairs on targeted controls and 1,527 / 1,888 (80.88%) on the frozen compressed set. There were also 17 altered and 12 ambiguous accepted positions on the latter. Activity and experimental audio proposals stay outside scoring. No new Cargo versions.
+The release includes VideoBench, FrameAlign, FFmpeg PHAlign with its four alignment filters, RogueDetect and HLS Video Gallery. The web image is available for ARM64 and AMD64. Full-resolution offline analysis is a separate build. Cargo versions are tracked separately.
 
-**Open before RC.** Headless Firefox missed frames on 30 fps portrait video. Physical iPhone testing, full memory profiling, additional HDR peak checks and independent clean installs remain open. See the [verification record](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.2/RELEASE.md#verification-scope) for test scope and exceptions.
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.3
+```
 
-## One release, five projects
-
-[VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.2) · [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.2) · [FFmpeg PHAlign and audio filters](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.2) · [RogueDetect](https://github.com/groovybits/ffmpeg-roguedetect/tree/suite-v0.2.0-beta.2) · [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.2)
+Open http://127.0.0.1:8080/ locally. The same command works with podman. The attached manifest and checksums identify the coordinated build.

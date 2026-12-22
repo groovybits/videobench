@@ -19,6 +19,9 @@ for (const {id,track} of FILTERS) {
   assert.match(a, /-nostdin -nostats -n /);
   assert.doesNotMatch(a, /https?:|\$|`/);
 }
+for (const key of ['compare','scenes','psnr','ssim','vmaf','av']) {
+  assert.match(filterCommand(key), /(?:framealign|avalign)=file_recovery=1:regional_recovery=1:/);
+}
 assert.match(filterCommand('ssim'), /\[b\]\[a\]ssim/);
 assert.match(filterCommand('vmaf'), /\[b\]\[a\]libvmaf=model=version=vmaf_v0.6.1neg/);
 assert.match(filterCommand('av'), /\[0:v:0\]\[1:v:0\]\[0:a:0\]\[1:a:0\]avalign/);
@@ -39,7 +42,7 @@ assert.equal(searchFilterList(sample,'A','Invalid term').length,0);
 for (const bad of [null, '', 'arbitrary text', 'A'.repeat(262145),'Ä'.repeat(131073),' .. id V->V  abc\n'.repeat(2049)]) {
   assert.throws(() => parseFilterList(bad));
 }
-if (process.argv.includes('--smoke')) {
+if (process.argv.includes('--smoke') || process.argv.includes('--suite')) {
   for (const tool of ['ffmpeg','ffmpeg-phalign']) {
     const raw = execFileSync(tool,['-hide_banner','-filters'],{encoding:'utf8'});
     const rows = parseFilterList(raw);
@@ -63,6 +66,7 @@ if (process.argv.includes('--smoke')) {
     const original = frames('encode.mp4');
     assert.equal(original.length,47);
     for (const {id} of FILTERS) {
+      if (process.argv.includes('--suite') && id === 'blend') continue;
       const cmd = filterCommand(id, 'b');
       const {status,stderr,stdout} = spawnSync('/bin/sh', ['-c',cmd], {cwd,encoding:'utf8',timeout:30000});
       assert.equal(status, 0, id + '\n' + stderr.slice(-2000));

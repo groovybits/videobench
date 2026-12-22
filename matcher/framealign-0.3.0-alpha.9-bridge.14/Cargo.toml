@@ -1,6 +1,6 @@
 [package]
 name = "framealign"
-version = "0.3.0-alpha.9-bridge.12"
+version = "0.3.0-alpha.9-bridge.14"
 edition = "2021"
 rust-version = "1.75"
 description = "Match video frames, trace gaps, compare audio fingerprints and measure relative A/V timing in Rust and on the command line"
@@ -43,6 +43,29 @@ include = [
     "/trace.rs",
     "/overlay.rs",
     "/recovery.rs",
+    "/rate_repeat.rs",
+    "/seed.rs",
+    "/regional.rs",
+    "/regional/guard.rs",
+    "/regional/steady.rs",
+    "/regional/retained.rs",
+    "/regional/initial.rs",
+    "/regional/multi.rs",
+    "/regional/normalize.rs",
+    "/regional/normalize/field.rs",
+    "/regional/normalize/locked.rs",
+    "/regional/normalize/program.rs",
+    "/regional/normalize/program/step.rs",
+    "/regional/normalize/program/joint.rs",
+    "/regional/normalize/program/track.rs",
+    "/regional/ticker.rs",
+    "/regional/quiet.rs",
+    "/regional/field_order.rs",
+    "/regional/repeat_gap.rs",
+    "/regional/temporal_mix.rs",
+    "/regional/half_rate.rs",
+    "/regional/search.rs",
+    "/regional_decode.rs",
     "/refine.rs",
     "/replay.rs",
     "/report.rs",

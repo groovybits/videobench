@@ -16,7 +16,7 @@ assert.deepEqual(actual, {
   'worker-src': ["'self'"], 'img-src': ["'self'"], 'media-src': ['blob:']
 });
 assert.match(html, /name="referrer" content="no-referrer"/);
-assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./bench.js?v=tones1']);
+assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./bench.js?v=beta3']);
 for (const name of ['bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js']) {
   assert.doesNotMatch(file(name), /\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|innerHTML|outerHTML|insertAdjacentHTML|eval)\b/, name);
 }
@@ -33,6 +33,7 @@ for (const bad of [true,undefined,{},[],null,'', ' '.repeat(4194305),
   assert.throws(()=>parseQualityReport(bad));
 }
 const command=qualityCommand(new Set(['VMAF']));
+assert.match(command, /framealign=file_recovery=1:regional_recovery=1:/);
 assert.equal(command, qualityCommand(new Set(['VMAF','user input'])));
 assert.equal(command.split('-protocol_whitelist file').length-1,2);
 assert.match(command, /vmaf_v1\.0\.16_3d0h\.json/);

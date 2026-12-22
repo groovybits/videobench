@@ -72,7 +72,7 @@ fi
 ffmpeg-phalign -hide_banner -nostdin -nostats -xerror -noauto_conversion_filters -filter_complex_threads 1 \
     -protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i /work/reference.mp4 \
     -protocol_whitelist file -f mov -enable_drefs 0 -use_absolute_path 0 -i /work/encode.mp4 \
-    -filter_complex "[0:v:0][1:v:0]framealign=relock=1:texture=1:blend_guard=1:context=1:guard_chroma=1:guard_replays=1[vr][vc];[vc][vr]libvmaf=model='$models':n_threads=1:feature='$features':log_fmt=json:log_path=quality.json[q]" \
+    -filter_complex "[0:v:0][1:v:0]framealign=file_recovery=1:regional_recovery=1:texture=1:blend_guard=1:context=1:guard_chroma=1:guard_replays=1[vr][vc];[vc][vr]libvmaf=model='$models':n_threads=1:feature='$features':log_fmt=json:log_path=quality.json[q]" \
     -map '[q]' -f null - 2>alignment.log || {
         echo 'Scoring failed. Keep signals.json for both decks. Check the bridge limits and use short, equal-size limited-range 8-bit YUV420P clips.' >&2
         exit 1

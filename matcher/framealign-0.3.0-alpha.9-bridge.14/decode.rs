@@ -93,6 +93,14 @@ fn decode(opts: &crate::Options, index: usize, stop: &AtomicBool) -> Result<Resu
     } else {
         "scale=32:32:flags=area,format=gray"
     };
+    let regional = opts.regional;
+    let packed;
+    let layout = if regional {
+        packed = crate::regional_decode::layout(layout);
+        &packed
+    } else {
+        layout
+    };
     chain.push(format!("settb=expr=1/1000000,showinfo=checksum=0,{layout}"));
     cmd.env_remove("FFREPORT").args([
         "-nostdin",
@@ -131,17 +139,27 @@ fn decode(opts: &crate::Options, index: usize, stop: &AtomicBool) -> Result<Resu
         "-threads:v",
         "1",
     ]);
+    if regional {
+        // A fractional start can round two distinct PTS to one wrapped
+        // packet at the nominal frame rate. Keep the microsecond clock
+        // through the private Y4M pipe. showinfo remains authoritative.
+        cmd.args(["-enc_time_base:v", "1:1000000"]);
+    }
     if let Some(n) = opts.frames {
         cmd.args(["-frames:v", &n.to_string()]);
     }
-    cmd.args(["-f", "rawvideo", "pipe:1"])
-        .stdin(if kind == Kind::Stdin {
-            Stdio::inherit()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    cmd.args([
+        "-f",
+        if regional { "yuv4mpegpipe" } else { "rawvideo" },
+        "pipe:1",
+    ])
+    .stdin(if kind == Kind::Stdin {
+        Stdio::inherit()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("cannot start FFmpeg: {e}. Set FRAMEALIGN_FFMPEG to its path"))?;
@@ -158,10 +176,20 @@ fn decode(opts: &crate::Options, index: usize, stop: &AtomicBool) -> Result<Resu
         context,
         guard_chroma: opts.guard_chroma,
     };
-    let trace = opts.trace_gaps;
+    let trace = opts.trace_gaps || regional || opts.cadence_recovery;
+    let file_recovery = opts.file_recovery;
     let limit = if trace { crate::trace::MAX } else { MAX_FRAMES };
-    let worker =
-        std::thread::spawn(move || features::prepare_with_trace(frames, limit, config, trace));
+    let worker = std::thread::spawn(move || {
+        if regional {
+            let decoded = crate::regional_decode::unpack(frames, limit)?;
+            let mut data =
+                features::prepare_batch(&decoded.small[..], limit, config, true, file_recovery)?;
+            data.pictures = decoded.pictures;
+            Ok((data, Some((decoded.width, decoded.height))))
+        } else {
+            features::prepare_batch(frames, limit, config, trace, file_recovery).map(|f| (f, None))
+        }
+    });
     let start = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -202,6 +230,10 @@ fn decode(opts: &crate::Options, index: usize, stop: &AtomicBool) -> Result<Resu
             timing.last_error.as_str()
         };
         return Err(format!("failed decoding {label} ({status}) {note}"));
+    }
+    let (hashes, shape) = hashes;
+    if regional && timing.regional_size() != shape {
+        return Err("regional recovery requires fixed-size limited-range yuv420p".into());
     }
     Ok((hashes, timing))
 }

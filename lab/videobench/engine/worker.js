@@ -8,7 +8,7 @@ async function run({na, nb, pixels, clocks}) {
         throw new RangeError("Invalid thumbnail batch.");
     }
     const response = await fetch(new URL("./framealign.wasm", import.meta.url), {
-        mode: "same-origin", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer"
+        mode: "same-origin", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", cache: "no-cache"
     });
     if (!response.ok) throw new Error("Unable to load FrameAlign.");
     // Some static hosts serve .wasm as application/octet-stream.

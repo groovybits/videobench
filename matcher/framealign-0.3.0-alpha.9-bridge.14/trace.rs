@@ -382,6 +382,10 @@ pub(crate) fn review(
     clocks: [&[i64]; 2],
 ) -> Vec<GapHint> {
     let found = suggest(left, right, raw, map, clocks);
+    describe(found, map, clocks)
+}
+
+pub(crate) fn describe(found: Vec<Hint>, map: &Alignment, clocks: [&[i64]; 2]) -> Vec<GapHint> {
     let mut path = map.pairs.clone();
     path.extend(found.iter().map(|h| (h.i, h.j, 0)));
     path.sort_unstable();

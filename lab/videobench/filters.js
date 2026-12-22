@@ -1,6 +1,6 @@
 // Only fixed templates below can reach the clipboard. Media, URLs, reports and
 // search terms never participate in command construction.
-const match = 'file_recovery=1:texture=1:blend_guard=1:context=1:guard_chroma=1:guard_replays=1';
+const match = 'file_recovery=1:regional_recovery=1:texture=1:blend_guard=1:context=1:guard_chroma=1:guard_replays=1';
 const video = '[0:v:0][1:v:0]';
 const audio = '[0:a:0][1:a:0]';
 const bridge = video + 'framealign=' + match;
@@ -8,7 +8,7 @@ const pair = bridge + '[a][b];';
 const sink = '-f null -';
 const paired = "-map '[a]' -map '[b]' " + sink;
 const lossless = '-c:v ffv1 -fps_mode passthrough';
-const batch = 'Use equal-size, limited-range SDR yuv420p clips. At 1080p, keep each to 64 frames or fewer.';
+const batch = 'Use Beta 3 with equal even dimensions of at least 32 × 32, limited-range SDR yuv420p. Limit each input to 2,048 frames and 134,217,728 pixels (64 frames at 1080p).';
 const sharedSound = 'Use continuous sound with at least 0.5 s in common, up to 12 s per input and ±2 s lag. Analysis mixes down to mono at 48 kHz.';
 const frame = (id, title, info, graph, output = sink) =>
   ({id, title, info, group:'Matched pictures', engine:'Rust · FrameAlign', graph, output, limits:batch});

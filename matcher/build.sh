@@ -4,11 +4,12 @@
 set -eu
 cd "$(dirname "$0")"
 dest="${1:-framealign.wasm}"
-src=framealign-0.3.0-alpha.9-bridge.12
+src=framealign-0.3.0-alpha.9-bridge.14
 build=$(mktemp -d .build.XXXXXXXX)
 trap 'rm -rf "$build"' EXIT
 # Hide the native FFmpeg exports from this browser module. Only their
 # no_mangle attributes change, in a temporary copy. All scoring stays intact.
+cp -R "$src/regional" "$build/regional"
 for rs in "$src"/*.rs; do
     sed '/^#\[no_mangle\]$/d' "$rs" > "$build/${rs##*/}"
 done

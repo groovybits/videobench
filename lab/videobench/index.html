@@ -33,7 +33,7 @@
 <meta name="twitter:description" content="Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.2","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.3","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
 <link rel="stylesheet" href="./bench.css?v=beta2">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./quality.css?v=beta2-vmaf321">
@@ -41,7 +41,7 @@
 <link rel="stylesheet" href="./console.css?v=console1">
 <link rel="stylesheet" href="./cadence.css?v=console1">
 <link rel="stylesheet" href="./filters.css?v=console1">
-<script type="module" src="./bench.js?v=tones1"></script>
+<script type="module" src="./bench.js?v=beta3"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to comparison</a>
@@ -51,7 +51,7 @@
 </header>
 <main id="main">
   <div class="intro">
-    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.2">Beta 2</a></div><h1>Video<span>Bench</span></h1></div>
+    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.3">Beta 3</a></div><h1>Video<span>Bench</span></h1></div>
     <p>Cue each deck, then compare shared footage or inspect each clip separately.</p>
   </div>
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
@@ -255,13 +255,13 @@
       </div>
       <p id="setup-instructions"></p>
       <pre><code id="launch"></code></pre>
-      <p>Apply this setting at the next server start. For Compose, download <a href="https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.2/compose.registry.yaml">compose.registry.yaml</a>. Each extra slot can use another video decoder and more memory. <a href="https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.2/HOME.md">Installation guide ↗</a></p>
+      <p>Apply this setting at the next server start. For Compose, download <a href="https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.3/compose.registry.yaml">compose.registry.yaml</a>. Each extra slot can use another video decoder and more memory. <a href="https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.3/HOME.md">Installation guide ↗</a></p>
     </details>
     <details id="limits-details">
       <summary>Browser support, sample limits and privacy</summary>
       <p>Choose one or two MP4, MOV or WebM files your browser can play. Longer local files are trimmed automatically for this preview. Your originals stay untouched. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Local files can be up to 256 MiB and 4K UHD. Enter a start point in seconds for each local file. We sample up to four seconds or 240 pictures from that point. Start at zero for URLs. If the decks have no match, switch A or B to inspect each preview without a quality comparison. URLs still require at most 20 MiB, four seconds, 1080p and 240 samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
       <p>Keep this tab visible while decoding. The printout names trimmed decks. In the CSV, a_truncated and b_truncated mark intentional cuts with a 1. Identical local files with the same start time share one decode after a byte-for-byte check. If one deck stalls, the other keeps its pictures. Tap the play button on the monitor if asked. A seek preview uses up to ten samples per second on both decks and shows approximate timing. The CSV marks a seek preview with seek_preview set to 1. A partial preview means capture ended early on a deck. Look for a_partial or b_partial. During normal playback the browser supplies presented pictures with media times and may skip frames. If the browser reports a skipped picture, the printed report names the affected deck and the CSV repeats a 1 in its capture warning column. A 0 only means the browser reported no issue. Sample numbers start at 1 and need not match your file’s original frame numbers. Times are relative to each browser media timeline. A positive B − A means the corresponding sample occurs later in the encode.</p>
-      <p>Each preview uses at most 57,600 pixels. Matched clips share the same grid. FrameAlign compares 32 × 32 thumbnails. A hash distance of zero means both 64-bit perceptual hashes agree. The pictures can still differ. Use the standalone tool for precise decoded-frame analysis, audio and longer material.</p>
+      <p>Each preview uses at most 57,600 pixels. Matched clips share the same grid. Beta 3 compares 32 × 32 thumbnails and can retry gaps once after capture. For full-resolution regional recovery, use the Beta 3 native commands in Filters or Quality. A hash distance of zero means both 64-bit perceptual hashes agree. The pictures can still differ. Use the standalone tool for precise decoded-frame analysis, audio and longer material.</p>
       <p>VideoBench uses the browser’s built-in video decoders. Use trusted clips and an up-to-date browser. Select Clear or close this page to release the clips. Only the numeric comparison is included if you save pair data.</p>
     </details>
   </section>

@@ -34,6 +34,72 @@ pub struct Alignment {
     pub right: Vec<Reason>,
 }
 
+impl Alignment {
+    // Preserve the original locks throughout candidate selection. Only filter
+    // the final map, and expose both sides of a suspected mixture as gaps.
+    pub(crate) fn withhold_initial(&mut self, withheld: &[(usize, usize)]) {
+        self.withhold(withheld, Reason::PossibleMix);
+    }
+
+    pub(crate) fn withhold_conflicts(&mut self, withheld: &[(usize, usize)]) {
+        self.withhold(withheld, Reason::Conflict);
+    }
+
+    pub(crate) fn withhold_repeated(&mut self, withheld: &[(usize, usize)]) {
+        self.withhold(withheld, Reason::PossibleReplay);
+    }
+
+    fn withhold(&mut self, withheld: &[(usize, usize)], reason: Reason) {
+        if withheld.is_empty() {
+            return;
+        }
+        self.pairs.retain(|&(i, j, _)| {
+            if withheld.binary_search(&(i, j)).is_err() {
+                return true;
+            }
+            self.left[i] = reason;
+            self.right[j] = reason;
+            false
+        });
+        self.resolved_left
+            .retain(|&i| self.left[i] == Reason::Matched);
+    }
+
+    // Program-only recovery cannot overturn a warning, even a replay.
+    pub(crate) fn merge_program(&mut self, additions: &[(usize, usize, u32)]) -> Vec<[usize; 2]> {
+        let open = |reason| matches!(reason, Reason::Distant | Reason::Ambiguous);
+        let eligible: Vec<_> = additions
+            .iter()
+            .copied()
+            .filter(|&(i, j, _)| open(self.left[i]) && open(self.right[j]))
+            .collect();
+        self.merge_regional(&eligible)
+    }
+
+    // Revisit a possible replay using the full-resolution evidence, never an
+    // explicit blend or a persistent conflicting color trajectory.
+    pub(crate) fn merge_regional(&mut self, additions: &[(usize, usize, u32)]) -> Vec<[usize; 2]> {
+        let mut accepted = Vec::new();
+        let veto = |r| {
+            matches!(
+                r,
+                Reason::PossibleMix | Reason::ChromaConflict | Reason::Matched
+            )
+        };
+        for &(i, j, d) in additions {
+            if veto(self.left[i]) || veto(self.right[j]) {
+                continue;
+            }
+            self.left[i] = Reason::Matched;
+            self.right[j] = Reason::Matched;
+            self.pairs.push((i, j, d));
+            accepted.push([i, j]);
+        }
+        self.pairs.sort_unstable();
+        accepted
+    }
+}
+
 const ABSENT: u32 = u64::BITS + 1;
 
 #[derive(Clone, Copy)]
@@ -159,6 +225,65 @@ mod tests {
         result
     }
 
+    #[test]
+    fn program_recovery_preserves_locks_and_all_warnings() {
+        let reasons = vec![
+            Matched,
+            Ambiguous,
+            Distant,
+            PossibleMix,
+            PossibleReplay,
+            Flat,
+            Conflict,
+            ChromaConflict,
+        ];
+        let mut m = Alignment {
+            pairs: vec![(0, 0, 7)],
+            resolved_left: vec![],
+            left: reasons.clone(),
+            right: reasons.clone(),
+        };
+        let candidates: Vec<_> = (0..reasons.len()).map(|i| (i, i, 12)).collect();
+        assert_eq!(m.merge_program(&candidates), [[1, 1], [2, 2]]);
+        assert_eq!(m.pairs, [(0, 0, 7), (1, 1, 12), (2, 2, 12)]);
+        assert_eq!(m.left, m.right);
+        assert_eq!(m.left[3..], reasons[3..]);
+    }
+
+    #[test]
+    fn initial_review_preserves_other_distances_and_leaves_two_gaps() {
+        let mut map = Alignment {
+            pairs: vec![(0, 0, 3), (1, 2, 6), (2, 3, 9)],
+            resolved_left: vec![0, 1, 2],
+            left: vec![Matched; 3],
+            right: vec![Matched, Ambiguous, Matched, Matched],
+        };
+        map.withhold_initial(&[(1, 2)]);
+        assert_eq!(map.pairs, [(0, 0, 3), (2, 3, 9)]);
+        assert_eq!(map.resolved_left, [0, 2]);
+        assert_eq!(map.left, [Matched, PossibleMix, Matched]);
+        assert_eq!(map.right, [Matched, Ambiguous, PossibleMix, Matched]);
+        assert!(map.merge_regional(&[(1, 2, 0)]).is_empty());
+    }
+
+    #[test]
+    fn regional_cannot_override_a_mixture_or_color_conflict() {
+        let mut map = Alignment {
+            pairs: vec![],
+            resolved_left: vec![],
+            left: vec![
+                Reason::PossibleMix,
+                Reason::Ambiguous,
+                Reason::PossibleReplay,
+            ],
+            right: vec![Reason::Ambiguous, Reason::ChromaConflict, Reason::Ambiguous],
+        };
+        assert_eq!(
+            map.merge_regional(&[(0, 0, 1), (1, 1, 1), (2, 2, 3)]),
+            [[2, 2]]
+        );
+        assert_eq!(map.pairs, [(2, 2, 3)]);
+    }
     #[test]
     fn empty_or_flat_inputs_leave_no_candidates() {
         let a = [Some(0), None];

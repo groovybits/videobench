@@ -6,7 +6,7 @@ use std::collections::HashMap;
 const BAND_BITS: u32 = 16;
 const BANDS: u32 = 4;
 const MAX_BUCKET: usize = 32;
-const RUN: usize = 4;
+pub(crate) const RUN: usize = 4;
 
 fn keys(hash: u64) -> impl Iterator<Item = u32> {
     (0..BANDS).map(move |band| (band << BAND_BITS) | ((hash >> (band * BAND_BITS)) as u16 as u32))
@@ -78,6 +78,7 @@ pub(crate) fn paired_centers(
     b: &Clip,
     left: &[crate::window::Repetition],
     right: &[crate::window::Repetition],
+    exact_only: bool,
 ) -> [Vec<Option<usize>>; 2] {
     let mut forward = ranked(a, b, right);
     let mut reverse = ranked(b, a, left);
@@ -94,6 +95,14 @@ pub(crate) fn paired_centers(
             run = 0;
             continue;
         };
+        // A file retry may *propose* a short run when reciprocal grids
+        // agree exactly. Normal tracking and the final plane check still apply.
+        if exact_only {
+            if a.grids[i] == b.grids[j] {
+                reverse[j] = Some(i);
+            }
+            continue;
+        }
         run = if i > 0 && forward[i - 1].is_some_and(|prev| prev + 1 == j) {
             run + 1
         } else {
@@ -119,8 +128,13 @@ pub(crate) fn paired_centers(
 mod tests {
     use super::*;
     fn centers(a: &Clip, b: &Clip) -> Vec<Option<usize>> {
-        let [first, _] =
-            paired_centers(a, b, &crate::window::repeats(a), &crate::window::repeats(b));
+        let [first, _] = paired_centers(
+            a,
+            b,
+            &crate::window::repeats(a),
+            &crate::window::repeats(b),
+            false,
+        );
         first
     }
     fn clip(ids: &[usize]) -> Clip {

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Bounded, native reference runner for test.mjs. No media decoder required.
-use framealign::{align_frames, Options, FRAME_BYTES};
+use framealign::{align_file_frames, Options, FRAME_BYTES};
 use std::io::{self, Read};
 
 #[allow(dead_code)]
-#[path = "framealign-0.3.0-alpha.9-bridge.12/mean64.rs"]
+#[path = "framealign-0.3.0-alpha.9-bridge.14/mean64.rs"]
 mod mean64;
 
 fn main() {
@@ -33,7 +33,18 @@ fn main() {
     let mut data = vec![0; (na + nb) * FRAME_BYTES];
     input.read_exact(&mut data).unwrap();
     let (a, b) = data.split_at(na * FRAME_BYTES);
-    for p in align_frames(a, ta, b, tb, Options::enhanced()).unwrap() {
+    for p in align_file_frames(
+        a,
+        ta,
+        b,
+        tb,
+        Options {
+            relock: false,
+            ..Options::enhanced()
+        },
+    )
+    .unwrap()
+    {
         println!(
             "{} {} {} {} {} {}",
             p.reference, p.candidate, p.distance, p.left_step, p.right_step, p.run

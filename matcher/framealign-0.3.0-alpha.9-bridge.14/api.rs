@@ -72,6 +72,70 @@ pub fn align_frames(
     candidate_us: &[i64],
     options: Options,
 ) -> Result<Vec<Pair>, String> {
+    run(
+        reference,
+        reference_us,
+        candidate,
+        candidate_us,
+        options.flags(),
+    )
+}
+
+/// Compare already-decoded, completed file inputs, retrying eligible gaps once.
+///
+/// The caller declares that neither side is live. Use the same packed planes
+/// and clocks as [align_frames]. The optional retry reuses the prepared data.
+///
+/// # Errors
+/// The same input checks apply as in [align_frames]. Set `options.relock` to
+/// false, since unconditional and conditional recovery are mutually exclusive.
+pub fn align_file_frames(
+    reference: &[u8],
+    reference_us: &[i64],
+    candidate: &[u8],
+    candidate_us: &[i64],
+    options: Options,
+) -> Result<Vec<Pair>, String> {
+    if options.relock {
+        return Err("disable relock before requesting file recovery".into());
+    }
+    run(
+        reference,
+        reference_us,
+        candidate,
+        candidate_us,
+        options.flags() | 64,
+    )
+}
+
+/// Compare completed inputs with enhanced tracking and experimental recovery
+/// of visually confirmed 4:5 repeats. Returns one pair per accepted source
+/// instant, using the first of two validated copies. Do not use for live input.
+///
+/// # Errors
+/// The same input checks apply as in [align_frames].
+pub fn align_cadence_frames(
+    reference: &[u8],
+    reference_us: &[i64],
+    candidate: &[u8],
+    candidate_us: &[i64],
+) -> Result<Vec<Pair>, String> {
+    run(
+        reference,
+        reference_us,
+        candidate,
+        candidate_us,
+        Options::enhanced().flags() | 128,
+    )
+}
+
+fn run(
+    reference: &[u8],
+    reference_us: &[i64],
+    candidate: &[u8],
+    candidate_us: &[i64],
+    flags: u32,
+) -> Result<Vec<Pair>, String> {
     for (image, time) in [(reference, reference_us), (candidate, candidate_us)] {
         if !(1..=MAX_FRAMES).contains(&time.len()) || image.len() != time.len() * FRAME_BYTES {
             return Err(format!("expected 1 to {MAX_FRAMES} thumbnails of {FRAME_BYTES} bytes with one timestamp each"));
@@ -82,8 +146,9 @@ pub fn align_frames(
         reference,
         candidate,
         [reference_us, candidate_us],
-        options.flags(),
+        flags,
         &mut out,
+        None,
         None,
         None,
     )?;
@@ -94,6 +159,15 @@ pub fn align_frames(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conditional_file_option() {
+        let f = [128; FRAME_BYTES];
+        assert!(align_file_frames(&f, &[0], &f, &[0], Options::enhanced()).is_err());
+        assert!(align_file_frames(&f, &[0], &f, &[0], Options::default())
+            .unwrap()
+            .is_empty());
+    }
 
     #[test]
     fn bounds_and_flags() {

@@ -7,9 +7,11 @@
 #![allow(dead_code)]
 pub mod adaptive;
 mod align;
-pub mod audio;
 mod api;
-pub use api::{align_frames, Options, FRAME_BYTES, MAX_FRAMES};
+pub mod audio;
+pub use api::{
+    align_cadence_frames, align_file_frames, align_frames, Options, FRAME_BYTES, MAX_FRAMES,
+};
 mod cadence;
 mod chroma;
 mod consensus;
@@ -26,11 +28,14 @@ mod neighborhood;
 mod trace;
 pub use trace::GapHint;
 mod overlay;
+mod rate_repeat;
 mod recovery;
 mod refine;
+pub mod regional;
 mod replay;
 mod sadd;
 mod scenes;
+mod seed;
 mod sequence;
 mod sparse;
 mod temporal;
@@ -76,6 +81,7 @@ fn mark(shots: &[scenes::Shot], out: &mut [SceneMark]) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compare(
     a: &[u8],
     b: &[u8],
@@ -84,6 +90,7 @@ fn compare(
     out: &mut [Pair],
     annotations: Option<[&mut [SceneMark]; 2]>,
     hints: Option<&mut [GapHint]>,
+    regional: Option<regional::Pass<'_>>,
 ) -> Result<usize, String> {
     let texture = flags & 2 != 0;
     let relock = flags & 1 != 0;
@@ -95,8 +102,9 @@ fn compare(
         context: flags & 8 != 0,
         guard_chroma: flags & 32 != 0,
     };
-    let left = features::prepare(a, LIMIT, config)?;
-    let right = features::prepare(b, LIMIT, config)?;
+    let file_recovery = flags & 64 != 0;
+    let left = features::prepare_batch(a, LIMIT, config, false, file_recovery)?;
+    let right = features::prepare_batch(b, LIMIT, config, false, file_recovery)?;
     // Same profile as --phash mean64 --temporal --sadd --check-mixes --recover-overlays.
     let tuning = engine::Tuning {
         distance: 8,
@@ -115,13 +123,85 @@ fn compare(
         check_mixes: true,
         recover_overlays: true,
     };
-    let result = engine::compare_prepared(&left, &right, &tuning)?;
+    let (mut result, _) = engine::compare_prepared(&left, &right, &tuning, file_recovery)?;
+    let mut seed = None;
+    if let Some(pass) = regional {
+        let first = trace::review(&left, &right, [a, b], &result.map, clocks);
+        let fixed: Vec<_> = result.map.pairs.iter().map(|&(i, j, _)| (i, j)).collect();
+        let gaps: Vec<_> = first
+            .iter()
+            .map(|g| (g.reference as usize, g.candidate as usize))
+            .collect();
+        let mut review = regional::recover(
+            pass.sources,
+            pass.width,
+            pass.height,
+            &fixed,
+            &gaps,
+            pass.shared,
+        )?;
+        if let Some(summary) = result.review.as_mut() {
+            summary.recheck_aperture(&mut result.map, &review.aperture_checked);
+        }
+        let merged = result.map.merge_regional(&review.added);
+        review.screen_splice(pass.sources, (pass.width, pass.height), &fixed, &merged);
+        let added = merged.len() + result.map.merge_program(&review.program).len();
+        result.map.withhold_initial(&review.initial_withheld);
+        result.map.withhold_conflicts(&review.ticker_conflicts);
+        result.map.withhold_conflicts(&review.time_conflicts);
+        let repeat_gaps =
+            regional::repeated_in_gaps(pass.sources, (pass.width, pass.height), &result.map.pairs);
+        result.map.withhold_repeated(&repeat_gaps);
+        let temporal_mixes = review.screen_temporal(
+            pass.sources,
+            (pass.width, pass.height),
+            &fixed,
+            &result.map.pairs,
+        );
+        if let Some(summary) = result.review.as_mut() {
+            summary.record_initial(&result.map, &temporal_mixes);
+        }
+        result.map.withhold_initial(&temporal_mixes);
+        let removed_additions = repeat_gaps
+            .iter()
+            .chain(&temporal_mixes)
+            .filter(|p| fixed.binary_search(p).is_err())
+            .count();
+        if flags & 128 != 0
+            && fixed.is_empty()
+            && repeat_gaps.is_empty()
+            && temporal_mixes.is_empty()
+        {
+            seed = seed::recover(&mut result.map, [&left, &right], pass.sources, &review);
+        }
+        *pass.stats = [
+            (added - removed_additions) as u32,
+            (review.repeats.len() + repeat_gaps.len()) as u32,
+            (review.conflicts.len() + review.ticker_conflicts.len() + review.time_conflicts.len())
+                as u32,
+            review.anchors as u32,
+            (review.added.len() + review.program.len() - added) as u32,
+            review.unsupported.len() as u32,
+            review.phase_conflicts.len() as u32,
+            review.initial_withheld.len() as u32,
+        ];
+    }
+    if flags & 128 != 0 && seed.is_none() {
+        rate_repeat::recover(
+            &mut result.map,
+            [&left.clip.hashes, &right.clip.hashes],
+            [a, b],
+            clocks,
+        );
+    }
     let n = result.map.pairs.len();
     if n > out.len() {
         return Err("pair buffer too small".to_owned());
     }
     if let Some(rows) = hints {
-        let found = trace::review(&left, &right, [a, b], &result.map, clocks);
+        let found = seed
+            .map(|r| r.hints)
+            .unwrap_or_else(|| trace::review(&left, &right, [a, b], &result.map, clocks));
         rows.fill(GapHint::default());
         rows[..found.len()].copy_from_slice(&found);
     }
@@ -156,7 +236,10 @@ fn compare(
 /// Return the pair count or a negative error. An empty map is valid.
 /// Flags are bit 0 for distant recovery, bit 1 for texture and bit 2 for
 /// the additional blend guard. Bit 3 enables before/after checks. Bit 4 screens replayed runs.
-/// Bit 5 screens persistent motion conflicts in chroma.
+/// Bit 5 screens persistent motion conflicts in chroma. Bit 6 requests
+/// conditional recovery on completed files only and conflicts with bit 0.
+/// Bit 7 requests 4:5 cadence recovery on completed inputs. It requires all
+/// safeguards (bits 1 through 5) and exactly one of bits 0 or 6.
 ///
 /// # Safety
 /// Each non-null input points to count * 3072 initialized bytes. Frames contain
@@ -260,7 +343,9 @@ pub unsafe extern "C" fn framealign_batch_v3(
         || out.is_null()
         || apos.is_null()
         || bpos.is_null()
-        || flags > 63
+        || flags > 255
+        || (flags & 128 != 0 && !matches!(flags, 191 | 254))
+        || flags & 65 == 65
         || na == 0
         || nb == 0
         || na > LIMIT
@@ -289,7 +374,7 @@ pub unsafe extern "C" fn framealign_batch_v3(
         // SAFETY: when supplied, capacity is validated and the caller owns this buffer.
         let hints =
             (!hints.is_null()).then(|| unsafe { std::slice::from_raw_parts_mut(hints, capacity) });
-        compare(left, right, [ca, cb], flags, pairs, marks, hints)
+        compare(left, right, [ca, cb], flags, pairs, marks, hints, None)
     });
     match call {
         Ok(Ok(n)) => n as i32,
@@ -306,7 +391,23 @@ mod bridge_tests {
         let buf = [128; STRIDE];
         let pts = [0];
         let mut pair = Pair::default();
-        for (flags, expected) in [(0, 0), (31, 0), (32, 0), (63, 0), (64, -1), (u32::MAX, -1)] {
+        for (flags, expected) in [
+            (0, 0),
+            (31, 0),
+            (32, 0),
+            (63, 0),
+            (64, 0),
+            (65, -1),
+            (126, 0),
+            (127, -1),
+            (128, -1),
+            (190, -1),
+            (191, 0),
+            (254, 0),
+            (255, -1),
+            (256, -1),
+            (u32::MAX, -1),
+        ] {
             // SAFETY: Both inputs are initialized single-picture buffers.
             let count = unsafe {
                 framealign_batch_v1(

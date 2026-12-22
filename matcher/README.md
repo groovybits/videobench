@@ -2,15 +2,28 @@
 
 Christi Kennedy · Ensomnia Labs · LGPL-2.1-or-later
 
-This archive contains the browser adapter, the FrameAlign 0.3.0-alpha.9-bridge.12
+This archive contains the browser adapter, the FrameAlign 0.3.0-alpha.9-bridge.14
 Rust sources, a native reference runner and a local parity test. The library
 matches decoded picture samples. It receives no audio or media files.
+
+## Completed sample matching
+
+Beta 3 uses `align_file_frames` with the enhanced settings and unconditional
+relock disabled. The matcher tries local tracking first. On qualifying gaps,
+it can retry once using the prepared thumbnails. Both sample arrays must
+be complete when the worker starts. A gap in browser capture still means
+that some pictures may never have reached the matcher.
+
+The browser uses three 32 × 32 planes per picture. The native regional
+recovery pass needs additional decoded YUV pictures and runs separately in
+the CLI and FFmpeg. The native benchmark score does not measure browser
+capture or thumbnail-only accuracy.
 
 ## Build or replace the matcher
 
 Use Rust 1.100.1 with its standard wasm32-unknown-unknown target. The release
 build used rustc 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf. A POSIX shell,
-sed and mktemp are required. Node.js 24 runs the tests. The build and tests
+cp, sed and mktemp are required. Node.js 24 runs the tests. The build and tests
 work offline after you have installed the toolchain.
 
 From the extracted directory, run the following commands.
@@ -24,7 +37,7 @@ sh verify.sh
 ```
 
 To change the matcher, edit or replace the supplied framealign directory's
-Rust files and keep the align_frames interface and Pair layout compatible.
+Rust files and keep the align_file_frames interface and Pair layout compatible.
 Run the build again. The build omits native C symbol exports in a temporary
 copy. It keeps the matching code intact. Replace framealign.wasm in the
 engine directory of your own copy of VideoBench. The browser loads the
@@ -81,14 +94,14 @@ does not imply identical pictures. A cadence step of zero means the matcher
 did not establish a step at that position.
 
 The test uses generated thumbnails. It compares all six fields against a
-native build of the published Rust library, including a cut, an insertion,
-quantization, repeated images, unrelated pictures, flat pictures and the
+native build of the included Rust library, including a cut, an insertion,
+a long lead-in, a long interruption, quantization, repeated images,
+unrelated pictures, flat pictures and the
 300-sample bound. It also checks cancellation and invalid inputs. The web
 conversion uses full-range gray and limited-range Cb/Cr approximated from
 RGB. Browser frame delivery, scale and color conversion can differ from
 FFmpeg. Native parity tests cover identical input bytes and timestamps.
 
-* Source commit [7d5d48b](https://github.com/groovybits/framealign/tree/7d5d48b832463943b547c349255408aec2ddcd09)
-* Published [FrameAlign package](https://crates.io/crates/framealign/0.3.0-alpha.9-bridge.12)
-* Matching source package SHA-256 `d449f2d2eaa15693cdab698482e5e960ca67766e85143f1a8b418bf8fa5ef9ec`
+* Source commit [0b1519f](https://github.com/groovybits/framealign/tree/0b1519f9fc97eedb14cd4bac8c81d3243d07b4e0)
+* [FrameAlign sources included in this build](framealign-0.3.0-alpha.9-bridge.14/Cargo.toml)
 * The license and standard library notices are in NOTICE.txt and rust-notices/.

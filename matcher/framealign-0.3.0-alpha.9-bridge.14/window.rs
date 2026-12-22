@@ -193,7 +193,14 @@ pub fn track(
     cutoff: u32,
     margin: u32,
 ) -> Alignment {
-    track_with_relock(a, b, radius, search, cutoff, margin, false)
+    track_with_relock(a, b, radius, search, cutoff, margin, Recovery::Local)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Recovery {
+    Local,
+    Sequence,
+    Exact,
 }
 
 pub fn track_with_relock(
@@ -203,12 +210,12 @@ pub fn track_with_relock(
     search: usize,
     cutoff: u32,
     margin: u32,
-    relock: bool,
+    relock: Recovery,
 ) -> Alignment {
     let search = search.max(radius);
     let (ra, rb) = (repeats(a), repeats(b));
-    let [hints_a, hints_b] = if relock {
-        crate::recovery::paired_centers(a, b, &ra, &rb)
+    let [hints_a, hints_b] = if relock != Recovery::Local {
+        crate::recovery::paired_centers(a, b, &ra, &rb, relock == Recovery::Exact)
     } else {
         Default::default()
     };

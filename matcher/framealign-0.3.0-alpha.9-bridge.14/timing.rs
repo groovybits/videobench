@@ -13,6 +13,7 @@ pub struct Timing {
     pts: Vec<i64>,
     size: Option<(u32, u32)>,
     depth: Option<u8>,
+    incompatible: bool,
     top: usize,
     bottom: usize,
     unknown_scan: bool,
@@ -105,6 +106,10 @@ impl Timing {
             self.microseconds = config.split(',').next().map(str::trim) == Some("1/1000000");
             return;
         }
+        // FFmpeg can put range and primaries on a separate showinfo line.
+        if body.split_ascii_whitespace().any(|s| s == "color_range:pc") {
+            self.incompatible = true;
+        }
         if !body.starts_with("n:") || self.misaligned {
             return;
         }
@@ -112,6 +117,7 @@ impl Timing {
         let mut pts = None;
         let mut size = None;
         let mut depth = None;
+        let mut planar = false;
         let mut scan = "";
         let mut words = body.split_ascii_whitespace();
         while let Some(word) = words.next() {
@@ -127,11 +133,16 @@ impl Timing {
                 "n" => index = value.parse().ok(),
                 "pts" => pts = value.parse::<i64>().ok().filter(|&p| p != i64::MIN),
                 "s" => size = parse_size(value),
-                "fmt" => depth = bit_depth(value),
+                "fmt" => {
+                    depth = bit_depth(value);
+                    planar = value == "yuv420p";
+                }
+                "color_range" if value == "pc" => self.incompatible = true,
                 "i" => scan = value,
                 _ => {}
             }
         }
+        self.incompatible |= !planar;
         if index != Some(self.frames) || self.frames >= limit {
             self.misaligned = true;
             return;
@@ -161,6 +172,11 @@ impl Timing {
         self.frames += 1;
     }
 
+    pub(crate) fn regional_size(&self) -> Option<(usize, usize)> {
+        self.size
+            .filter(|_| !self.incompatible && !self.misaligned)
+            .map(|(w, h)| (w as usize, h as usize))
+    }
     pub(crate) fn monotonic_pts(&self, count: usize) -> Option<&[i64]> {
         (count == self.frames
             && !self.misaligned
@@ -314,5 +330,20 @@ mod tests {
         assert_eq!(cadence(&[0, 40000, 160000, 240000]), "variable");
         assert_eq!(cadence(&[0, 40000, 40000]), "non_monotonic");
         assert_eq!(cadence(&[i64::MAX, -1]), "non_monotonic");
+    }
+
+    #[test]
+    fn separate_color_range_line() {
+        let mut t = super::Timing::default();
+        t.record(
+            "[Parsed_showinfo_1 @ 0x1] n:0 pts:0 fmt:yuv420p s:256x144 i:P",
+            1,
+        );
+        assert_eq!(t.regional_size(), Some((256, 144)));
+        t.record(
+            "[Parsed_showinfo_1 @ 0x1] color_range:pc color_space:unknown",
+            1,
+        );
+        assert!(t.regional_size().is_none());
     }
 }

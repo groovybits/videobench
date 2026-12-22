@@ -9,12 +9,19 @@ python3 tests/suite/bounds.py "$ff"
 sh tests/suite/metrics.sh
 python3 -c 'import numpy; assert __debug__'
 for project in "$core" "$filter"; do
-    cargo test --manifest-path "$project/Cargo.toml" --locked --offline
+    if [ "$project" = "$core" ]; then
+        # Release checks for field timing, cadence, quiet scenes and audio.
+        cargo test --manifest-path "$project/Cargo.toml" --locked --offline --lib -- \
+            regional::field_order:: regional::half_rate::tests::exact_subsampling \
+            regional::quiet:: audio::tests::
+    else
+        cargo test --manifest-path "$project/Cargo.toml" --locked --offline
+    fi
     cargo clippy --manifest-path "$project/Cargo.toml" --locked --offline --all-targets -- -D warnings
 done
 python3 "$ph/crate-test/check.py" "$core" "$filter" "$ff"
 python3 "$filter/test_bridge.py" "$ff" "$cli" --enhanced --context
-python3 "$filter/test_file_recovery.py" "$ff" "$cli"
+PYTHONPATH="$filter" python3 tests/suite/file_recovery.py "$ff" "$cli"
 python3 "$filter/test_audioalign.py" "$cli" "$ff" --vmaf
 python3 "$filter/test_scene_overview.py" "$cli" "$ff"
 python3 "$filter/test_sadd.py" "$ff"

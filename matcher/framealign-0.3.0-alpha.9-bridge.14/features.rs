@@ -3,12 +3,18 @@ use crate::hash::{Hasher, SIDE};
 use crate::refine::{pool, Clip};
 use std::io::{self, BufReader, Read};
 
+// The conditional compressed check uses at most 12 MiB of thumbnails per side.
+pub const FILE_CHECK_LIMIT: usize = 4096;
 pub const MAX_COMPARISONS: usize = 100_000_000;
 
 pub(crate) struct Prepared {
     pub clip: Clip,
     #[allow(dead_code)]
+    // Only for the optional file retry. Keep a compact check of the original
+    // three planes even when the CLI does not retain trace thumbnails.
+    pub signatures: Vec<u64>,
     pub thumbnails: Vec<u8>,
+    pub pictures: Vec<u8>,
     pub colors: Vec<crate::sadd::Color>,
     pub track: Option<crate::chroma::Track>,
 }
@@ -59,7 +65,18 @@ pub(crate) fn prepare_with_trace(
     config: Config,
     trace: bool,
 ) -> Result<Prepared, String> {
+    prepare_batch(input, limit, config, trace, false)
+}
+
+pub(crate) fn prepare_batch(
+    input: impl Read,
+    limit: usize,
+    config: Config,
+    trace: bool,
+    file_recovery: bool,
+) -> Result<Prepared, String> {
     let mut thumbnails = Vec::new();
+    let mut signatures = Vec::new();
     let Config {
         refine,
         color,
@@ -125,7 +142,15 @@ pub(crate) fn prepare_with_trace(
                     .map_err(|e| format!("truncated chroma: {e}"))?;
                 *plane = crate::sadd::reduce(buf);
             }
-            if trace {
+            if file_recovery {
+                use std::hash::Hasher;
+                let mut check = std::collections::hash_map::DefaultHasher::new();
+                check.write(&frame);
+                check.write(&uv[0]);
+                check.write(&uv[1]);
+                signatures.push(check.finish());
+            }
+            if trace || (file_recovery && hashes.len() <= FILE_CHECK_LIMIT) {
                 thumbnails.extend_from_slice(&frame);
                 thumbnails.extend_from_slice(&uv[0]);
                 thumbnails.extend_from_slice(&uv[1]);
@@ -143,7 +168,9 @@ pub(crate) fn prepare_with_trace(
         return Err("no video frames were decoded".into());
     }
     Ok(Prepared {
+        signatures,
         thumbnails,
+        pictures: vec![],
         clip: Clip {
             hashes,
             grids,

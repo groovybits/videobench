@@ -1,6 +1,12 @@
 # VideoBench changes
 
-## Unreleased · VideoBench instruments
+## [Ensomnia Labs video tools 0.2.0-beta.3](RELEASE.md)
+
+* Use bridge.14 for the browser and native matcher. After capture, retry eligible gaps with [conditional file recovery](matcher/README.md). The [browser parity test](matcher/test.mjs) covers a 112-picture introduction and interruption in both input orders.
+* Use the full-resolution Rust regional checks in the native quality helper and corresponding FFmpeg commands. The [fixed native benchmark](https://github.com/groovybits/ffmpeg-phalign/blob/4efca74b711cc45130741242e21c7509095ba0a7/benchmark/experiments/beta3/FIELDS.md) records 378 additional correct evaluation pairs since Beta 2, zero lost and 18 incorrect development timestamps removed in the last revision.
+* Put sound and low-motion recovery first on the [roadmap](RELEASE.md#beta-3-to-stable). Keep the same 386 comparisons and report additional studies separately.
+
+### VideoBench instruments
 
 * Feed the robot demo’s test tones to both the speaker and the audio graphs. Show the measured [125 ms A/V timing change](SIGNALS.md#relative-audio-timing) and distinguish an empty deck, silent AAC and video without an audio track in [browser tests](tests/ui/console.cjs).
 * Replace the automatic demo and stacked examples with one selectable instrument beneath the monitor. Keep the optional deck demo, report printing and deep links. [Check the console](tests/ui/console.cjs).
@@ -9,13 +15,13 @@
 * Add [34 locally tested FFmpeg commands](tests/quality/filters.mjs), searchable build inventories, conversion outputs and codec block overlays. Keep macroblocking measurements in the Signals report.
 * Restore home queue compatibility with WebKit. Send just the loopback origin on same-origin queue requests and retain rejection of null origins. [Queue tests](tests/queue/server.py).
 
-## Unreleased · Native quality analysis
+### Native quality analysis
 
 * Pin libvmaf 3.2.1 and the 1080p v1 model. Compare v1, No Enhancement Gain and legacy scores on the same matched SDR pictures. Report NEG in the existing VMAF field. Keep diagnostics for unsupported sources. See the [offline instructions](HOME.md) and [alignment benchmark](https://github.com/groovybits/ffmpeg-phalign/tree/main/benchmark).
 
 * Plot each model separately on imported quality reports. Check the v1 file and SDR inputs in the copyable command. Include a new generated 47-pair example and preserve older single-score imports.
 
-## [Ensomnia Labs video tools 0.2.0-beta.2](RELEASE.md)
+## [Ensomnia Labs video tools 0.2.0-beta.2](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.2/RELEASE.md)
 
 * Add independent whole-picture and peak 3×3 perceptual activity, detail view, quiet-run indicators and CSV export. Keep gaps visible. Add native signal report v2 with v1 import support and [reproducible controls](tests/matcher/ACTIVITY.md).
 * Make area sampling deterministic before browser matching and reuse the downloaded clip for a bounded retry. Test HLS interruptions, playback, VFR, HDR and both queue sizes. Run Docker Compose checks on Linux AMD64 and ARM64.

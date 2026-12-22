@@ -1,6 +1,6 @@
 # VideoBench
 
-**Ensomnia Labs video tools · Beta 2 released** · [Beta 3 in progress and next milestones](RELEASE.md#beta-3-to-stable) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Beta 3** · [Beta 4 and later milestones](RELEASE.md#beta-3-to-stable) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -14,7 +14,7 @@ Inspect one video, play two unrelated clips independently, or compare matching f
 
 If a short local clip misses picture callbacks, the player can retry that deck once at quarter speed. It retains the first capture unless the complete retry gives more samples. Native decode remains the way to verify a gap.
 
-[File recovery](RELEASE.md#recover-pairs-in-completed-files) is an opt-in feature of the native FrameAlign CLI and patched FFmpeg. The browser continues to use its existing WebAssembly matcher. The [manifest](suite.json) records the two versions separately.
+[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools now share the bridge.14 Rust source. VideoBench works on captured thumbnails. The FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
 
 ## Try a missing frame
 
@@ -53,7 +53,7 @@ For VMAF, follow the [model setup](HOME.md#run-the-copied-command-outside-docker
 
 ## Explore the instruments
 
-The bench opens with empty decks. Choose one instrument below the monitor. Switching instruments preserves playback position. Click **Report** to export or print the alignment map. The current source builds on Beta 2. The tagged suite and its pinned container retain the release interface.
+The bench opens with empty decks. Choose one instrument below the monitor. Switching instruments preserves playback position. Click **Report** to export or print the alignment map. The report describes captured samples. For decoded frame counts, use the native commands with the matching release.
 
 * **Streams** shows display size, file duration, size and average data rate, browser presentation statistics and sample intervals for each input.
 * **Picture** switches between overview and level graphs. The [activity traces](SIGNALS.md#perceptual-activity) retain each deck’s clock, including when clips share no pairs.
@@ -124,7 +124,7 @@ With Playwright's Chromium installed and suitable codec support, omit `CHROME_PA
 | [HTTPS loader](lab/videobench/feed.js) | Bounded worker requests and HLS parsing |
 | [FFmpeg panel](lab/videobench/quality.js) | Filter graph generation and local report validation |
 | [Rust adapter](matcher/web.rs) | Bounded buffers and WebAssembly entry points |
-| [FrameAlign sources](matcher/framealign-0.3.0-alpha.9-bridge.12/) | Pinned snapshot of the [published crate](https://crates.io/crates/framealign/0.3.0-alpha.9-bridge.12) |
+| [FrameAlign sources](matcher/framealign-0.3.0-alpha.9-bridge.14/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/0b1519f9fc97eedb14cd4bac8c81d3243d07b4e0) for this build |
 | [Tests](tests/) | Generated media, URL policy, browser controls and native scoring |
 
 The [corresponding source bundle](lab/videobench/engine/source.zip) combines `matcher/` with the two JavaScript files and notices from [engine/](lab/videobench/engine/). Its [build notes](matcher/README.md) explain how to replace the matcher independently. Keep algorithm development in the upstream Rust project so the CLI, FFmpeg and browser can share improvements.

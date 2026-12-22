@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 
-fn pcm(file: &OsString) -> Result<(Vec<f32>, i64), String> {
+pub(crate) fn pcm(file: &std::ffi::OsStr) -> Result<(Vec<f32>, i64), String> {
     let path = Path::new(file).canonicalize().map_err(|e| e.to_string())?;
     if !path.is_file() {
         return Err("expected two local files".into());

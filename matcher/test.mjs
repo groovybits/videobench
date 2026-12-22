@@ -68,18 +68,22 @@ const ids = Array.from({length:36},(_,i)=>i);
 const cut = ids.filter(i=>i!==12);
 const inserted = [...ids.slice(0,23),70,71,72,...ids.slice(23)];
 const both = inserted.filter(i=>i!==12);
+// Exercise file recovery beyond the local 96-picture search window.
+const foreign = Array.from({length:112}, (_,i)=>i+500);
+const longLead = [...foreign,...ids];
+const longGap = [...ids.slice(0,18),...foreign,...ids.slice(18)];
 const flat = ids.map((_,i)=>({timeUs:i*40000,thumbnail:new Uint8Array(3072).fill(128)}));
 assert.equal((await compare(flat,flat)).length,0);
 const max = frames(Array.from({length:300},(_,i)=>i));
 assert.equal((await compare(max,max)).length,300);
 for (const [name,events,levels] of [['clean',ids,1],['cut',cut,1],['insert',inserted,1],['both',both,1],
-     ['quantized-cut',cut,4],['repeated',ids.map(i=>i<17?i:17),1],['unrelated',ids.map(i=>i+500),1]]) {
+     ['long-lead',longLead,1],['long-gap',longGap,1],['quantized-cut',cut,4],['repeated',ids.map(i=>i<17?i:17),1],['unrelated',ids.map(i=>i+500),1]]) {
   const a=frames(ids), b=frames(events,levels);
   const saved=await compare(a,b), back=await compare(b,a);
   const wrong=saved.filter(p=>p.reference!==events[p.candidate]).length;
   console.log(name, 'A→B',saved.length,'B→A',back.length,'wrong positions (A→B)',wrong);
   if (name==='unrelated') assert.equal(saved.length,0);
-  if (['clean','cut','insert','both','quantized-cut'].includes(name)) {
+  if (['clean','cut','insert','both','long-lead','long-gap','quantized-cut'].includes(name)) {
     assert.equal(wrong,0);
     assert.equal(saved.length,events.filter(i=>i<ids.length).length);
     assert.deepEqual(saved.map(p=>[p.reference,p.candidate]),back.map(p=>[p.candidate,p.reference]));

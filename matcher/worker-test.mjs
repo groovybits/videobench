@@ -10,6 +10,8 @@ globalThis.fetch = async (url, options) => {
     assert.equal(options.mode, 'same-origin');
     assert.equal(options.credentials, 'omit');
     assert.equal(options.redirect, 'error');
+    assert.equal(options.cache, 'no-cache');
+    assert.equal(options.referrerPolicy, 'no-referrer');
     assert.ok(!options.body);
     return new Response(await readFile(wasm));
 };
