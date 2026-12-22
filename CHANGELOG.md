@@ -2,6 +2,8 @@
 
 ## After Beta 6
 
+* [Test nearby edits at window boundaries](tests/ui/BOUNDARY.md). The experimental retry preserves the real cut and checks proposed matches in both directions. It runs only in the test harness.
+
 * Local clips chosen through the Mac app can now use the macOS decoder to continue comparison while the window is covered. The desktop transport tracks playback while hidden and cues the decks on return. Browser-only capture still stops on a hidden tab.
 * [Recheck the Firefox warning columns](tests/ui/CAPTURE.md#firefox-capture-warning-checks). All eight CSV comparisons agreed on the revised build. Keep the earlier failures and the unresolved WebKit counter discrepancy in the test history.
 
