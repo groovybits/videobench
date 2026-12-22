@@ -1,0 +1,89 @@
+{
+  "date": "2026-12-22",
+  "player": "fbc35ede796d692975bd07a77d693dabff2024a6",
+  "browser": "Firefox 153.0",
+  "fixture": "32 presentations at 16 fps, synthetic AVC. Repeated runs of the same source. Outside the 386 native comparisons.",
+  "previous": {
+    "revision": "6ad4bd459e211d0919c3fc30a0e89c1651d7277d",
+    "csv_equal": 4,
+    "comparisons": 8
+  },
+  "intermediate": "Before the equal-length interrupted replay fix, one ordinary control stopped without exporting. Seven of eight comparisons passed. The failed run lacked a callback trace.",
+  "run_order": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "ordinary",
+    "fallback"
+  ],
+  "modes": {
+    "1": "ordinary harness",
+    "2": "trace and early canvas read",
+    "3": "trace and injected interrupted clock on persistent fault",
+    "4": "ordinary harness repeat",
+    "ordinary": "extra test with corrected clock forced on the ordinary side",
+    "fallback": "extra test with corrected clock forced on the fallback side"
+  },
+  "fields": [
+    "correct_pictures",
+    "lost_good_pixels",
+    "observed_early",
+    "recovered_early",
+    "raw_callback_misses",
+    "clock_corrections",
+    "playback_attempts"
+  ],
+  "each_csv_sha256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+  "csv_bytes_include_both_warning_flags": true,
+  "runs": {
+    "1": {
+      "ordinary_multi": [32, 0, 0, 0, 0, 0, 1],
+      "unsupported_multi": [32, 0, 0, 0, 1, 1, 1],
+      "ordinary_plain": [32, 0, 0, 0, 0, 0, 1],
+      "fault_plain": [32, 0, 0, 0, 0, 0, 1],
+      "recover_plain": [32, 0, 0, 0, null, 0, 0],
+      "retry_plain": [32, 0, 0, 0, null, 0, 0]
+    },
+    "2": {
+      "ordinary_multi": [32, 0, 8, 2, 0, 0, 1],
+      "unsupported_multi": [32, 0, 1, 0, 0, 0, 1],
+      "ordinary_plain": [32, 0, 3, 0, 0, 0, 1],
+      "fault_plain": [32, 0, 4, 2, 0, 0, 1],
+      "recover_plain": [32, 0, 0, 0, null, 0, 0],
+      "retry_plain": [32, 0, 0, 0, null, 0, 0]
+    },
+    "3": {
+      "ordinary_multi": [32, 0, 0, 0, 0, 0, 1],
+      "unsupported_multi": [32, 0, 0, 0, 0, 0, 1],
+      "ordinary_plain": [32, 0, 0, 0, 1, 1, 1],
+      "fault_plain": [32, 0, 0, 0, 0, 0, 2],
+      "recover_plain": [32, 0, 0, 0, null, 0, 0],
+      "retry_plain": [32, 0, 0, 0, null, 0, 0]
+    },
+    "4": {
+      "ordinary_multi": [32, 0, 0, 0, 0, 0, 1],
+      "unsupported_multi": [32, 0, 0, 0, 0, 0, 1],
+      "ordinary_plain": [32, 0, 0, 0, 0, 0, 1],
+      "fault_plain": [32, 0, 0, 0, 4, 1, 1],
+      "recover_plain": [32, 0, 0, 0, null, 0, 0],
+      "retry_plain": [32, 0, 0, 0, null, 0, 0]
+    },
+    "ordinary": {
+      "ordinary_multi": [32, 0, 0, 0, 2, 1, 1],
+      "unsupported_multi": [32, 0, 0, 0, 3, 1, 1],
+      "ordinary_plain": [32, 0, 0, 0, 2, 1, 1],
+      "fault_plain": [32, 0, 0, 0, 3, 2, 2],
+      "recover_plain": [32, 0, 0, 0, null, 0, 0],
+      "retry_plain": [32, 0, 0, 0, null, 0, 0]
+    },
+    "fallback": {
+      "ordinary_multi": [32, 0, 0, 0, 0, 0, 1],
+      "unsupported_multi": [32, 0, 0, 0, 2, 1, 1],
+      "ordinary_plain": [32, 0, 0, 0, 0, 0, 1],
+      "fault_plain": [32, 0, 0, 0, 2, 1, 1],
+      "recover_plain": [32, 0, 0, 0, null, 0, 0],
+      "retry_plain": [32, 0, 0, 0, null, 0, 0]
+    }
+  }
+}

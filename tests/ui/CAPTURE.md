@@ -279,3 +279,43 @@ for flag in (0, 1):
     ]
     print(flag, hashlib.sha256(("\r\n".join(rows)+"\r\n").encode()).hexdigest())
 ```
+
+## Firefox capture warning checks
+
+[Player fbc35ed](https://github.com/groovybits/videobench/commit/fbc35ede796d692975bd07a77d693dabff2024a6) · [Per-run data](correction-results.json) · December 22, 2026
+
+On the same two 32-picture AVC controls, the previous build matched 4 of 8 pairs of CSV files byte for byte. The new build matched **8 of 8**. Each fallback retained all 32 pictures with exact timestamps. All six reports in each run shared the same SHA-256, including both capture-warning columns. Two additional runs forced an extra notification on one side of the comparison, giving 4 of 4 further matches. These are repeatability checks on generated media. They do not enlarge the 386 native comparisons.
+
+An intermediate run produced seven equivalent reports out of eight comparisons. One ordinary playback control stopped on a clock jump. There was no callback trace for that failure. A separate deterministic test found that an interrupted pass could reject a clean replay of equal length. The replay now has to contain every earlier timestamp with identical pixels. Equal-length recovery also requires a clean pass. A disagreement still stops recovery. The test fails if both Firefox reports carry the same unexpected warning.
+
+### Which warnings can clear
+
+A future timestamp can arrive before the actual next picture. In one real run the browser went from 1.8125 s to 1.9375 s, then back to 1.875 s before finally reaching 1.9375 s. The future notification stayed provisional. A counter jump on an ordinary committed picture still causes a warning.
+
+Only a full local pass from zero, up to four seconds and 240 samples, can reconcile a provisional event. Every announced time must return in a dense sequence through the clip duration, within one microsecond of the uniform grid. The browser must report exactly that many frames and zero drops. Any other interruption, partial result, excerpt or missing counter keeps the warning. This rule changes no pixels, timestamps or source gaps. The report shows the correction and Streams keeps the raw counter gaps. A clean packet clock cannot prove pixel identity, so the separate picture check still runs.
+
+The generated VFR control contains a real hole at 500 ms. The CFR control holds the preceding image there. Both clocks survived intact, and all four simulated callback losses stayed flagged. A corrected jump on the uneven clock remains uncertain. The synthetic clock suite covers 42 cases including failures at the last picture.
+
+### Reproduction
+
+Use the environment for the Firefox checks above, including the pinned MP4Box.js archive. The first four Firefox runs below repeat the earlier measurement. The last two force an asymmetric correction. Every run still compares all exported bytes and checks against independently decoded luma signatures.
+
+```sh
+node tests/ui/presentation-race.cjs
+node tests/ui/capture-clock.cjs
+export VIDEOBENCH_FIREFOX=1
+node tests/ui/fallback.cjs
+VIDEOBENCH_TRACE_CLOCK=1 VIDEOBENCH_OBSERVE_EARLY=1 node tests/ui/fallback.cjs
+VIDEOBENCH_TRACE_CLOCK=1 VIDEOBENCH_INJECT_CLOCK=1 node tests/ui/fallback.cjs
+node tests/ui/fallback.cjs
+VIDEOBENCH_TRACE_CLOCK=1 VIDEOBENCH_CORRECT_CLOCK=ordinary node tests/ui/fallback.cjs
+VIDEOBENCH_TRACE_CLOCK=1 VIDEOBENCH_CORRECT_CLOCK=fallback node tests/ui/fallback.cjs
+node tests/ui/firefox-control.cjs
+node tests/ui/presentations.cjs
+```
+
+The repeated-card control preserved 27 of 27 eligible pairs in each direction, with no extras or accepted holds. The unrelated clips returned zero and no quality score in either order. At 60000/1001 fps the experimental reader returned 240 of 240 exact pairs in both layouts and the 80 ms sound-delay change. Only the test adapter loads that reader.
+
+WebKit 26.5 still produced one unequal pair of reports in each of two runs. In a traced run its frame total varied from 23 to 33 on a known 32-picture sequence. On the offending path it reported 33 frames twice, zero drops and 32 retained samples. The picture oracle identified all 32. The counter disagreement stays flagged. Physical iPhone Safari remains a separate check.
+
+The separate 122–124 s zoom check on the 126 s clip produced no sampling note twice in four attempts on this build. Four subsequent runs with callback logging all displayed the three-count warning and cleared it on the clean pass. Logging can affect scheduling. Keep this result open. The test now requires a nonempty report on both passes and prints the status and callback trace when a report is absent.
