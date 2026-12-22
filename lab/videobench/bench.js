@@ -1414,7 +1414,7 @@ function sourceSession(clips) {
         if (current >= duration) seek(0);
         const version = ++generation;
         speed(rate);
-        let covered = false, mark = performance.now();
+        let covered = false, mark = performance.now(), rejoinUntil = 0;
         function failed() {
             if (version !== generation) return;
             player.stop();
@@ -1435,6 +1435,10 @@ function sourceSession(clips) {
                 elapsed = audible ? audible.video.currentTime-audible.start :
                     current+Math.max(0,now-mark)*targetRate/1000;
                 if (!hidden && elapsed < duration) {
+                    // Muted decoders can finish the same seek at different times.
+                    // Recheck after the first paint, then restore ordinary pacing.
+                    rejoinUntil = now + 600;
+                    lastCorrection = now;
                     for (const c of clips) {
                         const pos = c.start+Math.min(c.length,elapsed);
                         if (Math.abs(c.video.currentTime-pos)>.045) c.video.currentTime=pos;
@@ -1456,18 +1460,23 @@ function sourceSession(clips) {
                 timer = playbackFrame(tick);
                 return;
             }
+            const rejoining = now < rejoinUntil;
+            // During recovery never chase a muted track by seeking the listener's audio.
+            const leader = rejoining ? clips.find(c => !c.video.muted && !c.video.paused &&
+                !c.video.ended && elapsed < c.length) ?? master : master;
+            if (leader !== master) elapsed = leader.video.currentTime - leader.start;
             // Follow a real media clock, including buffering and rate changes.
             // Correct gross deck skew without repeatedly seeking a slow decoder.
             for (const c of clips) {
-                if (c === master || c.video.seeking || v.seeking) continue;
+                if (c === leader || c.video.seeking || leader.video.seeking) continue;
                 if (elapsed >= c.length) {
                     if (!c.video.paused) c.video.pause();
-                } else if (now-lastCorrection >= 250 && v.readyState>=3 && c.video.readyState>=3) {
+                } else if (now-lastCorrection >= (rejoining ? 80 : 250) && leader.video.readyState>=3 && c.video.readyState>=3) {
                     // Ease a muted follower back into sync. Repeated seeks
                     // empty the decoder queue and look like a series of cuts.
                     const skew=c.video.currentTime-c.start-elapsed;
                     const drift=Math.abs(skew);
-                    const hard=drift>(c.video.muted ? .25 : .12);
+                    const hard=drift>(rejoining && c.video.muted ? .060 : c.video.muted ? .25 : .12);
                     const trim=!hard && c.video.muted && drift>.04 ? Math.sign(skew)*.04 : 0;
                     const corrected=Math.max(.25,targetRate*(1-trim));
                     if (Math.abs(c.video.playbackRate-corrected)>.001) c.video.playbackRate=corrected;
