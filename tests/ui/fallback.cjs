@@ -10,6 +10,11 @@ const run = require('./browser.cjs');
 const {signature, identify} = require('./picture-oracle.cjs');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const injectClock = process.env.VIDEOBENCH_INJECT_CLOCK==='1';
+const correction = process.env.VIDEOBENCH_CORRECT_CLOCK;
+if (correction) {
+  assert(['ordinary','fallback'].includes(correction));
+  assert(!injectClock, 'Run the restart and correction controls separately');
+}
 const ordinaryTiming = 'Using browser playback timing after direct capture failed.';
 
 async function install(p) {
@@ -39,6 +44,26 @@ async function install(p) {
   once('let callbackMisses = 0;', 'const fallback = fallbackByJob.get(signal)?.has(side) ?? false;\n        let callbackMisses = 0;');
   once('mime, bytes:file.size, remote, seek, presented:', 'fallback, mime, bytes:file.size, remote, seek, presented:');
   const stamp = 'const timeUs = Math.round(meta.mediaTime * 1000000);';
+  if (correction) {
+    // Insert one provisional notification in just one side of each comparison.
+    // Consume the callback it arms with the original browser event below.
+    // Leave all original media times and all canvas pixels untouched.
+    once('let provisionalUs;', 'let provisionalUs, counterOffset = 0;');
+    once(stamp, `const testDeck = ${correction==='ordinary'?"window.trial.mode==='ordinary'":"fallback"};
+                if (testDeck && !counterOffset && samples.length >= 8 && samples.length < 20 &&
+                    pendingUs === undefined && provisionalUs === undefined && meta.presentedFrames === lastPresented + 1 &&
+                    Math.abs(meta.mediaTime-video.currentTime) < .025) {
+                    window.trial.simulated = true;
+                    // Two missing counter values, one provisional event, then
+                    // resume the browser stream with a net counter offset of 3.
+                    counterOffset = 3;
+                    frame(now,{...meta,mediaTime:meta.mediaTime+.1875,presentedFrames:lastPresented});
+                    if (finished) return;
+                    video.cancelVideoFrameCallback(callback);
+                }
+                if (counterOffset) meta = {...meta,presentedFrames:meta.presentedFrames+counterOffset};
+                ` + stamp);
+  }
   if (injectClock) {
     // Exercise the observed ahead-of-clock discontinuity with an actual
     // decoding element. Leave the fresh playback pass entirely untouched.
@@ -69,7 +94,10 @@ async function install(p) {
                           pendingUs = timeUs;`);
     once('samples.push({timeUs, interrupted, image:', 'samples.push({timeUs, interrupted, prior:earlyCopies.get(timeUs), image:');
   }
-  once(summary, `window.trial.sigs = sequences[0].map(s=>(${signature.toString()})(s.image));
+  once(summary, `window.trial.corrections = metadata[0].clockCorrections;
+            window.trial.rawMisses = metadata[0].callbackMisses;
+            window.trial.interrupted = sequences[0].filter(s=>s.interrupted).length;
+            window.trial.sigs = sequences[0].map(s=>(${signature.toString()})(s.image));
             window.trial.early = sequences[0].flatMap((s,i)=>s.prior?[[i,(${signature.toString()})(s.prior)]]:[]);
             window.trial.times = sequences[0].map(sample=>sample.timeUs);
             window.trial.repeats = [];
@@ -280,6 +308,11 @@ run(async ({p, fixture, click, text, done, requests}) => {
       assert.match(warning,/Rechecked from the start/);
     }
     assert.equal(warning.includes(ordinaryTiming),['unsupported','fault'].includes(mode));
+    if (correction && (correction==='ordinary'?mode==='ordinary':['unsupported','fault'].includes(mode))) {
+      assert(t.simulated && t.corrections>0 && t.rawMisses>=2, 'Raw counter gap must survive correction');
+      assert.equal(t.interrupted,0);
+      assert.match(warning,/Playback clock corrected/);
+    }
     const [download] = await Promise.all([p.waitForEvent('download'),click('download')]);
     const csv = readFileSync(await download.path(),'utf8');
     const rows = csv.trimEnd().split(/\r?\n/).slice(1).map(line=>line.split(',').map(Number));
@@ -294,6 +327,10 @@ run(async ({p, fixture, click, text, done, requests}) => {
       differences.push({mode,layout:file===multi?'multi':'plain',actual:times,missing:pts.filter(t=>!times.includes(t))});
     }
     assert.equal(warning.includes('skipped or uncaptured'),rows.some(r=>r[8]||r[9]));
+    // Two equally warned reports are byte-identical too. Detect that separately
+    // on the full Firefox fixture, where playback reports 32 frames and no drops.
+    if (process.env.VIDEOBENCH_FIREFOX==='1' && rows.some(r=>r[8]||r[9]))
+      differences.push({mode,layout:file===multi?'multi':'plain',unexpectedCaptureWarning:true});
     for (const [i,row] of rows.entries()) {
       const n = row[0], stamp = t.times[n-1];
       assert.deepEqual(row.slice(0,7),[n,n,stamp,stamp,0,0,0]);

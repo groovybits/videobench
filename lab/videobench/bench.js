@@ -386,6 +386,9 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
         let presentationTimer, pendingUs;
         let startTimer, paintTimer, primedZero = false;
         let provisionalUs;
+        // A browser can announce a future picture, then walk its clock back.
+        // Keep these events separate from losses on committed presentations.
+        const corrections = [];
         let bucketUs = 0, capacity, lastBucket = -1;
         const resume = $('resume-deck');
         function stalled() {
@@ -440,9 +443,25 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                 durationUs <= 2500000 && samples.length <= 60) {
                 const err = new RetryClock(side + ' · The presentation clock jumped ahead of playback.');
                 err.samples = samples;
+                // A clock can jump after the last valid picture. An equal-size
+                // replay must prove all its timestamps and pixels and be clean.
+                err.skipped = true;
                 return err;
             }
             return error('The presentation clock did not settle on the next picture.');
+        }
+        function completeAfterCorrection(quality) {
+            // Only a full short local pass can reconcile its callback counter.
+            // Require all provisional times to actually return, and a dense
+            // zero-based grid through EOF. Never synthesize, retime or remove
+            // samples. One microsecond allows for rounding fractional periods.
+            const count = samples.length;
+            if (skipped || remote || seek || truncated || partial || bucketUs ||
+                count < 3 || count > 240 || durationUs > 4000000 ||
+                quality?.totalVideoFrames !== count || quality.droppedVideoFrames !== 0 ||
+                samples[0].timeUs !== 0) return false;
+            return samples.every(({timeUs}, i) => Math.abs(timeUs - i * durationUs / count) <= 1) &&
+                corrections.every(t => samples.some(s => s.timeUs === t));
         }
         function finish(err) {
             if (finished) return;
@@ -464,11 +483,17 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
             signal.removeEventListener('abort', abort);
             const videoDuration = video.duration;
             const quality = seek ? null : video.getVideoPlaybackQuality?.();
+            const reconciled = !err && corrections.length > 0 && completeAfterCorrection(quality);
+            if (reconciled) {
+                // No other interruption occurred. Keep raw callback counts visible.
+                for (const sample of samples) sample.interrupted = false;
+            } else if (corrections.length) skipped = true;
             const metadata = {width:video.videoWidth, height:video.videoHeight, duration:videoDuration,
                 analysisDuration:(limitUs-startUs)/1e6, overview:!!bucketUs,
                 mime, bytes:file.size, remote, seek, presented:quality?.totalVideoFrames,
                 dropped:quality?.droppedVideoFrames,
                 callbackMisses:seek || !lastPresented ? undefined : callbackMisses,
+                clockCorrections:reconciled ? corrections.length : 0,
                 retained:samples.length};
             // An intentional cutoff may already have presented the first frame outside the excerpt.
             const missed = skipped || (!bucketUs && !truncated && (quality?.totalVideoFrames ?? 0) > samples.length);
@@ -622,15 +647,14 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                 if (provisionalUs !== undefined) {
                     if (timeUs >= provisionalUs || ahead || meta.presentedFrames !== lastPresented + 1)
                         throw unsettledClock();
+                    if (corrections.length < 240) corrections.push(provisionalUs);
+                    else skipped = true;
                     provisionalUs = undefined;
                 }
                 // A zoom can report preroll and its first excluded PTS.
                 const misses = (!startUs || samples.length) ? meta.presentedFrames - lastPresented - 1 : 0;
                 lastPresented = meta.presentedFrames;
-                if (misses > 0) {
-                    skipped = interrupted = true;
-                    callbackMisses += misses;
-                }
+                if (misses > 0) callbackMisses += misses;
                 // Some callbacks also leap over several frames without a
                 // counter gap. Require a large lead and a previous interval.
                 const interval = samples.length > 1 ? previousUs - samples.at(-2).timeUs : 0;
@@ -640,11 +664,12 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                     // Keep the first pass available if the next notification
                     // corrects this one. A later retry must preserve its pixels.
                     if (pendingUs !== undefined) throw unsettledClock();
-                    skipped = interrupted = true;
+                    interrupted = true;
                     provisionalUs = timeUs;
                     callback = video.requestVideoFrameCallback(frame);
                     return;
                 }
+                if (misses > 0) skipped = interrupted = true;
                 if (pendingUs !== undefined) {
                     // A newer callback invalidates any outstanding canvas read.
                     clearTimeout(presentationTimer);
@@ -1127,11 +1152,16 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     const affected = ['A','B'].filter((_,i) => skipped[i]).join(' and ');
     const warning = affected ? 'The browser reported skipped or uncaptured pictures on ' + affected +
         '. A gap may come from playback. Verify it against a native decode.' : '';
-    const counts = result.metadata?.map((m,i) => m?.callbackMisses && (!i || !identical)
-        ? (identical ? 'A and B' : ['A','B'][i]) + ' · ' + m.retained + ' samples retained, ' +
-          m.callbackMisses + (m.callbackMisses === 1 ? ' presentation' : ' presentations') + ' missed between callbacks.' : '').filter(Boolean).join(' ');
+    const counts = result.metadata?.map((m,i) => {
+        if (!m || (i && identical)) return '';
+        const deck = (identical ? 'A and B' : ['A','B'][i]) + ' · ';
+        if (m.clockCorrections) return deck + 'Playback clock corrected. All ' + m.retained +
+            ' browser frames retained. See Streams for callback counts.';
+        return m.callbackMisses ? deck + m.retained + ' samples retained, ' + m.callbackMisses +
+            (m.callbackMisses === 1 ? ' presentation' : ' presentations') + ' missed between callbacks.' : '';
+    }).filter(Boolean).join(' ');
     display('sampling-note', [sampling, preview, warning, counts].filter(Boolean).join(' '));
-    show('sampling-note', !!(sampling || preview || warning));
+    show('sampling-note', !!(sampling || preview || warning || counts));
     const first = sequences.find(seq => seq.length)[0];
     const {width,height} = first.image;
     sizeStage(first.image);
