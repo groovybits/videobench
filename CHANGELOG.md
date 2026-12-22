@@ -1,6 +1,12 @@
 # VideoBench changes
 
-## [Ensomnia Labs video tools 0.2.0-beta.3](RELEASE.md)
+## [Ensomnia Labs video tools 0.2.0-beta.4](RELEASE.md)
+
+* Pin FrameAlign bridge.15 across VideoBench, the Rust CLI and the FFmpeg integration. The browser still matches captured thumbnails. The native regional pass can use changes before and after a picture to establish a first match in low-motion footage.
+* Check motion over equal elapsed time near a 2:1 cut when audio supports the timing. [Compare the native commands](RELEASE.md#optional-audio) on the same clips.
+* Keep the [386 fixed comparisons](RELEASE.md#verification-scope) separate from the generated audio checks. Include the new regional checks in the [native verification script](tests/suite/native.sh).
+
+## [Ensomnia Labs video tools 0.2.0-beta.3](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.3/RELEASE.md)
 
 * Use bridge.14 for the browser and native matcher. After capture, retry eligible gaps with [conditional file recovery](matcher/README.md). The [browser parity test](matcher/test.mjs) covers a 112-picture introduction and interruption in both input orders.
 * Use the full-resolution Rust regional checks in the native quality helper and corresponding FFmpeg commands. The [fixed native benchmark](https://github.com/groovybits/ffmpeg-phalign/blob/4efca74b711cc45130741242e21c7509095ba0a7/benchmark/experiments/beta3/FIELDS.md) records 378 additional correct evaluation pairs since Beta 2, zero lost and 18 incorrect development timestamps removed in the last revision.

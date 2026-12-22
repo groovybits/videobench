@@ -8,7 +8,7 @@ const pair = bridge + '[a][b];';
 const sink = '-f null -';
 const paired = "-map '[a]' -map '[b]' " + sink;
 const lossless = '-c:v ffv1 -fps_mode passthrough';
-const batch = 'Use Beta 3 with equal even dimensions of at least 32 × 32, limited-range SDR yuv420p. Limit each input to 2,048 frames and 134,217,728 pixels (64 frames at 1080p).';
+const batch = 'Use Beta 4 with equal even dimensions of at least 32 × 32, limited-range SDR yuv420p. Limit each input to 2,048 frames and 134,217,728 pixels (64 frames at 1080p).';
 const sharedSound = 'Use continuous sound with at least 0.5 s in common, up to 12 s per input and ±2 s lag. Analysis mixes down to mono at 48 kHz.';
 const frame = (id, title, info, graph, output = sink) =>
   ({id, title, info, group:'Matched pictures', engine:'Rust · FrameAlign', graph, output, limits:batch});
@@ -34,7 +34,7 @@ const catalog = [
     info:'Compare the bounded, eight-frame look-ahead matcher with the Rust run. Log skips and Y/Cb/Cr differences.',
     graph:video + 'phalign=window=8:sadd=1:log=1[a][b]', output:paired, limits:'Use equal-size SDR yuv420p clips.'},
   {id:'av', title:'A/V offset change', group:'Sync', engine:'Rust · AVAlign',
-    info:'Read av_delta_us for the change in sound timing relative to picture. A single estimate cannot describe drift. Edits can make it unknown.',
+    info:'Sound can support a proposed picture match. Read av_delta_us for the change in sound timing relative to picture. A single estimate cannot describe drift. Edits can make it unknown.',
     graph:video + audio + 'avalign=' + match + '[a][b][ar][br]',
     output:"-map '[ar]' -map '[br]' " + paired, limits:batch + ' ' + sharedSound},
   {id:'audio', title:'Audio delay', group:'Sync', engine:'Rust · AudioAlign',

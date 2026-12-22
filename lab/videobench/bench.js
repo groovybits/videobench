@@ -1,11 +1,11 @@
 // VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
-import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta3';
-import { schedule, QueueError } from './queue.js?v=beta3';
+import { align, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta4';
+import { schedule, QueueError } from './queue.js?v=beta4';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage } from './scopes.js?v=tones1';
-import { mountQuality } from './quality.js?v=beta3';
+import { mountQuality } from './quality.js?v=beta4';
 import { mountPreview, prepareActivity } from './preview.js?v=console1';
-import { mountConsole } from './console.js?v=beta3';
+import { mountConsole } from './console.js?v=beta4';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);

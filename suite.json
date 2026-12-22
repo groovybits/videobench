@@ -1,22 +1,22 @@
 {
   "suite": "Ensomnia Labs video tools",
-  "version": "0.2.0-beta.3",
-  "tag": "suite-v0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
+  "tag": "suite-v0.2.0-beta.4",
   "stage": "beta",
-  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.3",
+  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.4",
   "components": {
-    "videobench": { "source": "groovybits/videobench", "revision": "suite-v0.2.0-beta.3" },
-    "core": { "source": "groovybits/framealign", "revision": "0b1519f9fc97eedb14cd4bac8c81d3243d07b4e0", "crate": "framealign", "version": "0.3.0-alpha.9-bridge.14" },
-    "filter": { "source": "groovybits/ffmpeg-phalign", "revision": "fcd59b7d6599cf40d7d6af10ae3c49403ee8106f", "crate": "ffmpeg-phalign", "version": "0.1.0-alpha.6", "filters": ["framealign", "phalign", "audioalign", "avalign"] },
+    "videobench": { "source": "groovybits/videobench", "revision": "suite-v0.2.0-beta.4" },
+    "core": { "source": "groovybits/framealign", "revision": "e87955ed70d0819f07a535cfd66a8c4d354370ef", "crate": "framealign", "version": "0.3.0-alpha.9-bridge.15" },
+    "filter": { "source": "groovybits/ffmpeg-phalign", "revision": "620dba1e631a4a4fcead2bc9ae59ed32ce0c5963", "crate": "ffmpeg-phalign", "version": "0.1.0-alpha.6", "filters": ["framealign", "phalign", "audioalign", "avalign"] },
     "rog": { "source": "groovybits/ffmpeg-roguedetect", "revision": "44b345734409761420ecf7d3617a35b5d49a0d83", "filters": ["roguedetect"] },
     "gallery": { "source": "groovybits/hls-video-gallery", "revision": "50a50cc6fb45243d1701a7a71c7f4bf24b1f6e84", "version": "1.5.2" }
   },
   "browser_matcher": {
     "source": "groovybits/framealign",
-    "revision": "0b1519f9fc97eedb14cd4bac8c81d3243d07b4e0",
-    "version": "0.3.0-alpha.9-bridge.14"
+    "revision": "e87955ed70d0819f07a535cfd66a8c4d354370ef",
+    "version": "0.3.0-alpha.9-bridge.15"
   },
   "test_support": {
-    "ph": { "source": "groovybits/ffmpeg-phalign", "revision": "71e2df9cbd9ee91b35ef26e90142db7d113e7df2", "path": "crate-test" }
+    "ph": { "source": "groovybits/ffmpeg-phalign", "revision": "d316034349b1aa662f8d1d824a7a7e11cf614cb9", "path": "crate-test" }
   }
 }

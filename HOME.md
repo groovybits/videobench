@@ -6,21 +6,21 @@ Start one copy on the computer where you want to use it. Open [VideoBench on thi
 
 ### Docker or Podman
 
-Use the [Beta 3 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [Beta 4 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.3
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.4
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.3
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.4
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The moving `edge` tag tracks development. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.3/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.4/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -36,7 +36,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-beta.3.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-beta.4.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
@@ -79,7 +79,7 @@ mkdir -p samples
 
 If the Mac Podman client stalls while copying the build context, run `podman machine list`, then `sh tools/native/build-machine.sh MACHINE_NAME` with the name shown. It builds inside that machine using only the required public files.
 
-Place two trusted, self-contained clips in `samples` as **reference.mp4** and **encode.mp4**. Scoring requires equal dimensions, progressive SDR at up to 30 fps, tagged BT.709 primaries, transfer and matrix, limited range and 8-bit YUV420P. At 1920×1080 the helper scores three VMAF models and CAMBI alongside PSNR and SSIM. Try two seconds at 1080p30, at most 64 frames per side. Smaller clips such as 256×144 receive PSNR and SSIM only. Beta 3 uses file recovery with regional checks. Each input must have even dimensions of at least 32 × 32, at most 2,048 frames and at most 134,217,728 pixels. For other formats, missing tags, HDR, unrelated footage or longer clips, choose signals only. Metadata alone cannot verify the underlying code values. Browser start times apply only to previews.
+Place two trusted, self-contained clips in `samples` as **reference.mp4** and **encode.mp4**. Scoring requires equal dimensions, progressive SDR at up to 30 fps, tagged BT.709 primaries, transfer and matrix, limited range and 8-bit YUV420P. At 1920×1080 the helper scores three VMAF models and CAMBI alongside PSNR and SSIM. Try two seconds at 1080p30, at most 64 frames per side. Smaller clips such as 256×144 receive PSNR and SSIM only. Beta 4 uses file recovery with regional checks. Each input must have even dimensions of at least 32 × 32, at most 2,048 frames and at most 134,217,728 pixels. For other formats, missing tags, HDR, unrelated footage or longer clips, choose signals only. Metadata alone cannot verify the underlying code values. Browser start times apply only to previews.
 
 ```sh
 sh tools/native/analyze.sh docker

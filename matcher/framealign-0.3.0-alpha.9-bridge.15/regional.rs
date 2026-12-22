@@ -11,9 +11,11 @@ mod quiet;
 mod repeat_gap;
 mod retained;
 mod search;
+mod sound_support;
 mod steady;
 mod temporal_mix;
 mod ticker;
+mod transition;
 use crate::{audio, fingerprints, mean64::Mean64, GapHint, Pair, SceneMark, LIMIT, STRIDE};
 
 /// Maximum decoded pixels per deck. The adapter and the CLI share this bound.
@@ -265,15 +267,19 @@ fn support(raw: [&[u8]; 2], w: usize, h: usize, fixed: &[(usize, usize)]) -> Vec
 // A small signed bias sustained over several frames can reveal a fractional
 // exposure even when both pictures pass the spatial and replay checks. Use
 // the sum of derivatives so swapping the two decks only flips the sign.
-fn phase(raw: [&[u8]; 2], pixels: usize, i: usize, j: usize) -> Option<i64> {
+fn phase(raw: [&[u8]; 2], pixels: usize, i: usize, j: usize, step: [usize; 2]) -> Option<i64> {
     let stride = pixels + pixels / 2;
     let [a, b] = [i, j];
-    if a == 0 || b == 0 || a + 1 >= raw[0].len() / stride || b + 1 >= raw[1].len() / stride {
+    if a < step[0]
+        || b < step[1]
+        || a + step[0] >= raw[0].len() / stride
+        || b + step[1] >= raw[1].len() / stride
+    {
         return None;
     }
     let [a, b] = [0, 1].map(|k| {
         let n = [i, j][k];
-        [n - 1, n, n + 1].map(|pos| &raw[k][pos * stride..pos * stride + pixels])
+        [n - step[k], n, n + step[k]].map(|pos| &raw[k][pos * stride..pos * stride + pixels])
     });
     let (mut dot, mut energy, mut count) = (0_i64, 0_i64, 0);
     for k in 0..pixels {
@@ -295,13 +301,18 @@ fn phase(raw: [&[u8]; 2], pixels: usize, i: usize, j: usize) -> Option<i64> {
 }
 
 fn phase_conflict(raw: [&[u8]; 2], pixels: usize, i: usize, j: usize) -> bool {
-    if i < 2 || j < 2 {
+    phase_at_rate(raw, pixels, i, j, [1, 1])
+}
+
+fn phase_at_rate(raw: [&[u8]; 2], pixels: usize, i: usize, j: usize, step: [usize; 2]) -> bool {
+    let [da, db] = step;
+    if i < 2 * da || j < 2 * db {
         return true;
     }
     let mut values = [0i64; 5];
     let mut n = 0;
     for k in 0..5 {
-        if let Some(v) = phase(raw, pixels, i - 2 + k, j - 2 + k) {
+        if let Some(v) = phase(raw, pixels, i - 2 * da + k * da, j - 2 * db + k * db, step) {
             if k == 2 && v.abs() >= 50_000 {
                 return true;
             }
@@ -381,8 +392,12 @@ pub fn recover(
     ));
     report.initial_withheld.sort_unstable();
     report.initial_withheld.dedup();
-    let (normalized, checked) = normalize::proposals(sources, width, height, fixed);
+    let (mut normalized, checked) = normalize::proposals(sources, width, height, fixed);
     let program = normalize::program::proposals(sources, width, height);
+    // This fallback has no authority to move existing picture locks.
+    if fixed.is_empty() && program.is_empty() && normalized.is_empty() {
+        normalized = transition::first(sources, width, height);
+    }
     if proposed.is_empty() && normalized.is_empty() && program.is_empty() {
         return Ok(report);
     }
@@ -415,7 +430,11 @@ pub fn recover(
         // A 64-picture radius on the slower clock spans 128 fast pictures.
         // Only the verified 2:1 path can use this extension.
         let half_ok = || half.as_ref().is_some_and(|h| h.rescue(i, j, &anchors));
-        if !supported && !half_ok() {
+        if !supported
+            && !half_ok()
+            && (!report.initial_withheld.is_empty()
+                || !sound_support::confirmed(sources, width * height, fixed, &sound, (i, j)))
+        {
             report.unsupported.push((i, j));
             continue;
         }

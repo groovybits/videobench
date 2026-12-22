@@ -15,10 +15,10 @@ type Slots = [Option<usize>; 2];
 
 // Only use anchors bracketing the proposed pair in both clocks. Signed
 // differences need to remain defined even for extreme input timestamps.
-fn suggests(t: i64, u: i64, nearby: &[Stamp]) -> bool {
+pub(super) fn suggests(t: i64, u: i64, nearby: &[Stamp]) -> bool {
     let (mut before, mut after) = (false, false);
     for &(x, y) in nearby {
-        if y.abs_diff(u) > 90_000 {
+        if x.abs_diff(t) > 90_000 || y.abs_diff(u) > 90_000 {
             continue;
         }
         let (dt, du) = (i128::from(x) - i128::from(t), i128::from(y) - i128::from(u));

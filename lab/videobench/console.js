@@ -1,5 +1,5 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
-import {mountFilters} from './filters.js?v=beta3';
+import {mountFilters} from './filters.js?v=beta4';
 import {mountCadence} from './cadence.js?v=console1';
 import {analyzeAudio,createMeter} from './audio-meter.js?v=console1';
 import {videoOffsets,estimateDrift} from './sync.js?v=console1';

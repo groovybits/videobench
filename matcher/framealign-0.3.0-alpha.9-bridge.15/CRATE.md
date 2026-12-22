@@ -4,11 +4,15 @@ Christi Kennedy · [Ensomnia Labs](https://ensomnia.net/lab/)
 
 Preliminary Rust library and command-line tool for locating corresponding pictures across video edits. The matcher can withhold ambiguous pictures. A skipped picture alone cannot establish a deletion or a blend. Check coverage before comparing quality scores.
 
-## Regional recovery · bridge.14 research
+## Regional recovery · bridge.15 research
 
 Build both tools from the matching research branches. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/research/regional-rc) uses this Rust implementation. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
 
 The field-order check looks for alternating motion at field rates around 50 or 60 pictures per second. It can withhold three to seven isolated matches within seven picture times when motion across two steps still agrees. A full 25-picture window and regular timestamps are required. A rejection leaves a gap. No picture is reordered or substituted. Use the exact pair map to see which pictures reach downstream metrics.
+
+For regular short files with no initial pairs or spatial corrections, the matcher can compare changes into and out of each picture. Each change must win in both directions, with a clear lead over other times. At equal rates, at least five nearby centers must agree on one offset. At double rate, three centers must agree, with a stronger lead. Each proposed picture must lie less than a quarter of a step toward either adjacent picture along the measured direction of change. This fallback is limited to 8–256 pictures per input, equal or double rates and at most 134,217,728 cell comparisons. It skips flat or ambiguous transitions. All checks use already decoded pictures.
+
+With `--regional-audio`, a 2:1 conversion with three or more consistent late or early picture matches can gain support outside those matches. Sound must agree around the proposed time and motion must agree before and after it. The timing check compares two fast frames per slow frame. A shared soundtrack alone cannot establish a picture match. This is bounded file analysis. It does not establish continuous live synchronization.
 
 ```sh
 cargo build --release --locked

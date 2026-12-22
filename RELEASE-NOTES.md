@@ -1,13 +1,17 @@
-[Try VideoBench](https://ensomnia.net/lab/videobench/?v=beta3) · [Roadmap](https://ensomnia.net/lab/roadmap/) · [Run locally](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.3/HOME.md)
+[Try VideoBench](https://ensomnia.net/lab/videobench/?v=beta4) · [Roadmap](https://ensomnia.net/lab/roadmap/) · [Run locally](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.4/HOME.md)
 
-Beta 3 brings the same bridge.14 Rust source to VideoBench, FrameAlign and FFmpeg. The browser can retry gaps in captured thumbnails. The native FFmpeg commands add regional checks on decoded pictures. Explore cadence, gaps, audio, signal graphs and independent decks. Click **Run demo**, then **Cadence** and **Gap** to jump to the missing picture.
+Beta 4 targets clips where very little moves. The Rust CLI and Rust-backed FFmpeg filters can use changes on both sides of a picture to find a first match. For a cut that changes the frame rate by a factor of two, optional sound can support timing while the pictures confirm the match.
 
-On the [fixed native evaluation](https://github.com/groovybits/ffmpeg-phalign/blob/4efca74b711cc45130741242e21c7509095ba0a7/benchmark/experiments/beta3/FIELDS.md), 7,934 of 18,354 eligible pairs matched, up 378 since Beta 2. No previous correct pair was lost. The field-order fix removed 18 wrong development timestamps. In evaluation, 54 target comparisons still produced no pairs. Four incorrect boundary pairs remain on a separate ticker control. Browser captures have different limits.
+[Fixed evaluation](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/beta4/RESULTS.md) rose from 43.23% to **45.24%**. Both native tools kept all 7,934 prior pairs and added 370 with no incorrect additions. Empty comparisons fell from 54 to 39. On a [separate generated cut](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/audio-assist/RECOVERY.md), matching sound recovered 24 of 39 originals, up from three. Results apply to the tested clips.
 
-The release includes VideoBench, FrameAlign, FFmpeg PHAlign with its four alignment filters, RogueDetect and HLS Video Gallery. The web image is available for ARM64 and AMD64. Full-resolution offline analysis is a separate build. Cargo versions are tracked separately.
+[Compare picture-only and audio-assisted commands](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.4/RELEASE.md#optional-audio) · [Fixed benchmark and separate audio checks](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.4/RELEASE.md#verification-scope)
+
+VideoBench compares captured thumbnails in your browser. Choose **Run demo**, then **Cadence** and **Gap** to inspect a missing picture. For full-resolution checks, use the native commands in **Filters** and **Quality**. The player image and offline analysis build are separate.
+
+The shared tag covers VideoBench, FrameAlign, FFmpeg PHAlign with its four alignment filters, RogueDetect and HLS Video Gallery. The [manifest](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.4/suite.json) identifies source revisions and Cargo versions.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.3
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.4
 ```
 
 Open http://127.0.0.1:8080/ locally. The same command works with podman. The attached manifest and checksums identify the coordinated build.
