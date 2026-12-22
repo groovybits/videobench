@@ -1,4 +1,4 @@
-// Synthetic 60000/1001 fps H.264 and 48 kHz AAC. No user files or downloads.
+// Synthetic 60000/1001 fps H.264 and 48 kHz AAC. No user files.
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const {readFileSync}=require('node:fs');
@@ -66,9 +66,13 @@ const main=async({p,click,done,fixture,text,requests})=>{
   const clocks=makePair(fixture),messages=[];
   p.on('console',m=>{if(m.text().startsWith('clock-')) messages.push(m.text())});
   const el=id=>p.locator('#'+id);
+  const exports = [];
   async function csv(label) {
     const [file]=await Promise.all([p.waitForEvent('download'),p.getByRole('button',{name:label}).click()]);
-    return readFileSync(await file.path(),'utf8').trim().split(/\r?\n/).slice(1).map(l=>l.split(',').map(v=>v===''?null:Number(v)));
+    // Feed unmodified downloads to the same independent checker used on a phone.
+    const path=await file.path();
+    exports.push(path);
+    return readFileSync(path,'utf8').trim().split(/\r?\n/).slice(1).map(l=>l.split(',').map(v=>v===''?null:Number(v)));
   }
   for(const id of ['a','b']){
     await el(id).setInputFiles(fixture('drift-'+id+'.mp4'));
@@ -114,6 +118,11 @@ const main=async({p,click,done,fixture,text,requests})=>{
   for(const expected of [0,80]){
     const rows=sync.filter(([t,,,d])=>d!==null&&(expected?t>=shift*1000+2900:t<shift*1000+2200));
     assert(rows.length>=3 && rows.every(r=>Math.abs(r[3]-expected)<=15),JSON.stringify(rows));
+  }
+  if (portrait) {
+    assert.equal(exports.length,4);
+    execFileSync('python3',['-IB',require('node:path').join(__dirname,'phone-audio.py'),...exports],
+      {stdio:'inherit'});
   }
   assert.deepEqual(requests,[]);
   console.log('PASS all 240 source timestamps, 1.001 s picture offset and 80 ms change in sound delay.');
