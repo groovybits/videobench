@@ -107,13 +107,20 @@ impl Builder {
         let current = [*y, uv[0], uv[1]];
         let rows = &mut self.track.0;
         let n = rows.len();
-        if n >= 2 {
+        if n == 1 {
+            rows[0] = select([&self.history[0], &self.history[0], &current]);
+        } else if n >= 2 {
             rows[n - 1] = select([&self.history[n % 2], &self.history[1 - n % 2], &current]);
         }
         self.history[n % 2] = current;
         rows.push(Vec::new());
     }
-    pub fn finish(self) -> Track {
+    pub fn finish(mut self) -> Track {
+        let n = self.track.0.len();
+        if n >= 2 {
+            let end = &self.history[1 - n % 2];
+            self.track.0[n - 1] = select([&self.history[n % 2], end, end]);
+        }
         self.track
     }
 }
@@ -132,9 +139,12 @@ impl Fit {
         }
         self.count += 1;
     }
-    fn between(&self) -> bool {
+    fn between(&self, missing: Option<usize>) -> bool {
         self.count > 0
             && (0..2).all(|i| {
+                if missing == Some(i) {
+                    return true;
+                }
                 let (p, d) = (self.power[i], self.dot[i]);
                 p >= 64 * self.count && p <= 4 * d && 4 * d <= 3 * p
             })
@@ -144,7 +154,9 @@ impl Fit {
 // Project B-A onto A's next step and B's preceding step, then reverse
 // time. Both estimates must fall between a quarter and three quarters.
 // Sign is temporal direction. Magnitude identifies the supporting planes.
-fn vote(a: &[Tile], b: &[Tile]) -> i8 {
+// The clamped first sample has no past (0), the last no future (1).
+// Skip the unavailable projection only at co-terminating track edges.
+fn vote(a: &[Tile], b: &[Tile], edge: Option<usize>) -> i8 {
     let mut fits: [[Fit; 2]; 2] = Default::default();
     let mut gradient = [[0u32; 2]; 2];
     let mut error = [0u32; 2];
@@ -174,7 +186,7 @@ fn vote(a: &[Tile], b: &[Tile]) -> i8 {
         if 8 * error[c] <= gradient[c][0].max(gradient[c][1]) {
             return 0;
         }
-        i8::from(f.between()) - i8::from(r.between())
+        i8::from(f.between(edge.map(|k| 1 - k))) - i8::from(r.between(edge))
     });
     match sign {
         [x, y] if x == y => 3 * x,
@@ -189,9 +201,22 @@ pub(crate) fn screen(a: &Track, b: &Track, map: &mut Alignment) {
     let votes: Vec<_> = map
         .pairs
         .iter()
-        .map(|&(i, j, _)| vote(&a.0[i], &b.0[j]))
+        .map(|&(i, j, _)| {
+            // Both tracks must end together for a one-sided projection.
+            let edge = if i == 0 && j == 0 {
+                Some(0)
+            } else if i + 1 == a.0.len() && j + 1 == b.0.len() {
+                Some(1)
+            } else {
+                None
+            };
+            vote(&a.0[i], &b.0[j], edge)
+        })
         .collect();
     for (w, v) in map.pairs.windows(3).zip(votes.windows(3)) {
+        if w[0].0 == 0 || w[0].1 == 0 || w[2].0 + 1 == a.0.len() || w[2].1 + 1 == b.0.len() {
+            continue;
+        }
         let (i, j, _) = w[1];
         if v[1] != 0
             && v[0] == v[1]
@@ -203,6 +228,30 @@ pub(crate) fn screen(a: &Track, b: &Track, map: &mut Alignment) {
         {
             map.left[i] = Reason::ChromaConflict;
             map.right[j] = Reason::ChromaConflict;
+        }
+    }
+    // One direction is observable at a shared endpoint. Require the same
+    // sign and planes there and on four full votes in an unbroken run.
+    if votes.len() >= 6 {
+        for (start, offset) in [(0, 0), (votes.len() - 5, 3)] {
+            let run = &map.pairs[start..start + 5];
+            let boundary = if offset == 0 {
+                run[0].0 == 0 && run[0].1 == 0
+            } else {
+                run[4].0 + 1 == a.0.len() && run[4].1 + 1 == b.0.len()
+            };
+            if boundary
+                && votes[start] != 0
+                && votes[start..start + 5].iter().all(|&v| v == votes[start])
+                && run
+                    .windows(2)
+                    .all(|w| w[0].0 + 1 == w[1].0 && w[0].1 + 1 == w[1].1)
+            {
+                for &(i, j, _) in &run[offset..offset + 2] {
+                    map.left[i] = Reason::ChromaConflict;
+                    map.right[j] = Reason::ChromaConflict;
+                }
+            }
         }
     }
     map.pairs
@@ -243,17 +292,17 @@ mod tests {
     }
 
     #[test]
-    fn either_plane_or_both_can_veto_only_interior_pairs() {
+    fn either_plane_or_both_can_veto_a_sustained_conflict_through_both_ends() {
         for offsets in [[Some(1), None], [None, Some(1)], [Some(1), Some(1)]] {
             let a = track(offsets.map(|v| v.map(|_| 0)), false);
             let b = track(offsets, false);
             for (l, r) in [(&a, &b), (&b, &a)] {
                 let mut map = paired();
                 screen(l, r, &mut map);
-                assert_eq!(map.resolved_left, [0, 1, 7, 8]);
-                assert_eq!(map.pairs, [(0, 0, 2), (1, 1, 2), (7, 7, 2), (8, 8, 2)]);
+                assert!(map.resolved_left.is_empty());
+                assert!(map.pairs.is_empty());
                 assert_eq!(map.left, map.right);
-                assert!(map.left[2..7].iter().all(|&r| r == Reason::ChromaConflict));
+                assert!(map.left.iter().all(|&r| r == Reason::ChromaConflict));
             }
         }
     }
@@ -271,6 +320,26 @@ mod tests {
             screen(&a, &b, &mut map);
             assert_eq!(map.pairs.len(), 9);
         }
+    }
+
+    #[test]
+    fn aligned_or_missing_edge_cannot_borrow_an_interior_vote() {
+        let a = track([Some(0); 2], false);
+        let mut b = track([Some(1); 2], false);
+        for edge in [0, 8] {
+            for (x, y) in a.0[edge].iter().zip(&mut b.0[edge]) {
+                y.samples[1] = x.samples[1];
+            }
+        }
+        let mut map = paired();
+        screen(&a, &b, &mut map);
+        assert_eq!(map.resolved_left, [0, 1, 7, 8]);
+        let b = track([Some(1); 2], false);
+        let mut map = paired();
+        map.pairs = map.pairs[1..8].to_vec();
+        map.resolved_left = (1..8).collect();
+        screen(&a, &b, &mut map);
+        assert_eq!(map.resolved_left, [1, 7]);
     }
 
     #[test]

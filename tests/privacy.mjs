@@ -3,21 +3,27 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-const html = file('index.html');
-const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
-assert.equal(policy.length, 1);
-const segments = policy[0].split('content="')[1].slice(0,-1).split(';').map(s => s.trim().split(/\s+/));
-const actual = Object.fromEntries(segments.map(([key,...values]) => [key, values]));
-assert.equal(segments.length, Object.keys(actual).length);
-const deny = ['default-src','connect-src','base-uri','form-action','frame-src','object-src'];
-assert.deepEqual(actual, {
-  ...Object.fromEntries(deny.map(key => [key, ["'none'"]])),
-  'script-src': ["'self'", "'wasm-unsafe-eval'"], 'style-src': ["'self'"],
-  'worker-src': ["'self'"], 'img-src': ["'self'"], 'media-src': ['blob:']
-});
-assert.match(html, /name="referrer" content="no-referrer"/);
-assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./bench.js?v=beta5']);
-for (const name of ['bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js']) {
+for (const [page, entry] of [['index.html', 'bench.js'], ['tools.html', 'tools.js']]) {
+  const html = file(page);
+  const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
+  assert.equal(policy.length, 1);
+  const segments = policy[0].split('content="')[1].slice(0,-1).split(';').map(s => s.trim().split(/\s+/));
+  const actual = Object.fromEntries(segments.map(([key,...values]) => [key, values]));
+  assert.equal(segments.length, Object.keys(actual).length);
+  const deny = ['default-src','connect-src','base-uri','form-action','frame-src','object-src'];
+  assert.deepEqual(actual, {
+    ...Object.fromEntries(deny.map(key => [key, ["'none'"]])),
+    'script-src': ["'self'", "'wasm-unsafe-eval'"], 'style-src': ["'self'"],
+    'worker-src': ["'self'"], 'img-src': ["'self'"], 'media-src': ['blob:']
+  });
+  assert.match(html, /name="referrer" content="no-referrer"/);
+  assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./' + entry + '?v=beta6']);
+  if (page === 'tools.html') {
+    assert.doesNotMatch(html, /name="videobench-queue"/);
+    assert.match(html, /href="\.\/tools\.css\?v=beta6"/);
+  }
+}
+for (const name of ['bench.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js']) {
   assert.doesNotMatch(file(name), /\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|innerHTML|outerHTML|insertAdjacentHTML|eval)\b/, name);
 }
 const frames=Array.from({length:2048}, (_,frameNum)=>({frameNum,metrics:{vmaf:frameNum%100}}));
@@ -39,4 +45,4 @@ assert.equal(command.split('-protocol_whitelist file').length-1,2);
 assert.match(command, /vmaf_v1\.0\.16_3d0h\.json/);
 assert.match(command, /version=vmaf_v0\.6\.1neg/);
 assert(!command.includes('user input'));
-console.log('PASS page policy, static storage and rendering checks, 25 × 2,048 report rows, command isolation.');
+console.log('PASS player and tools policies, static storage and rendering checks, 25 × 2,048 report rows, command isolation.');

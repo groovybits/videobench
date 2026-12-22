@@ -1,4 +1,4 @@
-# Broadcast input checks for bridge.16
+# Broadcast input checks for bridge.17
 
 We made one second of moving test video at 25 fps for each case, decoded it, removed its first three pictures and encoded the remainder again. Each candidate has 22 expected matches, from (3, 0) through (24, 21). We checked the complete ordered map and read the output pixel formats negotiated by FFmpeg.
 

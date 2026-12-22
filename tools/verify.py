@@ -1,6 +1,7 @@
 """Validate deployable files offline. Optionally compare the public site byte for byte."""
 import argparse
 from hashlib import sha256
+from html.parser import HTMLParser
 import json
 import re
 from pathlib import Path
@@ -12,7 +13,7 @@ SITE = ROOT / 'lab'
 ENGINE = SITE / 'videobench/engine'
 ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobench-v1.jpg']
 APP = [
-    'index.html', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
+    'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
     'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'engine/NOTICE.txt', 'engine/source.zip',
     'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',
 ]
@@ -24,6 +25,43 @@ def require(ok, message):
         raise SystemExit(message)
 
 
+class ToolsHead(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_head = False
+        self.canonicals = []
+        self.policies = []
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag == 'head':
+            self.in_head = True
+        if tag == 'link' and 'canonical' in fields.get('rel', '').lower().split():
+            require(self.in_head, 'Tools canonical must be in the head')
+            self.canonicals.append(fields.get('href'))
+        if tag == 'meta' and fields.get('http-equiv', '').lower() == 'content-security-policy':
+            require(self.in_head, 'Tools policy must be in the head')
+            self.policies.append(fields.get('content', ''))
+        if tag == 'meta':
+            require(fields.get('name') != 'videobench-queue', 'Queue access belongs to the player')
+
+    def handle_endtag(self, tag):
+        if tag == 'head':
+            self.in_head = False
+
+
+def verify_tools(data):
+    head = ToolsHead()
+    head.feed(data.decode('utf-8'))
+    head.close()
+    require(head.canonicals == ['https://ensomnia.net/lab/videobench/tools.html'],
+            'Unexpected or missing VideoBench tools canonical')
+    require(len(head.policies) == 1, 'Expected one VideoBench tools policy')
+    rules = [s.split() for s in head.policies[0].split(';') if s.strip()]
+    require([r for r in rules if r[0].lower() == 'connect-src'] == [['connect-src', "'none'"]],
+            'Tools page must not make network connections')
+
+
 def verify():
     files = set()
     for p in SITE.rglob('*'):
@@ -31,6 +69,7 @@ def verify():
         if p.is_file():
             files.add(p.relative_to(SITE).as_posix())
     require(files == set(FILES), f'Unexpected or missing paths {files ^ set(FILES)}')
+    verify_tools((SITE / 'videobench/tools.html').read_bytes())
     # Browser and native tools can advance independently within a suite.
     browser = json.loads((ROOT / 'suite.json').read_text())['browser_matcher']
     notice = (ENGINE / 'NOTICE.txt').read_text(encoding='utf-8')

@@ -3,6 +3,7 @@
 //! border graphics. Only comparison samples change. Both output pictures,
 //! timestamps and reported whole-picture distances use the original decks.
 mod field;
+pub(super) mod innovation;
 pub(super) mod locked;
 pub(super) mod program;
 use super::Source;

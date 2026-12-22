@@ -4,9 +4,19 @@ Christi Kennedy · [Ensomnia Labs](https://ensomnia.net/lab/)
 
 Preliminary Rust library and command-line tool for locating corresponding pictures across video edits. The matcher can withhold ambiguous pictures. A skipped picture alone cannot establish a deletion or a blend. Check coverage before comparing quality scores.
 
-## Regional recovery · bridge.16 research
+## Regional recovery · bridge.17 research
 
 Build both tools from the matching research branches. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/research/regional-rc) uses this Rust implementation. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
+
+### Same-clock picture changes
+
+Enable `--sadd --file-recovery --regional-recovery` for decoded local files. The Rust-backed FFmpeg filter calls the same code with `framealign=file_recovery=1:regional_recovery=1`. This pass runs only with 12–256 pictures on each side, matching counts, regular and consistent time steps, and no accepted pair off the diagonal. A constant start time difference is allowed. The existing decoded pixel limit still applies.
+
+The pass samples the center in four quadrants, avoids persistent edge graphics and checks brightness-normalized picture structure and color. Each picture in a group of three must fit its proposed partner better than nearby alternatives on either deck. For both transitions, the changes must agree in multiple quadrants. Weaker movement must also beat competing times. Static backgrounds and a common lower crawl alone cannot supply that evidence. Replays, existing locks and earlier vetoes remain protected. Reported distances are still the original full-picture Hamming distances.
+
+With `--guard-chroma`, one-sided color evidence at a shared file boundary can reject the first or last two pairs when four consecutive interior checks agree on the same direction and channels. A gap interrupts the check. This rule can withhold a pair, never create one.
+
+These checks operate on decoded 8-bit 4:2:0 pictures. Use a separate normalized analysis copy and select original frames by their indices when the source format must be preserved. The browser uses sampled thumbnails and has separate accuracy limits.
 
 ### Filling gaps at double or half rate
 

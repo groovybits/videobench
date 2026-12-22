@@ -71,6 +71,9 @@ async function run() {
         assert.equal(await p.locator('.q-example').count(),0);
         assert.equal(await p.locator('#count').textContent(),'');
         await snap('idle');
+        assert(await p.locator('#bay-report').isVisible());
+        await p.locator('#tab-report').press('ArrowRight');
+        assert(await p.locator('#bay-scopes').isVisible());
         await p.locator('#tab-scopes').press('ArrowRight');
         assert(await p.locator('#bay-streams').isVisible());
         await click('demo');
@@ -111,7 +114,20 @@ async function run() {
             }
         }
         await p.setViewportSize({width:mobile?390:1366,height:900});
-        await tab('filters');
+        const [limits] = await Promise.all([
+            p.context().waitForEvent('page',{timeout:9000}),
+            p.locator('#limits a').click(),
+        ]);
+        await limits.locator('#limits-details[open]').waitFor({timeout:9000});
+        assert.equal(limits.url(),new URL('tools.html#limits-details',url).href);
+        assert(await limits.evaluate(()=>window.opener===null));
+        await limits.close();
+        await p.bringToFront();
+        assert.equal(await p.locator('#count').textContent(),'23');
+        await click('clear');
+        await p.goto(new URL('tools.html#filters-panel',url).href);
+        await p.locator('#filters-panel').waitFor();
+        assert.equal(await p.locator('#decoding, #demo').count(),0);
         const bar=p.locator('.fx > .fx-bar');
         assert.equal(await bar.locator('select').first().locator('option').count(),34);
         await bar.locator('input').fill('blockdetect');
@@ -123,9 +139,13 @@ async function run() {
         await p.locator('.fx-inventory input[type=search]').fill('blockdetect');
         assert.match(await p.locator('.fx-inventory ul').innerText(),/blockdetect/);
         await snap('filters');
-        await p.locator('#limits a').click();
-        assert(await p.locator('#limits-details[open]').isVisible());
-        await click('clear');
+        for (const width of [320,390,768,1061,1366]) {
+            await p.setViewportSize({width,height:900});
+            assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth+1),'Tools overflow at '+width);
+        }
+        await p.setViewportSize({width:mobile?390:1366,height:900});
+        await p.goto(url);
+        await p.locator('#demo:enabled').waitFor();
         for (const side of ['a','b']) await p.locator('#'+side).setInputFiles(join(dir,side+'.mp4'));
         await click('compare');
         await p.locator('#demo:enabled').waitFor({timeout:60000});
@@ -159,7 +179,7 @@ async function run() {
             await click('inspect');
             await p.locator('#demo:enabled').waitFor({timeout:30000});
             await tab('audio');
-            assert.match(await audio.innerText(),/Deck B is empty/);
+            assert.match(await audio.innerText(),/Deck B is empty/,kind+' inspection · '+await p.locator('#status').innerText());
             assert.equal(await audio.locator('.trace').count(),0);
             await click('measure-a');
             await p.locator('#measure-a').filter({hasText:'Measure'}).waitFor({timeout:16000});

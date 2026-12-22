@@ -1,21 +1,25 @@
-[Try VideoBench](https://ensomnia.net/lab/videobench/?v=beta5) · [Roadmap](https://ensomnia.net/lab/roadmap/) · [Run locally](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.5/HOME.md)
+[Open VideoBench](https://ensomnia.net/lab/videobench/?v=beta6) · [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-Beta 5 can recover missing pairs inside half- or double-rate sequences. Once three matches establish the timing, the Rust CLI and Rust-backed FFmpeg filter check both neighbors in a 3 × 3 grid. Each picture still has to pass the whole-frame and color checks. This extra check runs on completed files with at most 256 pictures per side.
+## VideoBench
 
-[Fixed evaluation](https://github.com/groovybits/ffmpeg-phalign/blob/28118a8fb3584fe6400ef49eebe9a4f78ae50709/benchmark/experiments/beta5/RESULTS.md). Both native paths kept all 8,304 previous pairs and recovered 580 of the 808 proposed positions. Coverage rose from 45.24% to 48.40% with no wrong or lost pairs across the fixed comparisons.
+Report opens first. The console keeps the graphs for the loaded clips together. Player setup, local FFmpeg commands and saved quality and signal reports have a separate page.
 
-[Transport checks](https://github.com/groovybits/ffmpeg-phalign/blob/28118a8fb3584fe6400ef49eebe9a4f78ae50709/benchmark/experiments/beta5/TRANSPORT.md) recovered another 18 correct pairs around missing segments and clock changes, reaching 190 of 210. [Seven edited quality tests](https://github.com/groovybits/ffmpeg-phalign/blob/28118a8fb3584fe6400ef49eebe9a4f78ae50709/benchmark/experiments/beta5/EDITED_QUALITY.md) sent all 328 expected pairs to VMAF. Both builds excluded 82 second copies and 11 inserted pictures and preserved all ten edit edges. A separate 48 fps example still matches 47 of 48. These controls remain separate from the fixed score.
+Matched replay now catches up to the presentation clock after a slow redraw. Hidden scopes stay idle, the sample maps reuse their background, and manual stepping still visits every pair. A muted source with modest timing drift adjusts its speed gently. Preview playback cannot recreate samples the browser missed.
 
-**Play** runs one or two local files from independent starts to the end, with a wipe and switchable audio. Choose **Set starts here** to cue analysis. Leave **Analysis length** empty for the rest of each local file or enter seconds for a shorter selection. The browser works on captured thumbnails and uses a sampled overview for long selections. Local footage stays on the device. **Loop** and **Play** repeat the demo’s 23 pairs.
+## Rust and FFmpeg
 
-[Broadcast format checks](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.5/tests/broadcast/BROADCAST.md) cover 16 cases. The Rust-backed filter currently emits 8-bit 4:2:0. Keep the original master for precision checks.
+[Both native paths](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/RESULTS.md) retained all 8,884 previously verified pairs and recovered 1,791 more. The fixed evaluation now has **10,675/18,354 (58.16%)** correct pairs, 7,679 unanswered and zero wrong, extra or lost pairs. These are native results. Browser capture has separate limits.
 
-[Native commands](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.5/RELEASE.md#recover-pairs-in-completed-files) · [Verification and limits](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.5/RELEASE.md#verification-scope)
+In [separate controls](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/README.md), the four file-end ticker errors were resolved. Two timing errors at an internal change remain. Large unknown crops and borders can still prevent matching. Use normalized analysis copies when working with higher bit depths.
 
-The [manifest](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.5/suite.json) covers VideoBench, FrameAlign, FFmpeg PHAlign with its four alignment filters, RogueDetect and HLS Video Gallery.
+[Broadcast format checks](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.6/tests/broadcast/BROADCAST.md) cover 16 cases. The Rust-backed filter currently emits 8-bit 4:2:0. Keep the original master for precision checks.
+
+[Native commands](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.6/RELEASE.md#recover-pairs-in-completed-files) · [Verification and limits](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.6/RELEASE.md#verification-scope)
+
+The [manifest](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.6/suite.json) covers VideoBench, FrameAlign, FFmpeg PHAlign with its four alignment filters, RogueDetect and HLS Video Gallery.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.5
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.6
 ```
 
 Open http://127.0.0.1:8080/ locally. The same command works with Podman. Build the offline analysis image separately for full-resolution scoring.

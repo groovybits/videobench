@@ -6,21 +6,21 @@ Start one copy on the computer where you want to use it. Open [VideoBench on thi
 
 ### Docker or Podman
 
-Use the [Beta 5 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [Beta 6 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.5
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.6
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.5
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.6
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The moving `edge` tag tracks development. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.5/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.6/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -36,7 +36,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-beta.5.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-beta.6.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
@@ -48,7 +48,7 @@ The first option needs only Python 3.11 or newer. Windows users can run `py -3 t
 
 ## Set the queue size
 
-**Player setup** generates a launch command. The operator applies it at startup. A viewer cannot change the running server's capacity. The default is **one** active comparison across all browsers using that server. Up to 32 more wait in arrival order. The monitor shows position. Select **Cancel** to leave. A disconnected ticket expires after 30 seconds. Keep the tab visible while reading video.
+[Tools & setup](lab/videobench/tools.html#setup) generates a launch command. The operator applies it at startup. A viewer cannot change the running server's capacity. The default is **one** active comparison across all browsers using that server. Up to 32 more wait in arrival order. The monitor shows position. Select **Cancel** to leave. A disconnected ticket expires after 30 seconds. Keep the tab visible while reading video.
 
 * Use `--jobs 2` with Python or add `-e VIDEOBENCH_JOBS=2` before the image name in a container command.
 * For Compose, save `VIDEOBENCH_JOBS=2` in a file named `.env` next to the YAML file and run the start command again. Allowed values are 1 through 4. To change the port add a separate line such as `VIDEOBENCH_PORT=8090`, then open http://127.0.0.1:8090/.
@@ -79,7 +79,7 @@ mkdir -p samples
 
 If the Mac Podman client stalls while copying the build context, run `podman machine list`, then `sh tools/native/build-machine.sh MACHINE_NAME` with the name shown. It builds inside that machine using only the required public files.
 
-Place two trusted, self-contained clips in `samples` as **reference.mp4** and **encode.mp4**. Scoring requires equal dimensions, progressive SDR at up to 30 fps, tagged BT.709 primaries, transfer and matrix, limited range and 8-bit YUV420P. At 1920×1080 the helper scores three VMAF models and CAMBI alongside PSNR and SSIM. Try two seconds at 1080p30, at most 64 frames per side. Smaller clips such as 256×144 receive PSNR and SSIM only. Beta 5 uses file recovery with regional checks. Each input must have even dimensions of at least 32 × 32, at most 2,048 frames and at most 134,217,728 pixels. For other formats, missing tags, HDR, unrelated footage or longer clips, choose signals only. Metadata alone cannot verify the underlying code values. Browser start times apply only to previews.
+Place two trusted, self-contained clips in `samples` as **reference.mp4** and **encode.mp4**. Scoring requires equal dimensions, progressive SDR at up to 30 fps, tagged BT.709 primaries, transfer and matrix, limited range and 8-bit YUV420P. At 1920×1080 the helper scores three VMAF models and CAMBI alongside PSNR and SSIM. Try two seconds at 1080p30, at most 64 frames per side. Smaller clips such as 256×144 receive PSNR and SSIM only. Beta 6 uses file recovery with regional checks. Each input must have even dimensions of at least 32 × 32, at most 2,048 frames and at most 134,217,728 pixels. For other formats, missing tags, HDR, unrelated footage or longer clips, choose signals only. Metadata alone cannot verify the underlying code values. Browser start times apply only to previews.
 
 ```sh
 sh tools/native/analyze.sh docker
@@ -91,8 +91,8 @@ sh tools/native/analyze.sh podman signals
 
 Either engine accepts either mode. The helper streams two files to temporary storage with networking disabled. No shared folder is required. Each run writes a fresh `samples/reports.*` directory. Open [Metrics](https://ensomnia.net/lab/videobench/#quality-panel) in the public or local player.
 
-* **Open quality.json** shows matched VMAF, PSNR, SSIM and CAMBI. The offline wrapper uses **NEG** (`vmaf_v0.6.1neg`) as its primary `vmaf` value to limit enhancement gain. The browser plots `neg`, `v1` (standard `vmaf_v1.0.16_3d0h` with CAMBI encoding dimensions 1920×1080 and depth 8) and `legacy` (`vmaf_v0.6.1` for historical comparisons) separately for the same pairs. Compare like models across runs. Older single-score reports keep their VMAF trace. See `alignment.log` for the original A and B frame numbers.
-* **Open signals.json** shows each original timeline. Check for black frames, freezes, blocking, color shifts, bit depth and irregular frame intervals. If scoring fails after signal analysis succeeds, this report is still available. See the [instrument guide](SIGNALS.md) for limits and interpretation.
+* [Open quality.json](lab/videobench/tools.html#quality-panel) shows matched VMAF, PSNR, SSIM and CAMBI. The offline wrapper uses **NEG** (`vmaf_v0.6.1neg`) as its primary `vmaf` value to limit enhancement gain. The browser plots `neg`, `v1` (standard `vmaf_v1.0.16_3d0h` with CAMBI encoding dimensions 1920×1080 and depth 8) and `legacy` (`vmaf_v0.6.1` for historical comparisons) separately for the same pairs. Compare like models across runs. Older single-score reports keep their VMAF trace. See `alignment.log` for the original A and B frame numbers.
+* [Open signals.json](lab/videobench/tools.html#signals-panel) shows each original timeline. Check for black frames, freezes, blocking, color shifts, bit depth and irregular frame intervals. If scoring fails after signal analysis succeeds, this report is still available. See the [instrument guide](SIGNALS.md) for limits and interpretation.
 
 ### Run the copied command outside Docker
 

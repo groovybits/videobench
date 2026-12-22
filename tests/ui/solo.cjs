@@ -7,6 +7,7 @@ const run = require('./browser.cjs');
 run(async ({p, click, text, done, fixture, requests}) => {
   await p.setViewportSize({width:390, height:844});
   await click('clear');
+  await click('tab-scopes');
   await p.evaluate(() => {
     Object.defineProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback',
       {configurable:true, value:undefined});

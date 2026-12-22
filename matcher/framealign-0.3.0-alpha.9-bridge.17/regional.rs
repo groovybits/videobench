@@ -9,6 +9,7 @@ mod half_rate;
 mod initial;
 mod multi;
 mod normalize;
+pub use normalize::innovation::synchronous;
 mod quiet;
 mod repeat_gap;
 mod retained;

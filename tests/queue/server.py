@@ -13,6 +13,7 @@ import unittest
 TOOLS = Path(__file__).resolve().parents[2] / 'tools'
 sys.path.insert(0, str(TOOLS))
 from serve import Jobs
+from verify import SITE, verify_tools
 
 
 class QueueTests(unittest.TestCase):
@@ -94,6 +95,19 @@ class QueueTests(unittest.TestCase):
         self.counts(2, 32)
 
 
+class ToolsPageTests(unittest.TestCase):
+    def test_static_policy(self):
+        page = (SITE / 'videobench/tools.html').read_bytes()
+        verify_tools(page)
+        for old, new in [
+            (b'https://ensomnia.net/lab/videobench/tools.html', b'https://ensomnia.net/lab/videobench/'),
+            (b"connect-src 'none'", b"connect-src 'self'"),
+            (b'</head>', b'<meta name="videobench-queue" content="home"></head>'),
+        ]:
+            with self.subTest(change=new), self.assertRaises(SystemExit):
+                verify_tools(page.replace(old, new))
+
+
 class LoopbackTests(unittest.TestCase):
     def test_local_queue(self):
         child = subprocess.Popen([sys.executable, '-B', str(TOOLS / 'serve.py'),
@@ -117,6 +131,25 @@ class LoopbackTests(unittest.TestCase):
         self.assertIsNotNone(match, url)
         port = int(match[1])
         origin = f'http://127.0.0.1:{port}'
+
+        for suffix, mime in [('html', 'text/html'), ('js', 'text/javascript'), ('css', 'text/css')]:
+            path = 'videobench/tools.' + suffix
+            conn = HTTPConnection('127.0.0.1', port, timeout=4)
+            try:
+                conn.request('GET', '/' + path + '?v=beta6')
+                response = conn.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.getheader('Content-Type').split(';')[0], mime)
+                self.assertEqual(response.getheader('X-Content-Type-Options'), 'nosniff')
+                self.assertEqual(response.read(), (SITE / path).read_bytes())
+            finally:
+                conn.close()
+        conn = HTTPConnection('127.0.0.1', port, timeout=4)
+        try:
+            conn.request('GET', '/videobench/../tools/serve.py')
+            self.assertEqual(conn.getresponse().status, 404)
+        finally:
+            conn.close()
 
         def post(action, ticket=None, headers=None, expected=200, payload=b''):
             if headers is None:

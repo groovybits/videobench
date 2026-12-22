@@ -1,6 +1,6 @@
 # VideoBench
 
-**Ensomnia Labs video tools · Beta 5** · [Beta 6 and later milestones](RELEASE.md#beta-3-to-stable) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Beta 6** · [Beta 7 and later milestones](RELEASE.md#beta-3-to-stable) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -8,13 +8,13 @@ Inspect one video, play two unrelated clips independently, or compare matching f
 
 ![Two sequences with one missing picture](lab/videobench-v1.jpg)
 
-[Run at home](HOME.md) · [Explore the graphs and CAMBI](SIGNALS.md)
+[Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Run at home](HOME.md) · [Explore the graphs and CAMBI](SIGNALS.md)
 
 [Compare the same pictures with and without audio guidance](RELEASE.md#optional-audio) · [Reproduce the comparisons](RELEASE.md#repeat-the-tests)
 
 If a short local clip misses picture callbacks, the player can retry that deck once at quarter speed. It retains the first capture unless the complete retry gives more samples. Native decode remains the way to verify a gap.
 
-[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the bridge.16 Rust source. VideoBench works on captured thumbnails. The FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. In Beta 5 the native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
+[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the bridge.17 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
 
 [Broadcast format tests](tests/broadcast/BROADCAST.md) · [Native fidelity, MXF, live inputs and hosting roadmap](RELEASE.md#broadcast-input-and-production-roadmap)
 
@@ -55,6 +55,10 @@ If playback stalls, VideoBench keeps the completed deck. It can keep a usable pa
 
 From the source folder, run `python3 tools/serve.py --open` with Python 3.11 or later. Or run `docker compose up --build` or `podman compose up --build` and open [the local bench](http://127.0.0.1:8080/). One comparison runs at a time by default. **Player setup** generates a command for 1–4 simultaneous comparisons. No footage goes to the queue.
 
+## Playback and reports
+
+**Play** uses the original media on your device. After comparison, replay follows the accepted pairs and their timestamps. Slow displays catch up to the latest due pair. Use the arrows to check each one individually. The browser can miss frames or take fewer samples on long clips. Report opens first. The other six tabs show measurements from your loaded clips.
+
 ## Full-resolution quality
 
 Choose any combination of VMAF, PSNR, SSIM and full-reference CAMBI. With all four off, the command aligns and logs pairs only. Put `reference.mp4` and `encode.mp4` in an empty working directory. Copy the command from the page and run it there with the [patched FFmpeg build](https://github.com/groovybits/ffmpeg-phalign) on your PATH. It writes or replaces `alignment.log` and, when scoring, `quality.json`. See [Align before VMAF](https://ensomnia.net/lab/news/align-before-vmaf/).
@@ -69,7 +73,7 @@ The bench opens with empty decks. Choose one instrument below the monitor. Switc
 * **Picture** switches between overview and level graphs. The [activity traces](SIGNALS.md#perceptual-activity) retain each deck’s clock, including when clips share no pairs.
 * **Cadence** shows the rate ratio and gaps per deck. Select an unpaired picture to see it between its actual neighbors. Export the map as CSV.
 * **Audio** measures the selected interval on each deck. Choose **Measure A**, then **Measure B**. Open **A/V sync** for video offset and, where there is sufficient evidence, relative drift.
-* **Quality** and **Signals** import native measurements. **Filters** offers 34 local commands and a searchable inventory from an installed build. See the [instrument guide and reproducible checks](SIGNALS.md).
+* On the separate [tools page](lab/videobench/tools.html), **Quality** and **Signals** import native measurements. **Filters** offers 34 local commands and a searchable inventory from an installed build. See the [instrument guide and reproducible checks](SIGNALS.md).
 
 ## Verify the release
 
@@ -136,7 +140,7 @@ With Playwright's Chromium installed and suitable codec support, omit `CHROME_PA
 | [HTTPS loader](lab/videobench/feed.js) | Bounded worker requests and HLS parsing |
 | [FFmpeg panel](lab/videobench/quality.js) | Filter graph generation and local report validation |
 | [Rust adapter](matcher/web.rs) | Bounded buffers and WebAssembly entry points |
-| [FrameAlign sources](matcher/framealign-0.3.0-alpha.9-bridge.16/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/b261b170b2db47cb1d34d7b62c27ce4df12a5386) for this build |
+| [FrameAlign sources](matcher/framealign-0.3.0-alpha.9-bridge.17/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/26c4d359c6f228cec0539eafc472d73630e3e8db) for this build |
 | [Tests](tests/) | Generated media, URL policy, browser controls and native scoring |
 
 The [corresponding source bundle](lab/videobench/engine/source.zip) combines `matcher/` with the two JavaScript files and notices from [engine/](lab/videobench/engine/). Its [build notes](matcher/README.md) explain how to replace the matcher independently. Keep algorithm development in the upstream Rust project so the CLI, FFmpeg and browser can share improvements.

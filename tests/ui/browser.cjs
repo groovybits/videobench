@@ -12,7 +12,7 @@ const media = 'https://clips.example.org/';
 const bench = base + 'videobench/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
-  'index.html', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'filters.js', 'sync.js', 'example-reports.js',
+  'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'filters.js', 'sync.js', 'example-reports.js',
   'demo.js', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js',
   'engine/framealign.wasm',
 ];
@@ -41,7 +41,7 @@ async function run(test, options = {}) {
       const req = route.request(), url = req.url();
       if (url.startsWith('blob:')) return route.continue();
       if (req.method() === 'GET' && !req.postData()) {
-        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|quality|queue|preview|demo|scopes|audio-meter|cadence|console|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:beta5|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
+        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:beta6|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
         if (file === 'index.html' && options.playbackLimit !== undefined) {
@@ -65,10 +65,24 @@ async function run(test, options = {}) {
       return route.abort();
     });
 
-    const p = await context.newPage();
-    p.on('pageerror', error => errors.push(error.message));
-    p.on('console', entry => { if (entry.type() === 'error') errors.push(entry.text()); });
-    p.setDefaultTimeout(5000);
+    async function page() {
+      const tab = await context.newPage();
+      tab.on('pageerror', error => errors.push(error.message));
+      tab.on('console', entry => { if (entry.type() === 'error') errors.push(entry.text()); });
+      tab.setDefaultTimeout(5000);
+      return tab;
+    }
+    const p = await page();
+    // Keep the running bench and its media isolated from report imports.
+    async function openTools(section) {
+      const tools = await page();
+      const url = new URL('tools.html',p.url());
+      url.hash = section;
+      await tools.goto(url.href);
+      await tools.locator('#'+section).waitFor();
+      assert.equal(await tools.locator('#decoding, #originals, #demo').count(),0);
+      return tools;
+    }
     const click = id => p.locator('#' + id).click();
     const text = id => p.locator('#' + id).innerText();
     const done = () => p.waitForFunction(() => !document.querySelector('#demo').disabled, null, {timeout: 70000});
@@ -76,13 +90,16 @@ async function run(test, options = {}) {
     await done();
     assert.equal(await text('count'), '');
     assert.equal(await p.locator('.bay:visible').count(), 1);
+    assert.equal(await p.locator('.selector [aria-selected=true]').getAttribute('id'),'tab-report');
+    assert.equal(await p.locator('#quality-panel,#signals-panel,#filters-panel,#setup').count(),0);
+    assert(await p.locator('a[href*="tools.html"]').count() > 0,'Player links to the companion tools');
     await click('demo');
     await done();
     assert.equal(await text('count'), '23', await text('status'));
     assert.deepEqual(requests, []);
     assert(await p.evaluate(() => !!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')),
            'Set CHROME_PATH to a browser with H.264 and AAC support.');
-    await test({p, click, text, done, fixture, media, requests, clips});
+    await test({p, click, text, done, fixture, media, requests, clips, openTools});
     assert.deepEqual(errors, []);
   } finally {
     try { await browser?.close(); }

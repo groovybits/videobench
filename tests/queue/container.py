@@ -7,7 +7,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
-from verify import FILES, SITE
+from verify import FILES, SITE, verify_tools
 
 
 def test(port, expected):
@@ -40,7 +40,10 @@ def test(port, expected):
     assert b"connect-src 'self'" in html
     for name in FILES:
         if name != 'videobench/index.html':
-            assert request('/' + name) == (SITE / name).read_bytes(), name
+            data = request('/' + name)
+            assert data == (SITE / name).read_bytes(), name
+            if name == 'videobench/tools.html':
+                verify_tools(data)
     before = queue('status')
     assert before['limit'] == expected and before['running'] == before['waiting'] == 0
     tickets = []

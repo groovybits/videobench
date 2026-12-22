@@ -23,8 +23,8 @@ run(async ({p, click, text, done, requests}) => {
   assert.equal(await text('count'), '23');
   await other.close();
 
-  await click('tab-settings');
-  await p.locator('#setup summary').click();
+  await p.goto(new URL('tools.html#setup',p.url()).href);
+  assert(await p.locator('#setup[open]').isVisible());
   for (const width of [320, 390, 1400]) {
     await p.setViewportSize({width, height:840});
     for (const tool of ['Docker', 'Podman', 'Docker Compose', 'Podman Compose', 'Python']) {

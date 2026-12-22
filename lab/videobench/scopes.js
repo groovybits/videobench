@@ -155,11 +155,20 @@ export function rack(parent) {
         picker.addEventListener('change',draw);
         return draw;
     });
-    return (a,b,pair,position)=>{
+    const panel=parent.closest('[role=tabpanel]');
+    let painted=-Infinity;
+    function paint() {
+        if(panel?.hidden) return;
+        for(const render of renders)render();
+        painted=performance.now();
+    }
+    panel?.addEventListener('benchactive',paint);
+    return (a,b,pair,position,playing=false)=>{
+        if (!current || !playing) painted=-Infinity;
         current=a||b?{frames:[a,b],pair,position}:null;
         ref.hidden=!!current&&!a;
         enc.hidden=!!current&&!b;
-        for(const render of renders)render();
+        if (performance.now()-painted>=65) paint();
     };
 }
 
@@ -265,10 +274,10 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
             a.play().catch(failed);
         } catch { failed() }
     }
-    function followAudio() {
+    function followAudio(from) {
         if(!playing||sound==='off')return;
         const n=idx();
-        const jumped=previous>=0 && (n!==previous+1 || Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(current-1)))>15000);
+        const jumped=previous>=0 && (n-previous!==current-from || Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(from)))>15000);
         previous=n;
         if(jumped){
             changes++;announce();
@@ -299,7 +308,9 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         }
     }
     function stop() {
+        const refresh=playing&&!source;
         cancelAnimationFrame(timer);playing=false;silence();source?.pause();
+        if (refresh) el('bay-scopes').dispatchEvent(new Event('benchactive'));
         play.textContent='▶';labelControls();
         play.setAttribute('aria-pressed','false');
     }
@@ -307,12 +318,19 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         if(!playing)return;
         elapsed+=Math.max(0,t-last)*1000*rate;last=t;
         const n=count();
-        // Follow the selected source clock, or A's clock for paired playback.
-        const dt=current+1<n ? clock(current+1)-clock(current) : clock(current)-clock(current-1);
-        if(elapsed>=dt){
-            elapsed=Math.min(elapsed-dt,dt);
-            if(current+1<n){seek(current+1);followAudio()}
-            else if(loop){seek(0);elapsed=0;startAudio()}
+        // Consume all due PTS intervals, drawing only the latest picture.
+        // A slow refresh must not slow the media clock or change the map.
+        const from=current;
+        let due=current;
+        while(due+1<n){
+            const dt=clock(due+1)-clock(due);
+            if(elapsed<dt)break;
+            elapsed-=dt;
+            due++;
+        }
+        if(due!==from){seek(due);followAudio(from)}
+        if(due===n-1 && elapsed>=Math.max(1,clock(due)-clock(due-1))){
+            if(loop){seek(0);elapsed=0;startAudio()}
             else {stop();return}
         }
         timer=requestAnimationFrame(step);
@@ -387,7 +405,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         for(const key of buttons)key.disabled=!pair;
         if(pair){play.disabled=getResult().pairs.length<2;home.disabled=current===0}
         el('counter-a').textContent=counter(left);el('counter-b').textContent=counter(right);
-        rackDisplay(left,right,pair);
+        rackDisplay(left,right,pair,position,playing);
     }
     function drawSolo(side,sample,position) {
         const name=side===0?'a':'b';
@@ -412,7 +430,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         current=position;
         play.disabled=count()<2;home.disabled=current===0;
         el('counter-'+name).textContent=counter(sample);
-        rackDisplay(side===0?sample:null,side===1?sample:null,null,current);
+        rackDisplay(side===0?sample:null,side===1?sample:null,null,current,playing);
     }
     function activateSource(value){
         source=value;

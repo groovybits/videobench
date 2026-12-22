@@ -1,7 +1,7 @@
 {
   "versions": {
-    "cli": "framealign 0.3.0-alpha.9-bridge.16",
-    "bridge": "ffmpeg version 9.0.1-framealign-0.3.0-alpha.9-bridge.16 Copyright (c) 2000-2026 the FFmpeg developers",
+    "cli": "framealign 0.3.0-alpha.9-bridge.17",
+    "bridge": "ffmpeg version 9.0.1-framealign-0.3.0-alpha.9-bridge.17 Copyright (c) 2000-2026 the FFmpeg developers",
     "generator": "ffmpeg version 9.0.1 Copyright (c) 2000-2026 the FFmpeg developers",
     "probe": "ffprobe version 9.0.1 Copyright (c) 2007-2026 the FFmpeg developers"
   },

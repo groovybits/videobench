@@ -1,37 +1,10 @@
 // Scheduling only. Local file objects and URLs never enter a queue request.
 const home = document.querySelector('meta[name="videobench-queue"]').content === 'home';
 const el = id => document.getElementById(id);
-const mode = el('queue-mode'), info = el('queue-info');
-const slots = el('slots'), runtime = el('runtime');
+const mode = el('queue-mode');
 export class QueueError extends Error {}
 
-function setup() {
-    const jobs = Number(slots.value);
-    const tool = runtime.value.toLowerCase();
-    let hint = 'From a terminal, run the command below. Open http://127.0.0.1:8080/ when ready.';
-    let command;
-    if (tool === 'python') {
-        hint = 'From the VideoBench source folder, run this command with Python 3.11 or later.';
-        command = 'python3 tools/serve.py --open --jobs ' + jobs;
-    } else if (tool.endsWith('compose')) {
-        hint = 'In the folder containing compose.registry.yaml, run this command in a POSIX shell. Open http://127.0.0.1:8080/.';
-        command = 'VIDEOBENCH_JOBS=' + jobs + ' ' + tool + ' -f compose.registry.yaml up -d';
-    } else {
-        command = tool + ' run --rm -p 127.0.0.1:8080:8080 -e VIDEOBENCH_JOBS=' + jobs +
-            ' ghcr.io/groovybits/videobench:0.2.0-beta.5';
-    }
-    el('launch').textContent = command;
-    el('setup-instructions').textContent = hint;
-}
-runtime.addEventListener('change', setup);
-slots.addEventListener('change', setup);
-setup();
 mode.textContent = home ? 'Home server' : navigator.locks ? 'One comparison per browser' : 'One comparison per tab';
-info.textContent = home
-    ? 'This server coordinates comparisons. Video and results stay in each browser.'
-    : 'Video stays in this browser. Each comparison occupies a slot until the report is ready. ' +
-      (navigator.locks ? 'Other tabs on this site wait their turn.' : 'Cross-tab queues need Web Locks support.');
-
 function wait(signal) {
     return new Promise((resolve, reject) => {
         signal.throwIfAborted();
@@ -93,10 +66,6 @@ async function shared(controller, queued, work) {
         }
     };
     try {
-        if (mode.textContent === 'Home server') {
-            slots.value = String(state.limit);
-            setup();
-        }
         mode.textContent = 'Home server · ' + state.limit + (state.limit === 1 ? ' slot' : ' slots');
         while (state.position) {
             queued(state.position);

@@ -1,11 +1,10 @@
 // VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
-import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta5';
-import { schedule, QueueError } from './queue.js?v=beta5';
+import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta6';
+import { schedule, QueueError } from './queue.js?v=beta6';
 import { example, demoTones } from './demo.js?v=tones1';
-import { transport, deltaImage, counter } from './scopes.js?v=beta5';
-import { mountQuality } from './quality.js?v=beta5';
+import { transport, deltaImage, counter } from './scopes.js?v=beta6';
 import { mountPreview, prepareActivity } from './preview.js?v=console1';
-import { mountConsole } from './console.js?v=beta5';
+import { mountConsole } from './console.js?v=beta6';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -24,8 +23,8 @@ const SEEK_STEP_US = 100000;
 const files = {a:null, b:null};
 let task = null, result = null, movie = null;
 const panel = $('image').getContext('2d', {alpha:false});
-const display = (id, text) => { $(id).textContent = text; };
-const show = (id, visible) => { $(id).hidden = !visible; };
+const display = (id, text) => { const node=$(id); if (node.textContent!==String(text)) node.textContent=text; };
+const show = (id, visible) => { const node=$(id); if (node.hidden===visible) node.hidden=!visible; };
 function status(text, problem = false) {
     display('status', text);
     $('status').classList.toggle('problem', problem);
@@ -74,7 +73,6 @@ for (const side of sides) {
     });
 }
 const signals=mountPreview($('preview-panel'), saveSignals);
-const quality=mountQuality($('quality-panel'));
 const player=transport({getResult:()=>result,files,seek:visit,wipe,selectDeck});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
     seek: i => { player.stop(); visit(i); }});
@@ -118,7 +116,6 @@ function reset(message, help = '') {
     display('report-name','Alignment report');
     show('save-signals',false);
     show('download',true);
-    quality.clear();
     signals.clear();
     desk.clear();
     player.reset();
@@ -830,20 +827,42 @@ function wipe() {
     panel.putImageData(right, 0, 0);
     if (x) panel.putImageData(left, 0, 0, 0, 0, x, left.height);
 }
+// Coverage changes only when a comparison finishes. Cache a separate
+// background per deck, then paint just the current cursor on each visit.
+const stripLayers = new WeakMap();
 function drawStrip(i, selected) {
     const el = $('strip-' + sides[i]), ctx = el.getContext('2d');
     const n = result.sequences[i].length;
-    if (!n) { ctx.clearRect(0,0,el.width,el.height); return; }
-    const step = el.width / n;
     ctx.clearRect(0,0,el.width,el.height);
-    for (let k = 0; k < n; k++) {
-        ctx.fillStyle = result.used[i].has(k) ? '#87e6cc' : '#ffb787';
-        ctx.fillRect(k*step, 4, Math.max(1, step-1), el.height-8);
+    if (!n) return;
+    const step = el.width / n;
+    const used = result.used[i];
+    let layer = stripLayers.get(used);
+    if (!layer) {
+        layer = document.createElement('canvas');
+        layer.width = el.width;
+        layer.height = el.height;
+        const base = layer.getContext('2d');
+        for (let k = 0; k < n; k++) {
+            base.fillStyle = used.has(k) ? '#87e6cc' : '#ffb787';
+            base.fillRect(k*step, 4, Math.max(1, step-1), el.height-8);
+        }
+        stripLayers.set(used, layer);
     }
+    ctx.drawImage(layer, 0, 0);
     if (selected !== undefined) {
         ctx.fillStyle = '#fff';
         ctx.fillRect(selected*step, 0, Math.max(step-1, 4), el.height);
     }
+}
+let picturePosition=0;
+$('bay-picture').addEventListener('benchactive',()=>{
+    if(result) signals.update(picturePosition);
+});
+function updateInstruments(pos) {
+    picturePosition=pos;
+    if (!$('bay-picture').hidden) signals.update(pos);
+    desk.update(pos);
 }
 function sizeStage({width,height}) {
     // Keep the drag surface exactly on the visible pixels, including on portrait inputs.
@@ -888,8 +907,7 @@ function visitSolo(index) {
     display('details','Deck '+name+' · Sample '+(pos+1)+' · '+time(sample)+' · No comparative score.');
     panel.putImageData(sample.image,0,0);
     player.drawSolo(side,sample,pos);
-    signals.update(pos);
-    desk.update(pos);
+    updateInstruments(pos);
 }
 function visit(index) {
     if (!result) return;
@@ -902,7 +920,6 @@ function visit(index) {
     $('timeline').disabled = pairs.length < 2;
     drawStrip(0, p?.reference);
     drawStrip(1, p?.candidate);
-    show('wipe', !!p);
     show('empty', !p);
     const left = a[p.reference], right = b[p.candidate];
     $('timeline').value = pos + 1;
@@ -912,8 +929,7 @@ function visit(index) {
     display('details', 'Pair ' + (pos+1) + ' · B − A = ' + offset(left, right) +
         ' · Hash distance ' + p.distance + ' / 64 · Preview PSNR ' + psnr(p.mse));
     player.draw(left,right,p,pos);
-    signals.update(pos);
-    desk.update(pos);
+    updateInstruments(pos);
     wipe();
 }
 function present(demo, skipped = [false, false], truncated = [false, false], seek = false, identical = false, partial = [false, false]) {
@@ -1029,7 +1045,7 @@ function sourceSession(clips) {
     const master = clips.reduce((a,b) => a.length >= b.length ? a : b);
     const duration = master.length;
     const slider = $('timeline');
-    let current = 0, timer = 0, generation = 0, lastCorrection = 0;
+    let current = 0, timer = 0, generation = 0, lastCorrection = 0, targetRate = 1;
     const stamp = seconds => counter({timeUs:seconds*1e6});
     function update(elapsed) {
         current = Math.max(0, Math.min(duration, elapsed));
@@ -1051,11 +1067,13 @@ function sourceSession(clips) {
     }
     function listen(sound, level) {
         for (const c of clips) {
+            if(c.side===sound && c.video.playbackRate!==targetRate) c.video.playbackRate=targetRate;
             c.video.volume = level;
             c.video.muted = c.side !== sound;
         }
     }
     function speed(rate) {
+        targetRate = rate;
         for (const c of clips) c.video.playbackRate = rate;
     }
     function pause() {
@@ -1074,7 +1092,7 @@ function sourceSession(clips) {
             if (elapsed >= duration) {
                 pause();
                 seek(duration);
-                if (loop()) play(rate, loop);
+                if (loop()) play(targetRate, loop);
                 else player.stop();
                 return;
             }
@@ -1084,12 +1102,20 @@ function sourceSession(clips) {
                 if (c === master || c.video.seeking || v.seeking) continue;
                 if (elapsed >= c.length) {
                     if (!c.video.paused) c.video.pause();
-                } else if (now-lastCorrection > 500 && Math.abs(c.video.currentTime-c.start-elapsed) > .12) {
-                    c.video.currentTime = c.start + elapsed;
-                    lastCorrection = now;
+                } else if (now-lastCorrection >= 250 && v.readyState>=3 && c.video.readyState>=3) {
+                    // Ease a muted follower back into sync. Repeated seeks
+                    // empty the decoder queue and look like a series of cuts.
+                    const skew=c.video.currentTime-c.start-elapsed;
+                    const drift=Math.abs(skew);
+                    const hard=drift>(c.video.muted ? .25 : .12);
+                    const trim=!hard && c.video.muted && drift>.04 ? Math.sign(skew)*.04 : 0;
+                    const corrected=Math.max(.25,targetRate*(1-trim));
+                    if (Math.abs(c.video.playbackRate-corrected)>.001) c.video.playbackRate=corrected;
+                    if (hard) c.video.currentTime=c.start+elapsed;
+                    lastCorrection=now;
                 }
             }
-            if (Math.abs(current-elapsed) >= .025) update(elapsed);
+            if (Math.abs(current-elapsed) >= .05) update(elapsed);
             timer = requestAnimationFrame(tick);
         }
         Promise.all(clips.filter(c => current < c.length).map(c => c.video.play())).catch(() => {

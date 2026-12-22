@@ -1,8 +1,7 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
-import {mountFilters} from './filters.js?v=beta5';
 import {mountCadence} from './cadence.js?v=console1';
-import {analyzeAudio,createMeter} from './audio-meter.js?v=beta5';
-import {videoOffsets,estimateDrift} from './sync.js?v=beta5';
+import {analyzeAudio,createMeter} from './audio-meter.js?v=beta6';
+import {videoOffsets,estimateDrift} from './sync.js?v=beta6';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -43,6 +42,7 @@ function selectBay() {
             item.tabIndex=selected ? 0 : -1;
             get(item.getAttribute('aria-controls')).hidden=!selected;
         }
+        get(tab.getAttribute('aria-controls')).dispatchEvent(new Event('benchactive'));
     }
     for (const [i,tab] of tabs.entries()) {
         tab.addEventListener('click',()=>activate(tab));
@@ -57,6 +57,14 @@ function selectBay() {
     }
     // Preserve existing deep links even when their panel starts collapsed.
     function reveal(hash) {
+        // Preserve bookmarked links from the earlier combined page.
+        const legacy = /^#(?:bay-|tab-)?(quality|signals|filters|setup|settings|limits-details|method)(?:-panel)?$/.exec(hash);
+        if (legacy) {
+            const key=legacy[1];
+            const id=['quality','signals','filters'].includes(key)?key+'-panel':key==='settings'?'setup':key;
+            location.replace('./tools.html#'+id);
+            return;
+        }
         const target=get(hash.slice(1));
         const bay=target?.closest('.bay');
         if (!bay) return;
@@ -183,7 +191,6 @@ function soundCard(host, track, index, saveRows) {
 
 export function mountConsole({files,seek,stop,saveRows}) {
     const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows});
-    mountFilters(get('filters-panel'));
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
     const idle=document.querySelectorAll('.bay .idle');
@@ -328,5 +335,12 @@ export function mountConsole({files,seek,stop,saveRows}) {
             : 'Measures up to two rendered channels. Quiet time uses intervals below −60 dBFS. Full-scale counts samples at or above ±1. Measure both tracks for the A/V sync graph.');
         showSync();
     }
-    return {show,clear,update(i){position=i;cadence.update(i);cursor?.(i);}};
+    const cadenceBay=get('bay-cadence'), syncBay=get('bay-sync');
+    cadenceBay.addEventListener('benchactive',()=>{if(result)cadence.update(position);});
+    syncBay.addEventListener('benchactive',()=>cursor?.(position));
+    return {show,clear,update(i){
+        position=i;
+        if (!cadenceBay.hidden) cadence.update(i);
+        if (!syncBay.hidden) cursor?.(i);
+    }};
 }

@@ -1,17 +1,14 @@
-// Reuse a single tab. All media, report content and HTTP replies are synthetic.
+// Reuse a single player tab. The separate tools tab sees synthetic reports only.
 // Count lifetimes here rather than assuming GC or OS memory reclamation.
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {readFileSync, copyFileSync, appendFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
-run(async ({p, click, text, done, fixture, media, requests}) => {
+run(async ({p, click, text, done, fixture, media, requests, openTools}) => {
   const source = (id, file) => p.locator('#' + id).setInputFiles(
     typeof file === 'string' ? fixture(file) : file);
   const pair = async (a, b) => { await source('a', a); await source('b', b); };
-  const report = p.locator('#quality-panel .q-report');
-  const quality = p.locator('#quality-panel input[type=file]');
-  const submit = (name, buffer) => quality.setInputFiles({name, buffer, mimeType:'application/json'});
   const compare = async () => { await click('compare'); await done(); };
   const play = () => p.locator('#play[aria-pressed=true]').waitFor();
   const state = () => p.evaluate(() => window.lifecycle());
@@ -23,7 +20,7 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
   async function cleared() {
     await released();
     assert.equal(await text('count'), '');
-    assert.equal(await report.innerText(), '');
+    assert.equal(await p.locator('.q-report').count(),0);
     assert(await p.locator('#compare').isDisabled());
     assert(await p.locator('#play').isDisabled());
     assert.equal(await p.locator('#sound-off').getAttribute('aria-pressed'), 'true');
@@ -145,16 +142,24 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
   await released();
   console.log('Rejected empty, malformed or oversized clips. Different aspect ratios stay playable.');
 
-  // Simulate replacement while asynchronous JSON parsing is still pending.
+  // Keep the player intact during imports, including a late read following reset.
+  const tools = await openTools('quality-panel');
+  const panel = tools.locator('#quality-panel');
+  const report = panel.locator('.q-report');
+  const quality = panel.locator('input[type=file]');
+  const submit = (name, buffer) => quality.setInputFiles({name, buffer, mimeType:'application/json'});
+  const clearReport = () => panel.getByRole('button',{name:'Clear report'}).click();
   const stub = Buffer.from(JSON.stringify({
     frames:Array.from({length:2048}, (_,frameNum)=>({frameNum, metrics:{vmaf:80}})),
   }));
   await submit('limit.json', stub);
-  await click('tab-quality');
   await report.getByText(/2048 pairs/).waitFor();
   await source('a', 'a.mp4');
+  assert.equal(await p.locator('.q-report').count(),0);
+  assert.match(await report.innerText(),/2048 pairs/);
+  await clearReport();
   assert.equal(await report.innerText(), '');
-  await p.evaluate(() => {
+  await tools.evaluate(() => {
     const original = File.prototype.text;
     File.prototype.text = function () {
       File.prototype.text = original;
@@ -165,19 +170,24 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
     };
   });
   await submit('slow.json', stub);
-  await p.waitForFunction(() => !!window.resumeReport);
+  await tools.waitForFunction(() => !!window.resumeReport);
   await source('b', 'sound-b.mp4');
-  await p.evaluate(() => window.resumeReport());
+  await clearReport();
+  await tools.evaluate(() => window.resumeReport());
   assert.equal(await report.innerText(), '');
+  assert.equal(await panel.locator('.q-status').innerText(), '');
   for (const [name, buffer] of [
     ['wrong.txt', stub], ['empty.json', Buffer.alloc(0)], ['invalid.json', Buffer.from('{"frames":false}')],
     ['huge.json', Buffer.alloc(4 * 1024 * 1024 + 1)],
   ]) {
     await submit(name, buffer);
     const expected = name === 'invalid.json' ? /Could not read/ : /Choose a JSON/;
-    await p.locator('#quality-panel .q-status').getByText(expected).waitFor();
+    await panel.locator('.q-status').getByText(expected).waitFor();
     assert.equal(await report.innerText(), '');
   }
+  await tools.close();
+  await p.bringToFront();
+  await released();
   console.log('Report limits and stale import handling passed.');
 
   for (let i = 0; i < 3; i++) {

@@ -57,9 +57,20 @@ run(async ({p, click, text, done, media, requests, clips}) => {
   await p.waitForFunction(() => Number(document.querySelector('#timeline').value) > 2);
   await click('play');
   await click('loop');
+  await click('tab-scopes');
   await p.locator('[aria-label="Instrument 3"]').selectOption('Difference');
-  const pdf = await p.pdf({format: 'Letter', printBackground: true});
-  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  // Printing from Scopes must expose the report even when its tab is hidden.
+  await p.emulateMedia({media:'print'});
+  assert(await p.locator('#results').isVisible());
+  assert(await p.locator('#bay-scopes').isHidden());
+  assert.equal(await text('count'),'23');
+  // Playwright's PDF writer is Chromium-only.
+  if (p.context().browser().browserType().name() === 'chromium') {
+    const pdf = await p.pdf({format:'Letter', printBackground:true});
+    assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+  }
+  await p.emulateMedia({media:'screen'});
+  assert(await p.locator('#bay-scopes').isVisible());
   await click('clear');
 
   async function load(side, url) {

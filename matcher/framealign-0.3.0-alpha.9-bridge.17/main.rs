@@ -634,6 +634,8 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
         }
         let interior = regional::interior(sources, (w, h), &a.pairs);
         added.extend(a.merge_program(&interior));
+        let sync = regional::synchronous(sources, (w, h), &a.pairs);
+        added.extend(a.merge_program(&sync));
         added.sort_unstable();
         let withheld = !repeat_gaps.is_empty()
             || !temporal_mixes.is_empty()

@@ -1,5 +1,12 @@
 # VideoBench changes
 
+## [Ensomnia Labs video tools 0.2.0-beta.6](RELEASE.md)
+
+* Open Report first, keep the seven clip instruments together and move offline utilities to [Tools & setup](lab/videobench/tools.html).
+* [Follow elapsed timestamps during replay](tests/ui/smooth.cjs), cache coverage strips and draw scopes only on demand. Ease moderate muted-source drift without repeated hard seeks.
+* Pin FrameAlign bridge.17 for VideoBench, the CLI and FFmpeg. The native [regional pass](RELEASE.md#same-clock-picture-recovery) checks motion and local uniqueness on both decks. Guard color timing at shared file boundaries.
+* [Verify 1,791 additions](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/RESULTS.md) with the same 386 comparisons and no lost or incorrect pairs. Publish the separate color, broadcast and sample preservation checks.
+
 ## [Ensomnia Labs video tools 0.2.0-beta.5](RELEASE.md)
 
 * [Public player release checks](RELEASE.md#publishing-the-static-player) reject private file permissions before deployment and verify the directory and its files afterward.

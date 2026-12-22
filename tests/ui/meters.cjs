@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const run = require('./browser.cjs');
-run(async ({p, click, text, requests}) => {
+run(async ({p, click, text, requests, openTools}) => {
   await click('tab-picture');
   const {examples} = await import('../../lab/videobench/example-reports.js');
   assert.equal(await p.locator('.pv-chart').count(), 6);
@@ -11,9 +11,10 @@ run(async ({p, click, text, requests}) => {
   assert.equal(await text('position'), 'Pair 23 / 23');
   await click('prev');
   assert.equal(await cursor.inputValue(), '23');
+  const tools = await openTools('quality-panel');
   for (const [id,name,n] of [['quality','quality.json',10],['signals','signals.json',36]]) {
-    const panel = p.locator('#'+id+'-panel');
-    await click('tab-'+id);
+    const panel = tools.locator('#'+id+'-panel');
+    await panel.scrollIntoViewIfNeeded();
     await panel.locator('input[type=file]').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(examples[name]))});
     const report = panel.locator('.q-report');
     await panel.getByText(/Report loaded locally/).waitFor();
@@ -46,10 +47,18 @@ run(async ({p, click, text, requests}) => {
     assert.equal(await text('position'),'Pair 22 / 23');
   }
   for (const width of [320,390,768,1440]) {
-    await p.setViewportSize({width,height:960});
-    assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth+1), 'Overflow at ' + width);
-    assert(await p.evaluate(() => [...document.querySelectorAll('.bay:not([hidden]) .q-graph canvas')].every(c => c.clientWidth > 60)));
+    await tools.setViewportSize({width,height:960});
+    assert(await tools.evaluate(() => document.body.scrollWidth <= innerWidth+1), 'Overflow at ' + width);
+    const graphs = tools.locator('.q-graph canvas');
+    assert.equal(await graphs.count(),46);
+    assert(await graphs.evaluateAll(all => all.every(c => c.clientWidth > 60)));
   }
+  for (const panel of ['quality-panel','signals-panel']) {
+    await tools.locator('#'+panel).getByRole('button',{name:'Clear report'}).click();
+    assert.equal(await tools.locator('#'+panel+' .q-graph').count(),0);
+  }
+  await tools.close();
+  await p.bringToFront();
   await click('clear');
   assert.equal(await p.locator('.q-graph,.pv-chart').count(),0);
   assert.deepEqual(requests,[]);

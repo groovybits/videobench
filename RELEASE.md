@@ -1,16 +1,16 @@
-# Ensomnia Labs video tools · Beta 5
+# Ensomnia Labs video tools · Beta 6
 
 [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.5` to five projects. The [release workflow](.github/workflows/suite.yml) checks all five tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-beta.6` to five projects. The [release workflow](.github/workflows/suite.yml) checks all five tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.5) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-alpha.9-bridge.16](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.5) | Rust CLI and library, source version `0.3.0-alpha.9-bridge.16` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.5) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.1.0-alpha.6` |
-| [RogueDetect](https://github.com/groovybits/ffmpeg-roguedetect/tree/suite-v0.2.0-beta.5) | Separate FFmpeg filter for one- or two-picture interruptions |
-| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.5) | Version 1.5.2, delivery and quality inspection |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.6) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-alpha.9-bridge.17](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.6) | Rust CLI and library, source version `0.3.0-alpha.9-bridge.17` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.6) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.1.0-alpha.6` |
+| [RogueDetect](https://github.com/groovybits/ffmpeg-roguedetect/tree/suite-v0.2.0-beta.6) | Separate FFmpeg filter for one- or two-picture interruptions |
+| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.6) | Version 1.5.2, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -56,7 +56,13 @@ ffmpeg-phalign -hide_banner -i reference.mp4 -i encode.mp4 \
 
 Use continuous sound with at least half a second in common, at most 12 seconds per input and up to two seconds of lag. In a partially overlapping 2:1 conversion, the matcher can check an additional picture near an established sequence. It compares motion over equal elapsed time, for example two intervals at 30 fps against one at 15 fps. Audio can support a timing estimate. Only matching pictures can establish the sequence or extend it.
 
+## Same-clock picture recovery
+
+With regional recovery enabled, a bounded pass checks for consistent timing and reciprocal picture matches. Three consecutive pictures must each beat nearby alternatives in both directions. Two changes across the group need independent motion in multiple quadrants. Earlier vetoes and exact matches stay protected. See the [implementation and controls](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/README.md).
+
 ## What to try in the player
+
+**Report** opens first. Choose Scopes, Streams, Picture, Cadence, Audio or A/V sync for measurements from the current clips. [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) opens separately for launch commands, native reports and FFmpeg recipes. The console keeps the selected clips open.
 
 **Play** opens one or two local clips from your chosen starts. Scrub, drag the wipe or switch speakers. A shorter deck holds its final picture while the other continues. This view follows elapsed time and produces no matches or scores. **Set starts here** cues the displayed source clocks for analysis.
 
@@ -66,7 +72,7 @@ Local playback runs to the end by default, including on Labs. To limit playback 
 
 **Run demo** includes a missing picture and two tones. Choose **Loop** and **Play** to repeat the same 23 scored pairs. The graphs, printout and CSV describe one sample.
 
-**Filters** includes the FFmpeg command for an audio-assisted comparison with avalign. **Quality** generates a picture-only command with regional recovery. Neither command uploads footage. The [offline helper](HOME.md#offline-analysis) also enables regional checks. Full-resolution results can differ from the browser.
+On the tools page, **Filters** includes the FFmpeg command for an audio-assisted comparison with avalign. **Quality** generates a picture-only command with regional recovery. Neither command uploads footage. The [offline helper](HOME.md#offline-analysis) also enables regional checks. Full-resolution results can differ from the browser.
 
 ## Verification scope
 
@@ -78,10 +84,16 @@ The [Beta 3 benchmark design](https://github.com/groovybits/ffmpeg-phalign/blob/
 | Beta 3 | 7,934 / 18,354 | 43.23% | 0 | 0 | 54 |
 | Beta 4 | 8,304 / 18,354 | 45.24% | 0 | 0 | 39 |
 | Beta 5 | 8,884 / 18,354 | 48.40% | 0 | 0 | 39 |
+| Beta 6 | 10,675 / 18,354 | 58.16% | 0 | 0 | 35 |
+
+[Reproduce the fixed Beta 6 replay](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/RESULTS.md). Both native paths retained all 8,884 previous matches and recovered 1,791. Picture changes contributed 895, compression 264, field processing 422 and edits 210. The two quiet sources contributed 1,012 of that total. The development split gained 976 pairs to reach 9,737/15,365.
+
+Separate checks resolved all four file-boundary errors. Two errors remain where a color crawl changes timing inside a clip. Automatic cropping failed on four added examples. Supplying the transforms restored 60/60. The [sample checks](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/format.json) used normalized analysis copies and verified selection from 10-bit originals. The regional inputs are still 8-bit 4:2:0.
+
 
 [Reproduce the fixed Beta 5 replay](https://github.com/groovybits/ffmpeg-phalign/blob/28118a8fb3584fe6400ef49eebe9a4f78ae50709/benchmark/experiments/beta5/RESULTS.md). Both native paths kept all 8,304 previous pairs and recovered 580 of the 808 proposed positions. Coverage rose from 45.24% to 48.40% with no wrong or lost pairs across the fixed comparisons.
 
-The [Beta 4 replay](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/beta4/RESULTS.md) supplies the previous pair map. Its [later field checks](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/beta4/FIELDS.md) remain separate. These familiar clips informed development. The same two reserve sources remain sealed until RC1.
+The [Beta 4 replay](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/beta4/RESULTS.md) supplies an earlier pair map. Its [later field checks](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/beta4/FIELDS.md) remain separate. These familiar clips informed development. The same two reserve sources remain sealed until RC1.
 
 **Transport checks.** On [four generated comparisons](https://github.com/groovybits/ffmpeg-phalign/blob/28118a8fb3584fe6400ef49eebe9a4f78ae50709/benchmark/experiments/beta5/TRANSPORT.md) with missing HLS segments or MPEG-TS clock jumps and resets, both native tools retained all 172 previous pairs and recovered 18, reaching 190 of 210. All four use the same source. They test captured transport files, outside the fixed benchmark.
 
@@ -98,7 +110,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.5
+tag=suite-v0.2.0-beta.6
 for repo in videobench framealign ffmpeg-phalign ffmpeg-roguedetect hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -174,15 +186,15 @@ The [edited quality controls](#verification-scope) retained all 36 unique pairs 
 
 #### Beta 6 · 0.2.0-beta.6
 
-Improve picture changes and compression. Beta 4 missed 1,369 and 1,183 pairs respectively. Check scaling, crops, borders, overlays, levels, HDR transfer and bit depth while preserving source samples.
+Completed the [fixed replay](#verification-scope), the shared color boundary check, and the [broadcast checks](tests/broadcast/BROADCAST.md).
 
 **Release check**
 
-Check the four separate ticker boundary errors and keep unrelated programs with shared graphics unmatched. Track gains against the same cases. Miss counts describe opportunity. Prioritize techniques by verified gains and regressions.
+Picture-change misses fell from 1,369 to 474. Compression misses fell from 1,183 to 919. The unrelated shared-graphics controls stayed empty. The automatic geometry and internal timing limitations are recorded above.
 
 #### Beta 7 · 0.2.0-beta.7
 
-Test capture, independent starts, scrubbing, the wipe, sound switching and exports on physical iPhone Safari and high-rate Firefox. Check HDR playback and compare graphs with native reports.
+Verify numbered frames against their presentation timestamps, including browser decoder fallback. Test capture, independent starts, scrubbing, the wipe, sound switching and exports on physical iPhone Safari and high-rate Firefox. Check HDR playback and compare graphs with native reports.
 
 **Release check**
 

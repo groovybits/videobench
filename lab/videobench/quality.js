@@ -484,7 +484,7 @@ export function mountQuality(panel) {
   const info = add(panel, 'div', 'q-info');
   const details = add(info, 'details');
   add(details, 'summary', '', 'Input limits & outputs');
-  add(details, 'p', '', 'Use a POSIX shell and ffmpeg-phalign with the Rust framealign filter and libvmaf. The VMAF command verifies the file digest and video tags before running NEG, standard v1 and legacy on the same pairs. Use short, equal-size, limited-range 8-bit YUV420P clips. Both must finish before scoring. Beta 5 regional recovery requires even dimensions of at least 32 pixels and at most 2,048 frames and 134,217,728 pixels per input.');
+  add(details, 'p', '', 'Use a POSIX shell and ffmpeg-phalign with the Rust framealign filter and libvmaf. The VMAF command verifies the file digest and video tags before running NEG, standard v1 and legacy on the same pairs. Use short, equal-size, limited-range 8-bit YUV420P clips. Both must finish before scoring. Beta 6 regional recovery requires even dimensions of at least 32 pixels and at most 2,048 frames and 134,217,728 pixels per input.');
   add(details, 'p', '', 'The command replaces alignment.log and, when scoring, quality.json. The log maps each pair to the original frame numbers. The report uses full-resolution matched pairs, per-plane PSNR, floating-point SSIM and full-reference CAMBI when selected. Browser previews use a separate sample map.');
   const home = add(details, 'a', '', 'Run both reports with Docker or Podman ↗');
   home.href = 'https://github.com/groovybits/videobench/blob/main/HOME.md#offline-analysis';

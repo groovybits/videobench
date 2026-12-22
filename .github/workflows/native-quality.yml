@@ -5,7 +5,8 @@ on:
     tags: ['suite-v*', 'native-v*']
     paths:
       - 'tools/native/**'
-      - 'matcher/framealign-*/regional/bracket.rs'
+      - 'matcher/framealign-*/regional/**'
+      - 'matcher/framealign-*/chroma.rs'
       - 'tools/inspect_video.py'
       - 'tests/quality/native.sh'
       - '.github/workflows/native-quality.yml'
@@ -25,11 +26,11 @@ jobs:
           fetch-depth: 0
       - name: Require tagged commit on main
         run: git merge-base --is-ancestor HEAD origin/main
-      - name: Test native three-anchor recovery against the vendored core
+      - name: Test native recovery and color timing against the vendored core
         run: |
           set -eu
           version=$(jq -r .components.core.version suite.json)
-          cargo test --manifest-path "matcher/framealign-$version/Cargo.toml" --locked --offline --lib -- regional::bracket::
+          cargo test --manifest-path "matcher/framealign-$version/Cargo.toml" --locked --offline --lib -- regional::bracket:: regional::normalize::innovation:: chroma::tests::
       - name: Build offline analysis image and verify models
         run: |
           sudo apt-get update

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
-run(async ({p, click, text, done, fixture, requests}) => {
+run(async ({p, click, text, done, fixture, requests, openTools}) => {
   await click('tab-report');
   async function checkMap(sourceLength, missing, warning = ['0','0']) {
     const [download] = await Promise.all([p.waitForEvent('download'), click('download')]);
@@ -115,17 +115,22 @@ run(async ({p, click, text, done, fixture, requests}) => {
     {frameNum: 0, metrics: {vmaf: 85, cambi_full_reference: .05}},
     {frameNum: 1, metrics: {vmaf: 88, cambi_full_reference: .20}},
   ];
-  await click('tab-quality');
-  await p.locator('#quality-panel input[type=file]').setInputFiles({
+  const tools = await openTools('quality-panel');
+  await tools.locator('#quality-panel input[type=file]').setInputFiles({
     name: 'stub.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({frames})),
   });
-  const report = p.locator('#quality-panel .q-report');
+  const report = tools.locator('#quality-panel .q-report');
   await report.getByText(/2 pairs/).waitFor();
   assert.match(await report.innerText(), /86\.50/);
   assert.match(await report.innerText(), /0\.125/);
+  assert.equal(await text('count'),'47','The imported report cannot replace the active match map');
+  await tools.locator('#quality-panel').getByRole('button',{name:'Clear report'}).click();
+  assert.equal(await report.innerText(),'');
+  await tools.close();
+  await p.bringToFront();
   await compare('portrait.webm', 'portrait.webm');
   assert.match(await text('sampling-note'), /^Identical files · Both decks use the same decoded pictures\. Full clip · A 0\.000 s – 0\.900 s · B 0\.000 s – 0\.900 s\.$/);
-  assert.equal(await report.innerText(), '');
+  assert.equal(await p.locator('.q-report').count(),0);
   assert.equal(await text('count'), '10');
 
   await compare('portrait.webm', 'a.mp4');

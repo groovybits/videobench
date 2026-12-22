@@ -164,7 +164,10 @@ fn compare(
         result.map.withhold_initial(&temporal_mixes);
         let interior =
             regional::interior(pass.sources, (pass.width, pass.height), &result.map.pairs);
-        let inside = result.map.merge_program(&interior).len();
+        let sync =
+            regional::synchronous(pass.sources, (pass.width, pass.height), &result.map.pairs);
+        let inside =
+            result.map.merge_program(&interior).len() + result.map.merge_program(&sync).len();
         let removed_additions = repeat_gaps
             .iter()
             .chain(&temporal_mixes)

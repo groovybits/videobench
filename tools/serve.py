@@ -65,16 +65,19 @@ TYPES = {
 def static_site():
     # Snapshot only the distribution. No request path ever reaches the filesystem.
     if __package__:
-        from .verify import FILES, SITE
+        from .verify import FILES, SITE, verify_tools
     else:
-        from verify import FILES, SITE
+        from verify import FILES, SITE, verify_tools
     assets = {}
     for name in FILES:
         path = SITE / name
         if not path.is_relative_to(SITE) or path.resolve(strict=True) != path or not path.is_file():
             raise ValueError('Expected a regular local asset: ' + name)
         data = path.read_bytes()
-        if name == 'videobench/index.html':
+        if name == 'videobench/tools.html':
+            # Serve the static tool page intact. Only the player uses queue requests.
+            verify_tools(data)
+        elif name == 'videobench/index.html':
             marker = b'<meta name="videobench-queue" content="static">'
             policy = b"connect-src 'none'"
             if data.count(marker) != 1 or data.count(policy) != 1:

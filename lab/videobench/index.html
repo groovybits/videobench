@@ -33,25 +33,23 @@
 <meta name="twitter:description" content="Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.5","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
-<link rel="stylesheet" href="./bench.css?v=beta5">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.6","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
+<link rel="stylesheet" href="./bench.css?v=beta6">
 <link rel="stylesheet" href="./panels.css">
-<link rel="stylesheet" href="./quality.css?v=beta2-vmaf321">
 <link rel="stylesheet" href="./preview.css?v=console1">
-<link rel="stylesheet" href="./console.css?v=console1">
+<link rel="stylesheet" href="./console.css?v=beta6">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<link rel="stylesheet" href="./filters.css?v=console1">
-<script type="module" src="./bench.js?v=beta5"></script>
+<script type="module" src="./bench.js?v=beta6"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em></span></a>
-  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a href="#filters-panel">FFmpeg</a><a href="../">Back to Labs ↗</a></nav>
+  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a class="tools-link" href="./tools.html" target="_blank" rel="noopener">Tools &amp; setup ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
 <main id="main">
   <div class="intro">
-    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.5">Beta 5</a></div><h1>Video<span>Bench</span></h1></div>
+    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6">Beta 6</a></div><h1>Video<span>Bench</span></h1></div>
     <p>Play local clips from any start point. Analyze the full clip or zoom in on a shorter section.</p>
   </div>
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
@@ -143,7 +141,7 @@
           <button type="button" class="key" id="clear" disabled>Clear</button>
         </div>
       </div>
-      <p class="limit" id="limits">Local video stays on this device. <a href="#limits-details">Clip requirements</a></p>
+      <p class="limit" id="limits">Local video stays on this device. <a href="./tools.html#limits-details" target="_blank" rel="noopener">Clip requirements</a></p>
     </section>
     <section class="review" aria-label="Video preview monitor">
       <div class="bar row"><h2><i aria-hidden="true"></i> Picture monitor</h2><div class="grille" aria-hidden="true"></div><span class="screen-mode">A / B &nbsp; WIPE</span></div>
@@ -177,20 +175,41 @@
     </section>
   </div>
   <p id="status" role="status" aria-live="polite">Starting the monitors…</p>
+  <div class="instrument-label"><strong>Analysis</strong> <span>Select a tab to view your results</span></div>
   <div class="selector" role="tablist" aria-label="Bench instruments">
-    <button type="button" role="tab" id="tab-scopes" aria-controls="bay-scopes" aria-selected="true">Scopes</button>
+    <button type="button" role="tab" id="tab-report" aria-controls="bay-report" aria-selected="true">Report</button>
+    <button type="button" role="tab" id="tab-scopes" aria-controls="bay-scopes" aria-selected="false" tabindex="-1">Scopes</button>
     <button type="button" role="tab" id="tab-streams" aria-controls="bay-streams" aria-selected="false" tabindex="-1">Streams</button>
     <button type="button" role="tab" id="tab-picture" aria-controls="bay-picture" aria-selected="false" tabindex="-1">Picture</button>
     <button type="button" role="tab" id="tab-cadence" aria-controls="bay-cadence" aria-selected="false" tabindex="-1">Cadence</button>
     <button type="button" role="tab" id="tab-audio" aria-controls="bay-audio" aria-selected="false" tabindex="-1">Audio</button>
     <button type="button" role="tab" id="tab-sync" aria-controls="bay-sync" aria-selected="false" tabindex="-1">A/V sync</button>
-    <button type="button" role="tab" id="tab-report" aria-controls="bay-report" aria-selected="false" tabindex="-1">Report</button>
-    <button type="button" role="tab" id="tab-quality" aria-controls="bay-quality" aria-selected="false" tabindex="-1">Quality</button>
-    <button type="button" role="tab" id="tab-signals" aria-controls="bay-signals" aria-selected="false" tabindex="-1">Signals</button>
-    <button type="button" role="tab" id="tab-filters" aria-controls="bay-filters" aria-selected="false" tabindex="-1">Filters</button>
-    <button type="button" role="tab" id="tab-settings" aria-controls="bay-settings" aria-selected="false" tabindex="-1">Setup</button>
   </div>
-  <div class="bay" id="bay-scopes" role="tabpanel" aria-labelledby="tab-scopes" tabindex="0">
+  <div class="bay" id="bay-report" role="tabpanel" aria-labelledby="tab-report" tabindex="0">
+    <p class="idle">Inspect a deck or compare two clips to see your report here.</p>
+    <section id="results" hidden aria-label="Analysis results">
+    <div class="paper-head row"><div><div class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</div><h2 id="report-name">Alignment report</h2></div>
+      <div class="paper-controls"><button type="button" id="download">Save CSV ↓</button><button id="save-signals" type="button" hidden>Save signals ↓</button><button type="button" id="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 13h12v8H6zM17 11h1"/></svg>Print</button></div>
+    </div>
+    <dl class="summary">
+      <div><dt>Matched pairs</dt><dd id="count"></dd><small id="grid"></small></div>
+      <div><dt>Reference coverage</dt><dd id="coverage-a"></dd><small id="unpaired-a"></small></div>
+      <div><dt>Encode coverage</dt><dd id="coverage-b"></dd><small id="unpaired-b"></small></div>
+      <div><dt>Preview PSNR</dt><dd id="quality"></dd><small>Pooled RGB · matched only</small></div>
+    </dl>
+    <p id="activity-summary"></p>
+    <div class="sample-map">
+      <div class="strip"><span>A</span><canvas id="strip-a" width="960" height="22" aria-label="Reference match map"></canvas></div>
+      <div class="strip"><span>B</span><canvas id="strip-b" width="960" height="22" aria-label="Encode match map"></canvas></div>
+      <div class="row legend"><div><span>Paired</span><span>Unpaired</span><span>Selected</span></div><button type="button" id="jump" hidden>Next gap →</button></div>
+    </div>
+    <p id="sampling-note" hidden></p>
+    <p id="details"></p>
+    <details id="gap-info"><summary id="gap-label">Unpaired samples</summary><ol id="gaps"></ol></details>
+    <p class="paper-foot">VideoBench &nbsp;·&nbsp; Browser samples &nbsp;·&nbsp; Preview resolution</p>
+  </section>
+  </div>
+  <div class="bay" id="bay-scopes" role="tabpanel" aria-labelledby="tab-scopes" tabindex="0" hidden>
     <p class="idle">Waveform, vectorscope and pair data appear here after inspection.</p>
     <section id="instruments" hidden></section>
   </div>
@@ -214,70 +233,8 @@
     <p class="idle">Track picture offset and changes in audio timing after you inspect or compare clips.</p>
     <section id="sync-panel" aria-label="Video offset and relative audio drift"></section>
   </div>
-  <div class="bay" id="bay-report" role="tabpanel" aria-labelledby="tab-report" tabindex="0" hidden>
-    <p class="idle">View, print or export results after you inspect or compare clips.</p>
-    <section id="results" hidden aria-label="Analysis results">
-    <div class="paper-head row"><div><div class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</div><h2 id="report-name">Alignment report</h2></div>
-      <div class="paper-controls"><button type="button" id="download">Save CSV ↓</button><button id="save-signals" type="button" hidden>Save signals ↓</button><button type="button" id="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 13h12v8H6zM17 11h1"/></svg>Print</button></div>
-    </div>
-    <dl class="summary">
-      <div><dt>Matched pairs</dt><dd id="count"></dd><small id="grid"></small></div>
-      <div><dt>Reference coverage</dt><dd id="coverage-a"></dd><small id="unpaired-a"></small></div>
-      <div><dt>Encode coverage</dt><dd id="coverage-b"></dd><small id="unpaired-b"></small></div>
-      <div><dt>Preview PSNR</dt><dd id="quality"></dd><small>Pooled RGB · matched only</small></div>
-    </dl>
-    <p id="activity-summary"></p>
-    <div class="sample-map">
-      <div class="strip"><span>A</span><canvas id="strip-a" width="960" height="22" aria-label="Reference match map"></canvas></div>
-      <div class="strip"><span>B</span><canvas id="strip-b" width="960" height="22" aria-label="Encode match map"></canvas></div>
-      <div class="row legend"><div><span>Paired</span><span>Unpaired</span><span>Selected</span></div><button type="button" id="jump" hidden>Next gap →</button></div>
-    </div>
-    <p id="sampling-note" hidden></p>
-    <p id="details"></p>
-    <details id="gap-info"><summary id="gap-label">Unpaired samples</summary><ol id="gaps"></ol></details>
-    <p class="paper-foot">VideoBench &nbsp;·&nbsp; Browser samples &nbsp;·&nbsp; Preview resolution</p>
-  </section>
-  </div>
-  <div class="bay" id="bay-quality" role="tabpanel" aria-labelledby="tab-quality" tabindex="0" hidden>
-    <section id="quality-panel" aria-label="Local FFmpeg quality tests"></section>
-  </div>
-  <div class="bay" id="bay-signals" role="tabpanel" aria-labelledby="tab-signals" tabindex="0" hidden>
-    <section id="signals-panel" aria-label="Full-resolution signal measurements"></section>
-  </div>
-  <div class="bay" id="bay-filters" role="tabpanel" aria-labelledby="tab-filters" tabindex="0" hidden>
-    <section id="filters-panel" aria-label="FFmpeg command library"></section>
-  </div>
-  <div class="bay" id="bay-settings" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
-    <section class="method" id="method">
-    <details><summary>Reading the comparison</summary>
-    <div class="explain">
-      <article><h3>Matching</h3><p>The Rust <a href="../#framealign">FrameAlign</a> engine pairs small color thumbnails in sequence. A similar picture can still be the wrong moment. Check the wipe and timestamps before drawing conclusions.</p></article>
-      <article><h3>Coverage</h3><p>Each strip shows one clip in sample order. An unpaired sample can mean an edit, compression damage, a repeated image or a missed browser presentation. A gap alone cannot prove a drop.</p></article>
-      <article><h3>Preview PSNR</h3><p>We pool squared RGB differences across the matched previews. Scaling and browser color conversion affect this number. For full-resolution quality tests, <a href="../news/align-before-vmaf/">run FFmpeg with VMAF</a>.</p></article>
-    </div>
-    </details>
-    <details id="setup">
-      <summary>Player setup · <span id="queue-mode">Comparison queue</span></summary>
-      <p id="queue-info">Video stays in your browser. Each comparison occupies one slot until the report is ready.</p>
-      <div class="setup-controls">
-        <label>Run at home <select id="runtime"><option>Docker</option><option>Podman</option><option>Docker Compose</option><option>Podman Compose</option><option>Python</option></select></label>
-        <label>Simultaneous comparisons <select id="slots"><option value="1">1 · recommended</option><option>2</option><option>3</option><option>4</option></select></label>
-      </div>
-      <p id="setup-instructions"></p>
-      <pre><code id="launch"></code></pre>
-      <p>Apply this setting at the next server start. For Compose, download <a href="https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.5/compose.registry.yaml">compose.registry.yaml</a>. Each extra slot can use another video decoder and more memory. <a href="https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.5/HOME.md">Installation guide ↗</a></p>
-    </details>
-    <details id="limits-details">
-      <summary>Browser support, sample limits and privacy</summary>
-      <p>Choose one or two MP4, MOV or WebM files your browser can play. Play from your chosen start. The browser reads the file directly on this device. Both decks follow elapsed time, so the wipe can show unrelated footage. A shorter deck holds its last picture while the other continues. Scrub and choose Set starts here to examine a particular moment. Your originals stay untouched. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Local video can be up to 4K UHD. Enter a start point in seconds for each local file. Inspect and Compare use the rest of each local clip. Set Analysis length to zoom in from each start. Leave it empty to use the rest. Long clips use smaller previews and very long clips use an overview with fewer samples. Overlapping sections help match pictures near section boundaries. If a large edit shifts the clocks, set new start points and compare again. Only Compare clips can produce matched scores. Start at zero for URLs. If the decks have no match, switch A or B to inspect each preview without a quality comparison. URLs still require at most 20 MiB, four seconds, 1080p and 240 samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
-      <p>Keep this tab visible while decoding. The printout names trimmed decks. In the CSV, a_truncated and b_truncated mark intentional cuts with a 1. Identical local files with the same start time share one decode after a byte-for-byte check. If one deck stalls, the other keeps its pictures. Tap the play button on the monitor if asked. A seek preview uses up to ten samples per second on both decks and shows approximate timing. The CSV marks a seek preview with seek_preview set to 1. A partial preview means capture ended early on a deck. Look for a_partial or b_partial. During normal playback the browser supplies presented pictures with media times and may skip frames. If the browser reports a skipped picture, the printed report names the affected deck and the CSV repeats a 1 in its capture warning column. A 0 only means the browser reported no issue. Sample numbers start at 1 and need not match your file’s original frame numbers. Times are relative to each browser media timeline. A positive B − A means the corresponding sample occurs later in the encode.</p>
-      <p>Each preview uses at most 57,600 pixels. Matched clips share the same grid. Beta 5 compares 32 × 32 thumbnails and can retry gaps once after capture. For full-resolution regional recovery, use the native commands in Filters or Quality. For optional audio guidance, see A/V offset change in Filters. A hash distance of zero means both 64-bit perceptual hashes agree. The pictures can still differ. Use the standalone tool for precise decoded-frame analysis.</p>
-      <p>VideoBench uses the browser’s built-in video decoders. Use trusted clips and an up-to-date browser. Select Clear or close this page to release the clips. Only the numeric comparison is included if you save pair data.</p>
-    </details>
-  </section>
-  </div>
   <p class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
-    <span><strong>Local processing.</strong> Files stay in this tab. URLs contact their host directly.</span>
+    <span><strong>Local processing.</strong> Files stay in this tab. URLs contact their host directly. <span id="queue-mode"></span>.</span>
   </p>
 </main>
 <footer><a href="../about/">Christi Kennedy · Ensomnia Labs</a><a href="https://ensomnia.net/lab/roadmap/">Release roadmap</a><a href="https://github.com/groovybits/videobench">Source on GitHub</a><a href="./engine/NOTICE.txt">FrameAlign · LGPL-2.1-or-later</a><a href="./engine/source.zip">Matcher source ↓</a></footer>

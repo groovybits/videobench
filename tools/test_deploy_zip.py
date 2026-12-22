@@ -13,13 +13,18 @@ class PublicFiles(unittest.TestCase):
             bad = Path(temp) / 'unsafe.zip'
             build(good)
             with ZipFile(good) as z:
-                for mutation in ('private', 'link', 'content', 'path', 'missing'):
+                self.assertEqual(z.namelist()[-2:], ['lab/videobench/tools.html', 'lab/videobench/index.html'])
+                for suffix in ('js', 'css'):
+                    self.assertIn('lab/videobench/tools.' + suffix, z.namelist())
+                for mutation in ('private', 'link', 'content', 'path', 'missing', 'missing-tools'):
                     with self.subTest(mutation=mutation):
                         with ZipFile(bad, 'w') as out:
                             for original in z.infolist():
                                 from copy import copy
                                 item = copy(original)
                                 data = z.read(original)
+                                if mutation == 'missing-tools' and item.filename.endswith('/tools.html'):
+                                    continue
                                 if item.filename.endswith('/index.html'):
                                     if mutation == 'private':
                                         item.external_attr = 0o100600 << 16

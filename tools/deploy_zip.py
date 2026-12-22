@@ -7,7 +7,8 @@ import time
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 from verify import APP, SITE, require, verify
 
-NAMES = ['lab/videobench/' + k for k in APP if k != 'index.html'] + ['lab/videobench/index.html']
+# Unpack dependencies before either page, then publish the player entry last.
+NAMES = ['lab/videobench/' + k for k in sorted(APP, key=lambda n: (n.endswith('.html'), n == 'index.html'))]
 
 
 def check(path):
