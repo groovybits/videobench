@@ -1,5 +1,9 @@
 # VideoBench changes
 
+## After Beta 6
+
+* Keep both decks, the picture, transport and the selected instrument together on a laptop. On phones, show the tapes side by side and fold the setup after playback starts or a pair is found. **Edit decks** restores it. [Layout checks](tests/ui/compact.cjs) use the demo and generated local video at six viewport sizes.
+
 ## [Ensomnia Labs video tools 0.2.0-beta.6](RELEASE.md)
 
 * Open Report first, keep the seven clip instruments together and move offline utilities to [Tools & setup](lab/videobench/tools.html).

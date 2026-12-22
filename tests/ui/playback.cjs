@@ -101,6 +101,8 @@ run(async ({p,click,text,done,fixture,requests}) => {
   assert(await el('mode-wipe').isDisabled());
   assert(await el('sound-b').isDisabled());
   assert.equal(await el('mode-a').getAttribute('aria-pressed'),'true');
+  assert(await el('start-a').isHidden());
+  await click('deck-setup');
   await el('start-a').fill('124');
   assert.equal(await videos.count(),0);
   await click('inspect');

@@ -87,6 +87,15 @@ $('print').addEventListener('click',()=>{
     window.print();
 });
 
+// Fold only after successful local playback or pairing. Keep start controls
+// open for errors and independent inspection, including unrelated footage.
+const setup = $('deck-setup');
+function showSetup(open) {
+    setup.setAttribute('aria-expanded', String(open));
+    display('deck-setup', open ? 'Hide setup' : 'Edit decks');
+}
+setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expanded') !== 'true'));
+
 function sync() {
     for (const side of sides) {
         $(side).disabled = !!task;
@@ -111,6 +120,9 @@ function sync() {
     $('clear').disabled = !!task || !(files.a || files.b || result);
     show('compare', !task);
     show('stop', !!task);
+    const fold = !!movie || (!!result?.pairs.length && available.length === 2);
+    setup.hidden = !fold;
+    showSetup(!fold);
 }
 function reset(message, help = '') {
     result = null;
