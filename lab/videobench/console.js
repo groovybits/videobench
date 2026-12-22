@@ -154,9 +154,10 @@ function streams(host,result) {
         ] : [['Input','Test pattern']];
         items.push(['Preview',width+' × '+height],['Sample count',seq.length],
             ['First picture',sec(seq[0].timeUs/1000)],['Last picture',sec(seq.at(-1).timeUs/1000)],
-            ['Observed rate',rate+' Hz'],['Capture',info?.overview?'Overview':result.seek?'Time sampling':'Presentation'],
-            ['Browser frames',info?.presented??'—'],['Browser drops',info?.dropped??'—'],
-            [info?.clockCorrections?'Callback counter gaps':'Missed presentations',info?.callbackMisses??'—'],
+            ['Observed rate',rate+' Hz'],['Capture',info?.overview?'Overview':result.seek?'Time sampling':info?.decoded?'Mac decoder':'Presentation'],
+            ...(info?.decoded ? [['Mac decoded frames',info.decoded]] : [
+                ['Browser frames',info?.presented??'—'],['Browser drops',info?.dropped??'—'],
+                [info?.clockCorrections?'Callback counter gaps':'Missed presentations',info?.callbackMisses??'—']]),
             ['Paired',result.pairs.length || '—'],['Capture gaps',result.skipped[i]?'Possible':'None reported']);
         stats(card,items);
         const deltas=seq.slice(1).map((s,k)=>(s.timeUs-seq[k].timeUs)/1000);

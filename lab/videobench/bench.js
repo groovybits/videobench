@@ -171,6 +171,7 @@ function reset(message, help = '') {
     display('position', 'Pair —');
 }
 function choose(side, file, remote = false) {
+    selectLocal(side,remote ? null : file);
     $('start-'+side).value = '0';
     fromURL[side] = !!file && remote;
     files[side] = file;
@@ -786,6 +787,103 @@ function sparse(samples, startUs, duration) {
     }
     return [...buckets.values()];
 }
+// The macOS shell grants a file only from its own picker. The page has no
+// path-based read API. Browser jobs retain the presentation-clock safeguards.
+const desktop = window.webkit?.messageHandlers?.videoBenchCapture;
+const selected = {a:null,b:null};
+function selectLocal(side, file) {
+    if (!desktop) return;
+    const details = file ? {name:file.name, size:file.size, modified:file.lastModified} : {};
+    selected[side] = desktop.postMessage({op:'select',side,...details}).catch(()=>false);
+}
+async function nativeRequest(signal, data) {
+    check(signal);
+    let timer, abort;
+    try {
+        return await Promise.race([desktop.postMessage(data), new Promise((_,reject)=>{
+            abort = () => reject(signal.reason);
+            signal.addEventListener('abort',abort,{once:true});
+            timer = setTimeout(()=>reject(new ClipError('The Mac decoder stopped responding. Try the clip again.')),30000);
+        })]);
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort',abort);
+    }
+}
+
+// Read in batches under backpressure. The caller receives a complete deck or
+// nothing. Use the existing preview and overview limits even for long clips.
+async function macClip(side, file, mime, startUs, expected, signal) {
+    if (!await selected[side] || mime==='video/webm') return null;
+    const ask = (op, options) => nativeRequest(signal,{op,side,...options});
+    const id = side.toUpperCase();
+    let info;
+    try { info = await ask('inspect'); }
+    catch (error) {
+        check(signal);
+        if (error instanceof ClipError) throw error;
+        return null;
+    }
+    const {durationUs,width,height} = info;
+    if (startUs>=durationUs) throw new ClipError(id+' · Choose a start before the end of the video.');
+    const span = $('span').valueAsNumber;
+    const endUs = Number.isFinite(span) ? Math.min(durationUs,startUs+Math.round(span*1e6)) : durationUs;
+    if (!Number.isSafeInteger(endUs) || endUs<=startUs) throw new ClipError(id+' · Choose a longer analysis range.');
+    const aspect = width/height;
+    const shape = expected && Math.abs(aspect/expected-1)<=.015 ? expected : aspect;
+    const estimate = Math.ceil((endUs-startUs)*60/1e6);
+    const [w,h] = grid(shape, Math.max(1024*Math.max(shape,1/shape),
+        Math.min(PREVIEW_PIXELS, DECK_PIXELS / Math.max(1,estimate))));
+    const capacity = Math.min(OVERVIEW_LIMIT, Math.floor(DECK_PIXELS/(w*h)));
+    const samples = [];
+    const truncated = startUs>0 || endUs<durationUs;
+    let bucketUs=0, previous=-1, decoded=0;
+    const bucket = t => Math.floor((t-startUs)/bucketUs);
+    display('help','Mac decoder · You can switch apps');
+    try {
+        await ask('open',{startUs,endUs,width:w,height:h});
+        for (;;) {
+            const {frames,done} = await ask('pull');
+            check(signal);
+            if (!done && !frames.length) throw Error('No progress');
+            for (const {us,pixels} of frames) {
+                if (!Number.isSafeInteger(us) || us<=previous || us<startUs || us>=endUs)
+                    throw Error('Invalid source clock');
+                previous=us;
+                decoded++;
+                if (bucketUs && samples.length && bucket(us)===bucket(samples.at(-1).timeUs)) continue;
+                if (samples.length>=capacity) {
+                    bucketUs=Math.max(bucketUs*2,Math.ceil((endUs-startUs)/capacity),1);
+                    let n=0;
+                    for (const row of samples) {
+                        if (!n || bucket(row.timeUs)!==bucket(samples[n-1].timeUs)) samples[n++]=row;
+                    }
+                    samples.length=n;
+                    if (n && bucket(us)===bucket(samples[n-1].timeUs)) continue;
+                }
+                const raw = atob(pixels);
+                if (raw.length!==w*h*4 || samples.length>=capacity) throw Error('Invalid preview');
+                const bytes = new Uint8ClampedArray(raw.length);
+                for(let k=0;k<raw.length;k++) bytes[k]=raw.charCodeAt(k);
+                samples.push({timeUs:us,interrupted:false,image:new ImageData(bytes,w,h)});
+            }
+            display('placeholder','Reading '+id+' · '+Math.floor((previous-startUs)*100/(endUs-startUs))+'%');
+            display('help',decoded+' decoded pictures · You can switch apps');
+            if (done) break;
+        }
+    } catch (error) {
+        check(signal);
+        if (error instanceof ClipError) throw error;
+        // Never substitute an incomplete native batch or change clocks midway.
+        if (decoded) throw new ClipError(id+' · The Mac decoder could not finish. No partial result was used.');
+        return null;
+    }
+    if (samples.length<3) throw new ClipError(id+' · Fewer than three pictures in this range. Choose a longer excerpt.');
+    const metadata = {width,height,duration:durationUs/1e6,analysisDuration:(endUs-startUs)/1e6,
+        overview:!!bucketUs,mime,bytes:file.size,remote:false,seek:false,decoded,retained:samples.length};
+    return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
+}
+
 async function localClips(signal, starts, inspect) {
     const clips = [];
     let identical = false;
@@ -794,7 +892,7 @@ async function localClips(signal, starts, inspect) {
         const file = files[side];
         if (!file) { clips.push(null); continue; }
         display('placeholder', 'Opening ' + id + '…');
-        display('help', 'Keep this tab visible');
+        display('help', task.background ? 'Checking local video…' : 'Keep this tab visible');
         status('Checking clip ' + id + '…');
         const mime = await readHeader(file, id, signal);
         check(signal);
@@ -807,6 +905,17 @@ async function localClips(signal, starts, inspect) {
                 clips.push(clips[0]);
                 break;
             }
+        }
+        if (task.background) {
+            const clip = await macClip(side,file,mime,starts[side],inspect ? undefined : clips[0]?.aspect,signal);
+            check(signal);
+            if (clip) {
+                clips.push(clip);
+                continue;
+            }
+            task.background = false;
+            if (document.hidden) throw new ClipError(id+' · This clip needs visible playback. Return to VideoBench and retry.');
+            display('help', 'Playback fallback · Keep the window visible');
         }
         for (const seek of [false, true]) {
             if (seek) {
@@ -1134,7 +1243,8 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     result.identical = identical;
     result.partial = partial;
     desk.show(result);
-    display('activity-summary', ['Perceptual activity · '+(seek ? 'seek samples' : 'browser samples'),
+    const native = result.metadata?.filter(Boolean).every(m=>m.decoded);
+    display('activity-summary', ['Perceptual activity · '+(seek ? 'seek samples' : native ? 'decoded samples' : 'browser samples'),
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
@@ -1217,6 +1327,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     signals.show(result, i => { player.stop(); visit(i); });
     visit(afterGap);
     let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Use Loop and Play to repeat the scored sample.'
+                    : native ? 'Mac decoder · Drag the divider or step through matched pairs.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
     if (preview) note = preview + ' ' + note;
     if (sampling) note = sampling + ' ' + note;
@@ -1457,7 +1568,7 @@ async function run(demo, inspect = false) {
     }
     if(!demo)for(const side of sides){feedState[side].input.value='';feedState[side].box.open=false}
     const controller = new AbortController();
-    task = {demo, controller};
+    task = {demo, controller, background: !!desktop && !demo && !fromURL.a && !fromURL.b};
     const {signal} = controller;
     reset(demo ? 'Preparing the robot demo…' : 'Checking clips…');
     status('Preparing local previews…');
@@ -1472,6 +1583,10 @@ async function run(demo, inspect = false) {
             check(signal);
             display('placeholder', demo ? 'Preparing the robot demo…' : 'Checking clips…');
             status('Preparing local previews…');
+            if (task.background) {
+                task.nativeJob = true;
+                await nativeRequest(signal,{op:'begin'});
+            }
             const {sequences, skipped, truncated, seek, identical, partial, reason, metadata} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect);
             check(signal);
             display('placeholder', 'Aligning samples…');
@@ -1493,6 +1608,7 @@ async function run(demo, inspect = false) {
         reset('Comparison stopped', message);
         status(message, true);
     } finally {
+        if (task.nativeJob) await desktop.postMessage({op:'end'}).catch(()=>{});
         task = null;
         sync();
     }
@@ -1551,7 +1667,7 @@ $('compare').addEventListener('click', () => run(false));
 $('demo').addEventListener('click', () => run(true));
 $('stop').addEventListener('click', () => task?.controller.abort());
 document.addEventListener('visibilitychange', () => {
-    if (document.hidden && task && !task.demo)
+    if (document.hidden && task && !task.demo && !task.background)
         task.controller.abort(new ClipError('Comparison stopped while the tab was hidden. Keep the tab visible and retry.'));
 });
 window.addEventListener('pagehide', () => {
