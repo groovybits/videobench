@@ -6,10 +6,10 @@ const {join} = require('node:path');
 const {createHash} = require('node:crypto');
 
 module.exports = async function installFixtureReader(page, url, observe) {
-  // Pin ffmpeg-phalign 64e9a205's experiment. Serve it in this test tab only.
+  // Pin ffmpeg-phalign 33311c83's experiment. Serve it in this test tab only.
   const reader = readFileSync(process.env.VIDEOBENCH_FIXTURE_CLOCK);
   assert.equal(createHash('sha256').update(reader).digest('hex'),
-    '9fa2e10c3cfc2f6f771ce5f7327abbfdf3ca028cfcb16e7c293b15e99af8f052');
+    'ba4de5b727c08238d760d7181a42ea60a5f7d182edfa1c57ccacdaf676ec125c');
   let js = readFileSync(join(__dirname,'../../lab/videobench/bench.js'),'utf8');
   function once(before, after) {
     assert.equal(js.split(before).length,2,'Capture adapter needs review at '+before);
