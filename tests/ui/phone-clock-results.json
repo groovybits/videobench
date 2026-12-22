@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-22",
+  "player": "fbc35ede796d692975bd07a77d693dabff2024a6",
+  "test": "One desktop run per path. A 4 s selection from the generated 59.94 fps phone kit. No iPhone execution.",
+  "columns": [
+    "input",
+    "A_retained",
+    "A_expected",
+    "A_with_ID_and_time",
+    "B_retained",
+    "B_expected",
+    "B_with_ID_and_time",
+    "pairs_returned",
+    "exact_clock_pairs",
+    "exact_clock_and_ID_pairs",
+    "quality"
+  ],
+  "notes": "Unrelated deck B contains no numbered strip. Only the three direct runs passed all gates. Each callback run returned zero unrelated pairs with no quality score.",
+  "runs": {
+    "firefox-callback": [
+      ["B", 95, 240, 94, 96, 240, 95, 57, 18, 18, "21.38 dB"],
+      ["cut", 95, 240, 93, 90, 228, 90, 67, 40, 39, "23.43 dB"],
+      ["other", 40, 240, 40, null, null, null, 0, 0, 0, "—"]
+    ],
+    "webkit-callback": [
+      ["B", 215, 240, 215, 216, 240, 216, 205, 205, 205, "∞ dB"],
+      ["cut", 218, 240, 218, 218, 228, 218, 197, 197, 197, "43.01 dB"],
+      ["other", 214, 240, 214, null, null, null, 0, 0, 0, "—"]
+    ],
+    "firefox-direct": [
+      ["B", 240, 240, 240, 240, 240, 240, 240, 240, 240, "∞ dB"],
+      ["cut", 240, 240, 240, 228, 228, 228, 228, 228, 228, "41.85 dB"],
+      ["other", 240, 240, 240, null, null, null, 0, 0, 0, "—"]
+    ],
+    "webkit-direct": [
+      ["B", 240, 240, 240, 240, 240, 240, 240, 240, 240, "∞ dB"],
+      ["cut", 240, 240, 240, 228, 228, 228, 228, 228, 228, "42.59 dB"],
+      ["other", 240, 240, 240, null, null, null, 0, 0, 0, "—"]
+    ],
+    "chrome-direct": [
+      ["B", 240, 240, 240, 240, 240, 240, 240, 240, 240, "∞ dB"],
+      ["cut", 240, 240, 240, 228, 228, 228, 228, 228, 228, "41.85 dB"],
+      ["other", 240, 240, 240, null, null, null, 0, 0, 0, "—"]
+    ]
+  }
+}

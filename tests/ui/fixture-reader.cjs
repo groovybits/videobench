@@ -5,7 +5,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {createHash} = require('node:crypto');
 
-module.exports = async function installFixtureReader(page, url) {
+module.exports = async function installFixtureReader(page, url, observe) {
   // Pin ffmpeg-phalign 64e9a205's experiment. Serve it in this test tab only.
   const reader = readFileSync(process.env.VIDEOBENCH_FIXTURE_CLOCK);
   assert.equal(createHash('sha256').update(reader).digest('hex'),
@@ -14,6 +14,10 @@ module.exports = async function installFixtureReader(page, url) {
   function once(before, after) {
     assert.equal(js.split(before).length,2,'Capture adapter needs review at '+before);
     js = js.replace(before,after);
+  }
+  if (observe) {
+    const summary = 'result = {...summarize(sequences, pairs),reason,starts,metadata};';
+    once(summary, summary+'\n('+observe.toString()+')(sequences);');
   }
   const capture = 'video.onloadedmetadata = () => {\n            try {\n                checkSize();';
   once(capture, capture.replace('= ()', '= async ()'));
