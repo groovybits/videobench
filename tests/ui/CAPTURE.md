@@ -37,3 +37,17 @@ sh tests/feed/test-feed.sh
 Some fragmented MP4 segments report infinite duration until the end of playback in Firefox. Only a validated, single-segment HLS file can provisionally use the remote time ceiling. Require a finite positive duration inside that limit before returning results. All three engines accepted the generated valid fragment and rejected an indefinitely unknown fragment, an unknown-duration direct file and a six-second fragment advertised as two seconds. The 133 offline feed checks passed.
 
 The broader Firefox comparison sometimes yields 45 of 47 pairs on a 24 fps clip. Keep the exact assertion in controls.cjs. Desktop WebKit cannot establish physical iPhone behavior.
+
+## Original playback after rewind
+
+Run `node tests/ui/rewind.cjs` with the same browser options as above. Two generated 720 × 1280 H.264/AAC clips run to 23.4 seconds at normal speed twice. The test checks that each local deck starts near zero, both reach the end of the observation interval after rewind and no HTTP requests occur during playback. It prints cumulative browser frame counters where available and the 95th percentile and maximum absolute gap between media clocks. Subtract the initial frame counters for each pass. A gap measures clock skew. It cannot establish which pictures reached the display. Dropped-frame reporting varies by engine and device. The test does not assert a universal threshold for smoothness.
+
+
+Observed December 22, 2026 on one Mac. Both players ran locally without HTTP requests on the original pass and replay. All four runs reached 23.4 seconds.
+
+| Desktop engine | Pass | Deck clock gap, p95 | Largest gap | Reported drops A / B |
+| --- | --- | ---: | ---: | ---: |
+| Chrome | Original | 3.51 ms | 11.82 ms | 0 / 0 |
+| Chrome | Rewind | 0.03 ms | 1.84 ms | 0 / 0 |
+| WebKit | Original | 0.36 ms | 0.37 ms | 0 / 0 |
+| WebKit | Rewind | 0.17 ms | 0.18 ms | 0 / 0 |
