@@ -160,6 +160,10 @@ Every alpha, beta, release candidate and stable milestone gets one shared tag ac
 
 Beta 1 included file recovery and optional audio evidence. Beta 2 added [perceptual frame activity](#perceptual-frame-activity). Beta 3 fixed the comparison set. Beta 4 added first matches in low-motion footage and audio support across cuts. Beta 5 checks gaps inside a verified half- or double-rate sequence and adds full-length local playback and selectable analysis intervals.
 
+### Check the installed and published versions
+
+Apply the [release checklist](tools/RELEASE-SYNC.md) at every milestone. Generate the [Homebrew recipes](https://github.com/groovybits/homebrew-ensomnia/blob/main/RELEASING.md) from the approved suite manifest. Test both commands and the [recorded handoff](examples/README.md). Keep the stock FFmpeg command available. Verify the matching crates.io archives, five tags, website and installed app before reporting that the set is synchronized. A missing signed desktop package must be called out separately.
+
 ### Beta 3 to stable
 
 **Beta 3 freezes the benchmark.** Keep 176 development and 210 evaluation comparisons separate. Report exact gains, losses, wrong outputs and empty cases by source against Beta 2 and the previous build. Additional experiments stay separate. Preserve the correct pairs, admit no false matches on the fixed set and verify both directions and output pads at every milestone.
