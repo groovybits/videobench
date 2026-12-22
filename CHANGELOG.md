@@ -2,6 +2,8 @@
 
 ## After Beta 6
 
+* Keep the workbench surface behind all seven instruments. Read both decks side by side on laptops, with picture and sound timing on matching axes. Longer readings and expanded help use the page. [Instrument checks](tests/ui/instruments.cjs) cover the bottom controls, gap thumbnails, tab switching and playback position.
+
 * Keep both decks, the picture, transport and the selected instrument together on a laptop. On phones, show the tapes side by side and fold the setup after playback starts or a pair is found. **Edit decks** restores it. [Layout checks](tests/ui/compact.cjs) use the demo and generated local video at six viewport sizes.
 
 ## [Ensomnia Labs video tools 0.2.0-beta.6](RELEASE.md)

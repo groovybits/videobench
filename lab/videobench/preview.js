@@ -376,7 +376,7 @@ function activityPlots(panel, columns, seek, settings, save) {
                 row.quiet >= .25 ? 'Quiet '+row.quiet.toFixed(2)+' s' : ''].filter(Boolean).join(' · ') : '';
         });
     }
-    add(root,'p','','Each deck uses its own clock. Solid mint tracks the whole picture. Dashed orange tracks the busiest region. Detail caps the graph at 8 bits and preserves the full readings.');
+    add(root,'p','','Each deck has its own clock. Mint tracks the full frame, dashed orange the busiest region. Detail caps only the graph at 8 bits.');
     return column => { current = column; updates.forEach(update => update(column)); };
 }
 
@@ -454,7 +454,7 @@ export function mountPreview(panel, save) {
             for (const write of traces) write(c);
         }
         const approximate = result.seek ? 'Approximate seek timing. ' : '';
-        add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag a trace to inspect samples. Paired positions move the monitor. Shaded columns show unpaired samples. A is solid and B is dashed.'));
+        add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag to a pair to move the monitor. Shading marks gaps. A is solid, B dashed.'));
         const notes = add(panel, 'details');
         add(notes, 'summary', '', 'How to read these signals');
         add(notes,'p','','Activity compares each picture to the previous sample on that deck. One changed hash bit is 1.5625% of 64. Region numbers run left to right from the top. Missing steps and low-contrast hashes leave gaps. A partial grid uses only valid regions. A quiet run needs 250 ms with no hash changes across the full grid and little RGB change. Small movements can still escape detection.');

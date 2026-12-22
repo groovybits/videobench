@@ -125,19 +125,21 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
 }
 @media screen and (min-width:1180px){
  /* The center always uses a real 16:9 screen. Extra height goes to the transport. */
- body{--space:clamp(10px,1vw,20px);--readout:clamp(350px,27vw,520px);
-   --sources:clamp(326px,22.8vw,440px);--height:clamp(536px,min(91dvh - 127px,max(672px,44vw)),876px)}
+ body{--space:clamp(10px,1vw,20px);--readout:clamp(420px,43vw - 95px,724px);
+   --sources:clamp(316px,21vw,425px);--height:clamp(536px,min(91dvh - 127px,max(672px,44vw)),876px)}
  body:before{height:100%;max-height:100dvh}
  header,main,footer{width:min(96%,1990px)}
- main{display:grid;position:relative;grid-template-columns:minmax(0,1fr) var(--readout);grid-template-rows:34px auto minmax(0,1fr) auto auto;
+ main{display:grid;position:relative;grid-template-columns:minmax(0,1fr) var(--readout);grid-template-rows:34px auto 1fr auto auto;
    column-gap:var(--space);margin-top:clamp(9px,1.8dvh,21px)}
  main noscript{position:absolute;inset:0 0 auto;z-index:2;background:#10171c;padding:12px}
- .bench{grid-area:1/1/4/2;grid-template-columns:var(--sources) minmax(0,1fr);gap:var(--space);height:var(--height);padding:0}
+ .bench{grid-area:1/1/4/2;grid-template-columns:var(--sources) minmax(0,1fr);gap:var(--space);min-height:var(--height);align-items:start;padding:0}
  .bench:before,.bench:after{right:calc(-1% - var(--readout) - var(--space));left:-1%}
- .bench:before{bottom:-11px;height:23%}
+ .bench:before{bottom:-11px;height:min(23%,165px)}
  .bench:after{bottom:-23px}
- .inputs{min-height:0;grid-template-rows:minmax(0,1fr) auto}
- .rack{min-height:0;overflow:auto;scrollbar-width:thin;padding:0 5px 5px}
+ /* Long readings use the page. Keep both decks and the monitor in reach. */
+ .inputs,.review:not(:fullscreen){min-height:min-content;max-height:max(var(--height),100dvh - 94px);position:sticky;top:8px}
+ .inputs{grid-template-rows:1fr auto}
+ .rack{padding:0 5px 5px}
  .deck{padding:clamp(7px,1.25dvh,16px) clamp(19px,1.5vw,29px)}
  .deck:before,.deck:after{width:14px}
  .deck:has(.cue[hidden]) .pick{height:clamp(71px,11dvh,108px)}
@@ -155,7 +157,7 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
  #local-actions,#analysis-range,.controller{padding:clamp(7px,1dvh,12px) 7px 2px;gap:7px}
  .controller{padding-bottom:6px}
  #local-actions .key,.controller .key{min-height:clamp(35px,4.6dvh,46px);padding:0 7px;font-size:clamp(.77rem,.86vw,.94rem)}
- .review:not(:fullscreen){min-height:0;padding:0 22px 13px;justify-content:space-between}
+ .review:not(:fullscreen){padding:0 22px 13px;justify-content:space-between}
  .review:not(:fullscreen) .bezel{width:min(100%,(var(--height) - 262px)*16/9 + 18px);align-self:center;flex:none}
  .review:not(:fullscreen) .bar{margin-bottom:3px}
  .review:not(:fullscreen) .keybank .vb-group:not(.soundkeys){flex-wrap:nowrap}
@@ -171,12 +173,13 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
    padding:0 13px;font-size:.74rem;flex-wrap:nowrap}
  .instrument-label strong{font-size:.69rem;display:flex;gap:9px;align-items:center}
  .instrument-label strong:before{content:"";width:7px;height:7px;background:var(--aqua);box-shadow:0 0 8px #7dffdd;border-radius:100%}
- .selector{grid-area:2/2/3/3;display:grid;grid-template-columns:repeat(12,1fr);gap:6px 5px;box-shadow:none;
+ .selector{grid-area:2/2/3/3;display:grid;grid-template-columns:repeat(7,minmax(max-content,1fr));gap:4px;box-shadow:none;
    background:#27323a;border-block:0;border-radius:0;padding:3px 10px 12px}
- .selector button{grid-column:span 3;min-width:0;min-height:clamp(33px,4.1dvh,42px);padding:4px 1px;font-size:clamp(.74rem,.84vw,.89rem)}
- .selector button:nth-child(n+5){grid-column:span 4}
+ .selector button{min-width:0;min-height:clamp(33px,4.1dvh,42px);padding:4px 2px;font:650 clamp(.75rem,.88vw,.95rem)/1.2 system-ui,sans-serif}
  .selector button[aria-selected=true]::after{display:none}
- .bay{grid-area:3/2/4/3;contain:size;overflow:auto;scrollbar-width:thin;scrollbar-color:#7b9895 #1e282f;
+ /* The wood belongs behind every instrument, including the unprinted panels. */
+ .instrument-label,.selector,.bay{position:relative;z-index:1}
+ .bay{grid-area:3/2/4/3;
    padding:4px 9px 10px;overflow-wrap:anywhere;outline-offset:-3px}
  .bay>.idle{display:grid;place-content:center;height:100%;font-size:.97rem}
  .bay>.receipt{height:auto;min-height:65%;padding:26px 9%;text-align:left;align-content:start;justify-content:stretch;
@@ -196,18 +199,53 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
  .privacy{grid-row:5;padding-block:5px}
  footer{padding-block:3px 5px}
  footer a{padding-block:2px}
- .console-grid,.slotgrid{grid-template-columns:minmax(0,1fr)}
- .bay .scopeBox canvas{max-height:none}
+ .console-grid,.slotgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .bay .scopeBox{min-width:0;padding:7px}
+ .bay .scopeBox:first-child{grid-column:1/-1}
+ .bay .scopeBox canvas{max-height:clamp(120px,19dvh,210px);object-fit:contain}
  .bay .rackheading,.meter-top{flex-wrap:wrap}
- .bay .meter,.bay .cadence,.bay #preview-panel{padding:11px}
- .bay .pv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
- .bay .pv-channel{min-width:0;padding:7px}
+ .bay .meter,.bay .cadence,.bay #preview-panel{padding:9px}
+ .bay .meter>p,.bay .caveat{margin:7px 0;font-size:.81rem;line-height:1.4}
+ .bay .readings{margin:8px 0;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .bay .readings div{padding:3px 5px}
+ .bay .meter h3{font-size:.84rem}
+ .bay .trace .axis{font-size:.7rem;gap:2px 4px}
+ .bay .meter button{min-height:34px;padding:5px 8px;font-size:.78rem}
+ .bay .readings dd{font-size:.81rem;margin:0}
+ .bay .trace{margin:8px 0;padding:6px 7px;min-width:0}
+ .bay .trace canvas{height:clamp(50px,7dvh,76px)}
+ #streams-panel .readings{grid-template-columns:1fr}
+ #streams-panel .readings div{display:flex;flex-wrap:wrap;gap:1px 5px;align-items:center;justify-content:space-between}
+ #streams-panel .readings dd{text-align:right}
+ /* Pair the two timing traces only when both are available. */
+ #sync-panel .meter:has(.trace ~ .trace){display:grid;column-gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #sync-panel .meter>:not(.trace,button){grid-column:1/-1}
+ #sync-panel .trace{grid-row:2}
+ #sync-panel .meter:has(.trace ~ .trace) figcaption{min-height:3em;align-content:start}
+ #sync-panel .meter>button{grid-row:3}
+ #sync-panel .readings{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .bay .pv-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .bay #preview-panel p,.bay #preview-panel details{font-size:.79rem;line-height:1.35}
+ .bay .pv-head,.bay .pa-controls,.bay .pa-plots{gap:5px}
+ .bay .pv-head button,.bay .pa-controls button{font-size:.75rem;padding:4px 7px;min-height:32px}
+ .bay .pv-channel{min-width:0;padding:6px}
  .bay .pv-values>span{white-space:normal}
- .bay .cd-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .bay .pv-values,.bay .pv-title span{font-size:.73rem}
+ .bay .pv-values{margin-top:4px}
+ .bay .pv-title{font-size:.81rem;margin-bottom:4px}
+ .bay .pv-chart canvas{height:clamp(40px,5.5dvh,64px)}
+ .bay .pv-head{margin-bottom:6px}
+ .bay .pv-scrub{height:29px}
  .bay .cd-nav button{min-width:0}
  .bay .cd-clock{flex-basis:165px}
- .bay .pa-deck{flex-basis:100%}
+ .bay .pa-deck{flex:1 1 0;min-width:0}
+ .bay .pa-chart canvas{height:clamp(50px,7dvh,80px)}
+ .bay .pa{margin-bottom:8px;padding-bottom:7px}
  .review:not(:fullscreen):has(#cue-now:not([hidden])) .bezel{width:min(100%,(var(--height) - 300px)*16/9 + 18px)}
+}
+
+@media screen{
+ #results #gaps{max-height:none;overflow:visible}
 }
 
 /* Two pairs of readings on a narrow printout. The print stylesheet stays full width. */
@@ -235,6 +273,58 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
  #results .paper-foot{order:2;margin-top:11px;padding-top:9px;font-size:.68rem}
 }
 
+@media screen and (min-width:1180px) and (max-width:1480px){
+ .selector{padding-inline:6px;gap:3px}
+ .bay .cd-rail canvas{height:34px}
+ .bay .cd-nav button{min-height:34px;padding:6px 7px;font-size:.78rem}
+ .bay .pv-head h2,.bay .pv-index{font-size:.73rem;letter-spacing:0}
+ .bay .pv-head button{padding-inline:5px}
+ .bay .pv-title span{font-weight:500}
+ .bay .pa-note{font-size:.72rem;min-height:1.2em;line-height:1.2}
+ .selector button{letter-spacing:-.02em}
+ .bay{padding-inline:6px}
+ .bay .meter,.bay .cadence,.bay #preview-panel{padding:7px}
+ .bay .trace{padding:5px;font-size:.75rem}
+ .bay .trace .axis{font-size:.67rem}
+ .bay .meter>p,.bay .caveat{font-size:.78rem}
+ .bay .pv-channel{padding:4px}
+ .bay .pv-title{font-size:.75rem}
+ .bay .pv-title span,.bay .pv-values{font-size:.69rem}
+ #results{padding:9px 21px 8px}
+ #results .paper-head{gap:4px;padding-bottom:6px}
+ #results .paper-head h2{font-size:.97rem}
+ #results .paper-controls{gap:5px}
+ #results .paper-controls button{padding-inline:6px;gap:4px;font-size:.74rem}
+ #results .paper-id{font-size:.62rem;letter-spacing:.06em}
+ #results .summary{margin:8px 0;gap:7px 6px}
+ #results .summary small{font-size:.7rem}
+ #results #activity-summary,#results #details,#results #sampling-note,#results #gap-info{font-size:.77rem;line-height:1.35;margin-top:7px}
+ #results .paper-foot{margin-top:8px;padding-top:6px}
+}
+@media screen and (min-width:1180px) and (max-height:780px){
+ header{min-height:48px}
+ main{margin-top:8px;grid-template-rows:28px auto 1fr auto auto}
+ .selector{padding-block:1px 7px}
+ #results .sample-map{padding-block:6px 4px}
+ #results .legend{margin-top:3px}
+ #results .paper-foot{padding-top:4px;margin-top:5px}
+ #results #gap-info summary{padding-block:2px}
+ .bay .trace,.bay .readings{margin:5px 0}
+ .bay .trace canvas{height:45px}
+ .bay .pa-chart canvas{height:42px}
+ .bay .pa{margin-bottom:5px;padding-bottom:4px}
+ .bay .pv-head,.bay .pv-title{margin-bottom:3px}
+ .bay .pv-scrub{height:25px}
+ .bay .pv-chart canvas{height:36px}
+ .bay .pv-index{font-size:.7rem}
+ .bay #preview-panel>.pv-head{display:grid;grid-template-columns:1fr auto;row-gap:2px}
+ .bay .pv-modes{grid-area:1/2/3/3}
+ .bay .pv-title,.bay .pv-values{gap:2px 4px}
+ .bay .pv-channel{padding:3px}
+ .bay .pv-grid{gap:4px}
+ .bay #preview-panel p,.bay #preview-panel details{line-height:1.26}
+ .bay #preview-panel summary{padding:4px 0 2px}
+}
 @media screen and (min-width:1180px) and (max-height:860px),screen and (min-width:1180px) and (max-width:1399px){
  .deck{padding-block:6px}
  .deck-body{margin-top:5px}

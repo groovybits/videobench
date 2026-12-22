@@ -3,7 +3,7 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=beta6';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter } from './scopes.js?v=beta6';
-import { mountPreview, prepareActivity } from './preview.js?v=console1';
+import { mountPreview, prepareActivity } from './preview.js?v=shelf1';
 import { mountConsole } from './console.js?v=beta6';
 import { loadFeed, validateFeedURL } from './feed.js';
 
