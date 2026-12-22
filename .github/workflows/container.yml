@@ -1,7 +1,7 @@
 name: VideoBench container
 on:
   push:
-    branches: [main]
+    branches: [main, 'research/beta7-capture']
     paths:
       - 'Dockerfile'
       - '.dockerignore'
@@ -12,6 +12,7 @@ on:
       - 'tools/deploy_zip.py'
       - 'tools/test_deploy_zip.py'
       - 'tests/queue/**'
+      - 'tests/ui/presentation-race.cjs'
       - '.github/workflows/container.yml'
   workflow_dispatch:
 permissions:
@@ -35,6 +36,7 @@ jobs:
       - run: |
           python3 -B tools/verify.py
           python3 -B tools/test_deploy_zip.py
+          node tests/ui/presentation-race.cjs
           python3 -B tests/queue/server.py
           docker compose config -q
           docker compose up -d --build

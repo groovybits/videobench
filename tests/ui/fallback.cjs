@@ -7,7 +7,9 @@ const {join} = require('node:path');
 const {createHash} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 const run = require('./browser.cjs');
+const {signature, identify} = require('./picture-oracle.cjs');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const injectClock = process.env.VIDEOBENCH_INJECT_CLOCK==='1';
 const ordinaryTiming = 'Using browser playback timing after direct capture failed.';
 
 async function install(p) {
@@ -36,10 +38,40 @@ async function install(p) {
                 }`);
   once('let callbackMisses = 0;', 'const fallback = fallbackByJob.get(signal)?.has(side) ?? false;\n        let callbackMisses = 0;');
   once('mime, bytes:file.size, remote, seek, presented:', 'fallback, mime, bytes:file.size, remote, seek, presented:');
+  const stamp = 'const timeUs = Math.round(meta.mediaTime * 1000000);';
+  if (injectClock) {
+    // Exercise the observed ahead-of-clock discontinuity with an actual
+    // decoding element. Leave the fresh playback pass entirely untouched.
+    once(stamp,`if (window.trial.mode==='fault' && rate===.5 && samples.length===8) {
+                    window.trial.injected = samples.length;
+                    meta = {...meta,mediaTime:video.currentTime+.25,presentedFrames:meta.presentedFrames+4};
+                }
+                `+stamp);
+  }
+  if (process.env.VIDEOBENCH_TRACE_CLOCK==='1') {
+    once(stamp,stamp+`
+                (window.trial.ticks??=[]).push([meta.presentedFrames,timeUs,
+                    Math.round(video.currentTime*1e6),rate,samples.length,callbackMisses,video.paused]);`);
+    const quality='const quality = seek ? null : video.getVideoPlaybackQuality?.();';
+    once(quality,quality+`
+            (window.trial.quality??=[]).push([quality?.totalVideoFrames,quality?.droppedVideoFrames,
+                samples.length,skipped]);`);
+  }
   // Record the selected capture separately from the accepted pair list.
   // Identical inputs can still have unmatched pictures in the aligner.
   const summary = 'result = {...summarize(sequences, pairs),reason,starts,metadata};';
-  once(summary, `window.trial.times = sequences[0].map(sample=>sample.timeUs);
+  // Capture both the pixels seen immediately at a premature callback and
+  // the committed preview. Never inform the player which image was expected.
+  if (process.env.VIDEOBENCH_OBSERVE_EARLY==='1') {
+    once('let presentationTimer, pendingUs;', 'let presentationTimer, pendingUs; const earlyCopies=new Map();');
+    once('pendingUs = timeUs;', `ctx.drawImage(video, 0, 0, width, height);
+                          earlyCopies.set(timeUs,ctx.getImageData(0,0,width,height));
+                          pendingUs = timeUs;`);
+    once('samples.push({timeUs, interrupted, image:', 'samples.push({timeUs, interrupted, prior:earlyCopies.get(timeUs), image:');
+  }
+  once(summary, `window.trial.sigs = sequences[0].map(s=>(${signature.toString()})(s.image));
+            window.trial.early = sequences[0].flatMap((s,i)=>s.prior?[[i,(${signature.toString()})(s.prior)]]:[]);
+            window.trial.times = sequences[0].map(sample=>sample.timeUs);
             window.trial.repeats = [];
             for (let i=1; i<sequences[0].length; ++i) {
                 const prev=sequences[0][i-1], cur=sequences[0][i];
@@ -180,6 +212,26 @@ run(async ({p, fixture, click, text, done, requests}) => {
     await done();
     const status = await text('status');
     const t = await p.evaluate(()=>window.trial);
+    if (t.sigs) {
+      const count=t.sigs.length;
+      // Fix the expected color conversion by renderer before classifying
+      // any pictures. Never select a transform using the resulting scores.
+      const webkitPlayback=process.platform==='darwin' && process.env.VIDEOBENCH_WEBKIT==='1' &&
+        process.env.VIDEOBENCH_FIREFOX!=='1' && t.onPlayback.length>0;
+      const {ids,maxRmse,minGap,ambiguous,sources}=identify(plain,
+        [...t.sigs,...t.early.map(r=>r[1])],{webkitPlayback});
+      assert.equal(sources,pts.length);
+      const prior=ids.slice(0,count);
+      for (const [k,[i]] of t.early.entries()) prior[i]=ids[count+k];
+      const expected=t.times.map(us=>pts.indexOf(us));
+      const correct=ids.slice(0,count).filter((id,i)=>id===expected[i]).length;
+      const recovered=prior.filter((id,i)=>id!==expected[i] && ids[i]===expected[i]).length;
+      const lost=prior.filter((id,i)=>id===expected[i] && ids[i]!==expected[i]).length;
+      console.log('pixels',mode,file===multi?'multi':'plain',JSON.stringify({count,correct,
+        early:t.early.length,recovered,lost,ambiguous,maxRmse,minGap,webkitPlayback}));
+      if (correct!==count || lost) differences.push({mode,expected,prior,observed:ids.slice(0,count),lost});
+      delete t.sigs; delete t.early;
+    }
     console.log(mode, file===multi?'multi':'plain',JSON.stringify(t),status);
     assert.equal(t.attempts,Number(mode!=='ordinary'));
     const restart = ['recover','fault'].includes(mode), direct = ['recover','retry'].includes(mode);
@@ -222,6 +274,11 @@ run(async ({p, fixture, click, text, done, requests}) => {
     const warning = await text('sampling-note');
     assert(await p.locator('#sampling-note').isVisible(),status);
     assert.match(warning,/Identical files/);
+    if (injectClock && mode==='fault') {
+      assert.equal(t.injected,8);
+      assert.deepEqual(t.onPlayback,[0,0]);
+      assert.match(warning,/Rechecked from the start/);
+    }
     assert.equal(warning.includes(ordinaryTiming),['unsupported','fault'].includes(mode));
     const [download] = await Promise.all([p.waitForEvent('download'),click('download')]);
     const csv = readFileSync(await download.path(),'utf8');

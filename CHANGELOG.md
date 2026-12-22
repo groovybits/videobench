@@ -2,6 +2,9 @@
 
 ## After Beta 6
 
+* [Verify pictures as well as browser timestamps](tests/ui/CAPTURE.md#verify-the-picture-behind-each-firefox-timestamp). Wait for the opening picture on short local files, handle provisional callbacks and require retries to preserve earlier timestamps and pixels. Check real repeated frames, cuts, unrelated clips, cancellation and playback fallback separately.
+* [Generate a physical iPhone test kit](tests/ui/IPHONE.md) with independent starts, an audio delay, a twelve-frame cut and expected pair maps.
+
 * [Check the published Podman images and rollback](tests/queue/PUBLISHED.md) using versioned assets, one and three queue slots and fixed resource limits.
 
 * [Run the MP4 index worker with the player](tests/ui/CAPTURE.md#feed-the-worker-index-to-the-player) in desktop tests. Check late portrait selections, drift exports and a single clean decoder restart after an incomplete packet. Keep ordinary playback differences visible.

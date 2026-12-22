@@ -198,3 +198,52 @@ On an injected short read of packet 31, the test discards every projected image,
 The persistent fault shortens the packet on both attempts. Unsupported tracks and persistent failures still require ordinary capture. Firefox failed that comparison. The 30-pair and 22-pair results each had all 32 source timestamps but contained one and five pairs of repeated neighboring images, respectively. Both ordinary controls returned 32 pairs on this run. The strict Firefox parity check deliberately exits with an error. An earlier WebKit run returned all 32 rows with a different skipped-picture flag. The final WebKit run passed. A single successful run cannot establish reliability.
 
 These tests use upright, single-edit AVC and a small controlled index. They do not enable a new reader for visitors. Before promotion, validate input and allocation limits, rotation and other edit lists, reliable fallback and cancellation, range and HDR behavior, and physical iPhone Safari. On the phone, check independent starts, playback, the wipe, sound switching, scrubbing, all seven panels and exported timestamps against the source clock. Preserve any capture warnings and withhold quality scores when no pairs are accepted.
+
+## Verify the picture behind each Firefox timestamp
+
+The December 22 repeat on [the earlier player](https://github.com/groovybits/videobench/tree/773aa0daf9cc862d810d00af8050e30a2daac9ea) returned **28/32** pairs on both Firefox playback fallbacks. The earlier 22 and 30 are separate observations of the same two tests. A browser can report all 32 timestamps while the canvas still shows an earlier picture.
+
+### What changed
+
+* For short local clips starting at zero, give the paused opening picture time to paint. Start playback within 150 ms even if the browser needs playback to paint. Count a second opening notification just once only if the timestamp is still zero and the pixels agree.
+* When a callback leads the playback clock during slow local capture, defer that canvas copy by at most 50 ms and at most a third of the last interval. Keep the original presentation timestamp. A newer callback cancels a pending read and leaves a warning.
+* A jump in the browser counter can announce a picture well ahead of playback. In one trace the announced frame numbers were 11, 16, 12, 13, 14. Hold the suspect notification for one callback. Discard it only if the clock returns to the interval between the last committed picture and the suspect time. Keep the missed-callback warning. A genuinely backward timestamp relative to a committed picture still stops the comparison.
+* A complete short deck can use one slower retry. A new pass has to include **every earlier timestamp with the same pixels**. It must add pictures or verify the same set without the earlier warning. Keep a complete first pass when a retry disagrees. If an interrupted first pass cannot be verified, stop. No frames are spliced, inferred from frame rate or manufactured by copying a neighbor.
+
+### Reproduce the checks
+
+Use the MP4Box.js archive from the [index check](#read-an-mp4-packet-table-in-a-browser-worker), the [pinned clock reader](https://github.com/groovybits/ffmpeg-phalign/blob/64e9a205e01c3f33632a58834147365d55edc6d1/benchmark/experiments/beta7/clock.mjs), FFmpeg, FFprobe, Node and Playwright. Keep the same browser in front during a run. Include failures when repeating.
+
+```sh
+export VIDEOBENCH_FIXTURE_CLOCK=/path/to/ffmpeg-phalign/benchmark/experiments/beta7/clock.mjs
+node tests/ui/presentation-race.cjs
+VIDEOBENCH_FIREFOX=1 node tests/ui/fallback.cjs
+VIDEOBENCH_FIREFOX=1 node tests/ui/firefox-control.cjs
+VIDEOBENCH_FIREFOX=1 VIDEOBENCH_OBSERVE_EARLY=1 VIDEOBENCH_TRACE_CLOCK=1 node tests/ui/fallback.cjs
+VIDEOBENCH_FIREFOX=1 VIDEOBENCH_INJECT_CLOCK=1 node tests/ui/fallback.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/fallback.cjs
+node tests/ui/fallback.cjs
+```
+
+The [synthetic clock](presentation-race.cjs) drives the actual capture functions through 25 orderings. These include a valid pause, an extra notification, a repeated source frame, a delayed copy overtaken by the next frame, a jump on each pass, a conflicting retry, end of stream and cancellation. The injected browser test introduces a 250 ms lead and a counter jump after eight pictures of the persistent read failure case.
+
+The [picture check](picture-oracle.cjs) compares pixels with 32 FFmpeg-decoded reference pictures in presentation order using 32 × 18 luma averages. It cannot see the expected time while choosing the closest picture. An error above six luma levels RMS or a lead under two over the runner-up is inconclusive. On macOS WebKit only, the video element and the direct decoder render the untagged SD fixture differently. The element reference models RGB clipping and conversion from SMPTE-C primaries with BT.709 transfer to sRGB. The harness fixes the transform from the path before checking pixels. The thresholds are the same throughout. This test does not establish general color fidelity.
+
+For each of the two 32-picture fallbacks, both decks use the same bytes. Compare the accepted pairs, timestamps, pixels and exact CSV with the ordinary playback control. The optional early observer makes an extra canvas read inside the callback. Compare that read and the retained picture against the same independent reference. This observer can affect scheduling, so repeat without it.
+
+The [separate-file control](firefox-control.cjs) encodes 32 numbered cards. Its second file repeats card 9 twice and omits cards 18–21. Keeping every occurrence of card 9 out of the score leaves **27** unambiguous pairs in each direction. Read every retained picture number from the pixels, including all three copies of the hold. Check that both orders of an unrelated program produce zero pairs, no quality score and no pair export.
+
+These are desktop diagnostics on generated clips. They do not change the 386-comparison native benchmark. The [physical iPhone check](IPHONE.md) uses separate numbered media and includes a sound shift, a cut and unrelated footage. Device results are pending.
+
+### Container preflight
+
+The local research build used the pinned Dockerfile, the existing [container test](../queue/container.py), Podman, a read-only filesystem, one CPU, 160 MiB of memory, 96 processes, dropped capabilities and a loopback port. All four checks served 33 assets, queued the extra job, promoted it on release and returned to zero occupied slots. The figures below describe local container startup to first response and memory sampled after the checks. They exclude the browser and video decoder.
+
+| Local platform | Job slots | Ready | Server memory |
+|---|---:|---:|---:|
+| Native ARM64 | 1 | 0.840 s | 21.36 MB |
+| Native ARM64 | 3 | 0.612 s | 21.25 MB |
+| Emulated AMD64 | 1 | 4.673 s | 59.94 MB |
+| Emulated AMD64 | 3 | 5.591 s | 57.63 MB |
+
+Research pushes that touch the player, queue or deterministic clock tests run the existing two-platform container workflow. Registry publication remains limited to main in that workflow. Repeat the [published image checks](../queue/PUBLISHED.md) for the coordinated candidate.

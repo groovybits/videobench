@@ -1,0 +1,51 @@
+# Physical iPhone Safari check for Beta 7
+
+**Device result pending.** These are targets for a real iPhone. Generating files or running desktop WebKit does not qualify a build. Record the device model, iOS version, Safari version, build revision, URL, date and orientation. A public Beta 6 run covers Beta 6 only.
+
+## Prepare offline
+
+From the VideoBench checkout, use Node, FFmpeg with libx264 and AAC, and FFprobe. Choose a new output directory.
+
+```sh
+sh tests/ui/phone-fixtures.sh "$HOME/Downloads/VideoBench-phone"
+```
+
+The [generator](phone-fixtures.sh) uses one encoder thread and about 9 MiB of synthetic media. It reads back the picture IDs and timestamps, then checks the two audio delays. Transfer only the four MP4s to **Files** on the phone without transcoding. Keep both expected CSVs on the computer. Open the candidate in Safari over HTTPS and choose local files. Use no camera roll material or remote streaming URLs.
+
+| Run | Reference A | Start A | Encode B | Start B | Analysis length | Expected pairs |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| Sound shift | A.mp4 | 18.500 | B.mp4 | 19.501 | 4 | 240 |
+| Cut | A.mp4 | 18.500 | cut.mp4 | 0 | 4 | 228 |
+| Unrelated | A.mp4 | 18.500 | other.mp4 | 0 | 4 | 0 |
+
+All times are seconds. A and B are approximately 24 and 25 seconds long at 60000/1001 fps, 270×480, with 48 kHz mono AAC. Their [desktop companion test](graph-clock.cjs) uses the same clock and amplitude pattern. The top strip encodes a zero-based picture number in eleven bars, white for one with the least significant bit on the left.
+
+## On the phone
+
+1. **Playback.** Set the sound-shift row, tap **Play** and confirm both moving pictures start at the selected clocks. Drag the wipe to both ends and back. Check A, B, pause, resume and backward scrubbing. Rotate the phone. **Edit decks** must restore the starts and length.
+2. **Cancellation.** Tap **Compare clips**, then **Cancel** during capture. Confirm no partial report, stale export or lingering sound. Retry without choosing files again. Keep Safari in front. Record stalls, any skipped-picture warning and any request for another tap.
+3. **Matched review.** Check that Report opens first. Step forward and back, scrub near both ends, loop and drag the wipe. Compare the two picture numbers when paused. Confirm all seven tabs and their lowest controls are reachable. Save the Report CSV before changing sources.
+4. **Sound and clocks.** In Audio, run **Measure A** and **Measure B**. Save both level CSVs. Expect 160 bins per deck for this window. In A/V sync, save picture timing and A/V timing. The target picture offset is +1,001 ms. The sound offset steps from +1,001 to +1,081 ms at A time 20.500 s. Expect relative drift near 0 then +80 ms within 15 ms away from the transition. A blank at the change is acceptable. Record missing estimates separately.
+5. **Cut.** Set the second row and compare. In Cadence, inspect the gap and step to its neighbors. The last picture before the cut is 1228 and the next is 1241. A alone has the 12 intervening pictures, a 200.2 ms gap. B has no audio. Save this Report CSV separately.
+6. **Unrelated.** Set the final row. During playback use the speaker controls at a comfortable volume to switch A (400 Hz) → B (880 Hz) → Mute. Check that only one tone plays at once. Use **Inspect separately** to scrub each deck. Then compare. Require zero pairs, no quality score, disabled pair export and usable independent playback.
+
+## Record the evidence
+
+Compare the two Report exports with the generated reference maps. The following optional Python 3 check uses the sound-shift filenames. Substitute `expected-cut.csv` and the second export to check the cut.
+
+```sh
+python3 - "$HOME/Downloads/VideoBench-phone/expected-B.csv" videobench-pairs.csv <<'PY'
+import csv, sys
+def read(path):
+    with open(path, encoding='utf-8-sig', newline='') as f:
+        return [tuple(int(r[k]) for k in ('a_time_us','b_time_us','b_minus_a_us'))
+                for r in csv.DictReader(f)]
+expected, observed = map(read, sys.argv[1:])
+print('Expected', len(expected), 'observed', len(observed),
+      'missing', len(set(expected)-set(observed)), 'unexpected', len(set(observed)-set(expected)))
+if expected != observed:
+    raise SystemExit('Check timestamps, order and duplicates')
+PY
+```
+
+Keep each attempt, including warnings, wrong pairs, missing pairs, repeated images, export failures and cancellations. A timestamp match alone cannot establish pixel identity. Record any checks that could not run as untested. Keep device evidence separate from the fixed alignment benchmark.
