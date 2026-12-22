@@ -73,6 +73,7 @@ run(async ({p,fixture,click,done,text,requests})=>{
     if(count) {
       const [download] = await Promise.all([p.waitForEvent('download'),click('download')]);
       found = rows(await download.path());
+      if(expected.length) await download.saveAs(join(kit,name+'-report.csv'));
     }
     const correct = found.filter(([i,j,a,b,offset])=>expected.some(([left,right,delta,id])=>
       left===a && right===b && offset===delta && seq[0][i-1]?.[1]===id && seq[1][j-1]?.[1]===id)).length;
@@ -87,5 +88,12 @@ run(async ({p,fixture,click,done,text,requests})=>{
   }
   assert.deepEqual(requests,[]);
   assert.deepEqual(errors,[]);
+  // Check the real exported columns independently, before the fixture is removed.
+  const evidence=JSON.parse(execFileSync('python3',['-IB',join(__dirname,'phone-exports.py'),
+      kit,join(kit,'B-report.csv'),join(kit,'cut-report.csv')],{encoding:'utf8'}));
+  assert.equal(evidence.device_verified,false);
+  assert.equal(evidence.sound.csv_exact,true);
+  assert.equal(evidence.cut.csv_exact,true);
+  console.log('PASS two desktop Report downloads, including capture flags and cut positions.');
   console.log('PASS 240 aligned, 228 after the 12-picture cut, zero unrelated. Source IDs and both clocks verified.');
 },{packetWorker:direct && Boolean(process.env.VIDEOBENCH_MP4BOX)});

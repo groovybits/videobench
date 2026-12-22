@@ -31,21 +31,10 @@ All times are seconds. A and B are approximately 24 and 25 seconds long at 60000
 
 ## Record the evidence
 
-Compare the two Report exports with the generated reference maps. The following optional Python 3 check uses the sound-shift filenames. Substitute `expected-cut.csv` and the second export to check the cut.
+Run the [offline Report export check](PHONE-EXPORTS.md) on both unedited exports. It checks the kit clocks and edit, pair order, sample numbers, duplicate rows, timestamps and all capture flags. It cannot certify a device.
 
 ```sh
-python3 - "$HOME/Downloads/VideoBench-phone/expected-B.csv" videobench-pairs.csv <<'PY'
-import csv, sys
-def read(path):
-    with open(path, encoding='utf-8-sig', newline='') as f:
-        return [tuple(int(r[k]) for k in ('a_time_us','b_time_us','b_minus_a_us'))
-                for r in csv.DictReader(f)]
-expected, observed = map(read, sys.argv[1:])
-print('Expected', len(expected), 'observed', len(observed),
-      'missing', len(set(expected)-set(observed)), 'unexpected', len(set(observed)-set(expected)))
-if expected != observed:
-    raise SystemExit('Check timestamps, order and duplicates')
-PY
+python3 -IB tests/ui/phone-exports.py "$HOME/Downloads/VideoBench-phone" sound-pairs.csv cut-pairs.csv
 ```
 
 Keep each attempt, including warnings, wrong pairs, missing pairs, repeated images, export failures and cancellations. A timestamp match alone cannot establish pixel identity. Record any checks that could not run as untested. Keep device evidence separate from the fixed alignment benchmark.
@@ -85,6 +74,8 @@ The 24 s and 25 s files use 60000/1001 fps. The comparison covers a four-second 
 | Firefox direct | 240 | 228 | 0 |
 | WebKit direct | 240 | 228 | 0 |
 | Chrome direct | 240 | 228 | 0 |
+
+On December 22 the isolated direct path repeated both comparisons in Chrome, Firefox and WebKit. The [offline checker](PHONE-EXPORTS.md) read all six actual desktop Report downloads. Sample numbers, order, timestamps, capture flags and the real gap all passed alongside the separate picture ID checks. Each engine also withheld a score and pair export on unrelated material. These observations do not verify a physical phone.
 
 On the Firefox callback pass, only 95 and 96 pictures reached the two decks in the first window. The matcher emitted 57 pairs, of which 18 met the full test. On the cut it emitted 67. Forty had the expected times and 39 also showed the right pictures. The direct reader supplied all 240 and 228 pictures on that cut without changing the matcher. This is a reason to prioritize reliable capture before changing matching thresholds.
 
