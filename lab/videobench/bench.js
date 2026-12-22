@@ -1400,15 +1400,46 @@ function sourceSession(clips) {
         if (current >= duration) seek(0);
         const version = ++generation;
         speed(rate);
+        let covered = false, mark = performance.now();
+        function failed() {
+            if (version !== generation) return;
+            player.stop();
+            status('Tap Play on the monitor to resume local playback.', true);
+        }
         function tick(now) {
             if (version !== generation) return;
             const v = master.video;
-            const elapsed = v.ended ? duration : v.currentTime - master.start;
+            let elapsed = v.ended ? duration : v.currentTime - master.start;
+            // WebKit may freeze muted video elements while the window is
+            // occluded. Follow a playing audio deck when possible. Otherwise
+            // advance the transport, then cue the decoders once on return.
+            // This display clock never enters the analysis or CSV.
+            const hidden = desktop && document.hidden;
+            if (hidden || covered) {
+                const audible = clips.find(c => !c.video.muted && !c.video.paused &&
+                    !c.video.ended && current<c.length);
+                elapsed = audible ? audible.video.currentTime-audible.start :
+                    current+Math.max(0,now-mark)*targetRate/1000;
+                if (!hidden && elapsed < duration) {
+                    for (const c of clips) {
+                        const pos = c.start+Math.min(c.length,elapsed);
+                        if (Math.abs(c.video.currentTime-pos)>.045) c.video.currentTime=pos;
+                        if (c.video.paused && elapsed<c.length) c.video.play().catch(failed);
+                    }
+                }
+                covered = hidden;
+            }
+            mark = now;
             if (elapsed >= duration) {
                 pause();
                 seek(duration);
                 if (loop()) play(targetRate, loop);
                 else player.stop();
+                return;
+            }
+            if (hidden) {
+                update(elapsed);
+                timer = playbackFrame(tick);
                 return;
             }
             // Follow a real media clock, including buffering and rate changes.
@@ -1433,11 +1464,7 @@ function sourceSession(clips) {
             if (Math.abs(current-elapsed) >= .05) update(elapsed);
             timer = playbackFrame(tick);
         }
-        Promise.all(clips.filter(c => current < c.length).map(c => c.video.play())).catch(() => {
-            if (version !== generation) return;
-            player.stop();
-            status('Tap Play on the monitor to resume local playback.', true);
-        });
+        Promise.all(clips.filter(c => current < c.length).map(c => c.video.play())).catch(failed);
         timer = playbackFrame(tick);
     }
     function render(view, split) {
