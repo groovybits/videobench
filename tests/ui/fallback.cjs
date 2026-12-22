@@ -19,7 +19,7 @@ const ordinaryTiming = 'Using browser playback timing after direct capture faile
 
 async function install(p) {
   const reader = readFileSync(process.env.VIDEOBENCH_FIXTURE_CLOCK);
-  assert.equal(sha(reader),'ba4de5b727c08238d760d7181a42ea60a5f7d182edfa1c57ccacdaf676ec125c');
+  assert.equal(sha(reader),'ec95a622c576c4a9af4a35e37d8532186d3dcb0c3a5128ba1148d72915d71308');
   const url = new URL('./',p.url()).href;
   let js = readFileSync(join(__dirname,'../../lab/videobench/bench.js'),'utf8');
   function once(before,after) {
