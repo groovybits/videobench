@@ -2,6 +2,11 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
+### Development revisions
+
+* **6.3** at `fdca3e3` reproduces the 33 player files from the hosted Beta 6 layout at `04ee177`.
+* **6.4** includes the shared capture changes at `fbc35ed`. The suite version remains Beta 6 until the coordinated release. The experimental MP4 reader stays in the test harness. The native window uses WebKit playback.
+
 ## Build from a checkout or source archive
 
 Use macOS 14 or later, Apple Command Line Tools with Swift, and Python 3.9 or newer. Start at the repository root. No player downloads, website credentials or Git history are needed.
