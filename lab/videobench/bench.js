@@ -4,7 +4,7 @@ import { schedule, QueueError } from './queue.js?v=beta6';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=beta6';
 import { mountPreview, prepareActivity } from './preview.js?v=shelf1';
-import { mountConsole } from './console.js?v=beta6';
+import { mountConsole } from './console.js?v=counts1';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -497,7 +497,10 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                 clockCorrections:reconciled ? corrections.length : 0,
                 retained:samples.length};
             // An intentional cutoff may already have presented the first frame outside the excerpt.
-            const missed = skipped || (!bucketUs && !truncated && (quality?.totalVideoFrames ?? 0) > samples.length);
+            // A browser total can exceed the saved samples even when all source
+            // pictures arrived. A lost final callback can look identical.
+            metadata.countMismatch = !bucketUs && !truncated && (quality?.totalVideoFrames ?? 0) > samples.length;
+            const missed = skipped || metadata.countMismatch;
             skipped = missed || !!quality?.droppedVideoFrames;
             video.onloadedmetadata = video.onended = video.onerror = video.onresize = null;
             video.onloadeddata = video.onseeked = video.oncanplay = null;
@@ -1235,6 +1238,27 @@ function visit(index) {
     updateInstruments(pos);
     wipe();
 }
+// Report observations for each deck. Totals are presentation counters, not
+// a source index. Compare the capture count before any pairing or resampling.
+function captureNotes(metadata, skipped, identical) {
+    const affected = ['A','B'].filter((_,i) => skipped[i]).join(' and ');
+    const warning = affected ? 'Possible skipped or uncaptured pictures on ' + affected +
+        '. Verify any gap with a native decode.' : '';
+    const counts = metadata?.map((m,i) => {
+        if (!m || (i && identical)) return '';
+        const deck = (identical ? 'A and B' : ['A','B'][i]) + ' · ';
+        if (m.clockCorrections) return deck + 'Playback clock corrected. All ' + m.retained +
+            ' browser frames retained. See Streams for callback counts.';
+        const details = [];
+        if (m.countMismatch) details.push('browser counted ' + m.presented + ' frames');
+        if (m.callbackMisses) details.push(m.callbackMisses +
+            (m.callbackMisses === 1 ? ' presentation' : ' presentations') + ' missing from callbacks');
+        if (m.dropped) details.push(m.dropped + (m.dropped === 1 ? ' browser drop' : ' browser drops'));
+        return details.length ? deck + m.retained + ' samples retained, ' + details.join(', ') + '.' : '';
+    }).filter(Boolean).join(' ');
+    return {warning,counts};
+}
+
 function present(demo, skipped = [false, false], truncated = [false, false], seek = false, identical = false, partial = [false, false]) {
     const {sequences, pairs, gaps, mean} = result;
     result.skipped = skipped;
@@ -1259,17 +1283,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         sides[i].toUpperCase()+' '+time(seq[0])+' – '+time(seq.at(-1)) : '').filter(Boolean).join(' · ');
     const preview = trimmed ? 'Selected excerpts · '+ranges+'. Originals unchanged.' :
         demo ? '' : (ended ? 'Captured range · ' : 'Full clip · ')+ranges+'.';
-    const affected = ['A','B'].filter((_,i) => skipped[i]).join(' and ');
-    const warning = affected ? 'The browser reported skipped or uncaptured pictures on ' + affected +
-        '. A gap may come from playback. Verify it against a native decode.' : '';
-    const counts = result.metadata?.map((m,i) => {
-        if (!m || (i && identical)) return '';
-        const deck = (identical ? 'A and B' : ['A','B'][i]) + ' · ';
-        if (m.clockCorrections) return deck + 'Playback clock corrected. All ' + m.retained +
-            ' browser frames retained. See Streams for callback counts.';
-        return m.callbackMisses ? deck + m.retained + ' samples retained, ' + m.callbackMisses +
-            (m.callbackMisses === 1 ? ' presentation' : ' presentations') + ' missed between callbacks.' : '';
-    }).filter(Boolean).join(' ');
+    const {warning,counts} = captureNotes(result.metadata, skipped, identical);
     display('sampling-note', [sampling, preview, warning, counts].filter(Boolean).join(' '));
     show('sampling-note', !!(sampling || preview || warning || counts));
     const first = sequences.find(seq => seq.length)[0];

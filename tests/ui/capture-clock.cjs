@@ -40,13 +40,16 @@ function probe(file) {
   return {file:new Blob([readFileSync(file)]),frames,duration:seconds(stream.duration_ts)};
 }
 
-async function replay({file,frames,duration},vfr,leap,loss) {
+const notes = runInNewContext(section('function captureNotes(', 'function present(')+'captureNotes');
+async function replay({file,frames,duration},vfr,leap,loss,extra=0) {
+  const omitted = loss==='end' ? frames.length-1 : loss ? 8 : -1;
+  const interior = omitted===8;
   const noop = () => {};
   let callback, picture, counter = 0;
   const video = {
     duration,videoWidth:160,videoHeight:90,paused:false,
     requestVideoFrameCallback(fn) {callback = fn; return 1;},
-    getVideoPlaybackQuality:() => ({totalVideoFrames:frames.length,droppedVideoFrames:0}),
+    getVideoPlaybackQuality:() => ({totalVideoFrames:frames.length+extra,droppedVideoFrames:0}),
     play:async () => {}, pause:noop, remove:noop, removeAttribute:noop, load:noop
   };
   const capture = runInNewContext(code,{
@@ -70,22 +73,33 @@ async function replay({file,frames,duration},vfr,leap,loss) {
       counter += 2;
       notify(frames[5].time); // Future PTS, followed by the real third step.
     }
-    if (loss && i === 8) counter++; // A presented picture gets no callback.
+    if (i === omitted) counter++; // A presented picture gets no callback.
     else notify(frame.time);
   }
   video.onended();
   const {samples,metadata,missed,skipped} = await result;
-  const warning = loss || (leap && vfr);
-  const expected = frames.filter((_,i) => !loss || i !== 8);
+  const warning = !!loss || !!extra || (leap && vfr);
+  const expected = frames.filter((_,i) => i !== omitted);
   assert.equal(skipped,warning);
   assert.equal(missed,warning);
-  assert.equal(metadata.callbackMisses,(leap ? 2 : 0) + Number(loss));
+  assert.equal(metadata.callbackMisses,(leap ? 2 : 0) + Number(interior));
   assert.equal(metadata.clockCorrections,Number(leap && !warning));
   assert.equal(samples.length,expected.length);
+  assert.equal(metadata.countMismatch,!!loss || !!extra);
+  const text=notes([metadata,null],[skipped,false],false);
+  assert.equal(text.warning.includes('on A.'),warning);
+  assert.equal(text.counts.includes('browser counted ' + (frames.length+extra) + ' frames'),!!loss || !!extra);
+  if (loss || extra) assert(text.counts.includes(expected.length + ' samples retained'));
+  if (loss==='end' || extra) {
+    assert.equal(metadata.callbackMisses,0);
+    assert(!text.counts.includes('missing from callbacks'));
+    const shared=notes([metadata,metadata],[true,true],true);
+    assert.equal(shared.counts,text.counts.replace('A ·','A and B ·'));
+  }
   for (const [i,frame] of expected.entries()) {
     assert.equal(samples[i].timeUs,frame.time*1e6);
     assert(samples[i].image.data.equals(frame.pixels));
-    assert.equal(samples[i].interrupted,(loss && i === 8) || (leap && warning && i === 3));
+    assert.equal(samples[i].interrupted,(interior && i === 8) || (leap && warning && i === 3));
   }
 }
 
@@ -112,7 +126,12 @@ async function test(dir) {
   }
   for (const fixture of [gap,hold]) for (const leap of [false,true]) for (const loss of [false,true])
     await replay(fixture,fixture === gap,leap,loss);
-  console.log('PASS 8 captures. Preserved 15 VFR packet times and 16 CFR times including the hold. All 4 callback losses flagged.');
+  for (const fixture of [gap,hold]) {
+    // Both show a difference of one and no intervening counter gap.
+    await replay(fixture,fixture === gap,false,'end');
+    await replay(fixture,fixture === gap,false,false,1);
+  }
+  console.log('PASS 12 captures. Preserved 15 VFR packet times and 16 CFR times including the hold. All 6 callback losses and 2 inflated totals flagged.');
 }
 
 const dir = mkdtempSync(join(tmpdir(),'videobench-clock-'));

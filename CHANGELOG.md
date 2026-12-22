@@ -2,6 +2,8 @@
 
 ## After Beta 6
 
+* [Explain browser capture warnings](tests/ui/CAPTURE.md#what-the-browser-counted). Show retained samples, browser counts, callback gaps and drops separately. Keep both CSV warning columns and every previous retry rule.
+
 * [Test nearby edits at window boundaries](tests/ui/BOUNDARY.md). The experimental retry preserves the real cut and checks proposed matches in both directions. It runs only in the test harness.
 
 * Local clips chosen through the Mac app can now use the macOS decoder to continue comparison while the window is covered. The desktop transport tracks playback while hidden and cues the decks on return. Browser-only capture still stops on a hidden tab.

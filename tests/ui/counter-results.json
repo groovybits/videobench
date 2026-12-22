@@ -1,0 +1,479 @@
+[
+  {
+    "engine": "chromium",
+    "version": "159.0.8154.113",
+    "sha256": "697f4e09ae3ff881830634ed479919b0c16d93ece56e1b82b0197e7a7e759c7a",
+    "rate": 0.5,
+    "poll": false,
+    "runs": [
+      {
+        "name": "whole",
+        "source": 32,
+        "callbacks": 32,
+        "blocked": 0,
+        "retained": 32,
+        "correct": 32,
+        "ambiguous": 0,
+        "missing": [],
+        "extra": [],
+        "interrupted": [],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          1
+        ],
+        "last": [
+          1937500,
+          32,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 32,
+        "presented": 32,
+        "drops": 0,
+        "misses": 0,
+        "corrections": 0,
+        "warning": false,
+        "pass": true
+      },
+      {
+        "name": "sourceGap",
+        "source": 31,
+        "callbacks": 31,
+        "blocked": 0,
+        "retained": 31,
+        "correct": 31,
+        "ambiguous": 0,
+        "missing": [],
+        "extra": [],
+        "interrupted": [],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          1
+        ],
+        "last": [
+          1937500,
+          31,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 31,
+        "presented": 31,
+        "drops": 0,
+        "misses": 0,
+        "corrections": 0,
+        "warning": false,
+        "pass": true
+      },
+      {
+        "name": "middleLoss",
+        "source": 32,
+        "callbacks": 32,
+        "blocked": 1,
+        "retained": 31,
+        "correct": 31,
+        "ambiguous": 0,
+        "missing": [
+          500000
+        ],
+        "extra": [],
+        "interrupted": [
+          562500
+        ],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          1
+        ],
+        "last": [
+          1937500,
+          32,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 32,
+        "presented": 32,
+        "drops": 0,
+        "misses": 1,
+        "corrections": 0,
+        "warning": true,
+        "pass": true
+      },
+      {
+        "name": "lastLoss",
+        "source": 32,
+        "callbacks": 32,
+        "blocked": 1,
+        "retained": 31,
+        "correct": 31,
+        "ambiguous": 0,
+        "missing": [
+          1937500
+        ],
+        "extra": [],
+        "interrupted": [],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          1
+        ],
+        "last": [
+          1937500,
+          32,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 32,
+        "presented": 32,
+        "drops": 0,
+        "misses": 0,
+        "corrections": 0,
+        "warning": true,
+        "pass": true
+      }
+    ]
+  },
+  {
+    "engine": "firefox",
+    "version": "153.0",
+    "sha256": "697f4e09ae3ff881830634ed479919b0c16d93ece56e1b82b0197e7a7e759c7a",
+    "rate": 0.5,
+    "poll": false,
+    "runs": [
+      {
+        "name": "whole",
+        "source": 32,
+        "callbacks": 33,
+        "blocked": 0,
+        "retained": 32,
+        "correct": 32,
+        "ambiguous": 0,
+        "missing": [],
+        "extra": [],
+        "interrupted": [],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          1
+        ],
+        "last": [
+          1937500,
+          33,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 32,
+        "presented": 33,
+        "drops": 0,
+        "misses": 0,
+        "corrections": 0,
+        "warning": false,
+        "pass": true
+      },
+      {
+        "name": "sourceGap",
+        "source": 31,
+        "callbacks": 32,
+        "blocked": 0,
+        "retained": 31,
+        "correct": 31,
+        "ambiguous": 0,
+        "missing": [],
+        "extra": [],
+        "interrupted": [],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          1
+        ],
+        "last": [
+          1937500,
+          32,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 31,
+        "presented": 32,
+        "drops": 0,
+        "misses": 0,
+        "corrections": 0,
+        "warning": false,
+        "pass": true
+      },
+      {
+        "name": "middleLoss",
+        "source": 32,
+        "callbacks": 33,
+        "blocked": 1,
+        "retained": 31,
+        "correct": 31,
+        "ambiguous": 0,
+        "missing": [
+          500000
+        ],
+        "extra": [],
+        "interrupted": [
+          562500
+        ],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          1
+        ],
+        "last": [
+          1937500,
+          33,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 32,
+        "presented": 33,
+        "drops": 0,
+        "misses": 1,
+        "corrections": 0,
+        "warning": true,
+        "pass": true
+      },
+      {
+        "name": "lastLoss",
+        "source": 32,
+        "callbacks": 33,
+        "blocked": 1,
+        "retained": 31,
+        "correct": 31,
+        "ambiguous": 0,
+        "missing": [
+          1937500
+        ],
+        "extra": [],
+        "interrupted": [],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          1
+        ],
+        "last": [
+          1937500,
+          33,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 32,
+        "presented": 33,
+        "drops": 0,
+        "misses": 0,
+        "corrections": 0,
+        "warning": true,
+        "pass": true
+      }
+    ]
+  },
+  {
+    "engine": "webkit",
+    "version": "26.5",
+    "sha256": "697f4e09ae3ff881830634ed479919b0c16d93ece56e1b82b0197e7a7e759c7a",
+    "rate": 0.5,
+    "poll": false,
+    "runs": [
+      {
+        "name": "whole",
+        "source": 32,
+        "callbacks": 32,
+        "blocked": 0,
+        "retained": 32,
+        "correct": 32,
+        "ambiguous": 0,
+        "missing": [],
+        "extra": [],
+        "interrupted": [],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          0
+        ],
+        "last": [
+          1937500,
+          32,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 33,
+        "presented": 32,
+        "drops": 0,
+        "misses": 0,
+        "corrections": 0,
+        "warning": true,
+        "pass": true
+      },
+      {
+        "name": "sourceGap",
+        "source": 31,
+        "callbacks": 31,
+        "blocked": 0,
+        "retained": 31,
+        "correct": 31,
+        "ambiguous": 0,
+        "missing": [],
+        "extra": [],
+        "interrupted": [],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          0
+        ],
+        "last": [
+          1937500,
+          31,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 32,
+        "presented": 31,
+        "drops": 0,
+        "misses": 0,
+        "corrections": 0,
+        "warning": true,
+        "pass": true
+      },
+      {
+        "name": "middleLoss",
+        "source": 32,
+        "callbacks": 32,
+        "blocked": 1,
+        "retained": 31,
+        "correct": 31,
+        "ambiguous": 0,
+        "missing": [
+          500000
+        ],
+        "extra": [],
+        "interrupted": [
+          562500
+        ],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          0
+        ],
+        "last": [
+          1937500,
+          32,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 33,
+        "presented": 32,
+        "drops": 0,
+        "misses": 1,
+        "corrections": 0,
+        "warning": true,
+        "pass": true
+      },
+      {
+        "name": "lastLoss",
+        "source": 32,
+        "callbacks": 32,
+        "blocked": 1,
+        "retained": 31,
+        "correct": 31,
+        "ambiguous": 0,
+        "missing": [
+          1937500
+        ],
+        "extra": [],
+        "interrupted": [],
+        "metadata": null,
+        "atPlay": null,
+        "first": [
+          0,
+          1,
+          null,
+          null,
+          0
+        ],
+        "last": [
+          1937500,
+          32,
+          null,
+          null,
+          0
+        ],
+        "changes": [],
+        "total": 33,
+        "presented": 32,
+        "drops": 0,
+        "misses": 0,
+        "corrections": 0,
+        "warning": true,
+        "pass": true
+      }
+    ]
+  }
+]
