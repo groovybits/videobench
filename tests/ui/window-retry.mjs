@@ -2,7 +2,7 @@
 // Test only. A window boundary and a nearby edit can leave two holes with
 // too few anchors between them. Recheck both with the same total context.
 // Never infer a match from an offset or replace an accepted pair.
-export async function retryEdit(sequences,baseline,compare,signal) {
+export async function retryEdit(sequences,baseline,compare,signal,shiftContext=false) {
     const margin=16, cap=300, output=[];
     const period=seq=>(seq.at(-1).timeUs-seq[0].timeUs)/(seq.length-1);
     function steady(seq) {
@@ -23,8 +23,12 @@ export async function retryEdit(sequences,baseline,compare,signal) {
         const p=baseline[k];
         output.push(p);
         if (!baseline[k+1] || adjacent(p,baseline[k+1])) continue;
-        const before=Math.min(k+1,margin), after=2*margin-before;
-        if (before<margin && Math.min(baseline[0].reference,baseline[0].candidate)!==0) continue;
+        let before=Math.min(k+1,margin);
+        // An earlier cut can leave fewer than 16 consecutive matches.
+        // In the optional experiment keep at least half on this side.
+        if (shiftContext) while(before>8 && !runAt(k-before+1,before)) before--;
+        const after=2*margin-before;
+        if (k+1<margin && Math.min(baseline[0].reference,baseline[0].candidate)!==0) continue;
         const first=k-before+1;
         if(!runAt(first,before)) continue;
         const {reference:left,candidate:right}=baseline[first];
