@@ -115,3 +115,57 @@ The three direct decodes repeated at 240/240 in each browser. The source timesta
 The ordinary automatic retry only runs on complete clips up to 2.5 s with at most 60 samples. A selected excerpt has different boundaries. For an isolated speed check on this four-second selection, change only the initial `let clip = await read(.5)` to `let clip = await read(.25)` in a separate checkout of `lab/videobench/bench.js` and run the ordinary commands again.
 
 At quarter speed, Firefox returned 63 pairs. Only 52 had the exact expected timestamps. The other 11 differed from the known offset by more than 1 ms. WebKit returned 229 pairs with 228 exact timestamp pairs and no offset error exceeding 1 ms. These are timing discrepancies. A timestamp error alone cannot tell us which pixels the matcher saw. A higher pair count alone is insufficient reason to enable slower capture.
+
+## Exercise fallback after an unsupported track or partial decode
+
+This test installs a fixture reader and fallback in one isolated Playwright page. It uses the local VideoBench browser harness, generated H.264 files and no uploaded media. Leave the fixture reader outside the web root.
+
+From the VideoBench checkout, run [fallback.cjs](fallback.cjs). Use Node and Playwright from that checkout, FFmpeg with libx264 and ffprobe, plus local browsers that support H.264 playback and WebCodecs.
+
+```sh
+export VIDEOBENCH_FIXTURE_CLOCK=/path/to/ffmpeg-phalign/benchmark/experiments/beta7/clock.mjs
+CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node tests/ui/fallback.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/fallback.cjs
+VIDEOBENCH_FIREFOX=1 node tests/ui/fallback.cjs
+```
+
+- Both decks receive the same generated file. VideoBench takes its existing identical-file shortcut. This tests a single capture per job. It does not measure alignment accuracy between different files.
+- The ordinary controls are the exact same MP4 bytes passed through the ordinary player first. ffprobe supplies independent PTS for all 32 pictures. Save CSV must agree on timestamps, row count, both capture warning flags and the other report fields.
+- A two-video-track MP4 exercises a real unsupported layout. A second fixture injects a one-byte short read into only the 31st packet handed to the direct decoder. The ordinary path still receives the original file. Timing checks use display order with B frames.
+- On failure the adapter releases the first video, then uses a fresh media element for ordinary playback. Reusing the first element can miss frame zero while direct decoding runs. A per-signal, per-deck marker keeps the player’s automatic retry on playback and preserves the visible fallback notice without contaminating a later comparison. Browser skipped-picture warnings remain separate.
+- For cancellation the test holds the same packet pending, presses the real Cancel button and confirms no playback fallback and no visible comparison output. A new comparison using the same decks must decode directly with no stale warning. Decoder and frame close counts must balance, with no lingering videos or Blob URLs after cleanup.
+- This is desktop browser automation. A mobile viewport in WebKit does not establish physical iPhone behavior. The test injects a short packet read. No capture paths, credentials or media are exposed publicly.
+
+[Captured results](fallback-results.json) include the checksums of the player, test and reader at the time of the run, before the instrument layout update. Decoder scheduling can change individual counts. A run exits unsuccessfully if the final CSV or timestamps differ, even if both paths returned the same number of pairs.
+
+### Observations from the three desktop engines
+
+| Desktop browser | Two-track control → fallback | Single-track control → fallback | Cancel then retry | Gate |
+| --- | --- | --- | --- | --- |
+| Chrome 159 | 32 → 32, identical CSV | 32 → 32, identical CSV | 27 discarded, retry 32/32 | Pass |
+| WebKit 26.5, 390×844 | 32 → 32, identical CSV | 32 → 32, identical CSV | 28 discarded, retry 32/32 | Pass |
+| Firefox 153 | Backward timestamps → 32 | 26 → 26, different rows | 25 discarded, retry 32/32 | Fail |
+
+The short packet arrived after 27 projected pictures in Chrome and WebKit and after 7 in Firefox. All were discarded before ordinary capture. Cancel never entered fallback. The comparison-specific warning appeared on successful fallbacks and cleared on direct retry. All tracked decoders, output frames, Blob URLs and video elements were released.
+
+In Firefox the single-track ordinary control and fallback each kept all 32 source timestamps. Each had three pairs of adjacent byte-identical preview images at different positions. The six excluded timestamps on each run were precisely those belonging to its three repeated image pairs. FFmpeg decoded 32 distinct source pictures. This demonstrates that verifying timestamps alone misses a failure in sampled picture content. It does not isolate the responsible browser subsystem. These small fixtures measure the capture path. The published alignment score stays unchanged.
+
+## Read an MP4 packet table in a browser worker
+
+[demux.cjs](demux.cjs) is a separate test for a possible Beta 7 capture path. It uses the official [MP4Box.js 2.6.0 npm distribution](https://registry.npmjs.org/mp4box/2.6.0). The package declares BSD-3-Clause and includes the GPAC notice in `package/LICENSE`. The script checks the archive against the registry SHA-512 before reading three modules. The application and deployment contain none of these files.
+
+Use the same Playwright setup as above, Node, tar, FFmpeg with libx264 and FFprobe. Download the pinned archive once outside the repository. The browser tests then run offline. A temporary server bound to 127.0.0.1 serves the test page, worker and modules. The generated files stay local.
+
+```sh
+export VIDEOBENCH_MP4BOX="$(mktemp -d)/mp4box-2.6.0.tgz"
+curl -fsS https://registry.npmjs.org/mp4box/-/mp4box-2.6.0.tgz -o "$VIDEOBENCH_MP4BOX"
+node tests/ui/demux.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/demux.cjs
+VIDEOBENCH_FIREFOX=1 node tests/ui/demux.cjs
+```
+
+The 130-second, 60000/1001 fps AVC fixture has B-frames, a single edit shifting media time by 2,002 ticks at 60,000 ticks/s, and a 13-bit picture number encoded in the pixels. Test the same picture sequence with the index at the end and at the start of the file. The worker reads metadata in chunks of at most 64 KiB. It subtracts the edit offset from composition and decode timestamps. The page seeks to the preceding sync sample, reads the necessary packets in decode order and closes each VideoFrame after reading its number. Only the test runner sees FFprobe results.
+
+On December 22, Chrome 159, desktop WebKit 26.5 and Firefox 153 each matched all 7,793 FFprobe packet offsets, sizes, keyframe flags, DTS and PTS per layout. For each layout the decoded timestamps and picture numbers matched 240/240 opening pictures (0–4 s), 180/180 after a late seek (125–128 s) and 149/149 after a backward seek (8.52–11 s). All three rejected a two-video-track file before decoding.
+
+These counts cover generated AVC inputs. They do not change the fixed alignment score. A test metadata byte limit cannot bound a parser's internal allocations. The experiment leaves arbitrary files, multiple edits, rotation, audio timing, cancellation, production fallback and physical iPhone Safari for separate validation.

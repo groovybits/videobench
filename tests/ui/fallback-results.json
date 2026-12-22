@@ -1,0 +1,517 @@
+{
+  "scope": "Synthetic local identical-file capture, 32 unique decoded source frames (192x108, 16 fps), desktop browsers. WebKit uses a phone-sized viewport.",
+  "code": {
+    "test": "1f0ba12cce95d48e72a68377a3402ac7b2463f7c35ec168cbe5858d49e07a72d",
+    "player": "24d25d2afbbdc28ceaeb467628d1869871a9827620ae325ff990224d42c8ef9e",
+    "clock": "9fa2e10c3cfc2f6f771ce5f7327abbfdf3ca028cfcb16e7c293b15e99af8f052"
+  },
+  "runs": [
+    {
+      "log": "chrome.log",
+      "version": "Browser 159.0.8154.113",
+      "passed": true,
+      "checks": [
+        {
+          "layout": "multi",
+          "mode": "ordinary",
+          "attempts": 0,
+          "reads": 0,
+          "projected": 0,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 0,
+          "closed": 0,
+          "frames": 0,
+          "released": 0,
+          "onPlayback": [
+            0
+          ],
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": false,
+          "captureWarning": false
+        },
+        {
+          "layout": "multi",
+          "mode": "unsupported",
+          "attempts": 1,
+          "reads": 0,
+          "projected": 0,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 0,
+          "closed": 0,
+          "frames": 0,
+          "released": 0,
+          "onPlayback": [
+            0
+          ],
+          "error": "video tracks",
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": true,
+          "captureWarning": false
+        },
+        {
+          "layout": "plain",
+          "mode": "ordinary",
+          "attempts": 0,
+          "reads": 0,
+          "projected": 0,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 0,
+          "closed": 0,
+          "frames": 0,
+          "released": 0,
+          "onPlayback": [
+            0
+          ],
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": false,
+          "captureWarning": false
+        },
+        {
+          "layout": "plain",
+          "mode": "fault",
+          "attempts": 1,
+          "reads": 31,
+          "projected": 27,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 1,
+          "closed": 1,
+          "frames": 27,
+          "released": 27,
+          "onPlayback": [
+            0
+          ],
+          "error": "short packet",
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": true,
+          "captureWarning": false
+        },
+        {
+          "layout": "plain",
+          "mode": "cancel",
+          "attempts": 1,
+          "reads": 31,
+          "projected": 27,
+          "committed": 0,
+          "abandoned": 1,
+          "opened": 1,
+          "closed": 1,
+          "frames": 27,
+          "released": 27,
+          "onPlayback": [],
+          "atGate": true,
+          "exactPTS": false,
+          "outcome": "Comparison cancelled."
+        },
+        {
+          "layout": "plain",
+          "mode": "retry",
+          "attempts": 1,
+          "reads": 32,
+          "projected": 32,
+          "committed": 32,
+          "abandoned": 0,
+          "opened": 1,
+          "closed": 1,
+          "frames": 32,
+          "released": 32,
+          "onPlayback": [],
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": false,
+          "captureWarning": false
+        }
+      ],
+      "differences": []
+    },
+    {
+      "log": "webkit.log",
+      "version": "Browser 26.5",
+      "passed": true,
+      "checks": [
+        {
+          "layout": "multi",
+          "mode": "ordinary",
+          "attempts": 0,
+          "reads": 0,
+          "projected": 0,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 0,
+          "closed": 0,
+          "frames": 0,
+          "released": 0,
+          "onPlayback": [
+            0
+          ],
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": false,
+          "captureWarning": false
+        },
+        {
+          "layout": "multi",
+          "mode": "unsupported",
+          "attempts": 1,
+          "reads": 0,
+          "projected": 0,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 0,
+          "closed": 0,
+          "frames": 0,
+          "released": 0,
+          "onPlayback": [
+            0
+          ],
+          "error": "video tracks",
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": true,
+          "captureWarning": false
+        },
+        {
+          "layout": "plain",
+          "mode": "ordinary",
+          "attempts": 0,
+          "reads": 0,
+          "projected": 0,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 0,
+          "closed": 0,
+          "frames": 0,
+          "released": 0,
+          "onPlayback": [
+            0
+          ],
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": false,
+          "captureWarning": false
+        },
+        {
+          "layout": "plain",
+          "mode": "fault",
+          "attempts": 1,
+          "reads": 31,
+          "projected": 27,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 1,
+          "closed": 1,
+          "frames": 27,
+          "released": 27,
+          "onPlayback": [
+            0
+          ],
+          "error": "short packet",
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": true,
+          "captureWarning": false
+        },
+        {
+          "layout": "plain",
+          "mode": "cancel",
+          "attempts": 1,
+          "reads": 31,
+          "projected": 28,
+          "committed": 0,
+          "abandoned": 1,
+          "opened": 1,
+          "closed": 1,
+          "frames": 28,
+          "released": 28,
+          "onPlayback": [],
+          "atGate": true,
+          "exactPTS": false,
+          "outcome": "Comparison cancelled."
+        },
+        {
+          "layout": "plain",
+          "mode": "retry",
+          "attempts": 1,
+          "reads": 32,
+          "projected": 32,
+          "committed": 32,
+          "abandoned": 0,
+          "opened": 1,
+          "closed": 1,
+          "frames": 32,
+          "released": 32,
+          "onPlayback": [],
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": false,
+          "captureWarning": false
+        }
+      ],
+      "differences": []
+    },
+    {
+      "log": "firefox.log",
+      "version": "Browser 153.0",
+      "passed": false,
+      "checks": [
+        {
+          "layout": "multi",
+          "mode": "ordinary",
+          "attempts": 0,
+          "reads": 0,
+          "projected": 0,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 0,
+          "closed": 0,
+          "frames": 0,
+          "released": 0,
+          "onPlayback": [
+            0
+          ],
+          "exactPTS": false,
+          "outcome": "A · Timestamps run backwards in this clip."
+        },
+        {
+          "layout": "multi",
+          "mode": "unsupported",
+          "attempts": 1,
+          "reads": 0,
+          "projected": 0,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 0,
+          "closed": 0,
+          "frames": 0,
+          "released": 0,
+          "onPlayback": [
+            0
+          ],
+          "error": "video tracks",
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": true,
+          "captureWarning": false
+        },
+        {
+          "layout": "plain",
+          "mode": "ordinary",
+          "attempts": 0,
+          "reads": 0,
+          "projected": 0,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 0,
+          "closed": 0,
+          "frames": 0,
+          "released": 0,
+          "onPlayback": [
+            0
+          ],
+          "repeats": [
+            [
+              437500,
+              500000
+            ],
+            [
+              562500,
+              625000
+            ],
+            [
+              687500,
+              750000
+            ]
+          ],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 26,
+          "csvSHA256": "5e9ce8c349fda7d8494c1a9b053c71ef07bba60ab899c1886db3120f715630a8",
+          "fallbackWarning": false,
+          "captureWarning": false
+        },
+        {
+          "layout": "plain",
+          "mode": "fault",
+          "attempts": 1,
+          "reads": 31,
+          "projected": 7,
+          "committed": 0,
+          "abandoned": 0,
+          "opened": 1,
+          "closed": 1,
+          "frames": 7,
+          "released": 7,
+          "onPlayback": [
+            0
+          ],
+          "error": "short packet",
+          "repeats": [
+            [
+              937500,
+              1000000
+            ],
+            [
+              1062500,
+              1125000
+            ],
+            [
+              1312500,
+              1375000
+            ]
+          ],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 26,
+          "csvSHA256": "dcd8a9f838251c479f8375e4b714a8e494fdf4d7f91821588829adeac36a1143",
+          "fallbackWarning": true,
+          "captureWarning": false
+        },
+        {
+          "layout": "plain",
+          "mode": "cancel",
+          "attempts": 1,
+          "reads": 31,
+          "projected": 25,
+          "committed": 0,
+          "abandoned": 1,
+          "opened": 1,
+          "closed": 1,
+          "frames": 25,
+          "released": 25,
+          "onPlayback": [],
+          "atGate": true,
+          "exactPTS": false,
+          "outcome": "Comparison cancelled."
+        },
+        {
+          "layout": "plain",
+          "mode": "retry",
+          "attempts": 1,
+          "reads": 32,
+          "projected": 32,
+          "committed": 32,
+          "abandoned": 0,
+          "opened": 1,
+          "closed": 1,
+          "frames": 32,
+          "released": 32,
+          "onPlayback": [],
+          "repeats": [],
+          "sourcePTS": 32,
+          "exactPTS": true,
+          "paired": 32,
+          "csvSHA256": "5d3f3921f9488128b457735a53698aeae7c8bb9577ff96056dc72d37bd3197f4",
+          "fallbackWarning": false,
+          "captureWarning": false
+        }
+      ],
+      "differences": [
+        {
+          "mode": "ordinary",
+          "layout": "multi",
+          "noReport": "A · Timestamps run backwards in this clip."
+        },
+        "unsupported CSV differs from ordinary",
+        {
+          "mode": "ordinary",
+          "repeats": [
+            [
+              437500,
+              500000
+            ],
+            [
+              562500,
+              625000
+            ],
+            [
+              687500,
+              750000
+            ]
+          ]
+        },
+        {
+          "mode": "ordinary",
+          "layout": "plain",
+          "missing": [
+            437500,
+            500000,
+            562500,
+            625000,
+            687500,
+            750000
+          ]
+        },
+        {
+          "mode": "fault",
+          "repeats": [
+            [
+              937500,
+              1000000
+            ],
+            [
+              1062500,
+              1125000
+            ],
+            [
+              1312500,
+              1375000
+            ]
+          ]
+        },
+        {
+          "mode": "fault",
+          "layout": "plain",
+          "missing": [
+            937500,
+            1000000,
+            1062500,
+            1125000,
+            1312500,
+            1375000
+          ]
+        },
+        "fault CSV differs from ordinary"
+      ]
+    }
+  ]
+}
