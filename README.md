@@ -67,7 +67,7 @@ For VMAF, follow the [model setup](HOME.md#run-the-copied-command-outside-docker
 
 ## Explore the instruments
 
-The bench opens with empty decks. On wide screens the decks, monitor and report sit side by side. Scroll inside an instrument to see longer readings. On phones, both decks sit above the monitor. Tap **Edit decks** to restore the start times and analysis length during playback or after matching. The report and graphs follow the controls. Switching instruments preserves playback position. Click **Report** to export or print the alignment map. The report describes captured samples. For decoded frame counts, use the native commands with the matching release.
+The bench opens with empty decks. On wide screens the decks, monitor and report sit side by side. The selected instrument expands to show its readings. Longer reports scroll with the page. On phones, both decks sit above the monitor. Tap **Edit decks** to restore the start times and analysis length during playback or after matching. The report and graphs follow the controls. Switching instruments preserves playback position. Click **Report** to export or print the alignment map. The report describes captured samples. For decoded frame counts, use the native commands with the matching release.
 
 * **Streams** shows display size, file duration, size and average data rate, browser presentation statistics and sample intervals for each input.
 * **Picture** switches between overview and level graphs. The [activity traces](SIGNALS.md#perceptual-activity) retain each deck’s clock, including when clips share no pairs.
