@@ -1,20 +1,11 @@
 // Test-only. The browser receives generated files, never ffprobe results or user files.
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
-const {createHash} = require('node:crypto');
-const {mkdtempSync,readFileSync,rmSync} = require('node:fs');
+const {mkdtempSync,rmSync} = require('node:fs');
 const {join,basename} = require('node:path');
 const {chromium,webkit,firefox} = require('playwright');
 
-const tarball = process.env.VIDEOBENCH_MP4BOX;
-assert(tarball,'Set VIDEOBENCH_MP4BOX to the official mp4box-2.6.0.tgz file.');
-const expected = 'qsq+0GXcZfbrDpG6CrSsooha4R9+lMBnYGaaIjKgD/7dSddyERe9Q2FaGceXFvGfRLuAJkFrbI6MOZZInAVpGQ==';
-const bytes = readFileSync(tarball);
-assert.equal(createHash('sha512').update(bytes).digest('base64'),expected,'unverified npm tarball');
-const modules = new Map();
-for(const name of ['mp4box.all.mjs','rolldown-runtime-CNh9ExCG.mjs','styp-BbiO7KT1.mjs']) {
-  modules.set('/'+name,execFileSync('tar',['-xzOf','-','package/dist/'+name],{input:bytes}));
-}
+const {modules}=require('./packet-worker.cjs');
 function media(dir) {
   const ff = args => execFileSync('ffmpeg',['-nostdin','-v','error','-n',...args]);
   const path = join(dir,'tail.mp4'), fast = join(dir,'head.mp4'), dual = join(dir,'two.mp4');
@@ -34,33 +25,6 @@ function oracle(path) {
   assert(packets.some((p,i)=>i && p.pts < packets[i-1].pts));
   return packets.map(p=>[+p.pos,+p.size,p.dts,p.pts,p.flags.includes('K')]);
 }
-// The worker reads metadata in 64 KiB increments, skipping mdat where possible.
-// These post-parse checks describe our fixtures. They do not harden a parser.
-async function indexFile(file, createFile) {
-  const reader = createFile(false);
-  let cursor = 0, total = 0, info;
-  reader.onReady = snapshot => {info = snapshot;};
-  reader.onError = (_,message) => {throw Error(message);};
-  while(!info) {
-    const bytes = await file.slice(cursor,cursor+65536).arrayBuffer();
-    total += bytes.byteLength;
-    if(!bytes.byteLength || total > 1024*1024) throw Error('metadata budget');
-    bytes.fileStart = cursor;
-    const next = reader.appendBuffer(bytes);
-    if(!info && !(next>cursor && next<file.size)) throw Error('metadata offset');
-    cursor = next;
-  }
-  if(info.isFragmented || info.videoTracks.length !== 1) return {skip:'track layout'};
-  const track = info.videoTracks[0], edit = track.edits?.[0];
-  if(!track.codec.startsWith('avc1.') || track.edits?.length!==1 || edit.media_time<0 ||
-     edit.media_rate_integer!==1 || edit.media_rate_fraction!==0) return {skip:'format'};
-  const samples = reader.getTrackSamplesInfo(track.id);
-  const avc = samples[0].description.avcC;
-  const description = await file.slice(avc.start+avc.hdr_size,avc.start+avc.size).arrayBuffer();
-  const packets = samples.map(s=>[s.offset,s.size,s.dts-edit.media_time,s.cts-edit.media_time,s.is_sync]);
-  return {packets, codec:track.codec, description, scale:track.timescale, shift:edit.media_time, total};
-}
-
 async function exercise(input, windows) {
   const file = input.files[0];
   const worker = new Worker('/worker.mjs',{type:'module'});
@@ -133,8 +97,6 @@ async function exercise(input, windows) {
     } : {});
     const ctx=await browser.newContext({serviceWorkers:'block'});
     const page=await ctx.newPage(), unexpected=[];
-    modules.set('/worker.mjs',Buffer.from("import {createFile} from './mp4box.all.mjs';\n"+indexFile.toString()+
-      "\nself.onmessage = async event=>self.postMessage(await indexFile(event.data,createFile));"));
     // Some browser drivers do not intercept imports inside module workers.
     // An ephemeral loopback host serves only the test page and pinned modules.
     server=require('node:http').createServer((req,res)=>{

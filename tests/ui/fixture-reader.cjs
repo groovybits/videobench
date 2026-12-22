@@ -38,8 +38,9 @@ module.exports = async function installFixtureReader(page, url) {
 ` + playback);
   await page.route(url+'fixture-clock.js', route =>
     route.fulfill({contentType:'text/javascript',body:reader}));
+  const trackModule=process.env.VIDEOBENCH_MP4BOX ? '/packet-index.mjs' : './fixture-clock.js';
   await page.route(url+'bench.js?*', route => route.fulfill({
     contentType:'text/javascript',
-    body:"import {readTrack,decodeWindow,paint} from './fixture-clock.js';\n"+js,
+    body:"import {readTrack} from '"+trackModule+"';\nimport {decodeWindow,paint} from './fixture-clock.js';\n"+js,
   }));
 };

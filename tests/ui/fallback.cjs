@@ -59,7 +59,8 @@ async function install(p) {
                         // original File used for the ordinary playback control.
                         const packets = { slice(...args) {
                             const part = file.slice(...args);
-                            if (++t.reads !== 31) return part;
+                            if (++t.reads % 31 !== 0) return part;
+                            if (t.mode === 'recover' && t.reads === 31) return part.slice(0,part.size-1);
                             if (t.mode === 'fault') return part.slice(0,part.size-1);
                             if (t.mode !== 'cancel') return part;
                             return {arrayBuffer:() => new Promise((_,reject) => {
@@ -67,7 +68,7 @@ async function install(p) {
                                 signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
                             })};
                         }};
-                        const {result} = await decodeWindow(packets,track,startUs,limitUs,frame=>{
+                        const decode = () => decodeWindow(packets,track,startUs,limitUs,frame=>{
                             check(signal);
                             expectProgress();
                             paint(ctx,frame,track.turn);
@@ -75,6 +76,19 @@ async function install(p) {
                             t.projected++;
                             return {timeUs:frame.timestamp,interrupted:false,image};
                         },signal);
+                        // Discard all buffered images on a short read. Only try once
+                        // more, with the same index and a fresh decoder. An abort,
+                        // invalid index or unsupported track cannot start a retry.
+                        let outcome;
+                        try { outcome = await decode(); }
+                        catch (e) {
+                            if (finished || signal.aborted || e.message !== 'short packet') throw e;
+                            t.discarded = t.projected;
+                            if (t.committed || t.opened !== t.closed) throw Error('incomplete cleanup');
+                            t.restarts++;
+                            outcome = await decode();
+                        }
+                        const {result} = outcome;
                         if (finished) return;
                         check(signal);
                         checkSize(true);
@@ -124,9 +138,11 @@ async function install(p) {
     };
   });
   await p.route(url+'fixture-clock.js', route => route.fulfill({contentType:'text/javascript',body:reader}));
+  const trackModule=process.env.VIDEOBENCH_MP4BOX ? '/packet-index.mjs' : './fixture-clock.js';
   await p.route(url+'bench.js?*', route => route.fulfill({
-    contentType:'text/javascript', body:"import {readTrack,decodeWindow,paint} from './fixture-clock.js';\n"+js,
+    contentType:'text/javascript', body:"import {readTrack} from '"+trackModule+"';\nimport {decodeWindow,paint} from './fixture-clock.js';\n"+js,
   }));
+  p.on('requestfailed',r=>console.error('Request failed',new URL(r.url()).pathname,r.failure()?.errorText));
   await p.reload();
   await p.waitForFunction(()=>window.liveURLs && !document.querySelector('#demo').disabled);
 }
@@ -154,7 +170,7 @@ run(async ({p, fixture, click, text, done, requests}) => {
       if (await p.locator('#clear').isEnabled()) await click('clear');
       for (const side of ['a','b']) await p.locator('#'+side).setInputFiles(file);
     }
-    await p.evaluate(mode=>{window.trial={mode,attempts:0,reads:0,projected:0,committed:0,abandoned:0,
+    await p.evaluate(mode=>{window.trial={mode,attempts:0,reads:0,projected:0,restarts:0,discarded:0,committed:0,abandoned:0,
       opened:0,closed:0,frames:0,released:0,onPlayback:[]};},mode);
     await click('compare');
     if (mode==='cancel') {
@@ -166,18 +182,27 @@ run(async ({p, fixture, click, text, done, requests}) => {
     const t = await p.evaluate(()=>window.trial);
     console.log(mode, file===multi?'multi':'plain',JSON.stringify(t),status);
     assert.equal(t.attempts,Number(mode!=='ordinary'));
-    assert.equal(t.opened,Number(['fault','cancel','retry'].includes(mode)));
+    const restart = ['recover','fault'].includes(mode), direct = ['recover','retry'].includes(mode);
+    assert.equal(t.restarts,Number(restart));
+    assert.equal(t.opened,restart?2:Number(['cancel','retry'].includes(mode)));
+    if (restart) {
+      assert(t.discarded>0 && t.discarded<pts.length);
+      assert.equal(t.reads,mode==='recover'?31+pts.length:62);
+    }
     assert.equal(t.opened,t.closed);
     assert.equal(t.frames,t.released);
     assert.equal(t.abandoned,Number(mode==='cancel'));
-    assert.equal(t.committed,mode==='retry'?pts.length:0);
-    if (mode==='cancel'||mode==='retry') assert.deepEqual(t.onPlayback,[]);
+    assert.equal(t.committed,direct?pts.length:0);
+    if (mode==='cancel'||direct) assert.deepEqual(t.onPlayback,[]);
     else {
       assert([1,2].includes(t.onPlayback.length));
       assert(t.onPlayback.every(prior=>prior===0),'No partially decoded pictures in a playback run');
     }
     assert.equal(t.error,mode==='unsupported'?'video tracks':mode==='fault'?'short packet':undefined);
-    if (mode==='fault'||mode==='cancel') assert(t.projected>0 && t.projected<pts.length);
+    if (mode==='fault'||mode==='cancel') {
+      assert(t.projected>t.discarded && t.projected-t.discarded<pts.length);
+    }
+    if (direct) assert.equal(t.projected-t.discarded,pts.length);
     assert.equal(await p.locator('#decoding video').count(),0);
     if (mode==='cancel') {
       assert.match(status,/Comparison cancelled/);
@@ -228,11 +253,14 @@ run(async ({p, fixture, click, text, done, requests}) => {
   if (await compare('unsupported',multi)!==baselineMulti) differences.push('unsupported CSV differs from ordinary');
   const baselinePlain = await compare('ordinary',plain);
   if (await compare('fault',plain)!==baselinePlain) differences.push('fault CSV differs from ordinary');
+  const recovered = await compare('recover',plain);
   await compare('cancel',plain);
-  await compare('retry'); // Keep both decks selected after cancellation.
+  const fresh = await compare('retry'); // Keep both decks selected after cancellation.
+  assert(recovered && fresh && recovered===fresh, 'Recovered CSV must match a clean direct run');
+  console.log('PASS single restart and clean comparison CSV agree.');
   await click('clear');
   await clean();
   console.log('Clock and CSV differences',JSON.stringify(differences));
   assert.deepEqual(differences,[]);
   console.log('PASS: both fallback reports match ordinary controls, cancellation and retry clean.');
-});
+}, {packetWorker:Boolean(process.env.VIDEOBENCH_MP4BOX)});

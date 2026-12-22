@@ -2,6 +2,8 @@
 
 ## After Beta 6
 
+* [Run the MP4 index worker with the player](tests/ui/CAPTURE.md#feed-the-worker-index-to-the-player) in desktop tests. Check late portrait selections, drift exports and a single clean decoder restart after an incomplete packet. Keep ordinary playback differences visible.
+
 * [Check decoder fallback and cancellation](tests/ui/CAPTURE.md#exercise-fallback-after-an-unsupported-track-or-partial-decode). Record differences between browser timestamps, sampled pixels and exported pairs. Firefox playback can repeat a picture while advancing the clock.
 * [Compare MP4Box.js packet tables](tests/ui/CAPTURE.md#read-an-mp4-packet-table-in-a-browser-worker) and decoded picture numbers against FFprobe and the generated sequence at the start, after a late seek and after a backward seek.
 

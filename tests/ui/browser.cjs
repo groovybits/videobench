@@ -7,9 +7,7 @@ const gecko = process.env.VIDEOBENCH_FIREFOX === '1';
 const mobileWebKit = process.env.VIDEOBENCH_WEBKIT === '1';
 
 const lab = path.resolve(__dirname, '../../lab');
-const base = 'https://bench.example.org/lab/';
 const media = 'https://clips.example.org/';
-const bench = base + 'videobench/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
   'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'filters.js', 'sync.js', 'example-reports.js',
@@ -25,13 +23,24 @@ async function run(test, options = {}) {
   assert.match(path.basename(dir), /^videobench\.[a-zA-Z0-9]{8}$/);
   const fixture = name => path.join(dir, name);
   const errors = [], requests = [];
-  let browser;
+  let browser,server;
   try {
+    let base='https://bench.example.org/lab/';
+    if (options.packetWorker) {
+      const {once}=require('node:events');
+      server=require('./packet-worker.cjs').startServer();
+      const lines=require('node:readline').createInterface({input:server.stdout});
+      const [address]=await once(lines,'line',{signal:AbortSignal.timeout(8000)});
+      lines.close();
+      assert.match(address,/^http:\/\/127\.0\.0\.1:\d+\/videobench\/$/);
+      base=new URL('/',address).href;
+    }
+    const bench=base+'videobench/';
     browser = gecko ? await firefox.launch() : mobileWebKit ? await webkit.launch() : await chromium.launch({
       executablePath: process.env.CHROME_PATH || undefined,
       args: ['--disable-background-networking', '--disable-extensions',
              ...(options.defaultGraphics ? [] : ['--disable-gpu']),
-             '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND'],
+             '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND'+(server?', EXCLUDE 127.0.0.1':'')],
     });
     const context = await browser.newContext({
       viewport: mobileWebKit ? {width:390,height:844} : {width:1400,height:980},
@@ -42,6 +51,8 @@ async function run(test, options = {}) {
       const req = route.request(), url = req.url();
       if (url.startsWith('blob:')) return route.continue();
       if (req.method() === 'GET' && !req.postData()) {
+        if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
+            require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:beta6|desk1|shelf1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
@@ -103,6 +114,7 @@ async function run(test, options = {}) {
     await test({p, click, text, done, fixture, media, requests, clips, openTools});
     assert.deepEqual(errors, []);
   } finally {
+    server?.kill();
     try { await browser?.close(); }
     finally { rmSync(dir, {recursive: true, force: true}); }
   }

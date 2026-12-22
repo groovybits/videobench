@@ -169,3 +169,32 @@ The 130-second, 60000/1001 fps AVC fixture has B-frames, a single edit shifting 
 On December 22, Chrome 159, desktop WebKit 26.5 and Firefox 153 each matched all 7,793 FFprobe packet offsets, sizes, keyframe flags, DTS and PTS per layout. For each layout the decoded timestamps and picture numbers matched 240/240 opening pictures (0–4 s), 180/180 after a late seek (125–128 s) and 149/149 after a backward seek (8.52–11 s). All three rejected a two-video-track file before decoding.
 
 These counts cover generated AVC inputs. They do not change the fixed alignment score. A test metadata byte limit cannot bound a parser's internal allocations. The experiment leaves arbitrary files, multiple edits, rotation, audio timing, cancellation, production fallback and physical iPhone Safari for separate validation.
+
+## Feed the worker index to the player
+
+Set both archive and clock paths as above. The tests use the verified archive in a same-origin worker, with a loopback server for the player and audio worklet. The experiment imports only the sample decoder and renderer from the fixture clock. The worker supplies the MP4 index. The two inputs are generated independently. Keep the optional harness off public servers.
+
+```sh
+export VIDEOBENCH_FIXTURE_CLOCK=/path/to/ffmpeg-phalign/benchmark/experiments/beta7/clock.mjs
+node tests/ui/graph-clock.cjs
+VIDEOBENCH_PORTRAIT=1 node tests/ui/graph-clock.cjs
+node tests/ui/fallback.cjs
+```
+
+Repeat with `VIDEOBENCH_WEBKIT=1` or `VIDEOBENCH_FIREFOX=1`. The [machine-readable observations](packet-results.json) record a separate run for each browser and test. Counts are per generated case. They stay outside the frozen comparison set.
+
+The landscape run starts at 0.500 s and 1.501 s. The portrait run uses 270×480 AVC plus AAC clips lasting about 24 and 25 seconds, starting at 18.500 s and 19.501 s. Both use a four-second window at 60000/1001 fps. FFprobe provides independent picture timestamps. FFmpeg decodes audio for the separate reference measurement. The programmed sound delay changes from 1,001 to 1,081 ms, with 15 ms tolerance away from the transition. A blank at the transition is allowed. The test also checks the continuity of 160 audio bins per deck and the 15-window drift export.
+
+| Desktop browser | Landscape exact pairs | Portrait exact pairs | Short read once | Persistent short read, ordinary playback | Two video tracks, ordinary playback |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chrome 159 | 240/240 | 240/240 | 32/32 | 32/32 | 32/32 |
+| WebKit 26.5 | 240/240 | 240/240 | 32/32 | 32/32 | 32/32 |
+| Firefox 153 | 240/240 | 240/240 | 32/32 | 30/32 | 22/32 |
+
+### Restart once from a clean decoder
+
+On an injected short read of packet 31, the test discards every projected image, closes the decoder, and tries once more with the same index. All three engines reproduced the complete 32-pair CSV byte for byte against a clean direct run. Cancel bypassed the retry and playback fallback. The next job used the same files and returned 32 pairs in each browser.
+
+The persistent fault shortens the packet on both attempts. Unsupported tracks and persistent failures still require ordinary capture. Firefox failed that comparison. The 30-pair and 22-pair results each had all 32 source timestamps but contained one and five pairs of repeated neighboring images, respectively. Both ordinary controls returned 32 pairs on this run. The strict Firefox parity check deliberately exits with an error. An earlier WebKit run returned all 32 rows with a different skipped-picture flag. The final WebKit run passed. A single successful run cannot establish reliability.
+
+These tests use upright, single-edit AVC and a small controlled index. They do not enable a new reader for visitors. Before promotion, validate input and allocation limits, rotation and other edit lists, reliable fallback and cancellation, range and HDR behavior, and physical iPhone Safari. On the phone, check independent starts, playback, the wipe, sound switching, scrubbing, all seven panels and exported timestamps against the source clock. Preserve any capture warnings and withhold quality scores when no pairs are accepted.

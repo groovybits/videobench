@@ -5,10 +5,16 @@ const {readFileSync}=require('node:fs');
 
 const rate=48000,lead=48048,step=3840;
 const ff=(...args)=>execFileSync('ffmpeg',['-nostdin','-v','error',...args],{maxBuffer:32*1024*1024});
+// Repeat the same four-second measurement late in 24 s / 25 s portrait clips.
+const portrait=process.env.VIDEOBENCH_PORTRAIT==='1';
+const shift=portrait?18:0;
+const startOf=id=>shift+(id==='a'?.5:1.501);
 function makePair(fixture){
+  const duration=portrait?24:5;
+  const size=portrait?'270x480':'320x180';
   // The inserted video is 60 pictures, exactly 1.001 s. Delay the sound by an
   // extra 80 ms halfway through the selected interval.
-  const pcm=Buffer.alloc(rate*5*4);
+  const pcm=Buffer.alloc(rate*duration*4);
   let seed=31,level;
   for(let i=0;i<pcm.length/4;i++){
     if(i%960===0) {
@@ -17,19 +23,20 @@ function makePair(fixture){
     }
     pcm.writeFloatLE(level*Math.sin(2*Math.PI*400*i/rate),i*4);
   }
-  const mid=2.5*rate*4;
+  const mid=(shift+2.5)*rate*4;
   const delayed=Buffer.concat([Buffer.alloc(lead*4),pcm.subarray(0,mid),Buffer.alloc(step*4),pcm.subarray(mid,-step*4)]);
   const clocks=[],audio=[];
   for(const [deck,data] of [['a',pcm],['b',delayed]]){
     const file=fixture('drift-'+deck+'.mp4');
-    const vf=['drawbox=x=0:y=0:w=320:h=28:color=black:t=fill'];
-    for(let i=0;i<9;i++) vf.push("drawbox=x="+35*i+":y=0:w=35:h=28:color=white:t=fill:enable='eq(mod(trunc(n/"+(1<<i)+"),2),1)'");
+    const bar=portrait?24:35;
+    const vf=['drawbox=x=0:y=0:w=iw:h=28:color=black:t=fill'];
+    for(let i=0;i<(portrait?11:9);i++) vf.push("drawbox=x="+bar*i+":y=0:w="+bar+":h=28:color=white:t=fill:enable='eq(mod(trunc(n/"+(1<<i)+"),2),1)'");
     if(deck==='b')vf.push('tpad=start_mode=clone:start=60');
-    execFileSync('ffmpeg',['-v','error','-n','-f','lavfi','-i','testsrc2=size=320x180:rate=60000/1001:duration=5',
+    execFileSync('ffmpeg',['-v','error','-n','-f','lavfi','-i',`testsrc2=size=${size}:rate=60000/1001:duration=${duration}`,
       '-f','f32le','-ar','48000','-ac','1','-i','pipe:0','-vf',vf.join(','),'-c:v','libx264','-preset','veryfast',
       '-crf','16','-g','60','-sc_threshold','0','-bf','2','-threads','2','-c:a','aac','-b:a','128k','-movflags','+faststart',file],{input:data});
     const rows=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','v:0','-show_entries','frame=best_effort_timestamp_time','-of','json',file])).frames;
-    const start=deck==='a'?500000:1501000;
+    const start=Math.round(startOf(deck)*1e6);
     clocks.push(rows.map(r=>Math.round(+r.best_effort_timestamp_time*1e6)).filter(us=>us>=start&&us<start+4000000));
     const raw=ff('-i',file,'-map','0:a:0','-ac','1','-ar','48000','-f','f32le','pipe:1');
     audio.push(new Float32Array(raw.buffer,raw.byteOffset,raw.length/4));
@@ -50,7 +57,7 @@ function makePair(fixture){
     }
     return lag;
   }
-  const lag=[delay(700),delay(3100)];
+  const lag=[delay(shift*1000+700),delay(shift*1000+3100)];
   console.log('FFmpeg audio offset before and after in ms',lag);
   assert.deepEqual(lag,[1001,1081]);
   return clocks;
@@ -65,7 +72,7 @@ const main=async({p,click,done,fixture,text,requests})=>{
   }
   for(const id of ['a','b']){
     await el(id).setInputFiles(fixture('drift-'+id+'.mp4'));
-    await el('start-'+id).fill(id==='a'?'0.500':'1.501');
+    await el('start-'+id).fill(startOf(id).toFixed(3));
   }
   await el('span').fill('4');await click('compare');await done();
   console.log('Reader',messages,'pairs',await text('count'),await text('status'));
@@ -92,7 +99,7 @@ const main=async({p,click,done,fixture,text,requests})=>{
     assert(await p.getByRole('button',{name:key}).isVisible(),await text('audio-panel'));
     const bins=(await csv(key)).filter(r=>r[0]===1);
     console.log('Audio bins',id,bins.length,bins[0][1],bins.at(-1)[2]);
-    const start=id==='a' ? .5 : 1.501;
+    const start=startOf(id);
     assert.equal(bins.length,160);
     assert.equal(bins[0][1],start);
     assert(Math.abs(bins.at(-1)[2]-start-4)<.05);
@@ -103,9 +110,9 @@ const main=async({p,click,done,fixture,text,requests})=>{
   const sync=await csv('Save A/V timing');
   assert.equal(sync.length,15);
   console.log('Drift',sync.map(r=>r[3]));
-  assert(sync.every(([t,v],k)=>t===700+250*k&&v===1001));
+  assert(sync.every(([t,v],k)=>t===shift*1000+700+250*k&&v===1001));
   for(const expected of [0,80]){
-    const rows=sync.filter(([t,,,d])=>d!==null&&(expected?t>=2900:t<2200));
+    const rows=sync.filter(([t,,,d])=>d!==null&&(expected?t>=shift*1000+2900:t<shift*1000+2200));
     assert(rows.length>=3 && rows.every(r=>Math.abs(r[3]-expected)<=15),JSON.stringify(rows));
   }
   assert.deepEqual(requests,[]);
@@ -120,7 +127,8 @@ async function run(test) {
   const {mkdtempSync,rmSync}=require('node:fs');
   const {chromium,webkit,firefox}=require('playwright');
   const dir=mkdtempSync(join(require('node:os').tmpdir(),'graph-clock-'));
-  const server=spawn('python3',['-B','tools/serve.py','--port','0'],{cwd:join(__dirname,'../..'),stdio:['ignore','pipe','inherit']});
+  const server=process.env.VIDEOBENCH_MP4BOX && process.env.VIDEOBENCH_FIXTURE_CLOCK
+    ? require('./packet-worker.cjs').startServer() : spawn('python3',['-B','tools/serve.py','--port','0'],{cwd:join(__dirname,'../..'),stdio:['ignore','pipe','inherit']});
   const lines=createInterface({input:server.stdout});
   let browser;
   try {
