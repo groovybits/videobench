@@ -43,3 +43,11 @@ python3 desktop/macos/tests/check-export.py pairs.csv reference.mp4 encode.mp4 -
 ```
 
 Without `--require-clean` the check reports clip-wide warnings separately from timestamp coverage. A warning repeated in every row describes one clip. The check cannot establish pixel identity. Use the [capture tests](../../tests/ui/) for picture controls. This development shell inherits WebKit codec support and capture limits.
+
+For an automated smoke test, install Playwright with WebKit, Node 20 or newer, FFmpeg and FFprobe. Run the following after the server check.
+
+```sh
+node desktop/macos/tests/player.cjs
+```
+
+The headless browser opens the actual bundled server, checks the 23-pair demo, then compares two generated four-second clips and downloads a report. Pass two same-clock MP4s to repeat with other controls. Add `--require-clean` to fail on a capture warning. Native window controls, open panels and save dialogs still need a manual test.
