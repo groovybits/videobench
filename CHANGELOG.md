@@ -2,6 +2,8 @@
 
 ## After Beta 6
 
+* [Check the published Podman images and rollback](tests/queue/PUBLISHED.md) using versioned assets, one and three queue slots and fixed resource limits.
+
 * [Run the MP4 index worker with the player](tests/ui/CAPTURE.md#feed-the-worker-index-to-the-player) in desktop tests. Check late portrait selections, drift exports and a single clean decoder restart after an incomplete packet. Keep ordinary playback differences visible.
 
 * [Check decoder fallback and cancellation](tests/ui/CAPTURE.md#exercise-fallback-after-an-unsupported-track-or-partial-decode). Record differences between browser timestamps, sampled pixels and exported pairs. Firefox playback can repeat a picture while advancing the clock.
