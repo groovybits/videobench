@@ -2,7 +2,7 @@
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta6';
 import { schedule, QueueError } from './queue.js?v=beta6';
 import { example, demoTones } from './demo.js?v=tones1';
-import { transport, deltaImage, counter } from './scopes.js?v=beta6';
+import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=beta6';
 import { mountPreview, prepareActivity } from './preview.js?v=shelf1';
 import { mountConsole } from './console.js?v=beta6';
 import { loadFeed, validateFeedURL } from './feed.js';
@@ -789,7 +789,7 @@ function sparse(samples, startUs, duration) {
 }
 // The macOS shell grants a file only from its own picker. The page has no
 // path-based read API. Browser jobs retain the presentation-clock safeguards.
-const desktop = window.webkit?.messageHandlers?.videoBenchCapture;
+const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
 const selected = {a:null,b:null};
 function selectLocal(side, file) {
     if (!desktop) return;
@@ -884,7 +884,7 @@ async function macClip(side, file, mime, startUs, expected, signal) {
     return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
 }
 
-async function localClips(signal, starts, inspect) {
+async function localClips(signal, starts, inspect, job = {}) {
     const clips = [];
     let identical = false;
     for (const side of sides) {
@@ -892,7 +892,7 @@ async function localClips(signal, starts, inspect) {
         const file = files[side];
         if (!file) { clips.push(null); continue; }
         display('placeholder', 'Opening ' + id + '…');
-        display('help', task.background ? 'Checking local video…' : 'Keep this tab visible');
+        display('help', job.background ? 'Checking local video…' : 'Keep this tab visible');
         status('Checking clip ' + id + '…');
         const mime = await readHeader(file, id, signal);
         check(signal);
@@ -906,14 +906,14 @@ async function localClips(signal, starts, inspect) {
                 break;
             }
         }
-        if (task.background) {
+        if (job.background) {
             const clip = await macClip(side,file,mime,starts[side],inspect ? undefined : clips[0]?.aspect,signal);
             check(signal);
             if (clip) {
                 clips.push(clip);
                 continue;
             }
-            task.background = false;
+            job.background = false;
             if (document.hidden) throw new ClipError(id+' · This clip needs visible playback. Return to VideoBench and retry.');
             display('help', 'Playback fallback · Keep the window visible');
         }
@@ -1359,7 +1359,7 @@ function sourceSession(clips) {
     const master = clips.reduce((a,b) => a.length >= b.length ? a : b);
     const duration = master.length;
     const slider = $('timeline');
-    let current = 0, timer = 0, generation = 0, lastCorrection = 0, targetRate = 1;
+    let current = 0, timer = null, generation = 0, lastCorrection = 0, targetRate = 1;
     const stamp = seconds => counter({timeUs:seconds*1e6});
     function update(elapsed) {
         current = Math.max(0, Math.min(duration, elapsed));
@@ -1392,7 +1392,8 @@ function sourceSession(clips) {
     }
     function pause() {
         generation++;
-        cancelAnimationFrame(timer);
+        timer?.();
+        timer = null;
         for (const c of clips) c.video.pause();
     }
     function play(rate, loop) {
@@ -1430,14 +1431,14 @@ function sourceSession(clips) {
                 }
             }
             if (Math.abs(current-elapsed) >= .05) update(elapsed);
-            timer = requestAnimationFrame(tick);
+            timer = playbackFrame(tick);
         }
         Promise.all(clips.filter(c => current < c.length).map(c => c.video.play())).catch(() => {
             if (version !== generation) return;
             player.stop();
             status('Tap Play on the monitor to resume local playback.', true);
         });
-        timer = requestAnimationFrame(tick);
+        timer = playbackFrame(tick);
     }
     function render(view, split) {
         show('wipe', view === 'wipe');
@@ -1510,7 +1511,7 @@ async function watch() {
     const controller = new AbortController(), {signal} = controller;
     reset('Opening local video…');
     status('Opening the local sources…');
-    task = {controller};
+    task = {controller, background:!!desktop};
     sync();
     const clips = [];
     signal.addEventListener('abort', () => {
@@ -1587,7 +1588,7 @@ async function run(demo, inspect = false) {
                 task.nativeJob = true;
                 await nativeRequest(signal,{op:'begin'});
             }
-            const {sequences, skipped, truncated, seek, identical, partial, reason, metadata} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect);
+            const {sequences, skipped, truncated, seek, identical, partial, reason, metadata} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect,task);
             check(signal);
             display('placeholder', 'Aligning samples…');
             display('help', 'FrameAlign · Rust in WebAssembly');

@@ -174,6 +174,35 @@ export function rack(parent) {
 
 // One audible element at a time, limited to the chosen clip. Keep audio in
 // source time. Never decode an entire user track into an unbounded PCM array.
+// Animation callbacks may stop while macOS covers the window. Follow the
+// real playback clock at a lower refresh rate until the monitor is visible.
+const macHost = !!globalThis.webkit?.messageHandlers?.videoBenchCapture;
+export function playbackFrame(draw) {
+    if (!macHost) {
+        const id = requestAnimationFrame(draw);
+        return () => cancelAnimationFrame(id);
+    }
+    let timer, frame;
+    function cancel() {
+        clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        document.removeEventListener('visibilitychange',schedule);
+    }
+    function fire(now) {
+        cancel();
+        draw(now);
+    }
+    function schedule() {
+        clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        if (document.hidden) timer=setTimeout(()=>fire(performance.now()),80);
+        else frame=requestAnimationFrame(fire);
+    }
+    document.addEventListener('visibilitychange',schedule);
+    schedule();
+    return cancel;
+}
+
 export function transport({getResult,files,seek,wipe,selectDeck}) {
     const el=id=>document.getElementById(id);
     const bank=make('div',null,'keybank');
@@ -201,7 +230,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         if (pressed!==undefined) b.setAttribute('aria-pressed',String(pressed));
         b.addEventListener('click',fn);buttons.push(b);row.append(b);return b;
     }
-    let current=0, playing=false, loop=false, mode='wipe', sound='off', timer=0, last=0, elapsed=0, rate=1;
+    let current=0, playing=false, loop=false, mode='wipe', sound='off', timer=null, last=0, elapsed=0, rate=1;
     let audio=null, token=0, previous=-1, ctx, toneSource, gain, changes=0;
     const lights=(group,active)=>{for(const [id,b] of Object.entries(group))b.setAttribute('aria-pressed',String(id===active))};
     // A solo timeline indexes one deck directly. Never invent a pair for playback.
@@ -309,7 +338,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     }
     function stop() {
         const refresh=playing&&!source;
-        cancelAnimationFrame(timer);playing=false;silence();source?.pause();
+        timer?.();timer=null;playing=false;silence();source?.pause();
         if (refresh) el('bay-scopes').dispatchEvent(new Event('benchactive'));
         play.textContent='▶';labelControls();
         play.setAttribute('aria-pressed','false');
@@ -333,7 +362,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
             if(loop){seek(0);elapsed=0;startAudio()}
             else {stop();return}
         }
-        timer=requestAnimationFrame(step);
+        timer=playbackFrame(step);
     }
     function toggle(){
         if(playing){stop();return}
@@ -347,7 +376,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         if(current===n-1)seek(0);
         elapsed=0;changes=0;last=performance.now();playing=true;
         play.textContent='Ⅱ';labelControls();
-        play.setAttribute('aria-pressed','true');startAudio();timer=requestAnimationFrame(step);
+        play.setAttribute('aria-pressed','true');startAudio();timer=playbackFrame(step);
     }
     const home=key(video,'rewind','Return to first pair','↤',()=>{stop();if(source)source.seek(0);else seek(0)});
     const play=key(video,'play','Play matched pairs','▶',toggle,false);
@@ -396,7 +425,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     speaker.append(volume,hint);buttons.push(volume);
     bank.append(video,speaker);document.querySelector('.transport').append(bank);
     for(const id of ['prev','next','timeline','jump','print'])el(id)?.addEventListener(id==='timeline'?'input':'click',stop,true);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+    if (!macHost) document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
     window.addEventListener('beforeprint',stop);
     const rackDisplay=rack(el('instruments'));
     function draw(left,right,pair,position) {
