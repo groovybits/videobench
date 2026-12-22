@@ -13,9 +13,9 @@ export function videoOffsets({pairs, sequences:[a,b], starts}) {
 // Resample summaries onto a common 5 ms grid. Limit log levels to −60 dBFS.
 function levels(track) {
     const {syncEnvelope:values, syncStepMs:step} = track;
-    const out = [];
-    for (let t = 0; t < Math.min(4000, values.length * step); t += 5) {
-        out.push(20 * Math.log10(Math.max(.001, values[Math.floor(t / step)])));
+    const out = new Float32Array(Math.ceil(values.length * step / 5));
+    for (let i = 0; i < out.length; i++) {
+        out[i] = 20 * Math.log10(Math.max(.001, values[Math.floor(i * 5 / step)]));
     }
     return out;
 }
@@ -47,10 +47,15 @@ export function estimateDrift(points, tracks, starts) {
     const [a,b]=tracks.map(levels);
     const origin=(starts.b-starts.a)/1000;
     const windows=[];
-    let baseline;
+    // The matched timeline is ordered. Advance both endpoints monotonically
+    // instead of rescanning the whole clip for each 400 ms window.
+    let baseline, first=0, end=0;
     for (let i=0; i+80<=a.length; i+=50) {
         const lo=i*5;
-        const frames=points.filter(p=>p.elapsed>=lo && p.elapsed<lo+400);
+        while (first<points.length && points[first].elapsed<lo) first++;
+        end=Math.max(end,first);
+        while (end<points.length && points[end].elapsed<lo+400) end++;
+        const frames=points.slice(first,end);
         const center=frames.reduce((p,q)=>!p || Math.abs(q.elapsed-lo-200)<Math.abs(p.elapsed-lo-200) ? q : p, null);
         const row={time:lo+200, pair:center?.pair, video:center?.video, audio:null, r:null, drift:null};
         windows.push(row);

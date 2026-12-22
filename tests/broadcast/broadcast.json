@@ -1,0 +1,965 @@
+{
+  "versions": {
+    "cli": "framealign 0.3.0-alpha.9-bridge.16",
+    "bridge": "ffmpeg version 9.0.1-framealign-0.3.0-alpha.9-bridge.16 Copyright (c) 2000-2026 the FFmpeg developers",
+    "generator": "ffmpeg version 9.0.1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "probe": "ffprobe version 9.0.1 Copyright (c) 2007-2026 the FFmpeg developers"
+  },
+  "expected_pairs_per_case": 22,
+  "cases": [
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "h264",
+        "profile": "High 4:2:2",
+        "pix_fmt": "yuv422p",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "h264",
+        "profile": "High 4:2:2",
+        "pix_fmt": "yuv422p",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv422p",
+          "yuv422p"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "h264",
+        "profile": "High 4:2:2",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "h264",
+        "profile": "High 4:2:2",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv422p10le",
+          "yuv422p10le"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "h264",
+        "profile": "High 4:2:2",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "h264",
+        "profile": "High 4:2:2",
+        "pix_fmt": "yuv422p",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv422p10le",
+          "yuv422p10le"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "h264",
+        "profile": "High 4:4:4 Predictive",
+        "pix_fmt": "yuv444p",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "h264",
+        "profile": "High 4:4:4 Predictive",
+        "pix_fmt": "yuv444p",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv444p",
+          "yuv444p"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "h264",
+        "profile": "High 4:4:4 Predictive",
+        "pix_fmt": "yuv444p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "h264",
+        "profile": "High 4:4:4 Predictive",
+        "pix_fmt": "yuv444p10le",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv444p10le",
+          "yuv444p10le"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "h264",
+        "profile": "High 4:4:4 Predictive",
+        "pix_fmt": "yuv444p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "h264",
+        "profile": "High 4:4:4 Predictive",
+        "pix_fmt": "yuv444p",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv444p10le",
+          "yuv444p10le"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv422p",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv422p",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv422p",
+          "yuv422p"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv422p10le",
+          "yuv422p10le"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv422p",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv422p10le",
+          "yuv422p10le"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv444p",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv444p",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv444p",
+          "yuv444p"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv444p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv444p10le",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv444p10le",
+          "yuv444p10le"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mp4",
+      "size": "320x180",
+      "source": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv444p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "hevc",
+        "profile": "Rext",
+        "pix_fmt": "yuv444p",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv444p10le",
+          "yuv444p10le"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mxf",
+      "size": "720x576",
+      "source": {
+        "codec_name": "mpeg2video",
+        "profile": "4:2:2",
+        "pix_fmt": "yuv422p",
+        "nb_read_frames": "25",
+        "side_data_list": [
+          {}
+        ]
+      },
+      "candidate": {
+        "codec_name": "mpeg2video",
+        "profile": "4:2:2",
+        "pix_fmt": "yuv422p",
+        "nb_read_frames": "22",
+        "side_data_list": [
+          {}
+        ]
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv422p",
+          "yuv422p"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mxf",
+      "size": "1280x720",
+      "source": {
+        "codec_name": "h264",
+        "profile": "High 4:2:2 Intra",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "h264",
+        "profile": "High 4:2:2 Intra",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      },
+      "phalign": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv422p10le",
+          "yuv422p10le"
+        ]
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mxf",
+      "size": "1280x720",
+      "source": {
+        "codec_name": "dnxhd",
+        "profile": "DNXHD",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "dnxhd",
+        "profile": "DNXHD",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "error": "decode"
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "error": "decode"
+      },
+      "phalign": {
+        "error": "decode"
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    },
+    {
+      "container": "mov",
+      "size": "320x180",
+      "source": {
+        "codec_name": "prores",
+        "profile": "HQ",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "25"
+      },
+      "candidate": {
+        "codec_name": "prores",
+        "profile": "HQ",
+        "pix_fmt": "yuv422p10le",
+        "nb_read_frames": "22"
+      },
+      "cli_bundle": {
+        "error": "decode"
+      },
+      "cli_generator": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "cli_regional_bundle": {
+        "error": "regional_input"
+      },
+      "framealign": {
+        "error": "decode"
+      },
+      "phalign": {
+        "error": "decode"
+      },
+      "cli_regional_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true
+      },
+      "framealign_proxy": {
+        "correct": 22,
+        "wrong": 0,
+        "exact_map": true,
+        "pads": [
+          "yuv420p",
+          "yuv420p"
+        ]
+      }
+    }
+  ]
+}

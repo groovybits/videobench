@@ -84,6 +84,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   assert.match(await text('status'),/Start must be before the end/);
   await click('zero-a');
 
+  await el('span').fill('4');
   // The first four seconds are unrelated. Both clocks must survive a failed match.
   await submit();
   assert.equal(await text('count'),'0',await text('status'));

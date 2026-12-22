@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Single-use worker. Its only fetch is a static same-origin GET without cookies.
-async function run({na, nb, pixels, clocks}) {
-    const valid = n => Number.isInteger(n) && n >= 1 && n <= 300;
-    if (!valid(na) || !valid(nb) ||
-        !(pixels instanceof Uint8Array) || pixels.length !== (na + nb) * 3072 ||
-        !(clocks instanceof Uint32Array) || clocks.length !== na + nb) {
-        throw new RangeError("Invalid thumbnail batch.");
-    }
+// One worker per comparison. Fetch the same-origin module once without
+// cookies. No state is shared across comparisons.
+let engine;
+
+async function loadEngine() {
     const response = await fetch(new URL("./framealign.wasm", import.meta.url), {
         mode: "same-origin", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", cache: "no-cache"
     });
@@ -15,7 +12,17 @@ async function run({na, nb, pixels, clocks}) {
     const bytes = await response.arrayBuffer();
     if (bytes.byteLength > 1024 * 1024) throw new RangeError("Unexpected module size.");
     const {instance} = await WebAssembly.instantiate(bytes, {});
-    const e = instance.exports;
+    return instance.exports;
+}
+
+async function run({na, nb, pixels, clocks}) {
+    const valid = n => Number.isInteger(n) && n >= 1 && n <= 300;
+    if (!valid(na) || !valid(nb) ||
+        !(pixels instanceof Uint8Array) || pixels.length !== (na + nb) * 3072 ||
+        !(clocks instanceof Uint32Array) || clocks.length !== na + nb) {
+        throw new RangeError("Invalid thumbnail batch.");
+    }
+    const e = await (engine ??= loadEngine());
     // The first buffer access and the matcher can each grow linear memory.
     // Always obtain a fresh view after those calls.
     const framePtr = e.frame_buffer(), clockPtr = e.clock_buffer();
@@ -38,12 +45,10 @@ async function run({na, nb, pixels, clocks}) {
 }
 
 self.onmessage = async event => {
-    self.onmessage = null;
     try {
         self.postMessage(await run(event.data));
     } catch {
         self.postMessage(null);
-    } finally {
         self.close();
     }
 };

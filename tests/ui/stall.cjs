@@ -21,6 +21,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   appendFileSync(second, Buffer.from([0,0,0,8,102,114,101,101]));
   await p.locator('#a').setInputFiles(movie);
   await p.locator('#b').setInputFiles(second);
+  await p.locator('#span').fill('4');
   await p.evaluate(() => {
     const proto = HTMLVideoElement.prototype, playback = proto.play;
     const callbacks = proto.requestVideoFrameCallback;
@@ -60,7 +61,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
     assert(count >= 35 && count <= 40, count + ' pairs · ' + await text('status'));
     assert.match(await text('sampling-note'), /Seek preview.*approximate/i);
     assert.match(await text('identity'), /Seek preview/);
-    assert.match(await text('sampling-note'), /trimmed A and B/);
+    assert.match(await text('sampling-note'), /Selected excerpts/);
     await p.emulateMedia({media:'print'});
     assert(await p.locator('#sampling-note').isVisible());
     await p.emulateMedia({media:'screen'});

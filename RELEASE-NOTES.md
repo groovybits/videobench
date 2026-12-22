@@ -6,7 +6,9 @@ Beta 5 can recover missing pairs inside half- or double-rate sequences. Once thr
 
 [Transport checks](https://github.com/groovybits/ffmpeg-phalign/blob/28118a8fb3584fe6400ef49eebe9a4f78ae50709/benchmark/experiments/beta5/TRANSPORT.md) recovered another 18 correct pairs around missing segments and clock changes, reaching 190 of 210. [Seven edited quality tests](https://github.com/groovybits/ffmpeg-phalign/blob/28118a8fb3584fe6400ef49eebe9a4f78ae50709/benchmark/experiments/beta5/EDITED_QUALITY.md) sent all 328 expected pairs to VMAF. Both builds excluded 82 second copies and 11 inserted pictures and preserved all ten edit edges. A separate 48 fps example still matches 47 of 48. These controls remain separate from the fixed score.
 
-**Play up to 120 s** on one or two local clips with separate starts, a wipe and switchable audio. **Set starts here** cues up to four seconds for inspection or comparison. This browser analysis uses captured thumbnails. **Run demo → Replay demo for 120 s** repeats the original 23 scored pairs with a separate elapsed clock.
+**Play** runs one or two local files from independent starts to the end, with a wipe and switchable audio. Choose **Set starts here** to cue analysis. Leave **Analysis length** empty for the rest of each local file or enter seconds for a shorter selection. The browser works on captured thumbnails and uses a sampled overview for long selections. Local footage stays on the device. **Loop** and **Play** repeat the demo’s 23 pairs.
+
+[Broadcast format checks](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.5/tests/broadcast/BROADCAST.md) cover 16 cases. The Rust-backed filter currently emits 8-bit 4:2:0. Keep the original master for precision checks.
 
 [Native commands](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.5/RELEASE.md#recover-pairs-in-completed-files) · [Verification and limits](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.5/RELEASE.md#verification-scope)
 

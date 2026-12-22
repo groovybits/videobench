@@ -58,11 +58,13 @@ Use continuous sound with at least half a second in common, at most 12 seconds p
 
 ## What to try in the player
 
-**Play up to 120 s** opens one or two local clips from your chosen starts. Scrub, drag the wipe or switch speakers. A shorter deck holds its final picture while the other continues. This view follows elapsed time and produces no matches or scores. **Set starts here** cues the displayed source clocks for analysis.
+**Play** opens one or two local clips from your chosen starts. Scrub, drag the wipe or switch speakers. A shorter deck holds its final picture while the other continues. This view follows elapsed time and produces no matches or scores. **Set starts here** cues the displayed source clocks for analysis.
 
-**Compare clips** and **Inspect separately** sample up to four seconds or 240 pictures from each start. Only accepted pairs can receive a comparison score. The browser matches 32 × 32 thumbnails and can retry gaps after capture. It can miss presentations. The [clip limits](SECURITY.md) still apply, including the four-second limit for URL inputs.
+Local playback runs to the end by default, including on Labs. To limit playback on a self-hosted copy, change `<body data-playback-limit-seconds="0">` in [index.html](lab/videobench/index.html) to use a positive whole number such as `120`. This caps each local deck from its selected start. Zero disables the cap. Set the analysis interval separately.
 
-**Run demo** includes a missing picture and two tones. **Replay demo for 120 s** repeats the same 23 scored pairs and shows elapsed time separately. The graphs, printout and CSV describe one sample.
+**Compare clips** and **Inspect separately** analyze the rest of each local file. Set **Analysis length** in seconds for a shorter selection. For long intervals, **Overview** samples across the selection. The browser can miss presentations. Only accepted pairs receive comparison scores. [URL limits](SECURITY.md) remain four seconds, 240 pictures, 20 MiB and 1080p per deck.
+
+**Run demo** includes a missing picture and two tones. Choose **Loop** and **Play** to repeat the same 23 scored pairs. The graphs, printout and CSV describe one sample.
 
 **Filters** includes the FFmpeg command for an audio-assisted comparison with avalign. **Quality** generates a picture-only command with regional recovery. Neither command uploads footage. The [offline helper](HOME.md#offline-analysis) also enables regional checks. Full-resolution results can differ from the browser.
 
@@ -87,7 +89,7 @@ The [Beta 4 replay](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349
 
 **Audio controls.** None of the seven evaluation sources has an original soundtrack. Measure the effect of audio separately with the same generated pictures in both runs. Compare the exact pairs, including any lost or wrong matches. On a [generated 30 to 15 fps conversion with 400 ms missing](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/audio-assist/RECOVERY.md), matching sound raised coverage from 3 to 24 of 39, including the same 21 gains with AAC. Silence, independent noise or a one-frame timing error added nothing. Unrelated video with the same sound returned zero matches. The clock-stretch test checks the matcher under drift. It does not estimate a drift curve.
 
-**Browser checks.** Native and WebAssembly thumbnail matching agreed on 832 rows across 20 comparisons. The activity display matched native hashes on 660 planes. The browser stress test checked 12,928 pairs in 80 batches. The [playback](tests/ui/playback.cjs) and [demo replay](tests/ui/replay.cjs) tests exercise both two-minute modes. A mobile WebKit viewport leaves physical iPhone testing open.
+**Browser checks.** Native and WebAssembly thumbnail matching agreed on 832 rows across 20 comparisons. The activity display matched native hashes on 660 planes. The browser stress test checked 12,928 pairs in 80 batches. The [playback test](tests/ui/playback.cjs) exercises two 126-second files and different starts. The [loop test](tests/ui/replay.cjs) also checks a one-second playback limit. A mobile WebKit viewport leaves physical iPhone testing open.
 
 These results apply to repeatedly tested short samples. See [signals](SIGNALS.md), [limits](SECURITY.md) and the [Beta 4 evidence](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.4/RELEASE.md#verification-scope).
 
@@ -144,7 +146,7 @@ Every alpha, beta, release candidate and stable milestone gets one shared tag ac
 
 [Public roadmap](https://ensomnia.net/lab/roadmap/)
 
-Beta 1 included file recovery and optional audio evidence. Beta 2 added [perceptual frame activity](#perceptual-frame-activity). Beta 3 fixed the comparison set. Beta 4 added first matches in low-motion footage and audio support across cuts. Beta 5 checks gaps inside a verified half- or double-rate sequence and adds two-minute local playback.
+Beta 1 included file recovery and optional audio evidence. Beta 2 added [perceptual frame activity](#perceptual-frame-activity). Beta 3 fixed the comparison set. Beta 4 added first matches in low-motion footage and audio support across cuts. Beta 5 checks gaps inside a verified half- or double-rate sequence and adds full-length local playback and selectable analysis intervals.
 
 ### Beta 3 to stable
 
@@ -212,6 +214,15 @@ Install the exact approved set on a clean system and reproduce the documented fr
 
 Continuous live tracking, automatic feed switching and commercial-break detection remain separate research. The first stable scope is short clips.
 
+### Broadcast input and production roadmap
+
+[Sixteen broadcast checks](tests/broadcast/BROADCAST.md) cover high-chroma H.264, HEVC, MXF and ProRes. On the tested build both native paths matched all 308 expected pictures across fourteen decodable clips. The Rust-backed FFmpeg output was 8-bit 4:2:0. The other two cases needed an external decoder. These are separate compatibility tests.
+
+* **Native fidelity.** Test direct 8-bit and 10-bit 4:2:2 and 4:4:4 regional matching. Keep original samples, frame timestamps, field order, range and HDR metadata on the output pads. Compare checksums against selected source frames with automatic conversion disabled.
+* **Broadcast files.** Include ProRes and DNxHD decoders in builds. Test MXF timecode, interlace and multiple audio tracks. Offer browser previews through a local helper with a map back to the original pictures.
+* **Live ingest.** Test RTP, RTSP and SRT with an opt-in local gateway, including libsrt builds, loss, reconnects, clock resets, latency and buffer limits. Keep source credentials local. Long-running live comparisons require a rolling matcher.
+* **After stable.** Pilot a [Bunny pull zone](https://bunny.net/docs/cdn/quickstart) for the static player. Keep the page, worker and WebAssembly on one origin. Version the scripts and matcher together. Revalidate HTML, check cold and warm loads, origin traffic and purge or rollback before moving public traffic. Keep media and queue operations off the CDN. [Measure public transfers](tests/ui/traffic.cjs) with Node, Playwright and Chrome.
+
 ### Perceptual frame activity
 
 Compare successive pictures **within each deck**. Try the demo, scrub to a peak, then switch off **Whole** to isolate **Peak 3×3**. The latter shows the largest change among usable regions. A ticker can move in one region while most of the picture stays still. Each trace counts changed bits in a 64-bit mean hash. Four changed bits give 6.25% regardless of the clip. This percentage measures hash distance. It cannot tell you what percentage of pixels moved.
@@ -239,7 +250,7 @@ A source push, a container release and a live website update are separate steps.
 1. From the last verified checkout, run the pack command below with a distinct rollback filename. Check it and run the live comparison before changing the site. Stop if the current page differs from the known-good build.
 2. From the intended release checkout, run the offline checks and prepare a new player archive outside the repository. The packer opens the ZIP again and checks each byte, the exact player paths, file order, timestamps and Unix mode 0644. Both release workflows test for a private index, a symlink, a path escape, an altered file and a missing file.
 3. Upload only the checked archive to the private hosting folder. Extract into the correct website root, keeping the included lab/videobench/ prefix. Use the Labs packer for changes spanning multiple sections of the site.
-4. Immediately run the live check below from the same release checkout. Require HTTP 200 with the expected bytes for the player directory and each of its assets. In a fresh browser run the demo, start its two-minute replay and load a local file. Confirm **Play up to 120 s** appears and **Set starts here** returns to analysis.
+4. Immediately run the live check below from the same release checkout. Require HTTP 200 with the expected bytes for the player directory and each of its assets. In a fresh browser run the demo with **Loop** and **Play**. Load a local file longer than two minutes. Verify the timeline extends beyond 120 seconds and **Set starts here** cues the expected clocks. Check a selected analysis interval and a full short clip.
 5. On a failed check restore the checked rollback ZIP immediately, switch to the previous checkout and rerun the live check. Record the commit, archive digest, public URL and check results. Promote the deployment record only after all checks pass.
 
 Offline commands

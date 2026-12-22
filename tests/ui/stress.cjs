@@ -123,7 +123,7 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
   for (const size of [0]) {
     await source('a', invalid('size.mp4', Buffer.alloc(size)));
     assert(await p.locator('#compare').isDisabled());
-    assert.match(await text('status'), /256 MiB/);
+    assert.match(await text('status'), /nonempty video/);
     await released();
   }
   for (const file of [

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+import { getEventListeners } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { Worker as Thread } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
@@ -18,19 +19,20 @@ const clock = e.clock_buffer();
 new Uint32Array(e.memory.buffer, clock, 1)[0] = 60000001;
 assert.equal(e.match_frames(1, 1), -1);
 assert.throws(() => e.memory.grow(1025), RangeError);
-let running = 0;
+let running = 0, started = 0;
 globalThis.Worker = class {
   constructor(url) {
-    assert.equal(url.href, new URL('./worker.js', root).href);
+    assert.equal(url.href, new URL('./worker.js?v=beta5', root).href);
     this.thread = new Thread(new URL('./worker-test.mjs', import.meta.url), {workerData:url.href});
-    this.thread.on('message', data => this.onmessage({data}));
-    this.thread.on('error', err => this.onerror(err));
+    this.thread.on('message', data => this.onmessage?.({data}));
+    this.thread.on('error', err => this.onerror?.(err));
     running++;
+    started++;
   }
   postMessage(payload, list) { this.thread.postMessage(payload, list); }
   terminate() { running--; this.thread.terminate(); }
 };
-const {align, thumbnail, MAX_FRAMES} = await import(new URL('./framealign.js', root));
+const {align, createSession, thumbnail, MAX_FRAMES} = await import(new URL('./framealign.js', root));
 assert.equal(MAX_FRAMES, 300);
 assert.throws(() => thumbnail(new Uint8Array(40)), TypeError);
 function make(seed, levels=1) {
@@ -99,6 +101,55 @@ await assert.rejects(pending,{name:"AbortError"});
 await assert.rejects(align(max,max,{signal:ctrl.signal}),{name:"AbortError"});
 assert.equal(running,0);
 console.log('Native/WASM parity verified for', trials, 'comparisons and', entries, 'output rows. Bounds and cancellation passed.');
+
+// Reuse the actual worker across different window sizes, including a zero
+// result after a full buffer. The worker adapter rejects any second fetch.
+const session = createSession();
+const before = started;
+const signal = new AbortController().signal;
+const shared = {signal, session};
+const first = align(max, max, shared);
+await assert.rejects(align(flat, flat, shared), /already running/);
+assert.equal((await first).length, MAX_FRAMES);
+for (const [a,b] of [[flat,flat], [frames(ids),frames(cut)], [frames(both),frames(ids)], [max,max]]) {
+  const map = await align(a,b,shared);
+  assert.deepEqual(map.map(p=>[p.reference,p.candidate,p.distance,p.leftStep,p.rightStep,p.run]),native(a,b));
+  assert.equal(getEventListeners(signal,'abort').length, 0);
+  assert.equal(running, 1);
+  assert.equal(started, before + 1);
+}
+session.close();
+session.close();
+await assert.rejects(align(max, max, shared), /closed/);
+assert.equal(running, 0);
+
+// Cancel an in-flight second window via each exit path. Fire the timeout
+// directly so the check needs no real 12-second delay.
+for (const reason of ['abort', 'close', 'timeout']) {
+  const controller = new AbortController();
+  const options = {signal:controller.signal, session:createSession()};
+  await align(flat,flat,options);
+  const schedule = globalThis.setTimeout;
+  let deadline;
+  try {
+    if (reason === 'timeout') globalThis.setTimeout = (fn,ms) => {
+      assert.equal(ms,12000);
+      deadline = fn;
+    };
+    const task = align(max,max,options);
+    if (reason === 'timeout') deadline();
+    else if (reason === 'close') options.session.close();
+    else controller.abort();
+    await assert.rejects(task,reason === 'timeout' ? /timed out/ : {name:'AbortError'});
+  } finally {
+    globalThis.setTimeout = schedule;
+  }
+  assert.equal(getEventListeners(options.signal,'abort').length, 0);
+  assert.equal(running, 0);
+  await assert.rejects(align(max,max,{session:options.session}),/closed/);
+  options.session.close();
+}
+console.log('Single-fetch worker reuse, overlap rejection, per-window timeout and cancellation passed.');
 
 // Construct each plane independently with exact source/destination overlaps.
 // This reference uses no row integrals and does not derive the full-frame

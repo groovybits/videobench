@@ -1,8 +1,8 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
 import {mountFilters} from './filters.js?v=beta5';
 import {mountCadence} from './cadence.js?v=console1';
-import {analyzeAudio,createMeter} from './audio-meter.js?v=console1';
-import {videoOffsets,estimateDrift} from './sync.js?v=console1';
+import {analyzeAudio,createMeter} from './audio-meter.js?v=beta5';
+import {videoOffsets,estimateDrift} from './sync.js?v=beta5';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -146,12 +146,12 @@ function streams(host,result) {
         ] : [['Input','Test pattern']];
         items.push(['Preview',width+' × '+height],['Sample count',seq.length],
             ['First picture',sec(seq[0].timeUs/1000)],['Last picture',sec(seq.at(-1).timeUs/1000)],
-            ['Observed rate',rate+' Hz'],['Capture',result.seek?'Time sampling':'Presentation'],
+            ['Observed rate',rate+' Hz'],['Capture',info?.overview?'Overview':result.seek?'Time sampling':'Presentation'],
             ['Browser frames',info?.presented??'—'],['Browser drops',info?.dropped??'—'],
             ['Paired',result.pairs.length || '—'],['Capture gaps',result.skipped[i]?'Possible':'None reported']);
         stats(card,items);
         const deltas=seq.slice(1).map((s,k)=>(s.timeUs-seq[k].timeUs)/1000);
-        const peak=Math.max(1,...deltas);
+        const peak=deltas.reduce((high,v)=>Math.max(high,v),1);
         trace(card,'Sample intervals · ms',ink[i],deltas.map((v,k)=>({x:k/Math.max(1,deltas.length-1),y:v})),
             [0,peak*1.05],['#2','Max '+peak.toFixed(1)+' ms','#'+seq.length]);
     }
@@ -207,8 +207,11 @@ export function mountConsole({files,seek,stop,saveRows}) {
         }
         const span=Math.max(1,pts.at(-1).elapsed);
         function trend(title,rows,k,color) {
-            const values=rows.map(p=>p[k]).filter(Number.isFinite);
-            const bottom=Math.min(...values),top=Math.max(...values);
+            let bottom=Infinity,top=-Infinity;
+            for (const p of rows) if (Number.isFinite(p[k])) {
+                bottom=Math.min(bottom,p[k]);
+                top=Math.max(top,p[k]);
+            }
             const pad=Math.max(5,(top-bottom)*.12);
             return trace(panel,title,color,rows.map(p=>({x:p.time/span,y:p[k],gap:p.gap,pair:p.pair,
                 label:'A '+sec(p.time+result.starts.a/1000)+' · '+ms(p[k])})),[bottom-pad,top+pad],
@@ -220,13 +223,17 @@ export function mountConsole({files,seek,stop,saveRows}) {
             ...pts.map(p=>[p.a,p.b,p.video,+p.gap].map(field).join(','))];
         key(panel,'Save picture timing ↓',()=>saveRows(csv,'videobench-video-timing.csv'));
         add(panel,'p','caveat','Positive video offset means the picture occurs later in B. Times include the selected starts. Breaks mark gaps between pairs.');
-        if (result.seek || result.partial.some(Boolean)) {
+        if (result.seek || result.partial.some(Boolean) || result.metadata?.some(m=>m?.overview)) {
             add(panel,'p','','Audio drift unavailable with a time-sampled or partial preview. Use a complete continuous comparison.');
             return;
         }
         if (!tracks[0] || !tracks[1]) {
             add(panel,'p','','Measure both decks in Audio to check relative drift. Use shared, changing sound.');
             key(panel,'Open audio meters',()=>{get('tab-audio').click();get('tab-audio').focus();});
+            return;
+        }
+        if (tracks.some(track=>!track.syncEnvelope.length)) {
+            add(panel,'p','','Audio levels cover the selection. Choose a shorter interval for the high-resolution drift graph.');
             return;
         }
         const windows=estimateDrift(pts,tracks,result.starts);
@@ -238,7 +245,7 @@ export function mountConsole({files,seek,stop,saveRows}) {
         trend('Relative A/V drift · estimate',windows,'drift',ink[1]);
         stats(panel,[['Usable windows',good.length+' / '+windows.length],['Last change',ms(good.at(-1).drift)],
             ['Largest change',ms(good.reduce((a,b)=>Math.abs(a.drift)>Math.abs(b.drift)?a:b).drift)],
-            ['Min correlation',Math.min(...good.map(p=>p.r)).toFixed(2)]]);
+            ['Min correlation',good.reduce((low,p)=>Math.min(low,p.r),1).toFixed(2)]]);
         if (result.tones) add(panel,'p','','Demo · B skips one picture at 8 fps. Its sound continues, so it falls 125 ms behind the picture.');
         add(panel,'p','caveat','Positive means B sound moved later relative to picture than at the first accepted window. The estimate compares 400 ms of sound every 250 ms, searching ±300 ms around the picture match. Blanks indicate insufficient evidence. Browser playback timing can vary. This cannot establish absolute lip sync.');
         const rows=['deck_a_time_ms,video_offset_ms,rendered_audio_offset_ms,relative_av_drift_ms,correlation',
@@ -274,7 +281,10 @@ export function mountConsole({files,seek,stop,saveRows}) {
             hint.setAttribute('role','status');
             const out=add(card,'div');
             const start=result.starts[side]/1e6;
-            const duration=Math.min(4,result.metadata[i].duration-start);
+            const info=result.metadata[i];
+            const requested=!info.remote && Number.isFinite(info.analysisDuration) && info.analysisDuration>0
+                ? info.analysisDuration : 4;
+            const duration=Math.min(requested,info.duration-start);
             const button=key(top,'Measure '+letter(i),async()=>{
                 if (task) {task.abort();return;}
                 stop();
@@ -287,7 +297,14 @@ export function mountConsole({files,seek,stop,saveRows}) {
                 out.replaceChildren();
                 hint.textContent='Measuring up to '+duration.toFixed(2)+' s…';
                 try {
-                    const data=await analyzeAudio(file,{start,duration,signal:controller.signal});
+                    let lastSecond=0;
+                    const progress=(elapsed,total)=>{
+                        if (task===controller && total>4 && Math.floor(elapsed)>lastSecond) {
+                            lastSecond=Math.floor(elapsed);
+                            hint.textContent='Measuring '+elapsed.toFixed(1)+' / '+total.toFixed(1)+' s…';
+                        }
+                    };
+                    const data=await analyzeAudio(file,{start,duration,signal:controller.signal,progress});
                     if (task!==controller) return;
                     tracks[i]=data;
                     hint.textContent=letter(i)+' · '+sec(start*1000)+' to '+sec((start+data.duration)*1000);

@@ -133,10 +133,32 @@ function cancelled() {
     return new DOMException("Comparison cancelled.", "AbortError");
 }
 
+// Each comparison owns its worker and WASM memory. Await one window at a
+// time, then close the session in finally, even if capture stops between calls.
+const sessions = new WeakMap();
+
+export function createSession() {
+    const state = {worker: null, abort: null};
+    const session = {
+        close() {
+            if (!sessions.delete(session)) return;
+            state.abort?.();
+            state.worker?.terminate();
+            state.worker = null;
+        }
+    };
+    sessions.set(session, state);
+    return session;
+}
+
 // Keep files, names and full-resolution pixels out of the matcher. Only packed
 // thumbnails and microsecond clocks cross the disposable worker boundary.
-export async function align(reference, candidate, { signal } = {}) {
+export async function align(reference, candidate, { signal, session } = {}) {
     if (signal?.aborted) throw cancelled();
+    const owner = session ?? createSession();
+    const state = sessions.get(owner);
+    if (!state) throw new Error("The comparison session is closed.");
+    if (state.abort) throw new Error("A comparison window is already running.");
     for (const side of [reference, candidate]) {
         if (!Array.isArray(side) || side.length < 1 || side.length > MAX_FRAMES) {
             throw new RangeError("Each clip must have 1 to 300 samples.");
@@ -159,14 +181,19 @@ export async function align(reference, candidate, { signal } = {}) {
         }
     }
     return new Promise((resolve, reject) => {
-        const worker = new Worker(new URL("./worker.js", import.meta.url), {type: "module"});
+        const worker = state.worker ??= new Worker(new URL("./worker.js?v=beta5", import.meta.url), {type: "module"});
         const finish = (settle, value) => {
+            if (state.abort !== abort) return;
+            state.abort = null;
             clearTimeout(timer);
             signal?.removeEventListener("abort", abort);
-            worker.terminate();
+            worker.onerror = worker.onmessageerror = worker.onmessage = null;
+            // Never reuse a failed worker. A late reply must not reach a new window.
+            if (!session || settle === reject) owner.close();
             settle(value);
         };
         const abort = () => finish(reject, cancelled());
+        state.abort = abort;
         const timer = setTimeout(() => finish(reject, new Error("Comparison timed out. Try a shorter clip.")), 12000);
         const fail = () => finish(reject, new Error("FrameAlign could not run. Try a shorter sample or a browser with WebAssembly enabled."));
         worker.onerror = worker.onmessageerror = fail;
@@ -174,8 +201,8 @@ export async function align(reference, candidate, { signal } = {}) {
             if (!Array.isArray(data)) return fail();
             finish(resolve, data);
         };
-        signal?.addEventListener("abort", abort, {once: true});
         try {
+            signal?.addEventListener("abort", abort, {once: true});
             worker.postMessage({na: reference.length, nb: candidate.length, pixels, clocks},
                                [pixels.buffer, clocks.buffer]);
         } catch (err) {

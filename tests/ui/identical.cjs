@@ -43,6 +43,7 @@ run(async ({p, click, done, fixture, text, requests}) => {
   await p.locator('#a').setInputFiles(a);
   for (const [file, expected] of [[same, 1], [changed, 2]]) {
     await p.locator('#b').setInputFiles(file);
+    await p.locator('#span').fill('4');
     await p.evaluate(() => { window.videoLoads = 0; });
     await click('compare');
     await done();
@@ -52,7 +53,7 @@ run(async ({p, click, done, fixture, text, requests}) => {
     assert.equal(await p.locator('#decoding video').count(), 0);
     assert(await note.isVisible());
     const message = await note.innerText();
-    assert.match(message, /trimmed A and B.*first 4/i);
+    assert.match(message, /Selected excerpts/i);
     assert.equal(message.includes('Identical files'), expected === 1, message);
     for (const [key, time] of [['Home', / 0\.0\d\d s$/], ['End', / 3\.[89]\d\d s$/]]) {
       await p.locator('#timeline').press(key);

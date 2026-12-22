@@ -43,7 +43,7 @@
 <link rel="stylesheet" href="./filters.css?v=console1">
 <script type="module" src="./bench.js?v=beta5"></script>
 </head>
-<body>
+<body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em></span></a>
@@ -52,7 +52,7 @@
 <main id="main">
   <div class="intro">
     <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.5">Beta 5</a></div><h1>Video<span>Bench</span></h1></div>
-    <p>Play up to two minutes from each local start. Inspect or compare a four-second sample.</p>
+    <p>Play local clips from any start point. Analyze the full clip or zoom in on a shorter section.</p>
   </div>
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
   <div class="bench">
@@ -127,9 +127,13 @@
             <button type="button" id="zero-b" aria-label="Reset B start to zero">Zero</button>
           </div>
         </div>
+        <div id="analysis-range" class="cue" hidden>
+          <label for="span">Analysis length · s</label>
+          <input id="span" type="number" min="0.001" step="0.001" placeholder="Full clip" inputmode="decimal" autocomplete="off">
+          <button type="button" id="full">Full clip</button>
+        </div>
         <div id="local-actions" hidden>
-          <button type="button" id="demo-repeat" class="primary key" aria-pressed="false" hidden>▶ Replay demo for 120 s</button>
-          <button type="button" id="watch" class="primary key" hidden>▶ Play up to 120 s</button>
+          <button type="button" id="watch" class="primary key" hidden>▶ Play</button>
           <button type="button" id="inspect" class="inspect key" hidden>Inspect separately</button>
         </div>
         <div class="controller">
@@ -139,7 +143,7 @@
           <button type="button" class="key" id="clear" disabled>Clear</button>
         </div>
       </div>
-      <p class="limit" id="limits">Local files · Up to 120 s playback · 4 s analysis · 256 MiB per clip. <a href="#limits-details">Clip requirements</a></p>
+      <p class="limit" id="limits">Local video stays on this device. <a href="#limits-details">Clip requirements</a></p>
     </section>
     <section class="review" aria-label="Video preview monitor">
       <div class="bar row"><h2><i aria-hidden="true"></i> Picture monitor</h2><div class="grille" aria-hidden="true"></div><span class="screen-mode">A / B &nbsp; WIPE</span></div>
@@ -161,10 +165,6 @@
         <div class="row">
           <div class="identity" id="identity">VideoBench</div>
           <div id="position">Pair —</div>
-        </div>
-        <div id="replay" hidden>
-          <div class="row"><span id="replay-label">Sample replay</span><span id="replay-clock">00:00 / 02:00</span></div>
-          <progress id="replay-progress" max="120" value="0" aria-label="Demo replay elapsed seconds"></progress>
         </div>
         <div class="scrub">
           <button id="prev" type="button" disabled aria-label="Previous matched pair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5 9 12l9 7z"/></svg></button>
@@ -269,9 +269,9 @@
     </details>
     <details id="limits-details">
       <summary>Browser support, sample limits and privacy</summary>
-      <p>Choose one or two MP4, MOV or WebM files your browser can play. Play up to 120 seconds from each local start. Both decks follow elapsed time, so the wipe can show unrelated footage. A shorter deck holds its last picture while the other continues. Scrub and choose Set starts here to examine a particular moment. Your originals stay untouched. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Local files can be up to 256 MiB and 4K UHD. Enter a start point in seconds for each local file. Compare clips and Inspect sample up to four seconds or 240 pictures from that point. Only Compare clips can produce matched scores. Start at zero for URLs. If the decks have no match, switch A or B to inspect each preview without a quality comparison. URLs still require at most 20 MiB, four seconds, 1080p and 240 samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
+      <p>Choose one or two MP4, MOV or WebM files your browser can play. Play from your chosen start. The browser reads the file directly on this device. Both decks follow elapsed time, so the wipe can show unrelated footage. A shorter deck holds its last picture while the other continues. Scrub and choose Set starts here to examine a particular moment. Your originals stay untouched. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Local video can be up to 4K UHD. Enter a start point in seconds for each local file. Inspect and Compare use the rest of each local clip. Set Analysis length to zoom in from each start. Leave it empty to use the rest. Long clips use smaller previews and very long clips use an overview with fewer samples. Overlapping sections help match pictures near section boundaries. If a large edit shifts the clocks, set new start points and compare again. Only Compare clips can produce matched scores. Start at zero for URLs. If the decks have no match, switch A or B to inspect each preview without a quality comparison. URLs still require at most 20 MiB, four seconds, 1080p and 240 samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
       <p>Keep this tab visible while decoding. The printout names trimmed decks. In the CSV, a_truncated and b_truncated mark intentional cuts with a 1. Identical local files with the same start time share one decode after a byte-for-byte check. If one deck stalls, the other keeps its pictures. Tap the play button on the monitor if asked. A seek preview uses up to ten samples per second on both decks and shows approximate timing. The CSV marks a seek preview with seek_preview set to 1. A partial preview means capture ended early on a deck. Look for a_partial or b_partial. During normal playback the browser supplies presented pictures with media times and may skip frames. If the browser reports a skipped picture, the printed report names the affected deck and the CSV repeats a 1 in its capture warning column. A 0 only means the browser reported no issue. Sample numbers start at 1 and need not match your file’s original frame numbers. Times are relative to each browser media timeline. A positive B − A means the corresponding sample occurs later in the encode.</p>
-      <p>Each preview uses at most 57,600 pixels. Matched clips share the same grid. Beta 5 compares 32 × 32 thumbnails and can retry gaps once after capture. For full-resolution regional recovery, use the native commands in Filters or Quality. For optional audio guidance, see A/V offset change in Filters. A hash distance of zero means both 64-bit perceptual hashes agree. The pictures can still differ. Use the standalone tool for precise decoded-frame analysis, audio and longer material.</p>
+      <p>Each preview uses at most 57,600 pixels. Matched clips share the same grid. Beta 5 compares 32 × 32 thumbnails and can retry gaps once after capture. For full-resolution regional recovery, use the native commands in Filters or Quality. For optional audio guidance, see A/V offset change in Filters. A hash distance of zero means both 64-bit perceptual hashes agree. The pictures can still differ. Use the standalone tool for precise decoded-frame analysis.</p>
       <p>VideoBench uses the browser’s built-in video decoders. Use trusted clips and an up-to-date browser. Select Clear or close this page to release the clips. Only the numeric comparison is included if you save pair data.</p>
     </details>
   </section>

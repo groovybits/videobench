@@ -5,10 +5,11 @@
 * [Public player release checks](RELEASE.md#publishing-the-static-player) reject private file permissions before deployment and verify the directory and its files afterward.
 * Pin FrameAlign bridge.16 for the browser, Rust CLI and FFmpeg. The native regional pass checks both neighbors in nine regions between [three matching pairs](RELEASE.md#half-and-double-rate-video). Include its regression tests in the native workflow and local test suite.
 * [Review the fixed comparison](RELEASE.md#verification-scope) alongside separate transport disruptions, edited 24 to 30 fps conversions and VMAF inputs. Keep one known omission on the separate 48 fps diagnostic visible.
-
-* Repeat the demo for two minutes with a separate progress bar and automatic stop. Only the original sample is scored. [Replay test](tests/ui/replay.cjs) checks pause, rewind, expiry and exit. Use `VIDEOBENCH_FULL_DEMO=1` to run the entire demo replay at 2× speed.
-* Play up to 120 seconds from each local start with a wipe and selectable audio. Use **Set starts here** to cue a four-second inspection or comparison. The native monitor compares elapsed time visually. Scores still require matched samples.
-* [Playback regression test](tests/ui/playback.cjs) covers two 126-second H.264/AAC files, different starts, shorter decks, speaker changes, seeking and switching back to analysis. Set `VIDEOBENCH_FULL_PLAYBACK=1` for the uninterrupted two-minute test at 2× speed.
+* [Full clip test](tests/ui/full.cjs) verifies real timestamps, window boundaries, one matcher fetch and the zoom control. Set `VIDEOBENCH_LONG_ANALYSIS=1` for 126 seconds. [Broadcast checks](tests/broadcast/BROADCAST.md) record source and output precision for 16 conversions.
+* Use **Loop** and **Play** to repeat the demo. The [loop test](tests/ui/replay.cjs) also checks the optional self-hosted playback limit.
+* Play local files to the end from each start with a wipe and selectable audio. Use **Set starts here** and **Analysis length** to select an interval. Local analysis covers the remaining clip by default, with smaller previews and time sampling for long selections. URL limits remain unchanged.
+* Scan audio across the selection, check drift beyond the opening seconds and show progress during long measurements.
+* [Playback regression test](tests/ui/playback.cjs) covers two 126-second H.264/AAC files, different starts, shorter decks, speaker changes, seeking and switching back to analysis. Set `VIDEOBENCH_FULL_PLAYBACK=1` for the uninterrupted 125-second test at 2× speed.
 
 ## [Ensomnia Labs video tools 0.2.0-beta.4](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.4/RELEASE.md)
 

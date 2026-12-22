@@ -1,49 +1,24 @@
-// A limited replay uses one scored sample and leaves the ordinary loop switch intact.
-const assert=require('node:assert/strict');
-const run=require('./browser.cjs');
-run(async ({p,click,text,fixture})=>{
-  const el=id=>p.locator('#'+id);
-  const pressed=async id=>await el(id).getAttribute('aria-pressed')==='true';
-  const elapsed=()=>el('replay-progress').evaluate(bar=>bar.value);
+// The ordinary demo loops its original sample. An installer may limit local files.
+const assert = require('node:assert/strict');
+const run = require('./browser.cjs');
+run(async ({p,click,text,fixture,done})=>{
+  const el = id => p.locator('#'+id);
   await p.setViewportSize({width:320,height:840});
+  assert.equal(await el('demo-repeat').count(),0);
   await el('speed').selectOption('2');
   await click('loop');
-  await click('demo-repeat');
-  assert(await el('loop').isDisabled());
-  assert(await pressed('play'));
-  assert.equal(await text('replay-label'),'23 pairs repeating');
-  assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
-  await p.waitForFunction(()=>document.querySelector('#replay-progress').value>=3.5);
   await click('play');
-  const paused=await elapsed();
-  assert(paused>3 && paused<20);
-  await p.waitForTimeout(250);
-  assert.equal(await elapsed(),paused);
-  assert(!await pressed('play'));
-  assert.equal(await text('count'),'23');
-  await click('rewind');
-  assert.equal(await elapsed(),0);
-  assert.equal(await text('position'),'Pair 1 / 23');
-  await click('demo-repeat');
-  assert(await el('replay').isHidden());
-  assert(await el('loop').isEnabled() && await pressed('loop'));
-  // Exercise the actual playback clock on demand; fast-forward the final timer in CI.
-  const full=process.env.VIDEOBENCH_FULL_DEMO==='1';
-  if(!full)await p.clock.install();
-  await click('demo-repeat');
-  if(!full)await p.clock.fastForward(61000);
-  await p.waitForFunction(()=>document.querySelector('#replay-progress').value===120,null,{timeout:75000});
-  assert.equal(await text('replay-clock'),'02:00 / 02:00');
-  assert.equal(await text('replay-label'),'Replay complete');
-  assert(!await pressed('play'));
-  assert.equal(await text('count'),'23');
-  assert.equal(await el('timeline').getAttribute('max'),'23');
+  await p.waitForFunction(()=>document.querySelector('#timeline').value==='23');
+  await p.waitForFunction(()=>Number(document.querySelector('#timeline').value)<10);
   await click('play');
-  assert(await elapsed()<10);
-  assert(await pressed('play'));
+  assert.equal(await text('count'),'23');
+  await click('loop');
   await el('a').setInputFiles(fixture('a.mp4'));
-  assert(await el('replay').isHidden() && await el('demo-repeat').isHidden());
-  assert(!await pressed('play'));
-  assert(await el('watch').isVisible());
-  console.log('PASS timed replay, pause, exit, rewind, stop, original loop, 23-pair score and local handoff.',full?'Full 120 s.':'Fast-forwarded clock.');
-});
+  await click('watch');
+  await done();
+  assert.equal(await el('timeline').getAttribute('max'),'1000');
+  await p.waitForFunction(()=>document.querySelector('#timeline').value==='1000');
+  assert(await p.locator('#originals video').evaluate(v=>v.paused));
+  assert.equal(await text('count'),'');
+  console.log('PASS ordinary demo loop and optional 1 second local limit.');
+},{playbackLimit:1});

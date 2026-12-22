@@ -303,53 +303,16 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         play.textContent='▶';labelControls();
         play.setAttribute('aria-pressed','false');
     }
-    // Replay the one measured sample, without extending its pair list, graphs or CSV.
-    const replayButton=el('demo-repeat'), replayLimit=120;
-    let replay=null;
-    function showReplay(){
-        const active=replay!==null;
-        replayButton.textContent=active?'Exit 120 s replay':'▶ Replay demo for 120 s';
-        replayButton.setAttribute('aria-pressed',String(active));
-        el('replay').hidden=!active;
-        repeat.disabled=active;
-        if(!active)return;
-        el('replay-label').textContent=count()+' pairs repeating';
-        updateReplay();
-    }
-    function updateReplay(){
-        const elapsedSeconds=Math.floor(replay);
-        el('replay-progress').value=replay;
-        el('replay-clock').textContent=pad(Math.floor(elapsedSeconds/60))+':'+pad(elapsedSeconds%60)+' / 02:00';
-    }
-    replayButton.addEventListener('click',()=>{
-        if(!getResult()?.tones||count()<2)return;
-        stop();
-        replay=replay===null ? 0 : null;
-        showReplay();
-        seek(0);
-        if(replay!==null)toggle();
-    });
     function step(t){
         if(!playing)return;
-        const advance=Math.max(0,t-last)*1000*rate;
-        elapsed+=advance;last=t;
-        if(replay!==null){
-            const before=Math.floor(replay*10);
-            replay=Math.min(replayLimit,replay+advance/1e6);
-            if(Math.floor(replay*10)!==before)updateReplay();
-            if(replay>=replayLimit){
-                stop();
-                el('replay-label').textContent='Replay complete';
-                return;
-            }
-        }
+        elapsed+=Math.max(0,t-last)*1000*rate;last=t;
         const n=count();
         // Follow the selected source clock, or A's clock for paired playback.
         const dt=current+1<n ? clock(current+1)-clock(current) : clock(current)-clock(current-1);
         if(elapsed>=dt){
             elapsed=Math.min(elapsed-dt,dt);
             if(current+1<n){seek(current+1);followAudio()}
-            else if(loop||replay!==null){seek(0);if(replay===null)elapsed=0;startAudio()}
+            else if(loop){seek(0);elapsed=0;startAudio()}
             else {stop();return}
         }
         timer=requestAnimationFrame(step);
@@ -363,17 +326,12 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
             return;
         }
         const n=count();if(n<2)return;
-        if(replay===replayLimit){replay=0;showReplay();seek(0)}
-        else if(current===n-1)seek(0);
+        if(current===n-1)seek(0);
         elapsed=0;changes=0;last=performance.now();playing=true;
         play.textContent='Ⅱ';labelControls();
         play.setAttribute('aria-pressed','true');startAudio();timer=requestAnimationFrame(step);
     }
-    const home=key(video,'rewind','Return to first pair','↤',()=>{
-        stop();
-        if(replay!==null){replay=0;showReplay()}
-        if(source)source.seek(0);else seek(0);
-    });
+    const home=key(video,'rewind','Return to first pair','↤',()=>{stop();if(source)source.seek(0);else seek(0)});
     const play=key(video,'play','Play matched pairs','▶',toggle,false);
     const repeat=key(video,'loop','Loop matched pairs','Loop',()=>{loop=!loop;repeat.setAttribute('aria-pressed',String(loop))},false);
     const speed=make('select',null,'tv-key');speed.id='speed';speed.setAttribute('aria-label','Playback speed');
@@ -427,11 +385,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         if(solo!==null){solo=null;stop()}
         current=position||0;
         for(const key of buttons)key.disabled=!pair;
-        if(pair){
-            play.disabled=getResult().pairs.length<2;
-            home.disabled=current===0&&replay===null;
-            repeat.disabled=replay!==null;
-        }
+        if(pair){play.disabled=getResult().pairs.length<2;home.disabled=current===0}
         el('counter-a').textContent=counter(left);el('counter-b').textContent=counter(right);
         rackDisplay(left,right,pair);
     }
@@ -471,7 +425,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         toggle();
     }
     function reset(){
-        stop();source=null;replay=null;showReplay();labelControls();releaseAudioURLs();sound='off';changes=0;lights(sources,sound);announce();
+        stop();source=null;labelControls();releaseAudioURLs();sound='off';changes=0;lights(sources,sound);announce();
         draw();changeMode('wipe');
     }
     return {draw,drawSolo,selectSolo,activateSource,reset,stop,view:()=>mode};

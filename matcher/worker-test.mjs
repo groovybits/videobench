@@ -5,7 +5,9 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 const wasm = new URL('./framealign.wasm', workerData);
+let loads = 0;
 globalThis.fetch = async (url, options) => {
+    assert.equal(++loads, 1, "only one WebAssembly fetch per worker");
     assert.equal(url.href, wasm.href);
     assert.equal(options.mode, 'same-origin');
     assert.equal(options.credentials, 'omit');
@@ -20,4 +22,4 @@ globalThis.self = {
     close: () => parentPort.close()
 };
 await import(workerData);
-parentPort.once('message', data => self.onmessage({data}));
+parentPort.on('message', data => self.onmessage({data}));

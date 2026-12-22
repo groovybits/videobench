@@ -57,7 +57,9 @@ run(async ({p, click, text, done, fixture, requests}) => {
   const sparse = openSync(fixture('oversize.mp4'), 'wx');
   try { ftruncateSync(sparse, 256 * 1024 * 1024 + 1); } finally { closeSync(sparse); }
   await p.locator('#a').setInputFiles(fixture('oversize.mp4'));
-  assert.match(await text('status'), /256 MiB/);
+  assert(await p.locator('#inspect').isEnabled());
+  await click('inspect'); await done();
+  assert.match(await text('status'), /local MP4/);
   assert(await p.locator('#compare').isDisabled());
   await compare('wide.mp4', 'b.mp4');
   assert.match(await text('status'), /4K UHD/);
@@ -129,7 +131,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   await compare('portrait.webm', 'a.mp4');
   assert.match(await text('status'), /aspect/);
   await compare('long.mp4', 'long.mp4');
-  assert.match(await text('sampling-note'), /trimmed A and B/);
+  assert.match(await text('sampling-note'), /Full clip.*4\.9/);
   assert(+await text('count') > 0);
   await compare({
     name: '<img src=foo>.mp4', mimeType: 'video/mp4', buffer: Buffer.from('#EXTM3U\nhttps://example.invalid'),

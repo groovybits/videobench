@@ -32,4 +32,14 @@ const cut=videoOffsets({...result,pairs:result.pairs.filter(p=>p.reference!==48)
 assert(cut[48].gap);
 assert(drift(a,a,cut).some(w=>w.time>1750 && w.time<2150 && w.drift===null));
 assert.equal(valid(drift(a,a,[])).length,0);
+// The first two minutes have no drift. A delayed tail beyond that point
+// must appear in the same graph as earlier measurements.
+const longPoints=Array.from({length:125*25},(_,pair)=>({pair,elapsed:40*pair,video:5000}));
+const longA=Array.from({length:125*200},(_,i)=>a[i%a.length]);
+const longB=longA.map((v,i)=>i>=120*200?longA[i-16]:v);
+const measured=valid(drift(longB,longA,longPoints));
+assert(measured.length>485);
+assert.equal(measured[0].drift,0);
+assert(measured.at(-1).time>124000);
+assert.equal(measured.at(-1).drift,80);
 console.log('PASS offset sign, unequal cues, stable delay, positive/negative changes, gaps, silence, repetition and unrelated sound.');

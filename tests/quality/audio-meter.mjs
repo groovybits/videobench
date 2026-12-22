@@ -72,7 +72,27 @@ unrelated.push([Float32Array.of(1, -1), Float32Array.of(1, 1)]);
 assert.equal(unrelated.result().correlation, 0);
 assert.throws(() => unrelated.push([plane(1)]), RangeError);
 assert.throws(() => createMeter(48000).push([plane(1, NaN)]), RangeError);
-assert.throws(() => createMeter(48000, 4.01), RangeError);
+// A full local scan keeps the tail and counts quiet intervals independently
+// of the 160 display columns. Keep PCM blocks small as in the actual worklet.
+const long = createMeter(8000, 125);
+const block = plane(8000);
+for (let i=0; i<125; i++) {
+    if (i===124) block.fill(.25);
+    assert.equal(long.push([block]),i===124);
+}
+const complete = long.result();
+assert.equal(complete.duration,125);
+assert.equal(complete.bins,160);
+assert.equal(complete.syncEnvelope.length,25000);
+assert.equal(complete.syncEnvelope.at(-1),.25);
+assert.equal(complete.channels[0].max.at(-1),.25);
+close(complete.silencePct,124/125*100);
+const oversized = createMeter(48000,1e7);
+oversized.push([plane(100,.5)]);
+assert.equal(oversized.result().syncEnvelope.length,0);
+close(oversized.result().peakDb,20*Math.log10(.5));
+for (const invalid of [0,-1,NaN,Infinity,Number.MAX_VALUE])
+    assert.throws(() => createMeter(48000,invalid),RangeError);
 assert.throws(() => createMeter(0), RangeError);
 assert.throws(() => createMeter(Infinity), RangeError);
 await assert.rejects(analyzeAudio(new Blob()), /valid start/);

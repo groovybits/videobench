@@ -14,11 +14,11 @@ In the [24 to 30 fps test](tests/ui/conversion.cjs), 48 input pictures became 60
 
 **Run demo** generates two mono test tones at 400 Hz and 600 Hz with the same changing level pattern. The speaker and the meter use the same samples. **Audio** graphs both channels automatically and **A/V sync** shows the measured change. B skips a picture at 8 fps and keeps its sound continuous, so its sound falls 125 ms behind its pictures. Gaps in the graph identify windows where the timing test abstains.
 
-For your own videos, inspect or compare clips and select **Measure A** or **Measure B** under **Audio**. The browser renders silently from its chosen start, retaining level summaries for up to four seconds. Read the first two rendered channels, sample peak, RMS, quiet time, full-scale sample count and normalized L/R correlation. The render rate can differ from the encoded rate. Peak and RMS have different meanings from true peak and integrated loudness. Use the FFmpeg loudness command for those measures.
+For your own videos, inspect or compare clips and select **Measure A** or **Measure B** under **Audio**. The browser renders the selected interval silently in real time. Leave **Analysis length** empty to scan each local file from its start point to the end. Read the first two rendered channels, sample peak, RMS, quiet time, full-scale sample count and normalized L/R correlation. The render rate can differ from the encoded rate. Peak and RMS have different meanings from true peak and integrated loudness. Use the FFmpeg loudness command for those measures.
 
-**A/V sync** plots video time B minus A on accepted pairs. For relative audio drift, compare the 5 ms RMS envelopes in 400 ms windows spaced 250 ms apart. Search within 300 ms of the local picture offset. Reject weak or competing peaks, discontinuities and unstable picture timing. Subtract the first accepted audio-minus-picture difference. A rise of 80 ms means B sound moved 80 ms later relative to its pictures compared with the baseline. A fixed delay cancels. Use the AVAlign command for a constant differential estimate. Neither graph establishes lip sync from a single feed.
+**A/V sync** plots video time B minus A on accepted pairs. For relative audio drift, compare the 5 ms RMS envelopes in 400 ms windows spaced 250 ms apart. Search within 300 ms of the local picture offset. Reject weak or competing peaks, discontinuities and unstable picture timing. Subtract the first accepted audio-minus-picture difference. A rise of 80 ms means B sound moved 80 ms later relative to its pictures compared with the baseline. A fixed delay cancels. Above 1,048,576 envelope values per deck (about 87 minutes), the meter keeps level summaries and omits the drift graph. Use the AVAlign command for a constant differential estimate. Neither graph establishes lip sync from a single feed.
 
-The [browser test](tests/ui/console.cjs) inserts 80 ms of silence at two seconds in one AAC track. Chrome, Firefox and mobile-emulated WebKit recovered the step on the test system. Browser timing and sound content limit resolution. Silence, repeating tones, unrelated clips, partial captures and time-sampled fallbacks can leave the graph empty.
+The [meter](tests/quality/audio-meter.mjs) and [drift](tests/quality/sync.mjs) tests check a final-second tone and an 80 ms step after two minutes in generated 125-second signals. The [browser test](tests/ui/console.cjs) inserts 80 ms of silence at two seconds in one AAC track. Chrome, Firefox and mobile-emulated WebKit recovered the step on the test system. Browser timing and sound content limit resolution. Silence, repeating tones, unrelated clips, partial captures and time-sampled fallbacks can leave the graph empty.
 
 ## FFmpeg outputs
 
@@ -41,7 +41,7 @@ node tests/ui/console.cjs
 
 Choose **Inspect separately** for unrelated footage. A comparison that finds no pairs also opens this view. Select **A** or **B** to change the picture, clock, waveform, vectorscope and preview traces. Choose **Picture** to switch to mean luma, RMS contrast, luma change, RGB spread, near-white and limit percentages. Mean RGB, near-black percentage, still duration and sample intervals describe the active deck. **Save signals** writes one row per captured sample of each loaded deck. Filter by `deck` and use `time_us` for the position in that source. Sample numbers restart at 1 per deck. Equal sample numbers on different decks imply no correspondence.
 
-**Start A** and **Start B** select local browser excerpts only. Imported FFmpeg reports have their own time bases and do not follow those controls. A saved preview CSV is separate from the native `signals.json` import.
+**Start A**, **Start B** and **Analysis length** select the local browser interval. In **Overview**, sampled pictures can skip brief events. Imported FFmpeg reports have their own time bases and do not follow those controls. A saved preview CSV is separate from the native `signals.json` import.
 
 ## Perceptual activity
 
@@ -73,7 +73,7 @@ Use the [offline container](HOME.md#offline-analysis) to produce both reports, o
 python3 tools/inspect_video.py reference.mp4 encode.mp4 > signals.json
 ```
 
-The script reads the first video track of each file independently. It accepts planar YUV, up to 256 MiB per file and 8,294,400 pixels per picture, with no dimension over 3,840. It reads one additional picture to flag truncation after 2,048 rows. The report is capped at 4 MiB. The separate quality command in the player uses the Rust-backed FFmpeg build and has a smaller total pixel budget.
+The offline inspection script reads the first video track of each file independently. It accepts planar YUV, up to 256 MiB per file and 8,294,400 pixels per picture, with no dimension over 3,840. It reads one additional picture to flag truncation after 2,048 rows. The report is capped at 4 MiB. The separate quality command in the player uses the Rust-backed FFmpeg build and has a smaller total pixel budget.
 
 * **Black and frozen video.** `blackdetect` uses a 98% picture threshold and 0.1 pixel threshold. `blackframe` separately counts pixels below code 32 in the 8-bit copy. `freezedetect` uses a 0.001 noise threshold for at least half a second. A freeze is marked retroactively from its start. Program stills and fades can look intentional or accidental.
 * **Blockiness.** FFmpeg `blockdetect` measures visible block artifacts on an 8-bit 4:2:0 copy. It does not expose the codec’s partition decisions or count encoded macroblocks. Missing measurements leave gaps.

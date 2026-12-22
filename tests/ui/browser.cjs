@@ -18,7 +18,7 @@ const files = [
 ];
 const clips = ['sound-a.mp4', 'sound-b.mp4', 'sample.m3u8', 'init.mp4', 'sample0.m4s'];
 
-async function run(test) {
+async function run(test, options = {}) {
   const dir = execFileSync('sh', [path.join(__dirname, 'fixtures.sh')], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
   }).trimEnd();
@@ -41,9 +41,15 @@ async function run(test) {
       const req = route.request(), url = req.url();
       if (url.startsWith('blob:')) return route.continue();
       if (req.method() === 'GET' && !req.postData()) {
-        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|quality|queue|preview|demo|scopes|audio-meter|cadence|console|filters|sync|engine\/framealign|example-reports)\.(?:js|css))\?v=(?:beta5|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
+        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|quality|queue|preview|demo|scopes|audio-meter|cadence|console|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:beta5|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
+        if (file === 'index.html' && options.playbackLimit !== undefined) {
+          assert(Number.isSafeInteger(options.playbackLimit));
+          const raw = require('node:fs').readFileSync(path.join(lab,'videobench',file),'utf8');
+          return route.fulfill({contentType:'text/html',body:raw.replace('data-playback-limit-seconds="0"',
+            'data-playback-limit-seconds="'+options.playbackLimit+'"')});
+        }
         if (files.includes(file)) return route.fulfill({path: path.join(lab, 'videobench', file)});
         if (assets.includes(asset)) return route.fulfill({path: path.join(lab, asset)});
         if (clips.includes(clip) && !req.headers().cookie && !req.headers().referer) {
@@ -84,7 +90,7 @@ async function run(test) {
   }
 }
 
-module.exports = test => run(test).catch(error => {
+module.exports = (test, options) => run(test, options).catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

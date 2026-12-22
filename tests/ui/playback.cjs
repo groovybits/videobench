@@ -26,15 +26,17 @@ run(async ({p,click,text,done,fixture,requests}) => {
   }
   await p.setViewportSize({width:320,height:840});
   assert(await p.evaluate(()=>document.body.scrollWidth <= innerWidth + 1));
+  assert.equal((await text('watch')).trim(),'▶ Play');
+  assert.equal(await p.locator('body').getAttribute('data-playback-limit-seconds'),'0');
   await watch();
   assert.equal(await videos.count(),2,await text('status'));
-  assert.equal(await el('timeline').getAttribute('max'),'120000');
+  assert.equal(await el('timeline').getAttribute('max'),'125000');
   assert.equal(await text('count'),'');
   assert(await el('results').isHidden());
   assert(await el('mode-delta').isDisabled());
   assert(await el('wipe').isVisible());
   assert(await p.evaluate(()=>document.body.scrollWidth <= innerWidth + 1));
-  assert.match(await text('position'), /02:00/);
+  assert.match(await text('position'), /02:05/);
   await p.waitForFunction(()=>[...document.querySelectorAll('#originals video')].every(v=>v.readyState>=2 && !v.paused));
   assert((await state()).every(v=>v.muted));
   await click('sound-a');
@@ -53,11 +55,11 @@ run(async ({p,click,text,done,fixture,requests}) => {
     await el('speed').selectOption('2');
     await click('play');
     const then = Date.now();
-    await p.waitForFunction(()=>document.querySelector('#timeline').value==='120000',null,{timeout:90000});
+    await p.waitForFunction(()=>document.querySelector('#timeline').value==='125000',null,{timeout:90000});
     const pair = await state();
-    assert(Date.now()-then>=58000);
-    assert(pair.every((v,i)=>v.paused && Math.abs(v.time-[121,124][i])<.1),JSON.stringify(pair));
-    console.log('PASS full 120 seconds at 2× with no manual seeks.');
+    assert(Date.now()-then>=61000);
+    assert(pair.every((v,i)=>v.paused && Math.abs(v.time-[126,126][i])<.1),JSON.stringify(pair));
+    console.log('PASS full 125 seconds at 2× with no manual seeks.');
   }
   await seek(72625);
   const pair = await state();
@@ -71,9 +73,9 @@ run(async ({p,click,text,done,fixture,requests}) => {
   assert((await state()).every(v=>v.rate===2));
   await click('play');
   await p.waitForFunction(()=>Number(document.querySelector('#timeline').value)>74200);
-  await seek(119400);
+  await seek(124400);
   await click('play');
-  await p.waitForFunction(()=>document.querySelector('#timeline').value==='120000');
+  await p.waitForFunction(()=>document.querySelector('#timeline').value==='125000');
   assert((await state()).every(v=>v.paused));
   await click('rewind');
   assert.equal(await el('timeline').inputValue(),'0');
@@ -110,5 +112,5 @@ run(async ({p,click,text,done,fixture,requests}) => {
   await done();
   assert.equal(await text('count'),'23');
   assert.deepEqual(requests,[]);
-  console.log('PASS two-minute native playback, starts, wipe, sound, end, cue, solo, cleanup and analysis.');
+  console.log('PASS full-length native playback, starts, wipe, sound, end, cue, solo, cleanup and analysis.');
 });

@@ -54,6 +54,7 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   await click('clear');
   await choose('a', 'phone.mov');
   await choose('b', 'phone.mp4');
+  await p.locator('#span').fill('4');
   await click('compare');
   await p.waitForFunction(() => document.querySelector('#decoding video')?.currentTime > 0);
   await click('stop');
@@ -97,7 +98,7 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   await click('compare');
   await done();
   assert(Number(await text('count')) >= 24, await text('status'));
-  assert.match(await note.innerText(), /trimmed A and B/);
+  assert.match(await note.innerText(), /Selected excerpts/);
   assert.deepEqual(requests, []);
   console.log('UHD local comparison above 20 MiB passed with',await text('count'),'pairs.');
   await choose('b', 'short.mp4');

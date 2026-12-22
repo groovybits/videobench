@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Web Audio renders at the context rate. These are sample levels on the
 // selected preview, not intersample peaks, LUFS, or original codec metadata.
-const LIMIT = 4;
+const DEFAULT_SECONDS = 4;
 const BINS = 160;
+// Bound the optional 5 ms drift trace to 8 MiB of render-thread storage.
+// A long or malformed duration must never allocate an arbitrary buffer.
+const MAX_SYNC_BINS = 1 << 20;
 const NAME = 'videobench-preview-meter';
 const db = value => value > 0 ? 20 * Math.log10(value) : -Infinity;
 
 // Accept planar PCM in arbitrary block sizes. Store only per-bin extrema
 // and sums, with independent statistics on at most the first two channels.
-export function createMeter(sampleRate, duration = LIMIT) {
+export function createMeter(sampleRate, duration = DEFAULT_SECONDS) {
     if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 192000
-        || !Number.isFinite(duration) || duration <= 0 || duration > LIMIT)
+        || !Number.isFinite(duration) || duration <= 0 || !Number.isSafeInteger(Math.floor(sampleRate * duration)))
         throw new RangeError('Unsupported audio preview format.');
     const total = Math.max(1, Math.floor(sampleRate * duration));
     const width = Math.ceil(total / BINS);
     // Keep the time step constant even at 44.1 kHz (221 frames per bin).
     const syncWidth = Math.round(sampleRate / 200);
-    const syncPower = new Float64Array(Math.ceil(total / syncWidth));
+    const syncBins = Math.ceil(total / syncWidth);
+    const syncPower = new Float64Array(syncBins <= MAX_SYNC_BINS ? syncBins : 0);
+    // Measure quiet intervals independently of long graph columns.
+    const quietWidth = Math.min(width, Math.round(sampleRate / 40));
+    let quiet = 0, pending = 0;
     const channels = [];
     let frames = 0, channelCount = 0, product = 0;
     function push(planes) {
@@ -27,7 +34,7 @@ export function createMeter(sampleRate, duration = LIMIT) {
             for (let k = 0; k < Math.min(2, channelCount); k++) {
                 channels.push({min: new Float32Array(BINS).fill(Infinity),
                     max: new Float32Array(BINS).fill(-Infinity),
-                    power: new Float64Array(BINS), sum: 0, peak: 0, hotSamples: 0});
+                    power: new Float64Array(BINS), quietPower: 0, sum: 0, peak: 0, hotSamples: 0});
             }
         }
         if (channelCount !== planes.length || (channelCount > 1 && planes[0].length !== planes[1].length))
@@ -42,12 +49,18 @@ export function createMeter(sampleRate, duration = LIMIT) {
                 c.min[bin] = Math.min(c.min[bin], s);
                 c.max[bin] = Math.max(c.max[bin], s);
                 c.power[bin] += s * s;
-                syncPower[syncBin] += s * s;
+                c.quietPower += s * s;
+                if (syncPower.length) syncPower[syncBin] += s * s;
                 c.sum += s * s;
                 c.peak = Math.max(c.peak, Math.abs(s));
                 if (Math.abs(s) >= 1) c.hotSamples++;
             }
             if (channels.length === 2) product += planes[0][i] * planes[1][i];
+            if (++pending === quietWidth) {
+                if (channels.every(c => c.quietPower < 1e-6 * pending)) quiet += pending;
+                for (const c of channels) c.quietPower = 0;
+                pending = 0;
+            }
         }
         return frames >= total;
     }
@@ -60,9 +73,7 @@ export function createMeter(sampleRate, duration = LIMIT) {
             min: c.min.slice(0, bins), max: c.max.slice(0, bins),
             rms: Float32Array.from(c.power.subarray(0, bins), (v, i) => Math.sqrt(v / count(i)))
         }));
-        let quiet = 0;
-        for (let i = 0; i < bins; i++)
-            if (channels.every(c => c.power[i] < 1e-6 * count(i))) quiet += count(i);
+        const tail = channels.every(c => c.quietPower < 1e-6 * pending) ? pending : 0;
         const scale = channels.length === 2 ? Math.sqrt(channels[0].sum * channels[1].sum) : 0;
         const syncEnvelope = Float32Array.from(syncPower.subarray(0, Math.ceil(frames / syncWidth)),
             (v, i) => Math.sqrt(v / (Math.min(syncWidth, frames - i * syncWidth) * channels.length)));
@@ -72,7 +83,7 @@ export function createMeter(sampleRate, duration = LIMIT) {
             peakDb: Math.max(...data.map(c => c.peakDb)),
             rmsDb: db(Math.sqrt(channels.reduce((s, c) => s + c.sum, 0) / (frames * channels.length))),
             hotSamples: data.reduce((s, c) => s + c.hotSamples, 0),
-            silencePct: quiet / frames * 100,
+            silencePct: (quiet + tail) / frames * 100,
             correlation: scale ? Math.max(-1, Math.min(1, product / scale)) : null
         };
     }
@@ -105,17 +116,22 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
 
 // Call from a click, using the same validated local Blob the deck plays.
 // Do not read the entire file into memory or request a microphone.
-export function analyzeAudio(file, {start = 0, duration = LIMIT, signal} = {}) {
+export function analyzeAudio(file, {start = 0, duration = DEFAULT_SECONDS, signal, progress} = {}) {
     return new Promise((resolve, reject) => {
         if (signal?.aborted) return reject(signal.reason || new DOMException('Cancelled', 'AbortError'));
-        if (!(file instanceof Blob) || !file.size || file.size > 256 * 1024 * 1024
+        if (!(file instanceof Blob) || !file.size
             || !Number.isFinite(start) || start < 0 || !Number.isFinite(duration) || duration <= 0)
             return reject(new Error('Choose a loaded clip and a valid start.'));
         if (!globalThis.AudioContext || !globalThis.AudioWorkletNode)
             return reject(new Error('Audio meters require Web Audio in a secure browser context.'));
         const audio = document.createElement('audio');
         let ctx, url, source, meter, mute, poll, finished = false, playing = false;
-        const timer = setTimeout(() => fail('Audio preview timed out. Try another clip.'), 14000);
+        let timer, last = start;
+        function armWatchdog() {
+            clearTimeout(timer);
+            timer = setTimeout(() => fail('Audio preview timed out. Try another clip.'), 14000);
+        }
+        armWatchdog();
         function finish(error, data) {
             if (finished) return;
             finished = true;
@@ -123,7 +139,7 @@ export function analyzeAudio(file, {start = 0, duration = LIMIT, signal} = {}) {
             clearTimeout(poll);
             signal?.removeEventListener('abort', cancel);
             document.removeEventListener('visibilitychange', hidden);
-            audio.onerror = audio.onended = audio.onplaying = audio.onwaiting = audio.onloadedmetadata = null;
+            audio.onerror = audio.onended = audio.onplaying = audio.onwaiting = audio.onloadedmetadata = audio.ontimeupdate = null;
             audio.pause();
             audio.removeAttribute('src');
             audio.load();
@@ -159,7 +175,7 @@ export function analyzeAudio(file, {start = 0, duration = LIMIT, signal} = {}) {
                 if (finished) return;
                 if (!Number.isFinite(audio.duration) || start >= audio.duration)
                     return fail('Choose a start before the end of the clip.');
-                const span = Math.min(duration, LIMIT, audio.duration - start);
+                const span = Math.min(duration, audio.duration - start);
                 // WebKit can signal playing while its decoder still supplies
                 // half a second of zeros. An explicit nonzero seek primes it.
                 const seek = Math.max(start, Math.min(.001, span / 2));
@@ -193,6 +209,12 @@ export function analyzeAudio(file, {start = 0, duration = LIMIT, signal} = {}) {
                     waitForClock();
                 };
                 audio.onended = () => meter.port.postMessage('end');
+                audio.ontimeupdate = () => {
+                    if (!playing || finished || audio.currentTime <= last || last >= start + span) return;
+                    last = audio.currentTime;
+                    armWatchdog();
+                    progress?.(Math.min(span, last - start), span);
+                };
                 audio.onwaiting = () => { if (playing) fail('Audio preview stalled. Please retry.'); };
                 audio.currentTime = seek;
                 return audio.play();
