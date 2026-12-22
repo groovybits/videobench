@@ -78,7 +78,7 @@ The two rejections also occurred in a plain video element with media error 4. Co
 
 ## Check the 59.94 fps picture and sound graphs
 
-[Graph test](graph-clock.cjs) · [Isolated adapter](fixture-reader.cjs) · [Experimental reader](https://github.com/groovybits/ffmpeg-phalign/blob/33311c83a05a63140611ca04c9b0b2d0ed64d7aa/benchmark/experiments/beta7/clock.mjs) · [Cancellation checks](https://github.com/groovybits/ffmpeg-phalign/blob/bcfed9acb06e1686548ce9f3f5740bd788117046/benchmark/experiments/beta7/README.md#cancel-and-retry-a-seek)
+[Graph test](graph-clock.cjs) · [Isolated adapter](fixture-reader.cjs) · [Experimental reader](https://github.com/groovybits/ffmpeg-phalign/blob/615fc14046c5c814f4c2a35e843af53261c5f80f/benchmark/experiments/beta7/clock.mjs) · [Cancellation checks](https://github.com/groovybits/ffmpeg-phalign/blob/bcfed9acb06e1686548ce9f3f5740bd788117046/benchmark/experiments/beta7/README.md#cancel-and-retry-a-seek)
 
 The test generates two H.264/AAC clips at 60000/1001 fps and 48 kHz. B has an extra 60 pictures at the start, exactly 1.001 seconds. The video stays at that offset. Halfway through the excerpt B gains another 80 ms of silence. FFmpeg decodes each soundtrack to PCM. A separate envelope comparison measures 1,001 ms of delay before the edit and 1,081 ms afterward.
 
@@ -212,7 +212,7 @@ The December 22 repeat on [the earlier player](https://github.com/groovybits/vid
 
 ### Reproduce the checks
 
-Use the MP4Box.js archive from the [index check](#read-an-mp4-packet-table-in-a-browser-worker), the [pinned clock reader](https://github.com/groovybits/ffmpeg-phalign/blob/33311c83a05a63140611ca04c9b0b2d0ed64d7aa/benchmark/experiments/beta7/clock.mjs), FFmpeg, FFprobe, Node and Playwright. Keep the same browser in front during a run. Include failures when repeating.
+Use the MP4Box.js archive from the [index check](#read-an-mp4-packet-table-in-a-browser-worker), the [pinned clock reader](https://github.com/groovybits/ffmpeg-phalign/blob/615fc14046c5c814f4c2a35e843af53261c5f80f/benchmark/experiments/beta7/clock.mjs), FFmpeg, FFprobe, Node and Playwright. Keep the same browser in front during a run. Include failures when repeating.
 
 ```sh
 export VIDEOBENCH_FIXTURE_CLOCK=/path/to/ffmpeg-phalign/benchmark/experiments/beta7/clock.mjs
@@ -393,3 +393,8 @@ This is a table check for test media. Arbitrary codec data, ancillary metadata, 
 The first three runs passed. On the fourth, the recovery test projected 40 pictures and discarded seven before the restart. It committed 32 correct pictures. The difference was 33 instead of 32, so the run failed even though the final picture IDs matched. See the [two injected callback schedules and reader fix](https://github.com/groovybits/ffmpeg-phalign/blob/33311c83a05a63140611ca04c9b0b2d0ed64d7aa/benchmark/experiments/beta7/BOUNDED.md#discard-callbacks-from-an-abandoned-decoder). The abandoned attempt now releases subsequent frames without drawing them.
 
 All six Firefox 153 runs in [Reproduction](#reproduction) passed on the new reader. All eight regular and four deliberately asymmetric CSV comparisons were byte-identical to their respective controls. All 36 completed captures retained 32/32 correct picture IDs with zero ambiguous identities and no lost pictures. Cancellation, discard counts and decoder cleanup were checked in every run. No threshold or warning was relaxed. The three desktop phone workflows were also rerun on the updated reader. The same 240, 228 and zero results held. These are repeated measurements of the same generated inputs.
+
+### Pending reads and downloaded A/V evidence
+
+The test pins now use [the bounded reader with cancellation during I/O](https://github.com/groovybits/ffmpeg-phalign/blob/615fc14046c5c814f4c2a35e843af53261c5f80f/benchmark/experiments/beta7/OUTPUT.md).
+All six Firefox runs above repeated with 32/32 retained pictures per successful comparison, zero CSV differences and clean cancellation. With the generated portrait controls, Chrome, Firefox and desktop WebKit each returned 240/240 pairs, 228/228 across the cut and zero unrelated pairs. All three passed the [independent four-download check](IPHONE.md). The graph exports retain missing estimates at the transition. These results use the fixture adapter and do not establish physical Safari behavior or general codec support.

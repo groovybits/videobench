@@ -80,3 +80,24 @@ On December 22 the isolated direct path repeated both comparisons in Chrome, Fir
 On the Firefox callback pass, only 95 and 96 pictures reached the two decks in the first window. The matcher emitted 57 pairs, of which 18 met the full test. On the cut it emitted 67. Forty had the expected times and 39 also showed the right pictures. The direct reader supplied all 240 and 228 pictures on that cut without changing the matcher. This is a reason to prioritize reliable capture before changing matching thresholds.
 
 Playback scheduling varies. These are single desktop observations. A separate timestamp-only check against the bundled Mac server gave 42/240 and 36/228 in Firefox, 204/240 and 200/228 in WebKit. Firefox stopped on the unrelated input in that check. A stopped job earns no credit. The direct path is restricted to the generated files in the harness. It still needs bounded input validation, orientation and edit handling, safe fallback and physical-device tests before general use.
+
+## Check the sound-shift exports offline
+
+Save all four CSVs from **one** sound-shift comparison before loading the cut. In **Audio**, measure both decks and save A levels and B levels. In **A/V sync**, save picture timing and A/V timing. Copy the four original downloads into a new folder for that attempt. From the VideoBench checkout, run the [audio checker](phone-audio.py) with Python 3.9 or later. Replace the folder path with the one you used. If you downloaded the phone kit ZIP, open its extracted folder in Terminal and omit `tests/ui/` from the commands.
+
+```sh
+attempt="$HOME/Downloads/VideoBench-sound"
+python3 -IB tests/ui/phone-audio.py \
+  "$attempt/videobench-video-timing.csv" \
+  "$attempt/videobench-audio-a.csv" \
+  "$attempt/videobench-audio-b.csv" \
+  "$attempt/videobench-av-drift.csv"
+```
+
+The command reads up to 128 KiB per file and prints JSON. Exit code 0 means all four tables passed. Exit code 1 means missing or inconsistent evidence. Keep the output with the original downloads and the separate [Report check](PHONE-EXPORTS.md).
+
+* **Picture timing** requires the 240 expected timestamps on both decks, a +1,001 ms offset and no gaps.
+* **Audio levels** must cover 160 continuous bins per rendered channel, starting at 18.500 s on A and 19.501 s on B. The checker allows mono or two-channel playback and checks for valid, changing levels.
+* **A/V timing** requires 15 windows. The first reliable estimate sets the baseline, which cancels constant browser startup delay. At least three estimates before 20.200 s and three at or after 20.900 s must be available. Each must be within 15 ms of 0 ms before the change or +80 ms after it. The checker lists blank estimates by time and excludes the transition from the drift target. A blank is never counted as zero.
+
+This checks the exported values and their internal consistency. It cannot verify absolute lip sync, the original samples, a device or a browser. The output always says `"device_verified": false`. Run `python3 -IB tests/ui/test-phone-audio.py -v` for the synthetic CSV tests.
