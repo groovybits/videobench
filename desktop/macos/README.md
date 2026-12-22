@@ -2,7 +2,25 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
+## Background comparison in Preview 6.5
+
+Use **Choose file** on each deck for a local MP4 or MOV. Choose **Compare** or **Inspect** and switch apps. You can cover or minimize the window. Leave VideoBench running and the Mac awake. Return to see the report or export CSV. **Stop** ends the job and discards incomplete results. The Streams panel identifies the Mac decoder and shows the decoded picture count separately from the retained sample count.
+
+The app uses AVFoundation on a serial queue per window. The native picker authorizes each file for that window only. The page receives small batches of RGBA previews and original presentation times. It cannot pass an arbitrary path to the decoder. The application holds a macOS activity for the job and releases it when work ends, the page navigates or the window closes. It allows normal computer sleep. The shared player still handles alignment, the memory-limited timeline overview and the CSV.
+
+For original playback, WebKit may stop rendering muted video while covered. The transport keeps time and lines up both decks when you return. This display clock never supplies comparison times. The original audio controls still select the listening deck.
+
+The native path handles supported single-video-track MP4 and QuickTime files up to 4K UHD pixel count. Use the file picker for background access. URL clips, unregistered drops, WebM and files that require browser decoding still need a visible window during capture. Keep the regular website tab visible for browser analysis. The preview is 8-bit RGBA. Color and HDR fidelity require separate validation. Results below concern picture identity and timing.
+
+### Measured on Apple silicon
+
+* In a [native test window](tests/background/) the app was inactive and hidden. Cancellation exposed no partial result. A second comparison returned all 32 expected pairs without timing errors or capture warnings. Matched playback advanced and both original decks resumed together after the window returned.
+* The same hidden-window test compared late four-second excerpts of [two numbered portrait files](../../tests/ui/IPHONE.md) at 60000/1001 fps. Both orders returned 240/240, then 228/228 after a real 12-picture cut, with exact source times and offsets. These are generated controls on a Mac. Physical phone and Intel hardware checks are still open.
+* The [decoder checks](tests/movie-reader/check.py) compared 1,439 and 1,499 full-file timestamps and picture numbers separately against FFprobe and the encoded markers. They also cover rotations, variable frame rate, an optional 10-bit HEVC SDR input, exact excerpt boundaries and rejection of multiple video tracks. These counts describe decoding, not whole-file pair accuracy.
+
 ### Development revisions
+
+* **6.5** uses the shared player at `bd8aefc` and the native source at `924d1c3`. This local preview keeps the coordinated suite version at Beta 6. The full Beta 7 release still requires its other checks.
 
 * **6.3** at `fdca3e3` reproduces the 33 player files from the hosted Beta 6 layout at `04ee177`.
 * **6.4** includes the shared capture changes at `fbc35ed`. The suite version remains Beta 6 until the coordinated release. The experimental MP4 reader stays in the test harness. The native window uses WebKit playback.
@@ -17,6 +35,8 @@ python3 desktop/macos/build.py
 python3 desktop/macos/scripts/test-server.py
 python3 desktop/macos/scripts/package-app.py
 ```
+
+For a separate app identity that can coexist with an installed demo, run `python3 desktop/macos/build.py --preview --output-dir dist`. Package that copy with `python3 desktop/macos/scripts/package-app.py --app desktop/macos/dist/VideoBench.app`. Copy it as **VideoBench Preview.app** in your user Applications folder.
 
 Find the app and the locally signed ZIP in `desktop/macos/build/`. Open the app there for a manual smoke test. Nothing is installed automatically. For a single architecture, pass `--arch arm64` or `--arch x86_64` to the build. For a separate output use `--output-dir dist`, then pass `--app desktop/macos/dist/VideoBench.app` to the two scripts. The default build verifies both architecture slices. Execution tests apply only to the host architecture.
 
@@ -42,7 +62,12 @@ Run the built-in demo, try both file pickers, switch sound from A to B, scrub, o
 python3 desktop/macos/tests/check-export.py pairs.csv reference.mp4 encode.mp4 --require-clean
 ```
 
-Without `--require-clean` the check reports clip-wide warnings separately from timestamp coverage. A warning repeated in every row describes one clip. The check cannot establish pixel identity. Use the [capture tests](../../tests/ui/) for picture controls. This development shell inherits WebKit codec support and capture limits.
+Without `--require-clean` the check reports clip-wide warnings separately from timestamp coverage. A warning repeated in every row describes one clip. The check cannot establish pixel identity. Use the [capture tests](../../tests/ui/) for picture controls. Original playback and fallback capture use WebKit. To test native analysis from the checkout on a logged-in Mac, use the following commands with FFmpeg, FFprobe and Node installed.
+
+```sh
+python3 desktop/macos/tests/movie-reader/check.py
+python3 desktop/macos/tests/background/run.py --phone
+```
 
 For an automated smoke test, install Playwright with WebKit, Node 20 or newer, FFmpeg and FFprobe. Run the following after the server check.
 
