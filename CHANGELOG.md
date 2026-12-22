@@ -2,6 +2,9 @@
 
 ## After Beta 6
 
+* Compare [the 59.94 fps picture and sound graphs](tests/ui/CAPTURE.md#check-the-5994-fps-picture-and-sound-graphs) with FFprobe timestamps and a separate FFmpeg audio measurement. The packet experiment runs only on generated fixtures in a local browser test.
+* [Check original playback of 10-bit HDR-tagged signals](tests/ui/CAPTURE.md#original-playback-of-10-bit-hdr-tagged-signals) in three desktop engines and separate browser codec rejection from a player failure.
+
 * Keep both decks, the picture, transport and the selected instrument together on a laptop. On phones, show the tapes side by side and fold the setup after playback starts or a pair is found. **Edit decks** restores it. [Layout checks](tests/ui/compact.cjs) use the demo and generated local video at six viewport sizes.
 
 ## [Ensomnia Labs video tools 0.2.0-beta.6](RELEASE.md)

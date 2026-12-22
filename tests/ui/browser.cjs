@@ -29,7 +29,8 @@ async function run(test, options = {}) {
   try {
     browser = gecko ? await firefox.launch() : mobileWebKit ? await webkit.launch() : await chromium.launch({
       executablePath: process.env.CHROME_PATH || undefined,
-      args: ['--disable-background-networking', '--disable-extensions', '--disable-gpu',
+      args: ['--disable-background-networking', '--disable-extensions',
+             ...(options.defaultGraphics ? [] : ['--disable-gpu']),
              '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND'],
     });
     const context = await browser.newContext({
