@@ -2,7 +2,7 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
-## Background comparison in Preview 6.5
+## Background comparison in Preview 6.6
 
 Use **Choose file** on each deck for a local MP4 or MOV. Choose **Compare** or **Inspect** and switch apps. You can cover or minimize the window. Leave VideoBench running and the Mac awake. Return to see the report or export CSV. **Stop** ends the job and discards incomplete results. The Streams panel identifies the Mac decoder and shows the decoded picture count separately from the retained sample count.
 
@@ -19,6 +19,8 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 * The [decoder checks](tests/movie-reader/check.py) compared 1,439 and 1,499 full-file timestamps and picture numbers separately against FFprobe and the encoded markers. They also cover rotations, variable frame rate, an optional 10-bit HEVC SDR input, exact excerpt boundaries and rejection of multiple video tracks. These counts describe decoding, not whole-file pair accuracy.
 
 ### Development revisions
+
+* **6.6** updates the shared player to [788856b](../../tests/ui/CAPTURE.md#what-the-browser-counted). Browser fallback reports the retained sample count separately from the browser total when they differ on a full capture. Missing presentation numbers and browser drops stay visible. The Mac decoder and the suite version are unchanged.
 
 * **6.5** uses the shared player at `bd8aefc` and the native source at `924d1c3`. This local preview keeps the coordinated suite version at Beta 6. The full Beta 7 release still requires its other checks.
 
