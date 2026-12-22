@@ -105,10 +105,30 @@ run(async ({p, click, text, done, fixture, requests, openTools}) => {
   await click('compare');
   await done();
   assert.match(await text('sampling-note'), /on B\./);
+  assert.match(await text('sampling-note'), /B · 47 samples retained, 1 browser drop\./);
   await p.emulateMedia({media:'print'});
   assert(await p.locator('#sampling-note').isVisible());
   await p.emulateMedia({media:'screen'});
   await checkMap(48, 16, ['0','1']);
+
+  // No missing callbacks. Inflate just A on both passes. Preserve all
+  // matched pictures, both CSV flags, and the distinction from a browser drop.
+  await p.evaluate(() => {
+    const proto = HTMLVideoElement.prototype, real = proto.getVideoPlaybackQuality;
+    window.restoreQuality = () => { proto.getVideoPlaybackQuality = real; };
+    proto.getVideoPlaybackQuality = function () {
+      if (Math.abs(this.duration - 2) > .01) return real.call(this);
+      return {totalVideoFrames:49,droppedVideoFrames:0};
+    };
+  });
+  await click('compare');
+  await done();
+  await p.evaluate(() => window.restoreQuality());
+  const note = await text('sampling-note');
+  assert.match(note, /Possible skipped or uncaptured pictures on A\./);
+  assert.match(note, /A · 48 samples retained, browser counted 49 frames\./);
+  assert.doesNotMatch(note, /browser drop|missing from callbacks/);
+  await checkMap(48,16,['1','0']);
 
   // Synthetic two-row parser fixture only. No native FFmpeg scores are asserted here.
   const frames = [

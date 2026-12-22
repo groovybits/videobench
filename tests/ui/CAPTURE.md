@@ -319,3 +319,59 @@ The repeated-card control preserved 27 of 27 eligible pairs in each direction, w
 WebKit 26.5 still produced one unequal pair of reports in each of two runs. In a traced run its frame total varied from 23 to 33 on a known 32-picture sequence. On the offending path it reported 33 frames twice, zero drops and 32 retained samples. The picture oracle identified all 32. The counter disagreement stays flagged. Physical iPhone Safari remains a separate check.
 
 The separate 122–124 s zoom check on the 126 s clip produced no sampling note twice in four attempts on this build. Four subsequent runs with callback logging all displayed the three-count warning and cleared it on the clean pass. Logging can affect scheduling. Keep this result open. The test now requires a nonempty report on both passes and prints the status and callback trace when a report is absent.
+
+## What the browser counted
+
+The Beta 7 development report lists samples retained, browser totals when they
+exceed a full capture, missing presentation numbers and browser drops. A
+warning means a capture might be incomplete. Check the actual source before
+attributing a gap to the encoder. The Streams panel shows raw counters. A
+counter gap is a jump between presentation numbers, not a source frame ID.
+
+[Single-pass controls](counter-results.json) on December 22 used unnumbered,
+16 fps AVC with reordered B pictures. All engines kept every expected picture
+and timestamp in all four cases. Each cell gives **retained / browser total**.
+An asterisk marks a capture warning.
+
+| Control | Chrome 159 | Firefox 153 | WebKit 26.5 |
+|---|---:|---:|---:|
+| All 32 source pictures | 32 / 32 | 32 / 32 | 32 / 33* |
+| One real cut at 500 ms, original times retained | 31 / 31 | 31 / 31 | 31 / 32* |
+| Suppress the callback at 500 ms | 31 / 32* | 31 / 32* | 31 / 33* |
+| Suppress the final callback at 1,937.5 ms | 31 / 32* | 31 / 32* | 31 / 33* |
+
+In all three engines the internal omission left one callback gap. The final
+omission left zero. Firefox and Chrome with a real final omission showed the
+same 31 / 32 and zero counter gaps as WebKit with a complete 31-picture file.
+Subtracting one or ignoring the warning on a continuous callback sequence
+would hide a real loss. The two WebKit warnings on complete captures remain
+open. These controls do not determine the underlying decoder cause.
+
+[Run the check](counter.cjs) in the browser test environment with FFmpeg,
+libx264 and FFprobe. This uses the real player before the automatic retry.
+The adapter records native events and withholds one selected callback in the
+last two cases. It does not supply source times or decoded images to the
+player. The verifier sorts packet PTS, compares them with decoded PTS and
+identifies the saved pictures against FFmpeg independently. See
+[picture-oracle.cjs](picture-oracle.cjs) for the tile comparison.
+
+```sh
+node tests/ui/counter.cjs
+VIDEOBENCH_FIREFOX=1 node tests/ui/counter.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/counter.cjs
+node tests/ui/capture-clock.cjs
+node tests/ui/check.cjs
+node tests/ui/presentations.cjs
+```
+
+Use `0.5 --poll` after the script name to query quality counters on every
+event. The recorded table leaves polling off. Event tuples contain PTS in
+microseconds, presentation number, optional total, optional drops and pause
+state. Null means unobserved. Browser timing can vary between runs.
+
+The deterministic clock test includes two inflated totals and six omissions.
+The UI test separately injects a total of 49 on A with 48 retained, then
+checks the entire 47-pair map and warning columns. A separate drop on B must
+warn only on B. The 122–124 second inspection checks that the next clean pass
+removes the previous warning. These are generated browser tests, outside the
+fixed native benchmark. No physical phone or complete-file guarantee follows.
