@@ -60,3 +60,51 @@ VIDEOBENCH_WEBKIT=1 node tests/ui/boundary.cjs --context > "$tmp/context-standar
 In Chrome 159 on the stress case, the deleted original pictures cover A indices 229 through 240. Only eleven matches separate the deletion and a second gap, so the original 16-picture check reaches back across the cut. The control recovered nothing. Checking 11 earlier and 21 later pictures recovered A 252–267 paired to B 300–315. The real deletion remained unpaired. The forward deletion score rose from 508 to 524 of 528, taking the stress total to 4,768 of 4,811. The reverse score stayed at 523 of 528 and 4,767 overall. WebKit 26.5 on the standard case stayed at 4,810 in both directions with either retry. No wrong or ambiguous additions and no lost pairs in these two runs.
 
 Each output includes `repeated`, `shifted` and the added index pairs under `added` for each case and direction. This follow-up used a single engine for each set. It still needs independent sources and other engines. The one-picture difference between directions remains open. The three-engine results above describe the earlier grouped retry only.
+
+## Checking the picture at the edit
+
+The shifted 32-anchor trial above reproduced case by case on Firefox 153
+and WebKit 26.5. Both retained the 16 extra forward matches. In a separate
+Chrome pilot, 24 and 32 anchors per side after the shift made no further
+gains on deletion, insertion or repeat. The remaining asymmetry occurred
+where one deck had a single unanswered picture and the other had thirteen.
+
+[The endpoint experiment](edge-retry.mjs) considers only a one-to-many
+hole between two runs of 16 accepted pairs. Both sample clocks must be
+regular and uninterrupted. Including the anchors, each input may contain
+at most 300 samples. Check the two ends of the hole. The proposed match
+must have less than half the RGB squared error of **every** alternative
+in the opposite window, in both directions. Reject ties. Run the actual
+Rust matcher again on that picture and its adjoining 16 pairs, swapping
+the inputs for the second pass. Both passes must agree on all 17 pairs
+and distances, including every old distance. The original rows stay in
+place. The matcher never sees the authored edit map.
+
+| Set | Order | Shifted context | After endpoint check | Unanswered |
+|---|---|---:|---:|---:|
+| Stress | A → B | 4,768 | 4,769 / 4,811 | 42 |
+| Stress | B → A | 4,767 | 4,769 / 4,811 | 42 |
+| Standard | A → B | 4,810 | 4,810 / 4,811 | 1 |
+| Standard | B → A | 4,810 | 4,810 / 4,811 | 1 |
+
+On December 22 Chrome 159, Firefox 153 and WebKit 26.5 agreed on every
+reported stress case. The additional reverse deletion pair was (288, 228)
+at distance 4. The insertion yielded (228, 288) and (288, 228) at distance
+6. Indices start at zero. The twelve actually removed pictures remained
+unpaired. There were no wrong or ambiguous accepts and no lost matches.
+Chrome also checked the standard set. These figures measure repeated runs
+on two generated sets with supplied RGB. The endpoint rule still needs
+independent motion, low-detail and repeat material. It remains test-only
+and contributes no new cases to the native release benchmark.
+
+Use the environment and pinned bridge above. [The checker](check-edges.cjs)
+compares each report with the previous case ledger and the precise additions.
+
+```sh
+node --test tests/ui/window-retry.test.mjs tests/ui/edge-retry.test.mjs
+node tests/ui/boundary.cjs --edge > "$tmp/chrome-standard-edge.json"
+node tests/ui/boundary.cjs --stress --edge > "$tmp/chrome-stress-edge.json"
+VIDEOBENCH_FIREFOX=1 node tests/ui/boundary.cjs --stress --edge > "$tmp/firefox-stress-edge.json"
+VIDEOBENCH_WEBKIT=1 node tests/ui/boundary.cjs --stress --edge > "$tmp/webkit-stress-edge.json"
+node tests/ui/check-edges.cjs "$tmp"
+```

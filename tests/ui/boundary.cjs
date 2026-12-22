@@ -11,7 +11,8 @@ const bridge=readFileSync(process.env.VIDEOBENCH_FIXTURE_BRIDGE);
 const digest=b=>createHash('sha256').update(b).digest('hex');
 assert.equal(digest(bridge),'a0b168517fc80af47a4816aab9c174668b7d17e02c562b9217357e99da45a4dc');
 const stress=process.argv.includes('--stress');
-const contextCheck=process.argv.includes('--context');
+const edgeCheck=process.argv.includes('--edge');
+const contextCheck=edgeCheck || process.argv.includes('--context');
 const width=96,height=54,bytes=width*height*3,N=540;
 const seq=n=>Array.from({length:n},(_,i)=>i);
 const original=seq(N);
@@ -85,10 +86,11 @@ function summarize(baseline,trial,reference,candidate) {
 run(async({p,fixture,done,requests})=>{
     const base=new URL('./',p.url()).href;
     const js=readFileSync(join(__dirname,'../../lab/videobench/bench.js'),'utf8');
+    await p.route(base+'edge-retry.mjs',r=>r.fulfill({contentType:'text/javascript',path:join(__dirname,'edge-retry.mjs')}));
     await p.route(base+'window-retry.mjs',r=>r.fulfill({contentType:'text/javascript',path:join(__dirname,'window-retry.mjs')}));
     await p.route(base+'bridge.mjs',r=>r.fulfill({contentType:'text/javascript',body:bridge}));
     await p.route(base+'bench.js?*',r=>r.fulfill({contentType:'text/javascript',
-        body:js+"\nimport {bridgeWindows} from './bridge.mjs';\nimport {retryEdit} from './window-retry.mjs';window.methods={bridgeWindows,compareWindows,retryEdit};"}));
+        body:js+"\nimport {bridgeWindows} from './bridge.mjs';\nimport {retryEdit} from './window-retry.mjs';import {retryEdge} from './edge-retry.mjs';window.methods={bridgeWindows,compareWindows,retryEdit,retryEdge};"}));
     await p.reload();await done();
     const load=async(deck,data)=>p.evaluate(({deck,data:{raw,times},width,height})=>{
         const pixels=atob(raw);
@@ -119,7 +121,7 @@ run(async({p,fixture,done,requests})=>{
         await load('other',encode(fixture(name+'.mp4'),ids,stress?29:24,stress?30:60));
         const item={name,lead};
         for(const reverse of [false,true]){
-            const [prior,initial,trial,repeated,shifted]=await p.evaluate(async ({reverse,contextCheck})=>{
+            const [prior,initial,trial,repeated,shifted,edge]=await p.evaluate(async ({reverse,contextCheck,edgeCheck})=>{
                 const {compareWindows,bridgeWindows,retryEdit}=window.methods;
                 const {signal}=new AbortController();
                 const parts=reverse?[window.other,window.master]:[window.master,window.other];
@@ -131,8 +133,9 @@ run(async({p,fixture,done,requests})=>{
                     runs.push(await retryEdit(parts,trial,compareWindows,signal));
                     runs.push(await retryEdit(parts,trial,compareWindows,signal,true));
                 }
+                if(edgeCheck) runs.push(await window.methods.retryEdge(parts,runs.at(-1),compareWindows,signal));
                 return runs.map(rows=>rows.map(p=>[p.reference,p.candidate,p.distance]));
-            },{reverse,contextCheck});
+            },{reverse,contextCheck,edgeCheck});
             const inputs=reverse?[ids,original]:[original,ids];
             const score=summarize(prior,trial,...inputs);
             score.initial=summarize(prior,initial,...inputs).correct;
@@ -145,6 +148,11 @@ run(async({p,fixture,done,requests})=>{
                 for(const extra of [score.repeated,score.shifted]){
                     assert.equal(extra.lost+extra.wrong+extra.uncertain,0,name+' retry');
                 }
+            }
+            if(edgeCheck){
+                score.edge=summarize(shifted,edge,...inputs);
+                score.edgeAdded=edge.filter(([i])=>!shifted.some(([j])=>i===j));
+                assert.equal(score.edge.wrong+score.edge.uncertain+score.edge.lost,0,name+' edit endpoint');
             }
             score.holes=trial.flatMap(([i,j],k)=>k && (i!==trial[k-1][0]+1 || j!==trial[k-1][1]+1)?
                 [[trial[k-1][0]+1,i-trial[k-1][0]-1,j-trial[k-1][1]-1]]:[]);
