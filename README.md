@@ -8,7 +8,7 @@ Inspect one video, play two unrelated clips independently, or compare matching f
 
 ![Two sequences with one missing picture](lab/videobench-v1.jpg)
 
-[Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Run at home](HOME.md) · [Explore the graphs and CAMBI](SIGNALS.md)
+[Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Run at home](HOME.md) · [Build the Mac app](desktop/macos/README.md) · [Explore the graphs and CAMBI](SIGNALS.md)
 
 [Compare the same pictures with and without audio guidance](RELEASE.md#optional-audio) · [Reproduce the comparisons](RELEASE.md#repeat-the-tests)
 

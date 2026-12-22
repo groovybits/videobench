@@ -1,0 +1,284 @@
+import AppKit
+import WebKit
+import UniformTypeIdentifiers
+
+final class PrintMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: BenchWindow?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let target, let url = message.frameInfo.request.url,
+              target.server.contains(url) else { return }
+        target.printReport()
+    }
+}
+
+final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, NSWindowDelegate {
+    let server: StaticServer
+    let web: WKWebView
+    weak var appDelegate: BenchApp?
+    private var downloads = [ObjectIdentifier: (URL, URL)]()
+    private var activeDownloads = [ObjectIdentifier: WKDownload]()
+    private var isClosing = false
+    init(server: StaticServer, owner: BenchApp, tools: Bool = false) {
+        self.server = server; self.appDelegate = owner
+        let configuration = WKWebViewConfiguration()
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.allowsAirPlayForMediaPlayback = false
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        configuration.userContentController.addUserScript(WKUserScript(source: "window.print = function() { window.webkit.messageHandlers.printReport.postMessage(null); };", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        web = WKWebView(frame: .zero, configuration: configuration)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 940), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window.title = tools ? "VideoBench Tools" : "VideoBench"
+        window.minSize = NSSize(width: 840, height: 560)
+        window.contentView = web
+        window.isReleasedWhenClosed = false
+        window.collectionBehavior = [.fullScreenPrimary]
+        window.tabbingMode = .disallowed
+        super.init(window: window)
+        window.delegate = self
+        let printHandler = PrintMessageHandler(); printHandler.target = self
+        configuration.userContentController.add(printHandler, name: "printReport")
+        web.navigationDelegate = self; web.uiDelegate = self
+        web.allowsBackForwardNavigationGestures = true
+        web.underPageBackgroundColor = NSColor(calibratedRed: 0.047, green: 0.071, blue: 0.09, alpha: 1)
+        window.backgroundColor = NSColor(calibratedRed: 0.047, green: 0.071, blue: 0.09, alpha: 1)
+        let frameName = tools ? "VideoBenchToolsFrame" : "VideoBenchMainFrame"
+        if !window.setFrameUsingName(frameName) { window.center() }
+        window.setFrameAutosaveName(frameName)
+        web.load(URLRequest(url: tools ? server.baseURL.appendingPathComponent("lab/videobench/tools.html") : server.mainURL))
+    }
+    required init?(coder: NSCoder) { fatalError("Not used") }
+    func windowWillClose(_ notification: Notification) {
+        isClosing = true
+        web.stopLoading()
+        cancelDownloads()
+        appDelegate?.windows.removeAll { $0 === self }
+    }
+    func cancelDownloads() {
+        for (identifier, download) in activeDownloads {
+            let temporary = downloads[identifier]?.1
+            download.cancel { _ in
+                if let temporary { try? FileManager.default.removeItem(at: temporary.deletingLastPathComponent()) }
+            }
+        }
+        activeDownloads.removeAll()
+        downloads.removeAll()
+    }
+    private func external(_ url: URL) {
+        guard ["https", "http", "mailto"].contains(url.scheme ?? "") else { return }
+        NSWorkspace.shared.open(url)
+    }
+    private func remoteForLocal(_ url: URL) -> URL? {
+        guard let path = server.localPath(url), path.hasPrefix("lab/") else { return nil }
+        var components = URLComponents(string: "https://ensomnia.net/" + path)
+        components?.fragment = url.fragment
+        return components?.url
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { decisionHandler(.cancel); return }
+        if action.shouldPerformDownload, (server.contains(url) || url.scheme == "blob") {
+            decisionHandler(.download); return
+        }
+        if server.contains(url) { decisionHandler(.allow); return }
+        if action.navigationType == .linkActivated {
+            if let remote = remoteForLocal(url) { external(remote) }
+            else if server.localPath(url) == nil { external(url) }
+        }
+        decisionHandler(.cancel)
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        decisionHandler(response.canShowMIMEType ? .allow : .download)
+    }
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard let url = action.request.url else { return nil }
+        if server.contains(url) {
+            let controller = appDelegate?.makeWindow(tools: url.path.hasSuffix("tools.html"))
+            controller?.web.load(URLRequest(url: url))
+        } else if let remote = remoteForLocal(url) { external(remote) }
+        else { external(url) }
+        return nil
+    }
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard frame.isMainFrame, let url = frame.request.url, server.contains(url), let window else { completionHandler(nil); return }
+        let panel = NSOpenPanel()
+        panel.title = "Choose a video clip"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.beginSheetModal(for: window) { result in completionHandler(result == .OK ? panel.urls : nil) }
+    }
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = NSAlert(); alert.messageText = "VideoBench"; alert.informativeText = message
+        if let window { alert.beginSheetModal(for: window) { _ in completionHandler() } }
+        else { completionHandler() }
+    }
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = NSAlert(); alert.messageText = "VideoBench"; alert.informativeText = message
+        alert.addButton(withTitle: "Continue"); alert.addButton(withTitle: "Cancel")
+        if let window { alert.beginSheetModal(for: window) { result in completionHandler(result == .alertFirstButtonReturn) } }
+        else { completionHandler(false) }
+    }
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { activeDownloads[ObjectIdentifier(download)] = download; download.delegate = self }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { activeDownloads[ObjectIdentifier(download)] = download; download.delegate = self }
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        guard let window else { completionHandler(nil); return }
+        let panel = NSSavePanel()
+        panel.title = "Save VideoBench file"
+        panel.nameFieldStringValue = (suggestedFilename as NSString).lastPathComponent
+        panel.canCreateDirectories = true
+        panel.beginSheetModal(for: window) { result in
+            guard result == .OK, let final = panel.url else { completionHandler(nil); return }
+            do {
+                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("VideoBench-" + UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+                let file = temp.appendingPathComponent("download")
+                self.downloads[ObjectIdentifier(download)] = (final, file)
+                completionHandler(file)
+            } catch { self.showError(error); completionHandler(nil) }
+        }
+    }
+    func downloadDidFinish(_ download: WKDownload) {
+        activeDownloads.removeValue(forKey: ObjectIdentifier(download))
+        guard let (destination, temporary) = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        defer { try? FileManager.default.removeItem(at: temporary.deletingLastPathComponent()) }
+        do {
+            // Atomic write preserves an existing report if saving fails.
+            try Data(contentsOf: temporary).write(to: destination, options: .atomic)
+        } catch { showError(error) }
+    }
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        activeDownloads.removeValue(forKey: ObjectIdentifier(download))
+        if let (_, temporary) = downloads.removeValue(forKey: ObjectIdentifier(download)) { try? FileManager.default.removeItem(at: temporary.deletingLastPathComponent()) }
+        if (error as NSError).code != NSURLErrorCancelled { showError(error) }
+    }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let failure = error as NSError
+        if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled { return }
+        showError(error)
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        let alert = NSAlert(); alert.messageText = "VideoBench needs to reload"
+        alert.informativeText = "The video workspace stopped. Reload it, then choose your clips again."
+        alert.addButton(withTitle: "Reload"); alert.addButton(withTitle: "Cancel")
+        if let window { alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { webView.reload() } } }
+    }
+    func printReport() {
+        guard let window else { return }
+        let operation = web.printOperation(with: NSPrintInfo.shared)
+        operation.showsPrintPanel = true
+        operation.showsProgressPanel = true
+        operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+    }
+    func showError(_ error: Error) {
+        guard !isClosing else { return }
+        let alert = NSAlert(); alert.messageText = "VideoBench"; alert.informativeText = error.localizedDescription
+        if let window { alert.beginSheetModal(for: window) { _ in } }
+    }
+}
+
+final class BenchApp: NSObject, NSApplicationDelegate {
+    var server: StaticServer!
+    var windows = [BenchWindow]()
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        do {
+            server = try StaticServer(root: Bundle.main.resourceURL!.appendingPathComponent("Web"))
+            try server.start()
+            buildMenus()
+            _ = makeWindow()
+        } catch {
+            let alert = NSAlert(); alert.messageText = "VideoBench could not start"; alert.informativeText = error.localizedDescription
+            alert.runModal(); NSApp.terminate(nil)
+        }
+    }
+    @discardableResult func makeWindow(tools: Bool = false) -> BenchWindow {
+        let controller = BenchWindow(server: server, owner: self, tools: tools)
+        windows.append(controller); controller.showWindow(nil)
+        return controller
+    }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { _ = makeWindow() }; return true
+    }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationWillTerminate(_ notification: Notification) { windows.forEach { $0.cancelDownloads() }; server?.stop() }
+    private var current: BenchWindow? { windows.first { $0.window === NSApp.keyWindow } ?? windows.first }
+    @objc func newComparison() { _ = makeWindow() }
+    @objc func showTools() { _ = makeWindow(tools: true) }
+    @objc func chooseReference() { current?.web.evaluateJavaScript("document.getElementById('a')?.click()") }
+    @objc func chooseCandidate() { current?.web.evaluateJavaScript("document.getElementById('b')?.click()") }
+    @objc func exportReport() { current?.web.evaluateJavaScript("document.getElementById('download')?.click()") }
+    @objc func printReport() { current?.printReport() }
+    @objc func resetZoom() { current?.web.pageZoom = 1 }
+    @objc func zoomIn() { if let web = current?.web { web.pageZoom = min(2, web.pageZoom + 0.1) } }
+    @objc func zoomOut() { if let web = current?.web { web.pageZoom = max(0.6, web.pageZoom - 0.1) } }
+    func buildMenus() {
+        let main = NSMenu()
+        func menu(_ title: String) -> NSMenu {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            let sub = NSMenu(title: title); item.submenu = sub; main.addItem(item); return sub
+        }
+        func item(_ target: NSMenu, _ title: String, _ action: Selector?, _ key: String = "", _ owner: AnyObject? = nil) {
+            let row = NSMenuItem(title: title, action: action, keyEquivalent: key); row.target = owner; target.addItem(row)
+        }
+        let app = menu("VideoBench")
+        item(app, "About VideoBench", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        app.addItem(.separator()); item(app, "Hide VideoBench", #selector(NSApplication.hide(_:)), "h")
+        item(app, "Show All", #selector(NSApplication.unhideAllApplications(_:)))
+        app.addItem(.separator()); item(app, "Quit VideoBench", #selector(NSApplication.terminate(_:)), "q")
+        let file = menu("File")
+        item(file, "New Comparison", #selector(newComparison), "n", self)
+        item(file, "Choose Reference Clip…", #selector(chooseReference), "o", self)
+        item(file, "Choose Candidate Clip…", #selector(chooseCandidate), "O", self)
+        item(file, "Export Comparison Report…", #selector(exportReport), "s", self)
+        item(file, "Print Report…", #selector(printReport), "p", self)
+        file.addItem(.separator()); item(file, "Close Window", #selector(NSWindow.performClose(_:)), "w")
+        let edit = menu("Edit")
+        for (title, action, shortcut) in [("Undo", "undo:", "z"), ("Redo", "redo:", "Z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] { item(edit, title, Selector(action), shortcut) }
+        let view = menu("View")
+        item(view, "Actual Size", #selector(resetZoom), "0", self)
+        item(view, "Zoom In", #selector(zoomIn), "+", self); item(view, "Zoom Out", #selector(zoomOut), "-", self)
+        let window = menu("Window"); NSApp.windowsMenu = window
+        item(window, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
+        item(window, "Zoom", #selector(NSWindow.performZoom(_:)))
+        let help = menu("Help"); item(help, "VideoBench Tools & Setup", #selector(showTools), "", self)
+        NSApp.mainMenu = main
+    }
+}
+
+func selfTest() throws {
+    let server = try StaticServer(root: Bundle.main.resourceURL!.appendingPathComponent("Web"))
+    let headers = ["host": "127.0.0.1:0"]
+    let base = "/\(server.token)/lab/videobench/"
+    func expect(_ condition: @autoclosure () -> Bool, _ name: String) throws {
+        if !condition() { throw NSError(domain: "VideoBench test", code: 1, userInfo: [NSLocalizedDescriptionKey: name]) }
+    }
+    try expect(server.reply(method: "GET", target: base + "index.html", headers: headers).status == 200, "HTML")
+    let wasm = server.reply(method: "GET", target: base + "engine/framealign.wasm", headers: headers)
+    try expect(wasm.body.starts(with: [0, 97, 115, 109]) && wasm.headers["Content-Type"] == "application/wasm", "WASM magic and MIME")
+    try expect(server.reply(method: "GET", target: base + "engine/worker.js", headers: headers).status == 200, "Worker")
+    try expect(server.reply(method: "GET", target: base + "../workshop-small.webp", headers: headers).status == 404, "Traversal")
+    try expect(server.reply(method: "GET", target: base + "%2e%2e/%2e%2e/etc/passwd", headers: headers).status == 404, "Encoded traversal")
+    try expect(server.reply(method: "GET", target: "/lab/videobench/index.html", headers: headers).status == 404, "Capability")
+    try expect(server.reply(method: "GET", target: base + "index.html", headers: ["host":"attacker.invalid"]).status == 403, "Host")
+    try expect(server.reply(method: "GET", target: base + "index.html", headers: ["host":"127.0.0.1:0", "origin":"https://attacker.invalid"]).status == 403, "Origin")
+    try expect(server.reply(method: "POST", target: base + "index.html", headers: headers).status == 405, "No mutation")
+    let range = server.reply(method: "GET", target: base + "engine/framealign.wasm", headers: ["host":"127.0.0.1:0", "range":"bytes=0-3"])
+    try expect(range.status == 206 && range.body == Data([0, 97, 115, 109]), "Range")
+    try expect(server.reply(method: "GET", target: "/\(server.token)/lab/workshop-small.webp", headers: headers).status == 200, "Demo artwork")
+    print("PASS: assets, WASM MIME, worker, demo, capability, traversal, Host, Origin, methods, ranges")
+}
+
+if CommandLine.arguments.contains("--self-test") {
+    do { try selfTest(); exit(0) } catch { fputs("\(error)\n", stderr); exit(1) }
+}
+if CommandLine.arguments.contains("--serve-test") {
+    do {
+        let server = try StaticServer(root: Bundle.main.resourceURL!.appendingPathComponent("Web"))
+        try server.start(); print(server.mainURL.absoluteString); fflush(stdout)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 120) { server.stop(); exit(0) }
+        dispatchMain()
+    } catch { fputs("\(error)\n", stderr); exit(1) }
+}
+let app = NSApplication.shared
+let delegate = BenchApp()
+app.delegate = delegate
+app.setActivationPolicy(.regular)
+app.run()

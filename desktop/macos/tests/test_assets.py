@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Offline tests for the macOS resource packager, runnable on any host."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+ROOT = Path(__file__).resolve().parents[3]
+SCRIPT = Path("desktop/macos/scripts/stage-assets.py")
+MANIFEST = "release-manifest.json"
+
+
+class AssetTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.work = Path(temp.name).resolve()
+        self.dest = self.work / "Test App.app/Contents/Resources"
+
+    def stage(self, *args, root=ROOT, succeeds=True):
+        result = subprocess.run(
+            [sys.executable, root / SCRIPT, *args], cwd=self.work,
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode == 0, succeeds, result.stdout + result.stderr)
+
+    def checkout(self):
+        # An archive-like checkout, without .git or any prebuilt resources.
+        root = self.work / "source tree"
+        for name in ("lab", "matcher"):
+            shutil.copytree(ROOT / name, root / name, symlinks=True)
+        for name in (SCRIPT, "tools/verify.py", "suite.json"):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, root / name)
+        return root
+
+    def test_reproducible_from_clean_archive(self):
+        self.stage(self.dest)
+        (self.dest / "VideoBench.icns").write_bytes(b"separate native artwork")
+        root = self.checkout()
+        self.stage("--check", self.dest, root=root)
+        other = self.work / "another build"
+        self.stage(other, root=root)
+        manifest = (self.dest / MANIFEST).read_bytes()
+        self.assertEqual(manifest, (other / MANIFEST).read_bytes())
+        self.assertNotIn(str(ROOT).encode(), manifest)
+        self.assertFalse((root / "tools/__pycache__").exists())
+        info = json.loads(manifest)
+        suite = json.loads((root / "suite.json").read_bytes())
+        self.assertEqual(info["upstreamUIVersion"], suite["version"])
+        self.assertEqual(info["browserMatcher"], suite["browser_matcher"])
+        expected = []
+        for path in sorted((root / "lab").rglob("*"), key=str):
+            if path.is_file():
+                data = path.read_bytes()
+                name = path.relative_to(root).as_posix()
+                self.assertEqual((self.dest / "Web" / name).read_bytes(), data)
+                expected.append({"path": name, "size": len(data), "sha256": sha256(data).hexdigest()})
+        self.assertEqual(info["files"], expected)
+
+    def test_rebuild_picks_up_player_changes(self):
+        root = self.checkout()
+        self.stage(self.dest, root=root)
+        source = root / "lab/videobench/bench.js"
+        source.write_bytes(source.read_bytes() + b"\n// new build\n")
+        self.stage("--check", self.dest, root=root, succeeds=False)
+        new = self.work / "rebuilt"
+        self.stage(new, root=root)
+        self.assertEqual(source.read_bytes(), (new / "Web/lab/videobench/bench.js").read_bytes())
+        self.assertNotEqual(json.loads((self.dest / MANIFEST).read_bytes())["upstreamRevision"],
+                            json.loads((new / MANIFEST).read_bytes())["upstreamRevision"])
+
+    def test_invalid_sources_fail_before_staging(self):
+        root = self.checkout()
+        wasm = root / "lab/videobench/engine/framealign.wasm"
+        wasm.write_bytes(b"damaged engine")
+        self.stage(self.dest, root=root, succeeds=False)
+        self.assertFalse(self.dest.exists())
+        wasm.unlink()
+        wasm.symlink_to(ROOT / wasm.relative_to(root))
+        self.stage(self.dest, root=root, succeeds=False)
+        self.assertFalse(self.dest.exists())
+
+    def test_check_detects_tampering_without_writing(self):
+        self.stage(self.dest)
+        self.stage(self.dest, succeeds=False)
+        extra = self.dest / "Web/unlisted.js"
+        extra.write_bytes(b"extra")
+        self.stage("--check", self.dest, succeeds=False)
+        extra.unlink()
+        for name in (MANIFEST, "Web/lab/videobench/bench.js"):
+            path = self.dest / name
+            backup = self.work / path.name
+            path.rename(backup)
+            self.stage("--check", self.dest, succeeds=False)
+            path.symlink_to(backup)
+            self.stage("--check", self.dest, succeeds=False)
+            self.assertTrue(path.is_symlink())
+            path.unlink()
+            path.write_bytes(b"bad bytes")
+            self.stage("--check", self.dest, succeeds=False)
+            self.assertEqual(path.read_bytes(), b"bad bytes")
+            backup.replace(path)
+
+    def test_destination_symlink(self):
+        alias = self.work / "alias"
+        alias.symlink_to(self.work, target_is_directory=True)
+        self.stage(alias / "Resources", succeeds=False)
+        self.assertFalse((self.work / "Resources").exists())
+        self.stage(self.dest)
+        web = self.dest / "Web"
+        web.rename(self.work / "Web")
+        web.symlink_to(self.work / "Web", target_is_directory=True)
+        self.stage("--check", self.dest, succeeds=False)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Build a local VideoBench app from this checkout using Apple's command-line tools."""
+import argparse
+import json
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+ASSETS = ROOT / "scripts/stage-assets.py"
+IDENTIFIER = "net.ensomnia.videobench.desktop"
+BUILD = "6.3"
+MINIMUM = "14.0"
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def strip_metadata(app):
+    # Finder may tag the root again on a rename in an iCloud directory.
+    for attr in ("com.apple.FinderInfo", "com.apple.ResourceFork"):
+        subprocess.run(["/usr/bin/xattr", "-r", "-d", attr, app],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def make_app(staging, architectures):
+    app = staging / "VideoBench.app"
+    contents = app / "Contents"
+    resources = contents / "Resources"
+    binary = contents / "MacOS/VideoBench"
+    binary.parent.mkdir(parents=True)
+    run(sys.executable, ASSETS, resources)
+    manifest = json.loads((resources / "release-manifest.json").read_bytes())
+    version = manifest["upstreamUIVersion"].split("-")[0]
+    run("iconutil", "-c", "icns", ROOT / "Artwork/VideoBench.iconset",
+        "-o", resources / "VideoBench.icns")
+    info = {
+        "CFBundleIdentifier": IDENTIFIER,
+        "CFBundleName": "VideoBench",
+        "CFBundleDisplayName": "VideoBench",
+        "CFBundleExecutable": "VideoBench",
+        "CFBundlePackageType": "APPL",
+        "CFBundleIconFile": "VideoBench.icns",
+        "CFBundleShortVersionString": version,
+        "CFBundleVersion": BUILD,
+        "LSMinimumSystemVersion": MINIMUM,
+        "LSApplicationCategoryType": "public.app-category.video",
+        "NSHighResolutionCapable": True,
+        "NSPrincipalClass": "NSApplication",
+        "NSSupportsAutomaticGraphicsSwitching": True,
+        "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
+        "NSHumanReadableCopyright": "VideoBench by Christi Kennedy / Ensomnia Labs. "
+                                    "FrameAlign LGPL-2.1-or-later. See bundled notices and source.",
+    }
+    (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+    slices = []
+    for arch in architectures:
+        target = staging / ("VideoBench-" + arch)
+        run("xcrun", "swiftc", "-O", "-target", arch + "-apple-macos" + MINIMUM,
+            "-module-cache-path", staging / "ModuleCache", ROOT / "Sources/StaticServer.swift",
+            ROOT / "Sources/main.swift", "-framework", "AppKit", "-framework", "WebKit",
+            "-o", target)
+        slices.append(target)
+    if len(slices) == 1:
+        shutil.copy(slices[0], binary)
+    else:
+        run("lipo", "-create", *slices, "-output", binary)
+    binary.chmod(0o755)
+    run("lipo", binary, "-verify_arch", *architectures)
+    strip_metadata(app)
+    run("codesign", "--force", "--sign", "-", "--timestamp=none", app)
+    run("codesign", "--verify", "--deep", "--strict", app)
+    run(sys.executable, ASSETS, "--check", resources)
+    print("Mac build", BUILD, *architectures, manifest["upstreamRevision"])
+    return app
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arch", choices=["arm64", "x86_64", "universal"], default="universal")
+    parser.add_argument("--output-dir", choices=["build", "dist"], default="build")
+    args = parser.parse_args()
+    arches = ["arm64", "x86_64"] if args.arch == "universal" else [args.arch]
+    dest = ROOT / args.output_dir
+    app = dest / "VideoBench.app"
+    if dest.is_symlink() or app.is_symlink():
+        raise SystemExit("Refusing to build through a symlink")
+    dest.mkdir(exist_ok=True)
+    if app.exists():
+        previous = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        if previous.get("CFBundleIdentifier") != IDENTIFIER:
+            raise SystemExit("Another application occupies the output directory")
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        staged = make_app(Path(tmp), arches)
+        previous = dest / "VideoBench.previous.app"
+        if previous.exists() or previous.is_symlink():
+            raise SystemExit("Review the previous backup in " + str(previous))
+        if app.exists():
+            app.rename(previous)
+        try:
+            staged.rename(app)
+            strip_metadata(app)
+            run("codesign", "--verify", "--deep", "--strict", app)
+        except (OSError, subprocess.CalledProcessError):
+            if not staged.exists():
+                app.rename(staged)
+            if previous.exists():
+                previous.rename(app)
+            raise
+        if previous.exists():
+            shutil.rmtree(previous)
+    print(app)
+
+
+if __name__ == "__main__":
+    main()
