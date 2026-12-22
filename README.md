@@ -18,7 +18,9 @@ If a short local clip misses picture callbacks, the player can retry that deck o
 
 ## Try a missing frame
 
-Select **Run demo** on the empty bench. In **Cadence**, select **Gap ›** to inspect the missing picture with its neighbors. Use **Before** and **After** to switch between the surrounding pairs. Or step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Select Loop and Play, then switch the speaker between A and B to hear two test tones. **Audio** graphs both tones immediately. **A/V sync** measures a 125 ms change after B skips a picture. For your own videos choose **Measure A** and **Measure B** in **Audio** after comparing clips.
+Select **Run demo** on the empty bench. **Replay demo for 120 s** repeats the same 23 matched pairs. A separate bar tracks replay time and stops at two minutes. Play pauses or resumes, Rewind starts over and **Exit 120 s replay** restores the ordinary Loop control. The graphs and report always cover the original sample.
+
+In **Cadence**, select **Gap ›** to inspect the missing picture with its neighbors. Use **Before** and **After** to switch between the surrounding pairs. Or step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Select Loop and Play, then switch the speaker between A and B to hear two test tones. **Audio** graphs both tones immediately. **A/V sync** measures a 125 ms change after B skips a picture. For your own videos choose **Measure A** and **Measure B** in **Audio** after comparing clips.
 
 ## Choose a start for each deck
 

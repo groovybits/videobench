@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Repeat the demo for two minutes with a separate progress bar and automatic stop. Only the original sample is scored. [Replay test](tests/ui/replay.cjs) checks pause, rewind, expiry and exit. Use `VIDEOBENCH_FULL_DEMO=1` to run the entire demo replay at 2× speed.
 * Play up to 120 seconds from each local start with a wipe and selectable audio. Use **Set starts here** to cue a four-second inspection or comparison. The native monitor compares elapsed time visually. Scores still require matched samples.
 * [Playback regression test](tests/ui/playback.cjs) covers two 126-second H.264/AAC files, different starts, shorter decks, speaker changes, seeking and switching back to analysis. Set `VIDEOBENCH_FULL_PLAYBACK=1` for the uninterrupted two-minute test at 2× speed.
 

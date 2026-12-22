@@ -92,7 +92,9 @@ function sync() {
     const available = sides.filter(side => files[side]);
     $('inspect').disabled = !!task || !available.length;
     show('inspect', !$('inspect').disabled);
-    show('local-actions', !$('inspect').disabled);
+    const replay = !!result?.tones && !!result.pairs.length && !task;
+    show('demo-repeat', replay);
+    show('local-actions', replay || !$('inspect').disabled);
     show('watch', !$('inspect').disabled && !movie && available.every(side => !fromURL[side]));
     display('inspect', available.length === 1 ? 'Inspect deck ' + available[0].toUpperCase() : 'Inspect separately');
     for (const side of sides) {
@@ -881,7 +883,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     const afterGap = demo ? pairs.findIndex(p => p.reference >= 10) : 0;
     signals.show(result, i => { player.stop(); visit(i); });
     visit(afterGap);
-    let note = demo ? 'Demo · Loop and Play repeat the same three-second test. A has 24 samples. B has less detail and skips sample 10. Choose local clips for up to two minutes of playback.'
+    let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. The 120 s replay repeats this one scored sample. Load local files for up to two minutes of original footage.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
     if (preview) note = preview + ' ' + note;
     if (sampling) note = sampling + ' ' + note;
