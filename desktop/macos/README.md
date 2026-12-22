@@ -20,7 +20,7 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 
 ### Development revisions
 
-* **6.6** updates the shared player to [788856b](../../tests/ui/CAPTURE.md#what-the-browser-counted). Browser fallback reports the retained sample count separately from the browser total when they differ on a full capture. Missing presentation numbers and browser drops stay visible. The Mac decoder and the suite version are unchanged.
+* **6.6** includes the [capture counts](../../tests/ui/CAPTURE.md#what-the-browser-counted) and the [resume correction](https://github.com/groovybits/videobench/commit/6e739a6a48bba6003c0092c3087aeebbf464b98b). An earlier hidden-window trial left one deck 188 ms behind after returning. The player rechecks the muted deck against the audible one for the first 600 ms. Three fresh Apple silicon launches passed hidden comparison, cancellation and resumed playback. Both orders passed the late excerpt and cut checks above. Browser fallback reports the retained sample count separately from the browser total when they differ on a full capture. Missing presentation numbers and browser drops stay visible. The Mac decoder and the suite version are unchanged.
 
 * **6.5** uses the shared player at `bd8aefc` and the native source at `924d1c3`. This local preview keeps the coordinated suite version at Beta 6. The full Beta 7 release still requires its other checks.
 
