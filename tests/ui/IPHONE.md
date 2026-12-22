@@ -59,3 +59,33 @@ Keep a separate record for the standalone Mac window. Note the app build, macOS 
 * For a bundled build, repeat with the network disconnected. For a hosted build, record the connection requirement and verify that a failed page load has a recovery path. Keep public-site asset checks and Mac packaging checks separate.
 
 No physical Safari or native Mac result can be inferred from the desktop browser automation.
+
+## Check the same phone clips on desktop browsers
+
+[High-rate control](phone-clock.cjs) · [Recorded results](phone-clock-results.json) · December 22, 2026
+
+The phone kit has a number strip on every source picture. FFmpeg reads that strip after encoding. FFprobe independently obtains the timestamps. The browser test reads the visible bits from each retained preview **after matching**. A credited pair needs the expected ID on both decks and both original timestamps. This catches a valid timestamp over the wrong picture. The unrelated control must finish with no pairs, a blank quality reading and no pairs download.
+
+Use the [capture test environment](CAPTURE.md#reproduce-the-checks), including the pinned MP4Box.js archive and clock module. Both paths regenerate the same four inputs. The first group uses the isolated direct reader. In the second group the original callback path can fail the strict check. Keep failed logs alongside successful ones.
+
+```sh
+VIDEOBENCH_FIREFOX=1 node tests/ui/phone-clock.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/phone-clock.cjs
+node tests/ui/phone-clock.cjs
+env -u VIDEOBENCH_FIXTURE_CLOCK -u VIDEOBENCH_MP4BOX VIDEOBENCH_FIREFOX=1 node tests/ui/phone-clock.cjs
+env -u VIDEOBENCH_FIXTURE_CLOCK -u VIDEOBENCH_MP4BOX VIDEOBENCH_WEBKIT=1 node tests/ui/phone-clock.cjs
+```
+
+The 24 s and 25 s files use 60000/1001 fps. The comparison covers a four-second window near the end of each clip. The second comparison removes 12 pictures. These counts are diagnostic checks on generated footage, separate from the fixed native benchmark.
+
+| Desktop path | Matched IDs and times / 240 | After cut / 228 | Unrelated |
+| --- | ---: | ---: | ---: |
+| Firefox callbacks | 18 | 39 | 0 |
+| WebKit callbacks | 205 | 197 | 0 |
+| Firefox direct | 240 | 228 | 0 |
+| WebKit direct | 240 | 228 | 0 |
+| Chrome direct | 240 | 228 | 0 |
+
+On the Firefox callback pass, only 95 and 96 pictures reached the two decks in the first window. The matcher emitted 57 pairs, of which 18 met the full test. On the cut it emitted 67. Forty had the expected times and 39 also showed the right pictures. The direct reader supplied all 240 and 228 pictures on that cut without changing the matcher. This is a reason to prioritize reliable capture before changing matching thresholds.
+
+Playback scheduling varies. These are single desktop observations. A separate timestamp-only check against the bundled Mac server gave 42/240 and 36/228 in Firefox, 204/240 and 200/228 in WebKit. Firefox stopped on the unrelated input in that check. A stopped job earns no credit. The direct path is restricted to the generated files in the harness. It still needs bounded input validation, orientation and edit handling, safe fallback and physical-device tests before general use.
