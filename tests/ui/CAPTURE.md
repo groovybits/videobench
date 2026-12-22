@@ -78,7 +78,7 @@ The two rejections also occurred in a plain video element with media error 4. Co
 
 ## Check the 59.94 fps picture and sound graphs
 
-[Graph test](graph-clock.cjs) · [Isolated adapter](fixture-reader.cjs) · [Experimental reader](https://github.com/groovybits/ffmpeg-phalign/blob/64e9a205e01c3f33632a58834147365d55edc6d1/benchmark/experiments/beta7/clock.mjs) · [Cancellation checks](https://github.com/groovybits/ffmpeg-phalign/blob/bcfed9acb06e1686548ce9f3f5740bd788117046/benchmark/experiments/beta7/README.md#cancel-and-retry-a-seek)
+[Graph test](graph-clock.cjs) · [Isolated adapter](fixture-reader.cjs) · [Experimental reader](https://github.com/groovybits/ffmpeg-phalign/blob/33311c83a05a63140611ca04c9b0b2d0ed64d7aa/benchmark/experiments/beta7/clock.mjs) · [Cancellation checks](https://github.com/groovybits/ffmpeg-phalign/blob/bcfed9acb06e1686548ce9f3f5740bd788117046/benchmark/experiments/beta7/README.md#cancel-and-retry-a-seek)
 
 The test generates two H.264/AAC clips at 60000/1001 fps and 48 kHz. B has an extra 60 pictures at the start, exactly 1.001 seconds. The video stays at that offset. Halfway through the excerpt B gains another 80 ms of silence. FFmpeg decodes each soundtrack to PCM. A separate envelope comparison measures 1,001 ms of delay before the edit and 1,081 ms afterward.
 
@@ -164,7 +164,7 @@ VIDEOBENCH_WEBKIT=1 node tests/ui/demux.cjs
 VIDEOBENCH_FIREFOX=1 node tests/ui/demux.cjs
 ```
 
-The 130-second, 60000/1001 fps AVC fixture has B-frames, a single edit shifting media time by 2,002 ticks at 60,000 ticks/s, and a 13-bit picture number encoded in the pixels. Test the same picture sequence with the index at the end and at the start of the file. The worker reads metadata in chunks of at most 64 KiB. It subtracts the edit offset from composition and decode timestamps. The page seeks to the preceding sync sample, reads the necessary packets in decode order and closes each VideoFrame after reading its number. Only the test runner sees FFprobe results.
+The 130-second, 60000/1001 fps AVC fixture has B-frames, a single edit shifting media time by 2,002 ticks at 60,000 ticks/s, and a 13-bit picture number encoded in the pixels. Test the same picture sequence with the index at the end and at the start of the file. After preflight the indexer reads metadata in chunks of at most 64 KiB. The byte counts below cover indexing alone. It subtracts the edit offset from composition and decode timestamps. The page seeks to the preceding sync sample, reads the necessary packets in decode order and closes each VideoFrame after reading its number. Only the test runner sees FFprobe results.
 
 On December 22, Chrome 159, desktop WebKit 26.5 and Firefox 153 each matched all 7,793 FFprobe packet offsets, sizes, keyframe flags, DTS and PTS per layout. For each layout the decoded timestamps and picture numbers matched 240/240 opening pictures (0–4 s), 180/180 after a late seek (125–128 s) and 149/149 after a backward seek (8.52–11 s). All three rejected a two-video-track file before decoding.
 
@@ -212,7 +212,7 @@ The December 22 repeat on [the earlier player](https://github.com/groovybits/vid
 
 ### Reproduce the checks
 
-Use the MP4Box.js archive from the [index check](#read-an-mp4-packet-table-in-a-browser-worker), the [pinned clock reader](https://github.com/groovybits/ffmpeg-phalign/blob/64e9a205e01c3f33632a58834147365d55edc6d1/benchmark/experiments/beta7/clock.mjs), FFmpeg, FFprobe, Node and Playwright. Keep the same browser in front during a run. Include failures when repeating.
+Use the MP4Box.js archive from the [index check](#read-an-mp4-packet-table-in-a-browser-worker), the [pinned clock reader](https://github.com/groovybits/ffmpeg-phalign/blob/33311c83a05a63140611ca04c9b0b2d0ed64d7aa/benchmark/experiments/beta7/clock.mjs), FFmpeg, FFprobe, Node and Playwright. Keep the same browser in front during a run. Include failures when repeating.
 
 ```sh
 export VIDEOBENCH_FIXTURE_CLOCK=/path/to/ffmpeg-phalign/benchmark/experiments/beta7/clock.mjs
@@ -375,3 +375,21 @@ checks the entire 47-pair map and warning columns. A separate drop on B must
 warn only on B. The 122–124 second inspection checks that the next clean pass
 removes the previous warning. These are generated browser tests, outside the
 fixed native benchmark. No physical phone or complete-file guarantee follows.
+
+## Limit tables before building an index
+
+[Preflight](packet-budget.cjs) runs in the isolated test worker before it creates the MP4Box reader. It accepts a narrow generated layout with one unrotated AVC track, optionally one AAC track, and one unit-rate edit per track. Other layouts stay off this path. The worker caps the file at 256 MiB, movie metadata at 1 MiB, the walked structure at 512 boxes, each sample table at 65,536 samples and each packet at 1 MiB. It checks video and audio timing run totals, chunk coverage, media positions, dimensions, orientation and sample descriptions before indexing. A second video track returns the unsupported layout result. A subsequent indexer read still has its own 1 MiB budget.
+
+```sh
+node --test tests/ui/packet-budget.test.cjs
+```
+
+All 17 checks passed. The 130-second comparison above repeated on Chrome 159, Firefox 153 and desktop WebKit 26.5. Each confirmed 7,793 packet records in both layouts, all three seek windows and rejection of dual video. The [phone workflow](IPHONE.md) also repeated, with export checks on both downloads per engine, picture ID checks and zero pairs on unrelated material.
+
+This is a table check for test media. Arbitrary codec data, ancillary metadata, decoder allocations, wider edit support, rotation and real iPhone Safari remain open. The shared player does not route user files through this experiment.
+
+### Firefox retry after the index check
+
+The first three runs passed. On the fourth, the recovery test projected 40 pictures and discarded seven before the restart. It committed 32 correct pictures. The difference was 33 instead of 32, so the run failed even though the final picture IDs matched. See the [two injected callback schedules and reader fix](https://github.com/groovybits/ffmpeg-phalign/blob/33311c83a05a63140611ca04c9b0b2d0ed64d7aa/benchmark/experiments/beta7/BOUNDED.md#discard-callbacks-from-an-abandoned-decoder). The abandoned attempt now releases subsequent frames without drawing them.
+
+All six Firefox 153 runs in [Reproduction](#reproduction) passed on the new reader. All eight regular and four deliberately asymmetric CSV comparisons were byte-identical to their respective controls. All 36 completed captures retained 32/32 correct picture IDs with zero ambiguous identities and no lost pictures. Cancellation, discard counts and decoder cleanup were checked in every run. No threshold or warning was relaxed. The three desktop phone workflows were also rerun on the updated reader. The same 240, 228 and zero results held. These are repeated measurements of the same generated inputs.

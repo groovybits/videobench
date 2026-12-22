@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {readFileSync} = require('node:fs');
+const packetBudget = require('./packet-budget.cjs');
 const tarball = process.env.VIDEOBENCH_MP4BOX;
 assert(tarball,'Set VIDEOBENCH_MP4BOX to the official mp4box-2.6.0.tgz file.');
 const expected = 'qsq+0GXcZfbrDpG6CrSsooha4R9+lMBnYGaaIjKgD/7dSddyERe9Q2FaGceXFvGfRLuAJkFrbI6MOZZInAVpGQ==';
@@ -13,8 +14,9 @@ for(const name of ['mp4box.all.mjs','rolldown-runtime-CNh9ExCG.mjs','styp-BbiO7K
   modules.set('/'+name,execFileSync('tar',['-xzOf','-','package/dist/'+name],{input:bytes}));
 }
 // The worker reads metadata in 64 KiB increments, skipping mdat where possible.
-// These post-parse checks describe our fixtures. They do not harden a parser.
+// Apply the fixture budget before creating the index. Keep post-parse checks too.
 async function indexFile(file, createFile) {
+  if(!await packetBudget(file)) return {skip:'track layout'};
   const reader = createFile(false);
   let cursor = 0, total = 0, info;
   reader.onReady = snapshot => {info = snapshot;};
@@ -45,7 +47,7 @@ async function indexFile(file, createFile) {
   return {packets, width, height, codec:track.codec, description, scale:track.timescale, shift:edit.media_time, total};
 }
 
-modules.set('/worker.mjs',Buffer.from("import {createFile} from './mp4box.all.mjs';\n"+indexFile.toString()+
+modules.set('/worker.mjs',Buffer.from("import {createFile} from './mp4box.all.mjs';\n"+packetBudget.toString()+"\n"+indexFile.toString()+
       "\nself.onmessage = async event=>self.postMessage(await indexFile(event.data,createFile));"));
 
 // Serve the exact same worker beside the real queue and audio worklet for the
