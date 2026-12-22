@@ -288,6 +288,7 @@ run(async ({p, fixture, click, text, done, requests}) => {
       assert.match(status,/Comparison cancelled/);
       assert.equal(await p.locator('#sampling-note').isVisible(),false);
       assert.equal(await p.locator('#download').isVisible(),false);
+      assert(await p.isDisabled('#download'));
       assert.equal(await p.locator('#results').isVisible(),false);
       assert.equal(await text('count'),'');
       assert.equal(t.times,undefined);
