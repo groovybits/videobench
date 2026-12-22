@@ -1,0 +1,37 @@
+# Checking every release channel
+
+Run [release_sync.py](release_sync.py) before announcing a coordinated release. This is a read-only audit for a trusted Mac with Python 3.11+ and Git. It reads public GitHub, Cargo and Labs endpoints, validates the Mac player files, and runs version and filter-list commands on the installed FrameAlign and custom FFmpeg. It never loads footage, reads account credentials, installs anything, creates tags, or publishes packages. Run the existing suite tests, image checks, app packaging, installation and deployment procedures separately.
+
+## Prepare the pins
+
+1. Check the candidate against the complete suite and hardware requirements. Record the reviewed 40-character VideoBench commit and intended desktop build **before** publication. Derive the other four commits from its `suite.json`. Keep the WebAssembly core and native core on the same revision. Use the package versions in `components.core` and `components.filter` rather than substituting the suite number. The two Rust crates are `framealign` and `ffmpeg-phalign`. AudioAlign and AVAlign ship within the same set. Installing the graph helper alone does not install FFmpeg.
+2. Prepare both Cargo packages from clean, pinned source checkouts. Test the archives and their consumer before irreversible uploads. Each package with a changed source pin needs an unused version. An identical package from an unchanged pinned revision can be verified again. Check the individual registry entries after each upload. If one upload fails, retain the successful version and resolve the failed one without trying to republish an existing version.
+3. Use the coordinated five-tag procedure and verify the release files and both registry image architectures. Build the Mac app from the exact shared UI files. Keep the previous verified binary pair and Mac app for rollback. Use the source tap to install the new pair and point the two existing user commands at the corresponding Homebrew files. Preserve the ordinary `ffmpeg` command. Follow the shared-host runbook and verify the whole Labs deployment, including the normal player demonstration and both phone layouts.
+
+## Read back the result
+
+From the VideoBench checkout, set `RELEASE_SHA`, `APP_BUILD` and `LABS_SHARE` to the reviewed commit, expected Mac build number and directory containing the approved site `manifest.json` and `stage/lab`. Adjust `tools/` below if the verifier is stored separately.
+
+```sh
+python3 -IB tools/release_sync.py \
+  --source . --revision "$RELEASE_SHA" --desktop-build "$APP_BUILD" \
+  --site-manifest "$LABS_SHARE/manifest.json" --stage "$LABS_SHARE/stage/lab" \
+  --brew-prefix "$(brew --prefix)"
+```
+
+* For a public desktop cask, **also** pass `--team-id "$DEVELOPER_TEAM_ID" --release-files "$DOWNLOAD_DIR"`. The latter folder contains the downloaded `VideoBench-macOS.zip` and `SHA256SUMS` from that exact release. The audit compares both SHA-256 hashes to GitHub, checks the ZIP entry in the sums file, verifies the installed signature and requires a notarized Developer ID assessment from macOS. Also test the actual cask on a clean Mac. An ad hoc development build cannot satisfy this mode.
+* Without the cask options, the Mac check compares the installed bundle identity, build number, resource manifest and every bundled player byte. This alone does not establish distribution signing, archive origin or notarization.
+* Use `--ui-revision "$HOTFIX_SHA"` solely for an approved shared player hotfix. Its suite manifest must be byte-identical to the release manifest. The site and installed desktop must both match the specified hotfix bytes. The release and all source tags still have to match the original pins.
+* `--local-only` diagnoses installed and staged versions without network access. A green local check leaves public distribution untested. `--app`, `--bin-dir` and `--ffmpeg-version` allow an explicitly selected trusted installation. The two command aliases must resolve through PATH and Homebrew to the same files in the Cellar.
+
+The verifier checks a published GitHub release and the digest of its attached suite manifest, all five public tags, both non-yanked Cargo versions and their archive checksums, embedded package identities and clean source revisions. It compares each tracked player asset against the reviewed Labs manifest and reads the live HTTPS bytes including the directory URL. The existing Labs rollout omits seven unchanged artwork files from the delivery manifest. The one shared icon is compared with its approved staged bytes as well as its live URL. Full site verification and benchmark evidence remain separate.
+
+A nonzero exit blocks the sync claim. Exit 1 reports failed checks independently. Exit 2 means the candidate or arguments were invalid. Save evidence outside the public site. A network failure leaves publication unverified. Fix the named delivery gap, preserve issued package versions, and repeat the full check before recording the release.
+
+## Offline regression tests
+
+```sh
+(cd tools && python3 -B -m unittest -v test_release_sync)
+```
+
+The fixtures cover annotated and lightweight tag mismatches, draft releases, archive substitution, stale registry versions, yanks, dirty or mismatched Cargo revisions, bad checksums, changed web or desktop files, stale aliases, missing FFmpeg filters, and rejected signing proofs. They do not certify any deployed app.

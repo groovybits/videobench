@@ -18,6 +18,8 @@ If a short local clip misses picture callbacks, the player can retry that deck o
 
 [Broadcast format tests](tests/broadcast/BROADCAST.md) · [Native fidelity, MXF, live inputs and hosting roadmap](RELEASE.md#broadcast-input-and-production-roadmap)
 
+[Install the command-line pair with Homebrew](https://github.com/groovybits/homebrew-ensomnia) · [Build a quality pipeline and try a recorded feed handoff](examples/README.md)
+
 ## Try a missing frame
 
 Select **Run demo** on the empty bench. Choose **Loop** and **Play** to repeat the original 23 matched pairs. The graphs and report count each pair once.

@@ -2,6 +2,12 @@
 
 ## After Beta 6
 
+* [Check the five projects, both Rust packages, command-line tools, Mac player and public assets together](tools/RELEASE-SYNC.md). [Homebrew recipes](https://github.com/groovybits/homebrew-ensomnia) are available for the released command-line pair.
+* [Reproduce a recorded handoff](examples/README.md). Both native interfaces measured 300 ms. The two-second switch preserved every picture, picture timestamp and PCM sample. A separate 100 ms sound error blocked the join.
+
+* [Recheck edit endpoints](tests/ui/BOUNDARY.md#checking-the-picture-at-the-edit). The test-only trial recovered the remaining directional difference at a cut, plus one pair per direction at an insertion.
+* Recheck muted deck timing briefly when the Mac window becomes visible again. [Playback controls](tests/ui/source-resume.cjs) cover 24 cases. This affects source playback only.
+
 * [Explain browser capture warnings](tests/ui/CAPTURE.md#what-the-browser-counted). Show retained samples, browser counts, callback gaps and drops separately. Keep both CSV warning columns and every previous retry rule.
 
 * [Test nearby edits at window boundaries](tests/ui/BOUNDARY.md). The experimental retry preserves the real cut and checks proposed matches in both directions. It runs only in the test harness.
