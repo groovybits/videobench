@@ -1,6 +1,6 @@
 # VideoBench
 
-**Ensomnia Labs video tools · Beta 2** · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Beta 2 released** · [Beta 3 in progress and next milestones](RELEASE.md#beta-3-to-stable) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 

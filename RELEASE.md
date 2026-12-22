@@ -117,12 +117,86 @@ Every alpha, beta, release candidate and stable milestone gets one shared tag ac
 
 [Public roadmap](https://ensomnia.net/lab/roadmap/)
 
-* **Alpha 3 work included in Beta 1** — Require gains on known start and end positions without false additions or lost verified pairs. Measure both input orders.
-* **Beta 1** — Freeze new compressed sources before tuning. Compare video alone and audio-assisted search with the same candidate budget in both orders. Include low motion, long gaps, graphics, repeated footage, blends, silence, replaced audio and independent sound and picture edits. Report misses, altered pairs, ambiguous matches and wrong-time pairs by source, plus time to regain lock after each cut.
-* **Beta 2** — Ship [perceptual frame activity](#perceptual-frame-activity), exercise cadence changes, missing HLS segments and HDR. Before the release candidate, repeat high-rate Firefox capture and physical iPhone Safari, verify clean container installs across architectures and review HDR peaks.
-* **Release candidate** — Freeze graph options, CLI and report formats. Rebuild from clean machines. Measure peak process memory and decoder use, verify full pixel budgets, complete an independent security review, and rehearse upgrades and rollback.
-* **Stable** — Publish the supported format matrix, end-to-end installation and demo instructions, and a signed-off regression report for the exact set. Require no unexplained new false matches or lost correct pairs on frozen controls. Document remaining ambiguity.
-* **Separate research** — Continuous live playback and recovery with bounded memory. The first stable target is bounded clips.
+Beta 1 included file recovery and optional audio evidence. Beta 2 added [perceptual frame activity](#perceptual-frame-activity). The measurements above describe the released builds.
+
+### Beta 3 to stable
+
+**Beta 2 is the latest published suite. Beta 3 is in progress.** The remaining versions are planned. The five projects move together. Each build keeps its own source and package pins. A successful experiment does not advance the release number.
+
+#### Beta 3 work order
+
+1. **Measure.** Pin the current shared Rust core and FFmpeg adapter. Replay the [397 fixed comparisons](https://github.com/groovybits/ffmpeg-phalign/tree/main/benchmark) in both input orders. Save the exact accepted coordinates, misses, false accepts, lost pairs, timestamps, distances, output samples and CPU cost. Keep the 181 development and 216 evaluation cases separate.
+2. **Correct.** Recheck the [three quiet-scene slips](https://github.com/groovybits/ffmpeg-phalign/tree/main/benchmark/experiments/quiet) and split the [eight Crew controls](https://github.com/groovybits/ffmpeg-phalign/blob/8ee6ca9b1613026c7396b07eb51a5248fbf693cb/benchmark/experiments/brackets/paired/README.md) by earlier edits. Preserve the clean target when withholding its blended counterpart. Test additional encodes before promoting a change.
+3. **Protect scoring.** Separate exact matches from timing hints and unresolved intervals. Audit the 83 blends and 50 nonunique repeats in the [previous full evaluation](https://github.com/groovybits/ffmpeg-phalign/tree/main/benchmark/experiments/normalize) against the new maps. Keep known blends, ambiguous repeats and incorrect times out of quality inputs. Publish unresolved cases.
+4. **Verify.** Compare both interfaces, both directions and both FFmpeg outputs against the saved coordinates. No previously correct pair may disappear and no new false match may appear on the frozen tests. Repeat this check at each milestone. Keep both reserve sources sealed until the RC1 freeze.
+
+Each milestone below names the work and what must pass. If a test fails, keep the current version in development and name the failing case in the next report.
+
+#### Beta 3 · 0.2.0-beta.3
+
+Separate exact pairs from timing hints, blends and ambiguous repeats. Start with the full benchmark and the Crew test where earlier edits changed a later decision.
+
+**Release check**
+
+Run all 397 comparisons in both orders. On the eight Crew controls, keep both correct matches at frame 33, reject both false matches and preserve the other 38 pairs in each run. Clear the three known one-frame slips.
+
+#### Beta 4 · 0.2.0-beta.4
+
+Match across crops, scaling, borders, independent tickers, color range, HDR transfer and 8-bit or 10-bit conversion. Keep the source samples for quality scoring.
+
+**Release check**
+
+Beat Beta 3 on unique pairs and reduce the number of empty comparisons on the same evaluation clips. Report both counts by source. Unrelated programs with the same ticker must stay unmatched.
+
+#### Beta 5 · 0.2.0-beta.5
+
+Map repeats, drops, interlaced fields, telecine, interpolation and variable frame rates. Recover after long edits, missing HLS segments and transport clock breaks.
+
+**Release check**
+
+Locate the 12 repeats in the 24 to 30 fps test, keep all 36 unique pairs, and exclude duplicate and synthetic slots from quality metrics. Check both sides of each cut against the edit map.
+
+#### Beta 6 · 0.2.0-beta.6
+
+Use audio fingerprints as optional timing evidence. Report sound offset, drift and confidence separately from picture matches.
+
+**Release check**
+
+Reverse the inputs and check that the measured delay reverses. Test known drift, silence, replaced commentary and audio-only edits. Video alone must still work. Sound alone cannot admit a picture.
+
+#### Beta 7 · 0.2.0-beta.7
+
+Test capture, independent starts, scrubbing, the wipe, sound switching and exports on physical iPhone Safari and high-rate Firefox. Check HDR playback and compare graphs with native reports.
+
+**Release check**
+
+Replay the 24 and 25 second phone workflow. Both decks must play independently, skipped captures must be visible, and missing pairs must never produce a quality score. Check retry and cancellation.
+
+#### Beta 8 · 0.2.0-beta.8
+
+Build the five projects together. Exercise the published container on ARM64 and AMD64 with Docker, Compose and Podman. Check the queue, concurrency settings and resource limits.
+
+**Release check**
+
+Install from scratch, run the demos and verify frame maps, VMAF, CAMBI, PSNR and SSIM. Measure memory and startup time. Test malformed inputs, timeouts, cancellation, upgrades and rollback.
+
+#### RC1 · 0.2.0-rc.1
+
+Freeze the five revisions, browser matcher, command options, filter graphs, report formats and scoring rules. Then open the two untouched sources and run the independent review.
+
+**Release check**
+
+Rebuild on clean machines. Publish results, limits and supported formats. Resolve security blockers and investigate any lost pair or incorrect acceptance before promotion. A code change needs a new candidate.
+
+#### Stable · 0.2.0
+
+Support short clips with a versioned image, installation instructions and reproducible examples. Document where the tools abstain.
+
+**Release check**
+
+Install the exact approved set on a clean system and reproduce the documented frame maps and quality reports. Verify all five tags and publish one release with its evidence and known limits.
+
+Continuous live tracking, automatic feed switching and commercial-break detection remain separate research. The first stable scope is short clips.
 
 ### Perceptual frame activity
 

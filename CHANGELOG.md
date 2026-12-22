@@ -31,6 +31,8 @@
 
 ## Roadmap updates
 
+* December 21, 2026 · Split the [path to stable](RELEASE.md#beta-3-to-stable) into Betas 3–8, RC1 and 0.2.0. The first task is a two-way replay of the frozen alignment set. Beta 2 remains the published version.
+
 * Added [perceptual frame sync for primary and secondary feeds](RELEASE.md#perceptual-frame-sync-for-primary-and-secondary-feeds) to the research plan, including a delay example and tests for loss and recovery of sync. The released player is unchanged.
 
 ## [Ensomnia Labs video tools 0.2.0-alpha.2](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-alpha.2)
