@@ -8,6 +8,8 @@ COPY tools/serve.py tools/verify.py ./tools/
 COPY lab/ ./lab/
 ENV VIDEOBENCH_JOBS=1 VIDEOBENCH_PORT=8080
 USER 65532:65532
+# Fail during image construction if the Docker context omitted a player asset.
+RUN python3 -B -c "from tools.serve import static_site; static_site()"
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=4s --retries=3 \
     CMD ["python3","-B","-c","from http.client import HTTPConnection; import os,sys; c=HTTPConnection('127.0.0.1',8080,timeout=3); c.request('HEAD','/videobench/',headers={'Host':'127.0.0.1:'+os.environ['VIDEOBENCH_PORT']}); sys.exit(c.getresponse().status != 200)"]

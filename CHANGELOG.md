@@ -2,6 +2,7 @@
 
 ## Beta 10 · Encoding experiments
 
+* Include the link preview image in the home container. Check the static player at image build time.
 * [Scale individual variants, convert frame rates and add AAC](EXPERIMENTS.md#scale-change-frame-rate-and-add-audio) with separate source and output clocks. Export requested settings, measured dimensions, audio details and picture counts.
 * [Choose H.264 or HEVC and 8- or 10-bit 4:2:0, 4:2:2 or 4:4:4](EXPERIMENTS.md#choose-a-codec-and-pixel-format) per encode on Mac or CLI. Check installed formats before the batch and verify each output with FFprobe. Older recipes retain their defaults.
 * [Select CRF or a target bitrate](EXPERIMENTS.md#compare-quality-and-bitrate-settings) per encode. See measured file rates beside requested settings in Mac and CLI results.
