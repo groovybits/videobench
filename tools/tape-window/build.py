@@ -1,0 +1,38 @@
+"""Build an opt-in tape preview from the same player. Keep the release tree unchanged."""
+from pathlib import Path
+import sys
+import hashlib
+import re
+
+HERE = Path(__file__).resolve().parent
+PLAYER = HERE.parents[1] / 'lab/videobench'
+
+def version(path):
+    return path.name+'?v='+hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+
+def render(root):
+    assets = root/'assets'
+    catalog = version(assets/'tapes.js')
+    js = (PLAYER/'bench.js').read_text()
+    html = (PLAYER/'index.html').read_text()
+    assert html.count('src="./bench.js?v=groovy1"') == 1
+    assert js.endswith('clear();\n') and "function select(side," in js
+    js = js.replace("from './", "from '/lab/videobench/").replace("new URL('./engine/", "new URL('/lab/videobench/engine/")
+    js = js.replace('No uploads or persistent storage.', 'Optional local tape storage on Save.')
+    script = assets/'bench-tapes.js'
+    script.write_text(js+'\n'+(HERE/'shelf.js').read_text())
+    style = assets/'shelf.css'
+    style.write_bytes((HERE/'shelf.css').read_bytes())
+    html = html.replace('href="../','href="/lab/').replace('src="../','src="/lab/').replace('href="./','href="/lab/videobench/')
+    html = html.replace('<script type="module" src="./bench.js?v=groovy1"></script>',
+        f'<link rel="stylesheet" href="assets/{version(style)}">\n<script defer src="assets/{catalog}"></script>\n<script type="module" src="assets/{version(script)}"></script>')
+    html = html.replace('<a href="/lab/#framealign">FrameAlign</a>', '<button type="button" id="show-tapes">Tapes</button>')
+    assert html.count('id="show-tapes"') == 1
+    html = html.replace('Files stay in this tab.', 'Save tapes only on trusted devices.').replace('>Beta 7</a>','>Beta 7 · Archive preview</a>')
+    html = re.sub('<title>.*?</title>','<title>GroovyVideoBench · Tape archive preview</title>',html)
+    html = re.sub('<meta name="robots"[^>]*>','<meta name="robots" content="noindex,follow">',html)
+    html = html.replace('</body>',(HERE/'shelf.html').read_text()+'</body>')
+    (root/'bench.html').write_text(html)
+
+if __name__=='__main__':
+    render(Path(sys.argv[1]))

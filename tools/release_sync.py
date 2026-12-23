@@ -15,8 +15,8 @@ import tarfile
 import tomllib
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-REPOS = {"videobench": "videobench", "core": "framealign", "filter": "ffmpeg-phalign",
-         "rog": "ffmpeg-roguedetect", "gallery": "hls-video-gallery"}
+from suite_members import repositories
+
 API = "https://api.github.com/repos/groovybits/"
 WEB = "https://ensomnia.net/"
 INDEX = "https://index.crates.io/"
@@ -69,8 +69,8 @@ def release_input(source, revision, ui_revision):
     require(spec["release"] == "https://github.com/groovybits/videobench/releases/tag/" + spec["tag"],
             "wrong release URL")
     components = spec["components"]
-    require(set(components) == set(REPOS), "release must include all five repositories")
-    for key, repo in REPOS.items():
+    require(set(components) == set(repositories(version)), "release components differ from the coordinated set")
+    for key, repo in repositories(spec["version"]).items():
         c = components[key]
         require(c["source"] == "groovybits/" + repo, "unexpected source for " + key)
         require(c["revision"] == spec["tag"] if key == "videobench" else re.fullmatch(OID, c["revision"]),
@@ -282,7 +282,7 @@ def audit(args, get=read_public):
     if args.local_only:
         print("UNTESTED GitHub, Cargo and public site. Local checks only.")
     else:
-        for key, repo in REPOS.items():
+        for key, repo in repositories(spec["version"]).items():
             revision = args.revision if key == "videobench" else components[key]["revision"]
             check("GitHub " + repo, check_tag, repo, spec["tag"], revision, get)
         check("GitHub release", check_release, spec, raw, get, args.release_files)
@@ -291,7 +291,7 @@ def audit(args, get=read_public):
         else:
             print("Source tap scope. Public cask signing and ZIP not checked.")
         for key in ("core", "filter"):
-            check("Cargo " + REPOS[key], check_crate, components[key], get)
+            check("Cargo " + repositories(spec["version"])[key], check_crate, components[key], get)
         check("public player", check_host, files, get)
     if failures:
         print("INCOMPLETE", ", ".join(failures))

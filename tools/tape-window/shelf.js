@@ -1,0 +1,194 @@
+// Optional extension compiled into the shared browser player by build.py.
+// Files enter IndexedDB only on Save. The gallery never receives local data.
+function mountTapes() {
+    const dialog = $('tape-window'), list = $('local-tapes'), info = $('tape-message');
+    const title = $('tape-title'), save = $('save-tape'), open = $('show-tapes');
+    const catalog = window.testTapes?.items || [];
+    let busy = false, generation = 0;
+    const message = text => { info.textContent = text; };
+    const el = (tag,text) => {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        return node;
+    };
+    function action(label, fn) {
+        const button = el('button',label);
+        button.type = 'button';
+        button.onclick = fn;
+        return button;
+    }
+    function newWindow(hash) {
+        const link = el('a','New window ↗');
+        link.href = 'bench.html#'+hash;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        return link;
+    }
+    // Keep metadata and media separate. Browsing should never load a whole library.
+    async function transaction(mode, operation) {
+        const db = await new Promise((resolve,reject)=>{
+            const req = indexedDB.open('groovy-video-tapes',1);
+            req.onupgradeneeded = () => {
+                for (const name of ['cards','media']) req.result.createObjectStore(name);
+            };
+            req.onerror = () => reject(req.error);
+            req.onsuccess = () => resolve(req.result);
+        });
+        try {
+            return await new Promise((resolve,reject)=>{
+                const tx = db.transaction(['cards','media'],mode);
+                tx.onabort = () => reject(tx.error);
+                let req;
+                try { req = operation(tx.objectStore('cards'),tx.objectStore('media')); }
+                catch (e) { tx.abort(); reject(e); return; }
+                tx.oncomplete = () => resolve(req?.result);
+            });
+        } finally { db.close(); }
+    }
+    const canSave = () => sides.some(k=>files[k]) && sides.every(k=>!fromURL[k]);
+    function controls() {
+        save.disabled = busy || !canSave();
+        open.disabled = !!task;
+        for (const button of dialog.querySelectorAll('button:not(#save-tape)')) button.disabled = busy;
+    }
+    async function work(fn) {
+        if (busy || task) return;
+        busy = true;
+        controls();
+        try { await fn(); }
+        catch (e) {
+            message(e?.name === 'QuotaExceededError' ? 'Browser storage is full. Remove a saved tape or free space and retry.' :
+                'Could not complete the operation. Check browser storage or the test clip connection.');
+        } finally { busy = false; controls(); }
+    }
+    function restore(media,card) {
+        if (task || !sides.some(k=>media?.[k] instanceof File) ||
+            !sides.every(k=>media[k] == null || (media[k] instanceof File && media[k].size))) {
+            message('This tape is unavailable. Refresh the shelf and try again.');
+            return;
+        }
+        if ((files.a || files.b || result) && !confirm('Replace the current decks and report? Saved tapes will stay in your archive.')) return;
+        clear();
+        for (const k of sides) if (media[k]) {
+            select(k,[media[k]]);
+            $('start-'+k).value = card[k];
+        }
+        $('span').value = card.span;
+        sync();
+        dialog.close();
+        status('Loaded '+card.title+'. Play or run a fresh analysis. Saved measurements stay on the shelf.');
+    }
+    function exportReport(card) {
+        const link = el('a','');
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(card.report,null,2)],{type:'application/json'}));
+        link.download = 'tape-measurements.json';
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+    }
+    function localCard(card) {
+        const row = el('article','');
+        row.append(el('strong',card.title), el('small',card.summary));
+        if (card.report) row.append(el('small',card.report.pairs.length+' pairs · '+card.report.samples.join(' / ')+' samples · saved preview'));
+        const bar = el('div','');
+        bar.append(action('Load',()=>work(async()=>{
+            const media = await transaction('readonly',(_,blobs)=>blobs.get(card.id));
+            restore(media,card);
+        })),newWindow('saved-'+card.id));
+        if (card.report) bar.append(action('Report ↓',()=>exportReport(card)));
+        bar.append(action('Delete',()=>work(async()=>{
+            if (!confirm('Delete “'+card.title+'” and its saved media and report from this browser?')) return;
+            await transaction('readwrite',(cards,blobs)=>{ cards.delete(card.id); blobs.delete(card.id); });
+            await refresh();
+            message('Deleted from this browser.');
+        })));
+        row.append(bar);
+        return row;
+    }
+    async function refresh() {
+        const stamp = ++generation;
+        try {
+            const rows = await transaction('readonly',cards=>cards.getAll());
+            if (stamp!==generation) return;
+            rows.sort((a,b)=>b.created-a.created);
+            list.replaceChildren(...rows.map(localCard));
+            if (!rows.length) list.append(el('p','Your saved tapes will appear here.'));
+            const key = location.hash.slice(1);
+            for(const [i,row] of rows.entries()) if (key==='saved-'+row.id) {
+                list.children[i].classList.add('selected');
+                list.children[i].querySelector('button').focus();
+            }
+        } catch {
+            list.replaceChildren(el('p','Local storage is unavailable. You can still use public tapes.'));
+            save.disabled = true;
+        }
+    }
+    save.onclick = ()=>work(async()=>{
+        if (!canSave()) return;
+        const label = title.value.trim();
+        if (!label) { message('Give this tape a name.'); title.focus(); return; }
+        if (![...sides.map(k=>$('start-'+k)),$('span')].every(n=>n.checkValidity())) {
+            message('Check the start points and analysis length on the decks first.'); return;
+        }
+        const created = Date.now(), id = crypto.randomUUID();
+        const media = {a:files.a,b:files.b};
+        const report = result && {
+            format:'groovy-preview/1', samples:result.sequences.map(s=>s.length),
+            columns:['A','B','A_us','B_us','distance','preview_rgb_mse'],
+            pairs:result.pairs.map(p=>[p.reference,p.candidate,result.sequences[0][p.reference].timeUs,
+                result.sequences[1][p.candidate].timeUs,p.distance,p.mse]),
+            skipped:result.skipped, partial:result.partial, truncated:result.truncated, seek:result.seek
+        };
+        const summary = sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');
+        const card = {title:label,created,id,summary,a:$('start-a').value,b:$('start-b').value,span:$('span').value,report};
+        await transaction('readwrite',(cards,blobs)=>{cards.add(card,id);blobs.add(media,id);});
+        title.value = '';
+        await refresh();
+        message('Saved “'+label+'” in this browser.');
+    });
+    for (const item of catalog) {
+        if (!['alpine','current','orbit'].includes(item.id)) continue;
+        const row = el('article',''), bar = el('div','');
+        const image = el('img','');
+        image.src = item.poster_url; image.alt = '';
+        const m = item.alignment;
+        row.append(image,el('strong',item.title),el('small','8 s · A 360p / B 180p'),
+            el('small','Pairs of 192 · CLI '+m.rustPairs.length+' · FFmpeg '+m.matched));
+        bar.append(action('Load both',()=>work(async()=>{
+            message('Opening '+item.title+'…');
+            const controller = new AbortController();
+            try {
+                const inputs = await Promise.all([360,180].map(async h=>{
+                    const address = 'https://ensomnia.net/hls-video-gallery/media/'+item.id+'/deck-'+h+'.mp4';
+                    const data = await loadFeed(address,{signal:controller.signal});
+                    return new File([data.file],item.title+' '+h+'p.mp4',{type:'video/mp4'});
+                }));
+                message('');
+                restore({a:inputs[0],b:inputs[1]},{title:item.title,a:'0',b:'0',span:''});
+            } finally { controller.abort(); }
+        })),newWindow('tape-'+item.id));
+        const link = el('a','Stream & stats ↗');
+        link.href = './?video='+item.id;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        bar.append(link);
+        row.append(bar);
+        if (location.hash==='#tape-'+item.id) row.classList.add('selected');
+        $('public-tapes').append(row);
+    }
+    function showShelf() {
+        if (task || dialog.open) return;
+        player.stop();
+        message(canSave() ? 'Save copies of the active decks, start points and current preview report.' :
+            'Choose a local clip on either deck or load a public tape to save a copy.');
+        dialog.showModal();
+        controls();
+        refresh();
+        dialog.querySelector('.selected button')?.focus();
+    }
+    $('close-tapes').onclick = ()=>dialog.close();
+    dialog.oncancel = e=>{if (busy) e.preventDefault();};
+    open.onclick = showShelf;
+    new MutationObserver(controls).observe($('demo'),{attributes:true,attributeFilter:['disabled']});
+    if (/^#(shelf|tape-(alpine|current|orbit)|saved-[a-f0-9-]{36})$/.test(location.hash)) showShelf();
+}
+mountTapes();

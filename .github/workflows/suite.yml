@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Verify all five public source revisions and release assets
+      - name: Verify all coordinated source revisions and release assets
         run: |
           set -eu
           test "$(jq -r .tag suite.json)" = "$GITHUB_REF_NAME"

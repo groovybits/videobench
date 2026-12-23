@@ -1,5 +1,7 @@
 # GroovyVideoBench
 
+[Open the tape shelf](https://ensomnia.net/hls-video-gallery/bench.html#shelf) · [Stream the public tests](https://ensomnia.net/hls-video-gallery/) · [Build the browser preview](tools/tape-window/)
+
 Load a master in A and compare up to six encodes in B. Follow the picture and audio traces to a moment worth inspecting, then rate the result and export your observations.
 
 [Run an encoding experiment](EXPERIMENTS.md) · [Try generated clips](tests/ui/PLAYBACK-LAB.md) · [Mac preview](desktop/macos/README.md) · [Release checks](RELEASE.md#beta-3-to-stable)

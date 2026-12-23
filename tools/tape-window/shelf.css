@@ -1,0 +1,22 @@
+#show-tapes,#tape-window button{font:600 .88rem system-ui;background:#23353d;color:#e1edf3;padding:.58em .78em;min-height:38px;border-radius:6px;border:1px solid #56717b;cursor:pointer}
+#show-tapes,#tape-window #save-tape,#tape-window article button:first-child{color:#052928;background:#8de4cc;border-color:#91eacd}
+#show-tapes{white-space:nowrap}
+#tape-window{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(830px,95vw);max-width:95vw;max-height:90dvh;overflow:auto;padding:0 clamp(14px,3vw,26px) 24px;border-radius:14px;border:1px solid #546975;background:#101a21;color:#f1f5f8;font:1rem/1.4 system-ui;box-shadow:0 15px 65px #000b}
+#tape-window::backdrop{background:#02070bce}
+#tape-window button:disabled,#show-tapes:disabled{opacity:.52;cursor:default}
+#tape-window .shelf-head,#tape-window .save-line,#tape-window article div{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+#tape-window .shelf-head{position:sticky;top:0;background:#101a21;padding:16px 0 8px;z-index:1;border-bottom:1px solid #415766}
+#tape-window h2{font:bold 1.35rem system-ui;letter-spacing:-.02em;text-transform:none}
+#tape-window p,#tape-window small{color:#c0cdd4;font:normal .88rem/1.5 system-ui;margin:8px 0;overflow-wrap:anywhere}
+#tape-window #tape-message{color:#a4ecdc}
+#tape-window h3{font:600 1rem system-ui;margin:18px 0 9px}
+#tape-title{flex:1;min-width:8rem;border-radius:6px;border:1px solid #627d87;padding:9px;background:#081116;color:white;font:1rem system-ui}
+#public-tapes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#tape-window article{background:#1a2931;border:1px solid #3e525e;padding:12px;border-radius:9px;overflow-wrap:anywhere}
+#tape-window article.selected{border-color:#fbba7a;box-shadow:0 0 0 1px #fbba7a}
+#tape-window article img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:5px;margin-bottom:5px}
+#tape-window article strong,#tape-window article small{display:block;margin:2px 0}
+#tape-window article div{justify-content:flex-start;margin-top:10px}
+#tape-window a{color:#a2ebdd;font:600 .83rem system-ui;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
+#local-tapes article{margin-bottom:9px}
+@media(max-width:700px){#public-tapes{grid-template-columns:1fr}#public-tapes img{display:none}#show-tapes{font-size:.8rem;padding:5px 8px}header nav .tools-link{display:none}#tape-window h2{font-size:1.1rem}}

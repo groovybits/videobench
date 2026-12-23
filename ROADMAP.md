@@ -1,6 +1,6 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 7 is available. Beta 8 step 8.3 is in development.** [FrameAlign 0.3.0-beta.7](https://crates.io/crates/framealign/0.3.0-beta.7) and [FFmpeg PHAlign 0.2.0-beta.7](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.7) are on crates.io. Both downloaded archives match the reviewed packages. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build. The current work is reporting, playback and the experiment workflow. The existing tests guard against regressions.
+**Beta 7 is available. Beta 8 step 8.4 is in development.** [FrameAlign 0.3.0-beta.7](https://crates.io/crates/framealign/0.3.0-beta.7) and [FFmpeg PHAlign 0.2.0-beta.7](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.7) are on crates.io. Both downloaded archives match the reviewed packages. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build. The current work is reporting, playback and the experiment workflow. The existing tests guard against regressions.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -12,14 +12,16 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 
 ## Beta 8 · Functional repairs and clear results
 
-**In progress · 8.3** · Check cadence, field order and clock changes. [Step 8.2](https://ensomnia.net/lab/news/where-the-frames-went/) passed on the [Rust CLI](https://github.com/groovybits/framealign/blob/438325e3879635ddb51c8fd87959b46bc339173d/README.md#read-the-timeline) and [FFmpeg](https://github.com/groovybits/ffmpeg-phalign/blob/98c30c93313a3710777e675a153ecb08040bf8e7/README.md#read-the-timeline) development branches. Limiting 60 pairs to 37 preserved both soundtracks. The [timeline check](https://github.com/groovybits/ffmpeg-phalign/blob/98c30c93313a3710777e675a153ecb08040bf8e7/verify_timeline.py) covered 16 CLI cases, 20 filter cases and one clock jump. In both orders an eight-picture change remained visible beyond a seven-pair export. The report leaves the cause open.
+**In progress · 8.4** · Check buffering, cancellation and end of stream. Step 8.3 passed on the development branches. The [Rust CLI](https://github.com/groovybits/framealign/blob/5816f2bd74d3eddcce1a1fab304abea67dfb65cb/README.md#read-the-clocks-and-field-order) and [FFmpeg checks](https://github.com/groovybits/ffmpeg-phalign/blob/15a605d6211cfb3ac33101966c69b736b1a0634f/verify_clock_runs.py) covered 583 decoded timestamps, eight fixed rates, variable timing and changes in field order. Reporting preserved the tested output hashes and timestamps.
+
+**Tape archive preview** · The [HLS gallery](https://ensomnia.net/hls-video-gallery/) is the streaming front end for the public test tapes. Open both renditions, save local decks and preview data, and reopen them in another [bench window](https://ensomnia.net/hls-video-gallery/bench.html#shelf). The gallery presents the two native maps separately when they disagree. Check storage failures, device behavior and desktop integration in 8.5. Carry saved tapes into the Beta 9 experiment workflow. From Beta 8 the coordinated set is GroovyVideoBench, FrameAlign, FFmpeg PHAlign and HLS Video Gallery. Historical tags keep their original components.
 
 | Step | Deliverable | Acceptance check |
 | --- | --- | --- |
 | 8.1 · Closed | Keep the existing regression cases fixed. | Completed 386 comparisons in both directions. No new wrong pairs or lost correct pairs. The fixed suite now checks for regressions. |
 | 8.2 · Passed · Output controls and gaps | Let the user limit the number of emitted pairs independently of input length. Show missing sections, repeats, lead-ins, possible substitutions and discontinuities. | The CLI and both filter outputs agree. A limit of 37 on 60 available matches emits the first 37. Show omitted matches separately from gaps. Leaving the limit off preserves output. |
-| 8.3 · Active · Cadence and clock reporting | Explain field order, rate conversions, timestamps, repeats, inserted and dropped frames using existing matches. | Verify reports against known timestamps for standard broadcast rates and variable-rate video. Keep generated pictures separate from original source frames. |
-| 8.4 · FFmpeg processing | Handle buffer limits, cancellation, partial output and end of stream. | Exercise both input orders and both output pads. Verify timestamps, pixels, memory limits and clear failures. |
+| 8.3 · Passed · Cadence and clock reporting | Explain field order, rate conversions, timestamps, repeats, inserted and dropped frames using existing matches. | Verify reports against known timestamps for standard broadcast rates and variable-rate video. Keep generated pictures separate from original source frames. |
+| 8.4 · Active · FFmpeg processing | Handle buffer limits, cancellation, partial output and end of stream. | Exercise both input orders and both output pads. Verify timestamps, pixels, memory limits and clear failures. |
 | 8.5 · Playback | Finish the Mac, web and phone checks. Preserve shared player behavior and exports. | Test Spaces, background processing, real phone clips, long playback, Firefox fallback, Safari counters, source changes and exports. |
 
 The existing regression suites protect working behavior. A new feature that breaks it must be corrected or held back. Known misses stay visible, with no percentage target for moving on. Two reserved sources remain sealed until the independent RC1 review.
@@ -81,7 +83,7 @@ Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-a
 
 ## RC1 · Freeze and reproduce
 
-Freeze all five source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Separate regressions from existing limits. At release review, decide which issues need testing or fixes based on affected workflows and severity. Repeat the affected checks for any changed candidate.
+Freeze all four source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Separate regressions from existing limits. At release review, decide which issues need testing or fixes based on affected workflows and severity. Repeat the affected checks for any changed candidate.
 
 ## Stable 0.2.0 · Ship the tested set
 

@@ -1,5 +1,6 @@
 """Check the coordinated release against local checkouts or public GitHub tags."""
 import argparse
+from suite_members import repositories
 import json
 import os
 import re
@@ -40,13 +41,16 @@ def check(remote):
     tools = (ROOT / 'lab/videobench/tools.html').read_text()
     require('"softwareVersion":"' + version + '"' in tools, 'Incorrect tools version')
     require('/' + tag + '/compose.registry.yaml' in tools, 'Tools must link the matching Compose file')
-    require(set(spec['components']) == {'core', 'filter', 'gallery', 'rog', 'videobench'}, 'Incomplete release set')
+    members = repositories(version)
+    require(set(spec['components']) == set(members), 'Incomplete release set')
     require(set(spec['test_support']) == {'ph'}, 'Missing package integration checks')
     require(set(spec['components']['filter']['filters']) == {'framealign','phalign','audioalign','avalign'}
-            and spec['components']['rog']['filters'] == ['roguedetect'], 'Incomplete filter list')
+            and ('rog' not in members or spec['components']['rog']['filters'] == ['roguedetect']), 'Incomplete filter list')
     for name, entry in {**spec['components'], **spec['test_support']}.items():
         repo, rev = entry['source'], entry['revision']
         require(re.fullmatch(r'groovybits/[a-z0-9-]+', repo), 'Unexpected repository')
+        if name in members:
+            require(repo == 'groovybits/' + members[name], 'Wrong component repository')
         if name == 'videobench':
             require(rev == tag, 'Website must use coordinated release tag')
             rev = git(ROOT, 'rev-parse', 'HEAD')
