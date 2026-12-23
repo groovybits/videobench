@@ -1,8 +1,8 @@
-# Ensomnia Labs video tools · Beta 7 preview
+# Ensomnia Labs video tools · Beta 7
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Development build.** Beta 7 tags, packages and images below are planned. For current downloads see the [released suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6).
+**Beta 7 prerelease.** See the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7) for available artifacts. Package registries and desktop builds have separate verification. For rollback use the [Beta 6 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6).
 
 [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -204,13 +204,21 @@ Picture-change misses fell from 1,369 to 474. Compression misses fell from 1,183
 
 **Play and inspect.** Keep the same player in the browser and the Mac app. Reuse a checked master, switch up to six local encodes, and inspect synchronized picture and audio graphs. Preserve each cue point and export individual ratings separately from measured results. Keep the experiment runner in preview.
 
-**Release check**
+**Starting point for the next cycle**
 
-1. Use the real file-input callback. Check background processing, cancel and restart, changing B, stale files and both CSVs. Test a human Space swipe separately from a hidden window.
-2. Show actual gaps and missed callbacks on all seven panels. Verify 32/32 fallback and true-cut controls on WebKit and Firefox. Check phone and laptop layouts, including scrolling, selection and playback.
-3. Replay the 24 and 25 second workflow on physical iPhone Safari. Verify independent starts, scrubbing, wipe, audio switching, retries and exports. Compare native clocks and HDR behavior. Withhold unsupported precision and quality claims.
+The published source pins the matching engine used for the Beta 6 benchmark. Firefox preserved 32/32 timestamps on the generated fallback control. WebKit retained the same pairs but its capture warning varied. The AVC experiment remains opt-in. The Mac preview passed hidden-window tests. A physical Spaces gesture and the 24 and 25 second iPhone Safari workflow remain open. The Mac preview is a separate local build.
 
 #### Beta 8 · 0.2.0-beta.8
+
+**Broadcast alignment.** Aim for 100% of the expected picture pairs on a frozen, independently labeled broadcast test set. Track correct, missed, incorrect and untested cases separately. Keep the 386 existing comparisons and the two reserved sources unchanged.
+
+**Release check**
+
+1. Verify identity, low motion, repeated scenes, still frames, damaged pictures, overlays, interlaced fields, geometry and format changes. Require exact frame indices and verify real repeats stay ambiguous when there is no unique answer.
+2. Check large lead-ins, splices, missing sections, drift and recovery. Distinguish one-to-one pairs from a rate conversion that needs one source picture more than once. Test frame limits and preserve the original time base.
+3. Run the Rust command and both FFmpeg outputs in both input orders. Report unsupported cases explicitly. Reject gains that add wrong pairs or displace previously correct matches. Recheck browser warnings and complete the device checks carried from Beta 7.
+
+#### Beta 9 · 0.2.0-beta.9
 
 **Run and keep an encoding experiment.** [Load the master, vary settings and run again](EXPERIMENTS.md). Use a shared settings schema on macOS and the command line. Preserve the actual encodes, exact frame maps, timing, sizes, measurements and warnings in a fresh folder.
 
@@ -220,9 +228,19 @@ Picture-change misses fell from 1,369 to 474. Compression misses fell from 1,183
 2. Run a multisource batch and verify each variant, including no matches, partial coverage and an altered clock. Check low disk, interruption, invalid settings, missing dependencies and no overwrite.
 3. Open results and source files after relaunch. Use the prior settings for a second run. Verify the ratings export remains attributable to a source and variant. Keep the original intact.
 
-#### Beta 9 · 0.2.0-beta.9
+#### Beta 10 · 0.2.0-beta.10
 
-**Install and recover.** This is the installation work previously scheduled for Beta 8. Build all five projects together and verify the release image on ARM64 and AMD64 with Docker, Compose and Podman.
+**Compare synchronized MPEG transport streams.** Start with the public [ltntstools monitor](https://github.com/LTNGlobal-opensource/ltntstools/tree/00a42be5ee9fb55d05c23d8333f7e5ae11722d56) and the [libltntstools Rust bindings](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd/rust). Keep changes to each upstream project on a separate branch. Review the LGPL 2.1 notices, linked dependencies, source distribution and user relinking before packaging.
+
+**Release check**
+
+1. Inventory the public monitor features. Verify program and PID selection, PAT/PMT changes, rates, continuity gaps, PCR and PTS/DTS discontinuities, SCTE-35 events and applicable TR 101 290 checks on recorded TS files.
+2. Match A and B by program and component. Preserve their packet offsets and clocks, handle wraparound and resets, then connect transport events to the aligned picture and audio timeline. Display both traces in the player and export the same evidence from the CLI.
+3. Test remuxes, changed PIDs, splices, packet loss, clock resets and unmatched sections using generated fixtures. Compare against the pinned analyzer. Mark live-only features separately. Arrival jitter requires arrival timestamps and cannot be recovered from ordinary TS bytes.
+
+#### Beta 11 · 0.2.0-beta.11
+
+**Install and recover.** Build all five projects together and verify the release image on ARM64 and AMD64 with Docker, Compose and Podman.
 
 **Release check**
 

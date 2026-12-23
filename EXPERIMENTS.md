@@ -1,6 +1,6 @@
 # GroovyVideoBench · Encoding experiments
 
-**Beta 7 development preview.** Try a controlled change on a short clip. Keep the output folder and reuse its settings for the next question. The Mac menu and the companion command run the same local experiment. The shared player handles review and scoring. The public Beta 6 website does not launch FFmpeg.
+**Beta 7 experiment preview.** Try a controlled change on a short clip. Keep the output folder and reuse its settings for the next question. The Mac menu and the companion command run the same local experiment. The shared player handles review and scoring. The public Beta 6 website does not launch FFmpeg.
 
 ## First run on a Mac
 

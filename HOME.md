@@ -1,6 +1,6 @@
 # VideoBench at home
 
-**Development build.** Beta 7 tags, packages and images below are planned. For current downloads see the [released suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6).
+**Beta 7 prerelease.** See the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7) for available artifacts. Package registries and desktop builds have separate verification. For rollback use the [Beta 6 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6).
 
 Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and check that the example finds **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Compare clips** for shared footage. See [the playback guide](README.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local clips, filenames and numeric results stay in the tab.
 
