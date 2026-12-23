@@ -21,6 +21,9 @@ final class StaticServer {
     var mainURL: URL { baseURL.appendingPathComponent("lab/videobench/index.html") }
 
     init(root: URL) throws {
+        // Bundle URLs can start with /var while the enumerator returns
+        // /private/var. Use the same canonical prefix on both sides.
+        let prefix = root.resolvingSymlinksInPath().path + "/"
         var assets = [String: Data]()
         guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else {
             throw NSError(domain: "VideoBench", code: 1, userInfo: [NSLocalizedDescriptionKey: "Bundled VideoBench assets are missing."])
@@ -29,7 +32,9 @@ final class StaticServer {
             let props = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             guard props.isSymbolicLink != true else { continue }
             if props.isRegularFile == true {
-                let relative = String(url.path.dropFirst(root.path.count + 1))
+                let path = url.resolvingSymlinksInPath().path
+                guard path.hasPrefix(prefix) else { continue }
+                let relative = String(path.dropFirst(prefix.count))
                 assets[relative] = try Data(contentsOf: url)
             }
         }

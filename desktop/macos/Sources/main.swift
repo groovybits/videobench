@@ -15,6 +15,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     let server: StaticServer
     let web: WKWebView
     let capture = CaptureBridge()
+    let tapes = TapeController()
     weak var appDelegate: BenchApp?
     private var downloads = [ObjectIdentifier: (URL, URL)]()
     private var activeDownloads = [ObjectIdentifier: WKDownload]()
@@ -56,6 +57,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     required init?(coder: NSCoder) { fatalError("Not used") }
     func windowWillClose(_ notification: Notification) {
         isClosing = true
+        tapes.cancel()
         capture.reset()
         web.configuration.userContentController.removeScriptMessageHandler(forName: "videoBenchCapture", contentWorld: .page)
         web.stopLoading()
@@ -108,6 +110,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     }
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         guard frame.isMainFrame, let url = frame.request.url, server.contains(url), let window else { completionHandler(nil); return }
+        if tapes.supplyPicker(for:self, multiple:parameters.allowsMultipleSelection, completion:completionHandler) { return }
         let panel = NSOpenPanel()
         panel.title = parameters.allowsMultipleSelection ? "Choose video clips" : "Choose a video clip or JSON report"
         panel.canChooseFiles = true
@@ -174,10 +177,15 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         if failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled { return }
         showError(error)
     }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        tapes.loaded(self)
+    }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        tapes.navigating()
         capture.reset()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        tapes.cancel()
         capture.reset()
         let alert = NSAlert(); alert.messageText = "GroovyVideoBench needs to reload"
         alert.informativeText = "The video workspace stopped. Reload it, then choose your clips again."
@@ -222,7 +230,8 @@ final class BenchApp: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) {
-        windows.forEach { $0.capture.reset(); $0.cancelDownloads() }
+        windows.forEach { $0.tapes.cancel(); $0.capture.reset(); $0.cancelDownloads() }
+        TapeController.drainOnQuit()
         server?.stop()
         VMAFJob.drainOnQuit()
     }
@@ -236,6 +245,8 @@ final class BenchApp: NSObject, NSApplicationDelegate {
     @objc func showTools() { _ = makeWindow(tools: true) }
     @objc func chooseReference() { current?.web.evaluateJavaScript("document.getElementById('a')?.click()") }
     @objc func chooseCandidate() { current?.web.evaluateJavaScript("document.getElementById('b')?.click()") }
+    @MainActor @objc func saveTape() { if let current { current.tapes.save(current) } }
+    @MainActor @objc func openTape() { if let current { current.tapes.open(current) } }
     @objc func exportReport() { current?.web.evaluateJavaScript("document.getElementById('download')?.click()") }
     @objc func printReport() { current?.printReport() }
     @objc func resetZoom() { current?.web.pageZoom = 1 }
@@ -259,6 +270,10 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         item(file, "New Comparison", #selector(newComparison), "n", self)
         item(file, "Choose Reference Clip…", #selector(chooseReference), "o", self)
         item(file, "Choose Encodes…", #selector(chooseCandidate), "O", self)
+        file.addItem(.separator())
+        item(file, "Save Local Tape…", #selector(saveTape), "", self)
+        item(file, "Open Local Tape…", #selector(openTape), "", self)
+        file.addItem(.separator())
         item(file, "New Encoding Experiment…", #selector(runExperiment), "e", self)
         item(file, "Export Comparison Report…", #selector(exportReport), "s", self)
         item(file, "Print Report…", #selector(printReport), "p", self)

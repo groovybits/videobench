@@ -21,7 +21,7 @@ def run(*args, timeout=120):
     subprocess.run(args, timeout=timeout, check=True)
 
 
-def build(app, folder):
+def build(app, folder, entry=HERE / "Launch.swift"):
     # Only the test copy includes our entry point. Never run or modify the original
     # app, and use a separate identifier and defaults domain for the smoke test.
     contents = folder / "ComparisonTest.app/Contents"
@@ -41,7 +41,7 @@ def build(app, folder):
     if main.count(marker) != 1:
         raise ValueError("Review the app entry point before building the background test")
     test = folder / "main.swift"
-    test.write_text(main.partition(marker)[0] + (HERE / "Launch.swift").read_text())
+    test.write_text(main.partition(marker)[0] + entry.read_text())
     others = sorted(p for p in sources.glob("*.swift") if p.name != "main.swift")
     binary = folder / "smoke"
     target = platform.machine() + "-apple-macos" + info["LSMinimumSystemVersion"]

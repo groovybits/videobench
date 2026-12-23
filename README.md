@@ -8,7 +8,7 @@ Load a master in A and compare up to six encodes in B. Follow the picture and au
 
 **Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.
 
-**Keep a result.** On a trusted browser, open **Saved results → Save current result** for each comparison you want to keep. Later, load the same videos in the same order, set the original starts and analysis length and choose **Reopen result**. The player checks the full contents of each file. See [storage limits and removal](SECURITY.md#saved-results). The Mac preview supports switching in one window. Export CSV before closing it.
+**Keep a result.** On a trusted browser, open **Saved results → Save current result** for each comparison you want to keep. Later, load the same videos in the same order, set the original starts and analysis length and choose **Reopen result**. The player checks the full contents of each file. See [storage limits and removal](SECURITY.md#saved-results). Mac Beta 8.1 keeps results in its current window. Export CSV before closing it. In the [Mac development build](desktop/macos/README.md#local-tapes-on-the-mac), **File → Save Local Tape…** copies the active media and cues to a folder you can reopen after quitting.
 
 [Run an encoding experiment](EXPERIMENTS.md) · [Try generated clips](tests/ui/PLAYBACK-LAB.md) · [Mac preview](desktop/macos/README.md) · [Release checks](RELEASE.md#beta-3-to-stable)
 

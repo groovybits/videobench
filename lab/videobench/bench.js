@@ -2184,11 +2184,93 @@ window.addEventListener('pagehide', () => {
     task?.controller.abort();
     clear();
 });
+// The native File menu owns every folder choice. The shared player provides
+// only the current cues and preview, and receives ordinary picker Files.
+function mountMacTapes() {
+    if (!desktop) return;
+    const input = document.createElement('input');
+    input.type='file';
+    input.multiple=true;
+    input.hidden=true;
+    input.id='native-tape-input';
+    document.body.append(input);
+    let waiting=null;
+    window.groovyTape = Object.freeze({
+        async snapshot() {
+            const settings=comparisonSettings();
+            const active=sides.filter(side=>files[side]);
+            if (!settings || task || !active.length || active.some(s=>fromURL[s] || !localFiles[s])) return null;
+            const grants=active.map(s=>selected[s]);
+            if (!(await Promise.all(grants)).every(Boolean) || task ||
+                active.some((s,i)=>selected[s]!==grants[i])) return null;
+            const current=comparisonSettings();
+            if (!current || !sameComparison(settings,settings)) return null;
+            const preview=result && {
+                timesUs:result.sequences.map(seq=>seq.map(frame=>frame.timeUs)),
+                pairs:result.pairs.map(pair=>[pair.reference,pair.candidate]),
+                skipped:result.skipped,partial:result.partial,truncated:result.truncated,seek:result.seek
+            };
+            return JSON.stringify({
+                sides:active,startMs:sides.map(s=>Math.round(current.starts[s]/1000)),
+                lengthMs:current.span===null ? null : Math.round(current.span*1000),preview
+            });
+        },
+        prepare(json) {
+            if (waiting || task || result || sides.some(s=>files[s])) return false;
+            waiting=JSON.parse(json);
+            return true;
+        }
+    });
+    input.onchange=async()=>{
+        const tape=waiting;
+        waiting=null;
+        const items=Array.from(input.files);
+        input.value='';
+        if (!tape || task || result || sides.some(s=>files[s])) return;
+        const {settings,decks}=tape;
+        const source=decks.map(d=>items.find(f=>f.name===d.side.toUpperCase()+'.'+d.ext && f.size===d.bytes));
+        if (source.some(f=>!f) || items.length!==source.length) {
+            status('Tape files changed. Open the original folder again.',true);
+            return;
+        }
+        for (const [index,d] of decks.entries()) {
+            select(d.side,[source[index]]);
+            display('name-'+d.side,d.label.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128));
+        }
+        const grants=decks.map(d=>selected[d.side]);
+        const allowed=await Promise.all(grants);
+        if (decks.some((d,i)=>selected[d.side]!==grants[i])) return;
+        if (!allowed.every(Boolean)) {
+            clear();
+            status('The tape could not be verified. Reopen the original folder.',true);
+            return;
+        }
+        sides.forEach((s,i)=>{$('start-'+s).value=String(settings.startMs[i]/1000)});
+        $('span').value=settings.lengthMs==null?'':String(settings.lengthMs/1000);
+        sync();
+        const parts=['Tape opened.'];
+        const old=settings.preview;
+        if (old) {
+            const affected=flags=>['A','B'].filter((_,i)=>flags[i]).join(' and ');
+            parts.push('Saved preview in Tape.json · '+old.pairs.length+' pairs.');
+            if (old.skipped.some(Boolean)) parts.push('Capture warning on '+affected(old.skipped)+'.');
+            if (old.partial.some(Boolean)) parts.push('Partial preview on '+affected(old.partial)+'.');
+            if (old.truncated.some(Boolean)) parts.push('Selected excerpt on '+affected(old.truncated)+'.');
+            if (old.seek) parts.push('Approximate seek times.');
+        }
+        parts.push('Play or run a fresh analysis.');
+        status(parts.join(' '));
+    };
+    queueMicrotask(()=>window.dispatchEvent(new Event('groovytapeready')));
+}
+mountMacTapes();
+
 // Local storage is an explicit action. The desktop loopback port changes on
-// relaunch, so the Mac preview keeps tab recall but does not offer disk saves.
+// relaunch, so Mac tape folders stay separate from the browser database.
 function mountSavedResults() {
     if (desktop || !globalThis.isSecureContext || !globalThis.crypto?.subtle) {
-        $('save-policy').textContent='Results stay in this window unless exported.';
+        $('save-policy').textContent=desktop ? 'File → Save Local Tape copies the active clips.' :
+            'Results stay in this window unless exported.';
         return;
     }
     const drawer=$('results-drawer'), open=$('saved-results'), save=$('keep-result'),

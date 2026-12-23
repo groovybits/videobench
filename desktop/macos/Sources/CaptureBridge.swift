@@ -1,42 +1,6 @@
 import Foundation
 import WebKit
 
-// Only a file picked in this window can become a deck. No filesystem path or
-// network URL is accepted from the page. Forget grants on navigation or close.
-private struct Pick {
-    let url: URL
-    let size: Int
-    let modified: Date
-    let identity: AnyHashable
-
-    init?(_ selected: URL) {
-        guard selected.isFileURL else { return nil }
-        let file = selected.resolvingSymlinksInPath()
-        guard let info = try? file.resourceValues(forKeys: [
-            .isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .fileResourceIdentifierKey
-        ]), info.isRegularFile == true, let bytes = info.fileSize, bytes > 0,
-        let date = info.contentModificationDate, let id = info.fileResourceIdentifier as? AnyHashable else { return nil }
-        url = file
-        size = bytes
-        modified = date
-        identity = id
-    }
-    func matches(_ data: [String: Any]) -> Bool {
-        guard let name = data["name"] as? String, name == url.lastPathComponent,
-              data["size"] as? Int == size, let ms = data["modified"] as? Double else { return false }
-        // macOS WebKit may expose only the whole Unix second for an
-        // input selected through WKOpenPanel. Accept that exact projection,
-        // never an arbitrary time within a one-second tolerance. The grant
-        // still checks the native identifier and full timestamp on each read.
-        let seconds = modified.timeIntervalSince1970
-        return abs(ms - seconds * 1000) < 2 || ms == floor(seconds) * 1000
-    }
-    var current: Bool {
-        guard let now = Pick(url) else { return false }
-        return now.identity == identity && now.size == size && now.modified == modified
-    }
-}
-
 // Only the private serial queue touches the reader. Ask for one small batch
 // at a time so a covered window cannot leave an unbounded pile of pixel data.
 private final class DecodeJob {
@@ -120,6 +84,18 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     var experimentMaster: URL? {
         guard let master = decks["a"], master.current else { return nil }
         return master.url
+    }
+
+    // Used by this window’s File menu only. No path crosses the page bridge.
+    var tapeFiles: [String:Pick]? {
+        guard !isActive, quality == nil, !decks.isEmpty else { return nil }
+        return decks
+    }
+    func prepareTape(_ files: [Pick]) -> Bool {
+        guard !isActive, quality == nil, decks.isEmpty, pending.isEmpty, files.allSatisfy({ $0.current })
+        else { return false }
+        pending = files
+        return true
     }
 
     func authorize(_ url: URL) {

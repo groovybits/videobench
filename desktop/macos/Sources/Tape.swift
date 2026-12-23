@@ -1,0 +1,218 @@
+import Foundation
+import CryptoKit
+
+// A user-selected folder. The manifest carries no paths, bookmarks or grants.
+// Every member has a fixed name derived from a deck and a supported extension.
+enum Tape {
+    enum Failure: LocalizedError {
+        case invalid, changed, cancelled, unsupported, storage
+        var errorDescription: String? {
+            switch self {
+            case .invalid: return "Choose a complete Groovy Tape folder with its original files and Tape.json."
+            case .changed: return "A clip changed or could not be verified. Choose the original files again."
+            case .cancelled: return "Tape operation cancelled."
+            case .unsupported: return "Select local MP4, M4V, MOV or WebM clips with Choose File before saving a tape."
+            case .storage: return "Could not save the complete tape. Check free space and folder permissions."
+            }
+        }
+    }
+
+    struct Preview: Codable {
+        let timesUs: [[Int]]
+        let pairs: [[Int]]
+        let skipped, partial, truncated: [Bool]
+        let seek: Bool
+
+        var valid: Bool {
+            guard timesUs.count == 2, pairs.count <= 16000,
+                  [skipped,partial,truncated].allSatisfy({ $0.count == 2 }),
+                  timesUs.allSatisfy({ $0.count <= 16000 && $0.allSatisfy { $0 >= 0 && $0 <= 9007199254740991 } })
+            else { return false }
+            return pairs.allSatisfy { row in
+                row.count == 2 && timesUs[0].indices.contains(row[0]) && timesUs[1].indices.contains(row[1])
+            }
+        }
+    }
+
+    struct Settings: Codable {
+        let sides: [String]
+        let startMs: [Int]
+        let lengthMs: Int?
+        let preview: Preview?
+
+        var valid: Bool {
+            let bound = 9007199254740
+            guard [["a"],["b"],["a","b"]].contains(sides), startMs.count == 2,
+                  startMs.allSatisfy({ (0...bound).contains($0) }),
+                  lengthMs.map({ (1...bound).contains($0) }) ?? true else { return false }
+            return preview?.valid ?? true
+        }
+    }
+
+    struct Deck: Codable {
+        let side, label, ext: String
+        let bytes: Int
+        let sha256: String
+
+        var filename: String { side.uppercased() + "." + ext }
+    }
+
+    struct Manifest: Codable {
+        let format: String
+        let settings: Settings
+        let decks: [Deck]
+    }
+
+    struct Opened {
+        let manifest: Manifest
+        let picks: [Pick]
+    }
+
+    private static let version = "groovy-tape/1"
+    static let manifestLimit = 4 * 1024 * 1024
+    private static let formats = ["mp4","m4v","mov","webm"]
+    private static let chunk = 1024 * 1024
+
+    private static func check(_ progress: Progress) throws {
+        if progress.isCancelled { throw Failure.cancelled }
+    }
+
+    // Foundation shortens /private/var to /var. Resolve the parent with
+    // the OS before asking open to reject symlinks throughout the path.
+    private static func nativePath(_ url: URL) throws -> String {
+        guard let path = realpath(url.deletingLastPathComponent().path,nil) else { throw Failure.invalid }
+        defer { free(path) }
+        return String(cString:path) + "/" + url.lastPathComponent
+    }
+
+    // Never read a manifest-provided path. Refuse links, devices and pipes
+    // before reading. Keep each open file tied to the checked native selection.
+    private static func input(_ file: Pick, archived: Bool) throws -> FileHandle {
+        guard file.current else { throw Failure.changed }
+        let fd = open(try nativePath(file.url), O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK)
+        guard fd >= 0 else { throw Failure.changed }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var st = stat()
+        guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG,
+              !archived || st.st_nlink == 1, st.st_size == file.size, file.current,
+              file.inode == st.st_ino, file.device == st.st_dev else {
+            try? handle.close()
+            throw Failure.changed
+        }
+        return handle
+    }
+
+    private static func digest(_ file: Pick, copyTo target: URL?, progress: Progress) throws -> String {
+        let source = try input(file, archived: target == nil)
+        defer { try? source.close() }
+        var output: FileHandle?
+        if let target {
+            let fd = open(try nativePath(target), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW_ANY, 0o600)
+            guard fd >= 0 else { throw Failure.storage }
+            output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        }
+        defer { try? output?.close() }
+        var hash = SHA256()
+        var remaining = file.size
+        while remaining > 0 {
+            try check(progress)
+            try autoreleasepool {
+                guard let data = try source.read(upToCount: min(remaining,chunk)), !data.isEmpty else {
+                    throw Failure.changed
+                }
+                hash.update(data: data)
+                try output?.write(contentsOf: data)
+                remaining -= data.count
+                progress.completedUnitCount += Int64(data.count)
+            }
+        }
+        try output?.synchronize()
+        try output?.close()
+        output = nil
+        guard file.current else { throw Failure.changed }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func checkedSize(_ sizes: [Int]) throws -> Int64 {
+        var total: Int64 = 0
+        for size in sizes {
+            guard size > 0, Int64(size) <= Int64.max - total else { throw Failure.invalid }
+            total += Int64(size)
+        }
+        return total
+    }
+
+    static func save(_ settings: Settings, files: [String:Pick], inside parent: URL,
+                     progress: Progress, available: Int64? = nil) throws -> URL {
+        guard settings.valid, parent.isFileURL, files.keys.sorted() == settings.sides else { throw Failure.invalid }
+        let total = try checkedSize(files.values.map { $0.size })
+        progress.totalUnitCount = total
+        // Some volumes report zero for important-usage capacity even when
+        // writes are possible. Treat an absent estimate as unknown. Actual
+        // write and sync errors still abort the entire staged directory.
+        let capacity = try? parent.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
+        let space = available ?? capacity.flatMap { $0 > 0 ? Int64($0) : nil }
+        if let space, total > space { throw Failure.storage }
+        try check(progress)
+        let root = parent.resolvingSymlinksInPath()
+        let id = UUID().uuidString
+        let staging = root.appendingPathComponent(".groovy-tape-" + id, isDirectory: true)
+        let destination = root.appendingPathComponent("Groovy Tape " + id, isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        var committed = false
+        defer { if !committed { try? FileManager.default.removeItem(at: staging) } }
+        var records = [Deck]()
+        for side in settings.sides {
+            guard let file = files[side] else { throw Failure.invalid }
+            let ext = file.url.pathExtension.lowercased()
+            guard formats.contains(ext) else { throw Failure.unsupported }
+            let member = staging.appendingPathComponent(side.uppercased() + "." + ext)
+            let hash = try digest(file, copyTo: member, progress: progress)
+            records.append(Deck(side: side, label: file.label, ext: ext, bytes: file.size, sha256: hash))
+        }
+        let manifest = Manifest(format: version, settings: settings, decks: records)
+        let data = try JSONEncoder().encode(manifest)
+        guard data.count <= manifestLimit else { throw Failure.invalid }
+        try data.write(to: staging.appendingPathComponent("Tape.json"), options: .withoutOverwriting)
+        guard files.values.allSatisfy({ $0.current }) else { throw Failure.changed }
+        try check(progress)
+        // Same-volume rename, exclusively to a fresh name. Never replace another tape.
+        guard renamex_np(staging.path, destination.path, UInt32(RENAME_EXCL)) == 0 else { throw Failure.storage }
+        committed = true
+        return destination
+    }
+
+    private static func member(_ directory: URL, _ name: String, label: String? = nil) throws -> Pick {
+        let target = directory.appendingPathComponent(name)
+        guard let file = Pick(target, label: label), file.url.path == target.path else { throw Failure.invalid }
+        return file
+    }
+
+    static func reopen(_ directory: URL, progress: Progress) throws -> Opened {
+        guard directory.isFileURL else { throw Failure.invalid }
+        try check(progress)
+        let root = directory.resolvingSymlinksInPath()
+        let meta = try member(root, "Tape.json")
+        guard meta.size <= manifestLimit else { throw Failure.invalid }
+        let input = try input(meta, archived: true)
+        defer { try? input.close() }
+        guard let data = try input.read(upToCount: meta.size), data.count == meta.size,
+              let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
+              manifest.format == version, manifest.settings.valid,
+              manifest.decks.map({ $0.side }) == manifest.settings.sides else { throw Failure.invalid }
+        progress.totalUnitCount = try checkedSize(manifest.decks.map { $0.bytes })
+        var picks = [Pick]()
+        for deck in manifest.decks {
+            guard formats.contains(deck.ext), !deck.label.isEmpty, deck.label.utf8.count <= 1024,
+                  !deck.label.contains("/"), deck.sha256.count == 64 else { throw Failure.invalid }
+            let file = try member(root, deck.filename, label: deck.label)
+            guard file.size == deck.bytes, try digest(file, copyTo: nil, progress: progress) == deck.sha256
+                else { throw Failure.changed }
+            picks.append(file)
+        }
+        try check(progress)
+        guard meta.current, picks.allSatisfy({ $0.current }) else { throw Failure.changed }
+        return Opened(manifest: manifest, picks: picks)
+    }
+}
