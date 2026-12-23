@@ -300,9 +300,9 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **12.4 · CLI development verified** · [Review frame rates and gaps](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) on a shared clock. Exact and nearest-time views report elapsed coverage, expected rate omissions and reuse without changing the scoring map.
 
-**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.5 locate added defects. Report scene verdicts in 13 and check packaged filters in 15.
+**12.5 · Development** · [Locate picture defects](PICTURE-QUALITY.md#locate-picture-defects) on each deck. Review near-black and still intervals, precision, levels, blockiness and motion. Keep unmatched positions separate from evidence of an added defect. Check the [format matrix](tests/broadcast/BROADCAST.md) and native measurements before packaging Beta 12.
 
-Carry the selected program and track IDs through picture preparation. Add automatic picture-to-packet comparison from both SPTS and MPTS recordings on Mac with the native reader. Keep cue, packet and clock evidence attached to the selected program. Flag unsupported streams and missing timestamps.
+On Mac, trace selected SPTS and MPTS services to the original video packet in **MPEG-TS**. Check the program, video PID, audio PID when present, and 90 kHz clock. Positions require a verified packet header, unique timestamps and one clock translation. Unverified positions remain unavailable. Use the [separate recording report](transport/COMPARE.md) for supported caption and splice details.
 
 Run VMAF on completed files only, on request. Keep live monitoring independent. For browser scoring, [replay the matched picture list](tests/quality/REPLAY.md) from both local originals and compare full-resolution results with native scoring. Check browser encoding separately using the [offline MP4 experiment](tests/browser-encode/README.md).
 

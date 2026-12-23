@@ -1,5 +1,12 @@
 # GroovyVideoBench changes
 
+## Beta 12.5 development · Locate picture defects
+
+* [Jump to near-black and still intervals](PICTURE-QUALITY.md#locate-picture-defects) in the preview and export each run with its deck and pair status. Gaps and insufficient history stay visible.
+* Review levels, possible precision loss and a sampled estimate of blocky regions on each original. Check three consecutive accepted pairs for reduced edge contrast and trailing detail. These indicators leave the alignment and quality scores unchanged.
+* In the Mac MPEG-TS panel, follow a selected program from a matched moment to the original video packet. Unknown positions stay blank. [Check the generated input matrix](tests/broadcast/BROADCAST.md) and [replay the CAMBI graph test](tests/ui/cambi.cjs).
+* Include the motion helper in the Mac bundle and allow single-video MXF with a leading header partition in local CLI comparisons.
+
 ## Beta 12.4 development · Review the presentation clock
 
 * [Check exact or nearby timestamps](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) with the comparison CLI. Review clock gaps, variable frame rates, likely rate omissions, repeated selections and accepted display time without altering the scoring map.

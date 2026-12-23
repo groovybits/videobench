@@ -2,7 +2,9 @@
 """Measure decoded source codes, then replay the accepted map on prepared YUV."""
 from collections import Counter
 from contextlib import contextmanager
+import importlib.util
 from math import log10
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -87,6 +89,14 @@ def read(stream, n, depth):
     return words
 
 
+def restore(value, nominal):
+    """10 -> 8 -> 10, nearest with ties up. Clamp only at storage endpoints."""
+    if nominal == 'limited':
+        return min(255, (value+2)//4)*4
+    eight = (value*255+511)//1023
+    return (eight*1023+127)//255
+
+
 def describe(hist, depth, nominal):
     """Test two concrete 8-bit expansion conventions, never infer encoder history."""
     result = dict(samples=sum(hist.values()), minimum=min(hist), maximum=max(hist),
@@ -99,13 +109,7 @@ def describe(hist, depth, nominal):
     changed = squared = 0
     for value, count in hist.items():
         residues[value % 4] += count
-        # Compare to a hypothetical 10 -> 8 -> 10 conversion. Round to
-        # nearest with half steps up. Saturate only at the storage endpoints.
-        if nominal == 'limited':
-            restored = min(255, (value+2)//4)*4
-        else:
-            eight = (value*255+511)//1023
-            restored = (eight*1023+127)//255
+        restored = restore(value, nominal)
         if restored != value:
             changed += count
             squared += count*(value-restored)**2
@@ -113,37 +117,182 @@ def describe(hist, depth, nominal):
                 evidence='codes between 8-bit grid points' if changed else 'consistent with an 8-bit grid, inconclusive')
 
 
+class SeamProbe:
+    """Look for repeated two-axis luma jumps on the original 8-pixel grid.
+
+    Each 32x32 sample needs two seams per axis. Each seam needs support on
+    three lines, relative to immediate interior detail on both sides. This
+    rejects an isolated contour, one-directional stripes and smooth slopes.
+    A natural grid can still produce the same pattern as an encoder.
+    """
+    def __init__(self, shape, bounds):
+        def origins(size, cap):
+            tiles = size//32
+            n = min(tiles, cap)
+            return [32*((2*i+1)*tiles//(2*n)) for i in range(n)]
+
+        width, height = shape
+        self.x, self.y = origins(width, 8), origins(height, 6)
+        self.hits = [0]*(len(self.x)*len(self.y))
+        self.grades = bytearray()
+        self.affected = []
+        self.thresholds = [(k*(bounds[1]-bounds[0])+218)//219 for k in (3, 8, 16)]
+        # Cache a sparse gather plan across decoder chunks. At most 4,608
+        # samples are stored for a picture, including the interior controls.
+        plan = {}
+        position = 0
+        for y in self.y:
+            for x in self.x:
+                for start, extent, step, across in ((x,width,1,width), (y,height,width,1)):
+                    # The fourth seam probes a tile border to include 16-pixel
+                    # spacing. A single 32-wide tile has no such neighbor.
+                    last = 32 if start+34 <= extent else (0 if start else None)
+                    for seam in (8, 16, 24, last):
+                        for line in (5, 14, 27):
+                            for delta in (-2, -1, 0, 1):
+                                pixel = (y*width+x+line*across+(seam+delta)*step) if seam is not None else 0
+                                chunk, offset = divmod(pixel, BLOCK)
+                                dest, src = plan.setdefault(chunk, ([], []))
+                                dest.append(position)
+                                src.append(offset)
+                                position += 1
+        if np is None:
+            self.picks = {k:list(zip(*v)) for k,v in plan.items()}
+            self.values = [0]*position
+        else:
+            self.picks = {k:(np.array(a), np.array(b)) for k,(a,b) in plan.items()}
+            self.values = np.empty(position, dtype=np.int32)
+
+    def feed(self, chunk, values):
+        selection = self.picks.get(chunk)
+        if selection is None:
+            return
+        if np is None:
+            for dest, src in selection:
+                self.values[dest] = values[src]
+        else:
+            dest, src = selection
+            self.values[dest] = values[src]
+
+    def strengths(self):
+        if np is not None:
+            a, b, c, d = self.values.reshape(len(self.hits), 2, 4, 3, 4).transpose(4,0,1,2,3)
+            jumps = abs(c-b) - 2*np.maximum(abs(b-a), abs(d-c))
+            seams = jumps.min(axis=3)
+            return np.sort(seams, axis=2)[:,:, -2].min(axis=1).tolist()
+        values = iter(self.values)
+        def seam():
+            jumps = []
+            for _ in range(3):
+                a, b, c, d = next(values), next(values), next(values), next(values)
+                jumps.append(abs(c-b) - 2*max(abs(b-a), abs(d-c)))
+            return min(jumps)
+        def axis():
+            return sorted(seam() for _ in range(4))[-2]
+        return [min(axis(), axis()) for _ in self.hits]
+
+    def end(self):
+        if not self.hits:
+            return
+        affected = 0
+        scores = self.strengths()
+        for i, score in enumerate(scores):
+            if score >= self.thresholds[0]:
+                self.hits[i] += 1
+                affected += 1
+        peak = max(scores)
+        self.grades.append(b'.123'[sum(peak >= k for k in self.thresholds)])
+        self.affected.append(affected)
+
+    def report(self):
+        return dict(method='8-pixel luma seam proxy, separate from FFmpeg blockdetect. '
+                           'Repeated natural grids can also trigger this measure.',
+                    units='Peak tile grade per original picture. Seam jump minus twice the larger '
+                          'adjacent interior jump. Two seams per axis, three lines each.',
+                    thresholds=self.thresholds, grades=self.grades.decode('ascii'),
+                    legend={'.':'below threshold', '1':'low', '2':'medium', '3':'high'},
+                    area='Divide affected_tiles by sampled_tiles for an estimated fraction. '
+                         '32x32 probes in coded pixels. Zero sampled tiles means unavailable.',
+                    sampled_tiles=len(self.hits), affected_tiles=self.affected,
+                    x=self.x, y=self.y, hits_row_major=self.hits)
+
+
 def measure(path, inputs, working, count, timeout):
     """One original decode covers all three planes, including borders and unpaired pictures."""
     fmt, nominal = working['format'], working['range']
     chroma, depth = layout(fmt)
     planes = sizes(working['source'], chroma)
-    histograms = [Counter() for _ in PLANES]
-    if np is not None:
+    # One character per source picture per trace, even for alternating states.
+    # Do not retain frame pixels or per-frame histograms. A field pair still
+    # points to a single original picture and shares its evidence.
+    unit = 1 << (depth-8)
+    limits = [(16*unit, (235 if i == 0 else 240)*unit) if nominal == 'limited'
+              else (0, (1 << depth)-1) for i in range(3)]
+    seams = SeamProbe(working['source'], limits[0])
+    levels = [bytearray() for _ in PLANES]
+    precision = [bytearray() for _ in PLANES]
+    off_grid = {k for k in range(1024) if k != restore(k, nominal)} if depth == 10 else set()
+    if np is None:
+        histograms = [Counter() for _ in PLANES]
+    else:
         totals = np.zeros((3, 1 << depth), dtype=np.int64)
+        mask = np.array([k in off_grid for k in range(1 << depth)], dtype=bool)
     with decode(path, inputs, fmt, count, timeout) as stream:
         for _ in range(count):
             for i, size in enumerate(planes):
-                for n in blocks(size):
+                hist = Counter() if np is None else np.zeros(1 << depth, dtype=np.int64)
+                for chunk, n in enumerate(blocks(size)):
                     values = read(stream, n, depth)
+                    if i == 0:
+                        seams.feed(chunk, values)
                     if np is None:
-                        histograms[i].update(values)
+                        hist.update(values)
                     else:
                         bins = np.bincount(values, minlength=1 << depth)
                         if bins.size != 1 << depth:
                             raise ValueError('Observed a code outside the declared bit depth.')
-                        totals[i] += bins
+                        hist += bins
+                if i == 0:
+                    seams.end()
+                if np is None:
+                    histograms[i].update(hist)
+                    lo, hi = min(hist), max(hist)
+                    off = not off_grid.isdisjoint(hist)
+                else:
+                    totals[i] += hist
+                    codes = np.flatnonzero(hist)
+                    lo, hi = int(codes[0]), int(codes[-1])
+                    off = depth == 10 and mask[codes].any()
+                low, high = limits[i]
+                levels[i].append(b'.<>!'[(lo < low) + 2*(hi > high)])
+                if lo == hi:
+                    flag = 'F'
+                elif depth == 8:
+                    flag = '8'
+                else:
+                    flag = '+' if off else 'G'
+                precision[i].append(ord(flag))
     if np is not None:
         histograms = [{k:int(n) for k,n in enumerate(row) if n} for row in totals]
     result = {p:describe(h, depth, nominal) for p,h in zip(PLANES, histograms)}
-    unit = 1 << (depth-8)
-    low, high = (16*unit, 235*unit) if nominal == 'limited' else (0, (1 << depth)-1)
+    timeline = dict(blockiness=seams.report(),
+                    index='One character per original picture. Use scan.<deck>.pictures[output].source '
+                          'and source_pts with source_time_base. Includes unmatched pictures before preparation.',
+                    levels={'.':'within nominal range', '<':'below', '>':'above', '!':'below and above'},
+                    precision={'F':'flat, inconclusive', '8':'varied 8-bit', 'G':'varied 10-bit on 8-bit grid',
+                               '+':'varied 10-bit with off-grid codes'}, planes={})
+    for i, p in enumerate(PLANES):
+        low, high = limits[i]
+        h = histograms[i]
+        timeline['planes'][p] = dict(bounds=[low, high], levels=levels[i].decode('ascii'),
+                                     precision=precision[i].decode('ascii'),
+                                     below=sum(n for k,n in h.items() if k < low),
+                                     above=sum(n for k,n in h.items() if k > high))
     y = {k:result['y'][k] for k in ('samples', 'minimum', 'maximum')}
-    y.update(below=sum(n for k,n in histograms[0].items() if k < low),
-             above=sum(n for k,n in histograms[0].items() if k > high))
+    y.update({k:timeline['planes']['y'][k] for k in ('below', 'above')})
     rule = ('limited codes divided by 4 and restored by 4' if nominal == 'limited' else
             'full codes scaled by 255/1023 and restored by 1023/255')
-    return y, dict(planes=result, depth=depth, chroma=chroma,
+    return y, dict(planes=result, depth=depth, chroma=chroma, timeline=timeline,
                    roundtrip=(rule + ', nearest ties up, clamp to storage limits') if depth == 10 else None)
 
 
@@ -168,12 +317,56 @@ def transitions(decks):
                 'These patterns cannot establish conversion history. Compression and dithering can mask earlier loss.')
 
 
+def source_events(decks, pairs):
+    """Join original source evidence to the accepted map without filling gaps."""
+    timelines = [decks[k]['working']['source_precision']['timeline'] for k in 'ab']
+    traces = [t['planes'] for t in timelines]
+    pictures = [decks[k]['pictures'] for k in 'ab']
+    events = dict(index='One character per alignment.pairs entry. Join each output to its original '
+                        'source picture. Fields share evidence. No conclusions about unpaired pictures.',
+                  levels={'.':'neither', 'A':'A only', 'B':'B only', '=':'both'},
+                  precision={'?':'inconclusive', 'D':'possible 10 to 8-bit loss',
+                             'G':'possible 10 to 8 to 10-bit loss'},
+                  scope='Level flags indicate presence per plane. Severity and location may differ. '
+                        'A grid pattern cannot establish conversion history.', planes={})
+    if all(t.get('blockiness', {}).get('sampled_tiles') for t in timelines):
+        a, b = (t['blockiness']['grades'] for t in timelines)
+        events['blockiness'] = ''.join(
+            '.AB='[(a[pictures[0][x]['source']] != '.') + 2*(b[pictures[1][y]['source']] != '.')]
+            for x, y, _ in pairs)
+    loss = {('+', '8'): 'D', ('+', 'G'): 'G'}
+    for p in PLANES:
+        a, b = (t[p] for t in traces)
+        below, above, precision = bytearray(), bytearray(), bytearray()
+        for x, y, _ in pairs:
+            i, j = pictures[0][x]['source'], pictures[1][y]['source']
+            la, lb = a['levels'][i], b['levels'][j]
+            below.append(b'.AB='[(la in '<!') + 2*(lb in '<!')])
+            above.append(b'.AB='[(la in '>!') + 2*(lb in '>!')])
+            pa, pb = a['precision'][i], b['precision'][j]
+            precision.append(ord(loss.get((pa, pb), '?')))
+        events['planes'][p] = dict(below=below.decode('ascii'), above=above.decode('ascii'),
+                                   precision=precision.decode('ascii'))
+    return events
+
+
 def error(a, b, shift_a, shift_b):
     if np is not None:
         # No 10-bit sample difference can overflow int32 on squaring.
         d = (a.astype(np.int32) << shift_a) - (b.astype(np.int32) << shift_b)
         return int(np.sum(d*d, dtype=np.int64))
     return sum(((x << shift_a) - (y << shift_b))**2 for x,y in zip(a,b))
+
+
+def motion_probe(decks):
+    """Older installations can run without the optional sibling module."""
+    path = Path(__file__).resolve().with_name('motion_evidence.py')
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location('motion_evidence', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.Motion(decks)
 
 
 def replay(paths, inputs, decks, pairs, timeout):
@@ -195,6 +388,7 @@ def replay(paths, inputs, decks, pairs, timeout):
                   pair_count=len(pairs), pair_order='alignment.pairs', planes=None)
     if not pairs:
         return result
+    motion = motion_probe(decks)
     total = [0, 0, 0]
     cursor = [0, 0]
 
@@ -213,15 +407,25 @@ def replay(paths, inputs, decks, pairs, timeout):
         for x, y, _ in pairs:
             skip(0, x)
             skip(1, y)
+            if motion is not None:
+                motion.begin(x, y)
             for i, size in enumerate(lengths):
                 for n in blocks(size):
-                    total[i] += error(read(left, n, depths[0]), read(right, n, depths[1]),
-                                      depth-depths[0], depth-depths[1])
+                    va, vb = read(left, n, depths[0]), read(right, n, depths[1])
+                    total[i] += error(va, vb, depth-depths[0], depth-depths[1])
+                    if motion is not None and i == 0:
+                        motion.feed(va, vb)
+            if motion is not None:
+                motion.end()
             cursor[0] += 1
             cursor[1] += 1
         # Confirm even unmatched tails have the expected length.
         skip(0, counts[0])
         skip(1, counts[1])
+    if motion is not None:
+        result['motion'] = motion.finish()
+    if all('timeline' in w.get('source_precision', {}) for w in working):
+        result['source_events'] = source_events(decks, pairs)
     result['planes'] = {}
     for name, length, squared in zip(PLANES, lengths, total):
         samples = length * len(pairs)

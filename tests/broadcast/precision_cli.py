@@ -28,7 +28,7 @@ def samples(chroma):
     return dict(y=y, cb=c, cr=c)
 
 
-def clip(path, chroma, depth, order=range(FRAMES), residuals=True):
+def clip(path, chroma, depth, order=range(FRAMES), residuals=True, edit=None):
     # A different deterministic 8×8 pattern at every time. The three planes
     # contain different amounts of detail in the bottom two bits.
     fmt = f'yuv{chroma}p' + ('10le' if depth == 10 else '')
@@ -47,6 +47,10 @@ def clip(path, chroma, depth, order=range(FRAMES), residuals=True):
                         if residuals:
                             value += (x % 4, 1, 2)[i]
                     raw.append(value)
+            if edit:
+                plane = raw[-size:]
+                edit(frame, i, plane)
+                raw[-size:] = plane
     if depth == 10 and sys.byteorder != 'little':
         raw.byteswap()
     subprocess.run(['ffmpeg', '-nostdin', '-n', '-v', 'error', '-xerror', '-f', 'rawvideo',
@@ -84,6 +88,10 @@ class Precision(unittest.TestCase):
                     if (da,db) == (10,8):
                         self.assertEqual(set(result['source_precision_comparison']['planes'].values()),
                                          {'possible 10 to 8-bit loss'})
+                    for row in metrics['source_events']['planes'].values():
+                        self.assertEqual(row['precision'], ('D' if (da,db) == (10,8) else '?')*FRAMES)
+                        self.assertEqual(row['below'], '.'*FRAMES)
+                        self.assertEqual(row['above'], '.'*FRAMES)
                     self.assertEqual(metrics['pair_count'], FRAMES)
                     self.assertEqual([(a,b) for a,b,_ in result['alignment']['pairs']], [(i,i) for i in range(FRAMES)])
                     self.assertEqual((metrics['depth'], metrics['chroma']), (max(da, db), chroma))
@@ -156,6 +164,143 @@ class Precision(unittest.TestCase):
         full_grid = {round(x*1023/255):1 for x in range(256)}
         self.assertEqual(P.describe(full_grid, 10, 'full')['roundtrip_changed'], 0)
         self.assertGreater(P.describe(full_grid, 10, 'limited')['roundtrip_changed'], 0)
+
+    def test_localized_source_events(self):
+        def reference(frame, plane, values):
+            if plane == 0 and frame == 1:
+                values[0] = 63
+            if plane == 0 and frame == 2:
+                values[-1] = 941
+            if plane == 1 and frame == 0:
+                values[0], values[-1] = 64, 960  # inclusive chroma endpoints
+
+        def candidate(frame, plane, values):
+            if plane == 0 and frame == 1:
+                values[-1] = 63
+            if plane == 0 and frame == 3:
+                values[0] = 941
+            if plane == 0 and frame in (4, 5, 6):
+                for i in range(len(values)):
+                    values[i] &= ~3
+                if frame == 6:
+                    values[-1] += 1  # a single off-grid code makes loss inconclusive
+            if plane == 1 and frame == 0:
+                values[0], values[-1] = 63, 961
+            if plane == 1 and frame == 1:
+                values[:] = array('H', [512])*len(values)  # flat, not a loss signal
+
+        a = clip(self.root/'a.nut', 422, 10, edit=reference)
+        b = clip(self.root/'b.nut', 422, 10, edit=candidate)
+        result = self.compare(a, b, 'local')
+        decks, pairs = result['scan'], result['alignment']['pairs']
+        self.assertEqual([(i,j) for i,j,_ in pairs], [(i,i) for i in range(FRAMES)])
+        event = result['picture_metrics']['source_events']['planes']
+        self.assertEqual(event['y'], dict(below='.=......', above='..AB....', precision='????GG??'))
+        self.assertEqual(event['cb'], dict(below='B.......', above='B.......', precision='????????'))
+        self.assertIn('inconclusive', result['source_precision_comparison']['planes']['y'])
+        working = decks['b']['working']
+        timeline = working['source_precision']['timeline']['planes']
+        self.assertEqual(timeline['y'], dict(bounds=[64,940], levels='.<.>....',
+                                            precision='++++GG++', below=1, above=1))
+        self.assertEqual(timeline['cb'], dict(bounds=[64,960], levels='!.......',
+                                             precision='+F++++++', below=1, above=1))
+        self.assertEqual(working['source_luma']['below'], 1)
+        i = event['y']['precision'].index('G')
+        picture = decks['b']['pictures'][pairs[i][1]]
+        self.assertEqual(timeline['y']['precision'][picture['source']], 'G')
+        self.assertEqual(picture['source_pts']*Fraction(decks['b']['source_time_base']), Fraction(7,25))
+        inputs = SCAN.inputs(b, TOOLS['avc'])
+        with patch.object(P, 'np', None), patch.object(P, 'BLOCK', 113):
+            self.assertEqual(P.measure(b, inputs, working, FRAMES, 20),
+                             (working['source_luma'], working['source_precision']))
+        # Keep an unmatched excursion visible on its own deck, never project
+        # it onto the remaining pairs. Field outputs share one original.
+        decks['b']['pictures'] = [p for p in decks['b']['pictures'] for _ in range(2)]
+        chosen = [[1,2,0], [2,8,0], [3,9,0], [6,12,0]]
+        joined = P.source_events(decks, chosen)['planes']
+        self.assertEqual(joined['y'], dict(below='=...', above='.A..', precision='?GG?'))
+        self.assertEqual(timeline['y']['levels'][3], '>')
+
+    def test_range_grid_controls(self):
+        # Store the 256 scaled full-range codes. The same bytes interpreted
+        # as limited range have both excursions and between-grid levels.
+        def grid(frame, plane, values):
+            values[:] = array('H', (round((i%256)*1023/255) for i in range(len(values))))
+        path = clip(self.root/'full.nut', 420, 10, order=[0], edit=grid)
+        inputs = SCAN.inputs(path, TOOLS['avc'])
+        for nominal, level, grid_mark in [('full', '.', 'G'), ('limited', '!', '+')]:
+            working = dict(format='yuv420p10le', source=[WIDTH,HEIGHT], range=nominal)
+            _, source = P.measure(path, inputs, working, 1, 20)
+            for row in source['timeline']['planes'].values():
+                self.assertEqual(row['levels'], level)
+                self.assertEqual(row['precision'], grid_mark)
+
+    def test_luma_seam_proxy(self):
+        # A solid shape, clean ramp, single edge, thin repeated stripes and
+        # high-frequency detail all have different reasons to stay clear.
+        def picture(frame, x, y):
+            if frame == 0:
+                return 100
+            if frame == 1:
+                return 20+x+y
+            if frame == 2:
+                return 48 if x < 64 else 190
+            if frame == 3:
+                return 48 if (x//8)%2 else 190
+            if frame == 4:
+                return 80+40*((x+y)%2)
+            if frame == 5:
+                return 100+2*((x//8+y//8)%2)
+            if frame == 6:
+                return 100+3*((x//8+y//8)%2) if x < 64 else 100
+            if frame == 7:
+                return 100+8*((x//16+y//16)%2)
+            if frame == 8:
+                return 100+16*((x//8+y//8)%2)
+            return 100+16*(((x+2)//8+(y+2)//8)%2)  # off the tested grid
+
+        for depth in (8, 10):
+            unit = 1 << (depth-8)
+            def edit(frame, plane, values):
+                if plane == 0:
+                    for i in range(len(values)):
+                        values[i] = unit*picture(frame, i%WIDTH, i//WIDTH)
+            path = clip(self.root/f'blocks-{depth}.nut', 420, depth, order=range(10), edit=edit)
+            fmt = 'yuv420p' + ('10le' if depth == 10 else '')
+            working = dict(source=[WIDTH,HEIGHT], format=fmt, range='limited')
+            inputs = SCAN.inputs(path, TOOLS['avc'])
+            def measure():
+                return P.measure(path, inputs, working, 10, 20)[1]['timeline']['blockiness']
+            trace = measure()
+            with patch.object(P, 'np', None), patch.object(P, 'BLOCK', 113):
+                self.assertEqual(trace, measure())
+            self.assertEqual(trace['thresholds'], [unit*k for k in (3,8,16)])
+            self.assertEqual(trace['grades'], '......123.')
+            self.assertEqual(trace['sampled_tiles'], 8)
+            self.assertEqual(trace['affected_tiles'], [0]*6+[4,8,8,0])
+            self.assertEqual(trace['hits_row_major'], [3,3,2,2]*2)
+            self.assertEqual(trace['x'], [0,32,64,96])
+            self.assertEqual(trace['y'], [0,32])
+        # Source indices, not accepted pair numbers or working timestamps.
+        # Leave unmatched positions on the original trace.
+        deck = dict(working=dict(source_precision=dict(timeline=dict(
+            blockiness=trace, planes={p:dict(precision='F'*10, levels='.'*10) for p in P.PLANES}))),
+            pictures=[dict(source=i) for i in range(10)])
+        pairs = [[0,0,0],[5,6,0],[6,7,0],[8,9,0]]
+        events = P.source_events({'a':deck, 'b':deck}, pairs)
+        self.assertEqual(events['blockiness'], '.B=A')
+
+    def test_probe_limits_and_optional_motion(self):
+        probe = P.SeamProbe([3840,2160], (64,940))
+        self.assertLessEqual(len(probe.values), 4608)
+        self.assertEqual(probe.report()['sampled_tiles'], 48)
+        small = P.SeamProbe([30,32], (16,235))
+        small.end()
+        self.assertEqual(small.report()['sampled_tiles'], 0)
+        self.assertEqual(small.report()['grades'], '')
+        # A standalone precision helper must work without adjacent modules.
+        with patch.object(P, '__file__', str(self.root/'precision_evidence.py')):
+            self.assertIsNone(P.motion_probe({}))
 
     def test_mixed_chroma(self):
         a = clip(self.root/'a.nut', 420, 8)

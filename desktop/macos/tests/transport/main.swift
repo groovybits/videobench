@@ -7,6 +7,20 @@ let original = try Data(contentsOf: source)
 let regular = dir.appendingPathComponent("other.mp4")
 let bad = dir.appendingPathComponent("invalid.ts")
 
+func verifyMap(_ recording: TransportRecording, _ times: [Int], _ packets: Data) {
+    let anchors = recording.picturePackets
+    let stamps = anchors.map { Int((Double($0[0])*100/9).rounded()) }.sorted()
+    print("Mapped", stamps.count, "of", times.count, "on", recording.program, "start", stamps.first ?? -1, times.first ?? -1)
+    precondition(stamps == times, "Missing or incorrect displayed timestamps for service \(recording.program)")
+    precondition(Set(anchors.map { $0[2] }).count == times.count)
+    precondition(Set(anchors.map { $0[1]-$0[0] }).count == 1)
+    for row in anchors {
+        let p = row[2]
+        precondition(p % 188 == recording.leadingBytes && packets[p] == 0x47)
+        precondition(Int(packets[p+1] & 31) * 256 + Int(packets[p+2]) == recording.pid)
+    }
+}
+
 func check() throws -> URL {
     let picks = try TransportMovie.prepare([source, regular], task: VMAFJob(), allowPreview: { _,_ in
         fatalError("A playable stream copy must not prompt for a proxy")
@@ -22,9 +36,11 @@ func check() throws -> URL {
     let attributes = try FileManager.default.attributesOfItem(atPath: folder.path)
     precondition(attributes[.posixPermissions] as? Int == 0o700)
     let reader = try MovieReader(url: clip.url, startUs: 0, endUs: 2_000_000, width: 64, height: 36)
-    var frames = 0
-    while let _ = try reader.next() { frames += 1 }
-    precondition(frames == 24)
+    var times = [Int]()
+    while let frame = try reader.next() { times.append(frame.timeUs) }
+    precondition(times.count == 24)
+    verifyMap(clip.recording!, times, original)
+    precondition(clip.recording!.audioPID == 257)
     let payload: [String:Any] = ["name":clip.label, "size":clip.size,
                                  "modified":clip.modified.timeIntervalSince1970 * 1000]
     precondition(clip.current && clip.matches(payload))
@@ -66,10 +82,12 @@ for number in [101,102,103] {
     }
     precondition(bytes == recorded)
     let reader = try MovieReader(url: picked[0].url, startUs: 0, endUs: 4_000_000, width: 64, height: 36)
-    var frames = 0
-    while let _ = try reader.next() { frames += 1 }
-    precondition(frames == 48)
-    print("PASS program", number, "mid-GOP start, decoded", frames, "pictures from first keyframe")
+    var times = [Int]()
+    while let frame = try reader.next() { times.append(frame.timeUs) }
+    precondition(times.count == 48)
+    verifyMap(recording, times, recorded)
+    precondition(recording.audioPID == (number == 103 ? nil : recording.pid+1))
+    print("PASS program", number, "mid-GOP start, decoded", times.count, "pictures from first keyframe")
 }
 
 let pts: [Int64] = [10, 20, 35, 45, 80]
@@ -103,6 +121,7 @@ func checkVFR() throws -> URL {
     var times = [Int]()
     while let frame = try reader.next() { times.append(frame.timeUs) }
     precondition(times.count == 21 && times[7] - times[6] > 160_000)
+    verifyMap(vfrPick.recording!, times, vfrOriginal)
     print("PASS", requested ? "approved and declined proxy" : "supported stream copy", "kept VFR gap and 21 pictures")
     return vfrPick.url.deletingLastPathComponent()
 }

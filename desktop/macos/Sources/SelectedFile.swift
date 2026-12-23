@@ -7,13 +7,22 @@ final class TransportRecording {
     private let source: Pick
     let program: Int
     let pid: Int
+    let audioPID: Int?
+    let leadingBytes: Int
+    // Rows are [MP4 PTS, original TS PTS, verified PES byte offset].
+    // Both clocks are in 90 kHz ticks. No path crosses the bridge.
+    let picturePackets: [[Int]]
     var size: Int { source.size }
     static let chunkSize = 512 * 1024
 
-    init(_ source: Pick, program: Int, pid: Int) {
+    init(_ source: Pick, program: Int, pid: Int, audioPID: Int? = nil,
+         leadingBytes: Int = 0, picturePackets: [[Int]] = []) {
         self.source = source
         self.program = program
         self.pid = pid
+        self.audioPID = audioPID
+        self.leadingBytes = leadingBytes
+        self.picturePackets = picturePackets
     }
 
     func read(at offset: Int) throws -> Data {

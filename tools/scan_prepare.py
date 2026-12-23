@@ -35,8 +35,14 @@ def inputs(path, avc):
         fmt = 'nut'
     elif suffix == '.ts' and header[::188] == bytes([0x47])*3:
         fmt = 'mpegts'
+    # Self-contained local MXF with a header partition pack at byte zero.
+    # Do not probe playlists, external references or arbitrary renamed files.
+    elif (suffix == '.mxf' and len(header) >= 16 and
+          header[:14] == bytes.fromhex('060e2b34020501010d0102010102') and
+          1 <= header[14] <= 4 and header[15] == 0):
+        fmt = 'mxf'
     else:
-        raise ScanError('Use a trusted MP4, MOV, NUT or single-video 188-byte TS recording.')
+        raise ScanError('Use a trusted MP4, MOV, NUT, single-video MXF or single-video 188-byte TS recording.')
     return ['-f', fmt, '-protocol_whitelist', 'file', '-max_pixels', str(3840*2160), '-threads', '1']
 
 

@@ -1571,13 +1571,136 @@ export function mountTransport(pause) {
     }:null};
 }
 
+// Only the Mac bridge supplies verified packet offsets for a selected service.
+// A browser playback time or an inferred frame rate cannot establish a match.
+export function transportClock(chunk) {
+    const {program,pid,audioPID,picturePackets:rows,size,leadingBytes:head=0}=chunk;
+    if(!int(program,1,65535) || !int(pid,1,8190) || !int(size,188,256*mib) || !int(head,0,187) ||
+       (audioPID!=null && (!int(audioPID,1,8190) || audioPID===pid)) ||
+       !Array.isArray(rows) || !int(rows.length,1,4096)) return null;
+    const pts=new Map(), locations=new Set();
+    let shift;
+    for(const row of rows) {
+        if(!Array.isArray(row) || row.length!==3) return null;
+        const [movie,source,byte]=row;
+        if(!int(movie,-1e12,1e12) || !int(source,-1e12,1e12) || !int(byte,head,size-188) ||
+           byte%188!==head || locations.has(byte) || pts.has(movie)) return null;
+        shift??=source-movie;
+        if(source-movie!==shift)return null;
+        locations.add(byte);
+        pts.set(movie,{pts:source,byte,packet:(byte-head)/188});
+    }
+    return {program,pid,audioPID,head,locate(sample,metadata) {
+        if(!sample || !metadata?.decoded || metadata.seek) return null;
+        // Both fields of an interlaced picture belong to one original PES.
+        if(sample.origin) return metadata.scan?.timeBase==='1/90000'
+            ? pts.get(sample.origin.sourcePts)??null : null;
+        if(metadata.scan || !int(sample.timeUs,0,7*86400e6)) return null;
+        const tick=Math.round(sample.timeUs*9/100);
+        return Math.round(tick*100/9)===sample.timeUs ? pts.get(tick)??null : null;
+    }};
+}
+
 // File positions, not a reconstructed wall clock. Empty PCR windows stay blank.
 // Scanning the local recording is independent of any saved comparison report.
-export function mountPacketMonitor(native) {
+export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}}={}) {
     const el=id=>document.getElementById('ts-'+id);
     const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
     const program=el('program'), stream=el('stream');
-    let active='a';
+    let active='a', position=0, link=null;
+    const map=document.createElement('div');
+    map.id='ts-picture-map';
+    map.hidden=true;
+    el('meter-note').after(map);
+    function label(tag,text) {
+        const node=document.createElement(tag);
+        node.className='ts-foot';
+        node.textContent=text;
+        map.append(node);
+        return node;
+    }
+    function rebuild(result) {
+        map.replaceChildren();
+        map.hidden=true;
+        link=null;
+        if(!result || !sides.some(side=>jobs[side]?.original && jobs[side]?.data))return;
+        const rows=sides.map((side,i)=>{
+            const job=jobs[side], clock=job?.clock;
+            if(!job?.original || !job.data)return null;
+            const samples=result.sequences[i];
+            const points=samples.map(sample=>clock?.locate(sample,result.metadata?.[i])??null);
+            const found=points.filter(Boolean).length;
+            const title=side.toUpperCase()+' · Program '+job.service+' · Video PID '+job.videoPID+
+                (job.audioPID?' · Audio PID '+job.audioPID:'');
+            return {points,found,title};
+        });
+        map.hidden=false;
+        const pairs=result.pairs;
+        const heading=label('strong','Selected TS pictures');
+        const count=pairs.filter(p=>rows[0]?.points[p.reference] && rows[1]?.points[p.candidate]).length;
+        let scrub;
+        if(pairs.length) {
+            heading.textContent+=rows.every(Boolean)?' · '+count+'/'+pairs.length+' pairs located':'';
+            scrub=document.createElement('input');
+            map.append(scrub);
+            scrub.type='range';
+            scrub.className='pv-scrub';
+            scrub.min='1';scrub.max=String(pairs.length);
+            scrub.disabled=pairs.length===1;
+            scrub.setAttribute('aria-label','Seek matched TS pictures');
+            scrub.oninput=()=>{ if(getResult()===result)seek(scrub.valueAsNumber-1); };
+        }
+        for(const row of rows)if(row) {
+            label('p',row.title+' · '+row.found+'/'+row.points.length+' samples located');
+            row.line=label('p','');
+        }
+        label('p','Original PTS in 90 kHz ticks. Packet 0 starts at the first complete packet. '+
+            (pairs.length?'Click the selected video’s packet share plot to seek a located pair. ':'No matched pairs. ')+
+            (rows.some(r=>r && !r.found)?'Use a continuous recording with unique timestamps and up to 4,096 video packets per service.':''));
+        link={result,rows,scrub};
+    }
+    function update(pos) {
+        position=pos;
+        if(!native || (!link && !jobs.a?.original && !jobs.b?.original))return;
+        const result=getResult();
+        if(link?.result!==result && (result || link))rebuild(result);
+        if(!link)return;
+        const {rows,scrub}=link, pair=result.pairs[pos];
+        if(scrub) {
+            scrub.value=String(pos+1);
+            scrub.setAttribute('aria-valuetext','Pair '+(pos+1)+' of '+result.pairs.length);
+        }
+        for(const [i,row] of rows.entries())if(row) {
+            const index=pair ? (i?pair.candidate:pair.reference) : result.positions?.[i];
+            const found=row.points[index];
+            const field=result.sequences[i][index]?.origin?.field;
+            row.line.textContent=(index==null?'':('Sample '+(index+1)+(field?' · '+field:'')+' · '))+
+                (found?'PTS '+found.pts+' · Packet '+found.packet+' · Byte '+found.byte:'Packet unavailable');
+        }
+    }
+    function refresh() {
+        link=null;
+        map.hidden=true;
+        map.replaceChildren();
+        if(native && sides.some(side=>jobs[side]?.data))update(position);
+    }
+    // Packet order differs from picture order with B frames. Locate the
+    // closest verified packet inside the chosen bin without guessing new pairs.
+    function binPair(fraction) {
+        const job=jobs[active], side=sides.indexOf(active);
+        if(!link || !link.result.pairs.length || link.result!==getResult() ||
+            !job?.clock || job.program!==job.service || job.pid!==job.videoPID)return null;
+        const count=job.data.packets, n=job.data.bins.length;
+        const bin=Math.min(n-1,Math.floor(fraction*n));
+        let nearest=null, distance=Infinity;
+        for(const [index,pair] of link.result.pairs.entries()) {
+            const point=link.rows[side]?.points[side?pair.candidate:pair.reference];
+            if(!point || Math.floor(point.packet*n/count)!==bin)continue;
+            const d=Math.abs(point.packet-fraction*count);
+            if(d<distance) { nearest=index;distance=d; }
+        }
+        return nearest;
+    }
     function chart(id,values,ceiling,description,unit) {
         const canvas=el(id), ctx=canvas.getContext('2d');
         const {width:w,height:h}=canvas, dx=w/values.length;
@@ -1602,10 +1725,16 @@ export function mountPacketMonitor(native) {
             ctx.fillText('No measured intervals',w/2,h/2+9);
         }
         canvas.setAttribute('aria-label',description+' by packet position, start to end. Red marks a multiplex error.');
+        const interactive=id==='traffic' && native;
+        if(interactive)canvas.onclick=event=>{
+            const index=binPair(event.offsetX/canvas.clientWidth);
+            if(index!==null)seek(index);
+        };
         canvas.onpointermove=event=>{
+            const index=interactive?binPair(event.offsetX/canvas.clientWidth):null;
             const i=Math.max(0,Math.min(values.length-1,Math.floor(event.offsetX*values.length/canvas.clientWidth)));
             canvas.title='Window '+(i+1)+' of '+values.length+' · '+(values[i]===null?'Unavailable':values[i].toFixed(2)+unit)+
-                ' · '+errors[i]+' mux errors';
+                ' · '+errors[i]+' mux errors'+(index===null?'':' · Seek pair '+(index+1));
         };
     }
     function draw(job) {
@@ -1690,7 +1819,12 @@ export function mountPacketMonitor(native) {
                     const chunk=await native.postMessage({op:'transportChunk',side,offset,...(grant?{grant}:{})});
                     if(!chunk || (offset && (chunk.grant!==grant || chunk.size!==size)))throw Error('Choose the original TS recording again.');
                     if(!offset) {
-                        ({size,grant}=chunk);job.original=true;job.program=chunk.program;job.pid=chunk.pid;
+                        ({size,grant}=chunk);
+                        job.original=true;job.program=job.service=chunk.program;job.pid=job.videoPID=chunk.pid;
+                        job.audioPID=chunk.audioPID;
+                        job.head=chunk.leadingBytes??0;
+                        if(!int(job.head,0,187) || !int(size,188+job.head,256*mib))throw Error('Invalid TS packet boundary.');
+                        job.pendingClock=transportClock(chunk);
                     }
                     const text=atob(chunk.data);
                     bytes=new Uint8Array(text.length);
@@ -1699,9 +1833,12 @@ export function mountPacketMonitor(native) {
                     bytes=new Uint8Array(await file.slice(offset,offset+524288).arrayBuffer());
                 }
                 if(jobs[side]!==job)return;
-                meter??=createPacketMeter(size);
+                const head=job.head??0;
+                meter??=createPacketMeter(size-head);
                 if(!bytes.length)throw Error('Recording changed. Choose it again.');
-                meter.push(bytes);offset+=bytes.length;
+                // Retain original byte coordinates even when a recording
+                // starts inside a packet. Never realign later corruption.
+                meter.push(bytes.subarray(Math.max(0,head-offset)));offset+=bytes.length;
                 job.note='Reading packets · '+Math.floor(100*offset/size)+'%';
                 if(active===side)el('meter-note').textContent=side.toUpperCase()+' · '+job.note;
             } while(offset<size);
@@ -1711,14 +1848,20 @@ export function mountPacketMonitor(native) {
             if(!data.programs.some(p=>p.program===job.program))job.program=data.programs[0]?.program;
             job.note=(data.programs.length>1?'MPTS · '+data.programs.length+' programs':
                 data.programs.length?'Single program':'No complete PAT')+(original?' · Original TS':' · Scan only');
+            if(original && data.programs.some(p=>p.program===job.service &&
+                p.streams.some(t=>t.kind==='video' && t.pid===job.videoPID))) job.clock=job.pendingClock;
+            if(job.head)job.note+=' · '+job.head+' leading bytes excluded';
             job.data=data;
         } catch(e) {
             job.note=e instanceof Error?e.message:'Cannot read the recording. Choose the original TS again.';
         }
-        if(jobs[side]===job && active===side)display();
+        if(jobs[side]!==job)return;
+        refresh();
+        if(active===side)display();
     }
-    return {scan,reset(side) {
+    return {scan,update,reset(side) {
         jobs[side]=null;
+        refresh();
         if(!jobs[active])active=jobs.a?'a':'b';
         display();
     }};

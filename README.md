@@ -6,7 +6,11 @@ Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**
 
 **MPEG-TS** graphs a local recording directly. Choose **Scan A** or **Scan B**, then select a program and a stream. The web bench and Mac graph PID traffic and clock spacing with packet error markers. The Mac source decks also support playback for compatible H.264 and HEVC services. Local recordings stay on your device.
 
+**Mac development build** · Compare compatible TS recordings with **Choose file**. In **MPEG-TS**, look for **Selected TS pictures**. Step through the pairs and compare the original video PID, packet position and presentation timestamp. The link needs unique timestamps and at most 4,096 video packets per service. A scan without a verified clock map still shows transport measurements.
+
 [Compare recorded MPEG-TS files](transport/COMPARE.md) with the optional local tools. Open the report in **Streams** to trace a picture to its packet, inspect clocks and splices, or compare supported captions.
+
+**Where did the picture change?** In the development build, open **Picture → Preview signals → Intervals** for near-black and still runs. Check both decks and unpaired sections. [Inspect levels, precision, blockiness and motion in the CLI report](PICTURE-QUALITY.md#locate-picture-defects).
 
 **Different frame sizes?** In Beta 12.3 development, put **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **VMAF → Run VMAF** in the browser or Mac build 11.5. B fits A’s 640 × 360 picture automatically. Only matched pairs count. [See scoring limits and compare the two runs](NATIVE-VMAF.md#which-clips-work). For custom sizing on Mac and the CLI, [choose a target and check luma range](PICTURE-QUALITY.md#compare-different-picture-sizes).
 

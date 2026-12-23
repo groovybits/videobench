@@ -67,6 +67,28 @@ python3 -IB tests/broadcast/picture_cli.py
 python3 -IB desktop/macos/tests/picture/compare.py
 ```
 
+## Locate picture defects
+
+Start with **Picture → Preview signals → Intervals**. Select a near-black or still run to visit the corresponding moment. Check whether the same symptom appears on both decks, only on the reference (A) or only on the encode (B). An unpaired picture has no counterpart to check. A B-only mark is a reason to inspect the encode. Different edits or decoding can cause it too.
+
+* Near black means at least 98% of the preview pixels have all three RGB channels at 16 or lower. Stillness needs half a second of adjacent samples with mean absolute change at most one code per channel. A gap restarts the clock. Static content can trigger this test.
+* The signal CSV preserves each deck in capture order. Use `pair` and the `near_black_` and `still_` run, scope and deck columns to locate each interval. A short history stays separate from a clean interval. FFmpeg can mark the start of a freeze retrospectively, while the preview marks when it meets the threshold.
+* For source detail, run `tools/framealign-lab --compare --picture reference --out check-01 master.mov encode.mp4`. Read `results.json`. In `scan.a` and `scan.b`, `working.source_precision.timeline` follows the original decoded pictures, including unmatched heads and tails. Join each prepared picture by its `source` index. Two fields can share the same original measurement.
+* Inspect `planes.y`, `cb` and `cr` for range excursions and precision clues. `blockiness` samples 32 × 32 luma tiles for stronger edges at eight-pixel seams. Divide each affected count by `sampled_tiles` for the fraction of tiles flagged. Zero sampled tiles means unavailable. Content edges and unsampled regions limit this estimate. FFmpeg’s `blockdetect` reports a separate measurement.
+* `picture_metrics.source_events` follows the accepted pair list. In the level and blockiness traces, `A`, `B`, `=` and `.` mean A only, B only, both and neither. Precision flags `D` and `G` indicate possible 10→8 and 10→8→10 changes. A grid alone cannot prove a conversion.
+* `picture_metrics.motion.trace` examines three neighboring aligned pictures at a time. `D` marks reduced moving-edge contrast, `T` a trailing residual and `*` both. Consult the legend for gaps, endpoints, timing problems, widespread changes and weak evidence. Sparse luma probes can miss a defect. They have no effect on pairing or PSNR.
+
+**Banding** · Choose **Run VMAF** on supported completed clips and inspect source, encode and added CAMBI together. The [generated ramp check](tests/ui/cambi.cjs) used 15 matched pictures and left one gap. All four newly stepped ramps showed added banding. The eleven remaining pairs, including banding inherited from the source, showed zero added banding. All 45 readings agreed with native replay to within 0.000001. This is one controlled example.
+
+Reproduce the checks with generated data from the repository root. The CAMBI check needs Playwright, an H.264-capable Chromium and the [native scorer](NATIVE-VMAF.md).
+
+```sh
+node tests/quality/preview-intervals.mjs
+node tests/ui/cambi.cjs
+python3 -IB tests/broadcast/precision_cli.py
+python3 -IB tests/broadcast/motion_evidence.py
+```
+
 ## Review frame rate changes and gaps
 
 Use the [comparison CLI](tools/framealign-lab) when you need to tell a picture match from a timestamp coincidence. For example, a recording at 30 fps has six more display positions per second than one at 24 fps. An extra position can be consistent with the rate change even when both files are intact.
@@ -116,7 +138,7 @@ For a full-resolution comparison of two local files use Python 3, FrameAlign, FF
 tools/framealign-lab --compare --scan-a tff-field --scan-b off --out run-01 master.ts delivery.mp4
 ```
 
-Each deck accepts `off`, `tff-frame`, `bff-frame`, `tff-field` or `bff-field`. Add `--dry-run` to check the plan first. Use self-contained local MP4, MOV, NUT or 188-byte TS with one video stream. For a multiplex, select a program on the Mac or extract it first. The CLI makes temporary lossless pictures only for active inputs. The matcher still uses signatures. In `run-01/results.json`, each pair in `alignment.pairs` indexes `scan.a.pictures` and `scan.b.pictures` from zero. These tables include rejected pictures, exact presentation times, the input PTS and which field supplied the retained lines. A mismatch between declared and requested order sets `override`.
+Each deck accepts `off`, `tff-frame`, `bff-frame`, `tff-field` or `bff-field`. Add `--dry-run` to check the plan first. Use self-contained local MP4, MOV, NUT, MXF starting with a header partition pack or 188-byte TS with one video stream. For a multiplex, select a program on the Mac or extract it first. The CLI makes temporary lossless pictures only for active inputs. The matcher still uses signatures. In `run-01/results.json`, each pair in `alignment.pairs` indexes `scan.a.pictures` and `scan.b.pictures` from zero. These tables include rejected pictures, exact presentation times, the input PTS and which field supplied the retained lines. A mismatch between declared and requested order sets `override`.
 
 Progressive inputs bypass BWDIF. Separate mixed scan or mixed order material first. Repeated-field flags require a separate telecine check. There is no automatic inverse telecine or detection of burned-in cadence. A field-rate run stops if the source clock breaks. Frame-rate mode preserves the gap. Keep VMAF on original progressive files that meet the [scoring profile](NATIVE-VMAF.md). Derived field comparisons report no VMAF score.
 
@@ -143,9 +165,9 @@ The [encode comparison](tests/broadcast/field_encode.py) uses a short generated 
 
 The missing matches appeared with compression. Two short examples cannot establish the effect of frame rate or predict accuracy on other material.
 
-## What Beta 8.1 does
+## Historical checks with Beta 8.1
 
-The player update keeps the Beta 8 native tools. These are separate paths.
+The table records the earlier native builds. See the [broadcast matrix](tests/broadcast/BROADCAST.md) for more recent format checks.
 
 | Path | What works | Where to take care |
 | --- | --- | --- |

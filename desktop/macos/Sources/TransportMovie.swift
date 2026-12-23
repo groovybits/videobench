@@ -84,7 +84,9 @@ final class TransportMovie {
         defer { try? file.close() }
         // A file cut from a recording may start or end in a partial packet.
         guard let header = try file.read(upToCount: 4 * 188), header.count >= 3 * 188,
-              (0..<188).contains(where: { header[$0] == 0x47 && header[$0+188] == 0x47 && header[$0+376] == 0x47 })
+              let leading = (0..<188).first(where: {
+                  header[$0] == 0x47 && header[$0+188] == 0x47 && header[$0+376] == 0x47
+              })
         else { throw Failure.input }
 
         let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
@@ -186,7 +188,37 @@ final class TransportMovie {
         let label = "TS copy \(number) · P\(before.program)" + (before.audio == nil ? " · video only" : "")
         let output = folder.appendingPathComponent("\(title) (\(label)).mp4")
         try FileManager.default.moveItem(at: temporary, to: output)
-        let recording = TransportRecording(source, program: before.program, pid: before.video.pid!)
+        // A missing clock or unsupported packet layout must never block playback.
+        var anchors = [[Int]]()
+        if before.video.time_base == "1/90000", video.time_base == "1/90000",
+           before.video.count <= 4096, video.count <= 4096 {
+            do {
+                func packets(_ url: URL, format: String, selector: String, count: Int) throws -> [[Int?]] {
+                    let report = folder.appendingPathComponent(UUID().uuidString + ".csv")
+                    defer { try? FileManager.default.removeItem(at: report) }
+                    let args = [probe.path, "-v", "error", "-protocol_whitelist", "file", "-f", format] + probeSize
+                    try task.invoke(args + ["-select_streams", selector, "-show_packets",
+                        "-show_entries", "packet=pts,pos:packet_side_data=", "-read_intervals", "%+#\(count+1)",
+                        "-of", "csv=p=0", "-o", report.path, "-i", url.path], env, folder)
+                    let handle = try FileHandle(forReadingFrom: report)
+                    defer { try? handle.close() }
+                    guard let bytes = try handle.read(upToCount: 262145), bytes.count <= 262144,
+                          let csv = String(data: bytes, encoding: .utf8) else { throw Failure.tracks }
+                    let rows = csv.split(separator: "\n")
+                    guard rows.count == count else { throw Failure.tracks }
+                    return rows.map { $0.split(separator: ",", omittingEmptySubsequences: false).prefix(2).map { Int($0) } }
+                }
+                let original = try packets(source.url, format: "mpegts", selector: "i:\(before.video.pid!)",
+                                           count: before.video.count)
+                let copy = try packets(output, format: "mov", selector: "v:0", count: video.count)
+                anchors = try Self.packetMap(original: original, copy: copy, file: file, size: source.size,
+                    leading: leading, pid: before.video.pid!, first: first, start: start)
+            } catch VMAFJob.Failure.cancelled { throw VMAFJob.Failure.cancelled }
+            catch { anchors = [] }
+        }
+        guard source.current else { throw Failure.input }
+        let recording = TransportRecording(source, program: before.program, pid: before.video.pid!,
+            audioPID: before.audio?.pid, leadingBytes: leading, picturePackets: anchors)
         guard let pick = Pick(output, retaining: self, recording: recording), pick.size <= Self.limit
         else { throw Failure.remux }
         // Leave every readable stream copy untouched. A proxy is playback-only.
@@ -249,6 +281,45 @@ final class TransportMovie {
             return preview
         } catch VMAFJob.Failure.cancelled { throw VMAFJob.Failure.cancelled }
         catch { throw Failure.preview }
+    }
+
+    // FFprobe locates candidate packets on the selected video PID. Validate
+    // each location against the original PES header, including the 33-bit PTS.
+    // The stream copy is allowed one clock translation and no rate change.
+    static func packetMap(original: [[Int?]], copy: [[Int?]], file: FileHandle, size: Int,
+                          leading: Int, pid: Int, first: Double, start: Double) throws -> [[Int]] {
+        let cycle = 1 << 33
+        guard abs(first) < 1e9, abs(start) < 1e9, (1...4096).contains(original.count),
+              (1...original.count).contains(copy.count) else { return [] }
+        let offset = Int((first * 90000).rounded()) - Int((start * 90000).rounded())
+        var locations = [Int:Int]()
+        for row in original {
+            guard row.count == 2, let pts = row[0], let pos = row[1], pos >= leading, pos <= size-188,
+                  pos % 188 == leading, (-1_000_000_000_000...1_000_000_000_000).contains(pts),
+                  locations.updateValue(pos, forKey: pts) == nil else { return [] }
+        }
+        var rows = [[Int]](), seen = Set<Int>()
+        for item in copy {
+            guard let tick = item.first ?? nil, (-1_000_000_000_000...1_000_000_000_000).contains(tick),
+                  seen.insert(tick).inserted else { return [] }
+            let pts = tick + offset
+            guard let pos = locations[pts] else { return [] }
+            try file.seek(toOffset: UInt64(pos))
+            guard let bytes = try file.read(upToCount: 188), bytes.count == 188,
+                  bytes[0] == 0x47, bytes[1] & 0xc0 == 0x40,
+                  (Int(bytes[1] & 31) << 8 | Int(bytes[2])) == pid,
+                  bytes[3] & 0xd0 == 0x10 else { continue }
+            let i = bytes[3] & 32 == 0 ? 4 : 5 + Int(bytes[4])
+            guard i + 14 <= 188, bytes[i] == 0, bytes[i+1] == 0, bytes[i+2] == 1,
+                  bytes[i+3] & 0xf0 == 0xe0, bytes[i+6] & 0xf0 == 0x80,
+                  bytes[i+7] & 128 != 0, bytes[i+8] >= 5,
+                  bytes[i+9] >> 4 == bytes[i+7] >> 6,
+                  bytes[i+9] & bytes[i+11] & bytes[i+13] & 1 == 1 else { continue }
+            let high = Int(bytes[i+9] >> 1 & 7) << 30 | Int(bytes[i+10]) << 22
+            let low = Int(bytes[i+11] >> 1) << 15 | Int(bytes[i+12]) << 7 | Int(bytes[i+13] >> 1)
+            if (high | low) == (pts & (cycle-1)) { rows.append([tick, pts, pos]) }
+        }
+        return rows
     }
 
     // A sliced recording can start with an undecodable GOP. Only that prefix

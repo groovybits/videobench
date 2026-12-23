@@ -149,6 +149,126 @@ export function previewSeries({sequences, pairs}) {
     return {columns, matched};
 }
 
+const nearBlack = row => row?.black >= 98;
+const stillFlag = row => row?.still >= .5;
+
+// Input is the existing previewSeries columns, including single-deck samples.
+// A B-only observation is a place to inspect, never a diagnosis of encoder failure.
+export function previewIntervals(columns) {
+    const runs = [];
+    let startA, startB;
+    const active = new Map();
+    const broken = row => row?.irregular || interrupted(row);
+    for (const [i,c] of columns.entries()) {
+        const prev = columns[i-1];
+        const adjacent = key => !broken(c[key]) && c[key].number === prev?.[key]?.number+1 &&
+            c[key].timeUs > prev[key].timeUs;
+        const paired = !!(c.a && c.b && Number.isInteger(c.pair));
+        const continuous = paired && Number.isInteger(prev?.pair) && c.pair===prev.pair+1 &&
+            adjacent('a') && adjacent('b');
+        // A still flag looks back over 500 ms on its own clock. Require that
+        // much uninterrupted paired history on BOTH clocks before comparing.
+        if (!continuous) {
+            startA=c.a?.timeUs;
+            startB=c.b?.timeUs;
+        }
+        const observed = {
+            nearBlack:[nearBlack(c.a),nearBlack(c.b)],
+            still:[stillFlag(c.a),stillFlag(c.b)],
+        };
+        for (const [kind,[a,b]] of Object.entries(observed)) {
+            if (!a && !b) { active.delete(kind); continue; }
+            const decks = a && b ? 'both' : a ? 'a' : 'b';
+            let scope = 'paired';
+            if (!paired) scope = 'unpaired';
+            else if (kind==='still' && (c.a.timeUs-startA<500000 || c.b.timeUs-startB<500000))
+                scope = 'insufficient_history';
+            const last=active.get(kind);
+            const sides=a && b ? ['a','b'] : [decks];
+            const join = last && last.end===i && last.decks===decks && last.scope===scope &&
+                (paired ? continuous : sides.every(adjacent));
+            const run=join ? last : {kind,scope,decks,first:i,points:0,
+                aStartUs:c.a?.timeUs ?? null,bStartUs:c.b?.timeUs ?? null};
+            if (!join) { active.set(kind,run); runs.push(run); }
+            run.end=i+1;
+            run.points++;
+            run.aLastUs=c.a?.timeUs ?? null;
+            run.bLastUs=c.b?.timeUs ?? null;
+        }
+    }
+    return runs;
+}
+
+// Keep only one interval visible at a time. Playback updates the graph cursors,
+// never the selected interval, its text or the layout of this disclosure.
+function intervalPanel(panel, actions, columns, runs, seek, single) {
+    const labels = {nearBlack:'Near black', still:'Still'};
+    const counts = Object.keys(labels).map(kind => runs.filter(run => run.kind === kind));
+    const title = 'Intervals · Near black '+counts[0].length+' · Still '+counts[1].length;
+    const toggle = add(actions,'button','pv-intervals',title+' ▾');
+    const box = add(panel,'div');
+    box.id = 'pv-interval-list';
+    box.hidden = true;
+    toggle.type = 'button';
+    toggle.setAttribute('aria-controls',box.id);
+    toggle.setAttribute('aria-expanded','false');
+    toggle.onclick = () => {
+        box.hidden = !box.hidden;
+        toggle.setAttribute('aria-expanded',String(!box.hidden));
+        toggle.textContent = title+(box.hidden ? ' ▾' : ' ▴');
+    };
+    if (!single) {
+        for (const group of counts) {
+            if (!group.length) continue;
+            const paired = group.filter(run => run.scope === 'paired');
+            const count = deck => paired.filter(run => run.decks === deck).length;
+            const unpaired = group.filter(run => run.scope === 'unpaired').length;
+            add(box,'p','',labels[group[0].kind]+' · Both '+count('both')+' · A only '+count('a')+
+                ' · B only '+count('b')+' · Unpaired '+unpaired+
+                (group[0].kind === 'still' ? ' · Short history '+(group.length-paired.length-unpaired) : ''));
+        }
+    }
+    const controls = add(box,'div','pa-controls');
+    const info = add(box,'div','pv-channel');
+    info.setAttribute('aria-live','polite');
+    let index = 0;
+    function button(text, action) {
+        const el = add(controls,'button','',text);
+        el.type = 'button';
+        el.onclick = action;
+        return el;
+    }
+    const previous = button('Previous', () => show(index-1));
+    const next = button('Next', () => show(index+1));
+    button('Go to start', () => seek(runs[index].first));
+    const end = button('Go to end', () => seek(runs[index].end-1));
+    function show(i) {
+        index = i;
+        const run = runs[i], first = columns[run.first], last = columns[run.end-1];
+        const where = run.decks === 'both' ? 'Both' : run.decks.toUpperCase();
+        const label = run.scope === 'paired' ? where+(run.decks === 'both' ? '' : ' only')
+            : (run.scope === 'unpaired' ? 'Unpaired' : 'Short history')+' · '+where;
+        previous.disabled = i === 0;
+        next.disabled = i === runs.length-1;
+        end.disabled = run.points === 1;
+        info.replaceChildren();
+        add(info,'strong','', (i+1)+' / '+runs.length+' · '+labels[run.kind]+' · '+label);
+        const range = (x,y) => run.points === 1 ? x : x+'–'+y;
+        for (const key of ['a','b']) {
+            const a = first[key], b = last[key];
+            if (!a) {
+                if (!single) add(info,'p','',key.toUpperCase()+' · No paired sample');
+                continue;
+            }
+            add(info,'p','',key.toUpperCase()+' #'+range(a.number,b.number)+' · '+
+                range(seconds(a.timeUs),seconds(b.timeUs)));
+        }
+    }
+    show(0);
+    add(box,'p','','Ranges show the first and last flagged preview samples. Static scenes and fades can be intentional.');
+    if (!single) add(box,'p','','Still comparisons need 0.5 s of continuous pairs on both decks. Short history and unpaired marks are observations only. Unpaired samples move the graph cursor only.');
+}
+
 const mint = '#90fbd5', amber = '#ffb57a';
 const lanes = (key, decimals, alert) => ['a', 'b'].map((id,n) => ({
     deck:id, label:id.toUpperCase(), color:n ? amber : mint, dashed:!!n,
@@ -162,8 +282,8 @@ const cards = [
             read:c => c.shift?.[i], decimals:1}))},
     {title:'Time offset', unit:'ms', symmetric:true, lines:[
         {label:'B − A',color:'#c3adff',read:c => c.offset,decimals:1}]},
-    {title:'Near black', unit:'%', floor:0, ceiling:100, lines:lanes('black', 1, s => s.black >= 98)},
-    {title:'Still run', unit:'s', floor:0, ceiling:.5, lines:lanes('still', 2, s => s.still >= .5)},
+    {title:'Near black', unit:'%', floor:0, ceiling:100, lines:lanes('black', 1, nearBlack)},
+    {title:'Still run', unit:'s', floor:0, ceiling:.5, lines:lanes('still', 2, stillFlag)},
     {title:'Cadence', unit:'ms', floor:0, ceiling:1, lines:lanes('step', 1, s => s.irregular)},
 ];
 const pictureCards = [
@@ -536,8 +656,14 @@ export function mountPreview(panel, save) {
         }
         const approximate = result.seek ? 'Approximate seek timing. ' : '';
         add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag to seek · A solid / B dashed · Gold unpaired / red gaps.'));
-        const notes = add(panel, 'details');
-        add(notes, 'summary', '', 'How to read these signals');
+        const runs = previewIntervals(columns);
+        // Share the help row so adding intervals doesn't push the compact
+        // desktop console past the bottom of the screen.
+        const actions = runs.length ? add(panel,'div','pa-controls') : panel;
+        if (runs.length) intervalPanel(panel, actions, columns, runs, seek, single);
+        const notes = add(actions, 'details');
+        add(notes, 'summary', '', runs.length ? 'Signal help' : 'How to read these signals');
+        if (!runs.length) add(notes,'p','','No near-black or still intervals in the sampled previews.');
         add(notes,'p','','Hover to inspect or use the slider arrow keys. Activity follows each deck’s clock. The lower plots follow sample order, with a gold column for each unpaired sample. Red marks clock jumps or capture interruptions. Activity compares each picture to the previous sample on that deck. One changed hash bit is 1.5625% of 64. Region numbers run left to right from the top. Missing steps and low-contrast hashes leave gaps. A partial grid uses only valid regions. A quiet run needs 250 ms with no hash changes across the full grid and little RGB change. Small movements can still escape detection.');
         if (single) add(notes, 'p', '', 'Mean RGB shows average red, green and blue levels in each scaled browser image.');
         else add(notes, 'p', '', 'These graphs use scaled browser pictures. Vertical scales start at zero for unsigned values. For signed differences the center line is zero. Identical pictures show infinite PSNR at the top. Color shift is the change in each mean RGB code from A to B.');
@@ -550,13 +676,25 @@ export function mountPreview(panel, save) {
         choose(settings.picture, matched[Number(document.getElementById('timeline')?.value || 1)-1] ?? 0);
     }
     function exportRows(result) {
-        const rows = ['deck,sample,time_us,mean_r,mean_g,mean_b,near_black_pct,still_s,interval_ms,irregular,seek_preview,partial,capture_warning,activity_bits,activity_pct,activity_peak_bits,activity_peak_pct,activity_region,activity_tiles,activity_gap,quiet_s,mean_luma,rms_contrast,luma_change,mean_rgb_spread,near_white_pct,rgb_limit_pct'];
-        for (const [side,samples] of result.sequences.entries()) {
-            for (const row of scan(samples)) {
+        const rows = ['deck,sample,time_us,mean_r,mean_g,mean_b,near_black_pct,still_s,interval_ms,irregular,seek_preview,partial,capture_warning,activity_bits,activity_pct,activity_peak_bits,activity_peak_pct,activity_region,activity_tiles,activity_gap,quiet_s,pair,near_black_run,near_black_scope,near_black_decks,still_run,still_scope,still_decks,mean_luma,rms_contrast,luma_change,mean_rgb_spread,near_white_pct,rgb_limit_pct'];
+        const {columns} = previewSeries(result);
+        // Both sides of a pair share the interval ID, even for a one-sided
+        // flag. Keep CSV rows in source order and retain every unpaired row.
+        for (const [index,run] of previewIntervals(columns).entries()) {
+            const fields = [index+1,run.scope,run.decks];
+            for (let i=run.first; i<run.end; i++) columns[i][run.kind] = fields;
+        }
+        const blank = [null,null,null];
+        for (const [side,key] of ['a','b'].entries()) {
+            for (const column of columns) {
+                const row = column[key];
+                if (!row) continue;
                 rows.push([side ? 'B' : 'A',row.number,row.timeUs,...row.rgb.map(x=>x.toFixed(3)),
                     row.black.toFixed(3),row.still,row.step,Number(row.irregular),Number(result.seek),
                     Number(result.partial[side]),Number(result.skipped[side]),row.bits,percent(row.bits),
                     row.peak,percent(row.peak),row.region,row.tiles,row.gap,row.quiet,
+                    column.pair == null ? '' : column.pair+1,
+                    ...(column.nearBlack ?? blank), ...(column.still ?? blank),
                     row.luma.toFixed(3),row.contrast.toFixed(3),row.delta?.toFixed(3),
                     row.spread.toFixed(3),row.white.toFixed(3),row.limits.toFixed(3)].join(','));
             }

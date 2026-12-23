@@ -3,11 +3,11 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=sound92';
-import { mountPreview, prepareActivity } from './preview.js?v=beta10';
+import { mountPreview, prepareActivity } from './preview.js?v=signals125';
 import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=beta10';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
-import { mountTransport, mountPacketMonitor } from './transport.js?v=mpts11';
+import { mountTransport, mountPacketMonitor } from './transport.js?v=signals125';
 import { mountVmaf } from './quality.js?v=scale123';
 import { loadFeed, validateFeedURL } from './feed.js';
 
@@ -152,6 +152,7 @@ function reset(message, help = '') {
     ratings.hide();
     completed = null;
     result = null;
+    meter.update(0);
     $('image').setAttribute('aria-label','Swipe between reference on the left and encode on the right');
     $('timeline').setAttribute('aria-label','Matched pair');
     $('timeline').removeAttribute('aria-valuetext');
@@ -319,6 +320,7 @@ function showComparison(snapshot) {
     }
     // Set even the hidden instruments once on recall. Ordinary playback
     // continues to update only the active tab on each frame.
+    meter.update(picturePosition);
     desk.update(picturePosition,true);
     signals.update(picturePosition);
     markComplete(comparisonSettings(),snapshot.ratings);
@@ -1125,7 +1127,10 @@ function sparse(samples, startUs, duration) {
 // The macOS shell grants a file only from its own picker. The page has no
 // path-based read API. Browser jobs retain the presentation-clock safeguards.
 const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
-const meter=mountPacketMonitor(desktop);
+const meter = mountPacketMonitor(desktop, {
+    getResult: () => result,
+    seek: i => { player.stop(); visit(i); }
+});
 if (desktop) {
     for (const side of sides) {
         const control=$('scan-'+side);
@@ -1814,6 +1819,7 @@ function updateFieldTrace() {
 $('bay-cadence').addEventListener('benchactive',updateFieldTrace);
 function updateInstruments(pos) {
     picturePosition=pos;
+    meter.update(pos);
     updateFieldTrace();
     if (!$('bay-picture').hidden) signals.update(pos);
     desk.update(pos);

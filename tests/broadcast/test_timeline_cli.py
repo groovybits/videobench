@@ -52,7 +52,7 @@ class TimingCLI(unittest.TestCase):
         make(self.a, 3)
         make(self.b, 5)
         # The ordinary command must work with no installed timing helper.
-        for name in (LAB.name, 'encode-variants.py', 'scan_prepare.py', 'picture_plan.py', 'precision_evidence.py'):
+        for name in (LAB.name, 'encode-variants.py', 'scan_prepare.py', 'picture_plan.py', 'precision_evidence.py', 'motion_evidence.py'):
             shutil.copyfile(LAB.with_name(name), self.root/name)
         picture = ('--picture', 'reference', '--range-a', 'limited', '--range-b', 'limited')
         plain = self.compare('plain', *picture, tool=self.root/LAB.name)

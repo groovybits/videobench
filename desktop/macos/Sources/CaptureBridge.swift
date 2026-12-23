@@ -82,8 +82,14 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 self.transportReads[side] = nil
                 guard let encoded, let count = bytes?.count else { reply(nil, unavailable); return }
                 if offset + count < recording.size { self.transportReads[side] = (grant, offset + count) }
-                reply(["grant": grant, "size": recording.size, "program": recording.program,
-                       "pid": recording.pid, "data": encoded], nil)
+                var chunk: [String: Any] = ["grant": grant, "size": recording.size,
+                    "program": recording.program, "pid": recording.pid, "data": encoded]
+                if offset == 0 {
+                    chunk["leadingBytes"] = recording.leadingBytes
+                    chunk["audioPID"] = recording.audioPID
+                    chunk["picturePackets"] = recording.picturePackets
+                }
+                reply(chunk, nil)
             }
         }
     }

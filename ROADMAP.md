@@ -4,6 +4,19 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
+**Working now · [Beta 12.5](#beta-12--picture-and-audio-instruments)** · Locate picture defects, check selected transport programs against the picture clock and verify the candidate. The numbered steps inside Beta 12 are development checkpoints. The release link above identifies the latest published set.
+
+| Milestone | What changes |
+| --- | --- |
+| [Beta 12](#beta-12--picture-and-audio-instruments) | Compare picture preparation, timing, quality and audio. Publish the tested format matrix. |
+| [Beta 13](#beta-13--scenes-ratings-and-encoder-decisions) | Review scenes and repeats, rate encodes blind and verify suggested settings with a new encode. |
+| [Beta 14](#beta-14--live-inputs-and-primaryspare-rehearsal) | Measure feed delay, rehearse a primary/spare handoff and show when sync confidence falls. |
+| [Beta 15](#beta-15--install-upgrade-and-roll-back) | Check install, upgrade and rollback across supported packages and containers. |
+| [RC1](#rc1--freeze-and-reproduce) | Freeze one build set and evaluate the held-out material. |
+| [Stable 0.2.0](#stable-020--ship-the-tested-set) | Verify downloads and publish the tested set with limits and recovery instructions. |
+
+**Earlier releases · Betas 7–11**
+
 ## Beta 7 · Review the same moment
 
 Use one player for the browser and Mac. Load the master in A and up to six local encodes in B, keep each start time and reuse a verified reference. Compare, wipe, loop, step, zoom, switch audio and inspect the report. Unrelated clips still play independently. Keep the graphs tied to presentation time, show gaps and export personal ratings separately from measured data. Try a short local encoding experiment on the Mac or through the companion CLI.
@@ -95,9 +108,9 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **12.4 · CLI development verified** · [Review frame rates and gaps](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) on a shared clock. Exact and nearest-time views report elapsed coverage, expected rate omissions and reuse without changing the scoring map.
 
-**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.5 locate added defects. Report scene verdicts in 13 and check packaged filters in 15.
+**12.5 · Development** · [Locate picture defects](PICTURE-QUALITY.md#locate-picture-defects) on each deck. Review near-black and still intervals, precision, levels, blockiness and motion. Keep unmatched positions separate from evidence of an added defect. Check the [format matrix](tests/broadcast/BROADCAST.md) and native measurements before packaging Beta 12.
 
-Carry the selected program and track IDs through picture preparation. Add automatic picture-to-packet comparison from both SPTS and MPTS recordings on Mac with the native reader. Keep cue, packet and clock evidence attached to the selected program. Flag unsupported streams and missing timestamps.
+On Mac, trace selected SPTS and MPTS services to the original video packet in **MPEG-TS**. Check the program, video PID, audio PID when present, and 90 kHz clock. Positions require a verified packet header, unique timestamps and one clock translation. Unverified positions remain unavailable. Use the [separate recording report](transport/COMPARE.md) for supported caption and splice details.
 
 Run VMAF on completed files only, on request. Keep live monitoring independent. For browser scoring, [replay the matched picture list](tests/quality/REPLAY.md) from both local originals and compare full-resolution results with native scoring. Check browser encoding separately using the [offline MP4 experiment](tests/browser-encode/README.md).
 
