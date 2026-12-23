@@ -213,7 +213,7 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 
 **Verified · 8.3** · The [Rust CLI](https://github.com/groovybits/framealign/blob/1102fe8d54f566ca561d9726872af10450d6786f/README.md#read-the-clocks-and-field-order) and [FFmpeg checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_clock_runs.py) covered 583 decoded timestamps, eight fixed rates, variable timing and changes in field order. Reporting preserved the tested output hashes and timestamps.
 
-**Tape archive preview** · The [HLS gallery](https://ensomnia.net/hls-video-gallery/) is the streaming front end for the public test tapes. Open both renditions, save local decks and preview data, and reopen them in another [bench window](https://ensomnia.net/hls-video-gallery/bench.html#shelf). The gallery presents the two native maps separately when they disagree. Check storage failures, device behavior and desktop integration in 8.5. Carry saved tapes into the Beta 9 experiment workflow. From Beta 8 the coordinated set is GroovyVideoBench, FrameAlign, FFmpeg PHAlign and HLS Video Gallery. Historical tags keep their original components.
+**Tape archive preview** · The [HLS gallery](https://ensomnia.net/hls-video-gallery/) is the streaming front end for the public test tapes. Open both renditions, save local decks and preview data, and reopen them in another [bench window](https://ensomnia.net/hls-video-gallery/bench.html#shelf). The gallery presents the two native maps separately when they disagree. Check storage failures, device behavior and desktop integration in Beta 9. Carry saved tapes into the Beta 10 experiment workflow. From Beta 8 the coordinated set is GroovyVideoBench, FrameAlign, FFmpeg PHAlign and HLS Video Gallery. Historical tags keep their original components.
 
 | Step | Deliverable | Acceptance check |
 | --- | --- | --- |
@@ -238,6 +238,8 @@ The existing regression suites protect working behavior. A new feature that brea
 | 9.4 | Check devices | Test actual iPhone Safari, HDR and Mac Spaces. Report missing evidence and preserve working versions. |
 
 **Compatibility review** · Compare native `phalign` with and without `sadd=1` on existing color ties, shifted colors and ordinary feeds. Record cost, any changed pairs and compatibility before deciding on the default. The Rust-backed filter already uses these differences. Keep this review separate from release acceptance.
+
+**[Store preparation](STORE-READINESS.md) · After Beta 9** · In parallel with Beta 10, prepare Mac, iPhone and iPad builds for TestFlight and an Android build for Google Play testing. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
 
 #### Beta 10 · 0.2.0-beta.10
 
