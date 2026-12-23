@@ -38,7 +38,7 @@ Missing frames get no quality score. A high score can coexist with missing conte
 
 The [replay test](tests/quality/REPLAY.md) takes the ordered pair IDs and source hashes from a completed report. It rereads both originals in display order. The decoders still read the pictures needed for prediction, but only the selected full-resolution pairs reach libvmaf. The test keeps two I420 picture buffers. A gap stays in the source map and contributes no score.
 
-On the generated 16 against 15 control this recovered all 735 per-pair values and the pooled metrics at the precision written by native libvmaf. This result covers the saved map and the native decoders. A browser implementation must first verify both file identities, decoded planes, presentation order and the selected pairs, then compare scores against the native run. Preview thumbnails cannot stand in for the originals.
+On the generated 16 against 15 control this recovered all 735 per-pair values and the pooled metrics at the precision written by native libvmaf. Offline Chrome then [replayed the same IDs](tests/quality/REPLAY.md#check-browser-decoding-with-the-same-picture-ids) and reproduced the 30 full-resolution picture hashes. The browser scorer still needs a separate check against the native metrics. Preview thumbnails cannot stand in for the originals.
 
 The [offline browser MP4 check](tests/browser-encode/README.md) separately tests a one-second generated H.264 and AAC file. It uses a writer tailored to that fixture. The released browser prepares encode recipes and reads reports.
 

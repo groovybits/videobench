@@ -2,7 +2,7 @@
 
 ## Beta 11 · In development
 
-* Add two independent development checks. [Replay accepted pairs](tests/quality/REPLAY.md) from the original files through native VMAF and [encode a generated MP4](tests/browser-encode/README.md) in offline Chrome. Browser scoring and general browser exports remain future work.
+* Add two independent development checks. [Replay accepted pairs](tests/quality/REPLAY.md) from the original files through native VMAF, compare decoded picture bytes in Chrome and [encode a generated MP4](tests/browser-encode/README.md) in offline Chrome. Browser scoring and general browser exports remain future work.
 
 * Open a [transport report](transport/COMPARE.md) under **Streams**. Step through accepted pairs or unpaired spans, inspect each packet and its original timestamps, and check the two source files locally. Select a packet on either graph to locate the nearest picture. Inspect PID counts, table changes, transport errors and raw program clocks. Confirm continuity before measuring packet rates.
 
