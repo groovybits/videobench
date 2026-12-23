@@ -8,7 +8,7 @@ The Beta 7 player uses the new name. Beta 6 ships as VideoBench. Existing URLs, 
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 7 prerelease.** See the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7) for available artifacts. Package registries and desktop builds have separate verification. For rollback use the [Beta 6 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6).
+**Beta 7 prerelease.** See the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7) for available artifacts. [FrameAlign 0.3.0-beta.7](https://crates.io/crates/framealign/0.3.0-beta.7) and [FFmpeg PHAlign 0.2.0-beta.7](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.7) are on crates.io. Both downloaded archives match the reviewed packages. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build. The Mac preview remains a separate local build. For rollback use the [Beta 6 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6).
 
 **Ensomnia Labs video tools · Beta 7** · [Beta 7 through stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 

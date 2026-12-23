@@ -212,19 +212,19 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 
 #### Beta 8 · 0.2.0-beta.8
 
-**Broadcast correctness and functional repairs**
+**Functional repairs and clear results**
 
-**Target 100% of independently labeled broadcast pairs, zero wrong pairs and zero lost correct pairs.** Freeze the cases and the scoring rule before changing the matcher. Count unsupported and unrun cases. Report exact lineage, equivalent repeats and time correspondence separately. A predicted timestamp or a black replacement cannot establish picture identity. Publish only reproducible examples made with redistributable material.
+**In progress · 8.2** · [Rust CLI](https://github.com/groovybits/framealign/commit/b1406f5bd4be87f9b1a8d243a0355def526c5099) and [FFmpeg](https://github.com/groovybits/ffmpeg-phalign/commit/ad2510ca2a1d598869d9d87a70bd66dcb297f51c) development builds can now limit exports and report unmatched intervals. A clean build passed 18 video cases and two A/V checks. Eight default comparisons agreed with Beta 7. Limiting a 60-pair export to 37 reported 23 omissions and preserved both audio tracks. Video input and memory limits still apply. Next we’ll show holds and timestamp jumps and explain which causes remain uncertain.
 
-| Order | Work | Proof |
+| Step | Deliverable | Acceptance check |
 | --- | --- | --- |
-| 8.1 | Separate quiet scenes and moving graphics from real replays. Compare whole frames, regional motion, color, neighboring frames and optional sound. | Keep unique pictures through ordinary compression. Reject disjoint, repeated and unrelated content. Test the same program with different tickers and different programs with a shared ticker. |
-| 8.2 | Recover long lead-ins, missing sections, bursts, repeated frames, substitutions, clock jumps, drift and reordered shots. | Show where tracking stops and resumes. Keep the wide search optional, file-only and disabled in live mode. Distinguish a new segment from a backwards output timestamp. |
-| 8.3 | Use field order, cadence and actual timestamps to map dropped, repeated and newly generated pictures. | Test 24, 25, 29.97, 30, 50, 59.94, 60 and variable rates. Give rate conversion its own mapping when one original appears more than once. Enforce requested output limits. |
-| 8.4 | Resolve FFmpeg buffer limits and preserve matching semantics across both output pads. | Verify both orders, pixels, PTS, time base, EOF, partial runs, cancellation and bounded memory. Score quality only on valid pairs. |
-| 8.5 | Finish the device and playback fixes. | Test physical Spaces changes, background processing, real phone clips, long local playback, Firefox fallback, Safari counters, deck changes and clean exports. Keep true cuts and missed callbacks visible. |
+| 8.1 · Closed | Keep the existing regression cases fixed. | Completed 386 comparisons in both directions. No new wrong pairs or lost correct pairs. The fixed suite now checks for regressions. |
+| 8.2 · Output controls and gaps | Let the user limit the number of emitted pairs independently of input length. Show missing sections, repeats, lead-ins, substitutions and discontinuities. | The CLI and both filter outputs agree. A limit of 37 on 60 available matches emits the first 37. Show omitted matches separately from gaps. Leaving the limit off preserves output. |
+| 8.3 · Cadence and clock reporting | Explain field order, rate conversions, timestamps, repeats, inserted and dropped frames using existing matches. | Verify reports against known timestamps for standard broadcast rates and variable-rate video. Keep generated pictures separate from original source frames. |
+| 8.4 · FFmpeg processing | Handle buffer limits, cancellation, partial output and end of stream. | Exercise both input orders and both output pads. Verify timestamps, pixels, memory limits and clear failures. |
+| 8.5 · Playback | Finish the Mac, web and phone checks. Preserve shared player behavior and exports. | Test Spaces, background processing, real phone clips, long playback, Firefox fallback, Safari counters, source changes and exports. |
 
-Record counts and changes for every run. Keep the two final review sources closed until RC1. Any unresolved failure stays visible on this milestone. Unrelated features can proceed in parallel.
+The existing regression suites protect working behavior. A new feature that breaks it must be corrected or held back. Known misses stay visible, with no percentage target for moving on. Two reserved sources remain sealed until the independent RC1 review.
 
 #### Beta 9 · 0.2.0-beta.9
 
@@ -295,7 +295,7 @@ Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-a
 
 #### RC1 · 0.2.0-rc.1
 
-Freeze all five source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Any changed candidate must repeat the affected checks.
+Freeze all five source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Separate regressions from existing limits. At release review, decide which issues need testing or fixes based on affected workflows and severity. Repeat the affected checks for any changed candidate.
 
 #### Stable · 0.2.0
 

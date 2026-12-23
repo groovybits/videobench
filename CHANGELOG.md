@@ -1,12 +1,18 @@
 # GroovyVideoBench changes
 
+## Development · Beta 8.2
+
+* [Export controls and unmatched ranges](ROADMAP.md#beta-8--functional-repairs-and-clear-results) are available in the native development builds. The public player remains on Beta 7.
+
 ## Beta 7 · 0.2.0-beta.7
+
+* [FrameAlign 0.3.0-beta.7](https://crates.io/crates/framealign/0.3.0-beta.7) and [FFmpeg PHAlign 0.2.0-beta.7](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.7) are on crates.io. Both downloaded archives match the reviewed packages. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build.
 
 * Reuse a verified reference when switching B. Keep per-encode cue points and export individual ratings separately.
 * Inspect picture and audio readings at their timestamps. Gaps in a series stay visible.
 * Fix native picker recognition when WebKit rounds modification times. Retry interrupted browser capture when the window returns.
 * Try [saved local experiments](EXPERIMENTS.md) from the Mac menu or CLI companion. Keep each run in its own folder. Experiment validation is planned for Beta 9.
-* Plan broadcast alignment for Beta 8, experiments for Beta 9, transport, splice and caption inspection for Beta 10, A/V measurements for Beta 11, scene and encoder review for Beta 12, live feed rehearsal for Beta 13 and installation checks for Beta 14. The [release plan](ROADMAP.md) retains the fixed benchmark and five-project release.
+* Plan clearer reports, clock checks and playback fixes for Beta 8, experiments for Beta 9, transport, splice and caption inspection for Beta 10, A/V measurements for Beta 11, scene and encoder review for Beta 12, live feed rehearsal for Beta 13 and installation checks for Beta 14. The [release plan](ROADMAP.md) retains the fixed benchmark and five-project release.
 
 * Add the [local AVC control](tests/ui/PREVIEW.md), isolate direct reads in a worker, discard failed batches and label playback fallback.
 * Clear the download state on cancellation. Check real picture and sound CSVs with [the phone kit](tests/ui/IPHONE.md).

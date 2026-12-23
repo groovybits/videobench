@@ -1,6 +1,6 @@
 # GroovyVideoBench and the alignment tools · Beta 7
 
-This prerelease starts the next round of broadcast alignment testing. The [previous release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6) remains available. The five projects and two Rust packages are pinned in [suite.json](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.7/suite.json). The source versions do not guarantee a matching registry upload or a signed Mac binary.
+This prerelease lets you compare multiple encodes of a single master. The [previous release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6) remains available. The five projects and two Rust packages are pinned in [suite.json](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.7/suite.json). [FrameAlign 0.3.0-beta.7](https://crates.io/crates/framealign/0.3.0-beta.7) and [FFmpeg PHAlign 0.2.0-beta.7](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.7) are on crates.io. Both downloaded archives match the reviewed packages. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build. The Mac preview is a local build.
 
 ## What changed
 
@@ -8,7 +8,7 @@ This prerelease starts the next round of broadcast alignment testing. The [previ
 * Inspect picture and audio readings at their timestamps. Gaps in a series stay visible.
 * Fix native picker recognition when WebKit rounds modification times. Retry interrupted browser capture when the window returns.
 * Try [saved local experiments](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.7/EXPERIMENTS.md) from the Mac menu or CLI companion. Keep each run in its own folder. Experiment validation is planned for Beta 9.
-* Plan broadcast alignment for Beta 8, experiments for Beta 9, transport, splice and caption inspection for Beta 10, A/V measurements for Beta 11, scene and encoder review for Beta 12, live feed rehearsal for Beta 13 and installation checks for Beta 14. The [release plan](https://github.com/groovybits/videobench/blob/main/ROADMAP.md) retains the fixed benchmark and five-project release.
+* Plan clearer reports, clock checks and playback fixes for Beta 8, experiments for Beta 9, transport, splice and caption inspection for Beta 10, A/V measurements for Beta 11, scene and encoder review for Beta 12, live feed rehearsal for Beta 13 and installation checks for Beta 14. The [release plan](https://github.com/groovybits/videobench/blob/main/ROADMAP.md) retains the fixed benchmark and five-project release.
 
 * VideoBench keeps provisional clock corrections separate from dropped pictures. A cancelled comparison clears the report and disables CSV export. A short local comparison can repeat a failed capture from the beginning without combining partial attempts.
 * A separate opt-in AVC experiment uses one short-lived worker per deck. It can read individual presentation timestamps independently of display refresh. See [the preview procedure](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.7/tests/ui/PREVIEW.md) for its narrow scope and the difference between this experiment and ordinary capture.
