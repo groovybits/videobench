@@ -10,7 +10,7 @@ The Beta 7 player uses the new name. Beta 6 ships as VideoBench. Existing URLs, 
 
 **Beta 7 prerelease.** See the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7) for available artifacts. Package registries and desktop builds have separate verification. For rollback use the [Beta 6 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6).
 
-**Ensomnia Labs video tools · Beta 7** · [Beta 7 and later milestones](RELEASE.md#beta-3-to-stable) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Beta 7** · [Beta 7 through stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 

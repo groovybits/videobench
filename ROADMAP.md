@@ -1,0 +1,92 @@
+# GroovyVideoBench · Release roadmap
+
+**Beta 7 is the starting point.** The next milestone is dependable broadcast alignment. After that we finish the experiment, transport, picture, audio and operations features. The existing general benchmark stays fixed at 176 development and 210 evaluation comparisons. Run it to catch regressions. Defer extra work to raise its percentage until the planned features are complete.
+
+[Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
+
+## Beta 7 · Review the same moment
+
+Use one player for the browser and Mac. Load the master in A and up to six local encodes in B, keep each start time and reuse a verified reference. Compare, wipe, loop, step, zoom, switch audio and inspect the report. Unrelated clips still play independently. Keep the graphs tied to presentation time, show gaps and export personal ratings separately from measured data. Try a short local encoding experiment on the Mac or through the companion CLI.
+
+This is a testing release. The experimental AVC reader is optional. WebKit can report inconsistent capture warnings. A physical Mac Spaces swipe, iPhone Safari and HDR need device checks. Keep original timestamps and limitations in the report.
+
+## Beta 8 · Broadcast correctness and functional repairs
+
+**Target 100% of independently labeled broadcast pairs, zero wrong pairs and zero lost correct pairs.** Freeze the cases and the scoring rule before changing the matcher. Count unsupported and unrun cases. Report exact lineage, equivalent repeats and time correspondence separately. A predicted timestamp or a black replacement cannot establish picture identity. Publish only reproducible examples made with redistributable material.
+
+| Order | Work | Proof |
+| --- | --- | --- |
+| 8.1 | Separate quiet scenes and moving graphics from real replays. Compare whole frames, regional motion, color, neighboring frames and optional sound. | Keep unique pictures through ordinary compression. Reject disjoint, repeated and unrelated content. Test the same program with different tickers and different programs with a shared ticker. |
+| 8.2 | Recover long lead-ins, missing sections, bursts, repeated frames, substitutions, clock jumps, drift and reordered shots. | Show where tracking stops and resumes. Keep the wide search optional, file-only and disabled in live mode. Distinguish a new segment from a backwards output timestamp. |
+| 8.3 | Use field order, cadence and actual timestamps to map dropped, repeated and newly generated pictures. | Test 24, 25, 29.97, 30, 50, 59.94, 60 and variable rates. Give rate conversion its own mapping when one original appears more than once. Enforce requested output limits. |
+| 8.4 | Resolve FFmpeg buffer limits and preserve matching semantics across both output pads. | Verify both orders, pixels, PTS, time base, EOF, partial runs, cancellation and bounded memory. Score quality only on valid pairs. |
+| 8.5 | Finish the device and playback fixes. | Test physical Spaces changes, background processing, real phone clips, long local playback, Firefox fallback, Safari counters, deck changes and clean exports. Keep true cuts and missed callbacks visible. |
+
+Record counts and changes for every run. Keep the two final review sources closed until RC1. Any unresolved failure stays visible on this milestone. Unrelated features can proceed in parallel.
+
+## Beta 9 · Run and save experiments
+
+Open a master, plan a set of encodes, choose a clip or the full file and run a queue. Use the same versioned settings and job runner from the Mac interface, standalone command line, batch files and scripts. Support explicit codec, quality, bitrate, speed, GOP, B-frame, pixel format, scale, rate and audio choices as available. Show unsupported settings before encoding.
+
+Keep the sources, actual commands, tool and model versions, settings, frame maps, warnings, timing, size, scores and notes together. Reopen a saved run, change one variable and compare a second run without overwriting the first. Cache by source identity, interval and decoding settings. Include generated fixtures for every supported playback path.
+
+**Exit check** · Reproduce the same measurements from the GUI and a clean CLI run. Exercise interrupted runs, insufficient disk, file changes, zero matches and partial coverage.
+
+## Beta 10 · Synchronized MPEG-TS inspection
+
+Build on separate branches of public [ltntstools](https://github.com/LTNGlobal-opensource/ltntstools/tree/00a42be5ee9fb55d05c23d8333f7e5ae11722d56) and [libltntstools](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd). Start with the existing [Rust bindings](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd/rust). Extend the wrapper where required. Review licensing for the selected sources and every linked dependency. The current bindings build static libraries. Supply notices, sources and a compliant relinking path before redistribution.
+
+Inventory the public nic_monitor functions. Classify each as available from TS packets, requiring capture timestamps or requiring a live input. For files, expose program and PID inspection, PSI and SI tables, PAT and PMT changes, continuity and transport errors, per-PID and multiplex rates, PCR, PTS and DTS, discontinuities, clock wrap, SCTE-35 events and applicable TR 101 290 checks. Link each finding to its packet position and decoded program time. Preserve both raw clocks.
+
+| Phase | What the operator can check | Test before enabling |
+| --- | --- | --- |
+| 10.1 · Transport | Compare programs, PIDs, table changes, error counters, bitrate and clocks on the same timeline. | Use known remuxes, PID changes, transport errors, wrap and clock resets. Separate file evidence from live arrival data. |
+| 10.2 · Splices | Compare SCTE-35 commands, descriptors, event IDs, adjusted splice times, durations, cancellations and returns. Evaluate [libklscte35](https://github.com/stoth68000/libklscte35). | Test missing, duplicated, shifted and cancelled cues across A and B. Label a cue as signaling. It cannot prove what actually aired. |
+| 10.3 · Video metadata | Inspect AVC and HEVC SEI messages, including registered and unregistered user data. Associate each event with a decoded picture where possible. | Preserve unknown payloads as typed, bounded records. Test reordering and metadata dropped or altered by a transcode. |
+| 10.4 · Closed captions | Start with CEA-608, then verify CEA-708 services separately. Select a service, overlay captions on each deck, step through cues and compare text, timing, placement, style and missing intervals. Evaluate teletext and OP-47 carriage separately where present. | Check roll-up, pop-on, erase, service changes, delayed cues, missing captions and discontinuities. Keep raw timing, decoded text and rendered appearance distinct. |
+
+Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource/ltntstools/blob/00a42be5ee9fb55d05c23d8333f7e5ae11722d56/src/caption_analyzer.c). Record support by codec, carriage, service and decoder. Distinguish a missing service from a service we cannot decode. Evaluate [libklvanc](https://github.com/stoth68000/libklvanc) for ancillary data where applicable. These are proposed integrations subject to source and dependency review.
+
+**Exit check** · Run known remuxes, PID changes, packet loss, splices and clock resets. Compare A and B by program, track and aligned frame. A click on a graph seeks the corresponding pictures. Export the same evidence from the CLI. Show unavailable measurements when arrival timestamps are absent.
+
+## Beta 11 · Picture and audio instruments
+
+Keep Report first and offer per-stream and aligned graphs with exact values, units, zoom, cursor, keyboard navigation, missing intervals and CSV or JSON export. Make filters individually selectable. Include VMAF and its model settings, CAMBI, PSNR, SSIM, blockiness, banding, black and frozen intervals, luma and chroma differences, color shifts, whole-frame and 3×3 perceptual activity, cadence, frame rate changes, field order and precision warnings.
+
+Support SD, NTSC and PAL forms, odd dimensions, scaling, crop, letterbox and pillarbox, progressive and interlaced sources, deinterlaced output and residual combing. Test 4:2:0, 4:2:2 and 4:4:4 at 8 and 10 bits, range conversion, SDR, HDR transfer and luminance handling, and MXF through native decoding. Retain the source pixels and label the working space. Publish the tested format matrix, including unsupported browser paths.
+
+Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, silence, clipping, sample rate, offset and relative A/V drift. Show confidence, discontinuities and unmatched spans. Missing, dubbed or unrelated sound must leave video-only operation available.
+
+**Exit check** · Match graphs to native measurements and known synthetic defects. Distinguish browser previews from native, full-resolution analysis. Preserve both audio tracks and active speaker selection during review.
+
+## Beta 12 · Scenes, ratings and encoder decisions
+
+Mark and split scenes using perceptual and pixel differences. Index scene fingerprints, repeated shots and possible commercial or break segments. Keep candidate labels distinct from confirmed identifications. Compare runs across scenes and variants by quality, size, speed and coverage. Add randomized blind review, repeat trials, reviewer notes and attributable exports. A single opinion stays an individual score.
+
+Test constrained setting recommendations on independent material. Produce a shortlist under a declared bitrate, quality or time budget. Require a confirming encode and show the cost of each choice. Never reward missing measurements.
+
+**Exit check** · Validate flash versus cut, repeated scenes, false break alarms, blind ordering, reproducible summaries and held-out recommendations.
+
+## Beta 13 · Live inputs and primary/spare rehearsal
+
+Add local-only RTP, UDP, RTSP and SRT ingestion with bounded buffers, queue limits, drop counters, explicit network permissions and reconnect behavior. Keep URLs and credentials out of reports. Show whether a second feed carries the same program, how far to delay it and when confidence drops. Use audio and video together when available. Keep the core FFmpeg filter focused on synchronized video outputs for downstream processing and quality measurements.
+
+**Exit check** · Rehearse a handoff on recordings and controlled feeds. Verify both clocks, audio continuity, stale-feed refusal, lost packets, quiet content, latency and peak memory. Automatic production switching remains separate.
+
+## Beta 14 · Install, upgrade and roll back
+
+Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check browser, Mac, phone, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set.
+
+**Exit check** · Clean install, upgrade and restore the previous version. Reopen a saved experiment. Compare output maps, quality models, resource hashes and public release notes to the installed binaries.
+
+## RC1 · Freeze and reproduce
+
+Freeze all five source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Any changed candidate must repeat the affected checks.
+
+## Stable 0.2.0 · Ship the tested set
+
+Promote one coordinated set only after checking the actual downloads, registry versions, site and installed applications. Publish supported workflows, reproducible examples, performance limits, abstentions, installation and rollback instructions.
+
+## After stable
+
+Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.

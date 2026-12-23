@@ -6,7 +6,7 @@
 * Inspect picture and audio readings at their timestamps. Gaps in a series stay visible.
 * Fix native picker recognition when WebKit rounds modification times. Retry interrupted browser capture when the window returns.
 * Try [saved local experiments](EXPERIMENTS.md) from the Mac menu or CLI companion. Keep each run in its own folder. Experiment validation is planned for Beta 9.
-* Plan broadcast alignment for Beta 8, experiments for Beta 9, MPEG-TS inspection for Beta 10 and installation checks for Beta 11. The [release plan](RELEASE.md#beta-3-to-stable) retains the fixed benchmark and five-project release.
+* Plan broadcast alignment for Beta 8, experiments for Beta 9, transport, splice and caption inspection for Beta 10, A/V measurements for Beta 11, scene and encoder review for Beta 12, live feed rehearsal for Beta 13 and installation checks for Beta 14. The [release plan](ROADMAP.md) retains the fixed benchmark and five-project release.
 
 * Add the [local AVC control](tests/ui/PREVIEW.md), isolate direct reads in a worker, discard failed batches and label playback fallback.
 * Clear the download state on cancellation. Check real picture and sound CSVs with [the phone kit](tests/ui/IPHONE.md).
