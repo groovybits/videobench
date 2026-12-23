@@ -163,7 +163,7 @@ impl AnnexB {
                 .get(..size)
                 .ok_or_else(|| invalid("truncated SEI payload"))?;
             let kind = classify(ty, payload);
-            if matches!(kind, Kind::Cea608 | Kind::CeaMixed) {
+            if matches!(kind, Kind::Cea608 | Kind::Cea708 | Kind::CeaMixed) {
                 if let Some(track) = self.captions.as_mut() {
                     track.record(pes, payload)?;
                 }
@@ -417,14 +417,14 @@ mod tests {
     }
 
     #[test]
-    fn mixed_carriage_ignores_708_and_invalid_triplets() {
+    fn mixed_carriage_separates_valid_608_and_708_triplets() {
         let mut parser = AnnexB {
             captions: Some(CaptionTrack::new([(0, 2, 90002)]).unwrap()),
             ..AnnexB::default()
         };
         let mut out = Vec::new();
         // Valid CC1 paint-on, invalid 608, digital data and odd-parity "OK".
-        let bytes = b"\x00\x00\x01\x06\x04\x17\xb5\x00\x31GA94\x03\x44\xff\xfc\x94\x29\xf8\x58\x58\xff\x58\x58\xfc\x4f\xcb\xff\x80";
+        let bytes = b"\x00\x00\x01\x06\x04\x17\xb5\x00\x31GA94\x03\x44\xff\xfc\x94\x29\xf8\x58\x58\xff\x01\x00\xfc\x4f\xcb\xff\x80";
         parser.push(false, pes(2), 400, bytes, &mut out).unwrap();
         parser.end(&mut out).unwrap();
         assert_eq!(out[0].kind, Kind::CeaMixed);
@@ -432,7 +432,7 @@ mod tests {
         parser.captions.unwrap().write_changes(&mut result).unwrap();
         assert_eq!(
             result,
-            b"screen\t0\t1\t14\t0\t0\tOK\ncaption_status\t0\t0\n"
+            b"dtv_packet\t0\t0\t0\nscreen\t0\t1\t14\t0\t0\tOK\ndtv_status\t0\ncaption_status\t0\t0\n"
         );
     }
 

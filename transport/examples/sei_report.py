@@ -2,9 +2,11 @@
 from collections import Counter
 import json
 from pathlib import Path
+import runpy
 import subprocess
 from threading import Timer
 
+DigitalReport = runpy.run_path(str(Path(__file__).with_name("digital_report.py")))["DigitalReport"]
 BINARY = Path(__file__).resolve().parents[1] / "target/debug/examples/sei"
 LIMIT = "SEI observations exceed the 2 MiB report budget. Choose a shorter recording."
 MAX_JSON = 2 * 1024**2
@@ -52,7 +54,9 @@ def _parse(stream, deck, codec, pes_map, budget, *, captions=False):
         remaining -= len(b',"captions":') + len(json.dumps(track, separators=(",", ":")))
         changes = track["changes"]
         resolved = set(anchors.values())
-        finished = False
+        digital = DigitalReport(resolved)
+        remaining -= digital.overhead
+        started = finished = False
     rows = []
     last, messages = -1, 0
     for line in iter(lambda: stream.readline(16384 if captions else 512), b""):
@@ -61,7 +65,15 @@ def _parse(stream, deck, codec, pes_map, budget, *, captions=False):
         if captions:
             if finished:
                 raise ValueError("Unexpected data after caption report")
+            if line.startswith(b"dtv_"):
+                started = True
+                remaining -= digital.consume(line, stream)
+                if remaining < 0:
+                    raise ValueError(LIMIT)
+                continue
             if line.startswith(b"screen\t"):
+                if digital.done:
+                    raise ValueError("Unexpected screen after digital summary")
                 screen = _screen(line, resolved, changes)
                 remaining -= len(json.dumps(screen, separators=(",", ":"))) + bool(changes)
                 if remaining < 0:
@@ -80,7 +92,7 @@ def _parse(stream, deck, codec, pes_map, budget, *, captions=False):
                     raise ValueError(LIMIT)
                 finished = True
                 continue
-            if changes or len(line) > 512:
+            if started or changes or len(line) > 512:
                 raise ValueError("Invalid SEI row in caption mode")
         tag, n, offset, program, pid, segment, pes, pts, nal, ty, size, kind = (
             line.decode("ascii").rstrip("\n").split("\t"))
@@ -102,9 +114,10 @@ def _parse(stream, deck, codec, pes_map, budget, *, captions=False):
             raise ValueError(LIMIT)
         rows.append(row)
     if captions:
-        if not finished:
+        if not finished or not digital.done:
             raise ValueError("Incomplete caption report")
         deck["captions"] = track
+        deck["digital"] = digital.data
     return rows
 
 

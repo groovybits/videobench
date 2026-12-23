@@ -198,7 +198,7 @@ if __name__ == "__main__":
     mode.add_argument("--cues", action="store_true", help="summarize recorded splice events by ID in JSON")
     mode.add_argument("--json", action="store_true", help="write a bounded console report instead of TSV")
     parser.add_argument("--captions", action="store_true",
-                        help="include decoded CEA-608 text in --json for local AVC or HEVC recordings")
+                        help="include decoded CEA-608 and supported CEA-708 text in --json for local AVC or HEVC recordings")
     parser.add_argument("--known-continuous", action="store_true",
                         help="confirm continuity of both recordings to estimate rates in JSON")
     parser.add_argument("reference", type=Path)

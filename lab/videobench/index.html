@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=ts114cc1">
+<link rel="stylesheet" href="./console.css?v=ts114dtv1">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=ts114cc1"></script>
+<script type="module" src="./bench.js?v=ts114dtv1"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -315,6 +315,7 @@
         <article id="ts-stats-0"></article>
         <article id="ts-stats-1"></article>
       </div>
+      <p id="ts-carriage-note" hidden>PMT descriptors list advertised teletext pages and ancillary streams at the selected picture. A registration alone cannot confirm OP-47 captions or page content.</p>
       <p>Prior PCR is the latest raw clock sample at or before the picture packet, in 27 MHz ticks. CC counts continuity errors. TEI counts packets flagged with transport errors. Per-PID counts cover the recording. Rates cover the indicated interval. Network arrival times are unavailable.</p>
     </details>
     <p>PTS and DTS use 90 kHz ticks. Pictures, packets and bytes start at zero. A dash means unavailable. An unpaired picture alone cannot establish packet loss.</p>
@@ -322,7 +323,7 @@
   <details id="ts-help"><summary>Create a transport report</summary>
     <p>Run the native reader from the transport folder on two short, single-program MPEG-TS recordings with MPEG-2, AVC or HEVC video. Open the resulting JSON here.</p>
     <code>python3 -IB examples/compare.py --json reference.ts candidate.ts &gt; transport.json</code>
-    <p>For AVC or HEVC, add <strong>--captions</strong> after --json to compare CC1–CC4. This puts readable caption text in your report. Leave it out to keep the text private.</p>
+    <p>For AVC or HEVC, add <strong>--captions</strong> after --json to compare CC1–CC4 and supported CEA-708 services. This puts readable caption text in your report. Leave it out to keep the text private.</p>
     <p>This view uses the native picture pairs in the report. It stays separate from the preview decks.</p>
   </details>
 </dialog>

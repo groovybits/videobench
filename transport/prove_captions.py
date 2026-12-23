@@ -156,12 +156,14 @@ def check(folder, name, times):
     assert report['pairs'] == [[i, i] for i in range(STEPS)]
     for i, deck in enumerate(report['decks']):
         assert [f[0] for f in deck['frames']] == times
+        assert deck['digital'] == {'format': 'cea708/1', 'packets': [], 'errors': [],
+                                   'changes': [], 'unresolved': 0}
         observed = deck['captions']
         assert observed == expected(bool(i)), (name, i, observed, expected(bool(i)))
         markers = sorted(r[0] for r in deck['sei'] if r[-1] == 'Cea608')
         assert markers == list(triplets(bool(i)))
         assert all(len(r) == 9 for r in deck['sei'])
-    assert {**report, 'decks': [{k: v for k, v in d.items() if k != 'captions'}
+    assert {**report, 'decks': [{k: v for k, v in d.items() if k not in ('captions', 'digital')}
                                 for d in report['decks']]} == plain
     # Exclude both EOC transmissions from the native display map. No timing
     # from adjacent pictures or the other deck should make CC1 or CC3 visible.

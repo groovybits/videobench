@@ -1,6 +1,6 @@
 # Compare closed captions on two recordings
 
-Beta 11 development supports CEA-608 services CC1 through CC4 in recorded AVC and HEVC transport streams. A picture can match even when the words change or arrive late. Use this view to check both.
+Beta 11 development supports CEA-608 services CC1 through CC4 in recorded AVC and HEVC transport streams. A picture can match even when the words change or arrive late. Use this view to check both. The same flag also enables [supported CEA-708 services](DIGITAL.md).
 
 ## Try it
 
@@ -27,7 +27,7 @@ The optional `decks[i].captions` object has format `cea608/1`. Each entry in `ch
 
 * `unresolved` counts skipped pairs with no unique picture anchor. `parity_errors` counts bytes with bad odd parity among anchored pairs. A corrupt byte discards its entire pair. One missing command can affect later screens. Blank output alone cannot prove captions were absent.
 * Start each recording with an empty decoder. Segments with a changed video selection are rejected. A timestamp can apply to more than one picture in a PES. Use one access unit per timestamp for picture-level attribution.
-* CEA-708 markers remain visible in the metadata panel. Digital services, teletext, OP-47, XDS, text services, background effects and flashing are outside this decoder.
+* XDS, text services, background effects and flashing are outside this CEA-608 decoder. See the [digital caption and signaling guide](DIGITAL.md) for teletext and OP-47 limits.
 * The overlay is a placement preview. It uses WebCodecs on progressive square-pixel 8-bit 4:2:0 AVC up to 1080p with complete packet anchors, an access unit delimiter, one slice per picture and parameter sets at the IDR. A seek reads back at most 120 pictures and 16 MiB. Color can vary on untagged material. Unsupported inputs, including HEVC, retain the independent text view. No video leaves the device.
 
 ## Reproduce the checks

@@ -30,6 +30,7 @@ def _parse(stream, program, known, budget, packets):
 
     ordinal = 0
     snapshot = None
+    private = set()
     clock = None
     for line in iter(lambda: stream.readline(65536), b""):
         if not line.endswith(b"\n"):
@@ -75,6 +76,7 @@ def _parse(stream, program, known, budget, packets):
             emit("pcr", [index, pid, int(fields[4])])
         elif kind == "table":
             snapshot = index, fields[4]
+            private.clear()
             clock = None
             if fields[4] == "Invalidated":
                 emit("tables", [index, "Invalidated", None, None, None, None, None])
@@ -87,6 +89,29 @@ def _parse(stream, program, known, budget, packets):
             if number == program:
                 emit("tables", [index, snapshot[1], number, pmt, pcr, pat_version, pmt_version])
                 clock = pcr
+                private = {int(item.split("/")[0]) for item in fields[10:] if item.endswith("/6")}
+        elif kind == "carriage":
+            # PMT signalling can name a PID whose payload never appears.
+            # The source position belongs to the table, not the payload.
+            if len(fields) != 10:
+                raise ValueError("Invalid descriptor row")
+            if int(fields[4]) != program:
+                continue
+            if (not result["tables"] or result["tables"][-1][0] != index or
+                    pid not in private or not 1 <= pid <= 8190):
+                raise ValueError("Descriptor without a private data stream in the selected PMT")
+            signal, lang, kind_code, magazine, page = fields[5:]
+            if signal in ("DVB", "VBI"):
+                code, mag, num = int(kind_code), int(magazine), int(page)
+                if not (len(lang) == 3 and lang.isalpha() and lang.islower() and
+                        0 <= code <= 31 and 1 <= mag <= 8 and 0 <= num <= 99):
+                    raise ValueError("Invalid teletext page")
+                emit("carriage", [index, pid, signal, lang, code, mag, num])
+            elif (signal in ("VANC", "SMPTE2038", "AncHint", "InvalidDVB", "InvalidVBI")
+                  and fields[6:] == ["-"] * 4):
+                emit("carriage", [index, pid, signal, None, None, None, None])
+            else:
+                raise ValueError("Unknown private data indication")
         elif kind == "pid_rate":
             number, measured_pid, start, ticks, count, bps = map(int, fields[4:])
             if not known or number != program:

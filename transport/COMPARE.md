@@ -27,7 +27,7 @@ A dash preserves missing information, including absent DTS. An unresolved anchor
 
 ## Export a console report
 
-Use `--json` to write a single `videobench.transport/1` object to standard output. Keep the two original TS files in the same deck order. The report contains no video, audio, paths or filenames. Adding [--captions](CAPTIONS.md) on AVC and HEVC recordings includes readable CEA-608 text. It contains SHA-256 fingerprints, so treat it as a record of the files you compared.
+Use `--json` to write a single `videobench.transport/1` object to standard output. Keep the two original TS files in the same deck order. The report contains no video, audio, paths or filenames. Adding [--captions](CAPTIONS.md) on AVC and HEVC recordings includes readable CEA-608 and [supported CEA-708 text](DIGITAL.md). It contains SHA-256 fingerprints, so treat it as a record of the files you compared.
 
 * `decks` holds reference A and candidate B in order. Each entry has a lowercase hexadecimal `sha256` over every original byte, integer `bytes`, `program`, `pid` and a `frames` array in display order.
 * Each frame is `[frame_pts, packet, byte, pes_pts, pes_dts, anchor]`. Units match the TSV columns. Missing numbers are `null`. The anchor is `Packet`, `MissingFramePts`, `NoPes` or `Ambiguous`.
@@ -67,6 +67,7 @@ The `transport` object on both decks contains the following arrays. Older report
 | rates | PID, packets in the measured interval, whole bits per second |
 | cues | first packet, last packet, PID, kind, event ID, raw PTS, adjustment, adjusted PTS, duration, auto return |
 | cue_errors | first packet, last packet, PID, diagnostic reason |
+| carriage (optional) | table packet, elementary PID, descriptor kind, language, teletext type, magazine and page. See [signaling limits](DIGITAL.md). |
 | cue_descriptors (optional) | cue index, ordinal, tag, status, segmentation event ID, type ID, duration, segment number, segments expected, sub-segment number, sub-segments expected, UPID type, UPID length |
 
 [Recorded SCTE-35 cues](CUES.md) describes the 90 kHz fields and the separate `--cues` summary.

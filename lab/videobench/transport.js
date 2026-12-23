@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture } from './transport-picture.js?v=ts114cc1';
+import { drawTransportPicture } from './transport-picture.js?v=ts114dtv1';
 
 // Display the native pair map only. Browser preview samples use different clocks.
 const mib = 1024 * 1024, cycle = 2 ** 33;
@@ -182,6 +182,24 @@ function validateCounters(deck) {
         clock=pcr;
         barrier=i;
     }
+    if ('carriage' in t) {
+        valid(Array.isArray(t.carriage));
+        const snapshots=new Set(t.tables.filter(r=>r[1]!=='Invalidated').map(r=>r[0]));
+        let index=-1;
+        for (const r of t.carriage) {
+            row(r,7);
+            const [i,pid,kind,lang,type,mag,page]=r;
+            valid(snapshots.has(i) && i>=index && int(pid,1,8190) && pid!==deck.pid);
+            index=i;
+            if (kind==='DVB' || kind==='VBI') {
+                valid(typeof lang==='string' && /^[a-z]{3}$/.test(lang) && int(type,0,31) &&
+                    int(mag,1,8) && int(page,0,99));
+            } else {
+                valid(['VANC','SMPTE2038','AncHint','InvalidDVB','InvalidVBI'].includes(kind) &&
+                    r.slice(3).every(item=>item===null));
+            }
+        }
+    }
     prior=-1;
     const kinds=['cc','tei','discontinuity','invalid_pcr'];
     for (const r of t.events) {
@@ -248,7 +266,8 @@ function validateCounters(deck) {
 
 // Return maximal gaps in displayed picture order, including heads and tails.
 export function parseTransport(text) {
-    check(typeof text==='string' && text.length<=2*mib,'Choose a transport report up to 2 MiB.');
+    check(typeof text==='string' && text.length<=2*mib && new TextEncoder().encode(text).length<=2*mib,
+        'Choose a transport report up to 2 MiB.');
     let doc;
     try { doc=JSON.parse(text); } catch { throw new Error('Could not read transport JSON.'); }
     check(doc?.format==='videobench.transport/1' && Array.isArray(doc.decks) &&
@@ -258,6 +277,7 @@ export function parseTransport(text) {
     decks.forEach(readDeck);
     decks.forEach(validateSei);
     decks.forEach(validateCaptions);
+    decks.forEach(validateDigital);
     if (decks.some(d=>'transport' in d)) decks.forEach(validateCounters);
     const next=[0,0], gaps=[[],[]];
     function advance(side,index) {
@@ -372,6 +392,50 @@ function mountStrip(canvas, data, side, jump) {
     };
 }
 
+// One PMT can advertise several pages on the same PID, or a PID with no
+// recorded packets. Expire the whole set when that snapshot ceases to apply.
+export function carriageLabel([,pid,kind,lang,type,mag,page]) {
+    const label='PID '+pid+' · ';
+    if (kind==='DVB' || kind==='VBI') {
+        return label+kind+' teletext · '+lang+' · Page '+mag+String(page).padStart(2,'0')+' · Type '+type;
+    }
+    const labels={VANC:'VANC registration',SMPTE2038:'SMPTE 2038 descriptor',
+        AncHint:'Empty ancillary descriptor',InvalidDVB:'Invalid DVB descriptor',InvalidVBI:'Invalid VBI descriptor'};
+    return label+labels[kind];
+}
+
+function mountCarriage(add,rows,letter) {
+    const byTable=new Map();
+    for (const row of rows) {
+        if (!byTable.has(row[0])) byTable.set(row[0],[]);
+        byTable.get(row[0]).push(row);
+    }
+    const title=add('p'), picker=add('select'), info=add('p');
+    title.className='ts-clock';
+    picker.setAttribute('aria-label',letter+' private stream descriptor');
+    info.className='ts-carriage';
+    let previous;
+    return table=>{
+        if (previous===table && previous!==undefined) return;
+        previous=table;
+        picker.replaceChildren();
+        const list=byTable.get(table?.[0])||[];
+        title.textContent='PMT descriptors · '+(!table || table[1]==='Invalidated'?'Unavailable':
+            list.length?list.length+' listed':'None listed');
+        picker.hidden=list.length<2;
+        info.textContent='';
+        picker.onchange=null;
+        if (!list.length) return;
+        if (!picker.hidden) {
+            const options=document.createDocumentFragment();
+            for (const row of list) options.append(new Option(carriageLabel(row)));
+            picker.append(options);
+        }
+        picker.onchange=()=>{info.textContent=carriageLabel(list[Math.max(0,picker.selectedIndex)]);};
+        picker.onchange();
+    };
+}
+
 function mountCounters(card, data, side, jump) {
     const deck=data.decks[side], letter='AB'[side];
     const {pids,events,tables,pcr,window:period,rates}=deck.transport;
@@ -414,6 +478,8 @@ function mountCounters(card, data, side, jump) {
             (rate?' · '+rate[2]+' bit/s over '+rate[1]+' packets':'');
     };
     select.onchange();
+    const carriage=data.decks.some(d=>d.transport.carriage?.length)?
+        mountCarriage(add,deck.transport.carriage||[],letter):null;
     const names={cc:'Continuity count',tei:'Transport error count',
         discontinuity:'Discontinuity flag',invalid_pcr:'Invalid PCR'};
     const history=[...events,...tables].sort((a,b)=>a[0]-b[0]);
@@ -440,6 +506,7 @@ function mountCounters(card, data, side, jump) {
     return packet=>{
         point(packet);
         const table=lastAt(tables,packet);
+        carriage?.(table);
         const row=lastAt(clocks.get(table?.[4])||[],packet);
         const flag=lastAt(events,packet);
         const sample=row && row[0]>=table[0] && (!flag || row[0]>flag[0]) ? row : null;
@@ -585,11 +652,102 @@ function validateCaptions(deck) {
     }
 }
 
+// Digital service numbers are independent of CC1–CC4. Only completed packets
+// can create visible windows. Corruption can also invalidate a previous screen.
+function validateDigital(deck) {
+    if (!('digital' in deck)) return;
+    const d=deck.digital, limit=4096*31;
+    const valid=ok=>check(ok,'Invalid CEA-708 packet, service or window.');
+    const row=(r,n)=>Array.isArray(r) && r.length===n;
+    const anchored=i=>int(i,0,deck.frames.length-1) && deck.frames[i][5]==='Packet';
+    valid(d?.format==='cea708/1' && int(d.unresolved,0,limit) &&
+        Array.isArray(d.packets) && d.packets.length<=limit &&
+        Array.isArray(d.errors) && d.errors.length<=limit &&
+        Array.isArray(d.changes) && d.changes.length<=Math.min(limit,63*deck.frames.length));
+    valid(!d.unresolved || (!d.packets.length && !d.changes.length && !d.errors.length));
+    const completed=new Set(), losses=new Set(), first=new Map();
+    let end=-1;
+    for (const packet of d.packets) {
+        valid(row(packet,4));
+        const [start,last,sequence,blocks]=packet;
+        valid(anchored(start) && anchored(last) && start>=end && last>=start &&
+            int(sequence,0,3) && Array.isArray(blocks) && blocks.length<=63);
+        end=last;
+        let size=0;
+        for (const block of blocks) {
+            valid(row(block,2) && int(block[0],1,63) && int(block[1],1,31));
+            size+=block[1]+(block[0]<7?1:2);
+            if (!first.has(block[0])) first.set(block[0],last);
+            completed.add(last*64+block[0]);
+        }
+        valid(size<=127);
+    }
+    let previousError=-1;
+    for (const error of d.errors) {
+        valid(row(error,3));
+        const [id,reason,n]=error;
+        valid(anchored(id) && id>=previousError && (reason==='unsupported' ? int(n,1,63) && completed.has(id*64+n) :
+            n===0 && ['truncated','sequence','orphan','block'].includes(reason)));
+        previousError=id;
+        losses.add(id*64+n);
+    }
+    let previous=-1;
+    for (const change of d.changes) {
+        valid(row(change,3));
+        const [id,n,windows]=change;
+        valid(anchored(id) && int(n,1,63) && first.get(n)<=id);
+        const key=id*64+n;
+        valid(key>previous);
+        previous=key;
+        if (windows===null) {
+            valid(losses.has(key) || losses.has(id*64));
+            continue;
+        }
+        valid(completed.has(key) && Array.isArray(windows) && windows.length<=8);
+        let prior=-1;
+        for (const window of windows) {
+            valid(row(window,9));
+            const [index,priority,relative,v,h,origin,height,width,runs]=window;
+            valid(int(index,prior+1,7) && int(priority,0,7) && int(relative,0,1) &&
+                int(v,0,relative?99:74) && int(h,0,relative?99:209) && int(origin,0,8) &&
+                int(height,1,15) && int(width,1,42) && Array.isArray(runs) && int(runs.length,1,height*width));
+            prior=index;
+            let cursor=0;
+            for (const run of runs) {
+                valid(row(run,4));
+                const [line,col,style,text]=run;
+                // Decoder emits one basic Latin, G1 or musical-note glyph per cell.
+                valid(int(line,0,height-1) && int(col,0,width-1) && int(style,0,255) &&
+                    typeof text==='string' && int(text.length,1,width-col) &&
+                    !/[^\x20-\x7e\xa1-\xac\xae-\xff\u266a]/u.test(text) && line*width+col>=cursor);
+                cursor=line*width+col+text.length;
+            }
+        }
+    }
+}
+
+function digitalTrack(deck,n) {
+    const d=deck.digital;
+    if (!d) return {rows:[],missing:'Digital captions unmeasured'};
+    if (d.unresolved) return {rows:[],missing:'Unresolved digital timing'};
+    const packets=d.packets.filter(p=>p[3].some(b=>b[0]===n));
+    if (!packets.length) return {rows:[],missing:d.errors.some(e=>!e[2])?
+        'Service '+n+' unknown after packet errors':'No service '+n+' observed'};
+    const errors=d.errors.filter(e=>!e[2] || e[2]===n);
+    return {rows:d.changes.filter(r=>r[1]===n),packets:packets.map(([a,b,seq])=>[b,a,seq]),errors};
+}
+
 // Compare the ages of the two latest screen changes at a saved pair. This
 // removes different PTS origins without guessing a match for a change in a gap.
-function screenAt(deck,rows,id) {
-    if (id===null || !deck.captions) return null;
-    const [start,,runs]=lastAt(rows,id) || [null,null,[]];
+function screenAt(deck,track,id) {
+    const {rows,missing,packets,errors}=track;
+    if (id===null || missing) return {note:id===null?'No picture selected':missing,screen:null};
+    const [start,,content]=lastAt(rows,id) || [null,null,[]];
+    const error=errors && lastAt(errors,id);
+    if (content===null || (error && (start===null || error[0]>start))) {
+        const note=error?.[1]==='unsupported'?'Unsupported service command':'Digital screen unavailable';
+        return {note:note+' · Picture '+(error?.[0]??start),screen:null};
+    }
     const frame=deck.frames[id], change=deck.frames[start];
     const pts=change?.[0]??null;
     let age=null;
@@ -598,11 +756,19 @@ function screenAt(deck,rows,id) {
         if (ticks!==null && ticks>=0) age=ticks;
     }
     const cells=[];
-    for (const [line,col,style,text] of runs) {
-        let pos=32*line+col;
-        for (const glyph of text) cells.push({pos:pos++,style,glyph});
+    function add(runs,window='') {
+        for (const [line,col,style,text] of runs) {
+            let pos=(packets?42:32)*line+col;
+            for (const glyph of text) {
+                cells.push({pos:packets?window+':'+pos:pos,style,glyph});
+                pos++;
+            }
+        }
     }
-    return {start,pts,age,cells,runs};
+    if (packets) {
+        for (const w of content) add(w[8],w.slice(1,8).join(','));
+    } else add(content);
+    return {screen:{start,pts,age,cells,runs:content,packet:packets && lastAt(packets,id)}};
 }
 
 function compareScreens(screens) {
@@ -627,7 +793,11 @@ function compareScreens(screens) {
 // unpaired A and B changes separately. Only one target is needed when both
 // services changed on a matched pair. Neither gaps nor caption text add pairs.
 export function captionTimeline(data,service) {
-    const tracks=data.decks.map(d=>(d.captions?.changes||[]).filter(row=>row[1]===service));
+    const digital=String(service).startsWith('d');
+    const tracks=data.decks.map(d=>digital?digitalTrack(d,Number(service.slice(1))):{
+        rows:(d.captions?.changes||[]).filter(row=>row[1]===Number(service)),
+        missing:d.captions?null:'Not measured'
+    });
     const ranks=data.decks.map(d=>new Array(d.frames.length));
     let rank=0;
     const next=[0,0];
@@ -637,7 +807,7 @@ export function captionTimeline(data,service) {
         rank++;
     }
     const positions=new Map();
-    tracks.forEach((rows,s)=>{
+    tracks.forEach(({rows},s)=>{
         const targets=pictureTargets(data,s);
         for (const [id] of rows) positions.set(ranks[s][id],targets[id]);
     });
@@ -646,12 +816,54 @@ export function captionTimeline(data,service) {
         const position=pair[0]===null?ranks[1][pair[1]]:ranks[0][pair[0]];
         const before=lastAt(changes,position-1);
         const after=lastAt(changes,position);
+        const views=data.decks.map((d,s)=>screenAt(d,tracks[s],pair[s]));
         return {
-            ...compareScreens(data.decks.map((d,s)=>screenAt(d,tracks[s],pair[s]))),
+            ...compareScreens(views.map(v=>v.screen)), notes:views.map(v=>v.note),
             previous:before?.[1],
             next:changes[after?after[2]+1:0]?.[1]
         };
     };
+}
+
+// Keep the text legible independently of the display size. Style changes
+// within a word must not insert spaces. Each occupied row gets its own line.
+export function digitalTranscript(windows) {
+    return windows.map(w=>{
+        const lines=[];
+        for (const [row,col,,text] of w[8]) lines[row]=(lines[row]||'').padEnd(col)+text;
+        return lines.filter(Boolean).map(line=>line.trim()).join('\n');
+    }).join('\n\n');
+}
+
+// Approximate placement in a 42 × 15 safe area. Keep the raw anchors in
+// comparison data, even where fitting a window moves its preview on screen.
+function drawDigital(grid,windows) {
+    function svgElement(parent,tag,attrs) {
+        const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+        for (const [k,v] of Object.entries(attrs)) el.setAttribute(k,String(v));
+        parent.append(el);
+        return el;
+    }
+    const body=document.createDocumentFragment();
+    const svg=svgElement(body,'svg',{class:'ts-digital-grid','aria-hidden':'true',viewBox:'0 0 420 225',preserveAspectRatio:'none'});
+    const fit=(value,max)=>Math.max(0,Math.min(value,max));
+    // Lower priority numbers appear in front. Preserve the exported order.
+    for (const w of [...windows].sort((a,b)=>b[1]-a[1] || b[0]-a[0])) {
+        const [id,,relative,v,h,origin,height,width,runs]=w;
+        const x=fit(420*h/(relative?99:209)-(origin%3)*width*5,420-width*10);
+        const y=fit(225*v/(relative?99:74)-Math.floor(origin/3)*height*7.5,225-height*15);
+        const group=svgElement(svg,'g',{'data-window':id,transform:'translate('+x+' '+y+')'});
+        for (const [line,col,style,text] of runs) {
+            const color=[4,2,0].map(shift=>85*((style>>shift)&3));
+            const length=text.length*10;
+            svgElement(group,'rect',{x:col*10,y:line*15,width:length,height:15,fill:'#000','fill-opacity':0.9});
+            const glyphs=svgElement(group,'text',{x:col*10,y:line*15+12,fill:'rgb('+color.join(',')+')',
+                'font-style':style&64?'italic':'normal','text-decoration':style&128?'underline':'none',
+                textLength:length,lengthAdjust:'spacingAndGlyphs'});
+            glyphs.textContent=text;
+        }
+    }
+    grid.replaceChildren(body);
 }
 
 function drawCaption(screen,reading) {
@@ -709,7 +921,9 @@ function captionPicture(screen,label,file,deck,enabled) {
 
 function mountCaptions(panel,data,jump,files) {
     panel.replaceChildren();
-    panel.hidden=!data.decks.some(d=>d.captions);
+    const hasDigital=data.decks.some(d=>d.digital &&
+        (d.digital.packets.length || d.digital.errors.length || d.digital.unresolved));
+    panel.hidden=!hasDigital && !data.decks.some(d=>d.captions);
     if (panel.hidden) return null;
     function add(parent,tag,text='',style='') {
         const el=document.createElement(tag);
@@ -718,16 +932,37 @@ function mountCaptions(panel,data,jump,files) {
         parent.append(el);
         return el;
     }
-    add(panel,'summary','Closed captions · CEA-608');
+    const standards=hasDigital?(data.decks.some(d=>d.captions)?'CEA-608 / 708':'CEA-708'):'CEA-608';
+    add(panel,'summary','Closed captions · '+standards);
     const nav=add(panel,'div','','ts-caption-nav');
     const service=add(nav,'select');
     service.id='ts-cc-service';
     service.setAttribute('aria-label','Caption service');
     let first;
-    for (let n=1;n<=4;n++) {
+    if (data.decks.some(d=>d.captions)) for (let n=1;n<=4;n++) {
         const counts=data.decks.map(d=>d.captions?.changes.filter(r=>r[1]===n).length);
         if (counts.some(Boolean)) first??=n;
         service.add(new Option('CC'+n+' · A '+(counts[0]??'—')+' / B '+(counts[1]??'—'),String(n)));
+    }
+    if (hasDigital) {
+        const services=new Set();
+        const totals=data.decks.map((deck,s)=>{
+            const d=deck.digital;
+            if (!d) return 'AB'[s]+' unmeasured';
+            for (const packet of d.packets) for (const [n] of packet[3]) services.add(n);
+            return 'AB'[s]+' '+(d.unresolved?d.unresolved+' unresolved words':
+                d.packets.length+' packets · '+d.errors.length+' errors');
+        });
+        add(panel,'p','CEA-708 · '+totals.join(' / ')+(services.size?'':' · No service decoded'),'ts-digital-summary');
+        for (const n of [...services].sort((a,b)=>a-b)) {
+            const counts=data.decks.map(d=>d.digital?.changes.filter(r=>r[1]===n).length);
+            first??='d'+n;
+            service.add(new Option('708 S'+n+' · A '+(counts[0]??'—')+' / B '+(counts[1]??'—'),'d'+n));
+        }
+    }
+    if (!service.length) {
+        nav.remove();
+        return null;
     }
     service.value=String(first||1);
     const prev=add(nav,'button','Previous change','console-key'), next=add(nav,'button','Next change','console-key');
@@ -751,47 +986,57 @@ function mountCaptions(panel,data,jump,files) {
         const screen=add(holder,'div','','ts-caption-screen');
         screen.id=s?'ts-cc-b':'ts-cc-a';
         const grid=add(screen,'div','','ts-caption-grid');
+        const transcript=add(card,'p','','ts-caption-transcript');
+        transcript.id=screen.id+'-text';
         const message=add(card,'p','','ts-picture-note');
         const picture=captionPicture(screen,message,files?.[s],d,
             ()=>panel.open && overlay.getAttribute('aria-pressed')==='true');
         const info=add(card,'p','','ts-caption-info');
-        if (d.captions) add(card,'p','Parity errors '+d.captions.parity_errors+' · Unresolved '+d.captions.unresolved,'ts-caption-errors');
+        const details=add(card,'p','','ts-caption-errors');
         let prior=null;
-        return (reading,id)=>{
+        return (reading,id,note)=>{
+            const digital=service.value.startsWith('d');
             heading.textContent='AB'[s]+' · '+(id===null?'Unpaired':'Picture '+id);
-            info.textContent=!d.captions?'Not measured':id===null?'No picture selected':
-                reading.start===null?'No earlier change':(reading.cells.length?'Changed':'Cleared')+
-                    ' on picture '+reading.start+' · PTS '+(reading.pts??'—');
+            info.textContent=note || (reading.start===null?'No earlier change':(reading.cells.length?'Changed':'Cleared')+
+                ' on picture '+reading.start+' · PTS '+(reading.pts??'—'));
+            const packet=reading?.packet;
+            details.textContent=digital?(packet?'Sequence '+packet[2]+' · Packet pictures '+packet[1]+'–'+packet[0]:''):
+                d.captions?'Parity errors '+d.captions.parity_errors+' · Unresolved '+d.captions.unresolved:'';
             picture(reading?id:null);
             if (prior===reading?.runs) return;
             prior=reading?.runs;
+            transcript.textContent=digital && reading?digitalTranscript(reading.runs):'';
+            transcript.hidden=!transcript.textContent;
             screen.hidden=!reading;
-            if (reading) drawCaption(grid,reading);
-            else grid.replaceChildren();
+            if (!reading) grid.replaceChildren();
+            else if (digital) drawDigital(grid,reading.runs);
+            else drawCaption(grid,reading);
         };
     });
     add(panel,'p','Service counts show screen changes. Δ compares the latest changes against the selected picture pair. Positive means B changed later.');
     if (data.decks.some(d=>d.captions?.parity_errors || d.captions?.unresolved)) {
-        add(panel,'p','Some caption data was skipped. A blank screen can mean the decoder missed a change.');
+        add(panel,'p','Some CEA-608 data was skipped. A blank CC1–CC4 screen can mean a change was missed.');
     }
-    let selected, read=captionTimeline(data,Number(service.value));
+    if (hasDigital) add(panel,'p','708 timing uses completed packets. Window positions in the preview are approximate.');
+    let selected, read=captionTimeline(data,service.value);
     function draw(pair) {
         selected=pair;
-        const {screens,differences,delta,previous,next:following}=read(pair);
+        const {screens,differences,delta,previous,next:following,notes}=read(pair);
         prev.disabled=!previous;
         next.disabled=!following;
         prev.onclick=()=>jump(...previous);
         next.onclick=()=>jump(...following);
-        if (!screens.every(Boolean)) status.textContent=pair.includes(null)?'Unpaired picture · No comparison':'Captions not measured on both decks';
+        if (!screens.every(Boolean)) status.textContent=pair.includes(null)?'Unpaired picture · No comparison':
+            notes.map((note,s)=>note?'AB'[s]+' · '+note:'').filter(Boolean).join(' / ');
         else {
             const summary=differences.length?'Differences · '+differences.join(', '):
                 screens[0].cells.length?'Same visible screen':'Both screens blank';
             status.textContent=summary+(delta===null?' · Timing unavailable':
                 ' · Δ '+(delta>0?'+':'')+Number((delta/90).toFixed(3))+' ms ('+delta+' ticks)');
         }
-        views.forEach((show,s)=>show(screens[s],pair[s]));
+        views.forEach((show,s)=>show(screens[s],pair[s],notes[s]));
     }
-    service.onchange=()=>{read=captionTimeline(data,Number(service.value));draw(selected);};
+    service.onchange=()=>{read=captionTimeline(data,service.value);draw(selected);};
     function toggle(on) {
         overlay.setAttribute('aria-pressed',String(on));
         overlay.textContent=on?'Hide pictures':'Show pictures';
@@ -986,6 +1231,7 @@ export function mountTransport(pause) {
             ' / B '+(data.decks[1].frames.length-n);
         const available=!!data.decks[0].transport;
         el('counters').hidden=!available;
+        el('carriage-note').hidden=!data.decks.some(d=>d.transport?.carriage?.length);
         mountCues(cues,data);
         showSei=mountSei(sei,data,jump);
         showCaptions=mountCaptions(captions,data,jump,files);

@@ -132,6 +132,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     write!(out, "\t{es}/{kind}")?;
                 }
                 writeln!(out)?;
+                // The packet locates the snapshot. The signalled elementary
+                // PID may have no actual packets in this recording.
+                for (es, signal) in &p.carriage {
+                    let (label, page) = signal.fields();
+                    write!(
+                        out,
+                        "carriage\t{index}\t{offset}\t{es}\t{}\t{label}",
+                        p.number
+                    )?;
+                    if let Some(page) = page {
+                        writeln!(
+                            out,
+                            "\t{}\t{}\t{}\t{}",
+                            page.language, page.kind, page.magazine, page.page
+                        )?;
+                    } else {
+                        writeln!(out, "\t-\t-\t-\t-")?;
+                    }
+                }
             }
         }
         for (kind, n) in [
