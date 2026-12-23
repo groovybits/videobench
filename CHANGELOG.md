@@ -14,6 +14,7 @@
 * Added [matched VMAF](NATIVE-VMAF.md), full-file checks, model plots, gaps and CSV and JSON exports. Browser scoring requires a native report.
 * [Check playback retries](tests/ui/CAPTURE.md#lose-one-callback-on-a-separate-file) against exact picture IDs and CSV times after a lost callback. Test a second loss, a changed picture and a real source gap separately.
 * Build the [tape preview](tools/tape-window/README.md) from the current player, reject incomplete saved comparisons and check that a failed save leaves no partial tape.
+* Clarified planned transport and caption features in the [roadmap](ROADMAP.md).
 
 ## Development · Working pictures
 
