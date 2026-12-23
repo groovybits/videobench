@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=review13">
+<link rel="stylesheet" href="./console.css?v=recorded131">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=review13"></script>
+<script type="module" src="./bench.js?v=recorded131"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -55,6 +55,17 @@
   <dialog id="options-view" aria-labelledby="options-title">
     <div class="row"><h2 id="options-title">Analyzers</h2><button class="console-key" type="button" id="options-close">Done</button></div>
     <p class="gi-brand">Fueled by Groovy Super Intelligence (GSI 🇺🇸)</p>
+    <p id="input-kind">Choose what to measure with your local clips.</p>
+    <label><input type="checkbox" autocomplete="off" id="auto-mux" checked><span><b>Transport stream</b>Scan packets when you load a TS recording. Turn off to skip the scan. Scan A and Scan B still work manually.</span></label>
+    <label><input type="checkbox" autocomplete="off" id="auto-audio"><span><b>Audio and A/V drift</b>Measure available local soundtracks after Inspect or Compare. This can take the full playing time per deck.</span></label>
+    <label><input type="checkbox" autocomplete="off" id="auto-ai"><span><b>GSI 🇺🇸 · TS error patterns</b>Use only counts from 96 packet intervals. This experimental model learned from synthetic examples. It cannot determine the cause of a fault.</span></label>
+    <label for="ai-backend">Local model <select id="ai-backend" disabled autocomplete="off">
+      <option value="auto">Auto · WebGPU or CPU</option>
+      <option value="wasm">CPU · WebAssembly</option>
+      <option value="webgpu">WebGPU only</option>
+    </select></label>
+    <label class="queue-quality"><input type="checkbox" autocomplete="off" id="auto-vmaf"><span><b id="queue-label">VMAF after Compare</b>Optional second pass on both full files. You can also run it later from VMAF.</span></label>
+    <p id="options-note">Live feeds and URL inputs skip offline audio and VMAF.</p>
     <div class="setup-assist">
       <label for="setup-request">What do you want to check?</label>
       <textarea id="setup-request" rows="2" maxlength="240" autocomplete="off" spellcheck="false" placeholder="Check audio sync and packet errors, skip VMAF"></textarea>
@@ -63,17 +74,6 @@
       <p id="setup-proposal" role="status"></p>
       <small>Local keyword guide · No model download. Apply can start a TS scan for a loaded recording.</small>
     </div>
-    <p>Frame alignment runs with Compare. Choose the extra work to run on this device.</p>
-    <label><input type="checkbox" autocomplete="off" id="auto-mux" checked><span><b>Transport stream</b>Scan packets when you load a TS recording. Turn off to skip the scan. Scan A and Scan B still work manually.</span></label>
-    <label><input type="checkbox" autocomplete="off" id="auto-audio"><span><b>Audio and A/V drift</b>Measure available local soundtracks after Inspect or Compare. This can take the full playing time per deck.</span></label>
-    <label><input type="checkbox" autocomplete="off" id="auto-vmaf"><span><b>VMAF after Compare</b>Score two completed local files in a separate pass. Uses the full files, including outside the preview window.</span></label>
-    <label><input type="checkbox" autocomplete="off" id="auto-ai"><span><b>GSI 🇺🇸 · TS error patterns</b>Use only counts from 96 packet intervals. This experimental model learned from synthetic examples. It cannot determine the cause of a fault.</span></label>
-    <label for="ai-backend">Local model <select id="ai-backend" disabled autocomplete="off">
-      <option value="auto">Auto · WebGPU or CPU</option>
-      <option value="wasm">CPU · WebAssembly</option>
-      <option value="webgpu">WebGPU only</option>
-    </select></label>
-    <p id="options-note">Extra audio and VMAF passes stay off for URLs and live feeds. Manual analysis remains available for compatible recordings.</p>
   </dialog>
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
   <div class="quick-tools" role="group" aria-label="Tapes, encoding and quality">
@@ -289,6 +289,11 @@
         <button type="button" class="console-key" id="ts-pick-b">Scan B…</button>
         <input id="ts-scan-a" type="file" accept=".ts,video/mp2t" hidden>
         <input id="ts-scan-b" type="file" accept=".ts,video/mp2t" hidden>
+      </div>
+      <div id="ts-offline" hidden>
+        <label><input type="checkbox" id="ts-queue" autocomplete="off"><span id="ts-queue-name">VMAF after Compare</span></label>
+        <button type="button" class="console-key" id="ts-quality" aria-haspopup="dialog" aria-controls="vmaf-view">Run VMAF</button>
+        <small id="ts-quality-note"></small>
       </div>
       <div id="ts-meter" data-side="a">
         <div class="ts-deck-switch" hidden>

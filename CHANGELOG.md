@@ -1,5 +1,10 @@
 # GroovyVideoBench changes
 
+## Beta 13 development · Recorded transport defaults and Mac 12.4
+
+* Turn on packet analysis, audio and drift checks, and GSI 🇺🇸 error hints for local TS recordings. Respect manual choices for the rest of the session. Audio requires a playable track.
+* In MPEG-TS, queue optional full-file VMAF with a browser scan or a Mac comparison, or choose **Run VMAF** afterward. A browser packet scan can score two compatible originals even without preview playback. Live inputs never start VMAF.
+
 ## Beta 13 development · TapeDeck and Mac 12.3
 
 * Open **Tapes** to use TapeDeck on the web and Mac. Public HLS links, local tape IDs and stored reports are unchanged.

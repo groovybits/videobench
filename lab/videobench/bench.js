@@ -109,7 +109,7 @@ setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expande
 function sync() {
     $('options-open').disabled=!!task;
     const online=!!(fromURL.a || fromURL.b);
-    $('auto-vmaf').disabled=$('auto-audio').disabled=online;
+    recordingOptions(online);
     $('options-open').title=online?'URL inputs · Offline passes unavailable':'Select optional analysis passes';
     $('encoder-quick').disabled = $('encoder-open').disabled = !!task;
     $('variant').disabled = !!task;
@@ -214,6 +214,7 @@ function choose(side, file, remote = false) {
     selectLocal(side,remote ? null : file);
     packetOnly[side]=false;
     recordings[side]=null;
+    scoredScan=null;
     meter.reset(side);
     if (desktop && !remote && (isTransportPreview(file) || /\(TS copy \d+ · P\d+(?: · video only)?\)\.mp4$/.test(file?.name || ''))) {
         if (autoTransport(side,file,selected[side])) $('tab-ts').click();
@@ -477,6 +478,7 @@ function select(side, list, remote = false, dropped = false) {
     reset(ready ? 'Ready to compare' : 'Deck loaded', local ? 'Play or analyze from each start to the end.' :
         ready ? 'Compare matching footage or inspect separately.' : 'Inspect this deck or load the other clip.');
     sync();
+    if(valid && !remote) queueScannedPair();
     if (!valid) status('Choose one nonempty video per deck.', true);
     else if (isTransportPreview(file)) status('Temporary TS preview. Measurements describe this converted copy. Choose the original for VMAF or encoding.');
     else status(local ? 'Set your start times and choose Play, Inspect or Compare.' :
@@ -1139,6 +1141,68 @@ const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
 // TS source for a rescan and clear every reading when its deck changes.
 const recordings={a:null,b:null}, muxReadings={a:null,b:null};
 const extraOptions=$('options-view');
+// Default only the switches the operator has not set in this session.
+// A TS preview or stream copy on Mac still represents a recording.
+const overrides=new Set();
+const queueVmaf=$('auto-vmaf'), tsQueue=$('ts-queue');
+for (const key of ['audio','ai','mux','vmaf']) {
+    $('auto-'+key).addEventListener('change',()=>{
+        overrides.add(key);
+        if (key==='vmaf') tsQueue.checked=queueVmaf.checked;
+    });
+}
+tsQueue.onchange=()=>{
+    queueVmaf.checked=tsQueue.checked;
+    queueVmaf.dispatchEvent(new Event('change'));
+};
+$('ts-quality').onclick=()=>$('vmaf-inspect').click();
+function recordingOptions(online) {
+    const recorded=sides.some(side=>recordings[side]);
+    const raw=sides.some(side=>packetOnly[side]);
+    const converted=sides.some(side=>isTransportPreview(files[side]));
+    const queueBlocked=online || converted || (raw && !!desktop) || sides.some(side=>scanMode(side)!=='off');
+    for (const key of ['ai','audio']) {
+        const control=$('auto-'+key);
+        if (overrides.has(key) || control.checked===recorded) continue;
+        control.checked=recorded;
+        if (key==='ai') refreshPatterns();
+    }
+    $('auto-audio').disabled=online;
+    queueVmaf.disabled=queueBlocked;
+    tsQueue.disabled=queueBlocked || !!task;
+    tsQueue.checked=queueVmaf.checked;
+    const label=raw && !desktop?'VMAF after TS scan':'VMAF after Compare';
+    display('ts-queue-name',label);
+    display('queue-label',label);
+    display('input-kind',online?'URL input · Offline passes unavailable':
+        recorded?'TS recording · Packet, audio and error checks start on. You can change each one.':
+        'Local files · Choose which checks to run.');
+    show('ts-offline',recorded && !online);
+    const both=!!(localFiles.a && localFiles.b);
+    $('ts-quality').disabled=!!task || queueBlocked;
+    display('ts-quality',both?'Run VMAF':'Choose VMAF clips');
+    const note=online?'Live feeds and URL inputs skip offline audio and VMAF.':
+        queueBlocked?'For VMAF, load both progressive originals on the decks without field processing or a converted preview.':
+        raw?'Packet scans have no playback audio. VMAF reads two complete single-video files.':
+        'Score two full local files now or with the next comparison.';
+    display('ts-quality-note',note);
+    display('options-note',note);
+}
+
+// A browser packet scan never reaches the paired player. Queue the same
+// offline scorer once for these two source identities, after the last scan.
+let scoredScan=null;
+function queueScannedPair() {
+    if (desktop || !sides.some(side=>packetOnly[side]) || !queueVmaf.checked ||
+        queueVmaf.disabled || task || fromURL.a || fromURL.b || !comparisonFiles() ||
+        sides.some(side=>recordings[side] && !muxReadings[side]?.packets) ||
+        document.querySelector('dialog[open]')) return;
+    const pair=localFiles;
+    if (scoredScan && scoredScan.a===pair.a && scoredScan.b===pair.b) return;
+    scoredScan={...pair};
+    void vmaf.runAfterCompare();
+}
+
 const setupRequest=$('setup-request'), setupApply=$('setup-apply');
 let planned=null;
 function forgetPlan() {
@@ -1172,7 +1236,9 @@ setupApply.onclick=()=>{
     if(!planned || task)return;
     for(const key of ['ai','mux','audio','vmaf']) {
         const el=$('auto-'+key);
-        const value=!el.disabled && planned.checks[key];
+        if(el.disabled)continue;
+        overrides.add(key);
+        const value=planned.checks[key];
         if(el.checked===value)continue;
         el.checked=value;
         el.dispatchEvent(new Event('change'));
@@ -1310,6 +1376,7 @@ function reportTransport(side,d) {
         d.packets.toLocaleString()+' packets · '+d.cc+' CC · '+d.tei+' TEI · '+d.crc+' CRC · '+d.invalid+
         ' malformed'+(d.tail?' · '+d.tail+' trailing bytes':'');
     reportLine('report-mux-'+side,text && title+text,'ts');
+    if (d?.packets) queueScannedPair();
 }
 function reportQuality(data) {
     reportLine('report-quality',data?.text,'vmaf');
@@ -1453,8 +1520,8 @@ function scanRecording(side,file,manual=false) {
     $('name-'+side).title=name+' · Packet scan only';
     $('pick-'+side).classList.add('picked');
     reset('Transport monitor','Review program traffic and clocks in MPEG-TS.');
-    sync();
     recordings[side]={file};
+    sync();
     if (!manual && !$('auto-mux').checked) {
         status('TS scan off · Turn on Transport stream in Analyzers or use Scan in MPEG-TS.');
         return;

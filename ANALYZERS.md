@@ -2,14 +2,20 @@
 
 **GroovyVideoBench · Fueled by Groovy Super Intelligence (GSI 🇺🇸)**
 
+Choose a recorded `.ts` on either deck. **Transport stream**, **Audio and A/V drift** and **GSI 🇺🇸 · TS error patterns** start enabled. An explicit change, including an applied suggestion, takes precedence for the rest of this session. Removing the last recording restores untouched defaults.
+
+**MPEG-TS → VMAF** is optional. Check **VMAF after TS scan** before loading the second file in the browser. On Mac, load both compatible recordings with **Choose file** and check **VMAF after Compare**. For an existing pair choose **Run VMAF** in MPEG-TS at any time after analysis. Scoring reads the full local files and requires one supported video track in each. A converted Mac preview cannot stand in for the original.
+
+A browser packet scan has no playback soundtrack to measure. Audio runs after Inspect or Compare on playable decks. The Mac **Scan A** and **Scan B** buttons inspect packets only. Use the deck pickers for audio or quality. URL inputs never start these offline passes.
+
 Open **Analyzers**. Try “check audio sync and packet errors, skip VMAF”. Choose **Suggest settings**, read the four switches, then choose **Apply** or set them yourself. This first guide recognizes keywords locally. It never sends instructions to an encoder, a social account or a remote model. Check the proposed switches before applying them.
 
 | Switch | What it reads | When it works |
 | --- | --- | --- |
 | Transport stream | Original packets, program tables and clocks | On by default for TS recordings. Uncheck to cancel or skip a scan. **Scan A** and **Scan B** still work. |
-| Audio and A/V drift | Available rendered soundtracks | Optional after Inspect or Compare on local files. Each track can take its playing time. Use **Audio** to cancel. Drift requires matching pictures and distinct shared sound. |
-| VMAF | Matched pictures from two completed local files | Optional after Compare. The [scoring profile](NATIVE-VMAF.md) applies to the full files. No live VMAF. |
-| GSI 🇺🇸 transport hints | Error counts by position in the recording | Optional. A [small model](tools/transport-ai/README.md) can flag clustered, recurring or distributed errors. It cannot diagnose the network. |
+| Audio and A/V drift | Available rendered soundtracks | On for TS recordings after Inspect or Compare on local files. Each track can take its playing time. Use **Audio** to cancel. Drift requires matching pictures and distinct shared sound. |
+| VMAF | Matched pictures from two completed local files | Optional after Compare or a browser TS scan. The [scoring profile](NATIVE-VMAF.md) applies to the full files. No live VMAF. |
+| GSI 🇺🇸 transport hints | Error counts by position in the recording | On for TS recordings. A [small model](tools/transport-ai/README.md) can flag clustered, recurring or distributed errors. It cannot diagnose the network. |
 
 The **Report** links to the available readings. Select **What should I check?** for plain-language notes. With two or more observations, an optional installed browser language model can suggest which one to read first. Only an existing note can be selected. No language model is downloaded. The standard order remains available on every supported browser. [Compare local selectors](tools/transport-ai/explain/README.md) on generated questions.
 
@@ -36,6 +42,7 @@ node tests/quality/transport-ai.mjs
 node tests/ui/packet-meter.cjs
 node tests/ui/vmaf-after-compare.cjs
 node tests/ui/analyzers.cjs
+node tests/ui/recorded-ts.cjs
 ```
 
 The browser uses WebGPU if available, with WebAssembly on the CPU as the fallback. The separate Candle tool supports CPU, optional Metal and an unverified CUDA build option. The tests use generated data. They check behavior and numerical agreement. They cannot establish real-world model accuracy or guarantee a particular device will accelerate inference.

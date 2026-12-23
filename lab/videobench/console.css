@@ -964,3 +964,12 @@ header .gvb span{color:#92edd4}
 #options-view .setup-assist p:empty{display:none}
 #options-view .setup-assist small{display:block;margin:7px 0 0;color:#b2c9d2}
 #options-view .gi-brand{border-left:3px solid #d76e70;padding-left:9px}
+
+/* Recorded transport controls stay with the packet readings on narrow screens. */
+#ts-offline:not([hidden]){display:flex;flex-wrap:wrap;gap:.35rem .55rem;align-items:center;padding:8px;margin:6px 0;border:1px solid #45685f;border-radius:5px;background:#0c2023}
+#ts-offline label{display:flex;align-items:center;flex:1 1 9rem;gap:7px;min-height:36px;color:var(--aqua);font:650 .82rem/1.25 system-ui;cursor:pointer}
+#ts-offline input{margin:0;flex:none;width:19px;height:19px;accent-color:var(--aqua)}
+#ts-offline small{flex:1 0 100%;color:#c7d9db;font:500 .73rem/1.35 system-ui}
+#ts-offline button{min-height:36px;padding:6px 9px}
+#options-view #input-kind{color:var(--aqua);font-weight:600}
+#options-view .queue-quality{background:#11282b;padding:.7rem;border:1px solid #48756d;border-radius:6px}
