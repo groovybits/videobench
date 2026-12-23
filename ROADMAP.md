@@ -1,6 +1,6 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 7 is available. Beta 8.2 is in development.** [FrameAlign 0.3.0-beta.7](https://crates.io/crates/framealign/0.3.0-beta.7) and [FFmpeg PHAlign 0.2.0-beta.7](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.7) are on crates.io. Both downloaded archives match the reviewed packages. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build. The current work is reporting, playback and the experiment workflow. The existing tests guard against regressions.
+**Beta 7 is available. Beta 8 step 8.3 is in development.** [FrameAlign 0.3.0-beta.7](https://crates.io/crates/framealign/0.3.0-beta.7) and [FFmpeg PHAlign 0.2.0-beta.7](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.7) are on crates.io. Both downloaded archives match the reviewed packages. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build. The current work is reporting, playback and the experiment workflow. The existing tests guard against regressions.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -12,13 +12,13 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 
 ## Beta 8 · Functional repairs and clear results
 
-**In progress · 8.2** · [Rust CLI](https://github.com/groovybits/framealign/commit/b1406f5bd4be87f9b1a8d243a0355def526c5099) and [FFmpeg](https://github.com/groovybits/ffmpeg-phalign/commit/ad2510ca2a1d598869d9d87a70bd66dcb297f51c) development builds can now limit exports and report unmatched intervals. A clean build passed 18 video cases and two A/V checks. Eight default comparisons agreed with Beta 7. Limiting a 60-pair export to 37 reported 23 omissions and preserved both audio tracks. Video input and memory limits still apply. Next we’ll show holds and timestamp jumps and explain which causes remain uncertain.
+**In progress · 8.3** · Check cadence, field order and clock changes. [Step 8.2](https://ensomnia.net/lab/news/where-the-frames-went/) passed on the [Rust CLI](https://github.com/groovybits/framealign/blob/438325e3879635ddb51c8fd87959b46bc339173d/README.md#read-the-timeline) and [FFmpeg](https://github.com/groovybits/ffmpeg-phalign/blob/98c30c93313a3710777e675a153ecb08040bf8e7/README.md#read-the-timeline) development branches. Limiting 60 pairs to 37 preserved both soundtracks. The [timeline check](https://github.com/groovybits/ffmpeg-phalign/blob/98c30c93313a3710777e675a153ecb08040bf8e7/verify_timeline.py) covered 16 CLI cases, 20 filter cases and one clock jump. In both orders an eight-picture change remained visible beyond a seven-pair export. The report leaves the cause open.
 
 | Step | Deliverable | Acceptance check |
 | --- | --- | --- |
 | 8.1 · Closed | Keep the existing regression cases fixed. | Completed 386 comparisons in both directions. No new wrong pairs or lost correct pairs. The fixed suite now checks for regressions. |
-| 8.2 · Output controls and gaps | Let the user limit the number of emitted pairs independently of input length. Show missing sections, repeats, lead-ins, substitutions and discontinuities. | The CLI and both filter outputs agree. A limit of 37 on 60 available matches emits the first 37. Show omitted matches separately from gaps. Leaving the limit off preserves output. |
-| 8.3 · Cadence and clock reporting | Explain field order, rate conversions, timestamps, repeats, inserted and dropped frames using existing matches. | Verify reports against known timestamps for standard broadcast rates and variable-rate video. Keep generated pictures separate from original source frames. |
+| 8.2 · Passed · Output controls and gaps | Let the user limit the number of emitted pairs independently of input length. Show missing sections, repeats, lead-ins, possible substitutions and discontinuities. | The CLI and both filter outputs agree. A limit of 37 on 60 available matches emits the first 37. Show omitted matches separately from gaps. Leaving the limit off preserves output. |
+| 8.3 · Active · Cadence and clock reporting | Explain field order, rate conversions, timestamps, repeats, inserted and dropped frames using existing matches. | Verify reports against known timestamps for standard broadcast rates and variable-rate video. Keep generated pictures separate from original source frames. |
 | 8.4 · FFmpeg processing | Handle buffer limits, cancellation, partial output and end of stream. | Exercise both input orders and both output pads. Verify timestamps, pixels, memory limits and clear failures. |
 | 8.5 · Playback | Finish the Mac, web and phone checks. Preserve shared player behavior and exports. | Test Spaces, background processing, real phone clips, long playback, Firefox fallback, Safari counters, source changes and exports. |
 

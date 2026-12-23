@@ -1,6 +1,8 @@
 # GroovyVideoBench changes
 
-## Development · Beta 8.2
+## Development · Beta 8
+
+* Step 8.3 covers cadence and field order. The [timeline report](https://github.com/groovybits/ffmpeg-phalign/blob/98c30c93313a3710777e675a153ecb08040bf8e7/verify_timeline.py) from step 8.2 shows quiet intervals, repeated thumbnails and clock changes beyond an export limit. This is available in the paired native development builds.
 
 * [Export controls and unmatched ranges](ROADMAP.md#beta-8--functional-repairs-and-clear-results) are available in the native development builds. The public player remains on Beta 7.
 
