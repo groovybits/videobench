@@ -59,3 +59,13 @@ node reopen.cjs /path/to/staged/hls-video-gallery
 ```
 
 The test assigns two different media types to the public **Current** files, picks the second of two encodes and saves a comparison. It verifies both filenames, media types, byte counts and SHA-256 digests, then reloads the page, restores independent start times and runs a fresh comparison. It also exercises playback of an older tape and refuses two incomplete or invalid restores. This is a desktop Chrome page reload. Closing the browser, switching profiles and relaunching the Mac app are separate checks.
+
+## Direct controls in the tape window
+
+The tape window serves player modules from the Labs player directory, including the encoder loaded on first use. To check the staged copy, use the complete gallery fixtures with their poster images and a folder containing the generated AVC reference from [the direct control test](../../tests/ui/direct.cjs).
+
+```sh
+node tools/tape-window/direct.cjs "$gallery" "$clips"
+```
+
+This opens **Encode**, chooses the reference, makes B and then runs **Run VMAF** on the completed files. It checks that the scoring module stays unloaded until requested.

@@ -18,8 +18,17 @@ def render(root):
     modules = re.findall(r'<script type="module" src="\./bench\.js\?v=[A-Za-z0-9._-]+"></script>', html)
     if len(modules) != 1:
         raise ValueError('Expected one versioned player module')
-    assert js.endswith('clear();\n') and "function select(side," in js
-    js = js.replace("from './", "from '/lab/videobench/").replace("new URL('./engine/", "new URL('/lab/videobench/engine/")
+    # The player initializes the deck and then mounts the direct encoder.
+    # Match top-level calls without prescribing the final line in the module.
+    for hook in ('clear();', 'mountEncoderEditor(select);'):
+        if js.splitlines().count(hook) != 1:
+            raise ValueError('Missing or duplicate player hook: ' + hook)
+    # This file runs from /hls-video-gallery/assets/. Resolve the player’s
+    # imports, lazy encoder and module workers against their original base.
+    pattern = r"""(\bfrom\s+|\b(?:import|new URL)\(\s*)(['"])\./"""
+    js = re.sub(pattern, r'\1\2/lab/videobench/', js)
+    if "import('/lab/videobench/quick-encode.js?" not in js:
+        raise ValueError('Expected the versioned direct encoder in the shared player')
     js = js.replace('No uploads or persistent storage.', 'Optional local tape storage on Save.')
     script = assets/'bench-tapes.js'
     script.write_text(js+'\n'+(HERE/'shelf.js').read_text())
