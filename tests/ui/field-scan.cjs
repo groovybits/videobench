@@ -66,6 +66,9 @@ run(async (p,fixture) => {
             switch(m.op) {
                 case 'select': case 'begin': case 'end': case 'current': return true;
                 case 'inspect': return {width:320,height:180,durationUs:240000};
+                case 'vmaf':
+                    state.quality=m;
+                    throw Error('Native picture settings received.');
                 case 'scanOpen':
                     state.opens.push([m.side,m.scan]);
                     if (state.mode==='mixed') throw Error('Separate mixed scan intervals.');
@@ -211,8 +214,13 @@ run(async (p,fixture) => {
     assert.match(await el('scan-readout-b').innerText(),/640×360 · full/);
     await el('tab-vmaf').click();
     await el('vmaf-inspect').click();
-    assert(await el('vmaf-run').isDisabled());
-    assert.match(await el('vmaf-state').textContent(),/Size & luma/);
+    await p.locator('#vmaf-feedback[data-state=error]').waitFor();
+    assert.match(await el('vmaf-profile').textContent(),/Size & luma/);
+    assert.match(await el('vmaf-state').textContent(),/Native picture settings received/);
+    const request=await p.evaluate(()=>window.scanTest.quality);
+    assert.deepEqual(request.picture,[
+        {range:'limited',crop:[0,0,0,0],target:[],kernel:'lanczos'},
+        {range:'full',crop:[0,4,0,4],target:[],kernel:'lanczos'}]);
     await el('vmaf-close').click();
     const fitted=await csv();
     assert.equal(fitted.length,6);

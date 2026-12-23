@@ -1,6 +1,10 @@
 # Local VMAF scorer for GroovyVideoBench
 
-This component accepts 1–64 ordered, already matched pairs of tightly packed I420 pictures. The reference comes first. Use progressive limited-range BT.709 SDR, 1920×1080, 8-bit, up to 30 fps. The caller must verify the input profile, mapping and all picture counts. This module does no decoding, resampling, matching, metadata checks or file access. Use a dedicated worker, discard it on cancellation or error, and avoid queuing many full-resolution pictures. The module caps its linear memory at 384 MiB. Browser decoders and pending frames consume additional memory.
+This component scores ordered pairs of tightly packed 8-bit I420 pictures. Use progressive limited-range BT.709 SDR, up to 30 fps. Supply the reference first and prepare both pictures on the same even grid, 320–1920 pixels wide and 180–1080 high. The V1 model's CAMBI settings use that working grid. Compare results only with the same scale, model and picture preparation.
+
+One scoring session keeps the motion history across all selected pairs. Its limit is the smaller of 2,048 pairs or 134,217,728 pixels per deck divided by the working area, rounded down. For example, 640×360 allows 582 pairs and 1920×1080 allows 64. The caller must reject oversized jobs before starting, never discard the tail.
+
+The caller must verify the input profile, mapping and all picture counts. This module does no decoding, resampling, matching, metadata checks or file access. Use a dedicated worker, discard it on cancellation or error, and avoid queuing many full-resolution pictures. The module caps its linear memory at 384 MiB. Browser decoders and pending frames consume additional memory.
 
 ## Rebuild or replace
 
@@ -14,7 +18,7 @@ node check.mjs
 FULL_BOUNDARY=1 node check.mjs
 ```
 
-Use Node 22.12 or later for the checks. Copy the matching vmaf.wasm and vmaf-wasm.js into the local player asset directory, next to VMAF-NOTICE.txt and vmaf-source.zip. Update any integrity pins on the local copy if modifying the module. The reference binary is 537,605 bytes with SHA-256 07aeb1ac6502d69c5c987e2bff83d40a248798271c2faedd0dc9a43a6870b920. The published 3.2.1 source identifies its API as 3.2.0.
+Use Node 22.12 or later for the checks. Copy the matching vmaf.wasm and vmaf-wasm.js into the local player asset directory, next to VMAF-NOTICE.txt and vmaf-source.zip. Update any integrity pins on the local copy if modifying the module. The reference binary is 537,711 bytes with SHA-256 81c915504fde10220270b5df3bc4be34621a29a348f819399b26ac6478310869. The published 3.2.1 source identifies its API as 3.2.0.
 
 ## Interface and comparison
 
@@ -32,6 +36,19 @@ node check.mjs quality.json reference.yuv encode.yuv
 ```
 
 The test checks the mapping and 150 scores against the same decoded planes. Compare all three models and the seven auxiliary measurements independently. NEG supplies the vmaf alias. Verification on this control covers scoring only. Decode and mapping equivalence need independent checks.
+
+### Eight-second scaling control
+
+Generate an original at 640×360, reduce it to 320×180 and fit the result back to the reference size. The two scorers read the same prepared planes. Use a clean test directory with the built module, JS adapter and check script. Set MODEL to the pinned vmaf_v1.0.16_3d0h.json file. The raw clips need about 127 MiB.
+
+```sh
+ffmpeg -nostdin -n -v error -f lavfi -i testsrc2=s=640x360:r=24 -pix_fmt yuv420p -frames:v 192 -c:v rawvideo -threads 1 ref.yuv
+ffmpeg -nostdin -n -v error -s 640x360 -pix_fmt yuv420p -f rawvideo -i ref.yuv -vf 'scale=320:180:flags=bicubic,scale=640:360:flags=bicubic' -pix_fmt yuv420p -frames:v 192 -c:v rawvideo -threads 1 dist.yuv
+vmaf -q -r ref.yuv -d dist.yuv -w 640 -h 360 -p 420 -b 8 --threads 1 -m 'version=vmaf_v0.6.1neg:name=neg' -m "path=$MODEL:name=v1:cambi.enc_width=640:cambi.enc_height=360:cambi.enc_bitdepth=8" -m 'version=vmaf_v0.6.1:name=legacy' --feature psnr --feature float_ssim --feature cambi=full_ref=true --json -o native.json
+node check.mjs --scaled native.json ref.yuv dist.yuv
+```
+
+The 192-pair control compares 1,920 readings in order. On the reference build the largest absolute differences from native scores were below 0.000009 for NEG and legacy, 0.000209 for V1 and 0.00000056 for other metrics. This control allows a V1 difference up to 0.00025. The original 1080p control retains its 0.00002 limit for all models.
 
 ## Build details
 

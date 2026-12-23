@@ -535,10 +535,18 @@ const diagnostics = [
 
 export function nativeQuality(text) {
   const report=parseQualityReport(text);
-  const {alignment:map,source_sha256:hashes,models,frames,vmaf_alias:alias}=JSON.parse(text);
+  const {alignment:map,source_sha256:hashes,models,frames,vmaf_alias:alias,working}=JSON.parse(text);
   const fail=()=>{throw new Error('Expected a complete FrameAlign VMAF report with both file digests.');};
-  const count=n=>Number.isInteger(n) && n>=1 && n<=64;
-  if (!map || !count(map.reference_count) || !count(map.candidate_count) ||
+  const size=(s,w,h)=>Array.isArray(s) && s.length===2 && s.every(n=>Number.isInteger(n) && !(n%2)) &&
+    s[0]>=w && s[0]<=1920 && s[1]>=h && s[1]<=1080;
+  if (working!==undefined && (!working || !size(working.target,320,180) ||
+      !Array.isArray(working.sources) || working.sources.length!==2 || !working.sources.every(s=>size(s,2,2)) ||
+      !['bicubic','bilinear','lanczos'].includes(working.kernel) ||
+      !Array.isArray(working.assumed709) || working.assumed709.length!==2 ||
+      !working.assumed709.every(v=>typeof v==='boolean'))) fail();
+  const count=(n,i)=>Number.isInteger(n) && n>=1 && (working ?
+    n<=2048 && [working.target,working.sources[i]].every(([w,h])=>n*w*h<=134217728) : n<=64);
+  if (!map || !count(map.reference_count,0) || !count(map.candidate_count,1) ||
       !Array.isArray(map.pairs) || map.pairs.length!==report.count ||
       !Array.isArray(hashes) || hashes.length!==2 ||
       !hashes.every(h=>typeof h==='string' && /^[a-f0-9]{64}$/.test(h)) ||
@@ -557,7 +565,7 @@ export function nativeQuality(text) {
       report.series.push({...summarize(field,values),diagnostic:true});
     }
   }
-  return {...report,map,hashes};
+  return {...report,map,hashes,working};
 }
 
 export function nativeCSV({map,series}) {
@@ -568,6 +576,12 @@ export function nativeCSV({map,series}) {
 function drawQuality(container, data) {
   container.replaceChildren();
   const {map,series,count}=data;
+  if (data.working) {
+    const {sources,target,kernel,assumed709}=data.working;
+    const assumed=assumed709.map((v,i)=>v?'AB'[i]:'').filter(Boolean).join(' and ');
+    add(container,'p','vm-working','A '+sources[0].join('×')+' · B '+sources[1].join('×')+
+      ' → '+target.join('×')+' · '+kernel+(assumed?' · Limited BT.709 assumed for '+assumed:''));
+  }
   const coverage=add(container,'div','vm-coverage');
   for (const [label,n] of [['A',map.reference_count],['B',map.candidate_count]]) {
     add(coverage,'span','',label+' · '+count+'/'+n+' scored · '+(n-count)+' unpaired');
@@ -647,7 +661,27 @@ function drawQuality(container, data) {
   choose(0);
 }
 
-export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasScan=()=>false}) {
+// The public sample encodes carry no color tags. Identify those exact bytes
+// locally. A filename, resolution or picker label alone cannot authorize this.
+const publicClips=new Map([
+  [163049,'7995e2e01947676e74471ac1789ab9c3ee73656b6f64b2718fdbeb7f429818e2'],
+  [1031620,'c32c9d84d0374209db8d740a7d4ad75e2f64e2bde7dffeea792608a42eca1a25'],
+  [353354,'528cc2a6f611d3811b6aa874ca3dd996229f443186c6d8cf676d6914421e6704'],
+  [1028467,'2cb8017ba5307691df62f5ab5dd308e44c25fb3dcb422a833f87f63d60471357'],
+  [76481,'550f381ac04de9585ef51235d93fa550a1e4c8b83bfabb67b6b130f1f976b9c5'],
+  [314922,'888a9fc316b67038f1d1afbaa7068d44068285193531acedf8f59e1304e0d66e'],
+]);
+async function demoPair(pair) {
+  if (!pair.every(f=>publicClips.has(f.size))) return false;
+  for(const f of pair) {
+    const hash=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
+    if(Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')!==publicClips.get(f.size))
+      return false;
+  }
+  return true;
+}
+
+export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasScan=()=>false,picture=()=>null,match}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -655,6 +689,13 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
 
   quick.onclick=()=>el('open').click();
   const cache=new WeakMap();
+  const assume=el('assume');
+  const key=()=>JSON.stringify([picture(),assume.checked]);
+  function cached() {
+    const item=cache.get(localFiles.a)?.get(localFiles.b);
+    if (item?.key===key()) return item;
+    return !localFiles.a && !localFiles.b ? report : null;
+  }
   let report=null, operation=null;
   const feedback=el('feedback'), meter=el('meter');
   function note(msg,kind=operation?'busy':'ready') {
@@ -668,36 +709,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     } else meter.removeAttribute('value');
     el('state').textContent=msg;
   }
-  // The native scorer and the browser worker decide whether a file qualifies.
-  // On refusal, explain measurable limits without changing the pictures.
-  async function explain(files,signal,reason) {
-    const {readTrack}=await import('./engine/avc-clock.js?v=beta10');
-    const rejected=/Deck ([AB])/.exec(reason)?.[1];
-    for (const [i,file] of files.entries()) {
-      if (rejected && rejected!=='AB'[i]) continue;
-      const label='Deck '+'AB'[i]+' · ';
-      if (signal.aborted || !file) return '';
-      if (file.size>256*1024**2) return label+'This file is over 256 MiB. Choose a shorter MP4.';
-      let track;
-      try { track=await readTrack(file,signal); } catch { continue; }
-      const {codedWidth:w,codedHeight:h}=track.config, n=track.rows.length;
-      if (w!==1920 || h!==1080)
-        return label+'This video is '+w+' × '+h+'. This VMAF profile requires two 1920 × 1080 clips. Close VMAF and choose Compare clips for videos of different sizes.';
-      if (n>64) return label+'This file has '+n+' frames. The limit is 64 per file. Try a two-second excerpt at 30 fps or less.';
-      if (desktop) {
-        const times=track.rows.map(r=>r.us).sort((x,y)=>x-y);
-        if (times.some((t,i)=>i && t-times[i-1]<33332))
-          return label+'Pictures are closer together than 30 fps allows. Choose a progressive clip at 30 fps or less.';
-        const {checkScoringFile}=await import('./quick-encode.js?v=meter11');
-        try { await checkScoringFile(file,track); }
-        catch(e) {
-          if (/BT.709|Deinterlace|8-bit 4:2:0/.test(e.message)) return label+e.message;
-        }
-      }
-    }
-    return '';
-  }
-  const scanLimit='VMAF measures progressive originals up to 30 fps. Set both deinterlace controls to Off and turn off Size & luma in Cadence to check the originals.';
+  const scanLimit='VMAF measures progressive originals up to 30 fps. Set both deinterlace controls to Off in Cadence.';
   const inspect=el('inspect');
   function overview() {
     const box=el('overview');
@@ -707,11 +719,11 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
       add(box,'p','',scanLimit);
       return;
     }
-    const saved=cache.get(localFiles.a)?.get(localFiles.b) || (!localFiles.a && !localFiles.b ? report:null);
+    const saved=cached();
     inspect.textContent=saved?'View scores and graphs':complete()?'Run VMAF':'Choose VMAF clips';
     if (!saved) {
       add(box,'p','',helpText().replace(' above.',' in the VMAF window.'));
-      add(box,'p','','Up to 64 frames per MP4 · progressive 1920 × 1080 · up to 30 fps · 8-bit 4:2:0 limited-range BT.709 SDR.');
+      add(box,'p','','Different sizes work. VMAF fits B to A and scores matched pictures in completed progressive SDR clips.');
       return;
     }
     const {map,count,series}=saved.data;
@@ -743,6 +755,10 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     el('browser').hidden=!!desktop || !!entry;
     view.classList.toggle('scored',!!entry);
     el('profile').hidden=!!entry;
+    el('options').hidden=!!entry;
+    const setup=picture()?.[0];
+    el('profile').textContent=(setup?'Using Size & luma · '+(setup.target.length?setup.target.join('×'):'Reference A')+' · '+setup.kernel+'. ':
+      'B fits the size of A before scoring. ')+'Only matched frames count. Use progressive MP4, 8-bit 4:2:0 limited BT.709 SDR, up to 30 fps. The full files are read, regardless of deck start and length.';
     readings.hidden=el('csv').hidden=el('json').hidden=!entry;
     el('help').open=false;
     readings.replaceChildren();
@@ -756,6 +772,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
       b.lastChild.textContent=localFiles[side]?.name || (side==='a'?'Choose reference':'Choose encode');
       b.disabled=!!operation;
     }
+    assume.disabled=!!operation;
     run.hidden=!!operation;
     run.textContent=report?'Score again':feedback.dataset.state==='error'?'Retry VMAF':'Run VMAF';
     run.disabled=!!operation || !complete() || hasScan();
@@ -770,8 +787,11 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     sync();
     note('Cancelled. No new score saved.');
   }
+  assume.onchange=()=>{cancel();present(null);note(helpText());sync();};
   function changed() {
     cancel();
+    assume.checked=false;
+    el('options').open=false;
     present(null);
     if(view.open) {
       note(helpText());
@@ -796,16 +816,20 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
         if (input.size>maxBytes) problem('Choose a report under 4 MiB.');
         text=await input.text();
       } else {
+        if (!complete()) problem('Choose both clips.');
+        const assume709=assume.checked || await demoPair(pair);
+        if (!current()) return;
         if(!desktop) {
-          const {scoreBrowser}=await import('./quick-score.js?v=direct1');
+          const {scoreBrowser}=await import('./quick-score.js?v=scale123');
           if (!current()) return;
-          text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);});
+          text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);},{assume709,match});
         } else {
         if (!complete() || !(await Promise.all([selected.a,selected.b])).every(Boolean))
           problem('Use Choose file on both decks for a native run.');
         if (!current()) return;
         note('Matching and scoring the full files on this Mac…');
-        const reply=await desktop.postMessage({op:'vmaf'});
+        const settings=picture();
+        const reply=await desktop.postMessage({op:'vmaf',...(assume709?{assume709}:{}),...(settings?{picture:settings}:{})});
         text=reply?.json;
         }
       }
@@ -823,7 +847,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
         }
       }
       if (!current()) return;
-      const entry={data,text};
+      const entry={data,text,key:key()};
       if (complete()) {
         if (!cache.has(pair[0])) cache.set(pair[0],new WeakMap());
         cache.get(pair[0]).set(pair[1],entry);
@@ -833,11 +857,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     } catch (err) {
       if (!current()) return;
       let reason=String(err?.message||err||'Could not score these files.').slice(0,280);
-      if (!input && complete() && ready() && /outside this VMAF profile|1920 × 1080|1–64 pictures/.test(reason)) {
-        const detail=await explain(pair,job.controller.signal,reason).catch(()=>'');
-        if (!current()) return;
-        if (detail) reason=detail;
-      }
+      if (!input && /missing.*tag|tag.*missing|confirm.*709|untagged/i.test(reason)) el('options').open=true;
       note((input?'Report could not open. ':'VMAF stopped. ')+reason+
         (report?' Previous result still shown.':''),'error');
       feedback.focus({preventScroll:true});
@@ -853,12 +873,11 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
   const helpText=()=>hasScan()?scanLimit:complete()?'Run VMAF to check both files and score matching frames.':
     'Choose '+(!localFiles.a && !localFiles.b?'a reference and an encode':(!localFiles.a?'a reference in A':'an encode in B'))+' above.';
   for (const side of ['a','b']) el(side).onclick=()=>document.getElementById(side).click();
-  el('browser').textContent='Browser mode · Local H.264 files only. Your videos stay on this device. '+
-    'Use Compare clips for the demo MP4s. The 640 × 360 reference and 320 × 180 encode are outside this VMAF profile.';
+  el('browser').textContent='Browser mode · Local H.264 files only. Your videos stay on this device.';
   function open(start=false) {
     if(view.open)return;
     pause();
-    const entry=hasScan()?null:cache.get(localFiles.a)?.get(localFiles.b) || (!localFiles.a && !localFiles.b ? report:null);
+    const entry=hasScan()?null:cached();
     present(entry);
     note(entry ? (complete()?'Both file digests match · Full clips':'Report only · No source files verified') : helpText());
     sync();

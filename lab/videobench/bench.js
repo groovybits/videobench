@@ -8,7 +8,7 @@ import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=beta10';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
 import { mountTransport, mountPacketMonitor } from './transport.js?v=mpts11';
-import { mountVmaf } from './quality.js?v=picture122';
+import { mountVmaf } from './quality.js?v=scale123';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -1171,7 +1171,9 @@ function isTransportPreview(file) {
 const selected = {a:null,b:null};
 const tsReport = mountTransport(() => player.stop());
 const vmaf = mountVmaf({desktop, selected, localFiles, saveRows,
-    hasScan: () => pictureEnabled() || sides.some(side => scanMode(side)!=='off'),
+    hasScan: () => sides.some(side => scanMode(side)!=='off'),
+    picture: () => pictureEnabled() ? sides.map(side=>pictureOptions(side)) : null,
+    match: (decks,signal) => compareWindows(decks,{a:0,b:0},signal,true),
     ready: () => !task && !fromURL.a && !fromURL.b,
     pause: () => player.stop()});
 function showTransportSummary() {
@@ -1656,7 +1658,7 @@ function packed(samples, startUs) {
 // Own the middle of each window, retaining overlap for context on both
 // sides of a seam. Use one relative clock for the two starts. Rebase only
 // the WASM input, never the source clocks used for playback and CSV.
-async function compareWindows(sequences, starts, signal) {
+async function compareWindows(sequences, starts, signal, signatures=false) {
     const times = sequences.map((seq,i) => seq.map(sample => sample.timeUs - starts[sides[i]]));
     let left = 0, owned = 0;
     const pairs = [], session = createSession();
@@ -1681,8 +1683,9 @@ async function compareWindows(sequences, starts, signal) {
             const stop = last ? Infinity : edge(MAX_FRAMES-32);
             const chunks = sequences.map((seq,i) => seq.slice(pos[i],lower(times[i],end)));
             if (chunks.every(c => c.length)) {
-                display('help', 'Comparing from '+(owned/1e6).toFixed(2)+' s');
-                const [a,b] = chunks.map((c,i) => packed(c,starts[sides[i]]+left));
+                if (!signatures) display('help', 'Comparing from '+(owned/1e6).toFixed(2)+' s');
+                const [a,b] = chunks.map((c,i) => signatures ?
+                    c.map(s=>({timeUs:s.timeUs-left,thumbnail:s.thumbnail})) : packed(c,starts[sides[i]]+left));
                 for (const pair of await align(a,b,{signal,session})) {
                     const reference = pair.reference + pos[0], candidate = pair.candidate + pos[1];
                     const t = times[0][reference];
@@ -3006,7 +3009,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=meter11');
+                const {encodeBrowser}=await import('./quick-encode.js?v=scale123');
                 if(!currentRun())return;
                 const {bitrate_kbps:kbps,width,height}=config.variants[0];
                 outputs=[await encodeBrowser(ref,{kbps,width,height},signal,(n,total)=>{

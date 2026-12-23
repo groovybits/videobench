@@ -132,18 +132,16 @@ const assert=require('node:assert/strict');
             }
             if (width===320) {
                 await pick('vmaf-b','smaller');
-                for (let i=0;i<2;i++) {
-                    await q('vmaf-run').click();
-                    await page.locator('#vmaf-feedback[data-state=error]').waitFor();
-                    assert.match(await q('vmaf-state').textContent(),/VMAF stopped.*Deck B.*640 × 360/);
-                    assert.equal(await q('vmaf-run').innerText(),'Retry VMAF');
-                    assert(await q('vmaf-meter').isHidden());
-                    assert(await q('vmaf-readings').isHidden());
-                    assert(await q('vmaf-feedback').evaluate(el=>{
-                        const r=el.getBoundingClientRect(), dialog=el.closest('dialog').getBoundingClientRect();
-                        return r.top>=dialog.top && r.bottom<=dialog.bottom+1;
-                    }));
-                }
+                await q('vmaf-run').click();
+                await scored();
+                assert.match(await q('vmaf-readings').innerText(),/640×360 → 1920×1080/);
+                assert(await q('vmaf-meter').isHidden());
+                await pick('vmaf-b','untagged');
+                await q('vmaf-run').click();
+                await page.locator('#vmaf-feedback[data-state=error]').waitFor();
+                assert.match(await q('vmaf-state').textContent(),/VMAF stopped.*Deck B.*BT.709/);
+                assert.equal(await q('vmaf-run').innerText(),'Retry VMAF');
+                assert(await q('vmaf-readings').isHidden());
                 await pick('vmaf-b','encode');
                 assert.equal(await q('vmaf-run').innerText(),'Run VMAF');
             }

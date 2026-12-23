@@ -4,6 +4,7 @@
 #include "models.h"
 #include "thread_pool.h"
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -14,11 +15,13 @@ int vmaf_thread_pool_destroy(VmafThreadPool *p) { return p ? -ENOSYS : 0; }
 #define PUBLIC(s) __attribute__((export_name(s)))
 static VmafContext *ctx;
 static VmafModel *models[3];
-static unsigned width,height,count;
+static unsigned width,height,count,max_pairs;
 static uint8_t *data;
 static int closed;
 PUBLIC("start") int start(unsigned w,unsigned h) {
-    if(w!=1920 || h!=1080 || ctx || closed) return -1;
+    if(w<320 || h<180 || w>1920 || h>1080 || (w|h)&1 || ctx || closed) return -1;
+    max_pairs=134217728u/(w*h);
+    if(max_pairs>2048) max_pairs=2048;
     width=w; height=h;
     data=malloc(w*h*3);
     if(!data || vmaf_init(&ctx,(VmafConfiguration){.n_threads=0,.n_subsample=1})) return -2;
@@ -29,8 +32,12 @@ PUBLIC("start") int start(unsigned w,unsigned h) {
         if(vmaf_read_json_model_from_buffer(&models[i],&cfg,json[i],strlen(json[i]))) return -3;
         if(i==1){
             VmafFeatureDictionary *dict=NULL;
-            if(vmaf_feature_dictionary_set(&dict,"enc_width","1920") ||
-               vmaf_feature_dictionary_set(&dict,"enc_height","1080") ||
+            // The caller hands us pictures already fitted to this common grid.
+            char cols[5],rows[5];
+            snprintf(cols,sizeof(cols),"%u",w);
+            snprintf(rows,sizeof(rows),"%u",h);
+            if(vmaf_feature_dictionary_set(&dict,"enc_width",cols) ||
+               vmaf_feature_dictionary_set(&dict,"enc_height",rows) ||
                vmaf_feature_dictionary_set(&dict,"enc_bitdepth","8") ||
                vmaf_model_feature_overload(models[i],"cambi",dict)) return -4;
         }
@@ -43,7 +50,7 @@ PUBLIC("start") int start(unsigned w,unsigned h) {
     return (int)(uintptr_t)data;
 }
 PUBLIC("add") int add(void) {
-    if(!ctx || closed || count>=64) return -1;
+    if(!ctx || closed || count>=max_pairs) return -1;
     uint8_t *ptr=data;
     VmafPicture pic[2]={0};
     for(int side=0;side<2;side++){

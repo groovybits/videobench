@@ -73,6 +73,8 @@ Local playback runs to the end by default, including on Labs. To limit playback 
 
 **Compare clips** and **Inspect separately** analyze the rest of each local file. Set **Analysis length** in seconds for a shorter selection. For long intervals, **Overview** samples across the selection. The browser can miss presentations. Only accepted pairs receive comparison scores. [URL limits](SECURITY.md) remain four seconds, 240 pictures, 20 MiB and 1080p per deck.
 
+**Run VMAF** in Beta 12.3 development scores matched pictures from completed local files of different sizes. The [picture guide](PICTURE-QUALITY.md#offline-vmaf-in-the-browser-and-mac-app) explains the 8-bit scoring limits and how the reference size affects the frame budget.
+
 **Run demo** includes a missing picture and two tones. Choose **Loop** and **Play** to repeat the same 23 scored pairs. The graphs, printout and CSV describe one sample.
 
 On the tools page, **Filters** includes the FFmpeg command for an audio-assisted comparison with avalign. **Quality** generates a picture-only command with regional recovery. Neither command uploads footage. The [offline helper](HOME.md#offline-analysis) also enables regional checks. Full-resolution results can differ from the browser.
@@ -294,7 +296,11 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **12.2 · Development verified** · [Mac and CLI picture preparation](PICTURE-QUALITY.md#compare-different-picture-sizes) fits both decks to the reference display or a chosen size. Check crop, borders and range for each input. The CLI records original luma excursions. VMAF still checks the original files separately.
 
-**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.3 keep 10-bit originals for grading and check 10→8→10 loss before conversion. 12.4 Separate rate conversion from gaps. 12.5 Locate added defects. Save the plan in Beta 10, report scene verdicts in 13 and check packaged filters in 15.
+**12.3 · Development verified** · [CLI precision and pair replay](PICTURE-QUALITY.md#measure-precision-before-conversion) measures Y, Cb and Cr at the higher working depth and flags possible precision loss. [Offline VMAF](PICTURE-QUALITY.md#offline-vmaf-in-the-browser-and-mac-app) in the browser and Mac app fits B to A with bicubic scaling by default. Try the 192-frame Alpine Light 360p and 180p MP4s.
+
+**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.4 distinguish rate conversion, reused pictures and expected omissions from real gaps on a shared clock. 12.5 Locate added defects. Report scene verdicts in 13 and check packaged filters in 15.
+
+Carry the selected program and track IDs through picture preparation. Add automatic picture-to-packet comparison from both SPTS and MPTS recordings on Mac with the native reader. Keep cue, packet and clock evidence attached to the selected program. Flag unsupported streams and missing timestamps.
 
 Run VMAF on completed files only, on request. Keep live monitoring independent. For browser scoring, [replay the matched picture list](tests/quality/REPLAY.md) from both local originals and compare full-resolution results with native scoring. Check browser encoding separately using the [offline MP4 experiment](tests/browser-encode/README.md).
 

@@ -896,3 +896,9 @@ header .gvb span{color:#92edd4}
 .picture-deck {border-left:2px solid var(--aqua);padding-left:6px}
 .picture-deck + .picture-deck {border-color:var(--warm)}
 #picture-options :is(select,input) {min-width:0;width:100%;min-height:31px;font:600 .8rem system-ui,sans-serif;padding:4px;border-radius:4px;background:#0c1a21;color:var(--ink);border:1px solid #536b75}
+
+#vmaf-options {margin:.6rem 0 .85rem;font-size:.87rem;line-height:1.45}
+#vmaf-options summary {cursor:pointer;color:var(--aqua);font-weight:650}
+#vmaf-options label {display:flex;align-items:flex-start;gap:.55rem;color:#f5faff}
+#vmaf-options input {width:1.1rem;height:1.1rem;flex:none;accent-color:var(--aqua)}
+#vmaf-view .vm-working {font:600 .82rem/1.45 var(--mono);color:var(--aqua)}

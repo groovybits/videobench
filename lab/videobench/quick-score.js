@@ -3,7 +3,7 @@
 // local Files can enter this job, which has a disposable worker and no storage.
 import {align} from './engine/framealign.js?v=beta10';
 
-export async function scoreBrowser(files,signal,notice) {
+export async function scoreBrowser(files,signal,notice,{assume709=false,match}={}) {
     for (const file of files) {
         if (!(file instanceof File) || !file.size || file.size>256*1024*1024)
             throw Error('Choose two completed local MP4 clips up to 256 MiB each.');
@@ -13,7 +13,7 @@ export async function scoreBrowser(files,signal,notice) {
     signal.throwIfAborted();
     notice('Reading the two local videos…');
     return new Promise((resolve,reject)=>{
-        const worker=new Worker(new URL('./engine/quality-worker.js?v=direct1',import.meta.url),{type:'module'});
+        const worker=new Worker(new URL('./engine/quality-worker.js?v=scale123',import.meta.url),{type:'module'});
         const timeout=setTimeout(()=>fail('Scoring timed out. Try a shorter excerpt.'),180000);
         const control=new AbortController();
         const cancel=()=>fail('Scoring cancelled.');
@@ -33,7 +33,7 @@ export async function scoreBrowser(files,signal,notice) {
                 if (data.status) return notice(data.status);
                 if (data.samples) {
                     notice('Finding matching pictures…');
-                    const rows=await align(...data.samples,{signal:control.signal});
+                    const rows=match ? await match(data.samples,control.signal) : await align(...data.samples,{signal:control.signal});
                     if (!rows.length) return fail('No matching pictures were found. No score was calculated.');
                     worker.postMessage({pairs:rows.map(r=>[r.reference,r.candidate,r.distance])});
                 } else if (data.report) {
@@ -42,6 +42,6 @@ export async function scoreBrowser(files,signal,notice) {
                 } else fail('Incomplete response from the VMAF worker.');
             } catch(e) { fail(e.message); }
         };
-        try { worker.postMessage({files}); } catch(e) { fail(e.message); }
+        try { worker.postMessage({files,assume709}); } catch(e) { fail(e.message); }
     });
 }

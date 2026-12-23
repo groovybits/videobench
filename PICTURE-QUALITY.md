@@ -4,16 +4,24 @@ A 1080i broadcast and a 720p stream can show the same event. First identify the 
 
 ## Compare different picture sizes
 
-For the 640 × 360 and 320 × 180 demo pair, choose **Compare clips** to find matching moments. **Run VMAF** checks both complete original files. The current [scoring profile](NATIVE-VMAF.md) requires two progressive 1920 × 1080 inputs with up to 64 frames each. Changing the deck interval or fitting the previews leaves that requirement in place.
+In Beta 12.3 development, load the **Alpine Light** 360p reference in A and the 180p encode in B. Choose **Compare clips** for matching and the wipe. To measure quality separately, open **VMAF → Run VMAF**. Both original files have 192 frames. By default, the player fits B to A’s 640 × 360 display grid using bicubic scaling. The report shows the working size, model scores, matched frames and unpaired counts on each deck.
 
-### Mac development build 11.4
+### Offline VMAF in the browser and Mac app
+
+Scoring reads complete local files on request. The player matches reduced pictures, then rereads the original files to score only the ordered pairs. Unpaired pictures stay visible in the coverage report. Deck starts and analysis length do not trim VMAF inputs. Live sources are excluded.
+
+Use progressive H.264 MP4 with even dimensions from 320 × 180 to 1920 × 1080, at most 30 fps, 8-bit 4:2:0 limited-range BT.709 SDR. The public Alpine downloads lack color tags. The player recognizes their exact file digests and labels the assumed range and color space. For other untagged files confirm those settings only when you know the source.
+
+Each file must fit within 2,048 frames and 134,217,728 pixels across its frames at both source and working sizes. For example, a 640 × 360 working grid allows up to 582 frames per file if neither source is larger. At 1080p the limit is 64. The [scoring guide](NATIVE-VMAF.md) describes the supported profiles. Compare results at the same target size, model and viewing distance. Different sets of matched pictures can produce different averages.
+
+### Mac picture controls
 
 1. Use **Choose file** on both decks. Open **Cadence → Size & luma** and enable **Fit pictures for comparison**. This option needs Homebrew FFmpeg, FFprobe and Python 3.
 2. Leave **Reference A** selected to use the cropped reference's display size, or enter an even width and height. Choose Bicubic, Bilinear or Lanczos. For interlaced sources select the field order first.
 3. Leave **Read tags** selected for each deck unless you know the source range. If the tag is missing, choose **Full** or **Limited** explicitly. For example, a 10-bit source can use either range.
 4. Enter any crop in source pixels, left, top, right, bottom. Choose **Compare clips**. Cadence shows each preparation, including the borders added to keep the shape. The pair CSV includes the same settings. Changing them invalidates affected results. Each B slot remembers its own crop and range for this session.
 
-The Mac matches reduced previews. **Play** uses the original files. The browser has no native picture controls. The picture controls leave the original media unchanged. They do not enable VMAF on resized or deinterlaced files.
+The Mac matches reduced previews. **Play** uses the original files. The browser has no native picture controls. The picture controls leave the original media unchanged. VMAF can fit different sizes but still requires progressive originals.
 
 ### Command line
 
@@ -25,7 +33,22 @@ tools/framealign-lab --compare --picture reference --kernel lanczos --out run-02
 
 To specify a target instead, use `--picture 1280x720`. Each deck has independent `--crop-a` or `--crop-b` margins such as `8,0,8,0` and `--range-a` or `--range-b` set to `auto`, `limited` or `full`. Combine with `--scan-a` or `--scan-b` if needed. Use `--dry-run` to inspect the plan without rendering or measuring levels.
 
-The CLI counts the original Y samples before cropping, field processing or scaling. Look in `results.json` under `scan.a.working` and `scan.b.working` for the settings, warnings, rounding, filter and `source_luma` extrema and counts above or below the declared range. The CLI uses temporary lossless FFV1 pictures, checks their dimensions, depth and timestamps and retains the source map. It reports alignment only.
+The CLI counts the original Y samples before cropping, field processing or scaling. Look in `results.json` under `scan.a.working` and `scan.b.working` for the settings, warnings, rounding, filter and `source_luma` extrema and counts above or below the declared range. The CLI uses temporary lossless FFV1 pictures, checks their dimensions, depth and timestamps and retains the source map. With `--picture`, it also measures full-resolution differences on accepted pairs.
+
+### Measure precision before conversion
+
+Beta 12.3 development adds [per-plane evidence](tools/precision_evidence.py) to the `--compare --picture` command above. In `results.json`, check these fields.
+
+* `scan.a.working.source_precision` and `scan.b.working.source_precision` describe Y, Cb and Cr before cropping, scaling or range conversion. For 10-bit inputs they count each of the four possible low-bit patterns and estimate how many samples would change in a 10→8→10 conversion. The simulation rounds to nearest with ties up, clamps to storage limits and uses the declared range.
+* `source_precision_comparison` flags possible 10→8 or 10→8→10 loss across the full sources. A flat plane can be inconclusive. Compression or dithering can hide a previous conversion. Expanding 8-bit codes cannot recover discarded detail.
+* `picture_metrics` uses the ordered `alignment.pairs` map to replay only accepted pictures at the prepared resolution. It keeps the greater bit depth and denser chroma sampling. In mixed-depth pairs it shifts limited 8-bit codes left two bits. Where chroma layouts differ, it expands the coarser planes with nearest-neighbor sampling. Replay adds no rounding or dithering. Each plane reports squared error, mean squared error and PSNR at a peak of 255 or 1023. An exact plane has `exact: true` and null PSNR. No accepted pairs means no plane scores. These CLI measurements are independent of the 8-bit player VMAF profile.
+
+The [precision checks](tests/broadcast/precision_cli.py) cover 8/8, 10/10, 8/10 and 10/8 in 4:2:0, 4:2:2 and 4:4:4. They also check a change in chroma sampling, omitted pictures, exact source clocks and uncertainty about prior conversion. To reproduce them, run the first command below. The second command checks the Mac player with both original public Alpine Light downloads.
+
+```sh
+python3 -IB tests/broadcast/precision_cli.py
+python3 -IB desktop/macos/tests/picture/score.py --app desktop/macos/build/VideoBench.app --reference deck-360.mp4 --encode deck-180.mp4
+```
 
 ### How the picture is prepared
 

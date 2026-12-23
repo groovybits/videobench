@@ -5,23 +5,26 @@ import Darwin
 import CryptoKit
 #endif
 
-// This adapter accepts native file grants only. FrameAlign owns the scoring
-// policy and runs its own bounded, local MP4 preflight before calling FFmpeg.
+// This adapter accepts native file grants only. The original CLI profile and
+// the scaled pair replay both preflight complete movies before scoring.
 final class VMAFJob: @unchecked Sendable {
     enum Deck: String, Sendable { case reference = "A", candidate = "B" }
 
     enum Failure: Error {
         case missing, unsupported, cancelled, timeout, invalid
         case format(Deck), size(Deck), decode(Deck), profile(Deck), changed(Deck)
-        case unmatched, model, scoring
+        case unmatched, model, scoring, space, color(Deck), untagged(Deck)
         var message: String {
             switch self {
             case .missing: return "Install the matching Homebrew FrameAlign and FFmpeg filters with VMAF support, FFprobe, Python 3 and the VMAF model."
             case .format(.reference): return "Deck A needs a local MP4 for VMAF. Encoding to B leaves A unchanged. Export the original as a compatible MP4 and select it again."
             case .format(.candidate): return "Deck B needs a local MP4 for VMAF. Choose a compatible MP4 copy or use Encode to B."
             case .size(let side): return "Deck \(side.rawValue) needs a nonempty MP4 up to 256 MiB. Save a shorter clip and select it again."
-            case .decode(let side): return "Could not decode the MP4 on deck \(side.rawValue). Try a self-contained 1080p H.264 MP4."
-            case .profile(let side): return "Deck \(side.rawValue) is outside this VMAF profile. Use 1–64 progressive 1920×1080 frames, up to 30 fps, tagged limited-range BT.709 SDR, 8-bit 4:2:0. Preview trims do not shorten the file."
+            case .decode(let side): return "Could not decode the MP4 on deck \(side.rawValue). Try a self-contained H.264 MP4."
+            case .profile(let side): return "Deck \(side.rawValue) is outside this VMAF profile. Use progressive 8-bit 4:2:0 SDR, up to 30 fps and 2,048 frames within 134,217,728 pixels per file and working grid. Deck trims do not shorten the file."
+            case .space: return "Free space for temporary pictures and both original files. Allow at least 1 GiB plus the two file sizes."
+            case .untagged(let side): return "Deck \(side.rawValue) is missing color tags. Confirm limited-range BT.709 SDR only if you know the source levels."
+            case .color(let side): return "Deck \(side.rawValue) has conflicting range or non-BT.709 color tags. Check Size & luma and use SDR files."
             case .changed(let side): return "The file on deck \(side.rawValue) changed while scoring. Wait for it to finish saving and select it again."
             case .unmatched: return "No matching pictures were found. Choose two clips that show the same scene. No VMAF score was calculated."
             case .model: return "The VMAF 3H model is missing or did not verify. Check the Homebrew libvmaf installation."
@@ -43,6 +46,10 @@ final class VMAFJob: @unchecked Sendable {
             guard exitCode == 1 else { return .unsupported }
             for (name, side) in [("reference", Deck.reference), ("candidate", Deck.candidate)] {
                 switch message {
+                case "scaled-profile-\(side.rawValue)": return .profile(side)
+                case "scaled-color-\(side.rawValue)": return .color(side)
+                case "scaled-untagged-\(side.rawValue)": return .untagged(side)
+                case "scaled-decode-\(side.rawValue)": return .decode(side)
                 case "\(name) requires 1-64 progressive frames per input, 1920x1080 YUV420P 8-bit limited-range BT.709 SDR, up to 30 fps, 256 MiB per file maximum.": return .profile(side)
                 case "\(name) MP4 decode failed.": return .decode(side)
                 case "\(name) must be a regular local .mp4 file.": return .format(side)
@@ -52,7 +59,11 @@ final class VMAFJob: @unchecked Sendable {
                 }
             }
             switch message {
-            case "No usable aligned pairs.": return .unmatched
+            case "scaled-space": return .space
+            case "scaled-invalid": return .invalid
+            case "scaled-model": return .model
+            case "scaled-scoring": return .scoring
+            case "scaled-unmatched", "No usable aligned pairs.": return .unmatched
             case "VMAF comparison timed out.": return .timeout
             case "VMAF comparison interrupted.": return .cancelled
             case "Set FRAMEALIGN_VMAF_MODEL to vmaf_v1.0.16_3d0h.json.",
@@ -144,7 +155,7 @@ final class VMAFJob: @unchecked Sendable {
         }
     }
 
-    func score(_ a: URL, _ b: URL, tools: Tools) throws -> String {
+    func score(_ a: URL, _ b: URL, tools: Tools, settings: Data? = nil) throws -> String {
         for (side, url) in [(Deck.reference, a), (Deck.candidate, b)] {
             guard url.isFileURL, url.pathExtension.lowercased() == "mp4" else { throw Failure.format(side) }
             guard let info = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
@@ -164,7 +175,24 @@ final class VMAFJob: @unchecked Sendable {
         let env = ["PATH=" + temp.path, "TMPDIR=" + temp.path, "HOME=" + temp.path, "LC_ALL=C",
                    "FRAMEALIGN_FFPROBE=" + tools.probe.path, "FRAMEALIGN_PATCHED=" + tools.filter.path,
                    "FRAMEALIGN_VMAF_MODEL=" + tools.model.path]
-        try invoke([tools.cli.path, "--vmaf", "-o", report.path, a.path, b.path], env, temp, diagnose: true)
+        if let settings {
+            let ffmpeg = try Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
+            guard ffmpeg.deletingLastPathComponent() == tools.probe.deletingLastPathComponent(),
+                  let resources = Bundle.main.resourceURL?.resolvingSymlinksInPath(),
+                  (1...2048).contains(settings.count) else { throw Failure.invalid }
+            let script = resources.appendingPathComponent("Experiment/scaled_vmaf.py")
+            guard script.resolvingSymlinksInPath().path == script.path,
+                  let info = try? script.resourceValues(forKeys: [.isRegularFileKey, .volumeIsLocalKey]),
+                  info.isRegularFile == true, info.volumeIsLocal == true else { throw Failure.missing }
+            try settings.write(to: temp.appendingPathComponent("settings.json"), options: .withoutOverwriting)
+            let media = ["VB_FFMPEG=" + ffmpeg.path, "VB_FFPROBE=" + tools.probe.path,
+                         "VB_PATCHED=" + tools.filter.path, "VB_FRAMEALIGN=" + tools.cli.path,
+                         "VB_MODEL=" + tools.model.path]
+            try invoke([tools.python.path, "-IB", script.path, a.path, b.path], env + media,
+                       temp, diagnose: true)
+        } else {
+            try invoke([tools.cli.path, "--vmaf", "-o", report.path, a.path, b.path], env, temp, diagnose: true)
+        }
 
         let fd = open(report.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { throw Failure.invalid }
@@ -182,6 +210,13 @@ final class VMAFJob: @unchecked Sendable {
         struct Report: Decodable {
             struct Map: Decodable { let reference_count, candidate_count: Int; let pairs: [[Int]] }
             struct Frame: Decodable { let frameNum: Int; let metrics: [String: Double] }
+            struct Working: Decodable {
+                let target: [Int]
+                let sources: [[Int]]
+                let assumed709: [Bool]
+                let kernel: String
+            }
+            let working: Working?
             let alignment: Map
             let frames: [Frame]
             let models: [String: String]
@@ -190,12 +225,26 @@ final class VMAFJob: @unchecked Sendable {
         }
         let report = try JSONDecoder().decode(Report.self, from: data)
         let map = report.alignment
+        let counts = [map.reference_count, map.candidate_count]
+        if let plan = report.working {
+            guard plan.sources.count == 2, plan.assumed709.count == 2,
+                  ["bilinear", "bicubic", "lanczos"].contains(plan.kernel),
+                  counts.allSatisfy({ (1...2048).contains($0) }) else { throw Failure.invalid }
+            for (k, source) in plan.sources.enumerated() {
+                for size in [source, plan.target] {
+                    guard size.count == 2, (320...1920).contains(size[0]), (180...1080).contains(size[1]),
+                          size.allSatisfy({ $0.isMultiple(of: 2) }), size[0]*size[1]*counts[k] <= 134217728,
+                          max(size[0],size[1]) <= 4*min(size[0],size[1]) else { throw Failure.invalid }
+                }
+            }
+        } else {
+            guard counts.allSatisfy({ (1...64).contains($0) }) else { throw Failure.invalid }
+        }
         let required = ["neg", "legacy", "v1", "psnr_y", "psnr_cb", "psnr_cr", "float_ssim",
                         "cambi", "cambi_source", "cambi_full_reference"]
         guard report.models == ["neg":"vmaf_v0.6.1neg", "legacy":"vmaf_v0.6.1", "v1":"vmaf_v1.0.16_3d0h"],
               report.vmaf_alias == "neg", report.source_sha256.count == 2,
               report.source_sha256.allSatisfy({ $0.utf8.count == 64 && $0.allSatisfy(\.isHexDigit) }),
-              (1...64).contains(map.reference_count), (1...64).contains(map.candidate_count),
               (1...min(map.reference_count, map.candidate_count)).contains(report.frames.count),
               map.pairs.count == report.frames.count,
               let json = String(data: data, encoding: .utf8) else { throw Failure.invalid }

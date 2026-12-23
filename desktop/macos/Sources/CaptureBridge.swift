@@ -171,7 +171,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         quality = nil
     }
 
-    private func scoreSelected(_ reply: @escaping (Any?, String?) -> Void) {
+    private func scoreSelected(_ data: [String: Any], _ reply: @escaping (Any?, String?) -> Void) {
         guard !isActive, encoding == nil, quality == nil else { reply(nil, "Another analysis is running."); return }
         guard let a = decks["a"], let b = decks["b"]
         else { reply(nil, "Choose a local file on both decks before running VMAF."); return }
@@ -179,6 +179,24 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             reply(nil, "VMAF cannot measure a TS playback preview. Choose the original MP4 and its encode.")
             return
         }
+        // Only declarative settings may come from the page. No file paths,
+        // filter text, pair indices or executable names can enter the request.
+        guard Set(data.keys).isSubset(of: ["op", "assume709", "picture"]) else { reply(nil, "Unavailable"); return }
+        var options = data
+        options.removeValue(forKey: "op")
+        if let flag = options["assume709"] {
+            guard let n = flag as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else {
+                reply(nil, "Choose whether to assume BT.709 SDR."); return
+            }
+        }
+        if let raw = options["picture"] {
+            guard let decks = raw as? [Any], decks.count == 2,
+                  decks.allSatisfy({ (try? PicturePlan($0)) != nil }) else {
+                reply(nil, "Check Size & luma on both decks."); return
+            }
+        }
+        guard let settings = try? JSONSerialization.data(withJSONObject: options), settings.count <= 2048
+        else { reply(nil, "Check the VMAF settings."); return }
         let task = VMAFJob()
         quality = task
         let started = task.start {
@@ -188,7 +206,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             defer { ProcessInfo.processInfo.endActivity(activity) }
             do {
                 guard a.current, b.current else { throw VMAFJob.Failure.invalid }
-                let json = try task.score(a.url, b.url, tools: .installed())
+                let json = try task.score(a.url, b.url, tools: .installed(), settings: settings)
                 guard a.current, b.current else { throw VMAFJob.Failure.invalid }
                 result = .success(json)
             } catch {
@@ -467,9 +485,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             reply(true, nil)
             return
         case "vmaf", "cancelVmaf":
-            guard data.count == 1 else { reply(nil, "Unavailable"); return }
-            if op == "vmaf" { scoreSelected(reply) }
-            else { cancelVMAF(); reply(true, nil) }
+            if op == "vmaf" { scoreSelected(data, reply) }
+            else if data.count == 1 { cancelVMAF(); reply(true, nil) }
+            else { reply(nil, "Unavailable") }
             return
         case "select":
             guard !isActive, side == "a" || side == "b" else { reply(false,nil); return }

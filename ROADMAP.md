@@ -91,7 +91,9 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **12.2 · Development verified** · [Mac and CLI picture preparation](PICTURE-QUALITY.md#compare-different-picture-sizes) fits both decks to the reference display or a chosen size. Check crop, borders and range for each input. The CLI records original luma excursions. VMAF still checks the original files separately.
 
-**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.3 keep 10-bit originals for grading and check 10→8→10 loss before conversion. 12.4 Separate rate conversion from gaps. 12.5 Locate added defects. Save the plan in Beta 10, report scene verdicts in 13 and check packaged filters in 15.
+**12.3 · Development verified** · [CLI precision and pair replay](PICTURE-QUALITY.md#measure-precision-before-conversion) measures Y, Cb and Cr at the higher working depth and flags possible precision loss. [Offline VMAF](PICTURE-QUALITY.md#offline-vmaf-in-the-browser-and-mac-app) in the browser and Mac app fits B to A with bicubic scaling by default. Try the 192-frame Alpine Light 360p and 180p MP4s.
+
+**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.4 distinguish rate conversion, reused pictures and expected omissions from real gaps on a shared clock. 12.5 Locate added defects. Report scene verdicts in 13 and check packaged filters in 15.
 
 Carry the selected program and track IDs through picture preparation. Add automatic picture-to-packet comparison from both SPTS and MPTS recordings on Mac with the native reader. Keep cue, packet and clock evidence attached to the selected program. Flag unsupported streams and missing timestamps.
 

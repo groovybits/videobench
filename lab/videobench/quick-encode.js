@@ -67,7 +67,7 @@ async function videoInfo(file, signal) {
             range709 = Boolean(c.getUint8(10) & 128);
     }
 
-    return {mdhd, table, entry, range709};
+    return {mdhd, table, entry, range709, untagged:!tags.length};
 }
 
 // Inspect frame_mbs_only_flag in each AVC SPS. Decoder output alone cannot
@@ -125,8 +125,11 @@ function checkProgressive(sps) {
     check(read(), 'Deinterlace this video before measuring VMAF.');
     read(); // direct_8x8_inference_flag
     if (read()) { ue(); ue(); ue(); ue(); } // cropping
-    if (!read()) return; // No VUI. The explicit container tag is still required.
-    if (read() && read(8) === 255) { read(16); read(16); }
+    if (!read()) return; // No VUI. Verify the container or a declared fallback.
+    if (read()) {
+        const sar=read(8);
+        check(sar===0 || sar===1 || (sar===255 && read(16)===read(16)), 'Choose square-pixel AVC for browser VMAF.');
+    }
     if (read()) read(); // overscan
     if (read()) {
         read(3);
@@ -138,9 +141,10 @@ function checkProgressive(sps) {
 
 // Call after readTrack on the same File. Check the authored MP4 color tag,
 // not a default inferred by the browser for an untagged source.
-export async function checkScoringFile(file, track) {
-    const {entry,range709} = await videoInfo(file);
-    check(range709 === false, 'VMAF needs an explicit limited-range BT.709 MP4 color tag on both clips.');
+export async function checkScoringFile(file, track, assume709=false) {
+    const {entry,range709,untagged} = await videoInfo(file);
+    if (untagged) check(assume709, 'Missing color tags. Confirm limited BT.709 SDR only if you know the source, then retry.');
+    else check(range709 === false, 'VMAF needs limited-range BT.709 SDR. Check the MP4 color tag.');
     const fields = boxes(entry, 'fiel', 78);
     check(fields.every(f => f.getUint8(0) === 1), 'Deinterlace this video before measuring VMAF.');
     const avcc = track.config.description;
@@ -154,6 +158,7 @@ export async function checkScoringFile(file, track) {
         checkProgressive(avcc.subarray(pos,pos + length));
         pos += length;
     }
+    return untagged;
 }
 
 async function videoClock(file, rows, signal) {

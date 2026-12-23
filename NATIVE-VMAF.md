@@ -12,13 +12,39 @@ If a run stops, look beside **Retry VMAF** for the reason. Check the deck named 
 
 ## Which clips work?
 
-Use two complete, self-contained local MP4s up to 256 MiB each. Each file must have 1–64 progressive 1920×1080 pictures at up to 30 fps, 8-bit 4:2:0, tagged limited-range BT.709 SDR. Try two seconds at 30 fps. Preview cue points and analysis length do not trim the scoring inputs. Prepare excerpts separately. See [picture preparation](PICTURE-QUALITY.md).
+In Beta 12.3 development, try **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **Run VMAF**. Both the browser and Mac build 11.5 fit B to A’s display size, 640 × 360 in this example. The default bicubic resize preserves the picture shape and adds black borders if needed. Keep the reference in A across runs. Swapping decks changes the scoring size and the meaning of the score.
 
-**Browser.** Use HTTPS or localhost with WebCodecs, OffscreenCanvas and WebAssembly. Choose unrotated H.264 MP4s with one video track starting at zero, distinct presentation times and explicit color tags. The decoder must provide I420. The first pass matches picture fingerprints. A second pass sends the full-resolution YUV planes for each match to [libvmaf in WebAssembly](quality-wasm/README.md). The worker runs locally with a three-minute timeout. A browser that plays the clip may still lack the required decoder output.
+Use two complete local MP4s, each self-contained with one progressive video track. Preview start times and analysis length do not trim the files. Prepare excerpts separately.
 
-**Mac and CLI.** The [Mac app](desktop/macos/README.md) calls FrameAlign and the paired FFmpeg build. Native alignment also examines full-resolution regions. Browser and native pair maps may differ. Compare scores on the same model and picture pairs. With no matched pictures there is no score.
+* For both players, choose 8-bit 4:2:0 limited-range BT.709 SDR at up to 30 fps. Use even dimensions from 320 × 180 to 1920 × 1080 with neither side more than four times the other.
+* Each file can contain at most 256 MiB and 2,048 frames. Each deck also has a 134,217,728-pixel budget checked separately at its original size and at the scoring size. For example, at 640 × 360 the limit is 582 frames, at 1280 × 720 it is 145 and at 1920 × 1080 it is 64. Scaling B up to 1080p also limits B to 64 frames.
+* For missing color tags, open **Size limits & missing color tags**. Select **Treat missing tags as limited-range BT.709 SDR for this pair** only if you know the source. The player applies that assumption automatically when both files match the public demo hashes. The report records the assumption. It cannot override conflicting source tags or convert HDR to SDR.
 
-For either platform, a complete player report includes the matched frame indices and both file digests. Use **Tools & setup** for raw FFmpeg quality logs.
+**Browser.** Use HTTPS or localhost with WebCodecs and WebAssembly. Choose unrotated H.264 with square pixels. Presentation times must start at zero, be distinct and end before five minutes. The decoder must return I420 or NV12. The first pass matches picture fingerprints. A second pass reads the decoded YUV planes and fits the selected pictures for [libvmaf in WebAssembly](quality-wasm/README.md). The local worker has a three-minute timeout.
+
+**Mac.** The [Mac app](desktop/macos/README.md#matched-vmaf) accepts H.264 or HEVC. It uses native FrameAlign and FFmpeg. **Cadence → Size & luma** can change the target, crop and scaling kernel. The Mac can map tagged full range to limited range. Leave deinterlacing off and supply progressive files for scoring. See [picture preparation](PICTURE-QUALITY.md).
+
+**Standalone.** The `framealign --vmaf` command below retains its narrower profile. Use two tagged 1920 × 1080 originals, each with 1–64 progressive frames, 8-bit 4:2:0 limited-range BT.709 SDR, up to 30 fps and 256 MiB. The Mac app can use this path directly when no preparation is needed.
+
+### Compare the same frames
+
+Only ordered, matched pairs contribute to a score. With no matches there is no score. Each player report includes both file digests and the pair map. Native alignment also examines regional detail and can select different pairs. Check coverage, working size and model before comparing results. Use **Tools & setup** for raw FFmpeg quality logs.
+
+On the eight-second Alpine light example, each file had 192 pictures at 24 fps. The two independent runs scored different subsets.
+
+| Development run | Pairs scored / reference frames | Mean VMAF NEG |
+| --- | ---: | ---: |
+| Browser | 147 / 192 | 67.218654 |
+| Mac, independent alignment | 138 / 192 | 67.254487 |
+| Native replay of the browser pairs | 147 / 192 | 67.222227 |
+
+The counts measure coverage. They do not establish matching accuracy. Replaying the same pairs isolates the scoring comparison from pair selection. Scaling and rounding can still differ.
+
+To reproduce the replay, save the browser JSON and run this from the repository root with the native tools installed. The helper checks the original file hashes and ordered indices. This example uses the known untagged demo files.
+
+```sh
+python3 -IB tests/quality/scaled_replay.py --assume709 browser.json deck-360.mp4 deck-180.mp4 > replay.json
+```
 
 ## Generate a report
 

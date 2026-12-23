@@ -23,3 +23,18 @@ for(const breakReport of [
     assert.throws(()=>nativeQuality(JSON.stringify(t)));
 }
 console.log('PASS native report, coverage, computed mean, gap indices, 11 malformed cases');
+
+const scaled=structuredClone(fixture);
+scaled.working={sources:[[640,360],[320,180]],target:[640,360],kernel:'bicubic',assumed709:[true,true]};
+scaled.alignment.reference_count=scaled.alignment.candidate_count=192;
+assert.equal(nativeQuality(JSON.stringify(scaled)).map.reference_count,192);
+for (const damage of [
+    r=>r.working.target=[1920,1080], r=>r.working.kernel='invalid',
+    r=>r.working.assumed709=['false',false],r=>r.working.sources=[[320,180]],
+    r=>r.working.target=[640,357],r=>r.alignment.candidate_count=2049
+]) {
+    const copy=structuredClone(scaled);
+    damage(copy);
+    assert.throws(()=>nativeQuality(JSON.stringify(copy)));
+}
+console.log('PASS scaled report and six malformed settings');

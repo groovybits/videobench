@@ -6,8 +6,9 @@ tools/framealign-lab --config tools/framealign-lab.example.json --out new-run ma
 tools/framealign-lab --from-run saved-run [--config changed.json] --out new-run master.mp4 [more.mov ...]
 tools/framealign-lab --compare --scan-a tff-field --scan-b off --out new-run reference.ts encode.mp4
 tools/framealign-lab --compare --picture reference --out new-run reference.mp4 encode.mp4
-Compare existing files without making a new delivery encode or scoring quality. Pair indices address scan.a.pictures and
-scan.b.pictures in results.json. Field preparation needs FFmpeg with BWDIF and FFV1.
+Compare existing files without making a new delivery encode. With --picture, replay accepted pairs for Y/Cb/Cr PSNR.
+Pair indices address scan.a.pictures and scan.b.pictures in results.json.
+Field preparation needs FFmpeg with BWDIF and FFV1.
 Use --dry-run to check the inputs and plan without encoding or writing a folder.
 In settings, start_seconds defaults to zero. Use "seconds": "end" for the remainder.
 Use only trusted self-contained movies and a trusted FrameAlign binary.
@@ -406,7 +407,7 @@ def compare(args):
     scan = load_tool('scan', 'scan_prepare.py')
     if args.picture:
         planner = load_tool('picture', 'picture_plan.py')
-        evidence = load_tool('luma', 'luma_evidence.py')
+        evidence = load_tool('precision', 'precision_evidence.py')
         if args.picture != 'reference' and not re.fullmatch(r'[0-9]{1,4}x[0-9]{1,4}', args.picture):
             raise Problem('Use --picture reference or an explicit size such as 1280x720.')
         target = [] if args.picture == 'reference' else list(map(int, args.picture.split('x')))
@@ -434,9 +435,8 @@ def compare(args):
                     recipe['filter'] = ','.join(filter(None, (recipe['filter'], working['filter'])))
                     print(side.upper(), working['summary'])
                     if not args.dry_run:
-                        working['source_luma'] = evidence.measure(source, scan.inputs(source, avc), *working['source'],
-                                                                  working['depth'], working['range'], len(frames),
-                                                                  avc.JOB_TIMEOUT)
+                        working['source_luma'], working['source_precision'] = evidence.measure(
+                            source, scan.inputs(source, avc), working, len(frames), avc.JOB_TIMEOUT)
                 decks[side] = recipe
                 count = len(recipe['pictures'])
                 operation = recipe['filter'] or 'original'
@@ -464,16 +464,33 @@ def compare(args):
                 scan.verify_clock(decks[key], report[side+'_timing'], report[side+'_count'])
             except scan.ScanError as exc:
                 raise Problem(f'Deck {key.upper()} · {exc}') from None
+        if args.picture:
+            try:
+                metrics = evidence.replay(sources, [scan.inputs(p, avc) for p in sources],
+                                          decks, report['pairs'], avc.JOB_TIMEOUT)
+            except ValueError as exc:
+                raise Problem(str(exc)) from None
     scoring = 'unsupported' if any(d['filter'] for d in decks.values()) else 'not_requested'
     result = dict(schema='videobench.compare.v1', framealign=version, align_argv=plan[1],
                   scan=decks, alignment=report, coverage=counts, scoring=scoring, note=NOTICE)
+    if args.picture:
+        result['picture_metrics'] = metrics
+        result['scoring'] = 'psnr' if metrics['pair_count'] else 'no_pairs'
+        if metrics['pair_count']:
+            result['source_precision_comparison'] = evidence.transitions(decks)
     room(root.parent)
     root.mkdir(mode=0o700)
     pending = root/'results.json.partial'
     save(pending, result)
     pending.replace(root/'results.json')
     print(counts['matched_count'], 'accepted', counts['warnings'])
-    print('No quality score. See results.json for the pair map and source fields.')
+    if args.picture and metrics['planes']:
+        print('PSNR in dB at', metrics['depth'], 'bits,', metrics['chroma'], 'chroma')
+        for plane, values in metrics['planes'].items():
+            print(plane, 'exact' if values['exact'] else round(values['psnr_db'], 3))
+        print('See results.json for source precision evidence and the pair map. No VMAF requested.')
+    else:
+        print('No quality score. See results.json for the pair map and source fields.')
     print(NOTICE)
 
 

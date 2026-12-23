@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 12.3 development · Scaled VMAF in the browser and Mac 11.5
+
+* Run offline VMAF on differently sized MP4s. Fit the encode to the reference display by default and score only matched pictures. The [size budget](NATIVE-VMAF.md#which-clips-work) covers both complete Alpine light clips.
+* Record missing-color assumptions, working size, source hashes and ordered pairs. [Replay a browser map natively](NATIVE-VMAF.md#compare-the-same-frames) to separate pair selection from scoring differences.
+* Inspect source precision evidence and matched-pair PSNR in the [CLI picture comparison](PICTURE-QUALITY.md). VMAF inputs remain 8-bit.
+
 ## Beta 12.2 development · Picture preparation on Mac 11.4 and the CLI
 
 * Fit both inputs to the reference display or an explicit target in [Size & luma](PICTURE-QUALITY.md#compare-different-picture-sizes). Record the crop, scaling kernel, aspect ratio and added borders.

@@ -2,7 +2,10 @@
 // One isolated single-threaded module per set of full-resolution matched pairs.
 const fields=['neg','v1','legacy','psnr_y','psnr_cb','psnr_cr','float_ssim','cambi','cambi_source','cambi_full_reference'];
 export async function createScorer(wasmBytes,width,height) {
-    if (width!==1920 || height!==1080) throw new RangeError('Expected 1920x1080 I420 pictures.');
+    if (![width,height].every(n=>Number.isInteger(n) && n%2===0) ||
+        width<320 || width>1920 || height<180 || height>1080)
+        throw new RangeError('Use even I420 dimensions from 320×180 to 1920×1080.');
+    const limit=Math.min(2048,Math.floor(134217728/(width*height)));
     const {instance}=await WebAssembly.instantiate(wasmBytes);
     let e=instance.exports;
     e._initialize();
@@ -12,8 +15,8 @@ export async function createScorer(wasmBytes,width,height) {
     let count=0;
     return {
         add(a,b) {
-            if (!e || count>=64 || ![a,b].every(p=>p instanceof Uint8Array && p.byteLength===bytes))
-                throw new RangeError('Expected up to 64 complete I420 pairs.');
+            if (!e || count>=limit || ![a,b].every(p=>p instanceof Uint8Array && p.byteLength===bytes))
+                throw new RangeError('Expected up to '+limit+' complete I420 pairs.');
             const pixels=new Uint8Array(e.memory.buffer,ptr,2*bytes);
             pixels.set(a);
             pixels.set(b,bytes);
