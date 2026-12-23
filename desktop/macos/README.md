@@ -1,8 +1,10 @@
 # GroovyVideoBench Desktop for macOS
 
-Mac development build 12.7 bundles the [updated phone player](../../EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) and retains the native encoder. It supports [portrait and rotated phone recordings for VMAF](../../NATIVE-VMAF.md#phone-recordings). It includes [scene review](../../ANALYZERS.md#review-markers), TapeDeck and [automatic analyzer defaults for TS recordings](../../ANALYZERS.md). The app uses the shared web player. The optional Candle CLI and live sampling commands run separately.
+**Your video lab. From signal to screen.** By Ensomnia Labs · The lab that never sleeps.
 
-This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
+Mac development build 12.8 uses the shared player header and **Tools & setup** guide. Open **File → New Encoding Experiment…** to [edit a recipe](../../EXPERIMENTS.md#first-run-on-a-mac), inspect [broadcast and streaming recordings](../../ANALYZERS.md) and keep local media in TapeDeck. The app retains the native encoder. It supports [portrait and rotated phone recordings for VMAF](../../NATIVE-VMAF.md#phone-recordings). It includes [scene review](../../ANALYZERS.md#review-markers), TapeDeck and [automatic analyzer defaults for TS recordings](../../ANALYZERS.md). The app uses the shared web player. The optional Candle CLI and live sampling commands run separately.
+
+This development build wraps the [shared GroovyVideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
 Use **Tapes** to open a local tape folder or save the active selection, just as in the File menu. **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
 

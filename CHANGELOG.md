@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 13 development · Your video lab and Mac 12.8
+
+* Use [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) to try a bitrate comparison, explore recorded signal measurements or reopen media in TapeDeck. All four setup and report links are available on phones.
+* The web and Mac players share the compact **Your video lab. From signal to screen.** header. Link previews describe the current tools and retain the existing artwork.
+* The [experiment guide](EXPERIMENTS.md#try-one-change-at-a-time) separates manual recipes and measured observations from [planned suggestions](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions). Frame matching, scoring and encoder settings are unchanged.
+
 ## Beta 13 development · Phone encoding and Mac 12.7
 
 * [Encode a phone MOV](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) directly to B. The browser reads standard QuickTime rotations, turns the picture upright and fits 4K video into an HD copy. H.264 and HEVC inputs retain their presentation intervals. The result is a video-only H.264 MP4.

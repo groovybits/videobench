@@ -1,3 +1,4 @@
+body:before{opacity:.32}
 main{max-width:1120px;margin-inline:auto;padding-bottom:26px}
 .tool-links{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 1.5rem}
 .tool-links a{padding:10px 14px;background:linear-gradient(#384851,#25333b);border:1px solid #51646c;border-radius:6px;box-shadow:0 2px 4px #0005;color:var(--aqua)}
@@ -8,3 +9,44 @@ main{max-width:1120px;margin-inline:auto;padding-bottom:26px}
 #setup{padding-block:1rem}
 main [id]{scroll-margin-top:10px}
 @media(max-width:760px){header nav a:last-child{display:block}.tool-links{display:grid;grid-template-columns:repeat(2,1fr)}.tool-links a{text-align:center;font-size:.82rem;padding-inline:3px}header .brand{font-size:1.1rem;gap:5px}}
+
+header .brand{line-height:1.05}
+header .lab-motto{display:block;margin-top:3px;font:500 .75rem/1.15 system-ui;letter-spacing:0;color:#bed0d7}
+.lab-cover{position:relative;isolation:isolate;overflow:hidden;border:1px solid #37505b;border-radius:12px;background:#081623;margin:clamp(12px,2vw,26px) 0 16px}
+.lab-cover:before{content:"";position:absolute;inset:0 0 0 38%;z-index:-1;background:linear-gradient(90deg,#081623,transparent 36%),url(../workshop-small.webp) 48% center/cover}
+.lab-copy{width:55%;padding:clamp(20px,3.1vw,40px)}
+.lab-copy h1{font-size:clamp(1.8rem,3.75vw,3.25rem);line-height:1.05;letter-spacing:-.05em;margin:12px 0 14px;text-wrap:balance}
+.lab-copy h1 span{display:block}
+.lab-copy p:not(.eyebrow){color:#d3e0e6;max-width:42ch;text-wrap:pretty}
+.open-bench{display:inline-block;color:#042e29;background:var(--aqua);padding:10px 16px;border-radius:6px;margin-top:18px;font-weight:680}
+.open-bench:hover,.open-bench:focus-visible{background:#a4f7da;color:#012121}
+.tool-links{gap:8px;margin-bottom:0}
+.tool-links a{flex:1;text-align:center}
+.tool-links a:first-child,.tool-links a:last-child{display:block}
+.lab-paths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,2.4vw,34px);margin:26px 0 20px}
+.lab-paths article{display:flex;flex-direction:column;align-items:start;gap:8px}
+.lab-paths h2{font-size:clamp(1.08rem,1.7vw,1.32rem);color:var(--warm);letter-spacing:-.025em}
+.lab-paths p,.lab-paths a{font-size:.94rem}
+.lab-paths b{font-weight:600;color:var(--ink)}
+.lab-paths a{margin-top:auto;font-weight:590}
+.method .lab-credit{color:var(--aqua);font:600 .83rem/1.5 var(--mono);margin:0 0 .5rem}
+.method .lab-credit+p{margin-top:0}
+@media(max-width:760px){
+ .lab-paths{grid-template-columns:1fr;margin-block:20px}
+ .lab-paths article{gap:5px}
+ .lab-paths article+article{border-top:1px solid var(--line);padding-top:15px}
+ .lab-copy{width:62%;padding:18px}
+ .lab-cover:before{left:42%}
+ .lab-copy .eyebrow{font-size:.68rem;letter-spacing:.04em}
+}
+@media(max-width:560px){
+ header .brand{font-size:1rem}
+ header .lab-motto{font-size:.65rem}
+ header nav a{font-size:.79rem;white-space:nowrap}
+ .lab-cover:before{inset:0 0 auto;height:clamp(120px,41vw,210px);background:linear-gradient(transparent 47%,#081623),url(../workshop-small.webp) center 37%/cover}
+ .lab-copy{width:100%;padding:clamp(112px,37vw,189px) 16px 18px}
+ .lab-copy h1{font-size:clamp(1.55rem,7.7vw,2.45rem);margin-block:9px}
+ .lab-copy p:not(.eyebrow){font-size:.9rem}
+ .open-bench{margin-top:12px}
+}
+@media(max-width:365px){header .brand img{display:none}}

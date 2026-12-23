@@ -1,6 +1,12 @@
-# Choose your measurements
+# GroovyVideoBench · Choose your measurements
 
-**GroovyVideoBench · Fueled by Groovy Super Intelligence (GSI 🇺🇸)**
+**Fueled by Groovy Super Intelligence (GSI 🇺🇸)**
+
+Start in **Report**. If you see a picture glitch, note its time and inspect the surrounding frames. For a broadcast or streaming recording, compare that interval with the program clock and packet errors in **MPEG-TS**. A timing coincidence alone cannot establish the cause.
+
+Save the clips and cues in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). Export measurements separately. To test an encoder change, [edit a recipe](EXPERIMENTS.md#try-one-change-at-a-time) and rerun the same source. Suggestions for experiments based on those measurements are planned for [Beta 13.3](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions).
+
+## Set up your checks
 
 Choose a recorded `.ts` on either deck. **Transport stream**, **Audio and A/V drift** and **GSI 🇺🇸 · TS error patterns** start enabled. An explicit change, including an applied suggestion, takes precedence for the rest of this session. Removing the last recording restores untouched defaults.
 

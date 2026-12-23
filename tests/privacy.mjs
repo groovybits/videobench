@@ -18,9 +18,20 @@ for (const [page, entry] of [['index.html', 'bench.js?v=encode132'], ['tools.htm
   });
   assert.match(html, /name="referrer" content="no-referrer"/);
   assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./' + entry]);
+  const schema=JSON.parse(html.match(/<script type="application\/ld\+json">(.+)<\/script>/)[1]);
+  const title=html.match(/<title>([^<]+)<\/title>/)[1];
+  assert.equal(schema.headline,title);
+  assert.equal(schema.publisher.name,'Ensomnia Labs');
+  assert(html.includes('Fueled by Groovy Super Intelligence (GSI 🇺🇸)'));
+  assert(!/\bGSI\b(?! 🇺🇸)/.test(html));
+  for(const [property,expected] of [['title',title],['description',schema.description],['image',schema.image.url]]) {
+    for (const network of ['twitter','og'])
+      assert(html.includes('"'+network+':'+property+'" content="'+expected+'"'));
+  }
+  if (page === 'index.html') assert(html.includes('./console.css?v=vision13'));
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
-    assert.match(html, /href="\.\/tools\.css\?v=beta10"/);
+    assert.match(html, /href="\.\/tools\.css\?v=vision13"/);
   }
 }
 for (const name of ['bench.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js','engine/capture-worker.js','engine/avc-clock.js','engine/avc-bounded.js']) {

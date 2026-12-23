@@ -1,28 +1,38 @@
 # GroovyVideoBench
 
-**Your all-in-one lab for video quality and stream integrity.** Compare encodes, measure picture quality, and trace problems from frames to packets.
+**Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-Fueled by Groovy Super Intelligence (GSI 🇺🇸) · [Choose analyzers and explore the development preview](ANALYZERS.md).
+Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
-[Open GroovyVideoBench](https://ensomnia.net/lab/videobench/) and choose **Encode** above the decks on a narrow screen or beside **Analysis** on a wider screen. Pick the original in A, try **Balanced** and select **Encode to B**. The original stays in A. Choose **Compare clips**, **Save MP4** or **Run VMAF** when the copy is ready.
+[Open the bench](https://ensomnia.net/lab/videobench/) · [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Try a recipe](EXPERIMENTS.md#try-one-change-at-a-time) · [Open TapeDeck](https://ensomnia.net/lab/videobench/#shelf)
+
+**Fueled by Groovy Super Intelligence (GSI 🇺🇸)**
+
+The [analyzers](ANALYZERS.md) show observations from your clips. Optional local models can flag packet error patterns or bring a relevant observation to the top. You edit the encoding recipe. [Beta 13.3](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions) will use measured evidence to suggest a test for you to review.
+
+The web and [Mac 12.8](desktop/macos/README.md) development previews include changes since the [coordinated Beta 12 release](RELEASE.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
+
+## Try your first comparison
+
+Choose **Encode** above the decks on a narrow screen or beside **Analysis** on a wider screen. Pick the original in A, try **Balanced** and select **Encode to B**. The original stays in A. Choose **Compare clips**, **Save MP4** or **Run VMAF** when the copy is ready.
 
 **Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264 and HEVC. If B already holds a clip, choose **Replace B**. The copy is video only.
 
-Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**. [Check the scoring profile](NATIVE-VMAF.md) first. The web and Mac 12.1 update can open supported MOV, MP4, WebM, Matroska and MXF recordings for scoring. Compare two BT.709 SDR clips or use the separate HLG signal diagnostic. Check which pairs were scored and the working size. Supported browsers and the Mac app process local files on your device.
+Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**. [Check the scoring profile](NATIVE-VMAF.md) first. The web and Mac players can open supported MOV, MP4, WebM, Matroska and MXF recordings for scoring. Compare two BT.709 SDR clips or use the separate HLG signal diagnostic. Check which pairs were scored and the working size. Supported browsers and the Mac app process local files on your device.
 
 **MPEG-TS** graphs a local recording directly. Choose **Scan A** or **Scan B**, then select a program and a stream. The web bench and Mac graph PID traffic and clock spacing with packet error markers. The Mac source decks also support playback for compatible H.264 and HEVC services. Local recordings stay on your device.
 
-**Mac 12.0** · Compare compatible TS recordings with **Choose file**. In **MPEG-TS**, look for **Selected TS pictures**. Step through the pairs and compare the original video PID, packet position and presentation timestamp. The link needs unique timestamps and at most 4,096 video packets per service. A scan without a verified clock map still shows transport measurements.
+**Mac** · Compare compatible TS recordings with **Choose file**. In **MPEG-TS**, look for **Selected TS pictures**. Step through the pairs and compare the original video PID, packet position and presentation timestamp. The link needs unique timestamps and at most 4,096 video packets per service. A scan without a verified clock map still shows transport measurements.
 
 [Compare recorded MPEG-TS files](transport/COMPARE.md) with the optional local tools. Open the report in **Streams** to trace a picture to its packet, inspect clocks and splices, or compare supported captions.
 
 **Where did the picture change?** Open **Picture → Preview signals → Intervals** for near-black and still runs. Check both decks and unpaired sections. [Inspect levels, precision, blockiness and motion in the CLI report](PICTURE-QUALITY.md#locate-picture-defects).
 
-**Different frame sizes?** In Beta 12, put **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **VMAF → Run VMAF** in the browser or Mac build 12.0. B fits A’s 640 × 360 picture automatically. Only matched pairs count. [See scoring limits and compare the two runs](NATIVE-VMAF.md#which-clips-work). For custom sizing on Mac and the CLI, [choose a target and check luma range](PICTURE-QUALITY.md#compare-different-picture-sizes).
+**Different frame sizes?** Put **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **VMAF → Run VMAF** in the browser or Mac app. B fits A’s 640 × 360 picture automatically. Only matched pairs count. [See scoring limits and compare the two runs](NATIVE-VMAF.md#which-clips-work). For custom sizing on Mac and the CLI, [choose a target and check luma range](PICTURE-QUALITY.md#compare-different-picture-sizes).
 
 **Different frame rates?** [Review clock gaps and rate changes](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) with `tools/framealign-lab --compare --timing exact` or select nearby times with `--timing nearest --tolerance 1/60`. Both preserve the original scored pairs.
 
-**Interlaced broadcast and progressive stream?** In Mac build 12.0, open **Cadence → Deinterlace**, choose the first field on the interlaced deck and leave the progressive deck on **Off**. The [field timing guide](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) covers the controls, exact source timestamps and a two-file command. The hosted player uses the browser decoder.
+**Interlaced broadcast and progressive stream?** In the Mac app, open **Cadence → Deinterlace**, choose the first field on the interlaced deck and leave the progressive deck on **Off**. The [field timing guide](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) covers the controls, exact source timestamps and a two-file command. The hosted player uses the browser decoder.
 
 [Run an encoding experiment](EXPERIMENTS.md) on Mac or from the command line to compare up to six encodes, change frame rate, add audio and repeat a saved run.
 
@@ -34,7 +44,7 @@ Load a master in A and compare up to six encodes in B. Follow the picture and au
 
 **Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.
 
-**Keep a result.** On a trusted browser, open **Saved results → Save current result** for each comparison you want to keep. Later, load the same videos in the same order, set the original starts and analysis length and choose **Reopen result**. The player checks the full contents of each file. See [storage limits and removal](SECURITY.md#saved-results). Mac Beta 8.1 keeps results in its current window. Export CSV before closing it. In the [Mac development build](desktop/macos/README.md#local-tapes-on-the-mac), **File → Save Local Tape…** copies the active media and cues to a folder you can reopen after quitting.
+**Keep a result.** On a trusted browser, open **Saved results → Save current result** for each comparison you want to keep. Later, load the same videos in the same order, set the original starts and analysis length and choose **Reopen result**. The player checks the full contents of each file. See [storage limits and removal](SECURITY.md#saved-results). On Mac, export a CSV before closing the window to keep the measurements. In the [Mac development build](desktop/macos/README.md#local-tapes-on-the-mac), **File → Save Local Tape…** copies the active media and cues to a folder you can reopen after quitting.
 
 [Run an encoding experiment](EXPERIMENTS.md) · [Try generated clips](tests/ui/PLAYBACK-LAB.md) · [Mac preview](desktop/macos/README.md) · [Release checks](RELEASE.md#beta-3-to-stable)
 
@@ -44,11 +54,11 @@ The player has used the GroovyVideoBench name since Beta 7. Beta 6 ships as Vide
 
 **Beta 12 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12) for available builds. For rollback use the [Beta 11 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11).
 
-**Ensomnia Labs video tools · Beta 12** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**GroovyVideoBench suite · Beta 12** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
-Inspect one video, play two unrelated clips independently, or compare matching footage on a common timeline. The browser runs the Rust FrameAlign matcher in WebAssembly. VideoBench is a research preview from [Christi Kennedy at Ensomnia Labs](https://ensomnia.net/lab/about/).
+Inspect one video, play two unrelated clips independently, or compare matching footage on a common timeline. The browser runs the Rust FrameAlign matcher in WebAssembly. GroovyVideoBench is a research preview from [Christi Kennedy at Ensomnia Labs](https://ensomnia.net/lab/about/).
 
 [![GroovyVideoBench with the A/B wipe, dual tape decks, waveform and vectorscope](lab/groovyvideobench-preview-v2.jpg)](https://ensomnia.net/lab/videobench/)
 

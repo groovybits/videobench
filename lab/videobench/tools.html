@@ -7,11 +7,12 @@
 <meta name="theme-color" content="#0c1217">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<title>GroovyVideoBench tools · FFmpeg reports and player setup · Ensomnia Labs</title>
-<meta name="description" content="Set up GroovyVideoBench at home, build FFmpeg commands and read local quality and signal reports. Your reports stay in your browser.">
+<title>GroovyVideoBench | Encoding recipes and signal analysis</title>
+<meta name="description" content="Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up GroovyVideoBench at home with Docker, Podman or Python.">
 <meta name="author" content="Christi Kennedy">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
 <link rel="canonical" href="https://ensomnia.net/lab/videobench/tools.html">
+<link rel="image_src" href="https://ensomnia.net/lab/videobench-v1.jpg">
 <link rel="icon" type="image/svg+xml" href="../assets/mark.svg">
 <link rel="apple-touch-icon" href="../touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="Ensomnia Labs news" href="https://ensomnia.net/lab/feed.xml">
@@ -19,8 +20,8 @@
 <meta property="og:site_name" content="Ensomnia Labs">
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://ensomnia.net/lab/videobench/tools.html">
-<meta property="og:title" content="GroovyVideoBench tools · FFmpeg reports and player setup · Ensomnia Labs">
-<meta property="og:description" content="Set up GroovyVideoBench at home, build FFmpeg commands and read local quality and signal reports. Your reports stay in your browser.">
+<meta property="og:title" content="GroovyVideoBench | Encoding recipes and signal analysis">
+<meta property="og:description" content="Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up GroovyVideoBench at home with Docker, Podman or Python.">
 <meta property="og:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta property="og:image:secure_url" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta property="og:image:type" content="image/jpeg">
@@ -28,33 +29,64 @@
 <meta property="og:image:height" content="1260">
 <meta property="og:image:alt" content="GroovyVideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="GroovyVideoBench tools · FFmpeg reports and player setup · Ensomnia Labs">
-<meta name="twitter:description" content="Set up GroovyVideoBench at home, build FFmpeg commands and read local quality and signal reports. Your reports stay in your browser.">
+<meta name="twitter:title" content="GroovyVideoBench | Encoding recipes and signal analysis">
+<meta name="twitter:description" content="Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up GroovyVideoBench at home with Docker, Podman or Python.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta name="twitter:image:alt" content="GroovyVideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench tools","description":"Set up GroovyVideoBench at home, build FFmpeg commands and read local quality and signal reports. Your reports stay in your browser.","url":"https://ensomnia.net/lab/videobench/tools.html","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.12","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and a modern browser.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench tools","description":"Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up GroovyVideoBench at home with Docker, Podman or Python.","url":"https://ensomnia.net/lab/videobench/tools.html","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.12","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and a modern browser.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260,"caption":"GroovyVideoBench by Ensomnia Labs. Two rows of video samples show a single gap.","contentUrl":"https://ensomnia.net/lab/videobench-v1.jpg"},"headline":"GroovyVideoBench | Encoding recipes and signal analysis","publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."},"isAccessibleForFree":true,"featureList":["Local player setup","FFmpeg command builder","Quality report viewer","Signal report viewer"]}</script>
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./quality.css?v=groovy8-vmaf321">
 <link rel="stylesheet" href="./cadence.css?v=console1">
 <link rel="stylesheet" href="./filters.css?v=console1">
-<link rel="stylesheet" href="./tools.css?v=beta10">
+<link rel="stylesheet" href="./tools.css?v=vision13">
 <script type="module" src="./tools.js?v=beta12"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to tools</a>
 <header>
-  <a class="brand" href="https://ensomnia.net/lab/"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em></span></a>
+  <a class="brand" href="https://ensomnia.net/lab/"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em><small class="lab-motto">The lab that never sleeps.</small></span></a>
   <nav aria-label="Navigation"><a href="./">← GroovyVideoBench</a></nav>
 </header>
 <main id="main">
-  <div class="intro"><div><div class="eyebrow">GroovyVideoBench / Utilities</div><h1>Tools <span>&amp; setup</span></h1></div>
-    <p>Build commands for your own FFmpeg installation. Open saved reports here to inspect the results.</p></div>
+  <section class="lab-cover" aria-labelledby="lab-title">
+    <div class="lab-copy">
+      <p class="eyebrow">GroovyVideoBench <b>/</b> Tools &amp; setup</p>
+      <h1 id="lab-title">Your video lab. <span>From signal to screen.</span></h1>
+      <p>Compare two encodes, spot a missing frame or check the transport stream near a visible glitch.</p>
+      <a href="./" class="open-bench">Open the bench →</a>
+    </div>
+  </section>
   <nav class="tool-links" aria-label="Tools">
     <a href="#setup">Player setup</a><a href="#quality-panel">Quality reports</a>
     <a href="#signals-panel">Signal reports</a><a href="#filters-panel">FFmpeg filters</a>
   </nav>
-    <section class="method" id="method">
+  <section class="lab-paths" aria-label="Using GroovyVideoBench">
+    <article>
+      <h2>Test an encoding recipe</h2>
+      <p>Load a master in A. Choose <b>Encode</b> to make a copy in B. Run VMAF on the finished files, then change just the bitrate and check the same scene again.</p>
+      <a href="#recipe">Try a two-run experiment ↓</a>
+    </article>
+    <article>
+      <h2>Trace a signal fault</h2>
+      <p>Open a broadcast or streaming transport recording in <b>MPEG-TS</b>. Pick a program, inspect its packet counts and check the clock near a visible glitch.</p>
+      <a href="#signals-panel">Inspect a signal report ↓</a>
+    </article>
+    <article>
+      <h2>Reopen a tape</h2>
+      <p>Choose <b>Tapes</b> to save the current clips and cues in TapeDeck. Reopen them in this browser profile or save a tape folder in the Mac app.</p>
+      <a href="./#shelf">Open TapeDeck →</a>
+    </article>
+  </section>
+  <section class="method" id="method">
+    <p class="lab-credit">Fueled by Groovy Super Intelligence (GSI 🇺🇸)</p>
+    <details id="recipe">
+      <summary>From a measurement to a recipe</summary>
+      <p>Try <b>Balanced</b> in the browser and save the MP4. Make a second copy with <b>Smaller file</b>. Compare each against the same master. Check which frames matched before comparing scores, then use the wipe to see whether the smaller file lost detail in motion.</p>
+      <p>To repeat the test, edit the variants under <b>Encode → Advanced settings → Prepare a Mac or command-line recipe instead</b>. Export the settings and run the recipe on the Mac or with the <a href="https://github.com/groovybits/videobench/blob/main/EXPERIMENTS.md">experiment command</a>.</p>
+      <p>Today, <b>What should I check?</b> points to measured observations. Optional local models can flag packet error patterns or put an existing note first. You choose and edit the recipe.</p>
+      <p>The next step is to suggest a test from a specific reading for your approval. Live feed monitoring, production edits and distribution are <a href="https://ensomnia.net/lab/roadmap/">later milestones</a>. VMAF runs on completed files.</p>
+    </details>
     <details><summary>Reading the comparison</summary>
     <div class="explain">
       <article><h3>Matching</h3><p>The Rust <a href="https://ensomnia.net/lab/#framealign">FrameAlign</a> engine pairs small color thumbnails in sequence. A similar picture can still be the wrong moment. Check the wipe and timestamps before drawing conclusions.</p></article>
@@ -75,10 +107,10 @@
     </details>
     <details id="limits-details">
       <summary>Browser support, sample limits and privacy</summary>
-      <p>Choose one or two MP4, MOV or WebM files your browser can play. Play from your chosen start. The browser reads the file directly on this device. Both decks follow elapsed time, so the wipe can show unrelated footage. A shorter deck holds its last picture while the other continues. Scrub and choose Set starts here to examine a particular moment. Your originals stay untouched. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Local video can be up to 4K UHD. Enter a start point in seconds for each local file. Inspect and Compare use the rest of each local clip. Set Analysis length to zoom in from each start. Leave it empty to use the rest. Long clips use smaller previews and very long clips use an overview with fewer samples. Overlapping sections help match pictures near section boundaries. If a large edit shifts the clocks, set new start points and compare again. Only Compare clips can produce matched scores. Start at zero for URLs. If the decks have no match, switch A or B to inspect each preview without a quality comparison. URLs still require at most 20 MiB, four seconds, 1080p and 240 samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
+      <p>Choose one or two MP4, MOV or WebM files your browser can play. Play from your chosen start. The browser reads the file directly on this device. Both decks follow elapsed time, so the wipe can show unrelated footage. A shorter deck holds its last picture while the other continues. Scrub and choose Set starts here to examine a particular moment. Your originals stay untouched. You can also use public HTTPS links to direct media or single-segment HLS. The host must allow cross-origin requests and will see your browser’s request. For best results, try H.264 in MP4 at 24 or 30 fps. Local video can be up to 4K UHD. Enter a start point in seconds for each local file. Inspect and Compare use the rest of each local clip. Set Analysis length to zoom in from each start. Leave it empty to use the rest. Long clips use smaller previews and very long clips use an overview with fewer samples. Overlapping sections help match pictures near section boundaries. If a large edit shifts the clocks, set new start points and compare again. Compare clips reports preview matches. Run VMAF checks the complete supported files separately. Start at zero for URLs. If the decks have no match, switch A or B to inspect each preview without a quality comparison. URLs still require at most 20 MiB, four seconds, 1080p and 240 samples. Aspect ratios from 1:4 to 4:1 are supported. Use similar framing and the same display aspect ratio. The speaker buttons audition each source during playback. Picture alignment uses video alone. Resuming at a gap may cause an audible jump.</p>
       <p>Keep this tab visible while decoding. The printout names trimmed decks. In the CSV, a_truncated and b_truncated mark intentional cuts with a 1. Identical local files with the same start time share one decode after a byte-for-byte check. If one deck stalls, the other keeps its pictures. Tap the play button on the monitor if asked. A seek preview uses up to ten samples per second on both decks and shows approximate timing. The CSV marks a seek preview with seek_preview set to 1. A partial preview means capture ended early on a deck. Look for a_partial or b_partial. During normal playback the browser supplies presented pictures with media times and may skip frames. If the browser reports a skipped picture, the printed report names the affected deck and the CSV repeats a 1 in its capture warning column. A 0 only means the browser reported no issue. Sample numbers start at 1 and need not match your file’s original frame numbers. Times are relative to each browser media timeline. A positive B − A means the corresponding sample occurs later in the encode.</p>
       <p>Each preview uses at most 57,600 pixels. Matched clips share the same grid. GroovyVideoBench compares 32 × 32 thumbnails and can retry gaps once after capture. For full-resolution regional recovery, use the native commands in Filters or Quality. For optional audio guidance, see A/V offset change in Filters. A hash distance of zero means both 64-bit perceptual hashes agree. The pictures can still differ. Use the standalone tool for precise decoded-frame analysis.</p>
-      <p>GroovyVideoBench uses the browser’s built-in video decoders. Use trusted clips and an up-to-date browser. Select Clear or close this page to release the clips. Only the numeric comparison is included if you save pair data.</p>
+      <p>Playback uses your browser’s decoders. Offline VMAF can also use a local WebAssembly decoder. Use trusted clips and an up-to-date browser. Clear releases the current selection. A saved comparison contains numeric results. Tapes you choose to save include media and remain on the device.</p>
     </details>
   </section>
   <section id="quality-panel" aria-label="Local FFmpeg quality tests"></section>

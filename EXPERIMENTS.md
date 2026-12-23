@@ -1,6 +1,17 @@
 # GroovyVideoBench · Encoding experiments
 
-**Beta 12.** Try a quick copy in the player or save a repeatable experiment using the Mac menu or command line. Local files stay on your device.
+**Your video lab. From signal to screen.** Make one copy in the browser or run a saved recipe on Mac or from the command line. Local files stay on your device.
+
+## Try one change at a time
+
+Can a smaller file keep the detail in a camera pan?
+
+1. Pick a short clip with motion. Keep the original in A. Make a **Balanced** copy in B and save the MP4. Run VMAF on the completed files and check the number of matched pictures.
+2. Make a second copy with **Smaller file**. Keep the picture size and source the same. Save both reports and compare file sizes. If the paired pictures differ, inspect the common moments before interpreting the scores.
+3. Use the wipe and frame controls to check the same moving edge. Record what you see separately from the measurements. Keep the clips and cues in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). Save each A/B selection as its own tape.
+4. To repeat the test, [edit and export a recipe](#save-a-recipe-for-mac-or-cli). Record the encoder, version and settings with the results. Different encoders can produce different pictures at the same target rate.
+
+The [analysis notes](ANALYZERS.md) help you choose what to inspect. You set the variants yourself. The [planned experiment assistant](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions) will propose a single change, cite the readings behind it and wait for approval.
 
 ## Plan encodes from a phone or browser
 

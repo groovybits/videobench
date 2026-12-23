@@ -4,7 +4,9 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
-**Working now · [Beta 13](#beta-13--scenes-ratings-and-encoder-decisions)** · Select optional analyzers and review scenes, ratings and encoder choices. The release link above identifies the latest published set.
+**Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
+
+[Beta 13](#beta-13--scenes-ratings-and-encoder-decisions) connects encoding experiments with recorded broadcast and streaming diagnostics. Beta 14 covers live monitoring and handoff rehearsal. Production editing and distribution follow in Beta 15. VMAF stays offline.
 
 | Milestone | What changes |
 | --- | --- |
@@ -151,15 +153,15 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 ## Beta 13 · Scenes, ratings and encoder decisions
 
-**In progress · Beta 13** · Choose analyzers, inspect transport integrity and review scenes before testing encoder choices.
+**Available in the development preview** · Follow [measured notes](ANALYZERS.md) to a picture or a packet interval, [edit an encoding recipe](EXPERIMENTS.md#try-one-change-at-a-time) and keep clips and cues in TapeDeck. Optional local models can classify packet error patterns or prioritize an existing note. The measurements work independently.
 
 **13.1 · Analyzer preview available** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local Groovy Super Intelligence (GSI 🇺🇸) hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
 
 **13.2 · Scene review verified in development** · [Inspect cuts, flashes, brief changes, repeats and possible breaks](ANALYZERS.md#review-markers). Keep unpaired samples on their own clock. Save the marker evidence and available partner times as CSV. The generated controls exercise short sampled sequences. No automatic cuts or changes to matching.
 
-**13.3 · Next up · Groovy Super Intelligence (GSI 🇺🇸) reports and experiments** · A small local model drafts part of the report. Separate observations, possible causes and a proposed test. Cite the readings, time ranges and missing coverage. Link to the relevant pictures or packets. If a claim cannot be traced to evidence, show the measurements and leave the cause open.
+**13.3 · In progress · Groovy Super Intelligence (GSI 🇺🇸) reports and experiments** · Turn a measured observation into a proposed test. For example, a loss of detail in motion could prompt a second encode at a higher target bitrate. Cite the readings, affected interval and missing coverage. Link to the relevant pictures or packets. Leave the cause open when the evidence is inconclusive.
 
-Turn a question into an editable experiment. Choose a tape, prefill the master and interval, hold the other settings fixed and vary one setting. Show what will run before starting. Save the approved recipe, versions, output, measurements and notes together in TapeDeck. Reopen, rerun or branch the experiment through the GUI or CLI. The model never executes arbitrary commands.
+The planned workflow starts with a tape. Prefill the source and interval, vary one setting and show the editable recipe for approval. Run the test, then save its settings, versions, output, measurements and notes together in TapeDeck. Reopen, rerun or branch the experiment through the GUI or CLI. A model may propose a change but cannot run arbitrary commands.
 
 **Encoder decisions** · Compare models on grounded explanations. Check optional recommendations with new encodes, blind ratings and measured tradeoffs. Use available CPU or GPU acceleration. Check support before offering Intel, NVIDIA, Apple and mobile execution paths. Compare the Rust Candle CPU and Metal paths, browser WebGPU and WebAssembly fallback. Treat CUDA and dedicated accelerators as optional until verified. A model may suggest a setting or explain an observation. It cannot substitute a score or change the match map.
 
