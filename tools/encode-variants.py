@@ -341,7 +341,9 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
                 > info['duration_us'] + 1_000_000 // info['audio_sample_rate'] + 2):
             raise argparse.ArgumentTypeError('AAC timing exceeds the measured video. Discard this incomplete run.')
         if signature(source) != before:
-            raise ValueError('Source changed during encoding.')
+            raise argparse.ArgumentTypeError(
+                'Master file or its metadata changed during encoding. Discard incomplete outputs. '
+                'Wait for saving or syncing to finish, then retry in a new folder.')
         manifest['variants'].append(dict(id=label, file=name, encoder=spec.codec, encode_argv=argv,
             encoder_core=version[1].decode() if version else None,
             measured_file_kbps=round(info['bytes'] * 8000 / info['duration_us'], 3) if info['duration_us'] > 0 else None,

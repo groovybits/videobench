@@ -2,13 +2,16 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Set FRAMEALIGN_BIN to the trusted standalone executable under test."""
 import argparse
+from contextlib import redirect_stderr, redirect_stdout
 import csv
 import hashlib
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -443,6 +446,51 @@ class Batch(unittest.TestCase):
         self.cli(*([self.movie]*13), fail=True)
         self.cli('https://example.invalid/input.mp4', fail=True)
         self.assertFalse(self.out.exists())
+
+    def test_source_change_diagnostic(self):
+        original_run, original_stat = subprocess.run, Path.stat
+        for lab in (False, True):
+            for metadata_only in (True, False):
+                with self.subTest(lab=lab, metadata_only=metadata_only):
+                    out = self.root / f'guard-{lab}-{metadata_only}'
+                    source = (self.root / 'private master.mp4').resolve()
+                    source.write_bytes(self.movie.read_bytes())
+                    encoded = False
+
+                    def after_encode(argv, **kwargs):
+                        nonlocal encoded
+                        result = original_run(argv, **kwargs)
+                        if '-movflags' in argv:
+                            encoded = True
+                            if not metadata_only:
+                                with source.open('ab') as handle:
+                                    handle.write(b'changed')
+                        return result
+
+                    def stat(path, *args, **kwargs):
+                        info = original_stat(path, *args, **kwargs)
+                        if metadata_only and encoded and path == source:
+                            # Simulate just ctime changing, independent of filesystem precision.
+                            return mock.Mock(st_dev=info.st_dev, st_ino=info.st_ino, st_size=info.st_size,
+                                             st_mtime_ns=info.st_mtime_ns, st_ctime_ns=info.st_ctime_ns+1)
+                        return info
+
+                    args = ([TOOL, '--config', self.config, '--out', out, '--framealign', BINARY, source] if lab
+                            else [TOOL.with_name('encode-variants.py'), source, out, '--variant', '22:fast'])
+                    output = StringIO()
+                    with (mock.patch.object(sys, 'argv', list(map(str, args))),
+                          mock.patch('subprocess.run', side_effect=after_encode), mock.patch.object(Path, 'stat', stat),
+                          redirect_stderr(output), redirect_stdout(output), self.assertRaises(SystemExit) as exc):
+                        runpy.run_path(str(args[0]), run_name='__main__')
+                    self.assertTrue(encoded)
+                    self.assertEqual(exc.exception.code, 2)
+                    self.assertIn('Master file or its metadata changed during encoding', output.getvalue())
+                    self.assertIn('retry in a new folder', output.getvalue())
+                    self.assertNotIn(source.name, output.getvalue())
+                    self.assertNotIn(str(self.root), output.getvalue())
+                    self.assertEqual(source.read_bytes() == self.movie.read_bytes(), metadata_only)
+                    self.assertFalse(list(out.rglob('manifest.json')))
+                    self.assertFalse((out/'results.json').exists())
 
     def test_low_disk_and_failed_matcher(self):
         args = argparse.Namespace(sources=[self.movie], out=self.out, config=self.config,

@@ -1,5 +1,9 @@
 # GroovyVideoBench changes
 
+## Beta 11 · In development
+
+* Explain when a source file or its metadata changes during encoding. Both command-line runners stop before saving a completed run and suggest retrying in a new folder after the master finishes syncing.
+
 ## Beta 10 · Encoding experiments
 
 * Include the link preview image in the home container. Check the static player at image build time.
