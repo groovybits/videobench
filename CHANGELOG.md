@@ -1,7 +1,9 @@
 # GroovyVideoBench changes
 
-## Development · 9.1 and 9.2
+## Development · Beta 9
 
+* The [tape preview](https://github.com/groovybits/videobench/blob/705aaf023a0f0ac0731ca2c76fb0ecc03dfcdb21/tools/tape-window/README.md#saved-capture-warnings) keeps capture warnings on the shelf and in downloaded JSON. A delayed browser and a missing source picture can produce the same count. The saved times and counters help distinguish them.
+* A [controlled retry](https://github.com/groovybits/videobench/blob/931d6ac0f39158dda0e2ffc48268909cf8c39171/tests/ui/CAPTURE.md#lose-one-callback-on-a-separate-file) recovered a missed picture on desktop Firefox and WebKit. [Rendered audio checks](https://github.com/groovybits/videobench/blob/d645709c836e20ac6f2cf00c33eef8242732868c/tests/ui/PLAYBACK-LAB.md#one-short-change-in-timing) covered a short timing change and a lasting edit. Device checks are still ahead.
 * Try [matched VMAF](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/NATIVE-VMAF.md) with the development CLI and player. A [generated check](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/tests/quality/cli-vmaf.py) covers the 15 surviving pairs in a 16-frame example. The website still serves Beta 8.1.
 * [Playback](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/tests/ui/playback.cjs) follows the selected speaker. [Switching encodes](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/tests/ui/variant-recall.cjs) restores the report directly. [Late cancellation](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/tests/ui/commit-comparison.cjs) blocks publication before the decoder and queue finish.
 * Clarified the planned transport and caption features in the roadmap.

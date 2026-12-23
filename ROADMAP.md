@@ -31,7 +31,9 @@ The existing regression suites protect working behavior. A new feature that brea
 
 **Checked · 9.1** · Tested buffer limits, cancellation and [incomplete reports](https://github.com/groovybits/ffmpeg-phalign/blob/e4816163b2a0b3d00893fae4578358ee0384f6fd/verify_delivery.py). The [VMAF preview](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/NATIVE-VMAF.md) scores short matched SDR clips in development.
 
-**In progress · 9.2** · Check playback, deck switching and exports. Verify capture warnings and retries in WebKit and Firefox.
+**Checked · 9.2** · Controlled playback, retry and export tests passed. The browser can still miss pictures under load. Listening tests on physical devices remain open.
+
+**In progress · 9.3** · Reopen local tapes on the web and Mac. Check storage limits, file replacement and recovery.
 
 | Step | Workflow | Acceptance check |
 | --- | --- | --- |
