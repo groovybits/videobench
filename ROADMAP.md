@@ -29,7 +29,7 @@
 | [FrameAlign](https://github.com/groovybits/framealign) | Rust frame matching for the CLI and shared engine. Keep matched pairs, gaps and source timestamps. |
 | [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign) | Use the Rust-backed `framealign` filter or the native `phalign` filter in a graph. Send synchronized outputs on to other filters. |
 
-Groovy Super Intelligence (GSI 🇺🇸) helps choose checks and explain evidence inside the bench. The preview uses local rules, a small optional packet classifier and, where available, an installed language model to prioritize measured observations. The metrics and comparisons work without a model.
+Groovy Super Intelligence (GSI 🇺🇸) helps choose checks and explain evidence inside the bench. The preview uses local rules, a small optional packet classifier and, where available, an installed language model to prioritize measured observations. Use [Inspect gap pictures](ANALYZERS.md#inspect-gap-pictures) to review the unpaired previews and their verified boundaries. An installed image-capable browser model can suggest a visual check on request. The metrics and comparisons work without a model.
 
 **The MVP is stable 0.2.0.** A user should be able to ask why an encode looks worse, review a measured explanation, try a change and save a reproducible comparison. The same project should reopen after an upgrade. Additional matching research belongs on separate branches after MVP.
 

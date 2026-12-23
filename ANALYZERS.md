@@ -25,6 +25,15 @@ Open **Analyzers**. Try “check audio sync and packet errors, skip VMAF”. Cho
 
 The **Report** links to the available readings. Select **What should I check?** for plain-language notes. With two or more observations, an optional installed browser language model can suggest which one to read first. Only an existing note can be selected. No language model is downloaded. The standard order remains available on every supported browser. [Compare local selectors](tools/transport-ai/explain/README.md) on generated questions.
 
+## Inspect gap pictures
+
+1. Compare two files. With **Show gaps** enabled, select **Next gap** in Report or an unpaired sample in Cadence. The monitor shows a single available picture full screen. If both decks have unpaired pictures, the wipe walks them in order. Their relative timing inside the gap is unknown.
+2. Open **Report → GSI 🇺🇸 → Inspect gap pictures**. The player pauses at the selected sample or moves to the next gap. Each row shows one deck. The outer pictures are the nearest verified pairs on either side. A missing boundary or unavailable sample stays labeled. The time change is the B minus A offset after the gap minus the offset before it.
+3. On each deck separately, the player divides the preview into nine regions. It reports the largest regional mean absolute change in preview luma, on a 0–255 scale, between the selected picture and each available boundary. The inputs are scaled RGB previews, using weights 0.2126, 0.7152 and 0.0722. Inspect the originals for detail, especially through large gaps. Identical previews can be a still scene. A timing shift can reflect editing or different frame rates. Neither proves packet loss.
+4. **Ask local vision model** is optional. Where an installed [multimodal browser model](https://developer.chrome.com/docs/ai/prompt-api) is available, it receives a single 720 × 352 grid with up to six preview pictures and a fixed request. It can suggest checking motion, a cut, an overlay, a repeat or a brightness change, or express uncertainty. The player only displays predefined messages. No filenames, external requests, downloads or model-generated commands. Moving away clears this review. No model is required for the pixel measurements.
+
+These checks never turn unpaired samples into matches or change VMAF. The [image controls](tests/gap-vision.mjs) use synthetic pictures. The [UI check](tests/ui/gap-vision.cjs) decodes generated clips and simulates the optional model interface. It checks request handling and fallback, without measuring a model's diagnostic accuracy.
+
 ## Inspect a recording
 
 1. Choose **MPEG-TS**. Select a program and inspect the PAT, PMT, PCR and elementary PIDs. Select a PID to graph its share of packets. Continuity counter errors (CC) and transport error indicators (TEI) cover the recording. The displayed bitrate uses the identified uninterrupted PCR interval. Missing timestamps mean no measured rate.

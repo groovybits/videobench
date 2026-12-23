@@ -2,7 +2,7 @@
 
 **Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**Development preview** · Mac 12.9 and the shared web interface include [Tools & setup](https://ensomnia.net/lab/videobench/tools.html), recorded signal analysis and the TapeDeck shelf. The published release and its reproducible versions are listed below. The [roadmap](ROADMAP.md) distinguishes the preview from planned features.
+**Development preview** · Mac 12.11 and the shared web interface include [unpaired picture review](ANALYZERS.md#inspect-gap-pictures), [Tools & setup](https://ensomnia.net/lab/videobench/tools.html), recorded signal analysis and the TapeDeck shelf. The published release and its reproducible versions are listed below. The [roadmap](ROADMAP.md) distinguishes the preview from planned features.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 

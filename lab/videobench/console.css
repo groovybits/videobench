@@ -1015,3 +1015,10 @@ header nav a{white-space:nowrap}
 .transport:has(#gap-option:not([hidden])) #position{white-space:nowrap;flex:none}
 #review-timeline{flex:1;min-width:0;width:100%;height:34px;accent-color:#ffb787;margin:0}
 @media(max-width:480px){.transport:has(#gap-option:not([hidden])) .identity{display:none}}
+
+#gi-review #gi-gap{border-top:1px solid #42616a;margin-top:10px;padding-top:9px}
+#gi-gap .console-key{min-height:40px;height:auto;white-space:normal;font-size:.82rem;padding:7px 10px;max-width:100%}
+#gi-gap #gap-analyze{background:#99e7d4;color:#062b24}
+#gi-gap #gap-grid{width:100%;height:auto;display:block;max-width:720px;border-radius:4px}
+#gi-review #gap-observed,#gi-review #gap-change{font:500 .79rem/1.45 var(--mono);color:#c3ebe5;white-space:pre-line;overflow-wrap:anywhere}
+#gi-review #gap-check{color:#ffd0a0}

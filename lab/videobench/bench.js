@@ -1,5 +1,5 @@
 // GroovyVideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { reviewDraft, savedReview, nativeReview, mountTrial } from './experiment.js?v=trial133';
+import { reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel } from './experiment.js?v=visiongap133';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
@@ -171,6 +171,8 @@ function reset(message, help = '') {
     ratings.hide();
     completed = null;
     result = null;
+    clearGapEvidence();
+    show('gi-gap',false);
     review=gapStep=null;
     show('gap-option',false);
     show('gap-badge',false);
@@ -1314,6 +1316,46 @@ function explainPreview() {
     trial.show(draft);
 }
 
+// Review only the selected gap. Clear its pixels and cancel model work on
+// any change of position or source. Nothing is attached to exported tapes.
+let visionJob=null;
+function clearGapEvidence() {
+    if ($('gap-result').hidden && !visionJob) return;
+    visionJob?.abort();
+    visionJob=null;
+    $('gap-grid').width=$('gap-grid').height=1;
+    for (const id of ['gap-observed','gap-change','gap-check','gap-hint']) display(id,'');
+    show('gap-result',false);
+}
+$('gap-analyze').onclick=()=>{
+    if (!result?.pairs.length || !result.gaps.length || task) return;
+    player.stop();
+    clearGapEvidence();
+    if (!review) setReview(true);
+    if (!gapStep)reviewVisit(review.gaps.find(i=>i>review.matched[picturePosition])??review.gaps[0]);
+    const evidence=gapEvidence(result,review,$('review-timeline').valueAsNumber-1);
+    if(!evidence)return;
+    drawGapSheet($('gap-grid'),evidence);
+    display('gap-observed',evidence.observed);
+    display('gap-change',evidence.changes);
+    display('gap-check','Check next · '+evidence.check);
+    display('gap-hint','Optional. Only this preview grid goes to an installed on-device model. No upload or download.');
+    $('gap-model').disabled=false;
+    show('gap-result',true);
+};
+$('gap-model').onclick=async()=>{
+    if (!gapStep || $('gap-result').hidden || visionJob) return;
+    const controller=visionJob=new AbortController();
+    $('gap-model').disabled=true;
+    display('gap-hint','Checking for an installed image model…');
+    try {
+        const hint=await askGapModel($('gap-grid'),controller.signal);
+        if (visionJob===controller)display('gap-hint',hint);
+    } finally {
+        if(visionJob===controller){visionJob=null;$('gap-model').disabled=false;}
+    }
+};
+
 let guideRevision=0;
 function refreshGuide() {
     ++guideRevision;
@@ -1331,7 +1373,7 @@ async function explainReadings() {
         if (a.length && b.length && !result.reason) {
             if (!paired) add('cadence','No matching pictures were accepted. Inspect each deck separately before interpreting quality.');
             else if(result.gaps.length) add('report',paired+' preview pairs · '+result.gaps.length+
-                (result.gaps.length===1?' unpaired range.':' unpaired ranges.')+' Use Next gap to check both pictures before calling anything a dropped frame.');
+                (result.gaps.length===1?' unpaired range.':' unpaired ranges.')+' Choose Inspect gap pictures to check an unpaired preview against its neighbors.');
             else add('picture','All '+paired+' preview pairs lined up. Check the filmstrip for changes between sampled pictures.');
         }
         if (result.audioTracks?.filter(Boolean).length===2)
@@ -2275,6 +2317,7 @@ function reviewVisit(index,focus) {
     const pos=Math.max(0,Math.min(index,review.steps.length-1));
     const step=review.steps[pos];
     if(step.pair!=null)return visit(step.pair);
+    if(gapStep!==step)clearGapEvidence();
     gapStep=step;
     // Zero has no corresponding pair. A vote here is a clip-only rating.
     $('timeline').min=0;
@@ -2305,7 +2348,7 @@ function visit(index) {
     const {pairs, sequences:[a,b]} = result;
     const pos = Math.max(0, Math.min(index, pairs.length - 1));
     const p = pairs[pos];
-    if(gapStep){gapStep=null;show('gap-badge',false);$('timeline').min=1}
+    if(gapStep){clearGapEvidence();gapStep=null;show('gap-badge',false);$('timeline').min=1}
     const cursor=review?.matched[pos]??pos;
     if(review)$('review-timeline').value=cursor+1;
     $('prev').disabled = cursor === 0;
@@ -2413,6 +2456,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     }
     $('timeline').max = Math.max(1,pairs.length);
     show('gap-option',gaps.length>0);
+    show('gi-gap',gaps.length>0);
     setReview(!demo && gaps.length>0);
     display('identity', demo ? 'Robot demo' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
     display('count', pairs.length);

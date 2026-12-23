@@ -10,7 +10,9 @@ Use a master and a copy to find where an encode lost detail. Check a broadcast o
 
 The [analyzers](ANALYZERS.md) show observations from your clips. Optional local models can flag packet error patterns or bring a relevant observation to the top. Open **Report → GSI 🇺🇸 → Explain results** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.
 
-The web and [Mac 12.9](desktop/macos/README.md) development previews include changes since the [coordinated Beta 12 release](RELEASE.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
+**Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
+
+The web and [Mac 12.11](desktop/macos/README.md) development previews include changes since the [coordinated Beta 12 release](RELEASE.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
 
 ## Try your first comparison
 

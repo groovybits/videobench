@@ -1,5 +1,10 @@
 # GroovyVideoBench changes
 
+## Beta 13 development · Visual gap review and Mac 12.11
+
+* [Inspect a gap](ANALYZERS.md#inspect-gap-pictures) on the web and Mac. GSI 🇺🇸 shows the selected preview, its verified neighbors, the largest regional luma changes and the shift in deck timing.
+* Ask an installed image-capable browser model for a separate suggestion. The original measurements stay visible if no model is available. Changing pictures discards any pending suggestion.
+
 ## Beta 13 development · Unpaired playback and Mac 12.10
 
 * **Show gaps** plays the available preview pictures between matches and at either end. It starts on for file comparisons with gaps. Turn it off to step through accepted pairs only. The demo starts in pairs-only mode.
