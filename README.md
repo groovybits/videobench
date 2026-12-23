@@ -79,6 +79,8 @@ From the source folder, run `python3 tools/serve.py --open` with Python 3.11 or 
 
 ## Full-resolution quality
 
+[Which pictures did we score?](PICTURE-QUALITY.md) covers the two FFmpeg filters, thumbnail scaling, field order, luma range, 10-bit inputs and the [reproducible format checks](tests/broadcast/working_picture.py). Matching across sizes and scoring at a common resolution are separate operations.
+
 Choose any combination of VMAF, PSNR, SSIM and full-reference CAMBI. With all four off, the command aligns and logs pairs only. Put `reference.mp4` and `encode.mp4` in an empty working directory. Copy the command from the page and run it there with the [patched FFmpeg build](https://github.com/groovybits/ffmpeg-phalign) on your PATH. It writes or replaces `alignment.log` and, when scoring, `quality.json`. See [Align before VMAF](https://ensomnia.net/lab/news/align-before-vmaf/).
 
 For VMAF, follow the [model setup](HOME.md#run-the-copied-command-outside-docker) for tagged 1080p SDR. **Open quality.json** plots NEG, standard v1 and legacy scores separately. The browser cannot verify which clips generated an imported report. Check coverage and the frame map alongside the scores. FFmpeg logs use zero-based positions, while the browser displays one-based sample numbers.

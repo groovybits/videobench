@@ -1,0 +1,48 @@
+# Which pictures did we score?
+
+A 1080i broadcast and a 720p stream can show the same event. First identify the same moment in both. Then decide how a viewer would see it. A thumbnail can answer the first question. A quality score needs the second decision recorded as well.
+
+## What Beta 8.1 does
+
+The player update keeps the Beta 8 native tools. These are separate paths.
+
+| Path | What works | Where to take care |
+| --- | --- | --- |
+| Standalone FrameAlign | With `--sadd`, the [decoder](https://github.com/groovybits/framealign/blob/1102fe8d54f566ca561d9726872af10450d6786f/decode.rs#L85-L102) makes small 8-bit signatures from different sizes and depths. Use `--left-range full --right-range limited` when those are the known input ranges. | Range overrides describe the samples. A wrong override changes the measurements. Regional recovery requires equal dimensions, limited 8-bit 4:2:0 and no range overrides. |
+| Patched FFmpeg, `framealign` | The [adapter](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/vf_framealign.c#L460) calls Rust in process. Ordinary matching keeps separate output dimensions. | Both pads use 8-bit 4:2:0. Full range is rejected. FFmpeg can silently reduce depth upstream. Use `-noauto_conversion_filters` to expose that step. Match sizes explicitly before regional recovery or VMAF. |
+| Patched FFmpeg, `phalign` | The [native C filter](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/vf_phalign.c#L94) supports more formats. Two compatible 10-bit sources can keep 10-bit outputs. | It uses the upper eight bits for its comparisons. `sadd=1` adds color evidence. It has its own matching rules. |
+| [Native quality recipe](tools/native/run.sh) | The VMAF profile checks tagged 1920×1080 progressive SDR BT.709, limited-range 8-bit 4:2:0 up to 30 fps. Reports include NEG, v1 and legacy VMAF, Y/Cb/Cr PSNR, SSIM and source, encode and added CAMBI. | This preset checks its inputs. It does not automatically turn arbitrary media into that profile. The browser preview cannot establish source precision or replace the native measurements. |
+
+## Reproduce the format checks
+
+Use Python 3, stock FFmpeg and FFprobe with FFV1, and the [Beta 8 native pair](RELEASE.md#recover-pairs-in-completed-files) with libvmaf. Run from the repository root. Pass executable paths with `--ffmpeg`, `--ffprobe`, `--framealign` and `--patched` as needed.
+
+```sh
+python3 -IB tests/broadcast/working_picture.py
+```
+
+The [probe](tests/broadcast/working_picture.py) generates its own short clips in temporary storage. On the checked build the CLI matched 12 positions across 160×90 full-range 10-bit and 320×180 limited-range 8-bit sources. Correct range metadata and an explicit declaration agreed. An intentionally wrong range changed the luma differences.
+
+In a strict FFmpeg graph the unsupported depth failed before scoring. An explicit scale, range conversion and 8-bit conversion let all 12 pairs reach libvmaf. Those rows describe the prepared 8-bit pictures. This is a format check, with no claim about viewing quality or field alignment accuracy.
+
+Stock FFmpeg also turned ten 25 fps interlaced frames into twenty 50p pictures with the expected timestamps for each field order. This check can skip when stock filters are unavailable. The tested minimal patched binary lacks BWDIF. The separate [field review command](lab/videobench/filters.js) needs an FFmpeg build with that filter.
+
+## Release checklist
+
+These are planned checks. Retain the input samples, presentation timestamps and metadata alongside each derived picture. Keep the current regression set fixed.
+
+| Milestone | Deliverable | How to check it |
+| --- | --- | --- |
+| 9.1 | Separate planned matches, progress and completed output. | Stop before and during delivery in either input order. Keep partial files out of completed results and cache entries. |
+| 10 | Save both input descriptions, crop, sample aspect ratio, field order, transfer, range, working size, resampler, depth, model, gain settings and exact commands. | Round-trip a GUI run through a CLI manifest with per-stage progress, versioned outputs and an explicit unsupported state. Invalidate results if preparation changes. |
+| 12.1 | Independent scan controls for each input. Keep progressive pictures unchanged. For genuine interlace offer top or bottom field first, off, one output per frame or one per field. Handle telecine separately. | Verify 25i to 50p and 30000/1001 interlaced frames/s to 60000/1001 progressive pictures/s, wrong flags, mixed scans and residual combing. Trace each field to its source PTS. Test a suitable high-rate scoring profile or decline the score. |
+| 12.2 | Compare at reference display size or an explicit target. Record crop, borders, aspect ratio, kernel and rounding. Map full or limited luma correctly on each input. Handle matrix, primaries, transfer and HDR separately. | Check 8-bit limited Y 16–235, 10-bit 64–940, full 0–255 and 0–1023, ramps, clipping and missing tags. Preserve original out-of-range counts. Flag uncertain interpretation. Never adjust brightness to improve a score. |
+| 12.3 | Use reduced copies for matching and apply the map to high-depth originals for grading. Declare a common supported working depth and chroma format, with any rounding or dithering explicit. | Test 8/8, 10/10 and both mixed orders in 4:2:0, 4:2:2 and 4:4:4. Verify low bits survive a no-op. Measure possible 10→8 and 10→8→10 loss per plane before processing. Flag inconclusive evidence. Expanded samples cannot restore lost information. |
+| 12.4 | Offer exact timing and nearest-time review on a shared clock. Report rate changes, expected omissions, reuse and true gaps separately. | Check variable rates and repeated frames. Do not synthesize pictures or let repeats inflate coverage. Exclude unverified pairs from scores. Show elapsed coverage, metric model and gain settings. |
+| 12.5 | Compare local blockiness and affected area, banding, smeared motion or trails, black and frozen runs, precision and level excursions. | Include unmatched heads and tails in per-stream checks. Distinguish source defects from newly introduced ones and localize them on the map. |
+| 13 | Join independent cut evidence to existing scene signatures. Include recurring cadence, per-scene quality and added banding, thresholds and exclusions. | Make text, HTML, CSV and JSON agree on measured coverage and pass, review, fail or incomplete. Successful execution alone cannot certify quality. |
+| 15 and RC1 | Check native, Homebrew and container tool lists and reproduce the same plans through the CLI, Mac and web-assisted workflow. | Exercise missing filters and models, denied conversions and incomplete runs. Retain original inputs and clear limitations with each export. |
+
+[FFmpeg BWDIF](https://ffmpeg.org/ffmpeg-filters.html#bwdif) offers field or frame output. [Field matching](https://ffmpeg.org/ffmpeg-filters.html#fieldmatch) addresses telecine. [Netflix’s VMAF guidance](https://github.com/Netflix/vmaf/blob/master/resource/doc/faq.md) explains why display resolution and viewing distance matter.
+
+[Roadmap](ROADMAP.md) · [Experiments](EXPERIMENTS.md)

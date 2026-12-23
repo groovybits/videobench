@@ -1,5 +1,9 @@
 # GroovyVideoBench changes
 
+## Development · Working pictures
+
+* Added [generated format checks](tests/broadcast/working_picture.py) and [acceptance criteria](PICTURE-QUALITY.md) for scan, size, range, precision and scoring. The shipped Beta 8.1 player and native binaries are unchanged.
+
 ## 0.2.0-beta.8.1 · Stable playback layout and encode recall
 
 * Graphs reserve room for changing labels. Long encode names stay inside the source decks on narrow desktops.
