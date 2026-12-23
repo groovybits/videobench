@@ -238,7 +238,7 @@ The existing regression suites protect working behavior. A new feature that brea
 
 **Checked · 9.4** · The [Mac decoder tests](https://github.com/groovybits/videobench/blob/e24541c58827f7dae054f91bca774ff800f9182d/desktop/macos/README.md#empty-edits-and-real-black-pictures) preserved all 45 timestamps in each of four generated clips and kept recorded black frames. The SDR profile rejected PQ and HLG inputs on either deck.
 
-**In progress · Beta 9 release preparation** · Package the four projects together. Verify the builds, regression results, downloads and rollback before publication.
+**Beta 9 · Released** · [Matched VMAF](NATIVE-VMAF.md), playback, local tape recall and decoder timing are in the [four-project prerelease](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.9). The fixed regression retained all prior pairs across 386 comparisons in both input orders. Native coverage stayed at 10,675 of 18,354 eligible evaluation pairs. The [test scope](RELEASE.md#verification-scope) explains the remaining misses.
 
 | Step | Workflow | Acceptance check |
 | --- | --- | --- |
@@ -252,6 +252,8 @@ The existing regression suites protect working behavior. A new feature that brea
 #### Beta 10 · 0.2.0-beta.10
 
 **Run and save experiments**
+
+**In progress · Beta 10** · Repeat a saved experiment on the Mac or command line. Verify that the master still matches, keep each run in its own folder and compare measurements on the same frame pairs.
 
 Open a master, plan a set of encodes, choose a clip or the full file and run a queue. Use the same versioned settings and job runner from the Mac interface, standalone command line, batch files and scripts. Support explicit codec, quality, bitrate, speed, GOP, B-frame, pixel format, scale, rate and audio choices as available. Show unsupported settings before encoding.
 
