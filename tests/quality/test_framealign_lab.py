@@ -165,6 +165,56 @@ class Batch(unittest.TestCase):
         self.assertNotIn(str(self.root), p.stdout + p.stderr)
         return p
 
+    def test_scaled_rate_audio_and_repeat(self):
+        movie = self.root/'sound.mp4'
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i',
+                        'testsrc2=size=192x128:rate=24:duration=2', '-f', 'lavfi', '-i',
+                        'sine=sample_rate=48000:duration=2', '-threads', '1', '-c:v', 'libx264',
+                        '-c:a', 'aac', str(movie)], check=True, timeout=20)
+        base = dict(preset='fast', crf=22)
+        changed = dict(base, width=96, height=64, fps='30', audio_kbps=128)
+        config = dict(CONFIG, start_seconds=1, variants=[base, changed])
+        self.config.write_text(json.dumps(config))
+        self.cli('--dry-run', movie)
+        self.assertFalse(self.out.exists())
+        self.cli(movie)
+        results = json.loads((self.out/'results.json').read_text())
+        original, row = results['results']
+        self.assertTrue(original['same_window_pts'])
+        self.assertIsNone(original['audio_codec'])
+        self.assertIsNone(original['width'])
+        self.assertEqual((row['source_width'], row['source_height']), (192,128))
+        self.assertEqual((row['output_width'], row['output_height']), (96,64))
+        self.assertEqual((row['width'], row['height'], row['fps']), (96,64,'30'))
+        self.assertEqual((row['left_count'], row['right_count'], row['frame_count_delta']), (24,30,6))
+        self.assertEqual(row['output_avg_frame_rate'], '30/1')
+        self.assertIn('ENCODE_TIMING_CHANGED', row['warnings'])
+        self.assertIn('PARTIAL_COVERAGE', row['warnings'])
+        self.assertEqual((row['audio_codec'], row['audio_kbps'], row['audio_sample_rate']), ('aac',128,48000))
+        self.assertLess(abs(row['audio_duration_us'] - 1_000_000), 50_000)
+        self.assertGreater(row['measured_audio_kbps'], 0)
+        with (self.out/'results.csv').open() as f:
+            _, item = csv.DictReader(f)
+            self.assertEqual((item['audio_codec'], item['output_height'], item['fps']), ('aac','64','30'))
+        page = (self.out/'results.html').read_text()
+        self.assertIn('96 × 64', page)
+        self.assertIn('AAC 128 kb/s', page)
+        prior = self.out
+        self.out = self.root/'scaled-replay'
+        self.repeat(prior, movie)
+        new = json.loads((self.out/'results.json').read_text())
+        self.assertEqual(new['settings'], config)
+        self.assertEqual(new['results'][1]['population_sha256'], row['population_sha256'])
+        for field in ['width', 'height', 'fps', 'audio_kbps']:
+            bad = json.loads((prior/'results.json').read_text())
+            bad['results'][1][field] = dict(width=64, height=48, fps='24', audio_kbps=192)[field]
+            self.out = self.root/'changed-settings'
+            with self.subTest(field=field), self.assertRaises(LAB['Problem']):
+                scratch = self.root/('invalid-'+field)
+                scratch.mkdir()
+                (scratch/'results.json').write_text(json.dumps(bad))
+                LAB['previous_run'](scratch, [movie])
+
     def test_interval_to_end_and_replay(self):
         settings = dict(CONFIG, start_seconds=1, seconds='end', variants=[dict(bitrate_kbps=800, preset='fast')])
         self.config.write_text(json.dumps(settings))

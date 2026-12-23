@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Short-lived local preview for trusted, generated AVC controls. One job only.
-import {readTrack,decodeWindow,paint} from './avc-clock.js?v=beta9';
-import {plan} from './avc-bounded.js?v=beta9';
+import {readTrack,decodeWindow,paint} from './avc-clock.js?v=beta10';
+import {plan} from './avc-bounded.js?v=beta10';
 
 async function read({file,start,end,width,height,capacity,displayWidth,displayHeight}) {
     if (!(file instanceof Blob) || !globalThis.VideoDecoder || !globalThis.OffscreenCanvas)

@@ -1,7 +1,7 @@
 //! Offline diagnostic for consecutive, complete 32 x 32 Gray8 thumbnails.
 //! Run once per continuous segment of one feed. The index is not a timestamp.
 #[allow(dead_code)]
-#[path = "../../matcher/framealign-0.3.0-beta.9/mean64.rs"]
+#[path = "../../matcher/framealign-0.3.0-beta.10/mean64.rs"]
 mod mean64;
 
 use std::io::{self, Read, Write};

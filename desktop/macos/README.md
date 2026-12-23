@@ -12,6 +12,12 @@ Choose **H.264** (libx264) or **HEVC** (libx265) for each row. Both offer 4:2:0,
 
 Choose **CRF** for a quality setting from 0 to 51, or **Target kb/s** for an average video bitrate from 1 to 1,000,000 kilobits per second. A target of 1000 means 1 Mb/s. Actual bitrate can vary, especially during short clips. Each row saves just the selected mode and value. You can mix modes in a single experiment. Earlier recipes reopen in CRF mode.
 
+## Set output size, frame rate and audio
+
+Switch to **Size, FPS & Audio** in the experiment editor. The same six rows stay in place. Leave width and height blank to keep each master's size, or enter both in pixels (16–3840 wide and 16–2160 high). Use even dimensions for 4:2:0 and even width for 4:2:2.
+
+**Source** keeps the original frame timing. Pick a fixed frame rate to test dropped or repeated frames. For example, 30000/1001 is about 29.97 fps. Choose **Silent** for a video-only encode or an AAC bitrate from 96 to 320 kb/s if the master has audio. The same choices are saved for repeat runs. Older settings keep the source size and timing with silent output.
+
 ## Repeat an encoding experiment
 
 Choose **File → Repeat Encoding Experiment…** and select a completed Mac or CLI run folder. Supply the original master or batch and a new destination. The saved settings open in the editor. After changing a setting, open the report to compare encodes by slot. The [shared runner](../../EXPERIMENTS.md#repeat-a-saved-experiment) checks the master files by content and keeps both runs.

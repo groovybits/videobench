@@ -26,6 +26,38 @@ struct Smoke {
         precondition(originalRecipe.variants.allSatisfy { $0.validRate && $0.bitrate_kbps == nil })
         precondition(!String(decoding: originalJSON, as: UTF8.self).contains("bitrate_kbps"))
         precondition(originalRecipe.variants.allSatisfy { $0.codec == nil && $0.pixel_format == nil })
+        precondition(originalRecipe.variants.allSatisfy {
+            $0.validOutput && $0.width == nil && $0.height == nil && $0.fps == nil && $0.audio_kbps == nil
+        })
+        var output = originalRecipe.variants[0]
+        for (width, height, valid) in [(16, 16, true), (3840, 2160, true), (16, nil, false),
+                                        (nil, 16, false), (14, 200, false), (200, 14, false),
+                                        (3842, 200, false), (200, 2162, false), (319, 180, false),
+                                        (320, 179, false)] as [(Int?, Int?, Bool)] {
+            output.width = width
+            output.height = height
+            precondition(output.validOutput == valid)
+        }
+        output.pixel_format = .yuv422p
+        precondition(output.validOutput)
+        output.width = 319
+        precondition(!output.validOutput)
+        output.pixel_format = .yuv444p
+        precondition(output.validOutput)
+        for fps in SweepForm.Recipe.Variant.frameRates {
+            for rate in SweepForm.Recipe.Variant.audioRates {
+                output.fps = fps
+                output.audio_kbps = rate
+                let data = try JSONEncoder().encode(output)
+                let loaded = try JSONDecoder().decode(SweepForm.Recipe.Variant.self, from: data)
+                precondition(loaded.validOutput && loaded.fps == fps && loaded.audio_kbps == rate)
+            }
+        }
+        output.fps = "29.97"
+        precondition(!output.validOutput)
+        output.fps = nil
+        output.audio_kbps = 129
+        precondition(!output.validOutput)
         for codec in SweepForm.Recipe.Codec.allCases {
             for format in SweepForm.Recipe.PixelFormat.allCases {
                 var variant = originalRecipe.variants[0]
@@ -49,9 +81,11 @@ struct Smoke {
             precondition(variant.validRate == valid)
         }
         for (number, valid) in [("0", true), ("1", true), ("1000000", true), ("800.0", false), ("true", false)] {
-            let payload = Data("{\"bitrate_kbps\":\(number)}".utf8)
-            let fields = try JSONSerialization.jsonObject(with: payload) as! [String: Any]
-            precondition(SweepForm.Recipe.Variant.integerRate(fields) == valid)
+            for field in ["bitrate_kbps", "width", "height", "audio_kbps"] {
+                let payload = Data("{\"\(field)\":\(number)}".utf8)
+                let fields = try JSONSerialization.jsonObject(with: payload) as! [String: Any]
+                precondition(SweepForm.Recipe.Variant.integerFields(fields) == valid)
+            }
         }
         precondition(!String(decoding: originalJSON, as: UTF8.self).contains("start_seconds"))
         let whole = SweepForm.Recipe(schema: originalRecipe.schema, start_seconds: nil, seconds: .end,
@@ -84,7 +118,17 @@ struct Smoke {
             loaded.rows[1].target.stringValue = "0"
             rejects("kb/s") { _ = try loaded.encode() }
             loaded.rows[1].target.stringValue = "1000"
+            loaded.rows[1].width.stringValue = "160"
+            rejects("width") { _ = try loaded.encode() }
+            precondition(loaded.section.selectedSegment == 1)
+            loaded.rows[1].height.stringValue = "90"
+            loaded.rows[1].fps.selectItem(withTitle: "30000/1001")
+            loaded.rows[1].audio.selectItem(withTitle: "128")
             let mixed = try SweepForm(loaded.encode())
+            precondition(mixed.rows[0].width.stringValue.isEmpty && mixed.rows[0].height.stringValue.isEmpty)
+            precondition(mixed.rows[0].fps.titleOfSelectedItem == "Source" && mixed.rows[0].audio.titleOfSelectedItem == "Silent")
+            precondition(mixed.rows[1].width.stringValue == "160" && mixed.rows[1].height.stringValue == "90")
+            precondition(mixed.rows[1].fps.titleOfSelectedItem == "30000/1001" && mixed.rows[1].audio.titleOfSelectedItem == "128")
             precondition(mixed.rows[0].mode.titleOfSelectedItem == "CRF" && mixed.rows[0].target.isHidden)
             precondition(mixed.rows[1].mode.titleOfSelectedItem == "Target kb/s" && mixed.rows[1].crf.isHidden)
             precondition(mixed.rows[1].target.stringValue == "1000")
@@ -129,6 +173,7 @@ struct Smoke {
         make.executableURL = URL(fileURLWithPath: ffmpeg)
         make.arguments = ["-v","error","-nostdin","-n","-f","lavfi","-i",
                           "testsrc2=size=320x180:rate=24:duration=2",
+                          "-f","lavfi","-i","sine=frequency=440:sample_rate=48000:duration=2","-c:a","aac",
                           // The first second is black. Reading the wrong half cannot pass the 24-pair check.
                           "-vf", "drawbox=color=black:t=fill:enable='lt(t,1)'",
                           "-threads","1","-c:v","libx264",movie.path]
@@ -168,15 +213,20 @@ struct Smoke {
         let target = SweepForm.Recipe.Variant(crf: nil, bitrate_kbps: 1000, preset: first.preset,
                                               max_gop: first.max_gop, max_b_frames: first.max_b_frames,
                                               codec: .libx265, pixel_format: .yuv422p10le)
+        var transformed = target
+        transformed.width = 160
+        transformed.height = 90
+        transformed.fps = "30000/1001"
+        transformed.audio_kbps = 128
         let changed = SweepForm.Recipe(schema: old.schema, start_seconds: old.start_seconds,
-                                       seconds: old.seconds, variants: [target])
+                                       seconds: old.seconds, variants: [target, transformed])
         let updated = String(decoding: try JSONEncoder().encode(changed), as: UTF8.self)
         let rerun = ExperimentJob(directory: tools, movies: [movie], output: followup,
                                   settings: updated, previous: baseline)
         let second = try rerun.run()
-        precondition(second.contains("Signal changes available for 1 of 1 encodes"))
+        precondition(second.contains("Signal changes available for 1 of 2 encodes"))
         let change = try String(contentsOf: followup.appendingPathComponent("comparison.csv"), encoding: .utf8)
-        precondition(change.contains("SAME_POPULATION"))
+        precondition(change.contains("SAME_POPULATION") && change.contains("NEW_SLOT"))
         let original = try Data(contentsOf: csv)
         precondition(saved == original)
 
@@ -214,6 +264,7 @@ struct Smoke {
             let rows = results?["results"] as? [[String: Any]]
             precondition(rows?.first?["codec"] as? String == codec.rawValue)
             precondition(rows?.first?["pixel_format"] as? String == format.rawValue)
+            precondition(variant.width == nil && variant.height == nil && variant.fps == nil && variant.audio_kbps == nil)
             if folder == out {
                 precondition(variant.crf == 20 && variant.bitrate_kbps == nil)
                 precondition(args.contains("-crf") && !args.contains("-b:v"))
@@ -223,6 +274,29 @@ struct Smoke {
                     fatalError("Missing bitrate option")
                 }
                 precondition(args[rate+1] == "1000k" && !args.contains("-crf"))
+                let extra = savedRecipe.variants[1]
+                precondition(extra.width == 160 && extra.height == 90 && extra.fps == "30000/1001" && extra.audio_kbps == 128)
+                guard let rows, rows.count == 2, let movie = rows[1]["movie"] as? String else {
+                    fatalError("Transformed encode missing from results")
+                }
+                precondition(rows[1]["left_count"] as? Int == 24 && rows[1]["right_count"] as? Int == 30)
+                precondition(rows[1]["fps"] as? String == "30000/1001" && rows[1]["audio_kbps"] as? Int == 128)
+                let probe = Process()
+                probe.executableURL = URL(fileURLWithPath: ffmpeg).deletingLastPathComponent().appendingPathComponent("ffprobe")
+                probe.arguments = ["-v", "error", "-show_entries", "stream=codec_name,width,height,r_frame_rate,nb_frames",
+                                   "-of", "json", folder.appendingPathComponent(movie).path]
+                let pipe = Pipe()
+                probe.standardOutput = pipe
+                try probe.run()
+                let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
+                probe.waitUntilExit()
+                precondition(probe.terminationStatus == 0)
+                let details = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
+                let streams = details?["streams"] as? [[String: Any]]
+                let video = streams?.first(where: { $0["codec_name"] as? String == "hevc" })
+                precondition(video?["width"] as? Int == 160 && video?["height"] as? Int == 90)
+                precondition(video?["r_frame_rate"] as? String == "30000/1001" && video?["nb_frames"] as? String == "30")
+                precondition(streams?.contains(where: { $0["codec_name"] as? String == "aac" }) == true)
             }
         }
         print("PASS H.264 8-bit 4:2:0 by default, HEVC 10-bit 4:2:2 on native and CLI repeats")
@@ -230,9 +304,12 @@ struct Smoke {
         print("PASS selected the final 24 of 48 frames with start 1 and To end")
         let cliChanges = try String(contentsOf: cli.appendingPathComponent("comparison.csv"), encoding: .utf8)
         precondition(cliChanges == change)
-        let nativePairs = try Data(contentsOf: followup.appendingPathComponent("S01/VB01-pairs.json"))
-        let cliPairs = try Data(contentsOf: cli.appendingPathComponent("S01/VB01-pairs.json"))
-        precondition(nativePairs == cliPairs)
+        for slot in ["VB01", "VB02"] {
+            let nativePairs = try Data(contentsOf: followup.appendingPathComponent("S01/\(slot)-pairs.json"))
+            let cliPairs = try Data(contentsOf: cli.appendingPathComponent("S01/\(slot)-pairs.json"))
+            precondition(nativePairs == cliPairs)
+        }
+        print("PASS FFprobe verified 160×90 HEVC at 30000/1001 fps, 30 frames and AAC on both repeats")
         print("PASS native and CLI repeats have identical maps and measurement changes")
 
         let refused = work.appendingPathComponent("Refused")

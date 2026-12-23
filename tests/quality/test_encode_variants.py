@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Offline controls for the local sequential encoder. Needs FFmpeg with libx264."""
+import argparse
+from array import array
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 
 TOOL = Path(__file__).resolve().parents[2] / 'tools' / 'encode-variants.py'
+AVC = runpy.run_path(str(TOOL))
 
 
 class Variants(unittest.TestCase):
@@ -103,6 +107,67 @@ class Variants(unittest.TestCase):
         self.assertEqual(row['duration_us'], 2000000)
         self.assertEqual(row['window_pictures'], 23)
         self.assertTrue(row['same_window_pts'])
+
+    def test_scale_preserves_gap_and_fps_resamples(self):
+        out = self.root / 'transforms'
+        self.invoke(self.source, out, '--seconds', '1', '--variant', '22:fast:::::64x48',
+                    '--variant', '22:fast:48:0:libx264:yuv420p:128x80:30000/1001:128', success=True)
+        data = json.loads((out/'manifest.json').read_text())
+        scaled, converted = data['variants']
+        self.assertTrue(data['audio'])
+        self.assertEqual(data['source']['window_pictures'], 11)
+        self.assertEqual(scaled['window_pts_us'], data['source']['window_pts_us'])
+        self.assertTrue(scaled['same_window_pts'])
+        self.assertIsNone(scaled['audio_codec'])
+        self.assertEqual((scaled['width'], scaled['height']), (64, 48))
+        self.assertEqual((converted['requested_width'], converted['requested_height']), (128, 80))
+        self.assertEqual((converted['width'], converted['height']), (128, 80))
+        self.assertEqual((converted['fps'], converted['avg_frame_rate']), ('30000/1001', '30000/1001'))
+        self.assertEqual(converted['window_pts_us'], [round(i * 1001000 / 30) for i in range(30)])
+        self.assertFalse(converted['same_window_pts'])
+        self.assertEqual((converted['audio_codec'], converted['audio_kbps']), ('aac', 128))
+        self.assertGreater(converted['measured_audio_kbps'], 0)
+        self.assertLessEqual(converted['audio_duration_us'], 1000000)
+        rejected = self.root / 'missing-audio'
+        self.invoke(out/scaled['file'], rejected, '--variant', '20:fast', '--variant', '20:fast:::::::128')
+        self.assertFalse(rejected.exists())
+
+    def test_delayed_audio_preserves_offset_at_late_start(self):
+        master = self.root / 'delayed.mov'
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-n', '-f', 'lavfi', '-i',
+                        'testsrc2=size=96x64:rate=12:duration=2', '-f', 'lavfi', '-i',
+                        'sine=frequency=440:sample_rate=48000:duration=2',
+                        '-vf', "select='not(eq(n,23))',setpts=PTS+1/TB", '-af', 'asetpts=PTS+2.25/TB',
+                        '-fps_mode', 'passthrough', '-c:v', 'libx264', '-threads', '1',
+                        '-c:a', 'pcm_s16le', str(master)], check=True, timeout=15)
+        out = self.root / 'late-audio'
+        self.invoke(master, out, '--start-seconds', '1', '--seconds', 'end',
+                    '--variant', '22:fast:::::::128', success=True)
+        row = json.loads((out/'manifest.json').read_text())['variants'][0]
+        self.assertTrue(row['same_window_pts'])
+        self.assertEqual((row['audio_sample_rate'], row['audio_channels']), (48000, 1))
+        self.assertLessEqual(row['audio_start_us'] + row['audio_duration_us'], row['duration_us'] + 22)
+        # AAC priming may precede the first audible sample. Decode against the movie clock.
+        pcm = subprocess.check_output(['ffmpeg', '-nostdin', '-v', 'error', '-copyts', '-i', str(out/row['file']),
+                                       '-map', '0:a:0', '-af', 'aresample=async=1:first_pts=0',
+                                       '-f', 's16le', 'pipe:1'], timeout=5)
+        samples = array('h', pcm)
+        if sys.byteorder != 'little':
+            samples.byteswap()
+        onset = next(i for i, value in enumerate(samples) if abs(value) > 1000)
+        self.assertAlmostEqual(onset / 48000, 0.25, delta=0.003)
+
+    def test_transform_limits(self):
+        for settings in [dict(width=16), dict(height=64), dict(width=True, height=16),
+                         dict(width=15, height=32), dict(width=3841, height=32),
+                         dict(width=32, height=15), dict(width=32, height=2161),
+                         dict(fps=30), dict(fps='29.97'), dict(fps='25,reverse'),
+                         dict(audio_kbps=True), dict(audio_kbps=96.0), dict(audio_kbps=64)]:
+            with self.subTest(settings=settings), self.assertRaises(argparse.ArgumentTypeError):
+                AVC['recipe'](crf=22, preset='fast', **settings)
+        with self.assertRaisesRegex(argparse.ArgumentTypeError, '100,000'):
+            AVC['check_formats']([AVC['variant']('22:fast::::::60')],
+                                 dict(width=96, height=64, window_duration_us=2000000000))
 
     def test_encode_to_end_rebases_only_the_selected_interval(self):
         for start, count in [(0, 23), (1, 12)]:

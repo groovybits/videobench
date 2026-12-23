@@ -1,19 +1,12 @@
-# GroovyVideoBench · Beta 9
+# GroovyVideoBench · Beta 10
 
-Compare a reference with up to six encodes. Return to a completed comparison without repeating it. Save the active sources as a local tape and reopen the comparison with its timing information. The Mac reader now skips empty edits while preserving recorded black frames.
+[Run a local encoding experiment](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/EXPERIMENTS.md) on a Mac or from the command line. Use a master or a selected interval. Keep up to six variants per source, then repeat in a fresh folder. The shared player reviews the encodes. The public website keeps local files on the device and does not run an encoding service.
 
-## Compare picture quality
+* Choose H.264 or HEVC, 8 or 10 bits, 4:2:0, 4:2:2 or 4:4:4 with a compatible FFmpeg installation.
+* Set CRF or a target bitrate, speed preset, GOP and B-frame limits. Choose dimensions, frame rate and optional AAC independently.
+* Read measured output values, timestamps, frame maps, unpaired pictures and warnings in local reports. Compare signal changes only on identical frame pairs and clocks.
+* Try the [12-format generated example](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/tests/quality/encoder_formats.py). It checks encoding and timing. Coverage alone cannot establish accuracy.
 
-Build [the paired tools](RELEASE.md) with libvmaf and run the [native workflow](NATIVE-VMAF.md) on supported SDR files.
+The matcher and native VMAF input limits are unchanged. Experiments require local tooling. Browser codec support varies. Keep earlier runs and the original master.
 
-```sh
-framealign --vmaf -o quality.json reference.mp4 encode.mp4
-```
-
-Open the report in GroovyVideoBench. Check how much of each input matched before comparing scores. The CLI scores accepted pairs only. The browser alone does not compute full-resolution VMAF.
-
-## Delivery and limits
-
-The Rust-backed FFmpeg filter distinguishes planned pairs from dispatch. A downstream filter can trim either output independently. Check the final output for the number of pictures saved. The native matcher keeps its previous matching defaults. Browser frame delivery can vary with the decoder.
-
-[Source versions](suite.json) · [Changes and reproducible examples](CHANGELOG.md) · [Previous release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8.1)
+[Suite manifest](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/suite.json) · [Previous release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.9)

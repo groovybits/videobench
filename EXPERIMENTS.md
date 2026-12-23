@@ -1,6 +1,6 @@
 # GroovyVideoBench · Encoding experiments
 
-**Beta 10 development.** Try a controlled change on a selected interval or a whole master. Keep the output folder and reuse its settings for the next question. The Mac menu and the companion command run the same local experiment. The shared player handles review and scoring. The public website does not launch FFmpeg.
+**Beta 10.** Try a controlled change on a selected interval or a whole master. Keep the output folder and reuse its settings for the next question. The Mac menu and the companion command run the same local experiment. The shared player handles review and scoring. The public website does not launch FFmpeg.
 
 ## First run on a Mac
 
@@ -8,7 +8,7 @@
 2. Choose **File → New Encoding Experiment…** and name a new local folder. Start with the two checked rows. Both use x264 medium with a maximum GOP of 48. Only the CRF changes, from 18 to 26.
 3. Choose **Run Experiment**. Use **Start** and **Length** for a clip, or choose **To end**. Start at zero with **To end** for the full master. The same selection applies to every encode in the batch. Deck cue positions apply to player review only. Use **Open Report** for charts or **Show in Finder** for the files.
 4. For review, load that source’s generated MP4s together in B. Set A to the experiment start and B to zero. Select the same length for review. Player preview limits are separate from the native experiment. Each B slot keeps its start time. Choose a slot, then compare. A clean, unchanged reference preview can be reused. B and every pair map are measured again.
-5. Under **Report → Your ratings**, choose a test and rate the current pair 1–5. Save the ratings CSV in the corresponding source folder before Clear or closing the window. Start a fresh session per source and run. A label such as VB01 only identifies an encode within that folder. These individual observations do not establish a mean opinion score. The experiment encodes are silent. Use the separate [sound controls](tests/ui/PLAYBACK-LAB.md) to review audio.
+5. Under **Report → Your ratings**, choose a test and rate the current pair 1–5. Save the ratings CSV in the corresponding source folder before Clear or closing the window. Start a fresh session per source and run. A label such as VB01 only identifies an encode within that folder. These individual observations do not establish a mean opinion score. Enable AAC on each encode you want to audition. Use the separate [sound controls](tests/ui/PLAYBACK-LAB.md) to review audio.
 6. Choose **File → Repeat Encoding Experiment…** and select the earlier folder containing `results.json`. A single-source repeat uses the local master on A when available. For a batch, select the masters in the original order. Choose a fresh output folder, change one setting and run again. Follow **Changes from the saved run** in the new report.
 
 ## Command line
@@ -24,11 +24,11 @@ tools/framealign-lab --from-run run-01 --out reproduction controls/master.mp4
 
 Use multiple local paths after the options for batch comparisons. Set `--framealign /path/to/framealign` to choose an installed build explicitly. Inspect `results.json` to verify the version. For encoding alone, use `python3 -IB tools/encode-variants.py master.mp4 new-folder --seconds 8 --variant 18:medium:48 --variant 26:medium:48`.
 
-The [settings example](tools/framealign-lab.example.json) accepts up to six variants per source. Choose a CRF or target bitrate per variant, a speed preset from ultrafast through veryslow and optionally a maximum GOP between 1 and 600. The default is H.264 at 8-bit 4:2:0. Outputs are video only, without HDR tone mapping. No URL or shell options are accepted in the configuration. Jobs run sequentially. The batch runner checks free space, bounds output growth and declines existing folders. Keep incomplete runs separate. A successful run ends with a new results.json.
+The [settings example](tools/framealign-lab.example.json) accepts up to six variants per source. Choose a CRF or target bitrate per variant, a speed preset from ultrafast through veryslow and optionally a maximum GOP between 1 and 600. The default is H.264 at 8-bit 4:2:0. Audio is off by default. The encoder performs no HDR tone mapping. No URL or shell options are accepted in the configuration. Jobs run sequentially. The batch runner checks free space, bounds output growth and declines existing folders. Keep incomplete runs separate. A successful run ends with a new results.json.
 
 ## Select a clip or a full master
 
-Start and length use whole seconds relative to the first displayed video picture. A picture at the end boundary belongs to the next interval. Real timing gaps inside the interval stay in the output. If a start falls between frames, the first selected picture sets the encode clock to zero.
+Start and length use whole seconds relative to the first displayed video picture. A picture at the end boundary belongs to the next interval. Keeping the source clock preserves real timing gaps. An explicit constant frame rate can fill a gap by holding a picture. If a start falls between frames, the first selected picture sets the encode clock to zero.
 
 | Selection | Settings in the recipe | Mac controls |
 | --- | --- | --- |
@@ -42,6 +42,34 @@ Save the chosen fields alongside `schema` and `variants` in a copy of the exampl
 **Scope.** The current standalone matcher accepts up to 100,000 selected pictures per file. A dry run reads the chosen interval and checks that limit before encoding. An empty or oversized selection stops the batch. An interval extending beyond the last frame uses the available pictures. Long decodes, encodes and matches have a one-hour timeout per operation. The separate [VMAF profile](NATIVE-VMAF.md) still applies to whole supported short files.
 
 **What gets measured.** Offset runs send the selected reference pictures to FrameAlign through a lossless FFV1 pipe. This avoids writing a second master. Unsupported lossless formats stop the run. The manifest records the requested start, the first selected offset in microseconds (`source.window_start_us`) and the relative picture timestamps. The batch reuses source clock measurements only when the file digest, interval and decoder options match. Each new run measures afresh. The report records the reference command when used. A change to start or length leaves the comparison deltas blank.
+
+## Scale, change frame rate and add audio
+
+Choose **Size, FPS & Audio** in the Mac experiment editor. Each row controls one encode. In a terminal, save the following as `delivery.json`. Use a local SDR master with sound.
+
+```json
+{
+  "schema": "videobench.sweep.v1",
+  "seconds": 8,
+  "variants": [
+    {"crf": 22, "preset": "fast", "audio_kbps": 128},
+    {"crf": 22, "preset": "fast", "width": 1280, "height": 720, "audio_kbps": 128},
+    {"crf": 22, "preset": "fast", "width": 1280, "height": 720, "fps": "30000/1001", "audio_kbps": 128}
+  ]
+}
+```
+
+```sh
+tools/framealign-lab --config delivery.json --out first --dry-run master.mp4
+tools/framealign-lab --config delivery.json --out first master.mp4
+tools/framealign-lab --from-run first --out repeated master.mp4
+```
+
+* **Size.** Omit both dimensions to keep the original. For a Lanczos resize, choose a width of 16–3840 and a height of 16–2160. Match the chroma requirements below. Compare the master and measured output dimensions in the report.
+* **Clock.** Omit `fps` for the original presentation times. For a constant output rate, use a string from `24000/1001`, `24`, `25`, `30000/1001`, `30`, `50`, `60000/1001` or `60`. FFmpeg drops or repeats pictures. This can change coverage or leave zero matches. B minus A is the net change in count. Inspect both timelines for individual changes. An explicit rate cannot reveal every gap in the original.
+* **Sound.** Omit `audio_kbps` for silence or request AAC at 96, 128, 160, 192, 256 or 320 kb/s. This uses the first audio track and the selected video interval. The runner checks for overlapping sound. AAC packet timestamps may include encoder priming. Measured track duration and rate describe the export. Frame matching still uses video only.
+
+To encode without running the comparison, try `python3 -IB tools/encode-variants.py master.mp4 delivery --variant 22:fast:48:0:libx264:yuv420p:1280x720:30000/1001:128`. Leave a field empty for the default and omit unused trailing fields.
 
 ## Choose a codec and pixel format
 
@@ -89,7 +117,7 @@ Use **CRF** for a quality setting or **Target kb/s** for a requested average vid
 
 Save as `rates.json` and run `tools/framealign-lab --config rates.json --out rates-01 master.mp4`. For encoding alone use `--variant 22:medium --variant 800k:medium --variant 1600k:medium`. Existing CRF recipes remain valid. CRF accepts integer values from 0 to 51. Target bitrate accepts whole numbers from 1 to 1,000,000 kb/s. The encoder can reject values unsuitable for a particular format.
 
-The target uses single-pass average bitrate control. File size and duration give the actual file rate in decimal kb/s, including MP4 overhead. A short sample may miss the target by a wide margin. Compare file size and visible changes on the same paired pictures.
+The target uses single-pass average bitrate control. File size and duration give the actual file rate in decimal kb/s, including any audio and MP4 overhead. A short sample may miss the target by a wide margin. Compare file size and visible changes on the same paired pictures.
 
 ## Compare B-frame settings
 

@@ -1,19 +1,19 @@
-# Ensomnia Labs video tools · Beta 9
+# Ensomnia Labs video tools · Beta 10
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 9 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.9, FFmpeg PHAlign 0.2.0-beta.9 and HLS Video Gallery 1.5.3. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.9) for available builds. For rollback use the [Beta 8.1 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8.1).
+**Beta 10 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10) for available builds. For rollback use the [Beta 9 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.9).
 
 [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.9` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-beta.10` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.9) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.9](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.9) | Rust CLI and library, source version `0.3.0-beta.9` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.9) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.9` |
-| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.9) | Version 1.5.3, delivery and quality inspection |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.10) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.10) | Rust CLI and library, source version `0.3.0-beta.10` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.10) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
+| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.10) | Version 1.5.4, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -113,7 +113,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.9
+tag=suite-v0.2.0-beta.10
 for repo in videobench framealign ffmpeg-phalign hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -253,17 +253,19 @@ The existing regression suites protect working behavior. A new feature that brea
 
 **Run and save experiments**
 
-**In progress · Beta 10** · Repeat a saved experiment on the Mac or command line. Verify that the master still matches, keep each run in its own folder and compare measurements on the same frame pairs.
+**Beta 10 · [Encoding experiments](EXPERIMENTS.md)** · Use a local master and save each run in its own directory. Repeat with different settings. Compare signal changes only when the underlying picture pairs and times agree.
 
 Open a master, plan a set of encodes, choose a clip or the full file and run a queue. Use the same versioned settings and job runner from the Mac interface, standalone command line, batch files and scripts. Support explicit codec, quality, bitrate, speed, GOP, B-frame, pixel format, scale, rate and audio choices as available. Show unsupported settings before encoding.
 
-Keep the sources, actual commands, tool and model versions, settings, frame maps, warnings, timing, size, scores and notes together. Reopen a saved run, change one variable and compare a second run without overwriting the first. Cache by source identity, interval and decoding settings. Include generated fixtures for every supported playback path. Verify local tape reopen before considering optional S3 archives. Saving to remote storage requires an explicit choice.
+Keep the sources, actual commands, tool and model versions, settings, frame maps, warnings, timing, size, scores and notes together. Reopen a saved run, change one variable and compare a second run without overwriting the first. Cache by source identity, interval and decoding settings. Include generated fixtures for every supported playback path. Local tape recall is available. Optional S3 archives remain future work.
 
 **Exit check** · Reproduce the same measurements from the GUI and a clean CLI run. Exercise interrupted runs, insufficient disk, file changes, zero matches and partial coverage.
 
 #### Beta 11 · 0.2.0-beta.11
 
 **Synchronized MPEG-TS inspection**
+
+**In progress · Beta 11** · Start with recorded MPEG-TS files. Link packet continuity, program changes and clock events to the same moment on each deck.
 
 Use [ltntstools](https://github.com/LTNGlobal-opensource/ltntstools/tree/00a42be5ee9fb55d05c23d8333f7e5ae11722d56) and [libltntstools](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd) through the existing [Rust bindings](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd/rust) to compare two recordings at the same point in the program. Show which transport events coincide with a picture or sound change.
 

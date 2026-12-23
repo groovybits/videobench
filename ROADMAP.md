@@ -1,6 +1,6 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 9 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.9)** · [FrameAlign 0.3.0-beta.9](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.9) and [FFmpeg PHAlign 0.2.0-beta.9](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.9). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
+**Beta 10 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.10) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.10). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -50,15 +50,17 @@ The existing regression suites protect working behavior. A new feature that brea
 
 ## Beta 10 · Run and save experiments
 
-**In progress · Beta 10** · Repeat a saved experiment on the Mac or command line. Verify that the master still matches, keep each run in its own folder and compare measurements on the same frame pairs.
+**Beta 10 · [Encoding experiments](EXPERIMENTS.md)** · Use a local master and save each run in its own directory. Repeat with different settings. Compare signal changes only when the underlying picture pairs and times agree.
 
 Open a master, plan a set of encodes, choose a clip or the full file and run a queue. Use the same versioned settings and job runner from the Mac interface, standalone command line, batch files and scripts. Support explicit codec, quality, bitrate, speed, GOP, B-frame, pixel format, scale, rate and audio choices as available. Show unsupported settings before encoding.
 
-Keep the sources, actual commands, tool and model versions, settings, frame maps, warnings, timing, size, scores and notes together. Reopen a saved run, change one variable and compare a second run without overwriting the first. Cache by source identity, interval and decoding settings. Include generated fixtures for every supported playback path. Verify local tape reopen before considering optional S3 archives. Saving to remote storage requires an explicit choice.
+Keep the sources, actual commands, tool and model versions, settings, frame maps, warnings, timing, size, scores and notes together. Reopen a saved run, change one variable and compare a second run without overwriting the first. Cache by source identity, interval and decoding settings. Include generated fixtures for every supported playback path. Local tape recall is available. Optional S3 archives remain future work.
 
 **Exit check** · Reproduce the same measurements from the GUI and a clean CLI run. Exercise interrupted runs, insufficient disk, file changes, zero matches and partial coverage.
 
 ## Beta 11 · Synchronized MPEG-TS inspection
+
+**In progress · Beta 11** · Start with recorded MPEG-TS files. Link packet continuity, program changes and clock events to the same moment on each deck.
 
 Use [ltntstools](https://github.com/LTNGlobal-opensource/ltntstools/tree/00a42be5ee9fb55d05c23d8333f7e5ae11722d56) and [libltntstools](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd) through the existing [Rust bindings](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd/rust) to compare two recordings at the same point in the program. Show which transport events coincide with a picture or sound change.
 

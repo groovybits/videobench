@@ -1,5 +1,5 @@
 import {readout} from './cadence.js?v=quality91';
-import {activityHashes} from './engine/framealign.js?v=beta9';
+import {activityHashes} from './engine/framealign.js?v=beta10';
 
 // Thumbnails are never copied into the report. A weak key lets Clear release the
 // descriptor along with its image, including single-source and identical decks.

@@ -2,13 +2,13 @@
 
 Christi Kennedy · Ensomnia Labs · LGPL-2.1-or-later
 
-This archive contains the browser adapter, the FrameAlign 0.3.0-beta.9
+This archive contains the browser adapter, the FrameAlign 0.3.0-beta.10
 Rust sources, a native reference runner and a local parity test. The library
 matches decoded picture samples. It receives no audio or media files.
 
 ## Completed sample matching
 
-Beta 9 uses `align_file_frames` with the enhanced settings and unconditional
+Beta 10 uses `align_file_frames` with the enhanced settings and unconditional
 relock disabled. The matcher tries local tracking first. On qualifying gaps,
 it can retry once using the prepared thumbnails. Each call needs complete
 sample arrays for both sides of its analysis window. A gap in browser capture still means
@@ -105,6 +105,6 @@ conversion uses full-range gray and limited-range Cb/Cr approximated from
 RGB. Browser frame delivery, scale and color conversion can differ from
 FFmpeg. Native parity tests cover identical input bytes and timestamps.
 
-* Source commit [4e2121c](https://github.com/groovybits/framealign/tree/4e2121c8ce5e71eccfbe36e872fe5d29d77b09d6)
-* [FrameAlign sources included in this build](framealign-0.3.0-beta.9/Cargo.toml)
+* Source commit [4e2121c](https://github.com/groovybits/framealign/tree/bfa78219eb820e68fef1f4b5ddecbab8479fb59f)
+* [FrameAlign sources included in this build](framealign-0.3.0-beta.10/Cargo.toml)
 * The license and standard library notices are in NOTICE.txt and rust-notices/.

@@ -1,11 +1,11 @@
 // GroovyVideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta9';
+import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=sound92';
-import { mountPreview, prepareActivity } from './preview.js?v=quality91';
+import { mountPreview, prepareActivity } from './preview.js?v=beta10';
 import { mountRatings } from './ratings.js?v=patch81';
-import { mountConsole, readout } from './console.js?v=quality91';
+import { mountConsole, readout } from './console.js?v=beta10';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons } from './result-store.js';
 import { mountVmaf } from './quality.js?v=quality91';
 import { loadFeed, validateFeedURL } from './feed.js';
@@ -565,7 +565,7 @@ function previewBatch(request, signal) {
         }
         if (signal.aborted) return cancel();
         try {
-            worker = new Worker(new URL('./engine/capture-worker.js?v=beta9',import.meta.url),{type:'module'});
+            worker = new Worker(new URL('./engine/capture-worker.js?v=beta10',import.meta.url),{type:'module'});
             signal.addEventListener('abort',cancel,{once:true});
             timer = setTimeout(cancel,15000);
             worker.onerror = event => { event.preventDefault(); cancel(); };

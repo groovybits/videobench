@@ -188,6 +188,47 @@ def signal_means(report):
             for i,k in enumerate(('y','cb','cr'))}
 
 
+def output_details(source, variant):
+    # Recipe values remain optional. A repeat must distinguish an explicit
+    # conversion from keeping a source whose dimensions or rate happen to match.
+    return dict(source_width=source['width'], source_height=source['height'],
+                source_avg_frame_rate=source.get('avg_frame_rate'),
+                width=variant.get('requested_width'), height=variant.get('requested_height'),
+                output_width=variant['width'], output_height=variant['height'],
+                fps=variant.get('fps'), output_avg_frame_rate=variant.get('avg_frame_rate'),
+                frame_count_delta=variant['window_pictures'] - source['window_pictures'],
+                audio_kbps=variant.get('audio_kbps'), audio_codec=variant.get('audio_codec'),
+                measured_audio_kbps=variant.get('measured_audio_kbps'),
+                audio_channels=variant.get('audio_channels'), audio_sample_rate=variant.get('audio_sample_rate'),
+                audio_start_us=variant.get('audio_start_us'), audio_duration_us=variant.get('audio_duration_us'))
+
+
+def outputs_table(group):
+    first = group[0]
+    sections = [f"<p>Master · {first['source_width']} × {first['source_height']} · "
+                f"{escape(first['source_avg_frame_rate'] or 'unknown')} fps average over the source file</p>",
+                '<section><table><tr><th>Encode</th><th>Size requested → measured</th>'
+                '<th>fps requested → average</th><th>B minus A<br>pictures</th>'
+                '<th>Audio requested → measured</th><th>Audio output</th></tr>']
+    for row in group:
+        size = f"{row['width']} × {row['height']}" if row['width'] else 'Original'
+        fps = escape(row['fps'] or 'Source clock')
+        measured_fps = escape(row['output_avg_frame_rate'] or 'unknown')
+        audio = 'Off'
+        sound = '—'
+        if row['audio_kbps']:
+            actual = row['measured_audio_kbps']
+            rate = 'unknown' if actual is None else f'{actual:,.1f} kb/s'
+            audio = f"AAC {row['audio_kbps']} kb/s → {rate}"
+            sound = f"{row['audio_channels']} ch · {row['audio_sample_rate']:,} Hz"
+        sections.append(f"<tr><td>{row['variant_id']}</td>"
+                        f"<td>{size} → {row['output_width']} × {row['output_height']}</td>"
+                        f"<td>{fps} → {measured_fps}</td><td>{row['frame_count_delta']:+d}</td>"
+                        f"<td>{audio}</td><td>{sound}</td></tr>")
+    sections.append('</table></section>')
+    return ''.join(sections)
+
+
 def charts(group):
     # Direct labels and a zero origin per metric. Coverage bars share a
     # fixed denominator. An unavailable value never becomes a green zero.
@@ -245,7 +286,7 @@ article{padding:16px 13px;border:1px solid #374d56;background:#14242c;border-rad
 .track a{text-decoration:none;color:#d1dcdf}.track a:hover{text-decoration:underline}
 p{max-width:83ch}
 </style><main><header>ENSOMNIA LABS &nbsp; / &nbsp; <b>GroovyVideoBench</b></header><h1>Encoding experiment</h1>""",
-             f'<p>{escape(version)} · {interval_label(config)} · video only</p>',
+             f'<p>{escape(version)} · {interval_label(config)}</p>',
              '<p><a href="settings.json">Reuse settings</a> &nbsp; <a href="results.csv">Results CSV</a> &nbsp; '
              '<a href="results.json">Results JSON</a></p>']
     if comparison:
@@ -254,7 +295,7 @@ p{max-width:83ch}
                      'the same paired frames and clocks in both runs.</p>')
     for source in dict.fromkeys(r['source_id'] for r in rows):
         group = [r for r in rows if r['source_id']==source]
-        parts.append(f'<h2>{source} · <a href="{source}/manifest.json">Source and clocks</a></h2>' + charts(group) +
+        parts.append(f'<h2>{source} · <a href="{source}/manifest.json">Source and clocks</a></h2>' + outputs_table(group) + charts(group) +
                      '<section><table><tr><th>Encode</th><th>Encoder / format</th><th>Rate control</th><th>Measured file rate</th>'
                      '<th>Preset / max GOP / max B-frames</th><th>Size</th><th>Time</th>'
                      '<th>Paired / A / B</th><th>Δ Y · Cb · Cr</th><th>Checks</th></tr>')
@@ -276,7 +317,11 @@ p{max-width:83ch}
         parts.append('</table></section>')
     parts.append("""<h2>Read the experiment</h2><p>Paired counts show accepted matches and the picture count on each deck.
 Coverage cannot establish accuracy. Click a count for the frame map. Check warnings before comparing runs.</p>
-<p>Target is the requested average video bitrate. Measured file rate includes MP4 overhead.
+<p>A requested frame rate can repeat or drop pictures. B minus A counts the net change.
+A rate conversion can change coverage even when both clips show the same scene.
+Check the two timelines for the actual gaps. Audio values describe the output track.
+Pair counts use video only.</p>
+<p>Target is the requested average video bitrate. Measured file rate includes any audio and MP4 overhead.
 Short clips can differ substantially from the target. CRF sets quality without a bitrate target.</p>
 <p>Δ Y, Cb and Cr are mean absolute differences per cell on 8×8 thumbnails of paired pictures.
 A dash means no paired pictures. These measurements describe changes in brightness and color.
@@ -399,7 +444,7 @@ def sweep(args):
                              start_seconds=start_seconds, seconds=seconds, encode_ms=v['elapsed_ms'], align_ms=elapsed,
                              source_duration_us=left['duration_us'], variant_duration_us=v['duration_us'],
                              population_sha256=population(report), same_window_pts=v['same_window_pts'],
-                             **signal_means(report), **counts))
+                             **output_details(left, v), **signal_means(report), **counts))
             print(key, v['id'], counts['matched_count'], 'accepted', counts['warnings'])
     results = dict(schema='videobench.results.v1', framealign=version, sadd=True,
                    reference_argv=plan[0], align_argv=plan[1],

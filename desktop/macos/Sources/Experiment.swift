@@ -241,13 +241,14 @@ final class ExperimentController {
         save.prompt = "Choose"
         guard await save.beginSheetModal(for: window) == .OK, let output = save.url else { return }
 
-        var text = try previous?.settings ?? ExperimentJob.readSettings(directory.appendingPathComponent("framealign-lab.example.json"))
+        let initial = try previous?.settings ?? ExperimentJob.readSettings(directory.appendingPathComponent("framealign-lab.example.json"))
+        var form = try SweepForm(initial)
+        let text: String
         while true {
             let alert = NSAlert()
             alert.messageText = previous == nil ? "Compare encoding settings" : "Repeat encoding experiment"
             let baseline = previous.map { "Compare with \($0.folderName) by encode slot. The original stays unchanged.\n" } ?? ""
-            alert.informativeText = baseline + "\(source) → \(output.lastPathComponent)\n\nUse start 0 and To end for the full master. The selected interval must fit within 100,000 frames per master. Choose up to six video-only encodes. Use SDR masters."
-            let form = try SweepForm(text)
+            alert.informativeText = baseline + "\(source) → \(output.lastPathComponent)\n\nUse start 0 and To end for the full master. The selected interval must fit within 100,000 frames per master. Choose up to six encodes per SDR master. Audio is off by default."
             alert.accessoryView = form.view
             alert.addButton(withTitle: "Run Experiment")
             alert.addButton(withTitle: "Reuse Settings…")
@@ -267,7 +268,7 @@ final class ExperimentController {
             let panel = NSOpenPanel()
             panel.allowedContentTypes = [.json]
             if await panel.beginSheetModal(for: window) == .OK, let file = panel.url {
-                text = try ExperimentJob.readSettings(file)
+                form = try SweepForm(ExperimentJob.readSettings(file))
             }
         }
 
@@ -329,10 +330,35 @@ final class SweepForm {
             var codec: Codec? = nil
             var pixel_format: PixelFormat? = nil
 
-            // JSONDecoder accepts 800.0 as Int. The shared CLI requires an integer JSON token.
-            static func integerRate(_ fields: [String: Any]) -> Bool {
-                guard let number = (fields["crf"] ?? fields["bitrate_kbps"]) as? NSNumber else { return false }
-                return !["c", "B", "d", "f"].contains(String(cString: number.objCType))
+            var width: Int? = nil
+            var height: Int? = nil
+            var fps: String? = nil
+            var audio_kbps: Int? = nil
+
+            static let frameRates = ["24000/1001", "24", "25", "30000/1001", "30", "50", "60000/1001", "60"]
+            static let audioRates = [96, 128, 160, 192, 256, 320]
+
+            // JSONDecoder accepts 800.0 as Int. The shared CLI requires integer JSON tokens.
+            static func integerFields(_ fields: [String: Any]) -> Bool {
+                for key in ["crf", "bitrate_kbps", "max_gop", "max_b_frames", "width", "height", "audio_kbps"] {
+                    guard let field = fields[key] else { continue }
+                    guard let number = field as? NSNumber,
+                          !["c", "B", "d", "f"].contains(String(cString: number.objCType)) else { return false }
+                }
+                return true
+            }
+
+            var validOutput: Bool {
+                guard fps.map(Self.frameRates.contains) ?? true,
+                      audio_kbps.map(Self.audioRates.contains) ?? true else { return false }
+                if width == nil && height == nil { return true }
+                guard let width, let height, (16...3840).contains(width), (16...2160).contains(height)
+                else { return false }
+                switch pixel_format ?? .yuv420p {
+                case .yuv420p, .yuv420p10le: return width.isMultiple(of: 2) && height.isMultiple(of: 2)
+                case .yuv422p, .yuv422p10le: return width.isMultiple(of: 2)
+                case .yuv444p, .yuv444p10le: return true
+                }
             }
 
             var validRate: Bool {
@@ -381,9 +407,17 @@ final class SweepForm {
         let preset: NSPopUpButton
         let gop: NSTextField
         let bFrames: NSPopUpButton
+        let width: NSTextField
+        let height: NSTextField
+        let fps: NSPopUpButton
+        let audio: NSPopUpButton
     }
 
     let view = NSView(frame: NSRect(x: 0, y: 0, width: 764, height: 260))
+    let section = NSSegmentedControl(labels: ["Encoding", "Size, FPS & Audio"], trackingMode: .selectOne,
+                                     target: nil, action: nil)
+    private let encoding = NSView(frame: NSRect(x: 70, y: 0, width: 694, height: 228))
+    private let output = NSView(frame: NSRect(x: 70, y: 0, width: 694, height: 228))
     let start = NSTextField()
     let seconds = NSTextField()
     let toEnd = NSButton(checkboxWithTitle: "To end", target: nil, action: nil)
@@ -398,14 +432,14 @@ final class SweepForm {
               let input = try? JSONSerialization.jsonObject(with: data) as? NSDictionary,
               let clean = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(cfg)) as? NSDictionary,
               input == clean, let fields = input["variants"] as? [[String: Any]],
-              fields.allSatisfy(Recipe.Variant.integerRate),
+              fields.allSatisfy(Recipe.Variant.integerFields),
               cfg.variants.allSatisfy({
-                  $0.validRate && presets.contains($0.preset) && ($0.max_b_frames.map((0...16).contains) ?? true)
+                  $0.validRate && $0.validOutput && presets.contains($0.preset) && ($0.max_b_frames.map((0...16).contains) ?? true)
               })
         else { throw ExperimentError("Choose settings.json from a compatible experiment.") }
-        func put(_ v: NSView, _ x: Int, _ y: Int, _ width: Int) {
+        func put(_ v: NSView, _ x: Int, _ y: Int, _ width: Int, on page: NSView? = nil) {
             v.frame = NSRect(x:x, y:y, width:width, height:24)
-            view.addSubview(v)
+            (page ?? view).addSubview(v)
         }
         put(NSTextField(labelWithString:"Start · s"),0,230,58)
         start.stringValue = String(cfg.start_seconds ?? 0)
@@ -423,12 +457,28 @@ final class SweepForm {
         toEnd.toolTip = "Use the rest of each master, starting at the selected time."
         put(toEnd,362,233,110)
         updateLength()
-        let columns = [("Include",70), ("Codec",86), ("Pixel format",122), ("Rate mode",118),
+        // Keep the include boxes in place as the user moves between settings for each encode.
+        view.addSubview(encoding)
+        view.addSubview(output)
+        section.target = self
+        section.action = #selector(updateSection)
+        section.selectedSegment = 0
+        section.setAccessibilityLabel("Encode settings")
+        put(section,480,233,280)
+        updateSection()
+        let columns = [("Codec",86), ("Pixel format",122), ("Rate mode",118),
                        ("Value",83), ("Preset",119), ("Max GOP",78), ("B-frames",88)]
-        var x = 0
-        for (title, width) in columns {
-            put(NSTextField(labelWithString:title),x,202,width)
-            x += width
+        let outputColumns = [("Width (px)",145), ("Height (px)",145), ("Frame rate (fps)",200), ("AAC audio (kb/s)",204)]
+        func place(_ controls: [NSView], columns: [(String, Int)], y: Int, on page: NSView) {
+            var x = 0
+            for (control, column) in zip(controls, columns) {
+                put(control,x,y,column.1 - 4,on:page)
+                x += column.1
+            }
+        }
+        put(NSTextField(labelWithString:"Include"),0,202,70)
+        for (page, headings) in [(encoding, columns), (output, outputColumns)] {
+            place(headings.map { NSTextField(labelWithString:$0.0) }, columns:headings, y:202, on:page)
         }
         for i in 0..<6 {
             let y = 176 - 32*i
@@ -472,18 +522,39 @@ final class SweepForm {
             bFrames.selectItem(at: row?.max_b_frames.map { $0 + 1 } ?? 0)
             bFrames.setAccessibilityLabel(title+" maximum consecutive B-frames")
             bFrames.toolTip = "Auto uses the encoder preset. Select 0 to disable B-frames."
-            x = 0
-            let controls: [NSView] = [use, codec, format, mode, crf, speed, gop, bFrames]
-            for (control, column) in zip(controls, columns) {
-                put(control,x,y,column.1 - 4)
-                x += column.1
-            }
+            put(use,0,y,66)
+            place([codec, format, mode, crf, speed, gop, bFrames], columns:columns, y:y, on:encoding)
             target.frame = crf.frame
-            view.addSubview(target)
+            encoding.addSubview(target)
+
+            let width = NSTextField(string:row?.width.map(String.init) ?? "")
+            let height = NSTextField(string:row?.height.map(String.init) ?? "")
+            width.setAccessibilityLabel(title+" output width in pixels")
+            height.setAccessibilityLabel(title+" output height in pixels")
+            for field in [width, height] {
+                field.placeholderString = "Source"
+                field.toolTip = "Leave both blank for the source size, or set both width and height."
+            }
+            let fps = NSPopUpButton()
+            fps.addItems(withTitles: ["Source"] + Recipe.Variant.frameRates)
+            fps.selectItem(withTitle:row?.fps ?? "Source")
+            fps.setAccessibilityLabel(title+" frames per second")
+            fps.toolTip = "Source keeps the original timing. A fixed rate may drop or repeat frames."
+            let audio = NSPopUpButton()
+            audio.addItems(withTitles: ["Silent"] + Recipe.Variant.audioRates.map(String.init))
+            audio.selectItem(withTitle:row?.audio_kbps.map(String.init) ?? "Silent")
+            audio.setAccessibilityLabel(title+" AAC audio bitrate in kilobits per second")
+            audio.toolTip = "Choose Silent for video only, or an AAC bitrate for a master with audio."
+            place([width, height, fps, audio], columns:outputColumns, y:y, on:output)
             rows.append(Row(include:use, codec:codec, format:format, mode:mode, crf:crf, target:target,
-                            preset:speed, gop:gop, bFrames:bFrames))
+                            preset:speed, gop:gop, bFrames:bFrames, width:width, height:height, fps:fps, audio:audio))
             updateRate(mode)
         }
+    }
+
+    @objc private func updateSection() {
+        encoding.isHidden = section.selectedSegment != 0
+        output.isHidden = !encoding.isHidden
     }
 
     @objc private func updateRate(_ sender: NSPopUpButton) {
@@ -509,25 +580,40 @@ final class SweepForm {
         } else {
             throw ExperimentError("Length must be 1 to 2,147,483,647 whole seconds. Or select To end.")
         }
+        func encodingError(_ message: String) -> ExperimentError {
+            section.selectedSegment = 0
+            updateSection()
+            return ExperimentError(message)
+        }
         var variants = [Recipe.Variant]()
         for row in rows where row.include.state == .on {
             guard let preset = row.preset.titleOfSelectedItem,
                   row.gop.stringValue.isEmpty || (1...600).contains(Int(row.gop.stringValue) ?? 0)
-            else { throw ExperimentError("Use a maximum GOP from 1 to 600 or leave it blank.") }
+            else { throw encodingError("Use a maximum GOP from 1 to 600 or leave it blank.") }
             let choice = row.bFrames.indexOfSelectedItem
-            guard (0...17).contains(choice) else { throw ExperimentError("Choose a B-frame limit or Auto.") }
+            guard (0...17).contains(choice) else { throw encodingError("Choose a B-frame limit or Auto.") }
             guard let codec = Recipe.Codec.allCases.first(where: { $0.label == row.codec.titleOfSelectedItem }),
                   let format = Recipe.PixelFormat.allCases.first(where: { $0.label == row.format.titleOfSelectedItem })
-            else { throw ExperimentError("Choose a codec and pixel format for each encode.") }
+            else { throw encodingError("Choose a codec and pixel format for each encode.") }
             let mode = row.mode.indexOfSelectedItem
             let variant = Recipe.Variant(crf:mode == 0 ? Int(row.crf.stringValue) : nil,
                                          bitrate_kbps:mode == 1 ? Int(row.target.stringValue) : nil,
                                          preset:preset, max_gop:Int(row.gop.stringValue),
                                          max_b_frames:choice == 0 ? nil : choice - 1,
                                          codec:codec == .libx264 ? nil : codec,
-                                         pixel_format:format == .yuv420p ? nil : format)
+                                         pixel_format:format == .yuv420p ? nil : format,
+                                         width:Int(row.width.stringValue), height:Int(row.height.stringValue),
+                                         fps:row.fps.indexOfSelectedItem == 0 ? nil : row.fps.titleOfSelectedItem,
+                                         audio_kbps:Int(row.audio.titleOfSelectedItem ?? ""))
+            guard variant.validOutput,
+                  (variant.width != nil || row.width.stringValue.isEmpty),
+                  (variant.height != nil || row.height.stringValue.isEmpty) else {
+                section.selectedSegment = 1
+                updateSection()
+                throw ExperimentError(row.include.title + " needs a width of 16–3840 and a height of 16–2160 pixels. Leave both blank for the source size. Use even dimensions for 4:2:0 and even width for 4:2:2.")
+            }
             guard variant.validRate else {
-                throw ExperimentError(row.include.title + (mode == 1
+                throw encodingError(row.include.title + (mode == 1
                     ? " needs a whole target bitrate from 1 to 1,000,000 kb/s."
                     : " needs a CRF from 0 to 51."))
             }

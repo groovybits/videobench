@@ -1,7 +1,8 @@
 # GroovyVideoBench changes
 
-## Beta 10 · In development
+## Beta 10 · Encoding experiments
 
+* [Scale individual variants, convert frame rates and add AAC](EXPERIMENTS.md#scale-change-frame-rate-and-add-audio) with separate source and output clocks. Export requested settings, measured dimensions, audio details and picture counts.
 * [Choose H.264 or HEVC and 8- or 10-bit 4:2:0, 4:2:2 or 4:4:4](EXPERIMENTS.md#choose-a-codec-and-pixel-format) per encode on Mac or CLI. Check installed formats before the batch and verify each output with FFprobe. Older recipes retain their defaults.
 * [Select CRF or a target bitrate](EXPERIMENTS.md#compare-quality-and-bitrate-settings) per encode. See measured file rates beside requested settings in Mac and CLI results.
 * [Select a clip or the whole master](EXPERIMENTS.md#select-a-clip-or-a-full-master) from the Mac or CLI. Preserve source gaps and selected clocks, reject oversized intervals before encoding, and withhold deltas between different windows.

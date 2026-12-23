@@ -4,6 +4,12 @@ Christi Kennedy · [Ensomnia Labs](https://ensomnia.net/lab/)
 
 Preliminary Rust library and command-line tool for locating corresponding pictures across video edits. The matcher can withhold ambiguous pictures. A skipped picture alone cannot establish a deletion or a blend. Check coverage before comparing quality scores.
 
+## Beta 10
+
+Use FrameAlign 0.3.0-beta.10 with [ffmpeg-phalign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.10). The matcher, defaults and native scoring limits are unchanged from Beta 9. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/suite.json) for exact revisions.
+
+The separate [GroovyVideoBench experiments](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/EXPERIMENTS.md) runner uses this CLI to compare a master with its encodes. On Mac or from the command line, repeat saved runs, select a clip or the whole file, and compare H.264 and HEVC settings. Check the [native VMAF profile](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/NATIVE-VMAF.md) before scoring.
+
 ## Beta 9
 
 Pair FrameAlign 0.3.0-beta.9 with ffmpeg-phalign 0.2.0-beta.9. This release adds an optional quality report and keeps Beta 8 picture matching unchanged.
@@ -16,7 +22,7 @@ Optional pair limits, gap spans, timeline events and clock runs report what happ
 
 ## Regional recovery · bridge.17 research
 
-Use the same suite version for both tools. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.9) uses this Rust implementation. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
+Use the same suite version for both tools. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.10) uses this Rust implementation. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
 
 ### Same-clock picture changes
 
