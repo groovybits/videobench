@@ -155,9 +155,9 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **13.1 · Analyzer preview available** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local Groovy Super Intelligence (GSI 🇺🇸) hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
 
-**13.2 · Next up · Scene review** · Verify cuts, repeated shots, possible breaks and gaps against generated controls. Preserve the clocks and evidence for each proposed range. Explore review markers for brief unexpected pictures and known fingerprint sequences. Keep events on the source timeline even when no pair is emitted. Evaluate in-graph frame metadata for downstream filters and a companion event file for saved tapes. No automatic removals.
+**13.2 · Scene review verified in development** · [Inspect cuts, flashes, brief changes, repeats and possible breaks](ANALYZERS.md#review-markers). Keep unpaired samples on their own clock. Save the marker evidence and available partner times as CSV. The generated controls exercise short sampled sequences. No automatic cuts or changes to matching.
 
-**13.3 · Groovy Super Intelligence (GSI 🇺🇸) reports and experiments** · A small local model drafts part of the report. Separate observations, possible causes and a proposed test. Cite the readings, time ranges and missing coverage. Link to the relevant pictures or packets. If a claim cannot be traced to evidence, show the measurements and leave the cause open.
+**13.3 · Next up · Groovy Super Intelligence (GSI 🇺🇸) reports and experiments** · A small local model drafts part of the report. Separate observations, possible causes and a proposed test. Cite the readings, time ranges and missing coverage. Link to the relevant pictures or packets. If a claim cannot be traced to evidence, show the measurements and leave the cause open.
 
 Turn a question into an editable experiment. Choose a tape, prefill the master and interval, hold the other settings fixed and vary one setting. Show what will run before starting. Save the approved recipe, versions, output, measurements and notes together in TapeDeck. Reopen, rerun or branch the experiment through the GUI or CLI. The model never executes arbitrary commands.
 

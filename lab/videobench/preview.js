@@ -192,6 +192,177 @@ export function previewScenes(columns, sequences) {
     return cues;
 }
 
+// Review each recording on its own clock. A missing pair leaves a hole in
+// the other clock, but never deletes the picture we actually captured.
+export function previewMarkers(columns, sequences) {
+    const markers = [];
+    const comparing = columns.some(c => Number.isInteger(c.pair));
+    for (const [side,deck] of ['a','b'].entries()) {
+        const other = side ? 'a' : 'b';
+        const track = [];
+        columns.forEach((column,index) => {
+            if (column[deck]) track.push({[deck]:column[deck],index});
+        });
+        if (!track.length) continue;
+        const row = i => track[i][deck];
+        const image = i => sequences[side][row(i).number-1].image;
+        function range(start,end) {
+            const first = track[start].index, last = track[end-1].index;
+            return {first,last,firstSample:row(start).number,lastSample:row(end-1).number,
+                startUs:row(start).timeUs,lastUs:row(end-1).timeUs,
+                otherStartUs:columns[first][other]?.timeUs ?? null,
+                otherLastUs:columns[last][other]?.timeUs ?? null};
+        }
+        const mark = (kind,start,end,evidence,earlier) =>
+            markers.push({kind,deck,...range(start,end),evidence,earlier});
+        if (comparing) {
+            for (let i=0; i<track.length;) {
+                if (!unpaired(columns[track[i].index])) { i++; continue; }
+                const start = i++;
+                while (i<track.length && unpaired(columns[track[i].index]) &&
+                    !interrupted(row(i)) && !row(i).irregular) i++;
+                mark('unpaired',start,i,'No accepted partner for these samples');
+            }
+        }
+
+        const cues = new Map(previewScenes(track,sequences).map(c => [c.first,c.kind]));
+        const edge = i => i>0 && (row(i).irregular || interrupted(row(i)) ||
+            image(i).width !== image(i-1).width || image(i).height !== image(i-1).height);
+        const seen = new Map();
+        // Short moving shots only. Index by three whole-frame hashes, then
+        // verify every retained picture including the intervening samples.
+        function shot(start,end) {
+            const count = end-start;
+            if (count<3 || count>300 || row(end-1).timeUs-row(start).timeUs>10000000) return;
+            const keys = [start,start+Math.floor(count/2),end-1].map(i => descriptor(image(i))[0]);
+            if (keys.some(x => x==null)) return;
+            let moving = false;
+            for (let i=start+1; i<end; ++i) {
+                if (!withinRGB(image(start).data,image(i).data,3)) { moving=true; break; }
+            }
+            if (!moving) return;
+            const key = [count,...keys].join('/');
+            const old = seen.get(key);
+            seen.set(key,start);
+            if (old===undefined || old+count>=start) return;
+            for (let j=0; j<count; ++j) {
+                const a = old+j, b = start+j;
+                const dt = (row(a).timeUs-row(old).timeUs)-(row(b).timeUs-row(start).timeUs);
+                const bits = distance(descriptor(image(a))[0],descriptor(image(b))[0]);
+                if (Math.abs(dt)>2000 || bits==null || bits>6 ||
+                    !withinRGB(image(a).data,image(b).data,8)) return;
+            }
+            mark('repeat',start,end,count+' previews in order · ≤6 changed hash bits and ≤8 mean RGB difference per picture',
+                range(old,old+count));
+        }
+        let start = 0, dark = 0, opening = null, cuts = 0;
+        for (let i=0; i<track.length; ++i) {
+            const r = row(i);
+            if (edge(i)) {
+                mark('gap',i-1,i,interrupted(r) ? (r.gap==='capture' ? 'Capture interrupted' : 'Clock discontinuity')
+                    : r.irregular ? 'Irregular sample interval' : 'Preview size changed');
+                seen.clear();
+                start=i; dark=0; opening=null; cuts=0;
+            }
+            const kind = cues.get(i);
+            if (kind) {
+                mark(kind,i,i+1,kind==='cut' ? r.bits+'/64 hash bits changed · '+r.changed+' active regions'
+                    : 'Brightened by '+r.delta.toFixed(1)+' luma codes then returned');
+                if (kind==='cut') { shot(start,i); start=i; cuts++; }
+            } else if (i>0 && i+1<track.length && !edge(i) && !edge(i+1) &&
+                       r.bits>=20 && r.changed>=5 && row(i+1).bits>=20 && row(i+1).changed>=5 &&
+                       !withinRGB(image(i-1).data,image(i).data,24) &&
+                       withinRGB(image(i-1).data,image(i+1).data,8)) {
+                mark('insert',i,i+1,'One different preview between similar pictures');
+            }
+            // A section bracketed by sustained black with an internal cut
+            // merits a look. It cannot identify an advertisement.
+            if (nearBlack(r)) {
+                if (++dark===2 && opening!==null && cuts && row(i-1).timeUs-row(opening).timeUs>=1000000) {
+                    mark('break',opening,i-1,'Near black on both sides · interior cuts '+cuts);
+                }
+            } else {
+                if (dark>=2) { opening=i; cuts=0; }
+                dark=0;
+            }
+        }
+        shot(start,track.length);
+    }
+    return markers.sort((a,b) => a.first-b.first);
+}
+
+export function markerRows(markers) {
+    const rows = ['cue,deck,first_sample,last_sample,first_us,last_us,other_first_us,other_last_us,earlier_first_us,earlier_last_us,evidence'];
+    for (const m of markers) rows.push([m.kind,m.deck.toUpperCase(),m.firstSample,m.lastSample,m.startUs,m.lastUs,
+        m.otherStartUs,m.otherLastUs,m.earlier?.startUs,m.earlier?.lastUs,m.evidence].join(','));
+    return rows;
+}
+
+function markerPanel(panel, columns, result, seek, saveRows) {
+    const markers = previewMarkers(columns,result.sequences);
+    if (!markers.length) return;
+    const labels = {repeat:'Possible repeat',break:'Possible break',insert:'Brief change',
+        flash:'Flash cue',cut:'Cut cue',gap:'Sampling gap',unpaired:'Unpaired'};
+    const box = add(panel,'details','pv-review');
+    add(box,'summary','','Review markers · '+markers.length);
+    const tools = add(box,'div','pa-controls');
+    const filter = add(tools,'select');
+    filter.setAttribute('aria-label','Review marker type');
+    add(filter,'option','','All markers').value='';
+    for (const [key,label] of Object.entries(labels)) {
+        const count = markers.filter(m => m.kind===key).length;
+        if (count) add(filter,'option','',label+' · '+count).value=key;
+    }
+    let list = markers, index = 0;
+    function button(parent,label,action) {
+        const b = add(parent,'button','',label);
+        b.type='button'; b.onclick=action;
+        return b;
+    }
+    const prev = button(tools,'Previous',()=>show(index-1));
+    const next = button(tools,'Next',()=>show(index+1));
+    const info = add(box,'div','pv-channel');
+    info.setAttribute('aria-live','polite');
+    const buttons = add(box,'div','pa-controls');
+    const preview = add(box,'figure','pv-unpaired');
+    const canvas = add(preview,'canvas');
+    const caption = add(preview,'figcaption');
+    function jump(i) {
+        seek(i);
+        preview.hidden = !result.pairs.length || !unpaired(columns[i]);
+        if (preview.hidden) return;
+        // Never move the A/B monitor to a different pair for a missing partner.
+        const deck = list[index].deck, sample = columns[i][deck];
+        const image = result.sequences[deck==='a'?0:1][sample.number-1].image;
+        canvas.width=image.width; canvas.height=image.height;
+        canvas.getContext('2d')?.putImageData(image,0,0);
+        caption.textContent=deck.toUpperCase()+' · '+seconds(sample.timeUs)+' · Unpaired preview';
+    }
+    const earlier = button(buttons,'Earlier shot',()=>jump(list[index].earlier.first));
+    button(buttons,'Show start',()=>jump(list[index].first));
+    const end = button(buttons,'Show end',()=>jump(list[index].last));
+    if (saveRows) button(buttons,'Save all markers',()=>saveRows(markerRows(markers),'videobench-markers.csv'));
+    const time = (a,b) => (a==null ? 'unpaired' : seconds(a))+(a===b ? '' : ' – '+(b==null ? 'unpaired' : seconds(b)));
+    function show(i) {
+        index=i;
+        const m = list[i];
+        prev.disabled=i===0; next.disabled=i===list.length-1;
+        earlier.hidden=!m.earlier; end.disabled=m.first===m.last; preview.hidden=true;
+        info.replaceChildren();
+        add(info,'strong','',(i+1)+' / '+list.length+' · '+labels[m.kind]+' · '+m.deck.toUpperCase());
+        add(info,'p','',time(m.startUs,m.lastUs)+' · '+m.evidence);
+        if (m.earlier) add(info,'p','','Earlier shot · '+time(m.earlier.startUs,m.earlier.lastUs));
+        if (result.pairs.length) {
+            add(info,'p','',(m.deck==='a'?'B':'A')+' endpoints · '+time(m.otherStartUs,m.otherLastUs));
+            if (m.otherStartUs==null || m.otherLastUs==null)
+                add(info,'p','','Unpaired pictures appear here. The monitor stays on the last pair.');
+        }
+    }
+    filter.onchange=()=>{ list=filter.value ? markers.filter(m => m.kind===filter.value) : markers; show(0); };
+    add(box,'p','','Sampled pictures only. Repeats and breaks are clues, never confirmed ads. Nothing is removed.');
+    show(0);
+}
+
 const nearBlack = row => row?.black >= 98;
 const stillFlag = row => row?.still >= .5;
 
@@ -713,7 +884,7 @@ function filmstrip(panel, columns, result, seek, empty) {
     };
 }
 
-export function mountPreview(panel, save) {
+export function mountPreview(panel, save, saveRows) {
     const settings = {whole:true,peak:true,detail:false,picture:false};
     let render = null;
     function empty(container) {
@@ -743,6 +914,7 @@ export function mountPreview(panel, save) {
         ] : cards;
         if (!columns.length) return;
         const markFilm = filmstrip(panel,columns,result,seek,empty);
+        markerPanel(panel,columns,result,seek,saveRows);
         const activity = activityPlots(panel, columns, seek, settings, single ? null : save, inspect);
         const top = add(panel, 'div', 'pv-head');
         add(top, 'h2', '', single ? 'Deck '+name+' signals' : 'Preview signals');

@@ -3,7 +3,7 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=sound92';
-import { mountPreview, prepareActivity } from './preview.js?v=review13';
+import { mountPreview, prepareActivity } from './preview.js?v=markers132';
 import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=review13';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
@@ -86,7 +86,7 @@ for (const side of sides) {
     });
 }
 const ratings=mountRatings($('ratings'),saveRows);
-const signals=mountPreview($('preview-panel'), saveSignals);
+const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
 const player=transport({getResult:()=>result,files,seek:visit,wipe,selectDeck});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
     seek: i => { player.stop(); visit(i); }});

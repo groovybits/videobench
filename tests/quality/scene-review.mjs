@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Generated RGBA previews only. No media decoder or network.
 import assert from 'node:assert/strict';
-import {mountPreview,previewScenes,previewSeries,previewThumbnails} from '../../lab/videobench/preview.js';
+import {mountPreview,previewScenes,previewSeries,previewThumbnails,previewMarkers,markerRows} from '../../lab/videobench/preview.js';
 
 function picture(pixel) {
     const data = new Uint8ClampedArray(96*96*4);
@@ -72,3 +72,51 @@ assert.deepEqual(previewThumbnails([],'b'),[]);
 const sparse = [0,10000000,10000001,600000000000].map(t=>({a:{timeUs:t},independent:true}));
 assert.deepEqual(previewThumbnails(sparse,'a'),[0,1,3]);
 console.log('Filmstrip selection passed trim offsets, independent clocks, unpaired and sparse previews.');
+
+// Markers operate per deck even where no match exists. Track A & B use
+// different clocks. Never fill a missing endpoint with the other clock.
+const markersFor = r => previewMarkers(previewSeries(r).columns,r.sequences);
+const find = (r,kind) => markersFor(r).filter(m=>m.kind===kind);
+const moving = [a,a,patch,patch,a,a], other = [b,b,b,b];
+const twice = [...moving,...other,...moving];
+const paired = comparison(twice,twice);
+for (const s of paired.sequences[1]) s.timeUs+=2000000;
+paired.pairs.splice(10,2);
+const saved = structuredClone(paired.pairs);
+const markers = markersFor(paired);
+const repeats = markers.filter(m=>m.kind==='repeat');
+assert.deepEqual(repeats.map(m=>[m.deck,m.earlier.startUs,m.startUs,m.lastUs,m.otherStartUs,m.otherLastUs]),[
+    ['a',0,400000,600000,null,2600000],['b',2000000,2400000,2600000,null,600000]]);
+assert.deepEqual(find(paired,'unpaired').map(m=>[m.deck,m.firstSample,m.lastSample]),[['a',11,12],['b',11,12]]);
+assert.deepEqual(find(paired,'cut').map(m=>[m.deck,m.startUs]),[['a',240000],['b',2240000],['a',400000],['b',2400000]]);
+assert.deepEqual(paired.pairs,saved);
+const exported = markerRows(markers);
+assert.equal(exported.length,markers.length+1);
+assert(exported.every(line=>line.split(',').length===11));
+assert(exported.some(line=>line.startsWith('repeat,A,11,16,400000,600000,,2600000,0,200000,')));
+assert.equal(find(comparison(twice),'repeat').length,1);
+assert.equal(find(comparison([...held,...other,...held]),'repeat').length,0);
+const different = [...twice];
+different[12]=a; // the three index pictures still agree, the sequence does not
+assert.equal(find(comparison(different),'repeat').length,0);
+assert.equal(find(comparison(flash),'insert').length,0);
+assert.equal(find(comparison(cut),'insert').length,0);
+assert.equal(find(comparison([a,a,b,a,a]),'insert')[0].startUs,80000);
+assert.deepEqual(find(comparison([a,a,patch,a,a]),'insert'),[]);
+const black = picture(()=>0);
+const section = [black,black,...Array(15).fill(a),...Array(15).fill(b),black,black];
+const bounded = find(comparison(section),'break');
+assert.deepEqual(bounded.map(m=>[m.startUs,m.lastUs]),[[80000,1240000]]);
+assert.deepEqual(find(comparison(section.slice(1)),'break'),[]);
+assert.deepEqual(find(comparison(section.slice(0,-1)),'break'),[]);
+assert.deepEqual(find(comparison(section.map(s=>s===b?a:s)),'break'),[]);
+for (const [frames,kind,i] of [[twice,'repeat',8],[twice,'repeat',12],[section,'break',12],[[a,a,b,a,a],'insert',3]]) {
+    for (const mode of ['clock','capture']) {
+        const interrupted = comparison(frames);
+        if (mode==='clock') for (const s of interrupted.sequences[0].slice(i)) s.timeUs+=200000;
+        else interrupted.sequences[0][i].interrupted=true;
+        assert.deepEqual(find(interrupted,kind),[]);
+        assert.deepEqual(find(interrupted,'gap').map(m=>m.startUs),[(i-1)*40000]);
+    }
+}
+console.log('Review markers passed moving repeat, changed interior and still controls, brief change, black boundaries, both clocks, gaps and CSV.');

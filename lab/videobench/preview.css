@@ -127,3 +127,12 @@
   #preview-panel .pa .pv-values{margin-top:4px;gap:1px 5px}
   #preview-panel .pa-chart canvas{height:60px}
 }
+#preview-panel .pv-review{margin:6px 0;min-width:0;color:#dbebef;font:500 .79rem/1.4 system-ui}
+.pv-review summary{cursor:pointer;color:var(--aqua);padding:8px 1px;font:600 .76rem/1.38 var(--mono)}
+.pv-review .pa-controls{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.pv-review select{min-width:0;max-width:100%;flex:auto;border-radius:5px;background:#101e26;color:#e4edef;border:1px solid #465f69;padding:7px;font:600 .76rem var(--mono)}
+.pv-review strong{color:var(--aqua);font:600 .76rem/1.4 var(--mono)}
+.pv-review p{margin:4px 0;font-variant-numeric:tabular-nums}
+.pv-review button[hidden]{display:none}
+.pv-review .pv-unpaired{margin:8px 0;color:var(--aqua);font:600 .76rem/1.4 var(--mono)}
+.pv-review .pv-unpaired canvas{display:block;max-width:100%;height:auto;margin:0 0 4px}

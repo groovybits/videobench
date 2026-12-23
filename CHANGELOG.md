@@ -1,5 +1,10 @@
 # GroovyVideoBench changes
 
+## Beta 13 development · Scene review and Mac 12.5
+
+* Open [Picture → Review markers](ANALYZERS.md#review-markers) to jump between short repeats, inspect possible breaks or review a brief change. Unpaired pictures stay visible on their own clock. Export the evidence and available partner times as CSV.
+* [Generated comparisons](tests/quality/scene-review.mjs) and a [narrow-screen player check](tests/ui/scene-markers.cjs) cover missed partners, false alarms and clock gaps. Scoring stays unchanged.
+
 ## Beta 13 development · Recorded transport defaults and Mac 12.4
 
 * Turn on packet analysis, audio and drift checks, and GSI 🇺🇸 error hints for local TS recordings. Respect manual choices for the rest of the session. Audio requires a playable track.

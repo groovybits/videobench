@@ -25,6 +25,23 @@ The **Report** links to the available readings. Select **What should I check?** 
 2. In the Mac app, use **Choose file** to decode a compatible TS and inspect the pictures. A browser packet scan by itself has no decoded pictures. On decoded recordings go to **Picture → Filmstrip**. Each 10-second window uses a retained sample with its actual time. Empty windows are skipped. Only six thumbnails per deck are drawn at once.
 3. Check the pictures surrounding a scene cue. Sampled changes can suggest a cut or a flash. A missing match alone cannot establish an edit or a commercial. The signals CSV includes the cue. These observations never change the accepted pairs.
 
+## Review markers
+
+In **Picture**, open **Review markers** after Inspect or Compare. Choose a type, then **Previous** or **Next**. Use **Show start** and **Show end** to check the flagged pictures. **Earlier shot** jumps back to the first occurrence of a possible repeat. With no partner, a picture appears inside the review panel and the comparison monitor stays on its last pair. If there are no markers the panel stays out of the way.
+
+**Save all markers** downloads a CSV for the current view. It includes all types even when filtered. Times are the first and last sampled timestamps, in microseconds. The other deck’s endpoint is blank when unmatched. Times between endpoints may include further gaps. Inspecting one deck exports only that deck. The separate Signals CSV keeps the existing stricter, continuous paired cut and flash cues.
+
+| Marker | Evidence to check |
+| --- | --- |
+| Cut or flash | A large change between stable previews, or a bright sample that returns to a similar picture. A different picture that quickly returns without that flash is a brief change. |
+| Possible repeat | Two moving shots on the same deck with the same sample count and three matching fingerprint anchors. Every retained picture must agree within six hash bits and eight mean RGB codes. Relative times must agree within 2 ms. Only shots of 3–300 samples spanning at most 10 seconds qualify. |
+| Possible break | At least two near-black samples on each side of a section lasting at least one second with an internal cut. An intentional transition or montage can also qualify. |
+| Sampling gap or unpaired | An irregular interval, interrupted capture or preview geometry change resets the scene history. A missing match alone leaves the source pictures available. |
+
+These estimates use scaled samples. Skipped pictures, re-encoding and different timing can hide real changes. A candidate does not establish an advertisement or a dropped frame. The markers never change scoring or edit a tape.
+
+The [generated controls](tests/quality/scene-review.mjs) find one moving repeat per deck even with missing partners, reject a held image and a changed interior picture, and keep gaps from creating a spurious break. The [player check](tests/ui/scene-markers.cjs) covers seeking, unpaired previews and the CSV.
+
 ## Capture a bounded sample
 
 Use the native [UDP multicast and RTP sampler](tools/transport-iat/README.md) or [HLS, RTSP and SRT helper](tools/live-sample/README.md). Select the resulting recording for analysis. These are opt-in command-line tools. The hosted page cannot join a multicast group or capture an interface.
@@ -38,6 +55,7 @@ Run the following from a checkout with the browser test dependencies and FFmpeg 
 ```sh
 node tests/packet-meter.mjs
 node tests/quality/scene-review.mjs
+node tests/ui/scene-markers.cjs
 node tests/quality/transport-ai.mjs
 node tests/ui/packet-meter.cjs
 node tests/ui/vmaf-after-compare.cjs
