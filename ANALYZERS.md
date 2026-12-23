@@ -4,7 +4,7 @@
 
 Start in **Report**. If you see a picture glitch, note its time and inspect the surrounding frames. For a broadcast or streaming recording, compare that interval with the program clock and packet errors in **MPEG-TS**. A timing coincidence alone cannot establish the cause.
 
-Save the clips and cues in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). Export measurements separately. To test an encoder change, [edit a recipe](EXPERIMENTS.md#try-one-change-at-a-time) and rerun the same source. Suggestions for experiments based on those measurements are planned for [Beta 13.3](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions).
+In **Report → GSI 🇺🇸 → Explain results**, inspect the matched preview pair with the largest RGB difference. The report keeps both clocks, hash distance and unpaired counts visible. A suitable capture offers a [two-bitrate experiment](EXPERIMENTS.md#test-two-bitrates). Check or change the rates and save the proposal with the clips in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). A gap alone cannot tell you what caused a picture problem.
 
 ## Set up your checks
 

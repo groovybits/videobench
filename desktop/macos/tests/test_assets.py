@@ -46,7 +46,7 @@ class AssetTests(unittest.TestCase):
         builder = runpy.run_path(str(ROOT / "desktop/macos/build.py"))
         # Direct controls and progress updates retain their respective suite versions.
         beta = version.split("-beta.")[1]
-        expected = {"10": "10.1", "11": "11.5", "12": "12.8"}.get(beta, beta if "." in beta else beta + ".0")
+        expected = {"10": "10.1", "11": "11.5", "12": "12.9"}.get(beta, beta if "." in beta else beta + ".0")
         self.assertEqual(builder["BUILD"], expected)
         self.assertTrue(builder["PREVIEW_ID"].endswith(".b" + builder["BUILD"].replace(".", "-")))
 
@@ -73,7 +73,9 @@ class AssetTests(unittest.TestCase):
                 self.assertEqual((self.dest / "Web" / name).read_bytes(), data)
                 expected.append({"path": name, "size": len(data), "sha256": sha256(data).hexdigest()})
         self.assertEqual(info["files"], expected)
-        self.assertIn("lab/videobench/result-store.js", {item["path"] for item in expected})
+        paths = {item["path"] for item in expected}
+        self.assertIn("lab/videobench/result-store.js", paths)
+        self.assertIn("lab/videobench/experiment.js", paths)
 
     def test_rebuild_picks_up_player_changes(self):
         root = self.checkout()

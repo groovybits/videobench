@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 13 development · Two-bitrate experiments and Mac 12.9
+
+* Open **Report → GSI 🇺🇸 → Explain results** to inspect the largest paired preview RGB difference, both timestamps, hash distance and coverage. Capture warnings prevent a proposed test. Unpaired samples remain visible.
+* [Review two rates](EXPERIMENTS.md#test-two-bitrates) and choose when to run. The browser handles full files. Mac and CLI recipes also support whole-second intervals. Each copy has its own download button.
+* Save the measured pair and both rates with a local tape. Reopen it to review the recorded evidence or export a recipe. Old tapes stay readable. [Browser checks](tests/ui/experiment.cjs) and [Mac tape checks](desktop/macos/tests/tapes/main.swift) use generated controls.
+
 ## Beta 13 development · Your video lab and Mac 12.8
 
 * Use [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) to try a bitrate comparison, explore recorded signal measurements or reopen media in TapeDeck. All four setup and report links are available on phones.

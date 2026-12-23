@@ -8,9 +8,9 @@ Use a master and a copy to find where an encode lost detail. Check a broadcast o
 
 **Fueled by Groovy Super Intelligence (GSI 🇺🇸)**
 
-The [analyzers](ANALYZERS.md) show observations from your clips. Optional local models can flag packet error patterns or bring a relevant observation to the top. You edit the encoding recipe. [Beta 13.3](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions) will use measured evidence to suggest a test for you to review.
+The [analyzers](ANALYZERS.md) show observations from your clips. Optional local models can flag packet error patterns or bring a relevant observation to the top. Open **Report → GSI 🇺🇸 → Explain results** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.
 
-The web and [Mac 12.8](desktop/macos/README.md) development previews include changes since the [coordinated Beta 12 release](RELEASE.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
+The web and [Mac 12.9](desktop/macos/README.md) development previews include changes since the [coordinated Beta 12 release](RELEASE.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
 
 ## Try your first comparison
 

@@ -22,6 +22,65 @@ let settings = Tape.Settings(sides: ["a","b"], startMs: [500,750], lengthMs: 125
     .init(timesUs: [[500000,600000],[750000]], pairs: [[0,0]], skipped: [false,true],
           partial: [false,true], truncated: [true,true], seek: false))
 
+func trial(rates: [Int] = [1500,4000], pairIndex: Int = 1, mse: Double = 23.01, distance: Int = 2,
+           sides: [String] = ["a","b"], start: Int = 1000, length: Int? = 1000,
+           times: [[Int]] = [[0,500000,1000000,2000000],[250000,1250000,2250000]],
+           pairs: [[Int]] = [[0,0],[2,1],[3,2]], skipped: Bool = false,
+           partial: Bool = false, seek: Bool = false) -> Tape.Settings {
+    let preview = Tape.Preview(timesUs: times, pairs: pairs, skipped: [false,skipped],
+                               partial: [partial,false], truncated: [true,true], seek: seek)
+    return Tape.Settings(sides: sides, startMs: [start,250], lengthMs: length, preview: preview,
+                         experiment: .init(rates: rates, pairIndex: pairIndex, mse: mse, distance: distance))
+}
+
+func testTrial(_ files: [String: Pick]) throws {
+    check(trial(rates:[1,20000], mse:65025, distance:64).valid, "inclusive trial bounds")
+    check(trial(pairIndex:2, distance:0, length:nil).valid, "open-ended range")
+    for rates in [[1], [1,2,3], [0,1], [1,1], [2,1], [1,20001]] {
+        check(!trial(rates:rates).valid, "invalid rates")
+    }
+    for mse in [0, -1, .nan, .infinity, 65025.01] {
+        check(!trial(mse:mse).valid, "invalid MSE")
+    }
+    check(!trial(distance:-1).valid && !trial(distance:65).valid, "distance")
+    check(!trial(pairIndex:-1).valid && !trial(pairIndex:3).valid, "pair index")
+    check(!trial(pairIndex:0).valid && !trial(pairIndex:2).valid, "before start or exactly at end")
+    check(!trial(start:500).valid && !trial(length:1500).valid, "whole seconds")
+    check(!trial(sides:["a"]).valid && !trial(sides:["b"]).valid, "both originals")
+    check(!trial(skipped:true).valid && !trial(partial:true).valid && !trial(seek:true).valid, "capture")
+    check(!trial(times:[[0,0,1000000,2000000],[0,1,2]]).valid, "duplicate A timestamp")
+    check(!trial(times:[[0,1,1000000,2000000],[0,2,1]]).valid, "unordered B timestamps")
+    check(!trial(pairs:[[0,0],[2,1]]).valid, "short preview")
+    check(!trial(pairs:[[0,0],[2,1],[2,2]]).valid, "duplicate A index")
+    check(!trial(pairs:[[0,0],[2,2],[3,1]]).valid, "unordered B indices")
+    check(!trial(pairs:[[0,0],[4,1],[3,2]]).valid, "out-of-bounds index")
+    var missing = Tape.Settings(sides:["a","b"], startMs:[0,0], lengthMs:nil, preview:nil)
+    missing.experiment = trial().experiment
+    check(!missing.valid, "missing preview")
+    expectRefusal("save invalid experiment") {
+        _ = try Tape.save(missing, files:files, inside:library, progress:progress())
+    }
+    let tape = try Tape.save(trial(), files:files, inside:library, progress:progress())
+    let saved = try Tape.reopen(tape, progress:progress()).manifest.settings
+    check(saved.experiment == trial().experiment, "experiment round trip")
+    let meta = tape.appendingPathComponent("Tape.json")
+    var manifest = try JSONSerialization.jsonObject(with: Data(contentsOf:meta)) as! [String:Any]
+    var snapshot = manifest["settings"] as! [String:Any]
+    let evidence = snapshot["experiment"] as! [String:Any]
+    check(evidence.keys.sorted() == ["distance","mse","pairIndex","rates"], "only numeric evidence")
+    for (key,value) in [("rates",[1.5,2]), ("pairIndex",1.5), ("distance",2.5),
+                        ("mse","23.01"), ("command","unknown"), ("distance",65)] as [(String,Any)] {
+        var altered = evidence
+        altered[key] = value
+        snapshot["experiment"] = altered
+        manifest["settings"] = snapshot
+        try JSONSerialization.data(withJSONObject: manifest).write(to:meta)
+        expectRefusal("tampered experiment") { _ = try Tape.reopen(tape, progress:progress()) }
+    }
+    try fm.removeItem(at:tape)
+    print("PASS numeric experiment round trip, bounds, timing, preview and malformed records")
+}
+
 func save() throws {
     try fm.createDirectory(at: library, withIntermediateDirectories: false)
     try bytes.write(to:a, options: .withoutOverwriting)
@@ -62,6 +121,7 @@ func reopen() throws {
     let restored = try Tape.reopen(tape, progress:progress())
     check(restored.picks.map(\.label) == ["Original.mp4","Second.mov"], "labels")
     let saved = restored.manifest.settings
+    check(saved.experiment == nil, "legacy tape")
     check(saved.startMs == [500,750] && saved.lengthMs == 1250, "time range")
     check(saved.preview?.skipped == [false,true] && saved.preview?.partial == [false,true] &&
           saved.preview?.pairs == [[0,0]] && saved.preview?.timesUs[0] == [500000,600000], "preview")
@@ -70,6 +130,8 @@ func reopen() throws {
     check(try Data(contentsOf:right) == other, "B")
     let meta = tape.appendingPathComponent("Tape.json")
     let data = try Data(contentsOf:meta)
+    check(!String(decoding:data,as:UTF8.self).contains("experiment"), "legacy JSON unchanged")
+    try testTrial(["a":restored.picks[0], "b":restored.picks[1]])
     check(!String(decoding:data,as:UTF8.self).contains(root.path), "no paths")
     func refuse(_ why: String) {
         expectRefusal(why) { _ = try Tape.reopen(tape, progress:progress()) }

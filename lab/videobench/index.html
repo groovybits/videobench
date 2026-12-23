@@ -34,13 +34,13 @@
 <meta name="twitter:description" content="Compare video encodes frame by frame, run offline VMAF and check A/V drift. Inspect MPEG-TS recordings and reopen test clips in TapeDeck.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg">
 <meta name="twitter:image:alt" content="GroovyVideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench","description":"Compare video encodes frame by frame, run offline VMAF and check A/V drift. Inspect MPEG-TS recordings and reopen test clips in TapeDeck.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.12","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg","width":2400,"height":1260,"caption":"GroovyVideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg"},"headline":"GroovyVideoBench | Your video lab. From signal to screen.","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench","description":"Compare video encodes frame by frame, run offline VMAF and check A/V drift. Inspect MPEG-TS recordings and reopen test clips in TapeDeck.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.12","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg","width":2400,"height":1260,"caption":"GroovyVideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg"},"headline":"GroovyVideoBench | Your video lab. From signal to screen.","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export","Paired preview evidence and two-rate experiments"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=markers132">
-<link rel="stylesheet" href="./console.css?v=vision13">
+<link rel="stylesheet" href="./console.css?v=trial133">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=encode132"></script>
+<script type="module" src="./bench.js?v=trial133"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -246,6 +246,27 @@
       <button class="console-key" type="button" id="gi-read">Explain results</button>
       <p>Use measured notes or let an installed browser model choose the first check. No download or upload.</p>
       <p id="gi-status" role="status"></p><ol id="gi-notes"></ol>
+      <section id="gi-trial" aria-labelledby="gi-finding" hidden>
+        <h3 id="gi-finding">Largest preview difference</h3>
+        <p id="gi-coverage"></p>
+        <p id="gi-observation"></p>
+        <button class="console-key" type="button" id="gi-inspect">Inspect pair</button>
+        <p id="gi-cause"></p>
+        <div id="gi-controls" hidden>
+          <h3>Try two bitrates</h3>
+          <p id="gi-interval"></p>
+          <div class="gi-rates">
+            <label>Lower kb/s<input id="gi-low" type="number" inputmode="numeric" min="1" max="20000" step="1" required autocomplete="off"></label>
+            <label>Higher kb/s<input id="gi-high" type="number" inputmode="numeric" min="1" max="20000" step="1" required autocomplete="off"></label>
+          </div>
+          <p id="gi-check">Check the same reference picture in both copies. If either misses it, leave the result open. Watch both before comparing file sizes.</p>
+          <div class="gi-buttons">
+            <button class="console-key" type="button" id="gi-edit">Review in Encode</button>
+            <button class="console-key" type="button" id="gi-save">Save with tape</button>
+          </div>
+          <p id="gi-recipe-note" role="status"></p>
+        </div>
+      </section>
     </details>
     <div id="ratings" hidden></div>
     <section id="results" hidden aria-label="Analysis results">

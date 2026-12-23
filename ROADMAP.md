@@ -153,15 +153,15 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 ## Beta 13 · Scenes, ratings and encoder decisions
 
-**Available in the development preview** · Follow [measured notes](ANALYZERS.md) to a picture or a packet interval, [edit an encoding recipe](EXPERIMENTS.md#try-one-change-at-a-time) and keep clips and cues in TapeDeck. Optional local models can classify packet error patterns or prioritize an existing note. The measurements work independently.
+**Available in the development preview** · Follow [measured notes](ANALYZERS.md) to a picture or packet interval and [test two bitrates](EXPERIMENTS.md#test-two-bitrates). Save a proposal with both clocks, paired samples and clips in TapeDeck. Optional local models can classify packet error patterns or prioritize an existing note. The measurements work independently.
 
 **13.1 · Analyzer preview available** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local Groovy Super Intelligence (GSI 🇺🇸) hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
 
 **13.2 · Scene review verified in development** · [Inspect cuts, flashes, brief changes, repeats and possible breaks](ANALYZERS.md#review-markers). Keep unpaired samples on their own clock. Save the marker evidence and available partner times as CSV. The generated controls exercise short sampled sequences. No automatic cuts or changes to matching.
 
-**13.3 · In progress · Groovy Super Intelligence (GSI 🇺🇸) reports and experiments** · Turn a measured observation into a proposed test. For example, a loss of detail in motion could prompt a second encode at a higher target bitrate. Cite the readings, affected interval and missing coverage. Link to the relevant pictures or packets. Leave the cause open when the evidence is inconclusive.
+**13.3 · In progress · Groovy Super Intelligence (GSI 🇺🇸) reports and experiments** · Inspect the largest paired preview difference with its sample coverage. Change the suggested rates, review before encoding and reopen the test from a tape. The initial proposal uses a fixed rule. The cause remains uncertain until you check the pictures and test a change.
 
-The planned workflow starts with a tape. Prefill the source and interval, vary one setting and show the editable recipe for approval. Run the test, then save its settings, versions, output, measurements and notes together in TapeDeck. Reopen, rerun or branch the experiment through the GUI or CLI. A model may propose a change but cannot run arbitrary commands.
+Next, keep both outputs, software versions, measurements and reviewer notes with the experiment. Compare the same source interval blind, check the result against the original observation and branch from a saved run. A model may propose a change but cannot run arbitrary commands.
 
 **Encoder decisions** · Compare models on grounded explanations. Check optional recommendations with new encodes, blind ratings and measured tradeoffs. Use available CPU or GPU acceleration. Check support before offering Intel, NVIDIA, Apple and mobile execution paths. Compare the Rust Candle CPU and Metal paths, browser WebGPU and WebAssembly fallback. Treat CUDA and dedicated accelerators as optional until verified. A model may suggest a setting or explain an observation. It cannot substitute a score or change the match map.
 

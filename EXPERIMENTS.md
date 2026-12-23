@@ -11,7 +11,21 @@ Can a smaller file keep the detail in a camera pan?
 3. Use the wipe and frame controls to check the same moving edge. Record what you see separately from the measurements. Keep the clips and cues in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). Save each A/B selection as its own tape.
 4. To repeat the test, [edit and export a recipe](#save-a-recipe-for-mac-or-cli). Record the encoder, version and settings with the results. Different encoders can produce different pictures at the same target rate.
 
-The [analysis notes](ANALYZERS.md) help you choose what to inspect. You set the variants yourself. The [planned experiment assistant](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions) will propose a single change, cite the readings behind it and wait for approval.
+## Test two bitrates
+
+In the Beta 13.3 development preview, load a local master into A and an encode into B. Choose **Compare clips → Report → GSI 🇺🇸 → Explain results**. This experiment works without a language model. An available browser model can prioritize measured notes when requested.
+
+1. Choose **Inspect pair**. The report points to the largest mean squared RGB difference among paired preview samples. It shows the pair number, both source times, hash distance and unpaired counts. Check the picture before attributing a difference to compression. Scaling, color conversion or a mistaken pairing can change the same reading.
+2. Set two increasing target bitrates from 1 to 20,000 kb/s. The starting values of 1,500 and 4,000 are example rates. Keep the source and interval fixed. A valid test requires at least three ordered pairs, a nonzero difference, reliable capture on both sides and separate local inputs. Warnings and approximate timing remain visible. A missing partner cannot contribute a quality reading.
+3. Choose **Save with tape** to keep the clips, cues, measured pair and rates. This opens TapeDeck for confirmation. In the browser give the tape a name and choose **Save tape**. On Mac use **Save local tape**. Save before replacing B. Reopening shows the saved observation. Run Compare again to inspect the actual pictures. The tape stores a proposal, so changing its rates in the editor leaves the saved version intact.
+4. Choose **Review in Encode**. Check the source, rates and interval. **Encode both and replace B** runs the two encodes. Closing the dialog without that action keeps the current decks. Only a successful batch replaces B. Use the two **Save** buttons for individual MP4s, or select each copy on deck B and compare it with A.
+5. Check coverage first. Look for the cited A time in both runs and compare the same reference pictures. If a picture is missing, leave the result open. Run VMAF separately on completed files if needed. The preview difference is measured at preview size and is not a VMAF score.
+
+**Browser.** The trial encodes a complete file through WebCodecs within the [usual browser limits](#plan-encodes-from-a-phone-or-browser). Choose **Export Mac / CLI settings** for a selected interval. This saves a plain `videobench.sweep.v1` settings file without media, filenames, prompts or measurements.
+
+**Mac and command line.** Use the same two-rate recipe with x264 fast, 8-bit 4:2:0, video only and source size. Start A and length use whole seconds. Leave the length blank to encode from the start cue to the end. The browser and x264 can give different results at the same target rate. Keep comparisons within one encoder. To use the exported settings on a trusted master from the checkout, run `tools/framealign-lab --config settings.json --out run-01 master.mp4`.
+
+**Evidence.** The [generated example](tests/ui/experiment.cjs) drops one picture from a 48-picture control. It verifies the selected pair against the saved map, keeps the missing picture in the report, reopens the recipe and downloads both distinct outputs. The [numeric checks](tests/experiment.mjs) also exercise the actual CLI parser. The [Mac bridge test](tests/ui/mac-experiment.cjs) checks the requested interval and authorization boundary using a simulated host. Rating the two copies is a separate step. Automatic blind ordering and storing both outcomes together remain [in progress](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions).
 
 ## Plan encodes from a phone or browser
 

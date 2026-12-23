@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Read only the checked observations from a saved TapeDeck preview. Never
+// forward labels, filenames, notes, media or text supplied by a reviewer.
+const columns = ['A','B','A_us','B_us','distance','preview_rgb_mse'];
+const maxSeconds = 2147483647; // Same bound as encode-variants.py.
+const both = a => Array.isArray(a) && a.length === 2;
+const bounded = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+const seconds = s => typeof s === 'string' && /^\d{1,10}(?:\.0{1,3})?$/.test(s) &&
+    bounded(Number(s), maxSeconds) ? Number(s) : null;
+
+// A native decode need not have browser counters. An excerpt can include a
+// presentation just outside the window, but the retained counts must agree.
+function captureIssue(report) {
+    if (typeof report.seek !== 'boolean' || typeof report.identical !== 'boolean' ||
+        !both(report.capture) || ![report.partial,report.skipped,report.truncated].every(flags =>
+            both(flags) && typeof flags[0] === 'boolean' && typeof flags[1] === 'boolean'))
+        return 'Capture details are incomplete. Save a fresh comparison of both decks.';
+    for (const [i,c] of report.capture.entries()) {
+        const deck = i ? 'Deck B ' : 'Deck A ';
+        if (!c || c.retained === undefined) return deck+'has no retained sample count.';
+        if ([c.presented,c.clockCorrections,c.callbackMisses,c.dropped].some(n=>
+            n !== undefined && !bounded(n,Number.MAX_SAFE_INTEGER)) ||
+            [c.seek,c.overview,c.clockRestart,c.uncertainTail,c.countMismatch].some(f=>
+                f !== undefined && typeof f !== 'boolean'))
+            return deck+'has invalid capture details.';
+        if (report.partial[i]) return deck+'stopped early. Capture the full interval again.';
+        if (c.seek) return deck+'used approximate seek timing.';
+        if (c.overview) return deck+'used overview sampling. Compare a shorter interval.';
+        if (c.clockRestart) return deck+'restarted after a clock jump.';
+        if (c.clockCorrections) return deck+'needed playback clock corrections.';
+        if (c.callbackMisses) return deck+'missed presentation callbacks.';
+        if (c.dropped) return deck+'reported dropped pictures.';
+        if (c.uncertainTail) return deck+'has an uncertain final picture.';
+        if (c.retained !== report.samples[i]) return deck+'has inconsistent retained sample counts.';
+        if (c.countMismatch || (!report.truncated[i] && c.presented > c.retained))
+            return deck+'has more browser presentations than retained samples.';
+        if (report.skipped[i]) return deck+'has a capture warning. Verify the interval before testing.';
+    }
+    return report.seek ? 'Seek previews use approximate timing. Compare both decks again.' : null;
+}
+
+export function previewEvidence(report) {
+    if (report?.format !== 'groovy-preview/1' || !Array.isArray(report.columns) ||
+        report.columns.length !== columns.length || columns.some((v,i)=>report.columns[i] !== v))
+        return null;
+    const {samples, sampleTimesUs: clocks, pairs} = report;
+    if (!both(samples) || !both(clocks) || !Array.isArray(pairs) ||
+        !bounded(samples[0],16000) || !bounded(samples[1],16000) || pairs.length > Math.min(...samples))
+        return null;
+    for (const [i,seq] of clocks.entries()) {
+        if (!Array.isArray(seq) || seq.length !== samples[i]) return null;
+        for (let n=0; n<seq.length; ++n)
+            if (!Number.isSafeInteger(seq[n]) || seq[n] < 0 || (n && seq[n] <= seq[n-1])) return null;
+    }
+    let peak = null;
+    for (const [i,row] of pairs.entries()) {
+        if (!Array.isArray(row) || row.length !== columns.length) return null;
+        const [a,b,usA,usB,distance,mse] = row;
+        if (!bounded(a,samples[0]-1) || !bounded(b,samples[1]-1) || !bounded(distance,64) ||
+            clocks[0][a] !== usA || clocks[1][b] !== usB ||
+            (i && (pairs[i-1][0] >= a || pairs[i-1][1] >= b)) ||
+            !Number.isFinite(mse) || mse < 0 || mse > 65025) return null;
+        if (!peak || mse > peak.preview_rgb_mse)
+            peak = {id:'pair:'+i, pairIndex:i, a, b, usA, usB, distance, preview_rgb_mse:mse};
+    }
+    return {samples:[...samples], matched:pairs.length, unmatched:samples.map(n=>n-pairs.length),
+        sampledRangeUs:clocks.map(seq=>seq.length ? [seq[0],seq.at(-1)] : null),
+        warnings:!!captureIssue(report), peak};
+}
+
+// Use the same fresh, fixed settings for the preview draft and the Mac handoff.
+export function bitrateRecipe(start, length, rates) {
+    if (!bounded(start,maxSeconds) || (length!=='end' && (!bounded(length,maxSeconds) || !length)) ||
+        !both(rates) || !bounded(rates[0],20000) || !bounded(rates[1],20000) ||
+        !rates[0] || rates[0]>=rates[1]) return null;
+    return {schema:'videobench.sweep.v1', start_seconds:start, seconds:length,
+        variants:[rates[0],rates[1]].map(bitrate_kbps=>({codec:'libx264',pixel_format:'yuv420p',preset:'fast',bitrate_kbps}))};
+}
+
+// A hint can select only the supported hypothesis for the observed pair.
+// Only trial.recipe is input to framealign-lab, after operator approval.
+export function reviewDraft(card, rates=[1500,4000], hint) {
+    const observed = previewEvidence(card?.report);
+    const draft = {schema:'groovy-review/1', observed, possibleCause:null, trial:null};
+    const stop = reason => ({...draft,reason});
+    if (!observed) return stop('Preview evidence missing or inconsistent. Save a fresh comparison with both sample clocks.');
+    if (observed.warnings) return stop(captureIssue(card.report));
+    const {matched,peak} = observed;
+    if (card.report.identical) return stop('Both decks use the same file. Compare two different files.');
+    if (matched < 3) return stop('At least three matched preview pairs are needed. Inspect the decks separately.');
+    if (!peak.preview_rgb_mse) return stop('The matched preview pictures have no measured RGB difference.');
+    if (hint !== undefined && !(hint && typeof hint === 'object' && !Array.isArray(hint) &&
+        Object.keys(hint).length===2 && Object.hasOwn(hint,'evidence') && Object.hasOwn(hint,'hypothesis') &&
+        hint.evidence === peak.id && hint.hypothesis === 'bitrate'))
+        return stop('No supported hypothesis for the cited pair.');
+    if (card.originalFiles !== true || card.decks!=='ab' || typeof card.id!=='string' ||
+        !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(card.id))
+        return stop('Select the original local tape with both decks.');
+    const start = seconds(card.a), length = card.span===''?'end':seconds(card.span);
+    if (start===null || !length)
+        return stop('Compare again with whole seconds for Start A and length. Leave length blank to use the rest of the clip.');
+    if (peak.usA < start*1e6 || (length!=='end' && peak.usA >= (start+length)*1e6))
+        return stop('Choose a whole-second interval covering the cited reference picture.');
+    const recipe = bitrateRecipe(start,length,rates);
+    if (!recipe)
+        return stop('Choose two increasing integer video rates from 1 to 20,000 kb/s.');
+    draft.possibleCause = {evidence:peak.id,
+        text:'Compression may have lost detail. Scaling, color conversion or an incorrect pair could also explain this RGB difference.'};
+    draft.trial = {
+        state:'draft', requiresOperatorApproval:true, source:{tapeId:card.id,deck:'A'},
+        variable:'bitrate_kbps', evidence:peak.id,
+        question:'Does a higher video bitrate reduce the difference at the same reference picture?',
+        check:'Encode the unchanged master twice. Check both pair maps and coverage first. Compare only shared reference pictures. If the cited picture is missing, leave the result open.',
+        recipe
+    };
+    return draft;
+}
+
+// Recreate a saved draft from values we independently measured and validated.
+// Stored commands, labels and serialized encoder settings are never executable.
+export function savedReview(card) {
+    const record=card?.experiment;
+    if (!record || !both(record.rates)) return null;
+    const draft=reviewDraft(card,record.rates);
+    const p=draft.observed?.peak;
+    return draft.trial && record.pairIndex===p.pairIndex && record.distance===p.distance &&
+        record.mse===p.preview_rgb_mse ? draft : null;
+}
+
+// The native tape has both clocks and a pair map, but only the cited pair
+// carries measurements. Do not synthesize readings for other pairs.
+export function nativeReview(settings) {
+    const e=settings?.experiment, p=settings?.preview;
+    if (!e || !p || !both(p.timesUs) || !both(settings.startMs) ||
+        !both(settings.sides) || settings.sides[0]!=='a' || settings.sides[1]!=='b' ||
+        !bounded(settings.startMs[0],Number.MAX_SAFE_INTEGER) ||
+        !(settings.lengthMs==null || bounded(settings.lengthMs,Number.MAX_SAFE_INTEGER)) ||
+        !Array.isArray(p.pairs) || p.pairs.length<3 || !bounded(e.pairIndex,p.pairs.length-1) ||
+        !bounded(e.distance,64) || !Number.isFinite(e.mse) || e.mse<=0 || e.mse>65025 ||
+        p.seek!==false || [p.skipped,p.partial].some(f=>!both(f) || f[0]!==false || f[1]!==false))
+        return null;
+    for (let deck=0;deck<2;++deck) {
+        const times=p.timesUs[deck];
+        if (!Array.isArray(times) || times.length>16000 || p.pairs.length>times.length) return null;
+        for (let i=0;i<times.length;++i)
+            if (!bounded(times[i],Number.MAX_SAFE_INTEGER) || (i && times[i]<=times[i-1])) return null;
+        for (const [i,row] of p.pairs.entries())
+            if (!both(row) || !bounded(row[deck],times.length-1) || (i && row[deck]<=p.pairs[i-1][deck])) return null;
+    }
+    const recipe=bitrateRecipe(settings.startMs[0]/1000,settings.lengthMs==null?'end':settings.lengthMs/1000,e.rates);
+    if (!recipe) return null;
+    const [a,b]=p.pairs[e.pairIndex];
+    const usA=p.timesUs[0]?.[a], usB=p.timesUs[1]?.[b];
+    if (usA<recipe.start_seconds*1e6 || (recipe.seconds!=='end' && usA>=(recipe.start_seconds+recipe.seconds)*1e6))
+        return null;
+    const samples=p.timesUs.map(t=>t.length), matched=p.pairs.length;
+    return {observed:{samples,matched,unmatched:samples.map(n=>n-matched),
+        peak:{a,b,usA,usB,pairIndex:e.pairIndex,distance:e.distance,preview_rgb_mse:e.mse}},
+        trial:{recipe}};
+}
+
+// A report can be inspected without running an encoder. Reopening a tape
+// restores its measured citation but never claims to have reanalyzed the files.
+export function mountTrial({$,inspect,review,save}) {
+    const root=$('gi-trial'), controls=$('gi-controls'), inputs=[$('gi-low'),$('gi-high')];
+    let active=null;
+    function clear() {
+        active=null;
+        root.hidden=controls.hidden=true;
+    }
+    function validated() {
+        if (!active?.recipe) return null;
+        const {start_seconds:start,seconds:length}=active.recipe;
+        return bitrateRecipe(start,length,inputs.map(i=>i.valueAsNumber));
+    }
+    function refresh() {
+        const valid=!!validated();
+        $('gi-edit').disabled=!valid;
+        $('gi-save').disabled=!valid;
+        $('gi-recipe-note').classList.toggle('problem',!valid);
+        $('gi-recipe-note').textContent=valid
+            ? active.saved?'Saved reading. Changing rates here leaves your original tape intact.':
+                'Review before running. Save the tape first to keep this measurement and both rates.'
+            : 'Use two whole numbers from 1 to 20,000. The second rate must be higher.';
+    }
+    for (const input of inputs) input.oninput=refresh;
+    function show(draft, saved=false) {
+        clear();
+        const o=draft?.observed, p=o?.peak;
+        if (!p) return;
+        active={p,recipe:draft.trial?.recipe,saved};
+        root.hidden=false;
+        $('gi-finding').textContent=saved?'Saved preview evidence':'Largest preview difference';
+        $('gi-coverage').textContent=o.matched+' pairs · A '+o.unmatched[0]+' of '+o.samples[0]+
+            ' unpaired · B '+o.unmatched[1]+' of '+o.samples[1]+' unpaired';
+        const stamp=us=>(us/1e6).toFixed(6)+' s';
+        $('gi-observation').textContent='Pair '+(p.pairIndex+1)+' · A '+stamp(p.usA)+' · B '+stamp(p.usB)+
+            ' · Hash distance '+p.distance+'/64 · Preview RGB MSE '+Number(p.preview_rgb_mse.toPrecision(5));
+        $('gi-inspect').hidden=saved;
+        $('gi-cause').textContent=draft.reason ||
+            'Possible cause · '+(draft.possibleCause?.text || 'Compression, scaling, color conversion or a pairing error could explain this difference.');
+        const recipe=active.recipe;
+        if (!recipe) return;
+        controls.hidden=false;
+        $('gi-save').hidden=saved;
+        inputs.forEach((input,i)=>input.value=recipe.variants[i].bitrate_kbps);
+        $('gi-interval').textContent='Use A from '+recipe.start_seconds+' s '+(recipe.seconds==='end'?'to the end':'for '+recipe.seconds+' s')+
+            '. Does a higher bitrate preserve more detail at this picture?';
+        refresh();
+        if (saved) $('gi-recipe-note').textContent='Saved measurements only. Compare again for a new reading.';
+    }
+    $('gi-inspect').onclick=()=>{if (active && !active.saved) inspect(active.p.pairIndex);};
+    $('gi-edit').onclick=()=>{
+        const config=validated();
+        if (config) review(config);
+    };
+    $('gi-save').onclick=()=>{if (validated() && !active.saved) save();};
+    return {
+        show,clear,
+        get saved() {return !!active?.saved;},
+        snapshot() {
+            const config=validated();
+            if (!config || active.saved) return null;
+            const {pairIndex,distance,preview_rgb_mse:mse}=active.p;
+            return {rates:config.variants.map(v=>v.bitrate_kbps),pairIndex,distance,mse};
+        }
+    };
+}

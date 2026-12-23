@@ -34,18 +34,50 @@ enum Tape {
         }
     }
 
+    // Only the numeric evidence survives a round trip. The pair index refers
+    // to the saved preview, whose two columns index the original decks.
+    struct Experiment: Codable, Equatable {
+        let rates: [Int]
+        let pairIndex: Int
+        let mse: Double
+        let distance: Int
+
+        fileprivate func valid(for settings: Settings) -> Bool {
+            guard rates.count == 2, 1 <= rates[0], rates[0] < rates[1], rates[1] <= 20000,
+                  (0...64).contains(distance), mse.isFinite, mse > 0, mse <= 65025,
+                  settings.sides == ["a","b"], settings.startMs[0].isMultiple(of: 1000),
+                  settings.lengthMs?.isMultiple(of: 1000) ?? true,
+                  let preview = settings.preview, preview.pairs.count >= 3,
+                  preview.pairs.indices.contains(pairIndex),
+                  !preview.seek, !preview.skipped.contains(true), !preview.partial.contains(true)
+            else { return false }
+
+            for times in preview.timesUs {
+                guard zip(times, times.dropFirst()).allSatisfy(<) else { return false }
+            }
+            for (previous, next) in zip(preview.pairs, preview.pairs.dropFirst()) {
+                guard previous[0] < next[0], previous[1] < next[1] else { return false }
+            }
+            let timeUs = preview.timesUs[0][preview.pairs[pairIndex][0]]
+            let elapsedUs = timeUs - settings.startMs[0] * 1000
+            return elapsedUs >= 0 && (settings.lengthMs.map { elapsedUs < $0 * 1000 } ?? true)
+        }
+    }
+
     struct Settings: Codable {
         let sides: [String]
         let startMs: [Int]
         let lengthMs: Int?
         let preview: Preview?
+        var experiment: Experiment? = nil
 
         var valid: Bool {
             let bound = 9007199254740
             guard [["a"],["b"],["a","b"]].contains(sides), startMs.count == 2,
                   startMs.allSatisfy({ (0...bound).contains($0) }),
-                  lengthMs.map({ (1...bound).contains($0) }) ?? true else { return false }
-            return preview?.valid ?? true
+                  lengthMs.map({ (1...bound).contains($0) }) ?? true,
+                  preview?.valid ?? true else { return false }
+            return experiment?.valid(for: self) ?? true
         }
     }
 
@@ -214,5 +246,26 @@ enum Tape {
         try check(progress)
         guard meta.current, picks.allSatisfy({ $0.current }) else { throw Failure.changed }
         return Opened(manifest: manifest, picks: picks)
+    }
+}
+
+extension Tape.Experiment {
+    // Synthesized Decodable silently drops extra fields. Reject them in this
+    // small fixed record before accepting it from the web view or a tape.
+    private struct Field: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { return nil }
+    }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Field.self)
+        guard fields.allKeys.count == 4 else { throw Tape.Failure.invalid }
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        rates = try values.decode([Int].self, forKey: .rates)
+        pairIndex = try values.decode(Int.self, forKey: .pairIndex)
+        mse = try values.decode(Double.self, forKey: .mse)
+        distance = try values.decode(Int.self, forKey: .distance)
     }
 }

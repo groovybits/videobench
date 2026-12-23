@@ -4,6 +4,7 @@ const assert=require('node:assert/strict'), path=require('node:path');
 require('./check.cjs')(async ({p,base,requests})=>{
     const q=id=>p.locator('#'+id);
     await p.goto(base+'bench.html');
+    assert(requests.includes('/lab/videobench/experiment.js'));
     await q('encoder-open').click();
     const [choose]=await Promise.all([p.waitForEvent('filechooser'),q('encoder-source').click()]);
     await choose.setFiles(path.join(process.argv[3],'reference.mp4'));

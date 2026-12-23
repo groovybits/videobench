@@ -15,6 +15,7 @@ class PublicFiles(unittest.TestCase):
             with ZipFile(good) as z:
                 self.assertEqual(z.namelist()[-2:], ['lab/videobench/tools.html', 'lab/videobench/index.html'])
                 self.assertIn('lab/videobench/result-store.js', z.namelist())
+                self.assertIn('lab/videobench/experiment.js', z.namelist())
                 for suffix in ('js', 'css'):
                     self.assertIn('lab/videobench/tools.' + suffix, z.namelist())
                 for mutation in ('private', 'link', 'content', 'path', 'missing', 'missing-tools', 'missing-store'):

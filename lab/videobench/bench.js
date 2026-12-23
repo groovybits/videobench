@@ -1,4 +1,5 @@
 // GroovyVideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
+import { reviewDraft, savedReview, nativeReview, mountTrial } from './experiment.js?v=trial133';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
@@ -159,6 +160,7 @@ function reset(message, help = '') {
     ratings.hide();
     completed = null;
     result = null;
+    trial.clear();
     refreshGuide();
     meter.update(0);
     $('image').setAttribute('aria-label','Swipe between reference on the left and encode on the right');
@@ -234,13 +236,13 @@ function choose(side, file, remote = false) {
 $('span').addEventListener('input', () => {
     if (task) return;
     invalidateComparisons();
-    if (result) reset('Analysis range changed', 'Choose Inspect or Compare.');
+    if (result || trial.saved) reset('Analysis range changed', 'Choose Inspect or Compare.');
     sync();
 });
 $('avc-control').addEventListener('change', () => {
     if (task) return;
     invalidateComparisons();
-    if (result) reset('Decoder changed', 'Choose Inspect or Compare.');
+    if (result || trial.saved) reset('Decoder changed', 'Choose Inspect or Compare.');
     sync();
 });
 $('full').addEventListener('click', () => {
@@ -489,7 +491,7 @@ for (const side of sides) {
     function changed() {
         if (task || !files[side]) return;
         invalidateComparisons(side);
-        if (result || movie) reset('Start changed', 'Run the preview again to apply the new times.');
+        if (result || movie || trial.saved) reset('Start changed', 'Run the preview again to apply the new times.');
         status('Start times changed. Play, inspect or compare from the new starts.');
         sync();
     }
@@ -1249,22 +1251,71 @@ setupApply.onclick=()=>{
 let extraRun=null;
 // Generate an evidence-only reading guide. Inputs are measurements, never
 // filenames, captions, URLs or arbitrary text from a saved report.
+// The report and tape use the same sample map. Hold only numeric observations
+// on the shelf. A recalled draft cannot act on a different deck selection.
+function tapeReport() {
+    return result && {
+        format:'groovy-preview/1', samples:result.sequences.map(s=>s.length),
+        columns:['A','B','A_us','B_us','distance','preview_rgb_mse'],
+        pairs:result.pairs.map(p=>[p.reference,p.candidate,result.sequences[0][p.reference].timeUs,
+            result.sequences[1][p.candidate].timeUs,p.distance,p.mse]),
+        skipped:result.skipped, partial:result.partial, truncated:result.truncated, seek:result.seek,
+        // Preserve unpaired clocks too. Include only capture diagnostics,
+        // never labels, URLs, file paths, images or audio in the export.
+        sampleTimesUs:result.sequences.map(seq=>seq.map(s=>s.timeUs)),
+        identical:result.identical,
+        capture:result.metadata?.map(m=>m && ({
+            retained:m.retained,presented:m.presented,dropped:m.dropped,callbackMisses:m.callbackMisses,
+            clockCorrections:m.clockCorrections,clockRestart:m.clockRestart,countMismatch:m.countMismatch,
+            uncertainTail:m.uncertainTail,overview:m.overview,seek:m.seek
+        }))
+    };
+}
+let reviewEncoder;
+const trial=mountTrial({
+    $,
+    inspect:index=>{if (result && !task) { player.stop(); visit(index); }},
+    review:config=>{
+        if (!task && (trial.saved || comparisonSnapshot())) reviewEncoder(config);
+    },
+    save:()=>{if (!task && comparisonSnapshot()) $('show-tapes').click();}
+});
+function showArchivedTrial(draft) {
+    if (!draft) return;
+    trial.show(draft,true);
+    $('gi-review').hidden=false;
+    $('gi-review').open=true;
+    $('tab-report').click();
+}
+function explainPreview() {
+    if (!result?.pairs.length) return;
+    const prior=trial.snapshot();
+    const originalFiles=!!comparisonSnapshot() && !sides.some(k=>fromURL[k] || isTransportPreview(localFiles[k]));
+    const draft=reviewDraft({
+        id:crypto.randomUUID?.(),originalFiles,decks:'ab',a:$('start-a').value,
+        span:$('span').value,report:tapeReport()
+    },prior?.rates);
+    trial.show(draft);
+}
+
 let guideRevision=0;
 function refreshGuide() {
     ++guideRevision;
     $('gi-notes').replaceChildren();
     $('gi-status').textContent='';
-    $('gi-review').hidden=!result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
+    $('gi-review').hidden=!trial.saved && !result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
 }
 async function explainReadings() {
     const rev=++guideRevision, items=[], links=[];
     const add=(tab,text)=>{items.push(text);links.push(tab);};
     const q=vmaf.summary();
+    explainPreview();
     if (result) {
         const [a,b]=result.sequences, paired=result.pairs.length;
         if (a.length && b.length && !result.reason) {
             if (!paired) add('cadence','No matching pictures were accepted. Inspect each deck separately before interpreting quality.');
-            else if(result.gaps.length) add('report',paired+' preview pairs have '+result.gaps.length+' unpaired ranges. Use Next gap to check both pictures before calling anything a dropped frame.');
+            else if(result.gaps.length) add('report',paired+' preview pairs · '+result.gaps.length+
+                (result.gaps.length===1?' unpaired range.':' unpaired ranges.')+' Use Next gap to check both pictures before calling anything a dropped frame.');
             else add('picture','All '+paired+' preview pairs lined up. Check the filmstrip for changes between sampled pictures.');
         }
         if (result.audioTracks?.filter(Boolean).length===2)
@@ -1288,6 +1339,7 @@ async function explainReadings() {
     }
     const list=$('gi-notes'), status=$('gi-status');
     list.replaceChildren();
+    if (!items.length && trial.saved) { status.textContent='Saved evidence. Compare again for a fresh report.';return; }
     if (!items.length) { status.textContent='Inspect a recording or compare two clips for more evidence.';return; }
     const assist=$('gi-model').value==='local';
     let first=null;
@@ -2781,7 +2833,8 @@ function mountMacTapes() {
             };
             return JSON.stringify({
                 sides:active,startMs:sides.map(s=>Math.round(current.starts[s]/1000)),
-                lengthMs:current.span===null ? null : Math.round(current.span*1000),preview
+                lengthMs:current.span===null ? null : Math.round(current.span*1000),preview,
+                experiment:comparisonSnapshot() ? trial.snapshot() : null
             });
         },
         prepare(json) {
@@ -2827,6 +2880,7 @@ function mountMacTapes() {
             if (old.truncated.some(Boolean)) parts.push('Selected excerpt on '+affected(old.truncated)+'.');
             if (old.seek) parts.push('Approximate seek times.');
         }
+        showArchivedTrial(nativeReview(settings));
         parts.push('Play or run a fresh analysis.');
         status(parts.join(' '));
     };
@@ -3043,6 +3097,15 @@ function encoderMeter(status, node) {
 }
 
 // Quick actions use the loaded A deck. Settings export is always optional.
+function downloadSettings(config) {
+    const link=document.createElement('a');
+    link.download='settings.json';
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)+'\n'],{type:'application/json'}));
+    (document.querySelector('dialog[open]') || document.body).append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
 function mountEncoderEditor(selectDeckFiles) {
     const open=$('encoder-open'), dialog=$('encoder-view'), close=$('encoder-close'), editor=$('encoder-editor');
     if (!open || !dialog || !close || !editor) return;
@@ -3113,18 +3176,61 @@ function mountEncoderEditor(selectDeckFiles) {
     advanced.append(toggle,extra,download);
     const hint=node('p','encoder-hint');
     const done=node('div','vm-actions');
-    const compare=button('Compare clips'), quality=button('Run VMAF'), save=button('Save MP4');
-    done.append(compare,quality,save);
+    const compare=button('Compare clips'), quality=button('Run VMAF');
+    done.append(compare,quality);
     done.classList.add('encode-done');
     done.hidden=true;
     actions.append(direct,stop);
     editor.append(intro,label,profiles,advanced,hint,meter.panel,actions,done);
-    let job=null, nextId=0;
+    // Keep the ordinary encoder settings intact. A two-rate trial has a
+    // separate review screen and needs a second, explicit action to encode.
+    const trialExport=button('Export Mac / CLI settings');
+    trialExport.id='trial-export';
+    trialExport.hidden=true;
+    hint.after(trialExport);
+    let job=null, nextId=0, proposal=null;
+    const runnable=()=>desktop || (proposal.start_seconds===0 && proposal.seconds==='end');
+    reviewEncoder=config=>{
+        if (task || job || dialog.open || !local() || isTransportPreview(localFiles.a)) return;
+        player.stop();
+        proposal=config;
+        done.hidden=true;
+        meter.reset();
+        refresh();
+        dialog.showModal();
+        dialog.scrollTop=0;
+    };
+    trialExport.onclick=()=>{if (!job && proposal) downloadSettings(proposal);};
+    dialog.addEventListener('close',()=>{
+        if (!dialog.open) {
+            proposal=null;
+            done.replaceChildren(compare,quality);
+        }
+    });
+
     const web=()=>!desktop && !plan.checked;
     const local=()=>localFiles.a && !fromURL.a;
     function refresh() {
         source.lastChild.textContent=local() ? localFiles.a.name : 'Choose reference video';
         source.title=local() ? 'Replace '+localFiles.a.name : 'Load deck A';
+        $('encoder-title').textContent=proposal?'Review two encodes':'Encode a copy';
+        source.disabled=!!proposal;
+        advanced.hidden=!!proposal;
+        trialExport.hidden=!proposal;
+        trialExport.disabled=!!job;
+        if (proposal) {
+            profiles.hidden=true;
+            const {start_seconds:offset,seconds,variants:copies}=proposal;
+            label.textContent='Two H.264 copies · '+copies.map(v=>v.bitrate_kbps).join(' / ')+
+                ' kb/s · A from '+offset+' s '+(seconds==='end'?'to end':'for '+seconds+' s');
+            hint.textContent=!runnable()?'The browser only encodes whole files. Export this exact interval for Mac or CLI.':
+                (desktop?'Mac and CLI use x264 fast at source size.':'Browser copies use WebCodecs up to HD. Exported settings use x264 fast at source size.')+
+                ' Video only. This replaces B after both copies finish. Save your current tape first to keep the original comparison.';
+            direct.hidden=!runnable() || !!job || !done.hidden;
+            direct.disabled=!local() || !!task || !runnable();
+            direct.textContent='Encode both and replace B';
+            return;
+        }
         const v=variants[current.selectedIndex];
         if (!v) return;
         const count=web()?1:variants.length;
@@ -3261,13 +3367,7 @@ function mountEncoderEditor(selectDeckFiles) {
     download.addEventListener('click',()=>{
         const config=recipe();
         if (!config) return;
-        const link=node('a');
-        link.download='settings.json';
-        link.href=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)+'\n'],{type:'application/json'}));
-        editor.append(link);
-        link.click();
-        link.remove();
-        setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+        downloadSettings(config);
         meter.reset('Export requested for '+variants.length+(variants.length===1?' variant.':' variants.'));
     });
     function busy(active) {
@@ -3289,9 +3389,9 @@ function mountEncoderEditor(selectDeckFiles) {
         return bytes;
     }
     async function encode() {
-        if (job || task || !local() || plan.checked) return;
+        if (job || task || !local() || (proposal ? !runnable() : plan.checked)) return;
         const ref=localFiles.a, control=new AbortController(), signal=control.signal;
-        const config=recipe();
+        const config=proposal || recipe();
         if(!config) return;
         const currentRun=()=>job===control && !signal.aborted && dialog.open && localFiles.a===ref;
         const requestId=++nextId;
@@ -3336,17 +3436,31 @@ function mountEncoderEditor(selectDeckFiles) {
             } else {
                 const {encodeBrowser}=await import('./quick-encode.js?v=encode132');
                 if(!currentRun())return;
-                const {bitrate_kbps:kbps,width,height}=config.variants[0];
-                outputs=[await encodeBrowser(ref,{kbps,width,height},signal,(n,total)=>{
-                    if(currentRun()) meter.show(n===total?'loading':'encoding','Frame '+n+' of '+total,n/total);
-                },(stage,details)=>{
-                    if(!currentRun())return;
-                    if(details) copyDetails=' · '+details;
-                    meter.show(stage,details);
-                })];
+                outputs=[];
+                const count=config.variants.length;
+                for (const [i,{bitrate_kbps:kbps,width,height}] of config.variants.entries()) {
+                    if (!currentRun()) return;
+                    const copy=await encodeBrowser(ref,{kbps,width,height},signal,(n,total)=>{
+                        if(currentRun()) meter.show(n===total?'loading':'encoding','Frame '+n+' of '+total,n/total,i+1,count);
+                    },(stage,details)=>{
+                        if(!currentRun())return;
+                        if(details) copyDetails=' · '+details;
+                        meter.show(stage,details,null,i+1,count);
+                    });
+                    outputs.push(copy);
+                }
             }
             if (!currentRun()) return;
             selectDeckFiles('b',outputs);
+            // The modal covers the B selector. Give each output its own save
+            // action while the original order and target rates are known.
+            done.replaceChildren(compare,quality);
+            outputs.forEach((file,i)=>{
+                const rate=config.variants[i].bitrate_kbps;
+                const save=button(outputs.length===1?'Save MP4':'Save B'+(i+1)+(rate?' · '+rate+' kb/s':' MP4'));
+                save.onclick=()=>saveCopy(file);
+                done.append(save);
+            });
             $('start-a').value=String(config.start_seconds || 0);
             $('span').value=config.seconds==='end'?'':String(config.seconds);
             sync();
@@ -3380,6 +3494,7 @@ function mountEncoderEditor(selectDeckFiles) {
     open.addEventListener('click',()=>{
         if(task || dialog.open)return;
         player.stop();
+        proposal=null;
         advanced.open=false;
         done.hidden=true;
         plan.checked=false;
@@ -3395,9 +3510,7 @@ function mountEncoderEditor(selectDeckFiles) {
     close.onclick=()=>dialog.close();
     compare.onclick=()=>{dialog.close();$('compare').click();};
     quality.onclick=()=>{dialog.close();vmaf.open(true);};
-    save.onclick=()=>{
-        const f=localFiles.b;
-        if(!f)return;
+    function saveCopy(f) {
         const a=node('a');
         a.href=URL.createObjectURL(f);
         a.download=f.name;
@@ -3405,7 +3518,7 @@ function mountEncoderEditor(selectDeckFiles) {
         a.click();
         a.remove();
         setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-    };
+    }
     append(22);
     setProfile(1);
 }
@@ -3521,6 +3634,7 @@ function mountTapes() {
         $('span').value = card.span;
         sync();
         dialog.close();
+        if (!recovered.length) showArchivedTrial(savedReview(card));
         const notes = reportNotes(card.report);
         if (recovered.length) notes.unshift('Original filename unavailable on '+recovered.join(' and ')+'.');
         status('Loaded '+card.title+'. '+(notes.length ? 'Saved preview · '+notes.join(' ')+' ' : '')+
@@ -3550,6 +3664,13 @@ function mountTapes() {
             await restore(media,card);
         })),newWindow('saved-'+card.id));
         if (card.report) bar.append(action('Report ↓',()=>exportReport(card)));
+        if (card.experiment) {
+            const draft=savedReview(card);
+            if (draft) {
+                row.append(el('small','Bitrate test · '+card.experiment.rates.join(' / ')+' kb/s · Pair '+(draft.observed.peak.pairIndex+1)));
+                bar.append(action('Recipe ↓',()=>downloadSettings(draft.trial.recipe)));
+            } else row.append(el('small','Recipe unavailable. Compare again to verify this tape.'));
+        }
         bar.append(action('Delete',()=>work(async()=>{
             if (!confirm('Delete “'+card.title+'” and its saved media and report from this browser?')) return;
             await tapeTransaction('readwrite',(cards,blobs)=>{ cards.delete(card.id); blobs.delete(card.id); });
@@ -3586,24 +3707,13 @@ function mountTapes() {
         }
         const created = Date.now(), id = crypto.randomUUID();
         const media = {a:localFiles.a,b:localFiles.b};
-        const report = result && {
-            format:'groovy-preview/1', samples:result.sequences.map(s=>s.length),
-            columns:['A','B','A_us','B_us','distance','preview_rgb_mse'],
-            pairs:result.pairs.map(p=>[p.reference,p.candidate,result.sequences[0][p.reference].timeUs,
-                result.sequences[1][p.candidate].timeUs,p.distance,p.mse]),
-            skipped:result.skipped, partial:result.partial, truncated:result.truncated, seek:result.seek,
-            // Preserve unpaired clocks too. Include only capture diagnostics,
-            // never labels, URLs, file paths, images or audio in the export.
-            sampleTimesUs:result.sequences.map(seq=>seq.map(s=>s.timeUs)),
-            identical:result.identical,
-            capture:result.metadata?.map(m=>m && ({
-                retained:m.retained,presented:m.presented,dropped:m.dropped,callbackMisses:m.callbackMisses,
-                clockCorrections:m.clockCorrections,clockRestart:m.clockRestart,countMismatch:m.countMismatch,
-                uncertainTail:m.uncertainTail,overview:m.overview,seek:m.seek
-            }))
-        };
+        const report = tapeReport();
         const summary = sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');
         const card = {title:label,created,id,summary,originalFiles:true,decks:sides.filter(k=>media[k]).join(''),a:$('start-a').value,b:$('start-b').value,span:$('span').value,report};
+        if (comparisonSnapshot()) {
+            const memo=trial.snapshot();
+            if (memo && savedReview({...card,experiment:memo})) card.experiment=memo;
+        }
         await tapeTransaction('readwrite',(cards,blobs)=>{cards.add(card,id);blobs.add(media,id);});
         title.value = '';
         await refresh();
@@ -3645,6 +3755,7 @@ function mountTapes() {
         message(desktop?'Open a tape folder in a new window or save the active decks to a folder you choose.':
             canSave() ? 'Save copies of the active decks, start points and current preview report.' :
             'Choose a local clip on either deck or load a public tape to save a copy.');
+        if (trial.snapshot() && comparisonSnapshot()) message(info.textContent+' Includes the bitrate test and its measured pair.');
         dialog.showModal();
         controls();
         if (!desktop) refresh();
