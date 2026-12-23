@@ -14,8 +14,9 @@ const code=[
   'const trustedPreview = false;',
   section('class ClipError','\n\n'),
   section('function check(signal)','function canvas('),
-  // Stop before the transport and VMAF dialogs. The capture VM has no UI.
-  section('function validSize(video','const tsReport = mountTransport('),
+  // Exercise browser capture with no Mac bridge or instrument DOM in this VM.
+  section('function validSize(video','const desktop ='),
+  'const desktop = undefined;',
   section('let referenceSelection','// A canvas may ignore'),
   'localClips'
 ].join('\n');
@@ -228,7 +229,7 @@ async function probe(mode) {
   const timeout=setTimeout(()=>{throw Error('Capture did not settle');},3000);
   const modes=[...lateCases,...correctionCases,'terminal','terminalChange','terminalWarning','keepCorrection','segment','leap','coarse','origin',
     'prime','noPaint','abortPrime','gap','twice','normal','more','lost','changed','disagree','corrected','eof','reset','resetNoGap','mismatch','restart','equal','backward','supersede','abort'];
-  for (const mode of modes) await probe(mode);
-  clearTimeout(timeout);
+  try { for (const mode of modes) await probe(mode); }
+  finally { clearTimeout(timeout); }
   console.log('PASS',modes.length,'cases including paused startup, no paint, gap, extra repeat, early copy, real hold, EOF, retry preserves timestamps and pixels, bad clock, supersession and cancellation.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
