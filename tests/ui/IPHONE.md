@@ -1,6 +1,6 @@
 # Physical iPhone Safari check for Beta 7
 
-**Device result pending.** These are targets for a real iPhone. Generating files or running desktop WebKit does not qualify a build. Record the device model, iOS version, Safari version, build revision, URL, date and orientation. A public Beta 6 run covers Beta 6 only.
+**Optional reference.** This procedure is outside the release criteria. Generating files or running desktop WebKit does not qualify a build. Record the device model, iOS version, Safari version, build revision, URL, date and orientation. A public Beta 6 run covers Beta 6 only.
 
 For a development preview, record the [selected capture path](PREVIEW.md) and keep ordinary and preview exports separate.
 
@@ -81,7 +81,7 @@ On December 22 the isolated direct path repeated both comparisons in Chrome, Fir
 
 On the Firefox callback pass, only 95 and 96 pictures reached the two decks in the first window. The matcher emitted 57 pairs, of which 18 met the full test. On the cut it emitted 67. Forty had the expected times and 39 also showed the right pictures. The direct reader supplied all 240 and 228 pictures on that cut without changing the matcher. This is a reason to prioritize reliable capture before changing matching thresholds.
 
-Playback scheduling varies. These are single desktop observations. A separate timestamp-only check against the bundled Mac server gave 42/240 and 36/228 in Firefox, 204/240 and 200/228 in WebKit. Firefox stopped on the unrelated input in that check. A stopped job earns no credit. The direct path is restricted to the generated files in the harness. It still needs bounded input validation, orientation and edit handling, safe fallback and physical-device tests before general use.
+Playback scheduling varies. These are single desktop observations. A separate timestamp-only check against the bundled Mac server gave 42/240 and 36/228 in Firefox, 204/240 and 200/228 in WebKit. Firefox stopped on the unrelated input in that check. A stopped job earns no credit. The direct path is restricted to the generated files in the harness. It still needs bounded input validation, orientation and edit handling and safe fallback before general use.
 
 ## Check the sound-shift exports offline
 

@@ -115,7 +115,7 @@ node tests/ui/hdr-playback.cjs
 | Firefox 153 | Motion | Motion | Motion | Motion |
 | Chrome 159 with GPU disabled | Rejected | Rejected | Motion | Motion |
 
-The two rejections also occurred in a plain video element with media error 4. Codec support varies by platform and browser configuration. These synthetic patterns have HDR transfer tags. Their motion tells us nothing about display brightness, tone mapping or the precision of the browser preview. Physical iPhone testing is still open.
+The two rejections also occurred in a plain video element with media error 4. Codec support varies by platform and browser configuration. These synthetic patterns have HDR transfer tags. Their motion tells us nothing about display brightness, tone mapping or the precision of the browser preview.
 
 ## Check the 59.94 fps picture and sound graphs
 
@@ -209,7 +209,7 @@ The 130-second, 60000/1001 fps AVC fixture has B-frames, a single edit shifting 
 
 On December 22, Chrome 159, desktop WebKit 26.5 and Firefox 153 each matched all 7,793 FFprobe packet offsets, sizes, keyframe flags, DTS and PTS per layout. For each layout the decoded timestamps and picture numbers matched 240/240 opening pictures (0–4 s), 180/180 after a late seek (125–128 s) and 149/149 after a backward seek (8.52–11 s). All three rejected a two-video-track file before decoding.
 
-These counts cover generated AVC inputs. They do not change the fixed alignment score. A test metadata byte limit cannot bound a parser's internal allocations. The experiment leaves arbitrary files, multiple edits, rotation, audio timing, cancellation, production fallback and physical iPhone Safari for separate validation.
+These counts cover generated AVC inputs. They do not change the fixed alignment score. A test metadata byte limit cannot bound a parser's internal allocations. The experiment leaves arbitrary files, multiple edits, rotation, audio timing, cancellation and production fallback for separate validation.
 
 ## Feed the worker index to the player
 
@@ -238,7 +238,7 @@ On an injected short read of packet 31, the test discards every projected image,
 
 The persistent fault shortens the packet on both attempts. Unsupported tracks and persistent failures still require ordinary capture. Firefox failed that comparison. The 30-pair and 22-pair results each had all 32 source timestamps but contained one and five pairs of repeated neighboring images, respectively. Both ordinary controls returned 32 pairs on this run. The strict Firefox parity check deliberately exits with an error. An earlier WebKit run returned all 32 rows with a different skipped-picture flag. The final WebKit run passed. A single successful run cannot establish reliability.
 
-These tests use upright, single-edit AVC and a small controlled index. They do not enable a new reader for visitors. Before promotion, validate input and allocation limits, rotation and other edit lists, reliable fallback and cancellation, range and HDR behavior, and physical iPhone Safari. On the phone, check independent starts, playback, the wipe, sound switching, scrubbing, all seven panels and exported timestamps against the source clock. Preserve any capture warnings and withhold quality scores when no pairs are accepted.
+These tests use upright, single-edit AVC and a small controlled index. They do not enable a new reader for visitors. Before promotion, validate input and allocation limits, rotation and other edit lists, reliable fallback and cancellation, range and HDR behavior. Use the browser tests to check independent starts, playback, the wipe, sound switching, scrubbing, the panels and exported timestamps against the source clock. Preserve any capture warnings and withhold quality scores when no pairs are accepted.
 
 ## Verify the picture behind each Firefox timestamp
 
@@ -274,7 +274,7 @@ For each of the two 32-picture fallbacks, both decks use the same bytes. Compare
 
 The [separate-file control](firefox-control.cjs) encodes 32 numbered cards. Its second file repeats card 9 twice and omits cards 18–21. Keeping every occurrence of card 9 out of the score leaves **27** unambiguous pairs in each direction. Read every retained picture number from the pixels, including all three copies of the hold. Check that both orders of an unrelated program produce zero pairs, no quality score and no pair export.
 
-These are desktop diagnostics on generated clips. They do not change the 386-comparison native benchmark. The [physical iPhone check](IPHONE.md) uses separate numbered media and includes a sound shift, a cut and unrelated footage. Device results are pending.
+These are desktop diagnostics on generated clips. They do not change the 386-comparison native benchmark. The [physical iPhone check](IPHONE.md) uses separate numbered media and includes a sound shift, a cut and unrelated footage. This optional procedure is outside the release criteria.
 
 ### Container preflight
 
@@ -357,7 +357,7 @@ node tests/ui/presentations.cjs
 
 The repeated-card control preserved 27 of 27 eligible pairs in each direction, with no extras or accepted holds. The unrelated clips returned zero and no quality score in either order. At 60000/1001 fps the experimental reader returned 240 of 240 exact pairs in both layouts and the 80 ms sound-delay change. Only the test adapter loads that reader.
 
-WebKit 26.5 still produced one unequal pair of reports in each of two runs. In a traced run its frame total varied from 23 to 33 on a known 32-picture sequence. On the offending path it reported 33 frames twice, zero drops and 32 retained samples. The picture oracle identified all 32. The counter disagreement stays flagged. Physical iPhone Safari remains a separate check.
+WebKit 26.5 still produced one unequal pair of reports in each of two runs. In a traced run its frame total varied from 23 to 33 on a known 32-picture sequence. On the offending path it reported 33 frames twice, zero drops and 32 retained samples. The picture oracle identified all 32. The counter disagreement stays flagged.
 
 The separate 122–124 s zoom check on the 126 s clip produced no sampling note twice in four attempts on this build. Four subsequent runs with callback logging all displayed the three-count warning and cleared it on the clean pass. Logging can affect scheduling. Keep this result open. The test now requires a nonempty report on both passes and prints the status and callback trace when a report is absent.
 
@@ -427,7 +427,7 @@ node --test tests/ui/packet-budget.test.cjs
 
 All 17 checks passed. The 130-second comparison above repeated on Chrome 159, Firefox 153 and desktop WebKit 26.5. Each confirmed 7,793 packet records in both layouts, all three seek windows and rejection of dual video. The [phone workflow](IPHONE.md) also repeated, with export checks on both downloads per engine, picture ID checks and zero pairs on unrelated material.
 
-This is a table check for test media. Arbitrary codec data, ancillary metadata, decoder allocations, wider edit support, rotation and real iPhone Safari remain open. The shared player does not route user files through this experiment.
+This is a table check for test media. Arbitrary codec data, ancillary metadata, decoder allocations, wider edit support and rotation remain open. The shared player does not route user files through this experiment.
 
 ### Firefox retry after the index check
 

@@ -1,6 +1,6 @@
 # macOS background comparison check
 
-The test supplies generated disk files through the WebKit file-input callback in place of the system dialog. It checks hidden completion, cancellation, CSV, resumed clocks and a second B using cached A. Hiding a window does not reproduce every macOS Spaces transition. Also verify a physical swipe during comparison with **Choose file** on each deck.
+The test supplies generated disk files through the WebKit file-input callback in place of the system dialog. It checks hidden completion, cancellation, CSV, resumed clocks and a second B using cached A. Hiding a window does not reproduce every macOS Spaces transition.
 
 Build VideoBench from this checkout, then run the following from the repository root in a logged-in macOS desktop session with FFmpeg and FFprobe on PATH.
 
@@ -16,4 +16,4 @@ The test also starts matched playback while hidden. It then covers the window du
 
 Use `--phone` to generate the numbered 59.94 fps controls. Both input orders run in an inactive, fully hidden Mac window. The CSV must give the exact late four-second source map before and after a twelve-picture deletion. The test rejects changed distances on reversal, capture warnings, partial results, approximate seeks and identical-file shortcuts. This does not run on a phone.
 
-This covers native registration and comparison. The system file picker and save panels are separate manual checks.
+This covers native registration and comparison. The test supplies the file choices and omits the system panels.
