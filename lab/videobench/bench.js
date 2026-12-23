@@ -7,7 +7,7 @@ import { mountPreview, prepareActivity } from './preview.js?v=beta10';
 import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=beta10';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons } from './result-store.js';
-import { mountTransport } from './transport.js?v=ts114dtv1';
+import { mountTransport } from './transport.js?v=ts11tracks1';
 import { mountVmaf } from './quality.js?v=direct1';
 import { loadFeed, validateFeedURL } from './feed.js';
 

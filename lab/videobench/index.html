@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=ts114dtv1">
+<link rel="stylesheet" href="./console.css?v=ts11tracks1">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=ts114dtv1"></script>
+<script type="module" src="./bench.js?v=ts11tracks1"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -309,8 +309,10 @@
         </dl>
       </article>
     </div>
-    <details id="ts-counters" hidden><summary>Packet counts, bitrate and clocks</summary>
-      <p>Choose a point to jump to the nearest picture packet. Each strip spans one recording. Green marks pairs, amber marks unpaired pictures and red marks packet events. White shows the selection.</p>
+    <details id="ts-counters" hidden><summary>Audio clocks, packets, tables and bitrate</summary>
+      <p>Choose a point to jump to the nearest picture packet. Each strip spans one recording. Green marks pairs, amber marks unpaired pictures and red marks packet events or flagged sections. White shows the selection.</p>
+      <div class="ts-decks" id="ts-audio" hidden></div>
+      <p id="ts-audio-note" hidden></p>
       <div class="ts-decks">
         <article id="ts-stats-0"></article>
         <article id="ts-stats-1"></article>

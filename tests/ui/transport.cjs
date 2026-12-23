@@ -89,8 +89,8 @@ const assert=require('node:assert/strict');
                 const stats=get('stats-'+side);
                 const tr=cut.decks[side].transport;
                 assert.match(await stats.innerText(),new RegExp('Mux '+tr.rates.reduce((a,r)=>a+r[2],0)+' bit/s'));
-                assert.equal(await stats.locator('select').inputValue(),String(cut.decks[side].pid));
-                await stats.locator('select').selectOption('0');
+                assert.equal(await stats.locator('select[aria-label$="packet identifier"]').inputValue(),String(cut.decks[side].pid));
+                await stats.locator('select[aria-label$="packet identifier"]').selectOption('0');
                 assert.match(await stats.innerText(),new RegExp(tr.pids[0][1]+' packets · 0 CC'));
             }
             const strip=get('stats-0').locator('canvas');

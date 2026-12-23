@@ -51,7 +51,7 @@ def console(a, b, tsv, *, continuous=False):
     assert result["pairs"] == [[r[1], r[9]] for r in tsv if r[0].startswith("paired")]
     assert len(result["decks"]) == 2
     for path, side, deck in zip((a, b), (1, 9), result["decks"]):
-        assert set(deck) == {"sha256", "bytes", "program", "pid", "frames", "transport"}
+        assert set(deck) == {"sha256", "bytes", "program", "pid", "frames", "transport", "audio", "tables_detail"}
         tr = deck["transport"]
         assert sum(row[1] for row in tr["pids"]) == deck["bytes"] // 188
         assert tr["tables"][0][2] == deck["program"]

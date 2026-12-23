@@ -679,6 +679,9 @@ header .gvb span{color:#92edd4}
 }
 #ts-view #ts-counters p{font-size:.83rem;line-height:1.4;font-variant-numeric:tabular-nums}
 #ts-view #ts-counters .ts-clock{color:inherit}
+#ts-audio{margin-top:8px}
+#ts-counters .ts-section-info,#ts-counters .ts-clock{overflow-wrap:anywhere}
+#ts-counters .console-key{min-width:0;width:100%;margin-block:4px;padding-inline:4px;font-size:.8rem;overflow-wrap:anywhere}
 #ts-view #ts-counters .ts-carriage{overflow-wrap:anywhere}
 #ts-counters select,#ts-counters input{box-sizing:border-box;width:100%;margin:0;accent-color:var(--aqua)}
 #ts-counters input{height:30px}

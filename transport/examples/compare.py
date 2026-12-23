@@ -180,6 +180,14 @@ def compare(left, right, console=False, known_continuous=False, captions=False):
             if codec != "mpeg2video":
                 remaining = MAX_JSON - len(encode_report(output, pairs)) - len(b',"sei":')
                 deck["sei"] = sei_report(path, deck, codec, mapping, remaining, captions=captions)
+        # These observations are computed only after the immutable video
+        # pair map exists. Neither track timestamps nor table errors can
+        # create, remove or renumber a comparison.
+        for key, module in (("audio", "tracks"), ("tables_detail", "table_checks")):
+            reader = runpy.run_path(str(Path(__file__).with_name(module + ".py")))[module]
+            for path, deck in zip(paths, output):
+                remaining = MAX_JSON - len(encode_report(output, pairs)) - len(key) - 4
+                deck[key] = reader(path, deck["program"], remaining)
         result = encode_report(output, pairs)
     else:
         result = list(rows(report, *decks))

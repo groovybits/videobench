@@ -2,6 +2,8 @@
 
 ## Beta 11 · In development
 
+* [Follow audio timestamps and table errors](transport/FILE-EVIDENCE.md) in Streams. Select a track on each deck, compare the first verified audio times relative to a matched picture pair and jump from a flagged section to the nearest recorded picture. These checks leave unpaired pictures visible.
+
 * [Inspect digital caption services](transport/DIGITAL.md) alongside CC1–CC4 in Streams. Compare supported CEA-708 text, timing, style and window positions, step through packet loss and recovery, and read transcripts at small screen sizes. Program maps now show signaled teletext pages and ancillary PIDs. OP-47 payloads remain unverified.
 
 * [Compare CEA-608 captions](transport/CAPTIONS.md) under Streams. Step through CC1–CC4 on recorded AVC or HEVC, check timing, words, placement and style, and preview supported AVC pictures from verified local recordings. Caption text requires an explicit export option.

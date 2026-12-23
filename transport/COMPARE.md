@@ -39,6 +39,10 @@ The export accepts up to 256 MiB and 4,096 decoded pictures per file. It rejects
 
 Choose **Streams → Open transport report → Open report** and select `compared.json`. Use the slider or step buttons to inspect a pair. Select an unpaired range to walk just those pictures. This view uses the native picture IDs in the report. It stays independent of any loaded preview clips.
 
+Expand **Audio clocks, packets, tables and bitrate**. Choose the corresponding audio PID on each side. The first verified timestamps are compared against the first matched picture pair. Stepping through pictures also shows the nearest observed audio PTS on each deck. Use the table selector to isolate flagged sections or a specific kind of table. **Go to picture** selects the nearest located video packet, even if its picture has no partner. Packet order can differ from display order.
+
+[Recorded evidence](FILE-EVIDENCE.md) describes the optional per-deck fields. Each `audio` row gives the PID, codec, sample rate in Hz, channel count and a list of packet and raw PTS pairs. `tables_detail` records section spans, identifiers and status. A report without these fields remains readable. Timestamp checks cannot establish lip sync by themselves.
+
 **Check original recordings** compares the size and SHA-256 of each selected recording with its entry in the report. A missing or mismatched recording hides the readings until both match or you explicitly return to report-only mode. Matching digests identify the files. They cannot authenticate the person who made the report or validate its conclusions.
 
 From this directory, run `python3 -IB prove_compare.py --browser` to open the generated reports in local Chromium with Playwright. Set `CHROME_PATH` if needed. The check exercises full, trimmed and unrelated inputs, swapped recordings and invalid JSON at three screen widths. From the repository root, `node tests/transport.mjs` checks the importer without a browser.

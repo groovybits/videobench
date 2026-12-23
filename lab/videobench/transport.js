@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture } from './transport-picture.js?v=ts114dtv1';
+import { drawTransportPicture } from './transport-picture.js?v=ts11tracks1';
 
 // Display the native pair map only. Browser preview samples use different clocks.
 const mib = 1024 * 1024, cycle = 2 ** 33;
@@ -279,6 +279,7 @@ export function parseTransport(text) {
     decks.forEach(validateCaptions);
     decks.forEach(validateDigital);
     if (decks.some(d=>'transport' in d)) decks.forEach(validateCounters);
+    decks.forEach(validateFileEvidence);
     const next=[0,0], gaps=[[],[]];
     function advance(side,index) {
         if (index>next[side]) gaps[side].push([next[side],index-1]);
@@ -351,6 +352,8 @@ function mountStrip(canvas, data, side, jump) {
     }
     ctx.fillStyle='#ff7a80';
     for (const [packet] of transport.events) ctx.fillRect(x(packet)-2,80,6,20);
+    for (const [packet,,,,,status] of data.decks[side].tables_detail||[])
+        if (status!=='ok') ctx.fillRect(x(packet)-2,80,6,20);
     if (!points.length) {
         canvas.hidden=true;
         return ()=>{};
@@ -436,6 +439,216 @@ function mountCarriage(add,rows,letter) {
     };
 }
 
+// File observations are optional so older reports retain their original meaning.
+// A valid table section or an audio timestamp never creates a picture match.
+function validateFileEvidence(deck) {
+    const packets=deck.bytes/188;
+    const valid=ok=>check(ok,'Invalid transport track or table evidence.');
+    if (deck.audio===undefined && deck.tables_detail===undefined) return;
+    valid(deck.transport && Array.isArray(deck.transport.pids));
+    const pids=new Map(deck.transport.pids.map(([pid,n])=>[pid,n]));
+    if ('audio' in deck) {
+        valid(Array.isArray(deck.audio) && deck.audio.length<=256);
+        let pid=0;
+        const offsets=new Set();
+        for (const track of deck.audio) {
+            valid(Array.isArray(track) && track.length===5);
+            const [next,codec,rate,channels,anchors]=track;
+            valid(int(next,pid+1,8190) && next!==deck.pid && typeof codec==='string' && /^[a-z0-9_]{1,48}$/.test(codec) &&
+                (rate===null || int(rate,1,768000)) && (channels===null || int(channels,1,256)) &&
+                Array.isArray(anchors) && anchors.length<=(pids.get(next)??0));
+            pid=next;
+            const times=new Set();
+            let previous=-1;
+            for (const item of anchors) {
+                valid(Array.isArray(item) && item.length===2 && int(item[0],previous+1,packets-1) &&
+                    raw(item[1]) && !times.has(item[1]) && !offsets.has(item[0]));
+                previous=item[0];
+                times.add(item[1]);
+                offsets.add(previous);
+            }
+        }
+        valid(!deck.frames.some(row=>offsets.has(row[1])));
+    }
+    if ('tables_detail' in deck) {
+        valid(Array.isArray(deck.tables_detail));
+        let end=-1;
+        for (const section of deck.tables_detail) {
+            valid(Array.isArray(section) && section.length===7);
+            const [first,last,pid,id,version,status,services]=section;
+            valid(int(first,0,packets-1) && int(last,Math.max(end,first),packets-1) && pids.has(pid) &&
+                (pid===0 || pid===17 || (int(pid,32,8190) && pid!==deck.pid)) &&
+                (id===null || int(id,0,255)) && Array.isArray(services) && services.length<=253);
+            end=last;
+            if (status==='ok') {
+                valid(int(version,0,31) && (pid===17 ? id===66 || id===70 : pid===0 ? id===0 :
+                    id===2 && services.length===1 && services[0]===deck.program));
+                let service=0;
+                for (const n of services) {valid(int(n,service+1,65535));service=n;}
+            } else valid(['crc','incomplete','invalid','continuity'].includes(status) &&
+                version===null && !services.length);
+        }
+    }
+}
+
+// The enclosing short recording has one clock segment. A transport fault
+// between two actual observations makes a relative reading ambiguous.
+function barrier(deck,pid,left,right) {
+    const first=Math.min(left,right), last=Math.max(left,right);
+    return deck.transport.events.some(([packet,stream,kind])=>packet>=first && packet<=last &&
+        (stream===pid || stream===deck.pid || kind==='discontinuity' || kind==='invalid_pcr')) ||
+        deck.transport.tables.some(([packet,kind])=>packet>=first && packet<=last && kind!=='Initial');
+}
+
+export function nearestAudio(deck,track,picture) {
+    const row=deck.frames[picture];
+    if (!track || !row || row[5]!=='Packet') return null;
+    let found=null;
+    for (const [packet,pts] of track[4]) {
+        const ticks=signedClock(pts-row[3]);
+        if (ticks===null) continue;
+        if (!found || Math.abs(ticks)<Math.abs(found.ticks) ||
+            (Math.abs(ticks)===Math.abs(found.ticks) && ticks<found.ticks)) found={packet,pts,ticks};
+    }
+    return found && !barrier(deck,track[0],row[1],found.packet) ? found : null;
+}
+
+// Describe the two first PES starts against the first matched video pair.
+// No claim about content sync, decoder priming, or common audio is implied.
+export function trackStart(data,tracks) {
+    const first=data.pairs[0];
+    if (!first) return null;
+    const values=data.decks.map((d,s)=>{
+        const frame=d.frames[first[s]], track=tracks[s], audio=track?.[4][0];
+        if (!audio || frame[5]!=='Packet' || barrier(d,track[0],frame[1],audio[0])) return null;
+        return signedClock(audio[1]-frame[3]);
+    });
+    if (values.includes(null)) return null;
+    const delta=values[1]-values[0];
+    return Math.abs(delta)<cycle/2 ? [...values,delta] : null;
+}
+
+const clockMs=ticks=>(ticks>0?'+':'')+Number((ticks/90).toFixed(3))+' ms';
+
+function mountAudio(data,active,note) {
+    const choices=[], redraw=[];
+    const enabled=data.decks.some(d=>d.audio!==undefined);
+    active.hidden=!enabled;
+    note.hidden=!enabled;
+    note.textContent='';
+    active.replaceChildren();
+    if (!enabled) return ()=>{};
+    function compare() {
+        const start=trackStart(data,choices);
+        note.textContent=(start?'First verified audio PTS relative to picture pair 1 · A '+clockMs(start[0])+
+            ' · B '+clockMs(start[1])+' · B − A '+clockMs(start[2])+' ('+start[2]+' ticks)':
+            'First verified audio PTS comparison unavailable')+
+            '. These are packet timestamps. Encoder delay and trimming can change them independently of lip sync.';
+    }
+    for (const [s,d] of data.decks.entries()) {
+        const article=document.createElement('article');
+        const make=(tag,text='')=>{
+            const child=document.createElement(tag);
+            child.textContent=text;
+            article.append(child);
+            return child;
+        };
+        active.append(article);
+        const side='AB'[s];
+        make('h3',side+' · Audio');
+        if (!d.audio?.length) {
+            make('p',d.audio?'No audio track listed':'Audio unmeasured');
+            continue;
+        }
+        const select=make('select');
+        select.setAttribute('aria-label',side+' audio PID');
+        for (const [pid,codec] of d.audio) select.add(new Option('PID '+pid+' · '+codec.toUpperCase(),String(pid)));
+        const label=make('p'), detail=make('p');
+        detail.className='ts-clock';
+        let index=null;
+        function show(picture) {
+            index=picture;
+            const found=nearestAudio(d,choices[s],picture);
+            detail.textContent=found?'Nearest PTS '+found.pts+' · Packet '+found.packet+' · '+
+                clockMs(found.ticks)+' from picture '+index:(picture===null?'No picture selected':'No reliable audio timestamp');
+        }
+        select.onchange=()=>{
+            const track=choices[s]=d.audio[select.selectedIndex];
+            label.textContent=(track[2]??'—')+' Hz · '+(track[3]??'—')+' ch · '+track[4].length+' PES timestamps';
+            show(index);
+            compare();
+        };
+        select.onchange();
+        redraw.push(pair=>show(pair[s]));
+    }
+    compare();
+    return pair=>redraw.forEach(update=>update(pair));
+}
+
+export function nearestPicture(deck,packet) {
+    let best=null;
+    for (const [id,f] of deck.frames.entries()) {
+        if (f[5]!=='Packet') continue;
+        const distance=Math.abs(packet-f[1]);
+        if (!best || distance<best.distance || (distance===best.distance && f[1]<best.packet))
+            best={id,packet:f[1],pts:f[0],distance};
+    }
+    return best;
+}
+
+const sectionNames=new Map([[0,'PAT'],[2,'PMT'],[66,'SDT'],[70,'Other SDT']]);
+const sectionStatus=new Map([['crc','CRC error'],['incomplete','Incomplete'],['invalid','Invalid'],
+    ['continuity','Continuity error'],['ok','CRC valid']]);
+
+function mountSections(add,deck,letter,seek) {
+    const sections=deck.tables_detail;
+    if (!sections) return;
+    const issues=sections.filter(r=>r[5]!=='ok');
+    const label=add('p',sections.length+' table sections · '+issues.length+' flagged');
+    label.className='ts-clock';
+    if (!sections.length) return;
+    const view=add('select');
+    view.setAttribute('aria-label',letter+' table sections');
+    const sets=[];
+    function group(rows,name) {
+        if (!rows.length) return;
+        sets.push(rows);
+        view.add(new Option(name+' · '+rows.length));
+    }
+    group(issues,'Flagged');
+    group(sections,'All sections');
+    for (const [id,name] of sectionNames) group(sections.filter(r=>r[3]===id),name);
+    const slider=add('input');
+    slider.type='range';
+    slider.min=0;
+    slider.setAttribute('aria-label',letter+' section index');
+    const detail=add('p');
+    detail.className='ts-section-info';
+    const go=add('button');
+    go.type='button';
+    go.className='console-key ts-section-jump';
+    const current=()=>sets[view.selectedIndex];
+    slider.oninput=()=>{
+        const [start,end,pid,id,version,status,services]=current()[slider.valueAsNumber];
+        const pos=start===end?start:start+'–'+end;
+        const desc=(sectionNames.get(id)??'Table '+(id??'—'))+' · PID '+pid+' · Packet '+pos+
+            ' · '+sectionStatus.get(status);
+        detail.textContent=desc+(version===null?'':' · v'+version+' · Programs '+(services.join(', ')||'—'));
+        slider.setAttribute('aria-valuetext',desc);
+        const point=nearestPicture(deck,start);
+        go.disabled=!point;
+        go.textContent=point?'Go to picture '+point.id+' · PTS '+point.pts:'No located picture';
+        go.onclick=point?()=>seek(point.id):null;
+    };
+    view.onchange=()=>{
+        slider.max=current().length-1;
+        slider.disabled=current().length===1;
+        slider.value=0;
+        slider.oninput();
+    };
+    view.onchange();
+}
+
 function mountCounters(card, data, side, jump) {
     const deck=data.decks[side], letter='AB'[side];
     const {pids,events,tables,pcr,window:period,rates}=deck.transport;
@@ -483,6 +696,7 @@ function mountCounters(card, data, side, jump) {
     const names={cc:'Continuity count',tei:'Transport error count',
         discontinuity:'Discontinuity flag',invalid_pcr:'Invalid PCR'};
     const history=[...events,...tables].sort((a,b)=>a[0]-b[0]);
+    const targets=pictureTargets(data,side);
     if (history.length) {
         const event=add('p');
         const slider=add('input');
@@ -492,6 +706,9 @@ function mountCounters(card, data, side, jump) {
         slider.max=history.length-1;
         slider.disabled=history.length===1;
         slider.value=0;
+        const seek=add('button');
+        seek.type='button';
+        seek.className='console-key ts-event-jump';
         slider.oninput=()=>{
             const i=slider.valueAsNumber;
             const [n,key,kind,x,y,pat,pmt]=history[i];
@@ -500,9 +717,14 @@ function mountCounters(card, data, side, jump) {
                 ' · PCR PID '+y+' · PAT v'+pat+' · PMT v'+pmt;
             event.textContent='Event '+(i+1)+'/'+history.length+' · Packet '+n+' · '+label;
             slider.setAttribute('aria-valuetext',event.textContent);
+            const target=nearestPicture(deck,n);
+            seek.disabled=!target;
+            seek.textContent=target?'Go to picture '+target.id+' · PTS '+target.pts:'No located picture';
+            seek.onclick=target?()=>jump(...targets[target.id]):null;
         };
         slider.oninput();
     }
+    mountSections(add,deck,letter,id=>jump(...targets[id]));
     return packet=>{
         point(packet);
         const table=lastAt(tables,packet);
@@ -1176,7 +1398,7 @@ export function mountTransport(pause) {
     sei.id='ts-sei';
     const captions=document.createElement('details');
     captions.id='ts-captions';
-    let showSei=null, showCaptions=null;
+    let showSei=null, showCaptions=null, showAudio=null;
     const cues=document.createElement('details');
     cues.id='ts-cues';
     el('counters').before(cues,sei,captions);
@@ -1189,6 +1411,7 @@ export function mountTransport(pause) {
         if (range) pair[side]=start+index;
         showSei?.(pair);
         showCaptions?.(pair);
+        showAudio?.(pair);
         el('label').textContent=(range?'Picture '+ 'AB'[side]+' '+pair[side]:'Pair '+(index+1)+' of '+data.pairs.length);
         el('prev').disabled=index===0;
         el('next').disabled=index>=Number(slider.max);
@@ -1236,6 +1459,7 @@ export function mountTransport(pause) {
         showSei=mountSei(sei,data,jump);
         showCaptions=mountCaptions(captions,data,jump,files);
         counters=available?data.decks.map((deck,s)=>mountCounters(el('stats-'+s),data,s,jump)):[];
+        showAudio=mountAudio(data,el('audio'),el('audio-note'));
         knobs.hidden=false;
         el('help').open=false;
         select();
@@ -1243,6 +1467,9 @@ export function mountTransport(pause) {
     function clear() {
         ++ticket;
         data=null;
+        showAudio=null;
+        el('audio').replaceChildren();
+        el('audio-note').textContent='';
         counters=[];
         el('counters').open=false;
         showCaptions?.dispose();

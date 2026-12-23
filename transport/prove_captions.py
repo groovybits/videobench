@@ -145,7 +145,7 @@ def check(folder, name, times):
     plain = json.loads(raw)
     assert all(text not in raw for text in (b'LABS', b'EVEN', b'OVER', b'ROLL', b'GA94'))
     for deck in plain['decks']:
-        assert set(deck) == {'sha256', 'bytes', 'program', 'pid', 'frames', 'transport', 'sei'}
+        assert set(deck) == {'sha256', 'bytes', 'program', 'pid', 'frames', 'transport', 'sei', 'audio', 'tables_detail'}
         assert all(len(row) == 9 and row[8] in ('Cea608', 'Unregistered') for row in deck['sei'])
     rejected = subprocess.run([sys.executable, '-IB', COMPARE, '--captions', *files],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
