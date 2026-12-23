@@ -54,11 +54,10 @@ def validate_settings(obj):
         raise Problem('Expected videobench.sweep.v1, 1–30 seconds and 1–6 variants.')
     recipes = []
     for v in obj['variants']:
-        if (type(v) is not dict or set(v) not in ({'crf','preset'}, {'crf','preset','max_gop'}) or
-                type(v['crf']) is not int or type(v['preset']) is not str or v['preset'] not in avc.PRESETS or
-                type(v.get('max_gop', 1)) is not int):
-            raise Problem('Only integer crf, string preset and optional integer max_gop are allowed.')
-        recipes.append(avc.variant(f"{v['crf']}:{v['preset']}" + (f":{v['max_gop']}" if 'max_gop' in v else '')))
+        if (type(v) is not dict or not {'crf', 'preset'} <= v.keys() <=
+                {'crf', 'preset', 'max_gop', 'max_b_frames'} or None in v.values()):
+            raise Problem('Use crf and preset with optional integer max_gop and max_b_frames.')
+        recipes.append(avc.recipe(**v))
     return obj, recipes
 
 
@@ -84,7 +83,7 @@ def previous_run(directory, sources):
             row = old['results'][i * len(recipes) + j]
             if (type(row) is not dict or row['source_id'] != f'S{i+1:02d}' or
                     row['variant_id'] != f'VB{j+1:02d}' or row['seconds'] != cfg['seconds']
-                    or (row['crf'], row['preset'], row['max_gop']) != recipe):
+                    or avc.recipe(row['crf'], row['preset'], row['max_gop'], row.get('max_b_frames')) != recipe):
                 raise Problem('Saved run has inconsistent settings or rows.')
             if row['source_sha256'] != digest:
                 raise Problem(f'Master S{i+1:02d} differs from the saved run. Check the files and order.')
@@ -243,14 +242,14 @@ p{max-width:83ch}
     for source in dict.fromkeys(r['source_id'] for r in rows):
         group = [r for r in rows if r['source_id']==source]
         parts.append(f'<h2>{source} · <a href="{source}/manifest.json">Source and clocks</a></h2>' + charts(group) +
-                     '<section><table><tr><th>Encode</th><th>CRF / preset / max GOP</th><th>Size</th><th>Encode</th>'
+                     '<section><table><tr><th>Encode</th><th>CRF / preset / max GOP / max B-frames</th><th>Size</th><th>Encode</th>'
                      '<th>Paired / A / B</th><th>Δ Y · Cb · Cr</th><th>Checks</th></tr>')
         for row in group:
             d = ' · '.join('—' if row['mean_abs_'+k] is None else f"{row['mean_abs_'+k]:.3f}" for k in ('y','cb','cr'))
             warnings = '<br>'.join(escape(v.replace('_',' ').lower()) for v in row['warnings'].split('|'))
             checks = '<em>'+warnings+'</em>' if warnings else 'Complete'
             parts.append(f"""<tr><td><a href="{escape(row['movie'])}">{row['variant_id']}</a></td>
-<td>{row['crf']} / {escape(row['preset'])} / {row['max_gop'] or 'auto'}</td>
+<td>{row['crf']} / {escape(row['preset'])} / {row['max_gop'] or 'auto'} / {row['max_b_frames'] if row['max_b_frames'] is not None else 'auto'}</td>
 <td>{row['variant_bytes']/1024:,.1f} KiB</td>
 <td>{row['encode_ms']:,} ms</td>
 <td><a href="{row['report']}">{row['matched_count']} / {row['left_count']} / {row['right_count']}</a></td>
@@ -326,7 +325,8 @@ def sweep(args):
             rows.append(dict(source_id=key, variant_id=v['id'], movie=key+'/'+v['file'], manifest=key+'/manifest.json',
                              report=key+'/'+path.name, source_sha256=left['sha256'], variant_sha256=v['sha256'],
                              source_bytes=left['bytes'], variant_bytes=v['bytes'], crf=v['crf'], preset=v['preset'],
-                             max_gop=v['max_gop'], seconds=seconds, encode_ms=v['elapsed_ms'], align_ms=elapsed,
+                             max_gop=v['max_gop'], max_b_frames=v['max_b_frames'],
+                             seconds=seconds, encode_ms=v['elapsed_ms'], align_ms=elapsed,
                              source_duration_us=left['duration_us'], variant_duration_us=v['duration_us'],
                              population_sha256=population(report), same_window_pts=v['same_window_pts'],
                              **signal_means(report), **counts))

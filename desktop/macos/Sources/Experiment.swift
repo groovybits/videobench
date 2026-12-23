@@ -305,14 +305,15 @@ final class SweepForm {
             let crf: Int
             let preset: String
             let max_gop: Int?
+            let max_b_frames: Int?
         }
         let schema: String
         let seconds: Int
         let variants: [Variant]
     }
-    let view = NSView(frame: NSRect(x: 0, y: 0, width: 404, height: 260))
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 484, height: 260))
     let seconds = NSTextField()
-    var rows = [(NSButton, NSTextField, NSPopUpButton, NSTextField)]()
+    var rows = [(NSButton, NSTextField, NSPopUpButton, NSTextField, NSPopUpButton)]()
     let presets = ["ultrafast","superfast","veryfast","faster","fast","medium","slow","slower","veryslow"]
 
     init(_ text: String) throws {
@@ -321,7 +322,9 @@ final class SweepForm {
               cfg.schema == "videobench.sweep.v1", (1...6).contains(cfg.variants.count),
               let input = try? JSONSerialization.jsonObject(with: data) as? NSDictionary,
               let clean = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(cfg)) as? NSDictionary,
-              input == clean, cfg.variants.allSatisfy({ presets.contains($0.preset) })
+              input == clean, cfg.variants.allSatisfy({
+                  presets.contains($0.preset) && ($0.max_b_frames.map((0...16).contains) ?? true)
+              })
         else { throw ExperimentError("Choose settings.json from a compatible experiment.") }
         func put(_ v: NSView, _ x: Int, _ y: Int, _ width: Int) {
             v.frame = NSRect(x:x, y:y, width:width, height:24)
@@ -331,7 +334,7 @@ final class SweepForm {
         seconds.stringValue = String(cfg.seconds)
         seconds.setAccessibilityLabel("Analysis seconds")
         put(seconds,86,234,54)
-        for (title,x) in [("Include",0),("CRF",86),("Preset",159),("Max GOP",302)] {
+        for (title,x) in [("Include",0),("CRF",86),("Preset",159),("Max GOP",302),("B-frames",394)] {
             put(NSTextField(labelWithString:title),x,202,90)
         }
         for i in 0..<6 {
@@ -349,11 +352,17 @@ final class SweepForm {
             let gop = NSTextField(string:row?.max_gop.map(String.init) ?? "")
             gop.placeholderString = "Auto"
             gop.setAccessibilityLabel(title+" maximum GOP")
+            let bFrames = NSPopUpButton()
+            bFrames.addItems(withTitles: ["Auto", "0 (off)"] + (1...16).map(String.init))
+            bFrames.selectItem(at: row?.max_b_frames.map { $0 + 1 } ?? 0)
+            bFrames.setAccessibilityLabel(title+" maximum consecutive B-frames")
+            bFrames.toolTip = "Auto uses the encoder preset. Select 0 to disable B-frames."
             put(use,0,y,85)
             put(crf,86,y,54)
             put(speed,154,y,136)
-            put(gop,302,y,90)
-            rows.append((use,crf,speed,gop))
+            put(gop,302,y,80)
+            put(bFrames,390,y,94)
+            rows.append((use,crf,speed,gop,bFrames))
         }
     }
     func encode() throws -> String {
@@ -361,12 +370,15 @@ final class SweepForm {
             throw ExperimentError("Use a whole number of seconds from 1 to 30.")
         }
         var variants = [Recipe.Variant]()
-        for (use,quality,speed,gop) in rows where use.state == .on {
+        for (use,quality,speed,gop,bFrames) in rows where use.state == .on {
             guard let crf = Int(quality.stringValue), (0...51).contains(crf),
                   let preset = speed.titleOfSelectedItem,
                   gop.stringValue.isEmpty || (1...600).contains(Int(gop.stringValue) ?? 0)
             else { throw ExperimentError("Use CRF 0–51. Use a maximum GOP from 1 to 600 or leave it blank.") }
-            variants.append(.init(crf:crf,preset:preset,max_gop:Int(gop.stringValue)))
+            let choice = bFrames.indexOfSelectedItem
+            guard (0...17).contains(choice) else { throw ExperimentError("Choose a B-frame limit or Auto.") }
+            variants.append(.init(crf:crf, preset:preset, max_gop:Int(gop.stringValue),
+                                  max_b_frames:choice == 0 ? nil : choice - 1))
         }
         guard !variants.isEmpty else { throw ExperimentError("Select at least one encode.") }
         return String(decoding:try JSONEncoder().encode(Recipe(schema:"videobench.sweep.v1",seconds:time,

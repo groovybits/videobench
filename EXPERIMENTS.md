@@ -26,6 +26,25 @@ Use multiple local paths after the options for batch comparisons. Set `--frameal
 
 The [settings example](tools/framealign-lab.example.json) accepts 1–30 whole seconds and up to six AVC variants per source. Each has a CRF between 0 and 51, an x264 preset from ultrafast through veryslow and optionally a maximum GOP between 1 and 600. Outputs use 8-bit 4:2:0 without audio or HDR tone mapping. No URL or shell options are accepted in the configuration. Jobs run sequentially. The batch runner checks free space, bounds output growth and declines existing folders. Keep incomplete runs separate. A successful run ends with a new results.json.
 
+## Compare B-frame settings
+
+Set **B-frames** on each Mac row or add `max_b_frames` to each variant in the JSON. **Auto** leaves the choice to the x264 preset and preserves older recipes. **0** turns B-frames off. Values 1–16 cap the number of consecutive B-frames. The encoder can choose fewer. To isolate the setting, keep the other values the same.
+
+```json
+{
+  "schema": "videobench.sweep.v1",
+  "seconds": 3,
+  "variants": [
+    {"crf": 22, "preset": "medium", "max_gop": 48, "max_b_frames": 0},
+    {"crf": 22, "preset": "medium", "max_gop": 48, "max_b_frames": 3}
+  ]
+}
+```
+
+Save this as `bframes.json`. Run `tools/framealign-lab --config bframes.json --out bframes-run master.mp4`. Compare file size, paired pictures, and signal changes in the report. The CSV and HTML show the requested limits. To see the actual picture types, run `ffprobe -v error -select_streams v:0 -show_entries frame=pict_type -of csv=p=0` followed by the path of each generated movie.
+
+For encodes alone, use `tools/encode-variants.py master.mp4 clips --variant 22:medium:48:0 --variant 22:medium:48:3`. Leave the GOP field empty as in `22:medium::0` to leave GOP selection to the preset.
+
 ## Repeat a saved experiment
 
 The Mac menu and CLI produce a local run folder. To make a comparison from the command line, pass the earlier folder to `--from-run`. Supply the masters again in their original order. A renamed file with identical bytes is fine. A changed master or unfinished run stops the job before encoding. No media paths are read from the old report.

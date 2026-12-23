@@ -47,12 +47,16 @@ class Batch(unittest.TestCase):
         return p
 
     def test_real_batch(self):
+        settings = dict(CONFIG, variants=[dict(CONFIG['variants'][0], max_b_frames=0),
+                                          dict(CONFIG['variants'][1], max_b_frames=16)])
+        self.config.write_text(json.dumps(settings))
         self.cli('--dry-run', self.movie, self.hold)
         self.assertFalse(self.out.exists())
         p = self.cli(self.movie, self.hold)
         self.assertIn('ZERO_MATCHES', p.stdout)
         results = json.loads((self.out/'results.json').read_text())
-        self.assertEqual(results['settings'], CONFIG)
+        self.assertEqual(results['settings'], settings)
+        self.assertEqual(json.loads((self.out/'settings.json').read_text()), settings)
         self.assertEqual(results['schema'], 'videobench.results.v1')
         self.assertTrue(results['sadd'])
         page = (self.out/'results.html').read_text()
@@ -69,6 +73,11 @@ class Batch(unittest.TestCase):
             report = json.loads((self.out/row['report']).read_text())
             manifest = json.loads((self.out/row['manifest']).read_text())
             variant = next(v for v in manifest['variants'] if v['id'] == row['variant_id'])
+            limit = {'VB01': 0, 'VB02': 16}[row['variant_id']]
+            self.assertEqual(row['max_b_frames'], limit)
+            self.assertEqual(csv_row['max_b_frames'], str(limit))
+            argv = variant['encode_argv']
+            self.assertEqual(argv[argv.index('-bf')+1], str(limit))
             self.assertEqual(row['source_sha256'], manifest['source']['sha256'])
             self.assertEqual(row['variant_sha256'], variant['sha256'])
             self.assertEqual(row['variant_bytes'], variant['bytes'])
@@ -94,6 +103,15 @@ class Batch(unittest.TestCase):
                 self.assertNotIn(str(self.root), path.read_text())
         self.cli(self.movie, fail=True)
         self.assertEqual(results, json.loads((self.out/'results.json').read_text()))
+        prior = self.out
+        self.out = self.root/'check-replay'
+        self.repeat(prior, '--dry-run', self.movie, self.hold)
+        for bad in (False, 1):
+            with self.subTest(saved_limit=bad):
+                results['results'][0]['max_b_frames'] = bad
+                (prior/'results.json').write_text(json.dumps(results))
+                self.repeat(prior, '--dry-run', self.movie, self.hold, fail=True)
+        self.assertFalse(self.out.exists())
 
     def repeat(self, prior, *args, fail=False):
         p = subprocess.run([str(TOOL), '--from-run', str(prior), '--out', str(self.out),
@@ -105,14 +123,19 @@ class Batch(unittest.TestCase):
     def test_reuse_then_change_one_setting(self):
         self.cli(self.movie, self.hold)
         prior = self.out
-        original = (prior/'results.json').read_bytes()
-        before = json.loads(original)
+        # Simulate a saved run from before the optional B-frame control.
+        before = json.loads((prior/'results.json').read_text())
+        for row in before['results']:
+            self.assertIsNone(row.pop('max_b_frames', None))
+        original = json.dumps(before).encode()
+        (prior/'results.json').write_bytes(original)
         self.assertEqual(before['align_argv'], ['framealign', '--sadd', '--duration', '1', '--',
                                                 '{master}', '{variant}'])
         command = json.loads((prior/'S01/manifest.json').read_text())['variants'][0]['encode_argv']
         self.assertEqual(command[command.index('-i')+1], '{master}')
         self.assertEqual(command[-1], '{variant}')
         self.assertEqual(command[command.index('-g')+1], '6')
+        self.assertNotIn('-bf', command)
         self.out = self.root/'repeat'
         moved = self.root/'renamed.mp4'
         moved.write_bytes(self.movie.read_bytes())
@@ -121,6 +144,8 @@ class Batch(unittest.TestCase):
         self.repeat(prior, moved, self.hold)
         replay = json.loads((self.out/'results.json').read_text())
         self.assertEqual(replay['settings'], CONFIG)
+        for v in json.loads((self.out/'S01/manifest.json').read_text())['variants']:
+            self.assertNotIn('-bf', v['encode_argv'])
         self.assertEqual(replay['comparison']['results_sha256'], hashlib.sha256(original).hexdigest())
         changes = replay['comparison']['changes']
         self.assertEqual(changes[0]['status'], 'SAME_POPULATION')
@@ -186,6 +211,18 @@ class Batch(unittest.TestCase):
         self.assertEqual(LAB['compare_rows'](old, dict(row, variant_id='VB02'))['status'], 'NEW_SLOT')
         del row['population_sha256']
         self.assertEqual(LAB['compare_rows'](old, row)['status'], 'UNKNOWN_POPULATION')
+
+    def test_invalid_b_frame_limit_rejected_before_first_encode(self):
+        args = argparse.Namespace(sources=[self.movie], out=self.out, config=self.config,
+                                  dry_run=False, framealign=BINARY)
+        for bad in (False, True, -1, 17, 0.0, '3', None):
+            with self.subTest(limit=bad), mock.patch.object(LAB['avc'], 'encode') as encode:
+                variants = [CONFIG['variants'][0], dict(CONFIG['variants'][1], max_b_frames=bad)]
+                self.config.write_text(json.dumps(dict(CONFIG, variants=variants)))
+                with self.assertRaises((LAB['Problem'], argparse.ArgumentTypeError)):
+                    LAB['sweep'](args)
+                encode.assert_not_called()
+                self.assertFalse(self.out.exists())
 
     def test_config_and_limits(self):
         for bad in [dict(CONFIG, source='x.mp4'), dict(CONFIG, command='ignore'),

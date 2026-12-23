@@ -16,7 +16,7 @@ import re
 import subprocess
 import time
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 PRESETS = 'ultrafast superfast veryfast faster fast medium slow slower veryslow'.split()
 # Force one demuxer, disallow external media references and network protocols.
 INPUT = ['-f', 'mov', '-protocol_whitelist', 'file', '-enable_drefs', '0',
@@ -29,13 +29,21 @@ def local_path(value):
     return Path(value)
 
 
+def recipe(crf, preset, max_gop=None, max_b_frames=None):
+    if (type(crf) is not int or not 0 <= crf <= 51 or preset not in PRESETS or
+            (max_gop is not None and (type(max_gop) is not int or not 1 <= max_gop <= 600)) or
+            (max_b_frames is not None and (type(max_b_frames) is not int or not 0 <= max_b_frames <= 16))):
+        raise argparse.ArgumentTypeError('Use CRF 0–51, an x264 preset, optional maximum GOP 1–600 '
+                                         'and optional maximum B-frames 0–16.')
+    return crf, preset, max_gop, max_b_frames
+
+
 def variant(spec):
-    match = re.fullmatch(r'([0-9]{1,2}):([a-z]+)(?::([0-9]{1,3}))?', spec)
-    if match and match[2] in PRESETS and int(match[1]) <= 51:
-        gop = int(match[3]) if match[3] else None
-        if gop is None or 1 <= gop <= 600:
-            return int(match[1]), match[2], gop
-    raise argparse.ArgumentTypeError('Use CRF 0–51, an x264 preset and optional maximum GOP 1–600.')
+    match = re.fullmatch(r'([0-9]{1,2}):([a-z]+)(?::([0-9]{0,3})(?::([0-9]{1,2}))?)?', spec)
+    if not match or (match[3] == '' and match[4] is None):
+        raise argparse.ArgumentTypeError('Use CRF:PRESET[:GOP[:BFRAMES]], for example 22:medium::0.')
+    return recipe(int(match[1]), match[2], int(match[3]) if match[3] else None,
+                  int(match[4]) if match[4] else None)
 
 
 def run(program, *args):
@@ -99,9 +107,10 @@ def encode(source, directory, seconds, specs, *, byte_limit=None):
                     ffprobe_version=run('ffprobe', '-version').stdout.split()[2].decode('ascii'),
                     seconds=seconds, audio=False, source=measure(source, seconds), variants=[])
     directory.mkdir(mode=0o700)
-    for index, (crf, preset, gop) in enumerate(specs, 1):
+    for index, (crf, preset, gop, b_frames) in enumerate(specs, 1):
         label = f'VB{index:02d}'
-        name = f'{label}-crf{crf}-{preset}' + (f'-g{gop}' if gop else '') + '.mp4'
+        name = (f'{label}-crf{crf}-{preset}' + (f'-g{gop}' if gop else '') +
+                (f'-bf{b_frames}' if b_frames is not None else '') + '.mp4')
         output = directory.resolve() / name
         limit = byte_limit() if byte_limit else None
         start = time.monotonic()
@@ -111,6 +120,7 @@ def encode(source, directory, seconds, specs, *, byte_limit=None):
                 '-vf', 'setpts=PTS-STARTPTS', '-t', str(seconds), '-fps_mode', 'passthrough',
                 '-enc_time_base', 'demux', '-c:v', 'libx264', '-threads', '1', '-pix_fmt', 'yuv420p',
                 '-crf', str(crf), '-preset', preset, *(['-g', str(gop)] if gop else []),
+                *(['-bf', str(b_frames)] if b_frames is not None else []),
                 *(['-fs', str(limit)] if limit else []), '-movflags', '+faststart', '{variant}']
         paths = {'{master}': str(source), '{variant}': str(output)}
         result = run(*(paths.get(arg, arg) for arg in argv))
@@ -123,7 +133,7 @@ def encode(source, directory, seconds, specs, *, byte_limit=None):
             raise ValueError('Source changed during encoding.')
         manifest['variants'].append(dict(id=label, file=name, encoder='libx264', encode_argv=argv,
             encoder_core=version[1].decode() if version else None,
-            crf=crf, preset=preset, max_gop=gop, elapsed_ms=elapsed,
+            crf=crf, preset=preset, max_gop=gop, max_b_frames=b_frames, elapsed_ms=elapsed,
             same_window_pts=info['window_pts_us'] == manifest['source']['window_pts_us'], **info))
         print(label, info['window_pictures'], 'pictures,', info['bytes'], 'bytes')
     # Publish the manifest only when every variant has been read back.
@@ -140,7 +150,8 @@ def main():
     parser.add_argument('new_directory', type=local_path)
     parser.add_argument('--seconds', type=int, default=8, help='1–30 seconds, default 8')
     parser.add_argument('--variant', action='append', required=True, type=variant,
-                        metavar='CRF:PRESET[:GOP]', help='repeat up to six times, in order')
+                        metavar='CRF:PRESET[:GOP[:BFRAMES]]',
+                        help='repeat up to six times. Use 22:medium::0 for automatic GOP and no B-frames')
     args = parser.parse_args()
     if not 1 <= args.seconds <= 30 or len(args.variant) > 6:
         parser.error('Use 1–30 seconds and one to six variants.')

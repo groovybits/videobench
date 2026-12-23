@@ -18,8 +18,11 @@ struct Smoke {
     @MainActor static func main() throws {
         let fm = FileManager.default
         let tools = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first { $0 != "--headless" } ?? "tools")
+        let example = try ExperimentJob.readSettings(tools.appendingPathComponent("framealign-lab.example.json"))
+        let originalRecipe = try JSONDecoder().decode(SweepForm.Recipe.self, from: Data(example.utf8))
+        let originalJSON = try JSONEncoder().encode(originalRecipe)
+        precondition(!String(decoding: originalJSON, as: UTF8.self).contains("max_b_frames"))
         if !CommandLine.arguments.contains("--headless") {
-            let example = try ExperimentJob.readSettings(tools.appendingPathComponent("framealign-lab.example.json"))
             precondition(example.contains("videobench.sweep.v1"))
             _ = NSApplication.shared
             let form = try SweepForm(example)
@@ -27,6 +30,12 @@ struct Smoke {
             let loaded = try SweepForm(savedSettings)
             precondition(loaded.seconds.stringValue == "8" && loaded.rows[0].1.stringValue == "18")
             precondition(loaded.rows[1].1.stringValue == "26" && loaded.rows[2].0.state == .off)
+            precondition(loaded.rows[0].4.titleOfSelectedItem == "Auto")
+            loaded.rows[0].4.selectItem(withTitle: "0 (off)")
+            loaded.rows[1].4.selectItem(withTitle: "16")
+            let explicit = try SweepForm(loaded.encode())
+            precondition(explicit.rows[0].4.titleOfSelectedItem == "0 (off)")
+            precondition(explicit.rows[1].4.titleOfSelectedItem == "16")
             loaded.rows[0].1.stringValue = "52"
             rejects("CRF") { _ = try loaded.encode() }
             loaded.rows[0].0.state = .off
@@ -52,7 +61,10 @@ struct Smoke {
         try make.run()
         make.waitUntilExit()
         precondition(make.terminationStatus == 0)
-        let json = #"{"schema":"videobench.sweep.v1","seconds":1,"variants":[{"crf":20,"preset":"fast"}]}"#
+        let recipe = #"{"schema":"videobench.sweep.v1","seconds":1,"variants":[{"crf":20,"preset":"fast","max_b_frames":0}]}"#
+        let formRecipe = try JSONDecoder().decode(SweepForm.Recipe.self, from: Data(recipe.utf8))
+        let json = String(decoding: try JSONEncoder().encode(formRecipe), as: UTF8.self)
+        precondition(formRecipe.variants[0].max_b_frames == 0)
         func job(_ settings: String, count: Int = 1) -> ExperimentJob {
             ExperimentJob(directory: tools, movies: Array(repeating: movie, count: count), output: out, settings: settings)
         }
@@ -97,6 +109,18 @@ struct Smoke {
         try direct.run()
         direct.waitUntilExit()
         precondition(direct.terminationStatus == 0)
+        for folder in [out, followup, cli] {
+            let settings = try Data(contentsOf: folder.appendingPathComponent("settings.json"))
+            let savedRecipe = try JSONDecoder().decode(SweepForm.Recipe.self, from: settings)
+            precondition(savedRecipe.variants[0].max_b_frames == 0)
+            let manifest = try Data(contentsOf: folder.appendingPathComponent("S01/manifest.json"))
+            let info = try JSONSerialization.jsonObject(with: manifest) as? [String: Any]
+            guard let encodes = info?["variants"] as? [[String: Any]],
+                  let args = encodes.first?["encode_argv"] as? [String],
+                  let option = args.firstIndex(of: "-bf"), option + 1 < args.count, args[option+1] == "0"
+            else { fatalError("The encoder did not receive the zero B-frame limit.") }
+        }
+        print("PASS old recipes preserve Auto, native and CLI repeats retain -bf 0")
         let cliChanges = try String(contentsOf: cli.appendingPathComponent("comparison.csv"), encoding: .utf8)
         precondition(cliChanges == change)
         let nativePairs = try Data(contentsOf: followup.appendingPathComponent("S01/VB01-pairs.json"))

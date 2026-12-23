@@ -37,8 +37,9 @@ class Variants(unittest.TestCase):
     def test_six_preserve_clocks_and_strip_metadata(self):
         out = self.root / 'suite'
         options = ['--seconds', '1']
-        for i in range(6):
-            options += ['--variant', f'{17+i}:fast' + (':6' if i % 2 else '')]
+        limits = (None, None, 0, 2, 16, 0)
+        for i, suffix in enumerate(('', ':6', '::0', ':6:2', '::16', ':6:0')):
+            options += ['--variant', f'{17+i}:fast{suffix}']
         result = self.invoke(self.source, out, *options, success=True)
         text = (out / 'manifest.json').read_text()
         for secret in [self.source.name, str(self.root), 'do-not-copy']:
@@ -59,6 +60,10 @@ class Variants(unittest.TestCase):
             self.assertEqual(row['id'], labels[i])
             self.assertTrue(row['file'].startswith(row['id'] + '-'))
             self.assertEqual((row['crf'], row['preset'], row['max_gop']), (17+i, 'fast', 6 if i % 2 else None))
+            self.assertEqual(row['max_b_frames'], limits[i])
+            argv = row['encode_argv']
+            self.assertEqual([argv[j+1] for j, flag in enumerate(argv) if flag == '-bf'],
+                             [] if limits[i] is None else [str(limits[i])])
             self.assertEqual(row['encoder'], 'libx264')
             self.assertTrue(row['encoder_core'])
             self.assertTrue(row['same_window_pts'])
@@ -70,9 +75,13 @@ class Variants(unittest.TestCase):
             self.assertEqual(hashlib.sha256(data).hexdigest(), row['sha256'])
             self.assertEqual(len(data), row['bytes'])
             self.assertNotIn(b'do-not-copy', data)
-            codecs = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_name',
-                                              '-of', 'csv=p=0', str(out / row['file'])], timeout=5)
-            self.assertEqual(codecs.strip(), b'h264')
+            probe = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries',
+                                             'stream=codec_name,has_b_frames', '-of', 'json',
+                                             str(out / row['file'])], timeout=5)
+            streams = json.loads(probe)['streams']
+            self.assertEqual([s['codec_name'] for s in streams], ['h264'])
+            if limits[i] == 0:
+                self.assertEqual(streams[0]['has_b_frames'], 0)
 
     def test_duration_is_a_ceiling(self):
         out = self.root / 'full'
@@ -103,7 +112,9 @@ class Variants(unittest.TestCase):
         good = ['--variant', '18:fast']
         for args in [[], good*7, [*good, '--seconds', '0'], [*good, '--seconds', '31'],
                      *[['--variant',s] for s in ['52:fast', '18:invalid', '18:fast:0', '18:fast:601',
-                                                 '18:medium;touch bad', '18:medium:-1']]]:
+                                                 '18:medium;touch bad', '18:medium:-1', '18:fast::-1',
+                                                 '18:fast:6:17', '18:fast::true', '18:fast::2.0',
+                                                 '18:fast:6:', '18:fast::1:2']]]:
             with self.subTest(args=args):
                 self.invoke(self.source, out, *args)
                 self.assertFalse(out.exists())
