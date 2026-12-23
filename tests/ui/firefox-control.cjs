@@ -5,6 +5,7 @@ const {execFileSync} = require('node:child_process');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const run = require('./browser.cjs');
+const classifyCards = require('./card-rows.cjs');
 
 // A deterministic 8×8 tile card. Its top row records the source picture number.
 // Nothing in the capture or alignment code is given this map.
@@ -124,7 +125,9 @@ run(async ({p,click,text,fixture,done,requests})=>{
     assert.equal(rows.length,n);
     const missing = (xs,ys)=>xs.filter(x=>!ys.some(y=>x.every((v,i)=>y[i]===v)));
     const wrong = missing(rows,expected), lost = missing(expected,rows);
-    console.log(label,n,'pairs,',wrong.length,'unexpected,',lost.length,'missing');
+    console.log(label,n,'pairs,',wrong.length,'unexpected rows,',lost.length,'missing rows');
+    const diagnostics=classifyCards(expected,rows,captured,[left.frames,right.frames]);
+    console.log(label,'source identities and timestamps',diagnostics);
     if (JSON.stringify(rows)!==JSON.stringify(expected)) failures.push({label,wrong,lost,rows});
   }
   assert.deepEqual(requests,[]);

@@ -1,4 +1,10 @@
-# Beta 7 capture tests in progress
+# Browser capture checks
+
+Run `node tests/ui/card-rows.cjs` to check the repeated-card diagnostics. Then run `VIDEOBENCH_FIREFOX=1 node tests/ui/firefox-control.cjs` with the Firefox test setup. Keep the first result even if a repeat passes. Use `VIDEOBENCH_TRACE_CLOCK=1` only for a separate timing trace.
+
+The strict test compares every captured card and clock, then every CSV field in the five-column control. A missing capture can renumber later samples. A separate diagnostic uses both card identities, presentation times and the signed offset to distinguish those index shifts from wrong-picture pairs. A shifted row still fails the strict comparison. Missing cards, incomplete runs, extra rows and unrelated sources remain separate checks.
+
+## Earlier capture work
 
 These checks run against generated files on the research branch. They do not measure the accuracy of automatic alignment. The source pictures, presentation callbacks, retained samples and accepted pairs count different things.
 
