@@ -5,11 +5,11 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const src = fs.readFileSync(path.join(__dirname,'../../lab/videobench/scopes.js'),'utf8');
-function setup() {
+function setup(times) {
     const keys = {}, seeks = [], tracks = [];
     let time=0, step;
     const element = () => ({
-        setAttribute(){},add(){},append(){},dispatchEvent(){},
+        setAttribute(){},add(){},append(...nodes){for(const n of nodes)if(n.id)keys[n.id]=n},dispatchEvent(){},
         addEventListener(name,fn){this[name]=fn;if(this.id)keys[this.id]=this},
     });
     const audio = class {
@@ -31,7 +31,9 @@ function setup() {
     // cadence correction of 50 ms and later a real 250 ms backward edit.
     const pairs=[[0,0],[2,1],[3,2],[4,3],[10,4],[11,5],[12,6],[13,7],[14,8],[15,9],[16,10]]
         .map(([reference,candidate])=>({reference,candidate}));
-    const player=transport({getResult:()=>({sequences:[samples,samples],pairs}),files:{a:{},b:{}},
+    const sequences=times ? [0,1].map(side=>times.map(row=>({timeUs:row[side]}))) : [samples,samples];
+    if(times) pairs.splice(0,pairs.length,...times.map((_,i)=>({reference:i,candidate:i})));
+    const player=transport({getResult:()=>({sequences,pairs}),files:{a:{},b:{}},
         seek:i=>player.draw({}, {},pairs[i],i),wipe(){}});
     player.draw({}, {},pairs[0],0);
     return {keys,seeks,tracks,
@@ -59,3 +61,27 @@ for (const side of ['a','b']){
     assert.equal(seeks.at(-1),0);
 }
 console.log('PASS continuous A, cadence, real B edit, late paint residual, in-flight seek and decoder reuse');
+
+// One short-lived timing difference would send B backwards then immediately
+// forward. Require a return to the same offset on the very next pair.
+function transient(lag,hold,next=0,speed=1,base=0,last=false) {
+    const times=[[0,base],[125000,125000+base],[375000,375000+base-lag]];
+    if(!last) times.push([375000+hold,375000+hold+base-next],[750000,750000+base-next]);
+    const {keys,seeks,tracks,tick}=setup(times);
+    keys['sound-b'].click();
+    keys.speed.value=String(speed);keys.speed.onchange();
+    keys.play.click();tracks[0].onloadedmetadata();
+    seeks.length=0;
+    for(const us of [125000,375000]) tick(us/1000/speed,(us+base)/1e6);
+    const first=seeks.length;
+    if(!last) tick((375000+hold)/1000/speed,(375000+hold+base-(first?lag:0))/1e6);
+    return {first,seeks};
+}
+for(const speed of [1,2])for(const base of [0,150000]){
+    assert.deepEqual(transient(125000,125000,0,speed,base).seeks,[],'reversible offset');
+}
+for(const args of [[125000,125001],[125001,125000],[125000,125000,125000],
+                   [125000,125000,1000],[125000,125000,0,.5],[125000,125000,0,1,0,true]]) {
+    assert.equal(transient(...args).first,1,'retain the edit cue for '+args);
+}
+console.log('PASS reversible offset, nonzero in-point, speed, duration, persistent shift and final edit');

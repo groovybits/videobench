@@ -2,7 +2,7 @@
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta8';
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
-import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=quality91';
+import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=sound92';
 import { mountPreview, prepareActivity } from './preview.js?v=quality91';
 import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=quality91';

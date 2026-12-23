@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-for (const [page, entry] of [['index.html', 'bench.js'], ['tools.html', 'tools.js']]) {
+for (const [page, entry] of [['index.html', 'bench.js?v=sound92'], ['tools.html', 'tools.js?v=patch81']]) {
   const html = file(page);
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
   assert.equal(policy.length, 1);
@@ -17,7 +17,7 @@ for (const [page, entry] of [['index.html', 'bench.js'], ['tools.html', 'tools.j
     'worker-src': ["'self'"], 'img-src': ["'self'"], 'media-src': ['blob:']
   });
   assert.match(html, /name="referrer" content="no-referrer"/);
-  assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./' + entry + '?v=patch81']);
+  assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./' + entry]);
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
     assert.match(html, /href="\.\/tools\.css\?v=beta8"/);

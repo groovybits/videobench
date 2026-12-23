@@ -23,7 +23,7 @@ async function run(test, options = {}) {
   assert.match(path.basename(dir), /^videobench\.[a-zA-Z0-9]{8}$/);
   const fixture = name => path.join(dir, name);
   const errors = [], requests = [];
-  let browser,server;
+  let browser,server,meter;
   try {
     let base='https://bench.example.org/lab/';
     if (options.packetWorker) {
@@ -35,12 +35,27 @@ async function run(test, options = {}) {
       assert.match(address,/^http:\/\/127\.0\.0\.1:\d+\/videobench\/$/);
       base=new URL('/',address).href;
     }
+    if (options.audioMeter) {
+      // Chromium loads AudioWorklet modules outside the page route handler.
+      // Serve only this test processor on an ephemeral loopback port.
+      assert(!server);
+      meter=require('node:http').createServer((req,res)=>{
+        if(req.method!=='GET'||req.url!=='/videobench/pcm-meter.js') {
+          res.writeHead(404).end();return;
+        }
+        res.writeHead(200,{'Content-Type':'text/javascript','Cache-Control':'no-store'});
+        res.end(options.audioMeter);
+      });
+      meter.listen(0,'127.0.0.1');
+      await require('node:events').once(meter,'listening');
+      base='http://127.0.0.1:'+meter.address().port+'/';
+    }
     const bench=base+'videobench/';
     browser = gecko ? await firefox.launch() : mobileWebKit ? await webkit.launch() : await chromium.launch({
       executablePath: process.env.CHROME_PATH || undefined,
       args: ['--disable-background-networking', '--disable-extensions',
              ...(options.defaultGraphics ? [] : ['--disable-gpu']),
-             '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND'+(server?', EXCLUDE 127.0.0.1':'')],
+             '--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND'+(server||meter?', EXCLUDE 127.0.0.1':'')],
     });
     const context = await browser.newContext({
       viewport: mobileWebKit ? {width:390,height:844} : {width:1400,height:980},
@@ -53,7 +68,7 @@ async function run(test, options = {}) {
       if (req.method() === 'GET' && !req.postData()) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
-        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^quality\.css\?v=groovy8-vmaf321$/, 'quality.css').replace(/^((?:bench|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|ratings|result-store|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:quality91|patch81|groovy8|beta8|beta7|beta6|desk1|shelf1|counts1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
+        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^quality\.css\?v=groovy8-vmaf321$/, 'quality.css').replace(/^((?:bench|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|ratings|result-store|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:sound92|quality91|patch81|groovy8|beta8|beta7|beta6|desk1|shelf1|counts1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
         if (file === 'index.html' && options.playbackLimit !== undefined) {
@@ -115,6 +130,7 @@ async function run(test, options = {}) {
     await test({p, click, text, done, fixture, media, requests, clips, openTools});
     assert.deepEqual(errors, []);
   } finally {
+    meter?.close();
     server?.kill();
     try { await browser?.close(); }
     finally { rmSync(dir, {recursive: true, force: true}); }

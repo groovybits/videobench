@@ -236,9 +236,9 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     // A solo timeline indexes one deck directly. Never invent a pair for playback.
     let solo=null, source=null;
     const count=()=>solo===null?getResult()?.pairs.length||0:getResult().sequences[solo].length;
-    const idx=()=>{
-        if(solo!==null)return current;
-        const pair=getResult().pairs[current];
+    const idx=(position=current)=>{
+        if(solo!==null)return position;
+        const pair=getResult().pairs[position];
         return sound==='a'?pair.reference:pair.candidate;
     };
     const clip=()=>getResult()?.sequences[sound==='a'?0:1];
@@ -247,7 +247,16 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     const sourceTime=()=> (clip()[idx()].timeUs+elapsed)/1e6;
     let correctedAt=-Infinity, audioStamp=null, cueOffset=0;
     // Only a real change of source mapping should ever re-cue native sound.
-    const mapOffset=()=>clip()[idx()].timeUs-clock(current);
+    const mapOffset=(position=current)=>clip()[idx(position)].timeUs-clock(position);
+    // A one-pair lag can trigger two decoder flushes within 125 ms. Keep B
+    // continuous only if both neighbours confirm the current audio offset.
+    // The picture map and the timing-jump indicator still show both changes.
+    function briefLag(offset) {
+        if (solo!==null || sound!=='b' || rate<1 || !current || current+1>=count()) return false;
+        const lag=cueOffset-offset;
+        return lag>105000 && lag<=125000 && clock(current+1)-clock(current)<=125000 &&
+            mapOffset(current-1)===cueOffset && mapOffset(current+1)===cueOffset;
+    }
     function cueAudio(target) {
         correctedAt=performance.now();
         cueOffset=mapOffset();
@@ -353,7 +362,9 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         }
         // Keep reporting every map jump, but don't flush the audio decoder
         // for cadence jitter or while a previous correction is still settling.
-        if(!audio || audio.readyState<1 || audio.seeking || Math.abs(mapOffset()-cueOffset)<=105000)return;
+        if(!audio || audio.readyState<1 || audio.seeking)return;
+        const offset=mapOffset();
+        if(Math.abs(offset-cueOffset)<=105000 || briefLag(offset))return;
         const target=sourceTime(), now=performance.now();
         if (Math.abs(audio.currentTime-target)>.105 && (shift>105000 || now-correctedAt>=350)) {
             cueAudio(target);
