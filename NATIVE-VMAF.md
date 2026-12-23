@@ -16,6 +16,8 @@ In the development preview, choose the original MOV in A and the encode in B. A 
 
 The report shows each stored size, clockwise rotation where present, and the grid actually measured. A 3840 × 2160 recording turned 90° normally scores at 1080 × 1920. A longer portrait run may score at 360 × 640. Use the same grid when comparing results. An HLG signal check does not predict HDR viewing quality.
 
+After [encoding a phone recording](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), choose **Run VMAF** to compare the original with the new file in B. The browser also accepts correctly tagged 8-bit H.264 HLG copies for the HLG signal diagnostic. Both files must carry limited-range BT.2020 HLG. The report lists each input depth and the 8-bit working format. Native HLG scoring still requires two 10-bit sources.
+
 Selecting the same recording twice is a useful pipeline check. The browser can share decoding after verifying both file digests. It still runs matching and measures each accepted pair. A matching filename alone is insufficient. To reproduce the [generated browser cases](tests/ui/phone-vmaf.cjs), run `VIDEOBENCH_LONG_PHONE=1 node tests/ui/phone-vmaf.cjs` with FFmpeg, Playwright and Chrome.
 
 The generated 24-second browser self-comparison scored 576 of 576 pictures at 24 fps. A separate native run compared a rotated 25 fps MOV with an upright encode and scored 600 of 600 matching positions. Both used a 360 × 640 grid. The [native phone check](desktop/macos/tests/scaled/check.sh) also exercises the boundary between the regional and long-file paths. Run it with `--phone`. The duration and pixel limits can switch off the extra regional pass. Check the actual coverage on each recording.

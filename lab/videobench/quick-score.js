@@ -13,7 +13,7 @@ export async function scoreBrowser(files,signal,notice,{assume709=false,match}={
     signal.throwIfAborted();
     notice('Reading the two local videos…');
     return new Promise((resolve,reject)=>{
-        const worker=new Worker(new URL('./engine/quality-worker.js?v=phone132',import.meta.url),{type:'module'});
+        const worker=new Worker(new URL('./engine/quality-worker.js?v=encode132',import.meta.url),{type:'module'});
         const timeout=setTimeout(()=>fail('Scoring timed out. Try a shorter excerpt.'),1200000);
         const control=new AbortController();
         const cancel=()=>fail('Scoring cancelled.');

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// This worker handles one pair of completed local files. No video is sent out.
+// One local job per worker, either an encode input or a VMAF pair.
 import {readTrack} from './avc-clock.js?v=beta10';
-import {checkScoringFile} from '../quick-encode.js?v=scale123';
+import {checkScoringFile} from '../quick-encode.js?v=encode132';
 import {createScorer} from './vmaf-wasm.js?v=phone132';
 
 const budget=134217728;
@@ -117,7 +117,10 @@ async function decodeLocal(file,assume709,side) {
                     ffmpeg:true,origin:time,depth:e.video_depth(),chroma:e.video_chroma(),
                     codec:codecName(e),hlg:!!e.video_hlg(),assumed:false};
             }
-            check(!deck.hlg || deck.depth===10,'This HLG comparison requires 10-bit base layers.');
+            // The local AVC writer retains HLG code values at 8 bits. The
+            // decoder has already checked range, transfer, matrix and primaries.
+            check(!deck.hlg || deck.depth===10 || (deck.depth===8 && deck.codec==='h264'),
+                'Use tagged 10-bit HLG or an 8-bit HLG H.264 copy for this signal check.');
             const timeUs=time-deck.origin;
             check(Number.isSafeInteger(timeUs) && timeUs<300000000 &&
                 (!times.length || timeUs-times.at(-1)>=8332),reasons[9]);
@@ -400,10 +403,43 @@ async function score(decks,pairs) {
         alignment:{reference_count:counts[0],candidate_count:counts[1],pairs}};
 }
 
+// Decode upright pictures for the MP4 writer without running alignment or VMAF.
+// Each request grants one frame. The caller terminates this worker on cancel.
+async function encodeSource(file) {
+    const e=await openLocal(file,true);
+    const w=e.video_width(), h=e.video_height();
+    const scale=Math.max(w,h)===3840 && !(w%4 || h%4) ? 2 : 1;
+    if(scale!==1) checked(e.video_output_scale(scale));
+    const width=w/scale, height=h/scale;
+    let origin;
+    function send() {
+        const pos=checked(e.video_next());
+        if(!pos) {
+            e.video_close();
+            self.onmessage=null;
+            self.postMessage({end:true});
+            return;
+        }
+        const time=e.video_time_us();
+        origin ??=time;
+        const bytes=new Uint8Array(e.memory.buffer,pos,width*height*3/2).slice();
+        self.postMessage({width,height,us:time-origin,hlg:!!e.video_hlg(),assumed:!!e.video_assumed(),
+            bytes},[bytes.buffer]);
+    }
+    self.onmessage=()=>{
+        try { send(); }
+        catch(error) { self.postMessage({error:error.message}); }
+    };
+    send();
+}
+
 let inputs;
 self.onmessage=async ({data})=>{
     try {
-        if (data.files && !inputs) {
+        if (data.encode instanceof File && !inputs) {
+            self.onmessage=null;
+            await encodeSource(data.encode);
+        } else if (data.files && !inputs) {
 
             inputs=[];
             for(const [i,file] of data.files.entries()) {

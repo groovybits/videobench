@@ -6,6 +6,8 @@ Fueled by Groovy Super Intelligence (GSI 🇺🇸) · [Choose analyzers and expl
 
 [Open GroovyVideoBench](https://ensomnia.net/lab/videobench/) and choose **Encode** above the decks on a narrow screen or beside **Analysis** on a wider screen. Pick the original in A, try **Balanced** and select **Encode to B**. The original stays in A. Choose **Compare clips**, **Save MP4** or **Run VMAF** when the copy is ready.
 
+**Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264 and HEVC. If B already holds a clip, choose **Replace B**. The copy is video only.
+
 Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**. [Check the scoring profile](NATIVE-VMAF.md) first. The web and Mac 12.1 update can open supported MOV, MP4, WebM, Matroska and MXF recordings for scoring. Compare two BT.709 SDR clips or use the separate HLG signal diagnostic. Check which pairs were scored and the working size. Supported browsers and the Mac app process local files on your device.
 
 **MPEG-TS** graphs a local recording directly. Choose **Scan A** or **Scan B**, then select a program and a stream. The web bench and Mac graph PID traffic and clock spacing with packet error markers. The Mac source decks also support playback for compatible H.264 and HEVC services. Local recordings stay on your device.

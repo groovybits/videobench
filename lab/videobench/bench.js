@@ -8,7 +8,7 @@ import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=review13';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
 import { mountTransport, mountPacketMonitor } from './transport.js?v=pid13';
-import { mountVmaf } from './quality.js?v=phone132';
+import { mountVmaf } from './quality.js?v=encode132';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -3141,7 +3141,7 @@ function mountEncoderEditor(selectDeckFiles) {
         simple.forEach((b,i)=>b.setAttribute('aria-pressed',String(selected===i && (web()||mode==='crf'))));
         profiles.hidden=plan.checked;
         download.hidden=web();
-        const size=v.width.value && v.height.value ? v.width.value+' × '+v.height.value : 'Source size';
+        const size=v.width.value && v.height.value ? v.width.value+' × '+v.height.value : web()?'Auto · up to HD':'Source size';
         const setting=mode==='crf'?'CRF '+target:target+' kb/s';
         label.textContent=[web()||v.codec.value==='libx264'?'H.264':'HEVC',size,setting,
             web()||!v.audio_kbps.value?'Video only':'AAC '+v.audio_kbps.value+' kb/s'].join(' · ');
@@ -3150,7 +3150,7 @@ function mountEncoderEditor(selectDeckFiles) {
         direct.textContent=(files.b?'Replace B':'Encode to B')+(count>1?' · '+count+' copies':'');
         hint.textContent=isTransportPreview(localFiles.a)?'This is a converted TS preview. Choose a source movie to encode.':
             plan.checked?'Export a recipe to use with the Mac experiment editor.':
-            web()?'Local H.264 MP4 · Up to 2 minutes · Video only. Browser color defaults may apply to untagged clips.':
+            web()?'MOV or MP4 · H.264 or HEVC · Up to 2 min, 3,600 frames and 256 MiB. Phone rotation is automatic. Output is 8-bit H.264, up to 64 MiB.':
             'Your reference stays in A. '+(count>1?'Switch between copies in B.':'The copy loads into B.')+' Up to 48 MiB of output.';
     }
     function setProfile(i) {
@@ -3295,7 +3295,7 @@ function mountEncoderEditor(selectDeckFiles) {
         if(!config) return;
         const currentRun=()=>job===control && !signal.aborted && dialog.open && localFiles.a===ref;
         const requestId=++nextId;
-        let polling=false, pollTimer;
+        let polling=false, pollTimer, copyDetails='';
         async function poll() {
             if (!polling || !currentRun()) return;
             try {
@@ -3334,12 +3334,16 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=scale123');
+                const {encodeBrowser}=await import('./quick-encode.js?v=encode132');
                 if(!currentRun())return;
                 const {bitrate_kbps:kbps,width,height}=config.variants[0];
                 outputs=[await encodeBrowser(ref,{kbps,width,height},signal,(n,total)=>{
                     if(currentRun()) meter.show(n===total?'loading':'encoding','Frame '+n+' of '+total,n/total);
-                },stage=>{ if(currentRun()) meter.show(stage); })];
+                },(stage,details)=>{
+                    if(!currentRun())return;
+                    if(details) copyDetails=' · '+details;
+                    meter.show(stage,details);
+                })];
             }
             if (!currentRun()) return;
             selectDeckFiles('b',outputs);
@@ -3348,7 +3352,7 @@ function mountEncoderEditor(selectDeckFiles) {
             sync();
             done.hidden=false;
             advanced.open=false;
-            meter.finish(outputs.length===1?'Copy ready in B · '+(outputs[0].size/1048576).toFixed(2)+' MiB':
+            meter.finish(outputs.length===1?'Copy ready in B · '+(outputs[0].size/1048576).toFixed(2)+' MiB'+copyDetails:
                 outputs.length+' copies ready. Choose an encode on deck B.');
             status(note.textContent);
             done.scrollIntoView({block:'nearest'});

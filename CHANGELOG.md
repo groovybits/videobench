@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 13 development · Phone encoding and Mac 12.7
+
+* [Encode a phone MOV](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) directly to B. The browser reads standard QuickTime rotations, turns the picture upright and fits 4K video into an HD copy. H.264 and HEVC inputs retain their presentation intervals. The result is a video-only H.264 MP4.
+* Keep the H.264 sequence header and MP4 color tags consistent. An HLG copy keeps the base signal at 8 bits. The browser can compare it to the original in the separate [HLG diagnostic](NATIVE-VMAF.md#phone-recordings).
+* [Generated encoder checks](tests/ui/phone-encode.cjs) cover variable timing, translated quarter turns, raw H.264 color tags, cancellation and unsupported transforms. [The phone workflow](tests/ui/phone-vmaf.cjs) exercises **Replace B → Run VMAF**. Mac 12.7 bundles the same player and keeps the native encoder.
+
 ## Beta 13 development · Phone VMAF and Mac 12.6
 
 * [Score portrait video and quarter-turn MOV recordings](NATIVE-VMAF.md#phone-recordings) using the displayed picture orientation. The automatic scoring grid fits up to HD and keeps portrait clips upright when reducing long comparisons. Input sizes now include UHD.

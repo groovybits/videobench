@@ -70,7 +70,7 @@ async function run() {
                 return checkScoringFile(file,await readTrack(file));
             }
             await score('hd');
-            await reject(() => score('plain'),/limited-range/);
+            await reject(() => score('plain'),/Missing color tags/);
             await reject(() => score('fields'),/Deinterlace/);
             await reject(() => score('full'),/limited-range/);
             await reject(() => encodeBrowser(control,{kbps:0}),/bitrate/);
@@ -92,7 +92,7 @@ async function run() {
                 require(last === order.length && output instanceof File && output.type === 'video/mp4', 'File');
                 const track = await readTrack(output);
                 if (file.name !== 'plain.mp4') await checkScoringFile(output,track);
-                else await reject(() => checkScoringFile(output,track),/limited-range/);
+                else await reject(() => checkScoringFile(output,track),/Missing color tags/);
                 const decoded = await decodeWindow(output,track,0,order.at(-1)+1,frame => frame.timestamp);
                 require(decoded.result.length === order.length && decoded.result.every((t,i) => t === order[i]), 'Decoded timestamps');
                 const player = document.createElement('video');

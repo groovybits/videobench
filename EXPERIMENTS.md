@@ -10,7 +10,14 @@
 
 **Encode to B** shows an activity bar while reading the source, then the current frame and progress when the total is known. Mac batches show which copy is running. The bar stops short of 100% until the player checks the output and loads B. Cancel stops the active job.
 
-Browser encoding needs HTTPS or localhost and WebCodecs with H.264 decode and encode support. Use one unrotated, non-fragmented 8-bit H.264 SDR MP4 up to 256 MiB, 120 seconds and 3,600 frames. Both dimensions must be even, between 16 and 1,920 pixels, with up to 2,073,600 pixels total. The browser encodes the whole clip as one video-only MP4 up to 64 MiB. The target range is 1–20,000 kb/s. File size depends on the content.
+**Phone recordings in the Beta 13 preview.** Start with the original MOV in A. The browser applies 90°, 180° or 270° rotation before encoding. The saved picture is upright even when a player ignores rotation metadata. The automatic size fits a 4K portrait recording into 1080 × 1920. The size and color profile appear when the copy is ready.
+
+* Choose one completed, non-fragmented H.264 or HEVC MOV or MP4. The phone decoder handles progressive, square-pixel BT.709 SDR and limited BT.2020 HLG, up to 3840 × 2160 in either orientation. Mirrors and custom angles require an upright export. Missing SDR tags are reported as an assumption.
+* The browser needs HTTPS or localhost and WebCodecs H.264 encoding. The whole input must fit all three limits of 256 MiB, 120 seconds and 3,600 pictures. At 60 fps, 3,600 pictures cover one minute.
+* The output is a video-only 8-bit H.264 MP4 up to 64 MiB. Custom dimensions must be even, between 16 and 1,920 pixels, with at most 2,073,600 pixels total. The target range is 1–20,000 kb/s. Lower the target or shorten the recording if the file grows too large.
+* **Run VMAF** is a separate step. The [HLG signal diagnostic](NATIVE-VMAF.md#phone-recordings) uses the base layer and omits dynamic HDR metadata. A successful encode can still have too few distinct pictures to match. In that case the player withholds the score.
+
+Run `node tests/ui/phone-encode.cjs` with Chrome, Playwright and FFmpeg to reproduce the [rotation, pixel, timing and color checks](tests/ui/phone-encode.cjs) on generated recordings.
 
 ### Save a recipe for Mac or CLI
 

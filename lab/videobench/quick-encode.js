@@ -1,4 +1,4 @@
-// Local H.264 export for short, trusted, unfragmented AVC controls. No URL,
+// Local H.264 export from completed AVC and phone recordings. No URL,
 // canvas, server, or audio path. Keep the source clock even when frames vary.
 import {readTrack} from './engine/avc-clock.js?v=beta10';
 
@@ -11,7 +11,7 @@ function check(ok, message) {
 // readTrack validates offsets, edits, sample order and zero origin. The
 // original media timescale and last sample duration aren't in its public API.
 // Read only metadata, then cross-check both clocks before starting WebCodecs.
-const badClock = 'Use an untrimmed AVC MP4 with one continuous video track.';
+const badClock = 'Use an untrimmed MOV or MP4 with one continuous video track.';
 function header(view, offset, limit) {
     const size = view.getUint32(offset);
     const prefix = size === 1 ? 16 : 8;
@@ -30,7 +30,7 @@ function boxes(view, name, start = 0) {
     }
     return matches;
 }
-async function videoInfo(file, signal) {
+async function videoInfo(file, signal, phone = false) {
     const read = async (from, to) => {
         signal?.throwIfAborted();
         const bytes = await file.slice(from, to).arrayBuffer();
@@ -52,7 +52,14 @@ async function videoInfo(file, signal) {
         .find(m => boxes(m, 'hdlr')[0].getUint32(8) === 0x76696465);
     const mdhd = boxes(media, 'mdhd')[0];
     const table = boxes(boxes(media, 'minf')[0], 'stbl')[0];
-    const entry = boxes(boxes(table, 'stsd')[0], 'avc1', 8)[0];
+    const descriptions = boxes(table, 'stsd')[0];
+    if (phone) {
+        check(descriptions.getUint32(4) === 1 &&
+            ['avc1','hvc1','hev1'].includes(header(descriptions,8,descriptions.byteLength).type),
+            'Choose a MOV or MP4 with one H.264 or HEVC picture track.');
+        return {mdhd,table};
+    }
+    const entry = boxes(descriptions, 'avc1', 8)[0];
     const pasp = boxes(entry, 'pasp', 78);
     check(!boxes(entry, 'clap', 78).length && pasp.length <= 1 &&
         (!pasp.length || pasp[0].getUint32(0) === pasp[0].getUint32(4)), 'Choose square pixels without cropping.');
@@ -72,8 +79,8 @@ async function videoInfo(file, signal) {
 
 // Inspect frame_mbs_only_flag in each AVC SPS. Decoder output alone cannot
 // distinguish progressive video from automatically deinterlaced fields.
-function checkProgressive(sps) {
-    const message = 'Cannot verify progressive H.264 for VMAF.';
+function avcSignal(sps) {
+    const message = 'Cannot verify progressive H.264.';
     check((sps[0] & 0x9f) === 7, message);
     const bytes = [];
     for (let i = 1; i < sps.length; i++) {
@@ -125,18 +132,61 @@ function checkProgressive(sps) {
     check(read(), 'Deinterlace this video before measuring VMAF.');
     read(); // direct_8x8_inference_flag
     if (read()) { ue(); ue(); ue(); ue(); } // cropping
-    if (!read()) return; // No VUI. Verify the container or a declared fallback.
+    const vui=pos;
+    if (!read()) return {bytes,start:vui,end:pos,absent:true};
     if (read()) {
         const sar=read(8);
-        check(sar===0 || sar===1 || (sar===255 && read(16)===read(16)), 'Choose square-pixel AVC for browser VMAF.');
+        check(sar===0 || sar===1 || (sar===255 && read(16)===read(16)), 'Choose square-pixel AVC.');
     }
     if (read()) read(); // overscan
+    const start=pos;
+    let full, tags;
     if (read()) {
         read(3);
-        check(!read(), 'VMAF needs limited-range video.');
-        if (read()) check([read(8),read(8),read(8)].every(v => v === 1 || v === 2),
-            'The AVC color description conflicts with BT.709.');
+        full=read();
+        if (read()) tags=[read(8),read(8),read(8)];
     }
+    return {bytes,start,end:pos,full,tags};
+}
+
+function checkProgressive(sps) {
+    const {full,tags}=avcSignal(sps);
+    check(!full, 'VMAF needs limited-range video.');
+    check(!tags || tags.every(v => v === 1 || v === 2), 'The AVC color description conflicts with BT.709.');
+}
+
+// WebKit can mark unchanged limited-range I420 samples as full range in
+// the AVC header. Write the verified plane profile to both SPS and nclx.
+// Preserve all other VUI fields, including timing and buffering parameters.
+function pictureHeaders(avcc,{hlg,range709}) {
+    const count=avcc[5]&31, result=Array.from(avcc.subarray(0,6));
+    const tags=hlg ? [9,18,9] : [1,1,1];
+    const binary=n=>n.toString(2).padStart(8,'0');
+    const message='The encoder returned invalid picture headers.';
+    check(count>0,message);
+    let pos=6;
+    for(let i=0;i<count;i++) {
+        const length=avcc[pos]*256+avcc[pos+1];
+        pos+=2;
+        check(length>0 && length<=4096 && pos+length<=avcc.length,message);
+        const sps=avcc.subarray(pos,pos+length);
+        pos+=length;
+        const {bytes,absent,start,end}=avcSignal(sps);
+        const bits=bytes.map(binary).join('').replace(/0+$/,'');
+        check(end<bits.length,message);
+        // video_signal_type_present, unspecified format, limited range, color description
+        const signal=range709===null ? '110100' : '110101'+tags.map(binary).join('');
+        const vui=absent ? '100'+signal+'000000' : signal;
+        const updated=bits.slice(0,start)+vui+bits.slice(end);
+        const nal=[sps[0]];
+        for(let j=0;j<updated.length;j+=8) {
+            const b=parseInt(updated.slice(j,j+8).padEnd(8,'0'),2);
+            if(b<=3 && nal.at(-1)===0 && nal.at(-2)===0) nal.push(3);
+            nal.push(b);
+        }
+        result.push(nal.length>>8,nal.length&255,...nal);
+    }
+    return Uint8Array.from(result.concat(Array.from(avcc.subarray(pos))));
 }
 
 // Call after readTrack on the same File. Check the authored MP4 color tag,
@@ -185,10 +235,46 @@ async function videoClock(file, rows, signal) {
     return {hz, ticks, order, deltas, range709};
 }
 
+// Use the declared sample count and duration to detect truncated decodes.
+// MOV composition offsets can include preroll. Start the output clock on
+// the first displayed picture and retain each actual interval in µs.
+async function phoneClock(file, signal) {
+    const {mdhd,table}=await videoInfo(file,signal,true);
+    const hz=mdhd.getUint32(mdhd.getUint8(0)===1 ? 20 : 12);
+    const stts=boxes(table,'stts')[0], size=boxes(table,'stsz')[0];
+    const count=size.getUint32(8);
+    check(count>0 && count<=3600,'Choose a clip with at most 3,600 frames.');
+    const n=stts.getUint32(4);
+    check(hz && n && n<=count && stts.byteLength===8+n*8,badClock);
+    let frames=0, duration=0;
+    for(let i=0;i<n;i++) {
+        const run=stts.getUint32(8+8*i), delta=stts.getUint32(12+8*i);
+        check(run && delta && frames+run<=count,badClock);
+        frames+=run;
+        duration+=run*delta;
+    }
+    check(frames===count,badClock);
+    check(duration<=120*hz,'Choose a clip of 120 seconds or less.');
+    return {count,hz:1000000,ticks:Math.round(duration*1000000/hz),order:[],deltas:[],range709:false};
+}
+
+function readPicture(worker,request) {
+    return new Promise((resolve,reject)=>{
+        worker.onmessage=({data})=>data.error ? reject(Error(data.error)) : resolve(data);
+        worker.onerror=worker.onmessageerror=()=>reject(Error('Could not open the local video decoder. Reload the player.'));
+        worker.postMessage(request);
+    });
+}
+
+function fitHD(w,h) {
+    const scale=Math.min(1,1920/Math.max(w,h),1080/Math.min(w,h));
+    return [w,h].map(n=>Math.round(n*scale/2)*2);
+}
+
 // One video track, one chunk, no edit list. Output is in presentation order,
 // so the stts table alone represents the exact clock. Leave large sample
 // buffers separate for the File constructor rather than flattening them.
-function mux({width,height,bitrate}, {hz,ticks,deltas,range709}, description, samples, keys, size) {
+function mux({width,height,bitrate}, {hz,ticks,deltas,range709,hlg}, description, samples, keys, size) {
     const zero = n => new Uint8Array(n);
     const text = s => new TextEncoder().encode(s);
     function join(...parts) {
@@ -213,7 +299,7 @@ function mux({width,height,bitrate}, {hz,ticks,deltas,range709}, description, sa
     const handler = full('hdlr', 0, zero(4), text('vide'), zero(12), text('Video'), zero(1));
     const dinf = box('dinf', full('dref', 0, words(1), full('url ',1)));
     const colr = range709 === null ? zero(0) :
-        box('colr', text('nclx'), u16(1), u16(1), u16(1), Uint8Array.of(range709 ? 128 : 0));
+        box('colr', text('nclx'), u16(hlg ? 9 : 1), u16(hlg ? 18 : 1), u16(hlg ? 9 : 1), Uint8Array.of(range709 ? 128 : 0));
     const avc = box('avc1', zero(6), u16(1), zero(16), u16(width), u16(height), words(72 << 16,72 << 16,0),
         u16(1), zero(32), u16(24), u16(0xffff), box('avcC', description), colr);
     const runs = [];
@@ -250,14 +336,14 @@ export async function encodeBrowser(file, {kbps,width,height}, signal, onProgres
     signal?.throwIfAborted();
     check(globalThis.isSecureContext && globalThis.VideoEncoder && globalThis.VideoDecoder && globalThis.EncodedVideoChunk,
         'This browser needs WebCodecs H.264 decoding and encoding in a secure context.');
-    check(file instanceof File && file.size > 0 && file.size <= 256 * MiB, 'Choose a local AVC MP4 file up to 256 MiB.');
+    check(file instanceof File && file.size > 0 && file.size <= 256 * MiB, 'Choose a local MOV or MP4 file up to 256 MiB.');
     check(Number.isInteger(kbps) && kbps >= 1 && kbps <= 20000, 'Choose a whole bitrate from 1 to 20,000 kb/s.');
     const controller = new AbortController();
     const stop = error => controller.abort(error);
     const aborted = () => stop(signal.reason);
     signal?.addEventListener('abort', aborted, {once:true});
     const job = controller.signal;
-    let timer, wake, decoder, encoder;
+    let timer, wake, decoder, encoder, worker;
     function heartbeat() {
         clearTimeout(timer);
         timer = setTimeout(() => stop(Error('The browser codec stopped responding. Try a shorter clip.')), 20000);
@@ -279,35 +365,52 @@ export async function encodeBrowser(file, {kbps,width,height}, signal, onProgres
 
     heartbeat();
     try {
-        let track;
-        try { track = await readTrack(file, job); }
+        let track, clock, picture, w, h;
+        onStage('timing');
+        try { track = await wait(() => readTrack(file, job)); }
         catch (error) {
             job.throwIfAborted();
-            throw new RangeError('Use a non-fragmented H.264 MP4 up to 1080p. Unsupported input (' + error.message + ').');
+            if (error.message==='fragment') throw Error('Use a non-fragmented MOV or MP4.');
+            if (!['display transform','dimensions','avc1','multiple payloads','sample bytes','edit list',
+                'nonzero start','trim or delay','presentation range'].includes(error.message))
+                throw Error('Choose a complete MOV or MP4 with one video track ('+error.message+').');
         }
-        const {rows, config, turn} = track;
-        const {codedWidth:w, codedHeight:h} = config;
-        check(!turn && dimensions(w,h) && [66,77,88,100].includes(config.description[1]),
-            'Choose an unrotated 8-bit AVC MP4 with even dimensions up to 1080p.');
-        if (width == null && height == null) { width = w; height = h; }
+        const {rows,config}=track || {};
+        if (!track || track.turn || /[.]mov$/i.test(file.name) || file.type==='video/quicktime') {
+            clock=await wait(()=>phoneClock(file,job));
+            worker=new Worker(new URL('./engine/quality-worker.js?v=encode132',import.meta.url),{type:'module'});
+            picture=await wait(()=>readPicture(worker,{encode:file}));
+            check(!picture.end,'No complete video frames were found.');
+            clock.hlg=picture.hlg;
+            w=picture.width;
+            h=picture.height;
+            if(width==null && height==null) [width,height]=fitHD(w,h);
+        } else {
+            w=config.codedWidth;
+            h=config.codedHeight;
+            check(dimensions(w,h) && [66,77,88,100].includes(config.description[1]),
+                'Choose an 8-bit H.264 video with even dimensions up to 1080p.');
+            if (width==null && height==null) { width=w; height=h; }
+            check(rows.length<=3600,'Choose a clip with at most 3,600 frames.');
+            clock=await wait(()=>videoClock(file,rows,job));
+            check((await wait(() => VideoDecoder.isConfigSupported(config))).supported,
+                'This browser cannot decode the selected H.264 clip.');
+        }
         check(dimensions(width,height), 'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
-        check(rows.length <= 3600, 'Choose a clip with at most 3,600 frames.');
-        onStage('timing');
-        const clock = await wait(() => videoClock(file,rows,job));
         const {order, deltas, hz, range709} = clock;
-        const median = [...deltas].sort((a,b) => a-b)[Math.floor(rows.length / 2)];
-        // This nominal rate is just a compressor hint. The muxer uses every
-        // original frame interval, even when they vary.
-        onStage('preparing');
+        const count=worker ? clock.count : rows.length;
+        const nominal=worker ? clock.ticks/count : [...deltas].sort((a,b)=>a-b)[Math.floor(count/2)];
+        // This is only a compressor hint. The muxer uses every original interval.
+        const profile=picture?.hlg ? '8-bit HLG base layer' :
+            picture?.assumed ? 'Assumed limited BT.709' : 'BT.709';
+        onStage('preparing',picture ? width+' × '+height+' · '+profile : '');
         const settings = {codec:'avc1.42002a', width, height, bitrate:kbps * 1000,
-            framerate:Math.max(1, Math.min(60, hz / median)), avc:{format:'avc'}, latencyMode:'quality'};
-        check((await wait(() => VideoDecoder.isConfigSupported(config))).supported,
-            'This browser cannot decode the selected H.264 clip.');
+            framerate:Math.max(1, Math.min(60, hz / nominal)), avc:{format:'avc'}, latencyMode:'quality'};
         check((await wait(() => VideoEncoder.isConfigSupported(settings))).supported,
             'This browser cannot encode H.264 with those settings.');
         const samples = [], keys = [];
         let description, size = 0, decoded = 0, lastKey = -Infinity, color;
-        onProgress(0, rows.length);
+        onProgress(0, count);
         job.throwIfAborted();
         encoder = new VideoEncoder({
             error:stop,
@@ -319,7 +422,7 @@ export async function encodeBrowser(file, {kbps,width,height}, signal, onProgres
                         'The browser encoder dropped or reordered a frame. No file was saved.');
                     const cfg = metadata?.decoderConfig;
                     if (cfg) {
-                        verifyColor(cfg.colorSpace, range709);
+                        if (!worker) verifyColor(cfg.colorSpace, range709);
                         const bytes = new Uint8Array(cfg.description);
                         check(bytes.length >= 7 && bytes.length <= 65536 && bytes[0] === 1 &&
                             (!description || (description.length === bytes.length && bytes.every((b,i) => b === description[i]))),
@@ -335,61 +438,89 @@ export async function encodeBrowser(file, {kbps,width,height}, signal, onProgres
                     samples.push(data);
                     if (chunk.type === 'key') keys.push(samples.length);
                     heartbeat();
-                    if (samples.length < rows.length) onProgress(samples.length, rows.length);
+                    if (samples.length < count) onProgress(samples.length, count);
                 } catch (error) { stop(error); }
             }
         });
         encoder.ondequeue = () => wake?.();
         encoder.configure(settings);
-        decoder = new VideoDecoder({
-            error:stop,
-            output(frame) {
-                try {
-                    if (job.aborted) return;
-                    check(frame.timestamp === order[decoded]?.us && frame.displayWidth === w && frame.displayHeight === h &&
-                        frame.visibleRect?.width === w && frame.visibleRect.height === h &&
-                        frame.codedWidth <= Math.ceil(w / 16) * 16 && frame.codedHeight <= Math.ceil(h / 16) * 16,
-                        'The decoded dimensions or timestamps changed.');
-                    verifyColor(frame.colorSpace, range709);
-                    const tag = JSON.stringify(frame.colorSpace);
-                    check(!decoded || color === tag, 'The source color format changed mid-clip.');
-                    color = tag;
-                    const keyFrame = frame.timestamp - lastKey >= 2000000;
-                    if (keyFrame) lastKey = frame.timestamp;
-                    encoder.encode(frame, {keyFrame});
-                    decoded++;
-                    heartbeat();
-                } catch (error) { stop(error); }
-                finally { frame.close(); }
-            }
-        });
-        decoder.configure(config);
-        for (let i = 0; i < rows.length; i++) {
-            // Bound both decoder lookahead for B pictures and encoder backlog.
-            while (i - decoded >= 24 || encoder.encodeQueueSize >= 6 || decoded - samples.length >= 48) {
-                try { await wait(() => new Promise(resolve => { wake = resolve; })); }
-                finally { wake = undefined; }
-            }
-            const {offset, size, us, key} = rows[i];
-            const data = await wait(() => file.slice(offset, offset + size).arrayBuffer());
-            check(data.byteLength === size, 'The source file changed. Please reopen it.');
-            decoder.decode(new EncodedVideoChunk({timestamp:us, type:key ? 'key' : 'delta', data}));
+        function submit(frame) {
+            const keyFrame = frame.timestamp - lastKey >= 2000000;
+            if (keyFrame) lastKey = frame.timestamp;
+            encoder.encode(frame, {keyFrame});
+            decoded++;
+            heartbeat();
         }
-        await wait(() => decoder.flush());
-        check(decoded === rows.length, 'The decoder missed a frame.');
+        if (worker) {
+            const colorSpace=clock.hlg ?
+                {primaries:'bt2020',transfer:'hlg',matrix:'bt2020-ncl',fullRange:false} :
+                {primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false};
+            while (!picture.end) {
+                while(encoder.encodeQueueSize>=4 || decoded-samples.length>=48) {
+                    try { await wait(()=>new Promise(resolve=>{wake=resolve;})); }
+                    finally { wake=undefined; }
+                }
+                const {us,bytes}=picture;
+                check(decoded<count && picture.width===w && picture.height===h && picture.hlg===clock.hlg &&
+                    Number.isSafeInteger(us) && us<clock.ticks && (decoded ? us>order.at(-1).us : us===0),badClock);
+                // Leave unspecified SDR color tags unset in the copy too.
+                if(picture.assumed) clock.range709=null;
+                if(decoded) deltas.push(us-order.at(-1).us);
+                order.push({us});
+                const frame=new VideoFrame(bytes,{format:'I420',codedWidth:w,codedHeight:h,timestamp:us,colorSpace});
+                try { submit(frame); } finally { frame.close(); }
+                picture=await wait(()=>readPicture(worker,{next:true}));
+            }
+            deltas.push(clock.ticks-order.at(-1).us);
+        } else {
+            decoder = new VideoDecoder({
+                error:stop,
+                output(frame) {
+                    try {
+                        if (job.aborted) return;
+                        check(frame.timestamp === order[decoded]?.us && frame.displayWidth === w && frame.displayHeight === h &&
+                            frame.visibleRect?.width === w && frame.visibleRect.height === h &&
+                            frame.codedWidth <= Math.ceil(w / 16) * 16 && frame.codedHeight <= Math.ceil(h / 16) * 16,
+                            'The decoded dimensions or timestamps changed.');
+                        verifyColor(frame.colorSpace, range709);
+                        const tag = JSON.stringify(frame.colorSpace);
+                        check(!decoded || color === tag, 'The source color format changed mid-clip.');
+                        color = tag;
+                        submit(frame);
+                    } catch (error) { stop(error); }
+                    finally { frame.close(); }
+                }
+            });
+            decoder.configure(config);
+            for (let i = 0; i < count; i++) {
+                // Bound both decoder lookahead for B pictures and encoder backlog.
+                while (i - decoded >= 24 || encoder.encodeQueueSize >= 6 || decoded - samples.length >= 48) {
+                    try { await wait(() => new Promise(resolve => { wake = resolve; })); }
+                    finally { wake = undefined; }
+                }
+                const {offset, size, us, key} = rows[i];
+                const data = await wait(() => file.slice(offset, offset + size).arrayBuffer());
+                check(data.byteLength === size, 'The source file changed. Please reopen it.');
+                decoder.decode(new EncodedVideoChunk({timestamp:us, type:key ? 'key' : 'delta', data}));
+            }
+            await wait(() => decoder.flush());
+        }
+        check(decoded === count, 'The decoder missed a frame.');
         await wait(() => encoder.flush());
-        check(samples.length === rows.length, 'The encoder missed a frame.');
+        check(samples.length === count, 'The encoder missed a frame.');
         onStage('checking');
+        if (worker) description=pictureHeaders(description,clock);
         const output = mux(settings, clock, description, samples, keys, size);
         const verify = await readTrack(output, job);
         check(verify.rows.length === order.length && verify.rows.every((r,i) => r.us === order[i].us) &&
             verify.config.codedWidth === width && verify.config.codedHeight === height, 'MP4 verification failed.');
-        onProgress(rows.length, rows.length);
+        onProgress(count, count);
         job.throwIfAborted();
         return output;
     } finally {
         clearTimeout(timer);
         signal?.removeEventListener('abort', aborted);
+        worker?.terminate();
         if (decoder && decoder.state !== 'closed') decoder.close();
         if (encoder && encoder.state !== 'closed') encoder.close();
     }

@@ -861,7 +861,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
         const assume709=assume.checked || await demoPair(pair);
         if (!current()) return;
         if(!desktop) {
-          const {scoreBrowser}=await import('./quick-score.js?v=phone132');
+          const {scoreBrowser}=await import('./quick-score.js?v=encode132');
           if (!current()) return;
           text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);},{assume709,match});
         } else {
