@@ -5,10 +5,11 @@
 python3 tools/encode-variants.py master.mp4 sweep --variant 18:medium:48 --variant 26:medium:48
 
 Load the original in A, set the same analysis length and choose the VB files in B.
-Video only, 8-bit 4:2:0. No HDR tone mapping. Keep the clips and manifest local.
+Video only. Default H.264, 8-bit 4:2:0. No HDR tone mapping. Keep the clips and manifest local.
 """
 import argparse
 from decimal import Decimal
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -17,7 +18,9 @@ import subprocess
 import time
 from typing import NamedTuple
 
-VERSION = '1.4.0'
+VERSION = '1.5.0'
+CODECS = {'libx264': 'h264', 'libx265': 'hevc'}
+FORMATS = ('yuv420p', 'yuv420p10le', 'yuv422p', 'yuv422p10le', 'yuv444p', 'yuv444p10le')
 MAX_PICTURES = 100_000  # FrameAlign's per-file limit.
 MAX_SECONDS = 2_147_483_647
 JOB_TIMEOUT = 3600
@@ -39,9 +42,14 @@ class Recipe(NamedTuple):
     max_gop: int | None
     max_b_frames: int | None
     bitrate_kbps: int | None
+    codec: str
+    pixel_format: str
 
 
-def recipe(crf=None, preset=None, max_gop=None, max_b_frames=None, bitrate_kbps=None):
+def recipe(crf=None, preset=None, max_gop=None, max_b_frames=None, bitrate_kbps=None,
+           codec='libx264', pixel_format='yuv420p'):
+    if type(codec) is not str or codec not in CODECS or pixel_format not in FORMATS:
+        raise argparse.ArgumentTypeError('Use libx264 or libx265 and a listed 8- or 10-bit YUV format.')
     if ((crf is None) == (bitrate_kbps is None) or
             (crf is not None and (type(crf) is not int or not 0 <= crf <= 51)) or
             (bitrate_kbps is not None and (type(bitrate_kbps) is not int or not 1 <= bitrate_kbps <= 1_000_000))):
@@ -49,23 +57,57 @@ def recipe(crf=None, preset=None, max_gop=None, max_b_frames=None, bitrate_kbps=
     if (preset not in PRESETS or
             (max_gop is not None and (type(max_gop) is not int or not 1 <= max_gop <= 600)) or
             (max_b_frames is not None and (type(max_b_frames) is not int or not 0 <= max_b_frames <= 16))):
-        raise argparse.ArgumentTypeError('Use an x264 preset, optional maximum GOP 1–600 '
+        raise argparse.ArgumentTypeError('Use a supported speed preset, optional maximum GOP 1–600 '
                                          'and optional maximum B-frames 0–16.')
-    return Recipe(crf, preset, max_gop, max_b_frames, bitrate_kbps)
+    return Recipe(crf, preset, max_gop, max_b_frames, bitrate_kbps, codec, pixel_format)
 
 
 def variant(spec):
+    parts = spec.split(':')
+    if len(parts) in (5, 6):
+        # Empty GOP and B-frame fields keep the encoder defaults.
+        codec = parts[4]
+        fmt = parts[5] if len(parts) == 6 else 'yuv420p'
+        spec = ':'.join(parts[:4]).rstrip(':')
+    else:
+        codec, fmt = 'libx264', 'yuv420p'
     match = re.fullmatch(r'([0-9]{1,2}|[0-9]{1,7}k):([a-z]+)(?::([0-9]{0,3})(?::([0-9]{1,2}))?)?', spec)
     if not match or (match[3] == '' and match[4] is None):
-        raise argparse.ArgumentTypeError('Use RATE:PRESET[:GOP[:BFRAMES]], for example 22:medium::0 or 800k:fast.')
+        raise argparse.ArgumentTypeError('Use 22:medium::0, 800k:fast or 22:fast:48:0:libx265:yuv422p10le.')
     target = match[1].endswith('k')
     return recipe(None if target else int(match[1]), match[2], int(match[3]) if match[3] else None,
-                  int(match[4]) if match[4] else None, int(match[1][:-1]) if target else None)
+                  int(match[4]) if match[4] else None, int(match[1][:-1]) if target else None, codec, fmt)
 
 
 def run(program, *args, timeout=300):
     return subprocess.run([program, *args], stdin=subprocess.DEVNULL, capture_output=True,
                           check=True, timeout=timeout)
+
+
+@lru_cache(maxsize=2)
+def formats_for(codec):
+    # Query the active installation once per encoder, including on dry runs.
+    try:
+        help_text = run('ffmpeg', '-hide_banner', '-h', 'encoder=' + codec).stdout
+    except subprocess.CalledProcessError:
+        help_text = b''
+    match = re.search(rb'Supported pixel formats:[ \t]*([^\r\n]+)', help_text)
+    if not match:
+        raise argparse.ArgumentTypeError(f'FFmpeg could not list formats for {codec}. Check the installed encoder.')
+    return match[1].decode('ascii').split()
+
+
+def check_formats(specs, source=None):
+    for item in specs:
+        if item.pixel_format not in formats_for(item.codec):
+            raise argparse.ArgumentTypeError(f'This {item.codec} build does not support {item.pixel_format}.')
+        if source is None:
+            continue
+        w, h = source['width'], source['height']
+        if ((item.pixel_format.startswith(('yuv420', 'yuv422')) and w % 2)
+                or (item.pixel_format.startswith('yuv420') and h % 2)):
+            raise argparse.ArgumentTypeError(f'{w}×{h} is incompatible with {item.pixel_format}. '
+                                             'Choose a different format or resize the master explicitly.')
 
 
 def signature(path):
@@ -159,6 +201,7 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
     source = local_movie(source)
     if directory.exists() or directory.is_symlink():
         raise ValueError('Choose a new output directory.')
+    check_formats(specs)
     before = signature(source)
     select = window_filter(start_seconds, seconds)
     manifest = dict(schema='videobench.variants.v1', tool_version=VERSION,
@@ -166,6 +209,7 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
                     ffprobe_version=run('ffprobe', '-version').stdout.split()[2].decode('ascii'),
                     start_seconds=start_seconds, seconds=seconds, audio=False,
                     source=measured or measure(source, seconds, start_seconds), variants=[])
+    check_formats(specs, manifest['source'])
     directory.mkdir(mode=0o700)
     for index, spec in enumerate(specs, 1):
         gop, b_frames = spec.max_gop, spec.max_b_frames
@@ -178,11 +222,14 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
         output = directory.resolve() / name
         limit = byte_limit() if byte_limit else None
         start = time.monotonic()
+        hevc = spec.codec == 'libx265'
+        encoder_args = (['-x265-params', 'pools=none:frame-threads=1', '-tag:v', 'hvc1'] if hevc else [])
         argv = ['ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-n', '-xerror',
                 *INPUT, '-i', '{master}', '-map', '0:V:0', '-an', '-sn', '-dn',
                 '-map_metadata', '-1', '-map_metadata:s:v', '-1', '-map_chapters', '-1',
                 '-vf', select, '-fps_mode', 'passthrough',
-                '-enc_time_base', 'demux', '-c:v', 'libx264', '-threads', '1', '-pix_fmt', 'yuv420p',
+                '-enc_time_base', 'demux', '-c:v', spec.codec, '-threads', '1', '-pix_fmt', spec.pixel_format,
+                *encoder_args,
                 *rate_args, '-preset', spec.preset, *(['-g', str(gop)] if gop else []),
                 *(['-bf', str(b_frames)] if b_frames is not None else []),
                 *(['-fs', str(limit)] if limit else []), '-movflags', '+faststart', '{variant}']
@@ -192,13 +239,19 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
             raise ValueError('Output exceeded its space budget.')
         elapsed = round(1000 * (time.monotonic() - start))
         version = re.search(rb'\[libx264 @ [^]]+\] 264 - core ([0-9]+(?: r[0-9]+ [a-fA-F0-9]+)?)', result.stderr)
+        if hevc:
+            version = re.search(rb'x265 \[info\]: HEVC encoder version ([-+.0-9a-zA-Z]+)', result.stderr)
         info = measure(output, 'end')
+        if info['codec'] != CODECS[spec.codec] or info['pixel_format'] != spec.pixel_format:
+            raise argparse.ArgumentTypeError('Encoded codec or pixel format differs from the recipe. '
+                                             'Discard this incomplete run.')
         if signature(source) != before:
             raise ValueError('Source changed during encoding.')
-        manifest['variants'].append(dict(id=label, file=name, encoder='libx264', encode_argv=argv,
+        manifest['variants'].append(dict(id=label, file=name, encoder=spec.codec, encode_argv=argv,
             encoder_core=version[1].decode() if version else None,
             measured_file_kbps=round(info['bytes'] * 8000 / info['duration_us'], 3) if info['duration_us'] > 0 else None,
-            elapsed_ms=elapsed, **spec._asdict(),
+            elapsed_ms=elapsed, crf=spec.crf, bitrate_kbps=spec.bitrate_kbps, preset=spec.preset,
+            max_gop=gop, max_b_frames=b_frames,
             same_window_pts=info['window_pts_us'] == manifest['source']['window_pts_us'], **info))
         print(label, info['window_pictures'], 'pictures,', info['bytes'], 'bytes')
     # Publish the manifest only when every variant has been read back.
@@ -217,8 +270,9 @@ def main():
     parser.add_argument('--seconds', type=lambda s: s if s == 'end' else int(s), default=8,
                         help='positive whole seconds or end for the remainder, default 8')
     parser.add_argument('--variant', action='append', required=True, type=variant,
-                        metavar='RATE:PRESET[:GOP[:BFRAMES]]',
-                        help='up to six encodes. Use 22:medium for CRF or 800k:medium for target kb/s')
+                        metavar='RATE:PRESET[:GOP[:BFRAMES[:CODEC[:PIXEL_FORMAT]]]]',
+                        help='up to six encodes. Use 22:medium for CRF or 800k:medium for target kb/s. '
+                             'For HEVC try 22:medium:::libx265:yuv420p10le')
     args = parser.parse_args()
     if len(args.variant) > 6:
         parser.error('Use one to six variants.')
@@ -227,7 +281,7 @@ def main():
     except argparse.ArgumentTypeError as exc:
         parser.error(str(exc))
     except (OSError, ValueError, ArithmeticError, IndexError, KeyError, subprocess.SubprocessError):
-        parser.error('Could not finish. Check local MP4/MOV, FFmpeg with libx264, FFprobe and a fresh directory. '
+        parser.error('Could not finish. Check local MP4/MOV, the requested FFmpeg encoder, FFprobe and a fresh directory. '
                      'Discard incomplete outputs.')
 
 

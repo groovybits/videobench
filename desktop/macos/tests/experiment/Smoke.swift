@@ -25,6 +25,22 @@ struct Smoke {
         precondition(originalRecipe.seconds == .timed(8) && originalRecipe.start_seconds == nil)
         precondition(originalRecipe.variants.allSatisfy { $0.validRate && $0.bitrate_kbps == nil })
         precondition(!String(decoding: originalJSON, as: UTF8.self).contains("bitrate_kbps"))
+        precondition(originalRecipe.variants.allSatisfy { $0.codec == nil && $0.pixel_format == nil })
+        for codec in SweepForm.Recipe.Codec.allCases {
+            for format in SweepForm.Recipe.PixelFormat.allCases {
+                var variant = originalRecipe.variants[0]
+                variant.codec = codec
+                variant.pixel_format = format
+                let data = try JSONEncoder().encode(variant)
+                let loaded = try JSONDecoder().decode(SweepForm.Recipe.Variant.self, from: data)
+                precondition(loaded.codec == codec && loaded.pixel_format == format)
+            }
+        }
+        for invalid in [#"{"crf":20,"preset":"fast","codec":"hevc"}"#,
+                        #"{"crf":20,"preset":"fast","pixel_format":"rgb24"}"#] {
+            let value = try? JSONDecoder().decode(SweepForm.Recipe.Variant.self, from: Data(invalid.utf8))
+            precondition(value == nil)
+        }
         for (crf, target, valid) in [(0,nil,true), (51,nil,true), (52,nil,false),
                                      (nil,1,true), (nil,1_000_000,true), (nil,0,false),
                                      (nil,1_000_001,false), (nil,nil,false), (18,1_000,false)] as [(Int?, Int?, Bool)] {
@@ -62,6 +78,8 @@ struct Smoke {
             let explicit = try SweepForm(loaded.encode())
             precondition(explicit.rows[0].bFrames.titleOfSelectedItem == "0 (off)")
             precondition(explicit.rows[1].bFrames.titleOfSelectedItem == "16")
+            loaded.rows[1].codec.selectItem(withTitle: "HEVC")
+            loaded.rows[1].format.selectItem(withTitle: "4:2:2 10-bit")
             loaded.rows[1].mode.selectItem(withTitle: "Target kb/s")
             loaded.rows[1].target.stringValue = "0"
             rejects("kb/s") { _ = try loaded.encode() }
@@ -70,6 +88,10 @@ struct Smoke {
             precondition(mixed.rows[0].mode.titleOfSelectedItem == "CRF" && mixed.rows[0].target.isHidden)
             precondition(mixed.rows[1].mode.titleOfSelectedItem == "Target kb/s" && mixed.rows[1].crf.isHidden)
             precondition(mixed.rows[1].target.stringValue == "1000")
+            precondition(mixed.rows[0].codec.titleOfSelectedItem == "H.264")
+            precondition(mixed.rows[0].format.titleOfSelectedItem == "4:2:0 8-bit")
+            precondition(mixed.rows[1].codec.titleOfSelectedItem == "HEVC")
+            precondition(mixed.rows[1].format.titleOfSelectedItem == "4:2:2 10-bit")
             precondition(loaded.start.stringValue == "0" && loaded.seconds.isEnabled)
             loaded.start.stringValue = "1"
             loaded.toEnd.performClick(nil)
@@ -144,7 +166,8 @@ struct Smoke {
         let old = try JSONDecoder().decode(SweepForm.Recipe.self, from: Data(baseline.settings.utf8))
         let first = old.variants[0]
         let target = SweepForm.Recipe.Variant(crf: nil, bitrate_kbps: 1000, preset: first.preset,
-                                              max_gop: first.max_gop, max_b_frames: first.max_b_frames)
+                                              max_gop: first.max_gop, max_b_frames: first.max_b_frames,
+                                              codec: .libx265, pixel_format: .yuv422p10le)
         let changed = SweepForm.Recipe(schema: old.schema, start_seconds: old.start_seconds,
                                        seconds: old.seconds, variants: [target])
         let updated = String(decoding: try JSONEncoder().encode(changed), as: UTF8.self)
@@ -181,6 +204,16 @@ struct Smoke {
                   let option = args.firstIndex(of: "-bf"), option + 1 < args.count, args[option+1] == "0"
             else { fatalError("The encoder did not receive the zero B-frame limit.") }
             let variant = savedRecipe.variants[0]
+            let codec: SweepForm.Recipe.Codec = folder == out ? .libx264 : .libx265
+            let format: SweepForm.Recipe.PixelFormat = folder == out ? .yuv420p : .yuv422p10le
+            precondition((variant.codec ?? .libx264) == codec && (variant.pixel_format ?? .yuv420p) == format)
+            precondition(encodes.first?["codec"] as? String == (folder == out ? "h264" : "hevc"))
+            precondition(encodes.first?["pixel_format"] as? String == format.rawValue)
+            let data = try Data(contentsOf: folder.appendingPathComponent("results.json"))
+            let results = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let rows = results?["results"] as? [[String: Any]]
+            precondition(rows?.first?["codec"] as? String == codec.rawValue)
+            precondition(rows?.first?["pixel_format"] as? String == format.rawValue)
             if folder == out {
                 precondition(variant.crf == 20 && variant.bitrate_kbps == nil)
                 precondition(args.contains("-crf") && !args.contains("-b:v"))
@@ -192,6 +225,7 @@ struct Smoke {
                 precondition(args[rate+1] == "1000k" && !args.contains("-crf"))
             }
         }
+        print("PASS H.264 8-bit 4:2:0 by default, HEVC 10-bit 4:2:2 on native and CLI repeats")
         print("PASS old recipes preserve CRF and Auto, native and CLI repeats use 1000 kb/s and retain -bf 0")
         print("PASS selected the final 24 of 48 frames with start 1 and To end")
         let cliChanges = try String(contentsOf: cli.appendingPathComponent("comparison.csv"), encoding: .utf8)

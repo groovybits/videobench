@@ -13,7 +13,7 @@
 
 ## Command line
 
-Install Python 3.11 or later, FFmpeg with libx264, FFV1, NUT and `-stats_mux_pre`, FFprobe and the standalone FrameAlign CLI. Use a trusted local installation. The Mac comparison player works without these tools. The experiment menu needs them. The helper runs the installed Rust command and keeps all FFmpeg options in the local encoder. No new filter options are needed.
+Install Python 3.11 or later, FFmpeg with libx264 (add libx265 for HEVC), FFV1, NUT and `-stats_mux_pre`, FFprobe and the standalone FrameAlign CLI. Use a trusted local installation. The Mac comparison player works without these tools. The experiment menu needs them. The helper runs the installed Rust command and keeps all FFmpeg options in the local encoder. No new filter options are needed.
 
 ```sh
 python3 -IB tools/playback-fixtures.py controls --preset smoke
@@ -24,7 +24,7 @@ tools/framealign-lab --from-run run-01 --out reproduction controls/master.mp4
 
 Use multiple local paths after the options for batch comparisons. Set `--framealign /path/to/framealign` to choose an installed build explicitly. Inspect `results.json` to verify the version. For encoding alone, use `python3 -IB tools/encode-variants.py master.mp4 new-folder --seconds 8 --variant 18:medium:48 --variant 26:medium:48`.
 
-The [settings example](tools/framealign-lab.example.json) accepts up to six AVC variants per source. Choose a CRF or target bitrate per variant, an x264 preset from ultrafast through veryslow and optionally a maximum GOP between 1 and 600. Outputs use 8-bit 4:2:0 without audio or HDR tone mapping. No URL or shell options are accepted in the configuration. Jobs run sequentially. The batch runner checks free space, bounds output growth and declines existing folders. Keep incomplete runs separate. A successful run ends with a new results.json.
+The [settings example](tools/framealign-lab.example.json) accepts up to six variants per source. Choose a CRF or target bitrate per variant, a speed preset from ultrafast through veryslow and optionally a maximum GOP between 1 and 600. The default is H.264 at 8-bit 4:2:0. Outputs are video only, without HDR tone mapping. No URL or shell options are accepted in the configuration. Jobs run sequentially. The batch runner checks free space, bounds output growth and declines existing folders. Keep incomplete runs separate. A successful run ends with a new results.json.
 
 ## Select a clip or a full master
 
@@ -42,6 +42,33 @@ Save the chosen fields alongside `schema` and `variants` in a copy of the exampl
 **Scope.** The current standalone matcher accepts up to 100,000 selected pictures per file. A dry run reads the chosen interval and checks that limit before encoding. An empty or oversized selection stops the batch. An interval extending beyond the last frame uses the available pictures. Long decodes, encodes and matches have a one-hour timeout per operation. The separate [VMAF profile](NATIVE-VMAF.md) still applies to whole supported short files.
 
 **What gets measured.** Offset runs send the selected reference pictures to FrameAlign through a lossless FFV1 pipe. This avoids writing a second master. Unsupported lossless formats stop the run. The manifest records the requested start, the first selected offset in microseconds (`source.window_start_us`) and the relative picture timestamps. The batch reuses source clock measurements only when the file digest, interval and decoder options match. Each new run measures afresh. The report records the reference command when used. A change to start or length leaves the comparison deltas blank.
+
+## Choose a codec and pixel format
+
+Select **H.264** or **HEVC** per row. To compare the same bitrate at two codecs, save this as `codecs.json` and use `tools/framealign-lab --config codecs.json --out codecs-01 master.mp4`. Add `--dry-run` to check the installed encoders, formats and input dimensions before creating the folder.
+
+```json
+{
+  "schema": "videobench.sweep.v1",
+  "seconds": 8,
+  "variants": [
+    {"codec": "libx264", "pixel_format": "yuv420p", "bitrate_kbps": 1400, "preset": "fast"},
+    {"codec": "libx265", "pixel_format": "yuv420p", "bitrate_kbps": 1400, "preset": "fast"}
+  ]
+}
+```
+
+| Chroma | 8-bit | 10-bit | Source dimensions |
+| --- | --- | --- | --- |
+| 4:2:0 | `yuv420p` | `yuv420p10le` | Even width and height |
+| 4:2:2 | `yuv422p` | `yuv422p10le` | Even width |
+| 4:4:4 | `yuv444p` | `yuv444p10le` | Encoder limits apply |
+
+The runner reads back the output with FFprobe and stops on a codec or format substitution. The manifest records the encoder, the measured codec and the pixel format. For encoding alone, use `--variant 22:fast:48:0:libx265:yuv422p10le` or `--variant 22:fast:::libx265:yuv422p10le` for automatic GOP and B-frame limits.
+
+To reproduce the [12-format example](tests/quality/encoder_formats.py), run `python3 -IB tests/quality/encoder_formats.py` with both encoders and all six formats installed. It creates a one-second synthetic master and prints JSON with the output formats, timestamp check, accepted pair counts and warnings. Temporary movies are discarded. This example checks format delivery and timing only.
+
+A higher output bit depth cannot restore lost source detail. CRF and preset names describe individual encoders. Equal values across codecs do not imply equal quality or compute cost. Check file size and coverage alongside the results. Player decoding depends on your device. The [native VMAF input profile](NATIVE-VMAF.md) remains separate.
 
 ## Compare quality and bitrate settings
 
@@ -66,7 +93,7 @@ The target uses single-pass average bitrate control. File size and duration give
 
 ## Compare B-frame settings
 
-Set **B-frames** on each Mac row or add `max_b_frames` to each variant in the JSON. **Auto** leaves the choice to the x264 preset and preserves older recipes. **0** turns B-frames off. Values 1–16 cap the number of consecutive B-frames. The encoder can choose fewer. To isolate the setting, keep the other values the same.
+Set **B-frames** on each Mac row or add `max_b_frames` to each variant in the JSON. **Auto** leaves the choice to the encoder preset and preserves older recipes. **0** turns B-frames off. Values 1–16 cap the number of consecutive B-frames. The encoder can choose fewer. To isolate the setting, keep the other values the same.
 
 ```json
 {

@@ -70,6 +70,8 @@ class Batch(unittest.TestCase):
         self.assertEqual(len(results['results']), 4)
         for row, csv_row in zip(results['results'], table):
             self.assertEqual(csv_row['matched_count'], str(row['matched_count']))
+            for entry in (row, csv_row):
+                self.assertEqual((entry['codec'], entry['pixel_format']), ('libx264', 'yuv420p'))
             report = json.loads((self.out/row['report']).read_text())
             manifest = json.loads((self.out/row['manifest']).read_text())
             variant = next(v for v in manifest['variants'] if v['id'] == row['variant_id'])
@@ -128,6 +130,33 @@ class Batch(unittest.TestCase):
     def check_file_rate(self, row):
         size = (self.out/row['movie']).stat().st_size
         self.assertAlmostEqual(row['measured_file_kbps'], size * 8000 / row['variant_duration_us'], delta=0.001)
+
+    def test_hevc_ten_bit_recipe(self):
+        help_text = subprocess.run(['ffmpeg', '-hide_banner', '-h', 'encoder=libx265'],
+                                   capture_output=True, text=True, timeout=5)
+        formats = (help_text.stdout + help_text.stderr).split()
+        fmt = next((f for f in ('yuv422p10le', 'yuv420p10le', 'yuv444p10le') if f in formats), None)
+        if not fmt:
+            self.skipTest('FFmpeg does not advertise a 10-bit libx265 format')
+        recipe = dict(crf=22, preset='fast', max_gop=48, max_b_frames=0, codec='libx265', pixel_format=fmt)
+        settings = dict(CONFIG, variants=[recipe])
+        self.config.write_text(json.dumps(settings))
+        self.cli(self.movie)
+        self.assertEqual(json.loads((self.out/'settings.json').read_text()), settings)
+        data = json.loads((self.out/'results.json').read_text())
+        row = data['results'][0]
+        with (self.out/'results.csv').open() as handle:
+            for entry in (row, next(csv.DictReader(handle))):
+                self.assertEqual((entry['codec'], entry['pixel_format']), ('libx265', fmt))
+        variant = json.loads((self.out/row['manifest']).read_text())['variants'][0]
+        self.assertEqual((variant['encoder'], variant['codec'], variant['pixel_format']), ('libx265', 'hevc', fmt))
+        probe = subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                                         'stream=codec_name,pix_fmt', '-of', 'json', str(self.out/row['movie'])], timeout=5)
+        stream = json.loads(probe)['streams'][0]
+        self.assertEqual((stream['codec_name'], stream['pix_fmt']), ('hevc', fmt))
+        prior = self.out
+        self.out = self.root/'hevc-replay'
+        self.repeat(prior, '--dry-run', self.movie)
 
     def repeat(self, prior, *args, fail=False):
         p = subprocess.run([str(TOOL), '--from-run', str(prior), '--out', str(self.out),
@@ -212,6 +241,8 @@ class Batch(unittest.TestCase):
         # Simulate a saved run from before the optional variant and window controls.
         before = json.loads((prior/'results.json').read_text())
         for row in before['results']:
+            row.pop('codec', None)
+            row.pop('pixel_format', None)
             self.assertIsNone(row.pop('bitrate_kbps', None))
             row.pop('measured_file_kbps', None)
             self.assertIsNone(row.pop('max_b_frames', None))
@@ -310,7 +341,12 @@ class Batch(unittest.TestCase):
                                   dry_run=False, framealign=BINARY)
         for valid in (dict(crf=0), dict(crf=51), dict(bitrate_kbps=1), dict(bitrate_kbps=1000000)):
             LAB['validate_settings'](dict(CONFIG, variants=[dict(valid, preset='fast')]))
+        for fmt in ('yuv420p', 'yuv420p10le', 'yuv422p', 'yuv422p10le', 'yuv444p', 'yuv444p10le'):
+            recipe = dict(crf=22, preset='fast', max_gop=48, max_b_frames=0, codec='libx265', pixel_format=fmt)
+            self.assertEqual(LAB['avc'].variant(f'22:fast:48:0:libx265:{fmt}'), LAB['avc'].recipe(**recipe))
         invalid = [{}, dict(crf=18, bitrate_kbps=800), dict(crf=None, bitrate_kbps=800)]
+        invalid += [dict(crf=22, codec=v) for v in ('copy', 'libx264 -i file', True, None)]
+        invalid += [dict(crf=22, pixel_format=v) for v in ('rgb24', 'yuv420p,scale=2:2', False, None)]
         invalid += [dict(bitrate_kbps=v) for v in (False, True, 0, -1, 1000001, 800.0, '800', None)]
         invalid += [dict(crf=40, max_b_frames=v) for v in (False, True, -1, 17, 0.0, '3', None)]
         for bad in invalid:
@@ -321,6 +357,20 @@ class Batch(unittest.TestCase):
                     LAB['sweep'](args)
                 encode.assert_not_called()
                 self.assertFalse(self.out.exists())
+
+    def test_unavailable_format_and_odd_dimensions(self):
+        avc = LAB['avc']
+        specs = [avc.recipe(crf=20, preset='fast', codec='libx265', pixel_format='yuv422p10le')]
+        with mock.patch.object(avc, 'formats_for', return_value=['yuv420p']):
+            with self.assertRaisesRegex(argparse.ArgumentTypeError, 'does not support yuv422p10le'):
+                avc.check_formats(specs)
+        with mock.patch.object(avc, 'formats_for', return_value=avc.FORMATS):
+            avc.check_formats(specs, dict(width=96, height=65))
+            with self.assertRaisesRegex(argparse.ArgumentTypeError, 'incompatible'):
+                avc.check_formats(specs, dict(width=95, height=64))
+            with self.assertRaisesRegex(argparse.ArgumentTypeError, 'incompatible'):
+                avc.check_formats([avc.variant('22:fast')], dict(width=96, height=65))
+            avc.check_formats([avc.variant('22:fast:::libx264:yuv444p')], dict(width=95, height=65))
 
     def test_config_and_limits(self):
         for field, values in [('start_seconds', (True, -1, 0.5, '1', None, 2147483648)),

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Offline controls for the local sequential AVC encoder. Needs FFmpeg with libx264."""
+"""Offline controls for the local sequential encoder. Needs FFmpeg with libx264."""
 import hashlib
 import json
 from pathlib import Path
@@ -40,7 +40,7 @@ class Variants(unittest.TestCase):
         limits = (None, None, 0, 2, 16, 0)
         for i, suffix in enumerate(('', ':6', '::0', ':6:2', '::16')):
             options += ['--variant', f'{17+i}:fast{suffix}']
-        options += ['--variant', '800k:fast:48:0']
+        options += ['--variant', '800k:fast:48:0:libx264:yuv420p']
         result = self.invoke(self.source, out, *options, success=True)
         text = (out / 'manifest.json').read_text()
         for secret in [self.source.name, str(self.root), 'do-not-copy']:
@@ -74,6 +74,7 @@ class Variants(unittest.TestCase):
             self.assertEqual([argv[j+1] for j, flag in enumerate(argv) if flag == '-bf'],
                              [] if limits[i] is None else [str(limits[i])])
             self.assertEqual(row['encoder'], 'libx264')
+            self.assertEqual((row['codec'], row['pixel_format']), ('h264', 'yuv420p'))
             self.assertTrue(row['encoder_core'])
             self.assertTrue(row['same_window_pts'])
             self.assertEqual(row['window_pts_us'], expected)
@@ -85,10 +86,11 @@ class Variants(unittest.TestCase):
             self.assertEqual(len(data), row['bytes'])
             self.assertNotIn(b'do-not-copy', data)
             probe = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries',
-                                             'stream=codec_name,has_b_frames', '-of', 'json',
+                                             'stream=codec_name,pix_fmt,has_b_frames', '-of', 'json',
                                              str(out / row['file'])], timeout=5)
             streams = json.loads(probe)['streams']
             self.assertEqual([s['codec_name'] for s in streams], ['h264'])
+            self.assertEqual(streams[0]['pix_fmt'], 'yuv420p')
             if limits[i] == 0:
                 self.assertEqual(streams[0]['has_b_frames'], 0)
 
@@ -141,7 +143,8 @@ class Variants(unittest.TestCase):
                                                  '18:medium;touch bad', '18:medium:-1', '18:fast::-1',
                                                  '18:fast:6:17', '18:fast::true', '18:fast::2.0',
                                                  '18:fast:6:', '18:fast::1:2', '0k:fast', '1000001k:fast',
-                                                 '1.5k:fast', '800:fast', '1M:fast']]]:
+                                                 '1.5k:fast', '800:fast', '1M:fast',
+                                                 '22:fast:48:0:copy:yuv420p', '22:fast:48:0:libx265:rgb24']]]:
             with self.subTest(args=args):
                 self.invoke(self.source, out, *args)
                 self.assertFalse(out.exists())

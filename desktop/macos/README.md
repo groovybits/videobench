@@ -6,7 +6,9 @@ This development build wraps the [shared VideoBench player](../../lab/videobench
 
 Choose **File → New Encoding Experiment…** and enter a start and length in whole seconds. Check **To end** to process the rest of each master. Start at zero with **To end** for the whole file. The same interval applies to every encode in the batch. If it exceeds 100,000 frames per master, choose a shorter interval. The runner rejects oversized selections without truncation.
 
-## Choose a video rate per encode
+## Choose the codec, pixel format and rate per encode
+
+Choose **H.264** (libx264) or **HEVC** (libx265) for each row. Both offer 4:2:0, 4:2:2 and 4:4:4 at 8 or 10 bits when supported by your installed FFmpeg. Older recipes default to H.264 with 8-bit 4:2:0. A higher bit depth or more chroma samples cannot recover detail missing from the master. Use SDR video. These settings apply to the experiment encodes only.
 
 Choose **CRF** for a quality setting from 0 to 51, or **Target kb/s** for an average video bitrate from 1 to 1,000,000 kilobits per second. A target of 1000 means 1 Mb/s. Actual bitrate can vary, especially during short clips. Each row saves just the selected mode and value. You can mix modes in a single experiment. Earlier recipes reopen in CRF mode.
 

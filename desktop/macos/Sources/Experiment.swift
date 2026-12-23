@@ -246,7 +246,7 @@ final class ExperimentController {
             let alert = NSAlert()
             alert.messageText = previous == nil ? "Compare encoding settings" : "Repeat encoding experiment"
             let baseline = previous.map { "Compare with \($0.folderName) by encode slot. The original stays unchanged.\n" } ?? ""
-            alert.informativeText = baseline + "\(source) → \(output.lastPathComponent)\n\nUse start 0 and To end for the full master. The selected interval must fit within 100,000 frames per master. Choose up to six x264 encodes, video only, 8-bit SDR."
+            alert.informativeText = baseline + "\(source) → \(output.lastPathComponent)\n\nUse start 0 and To end for the full master. The selected interval must fit within 100,000 frames per master. Choose up to six video-only encodes. Use SDR masters."
             let form = try SweepForm(text)
             alert.accessoryView = form.view
             alert.addButton(withTitle: "Run Experiment")
@@ -301,12 +301,33 @@ final class ExperimentController {
 @MainActor
 final class SweepForm {
     struct Recipe: Codable {
+        enum Codec: String, Codable, CaseIterable {
+            case libx264, libx265
+
+            var label: String { self == .libx264 ? "H.264" : "HEVC" }
+        }
+        enum PixelFormat: String, Codable, CaseIterable {
+            case yuv420p, yuv420p10le, yuv422p, yuv422p10le, yuv444p, yuv444p10le
+
+            var label: String {
+                switch self {
+                case .yuv420p: return "4:2:0 8-bit"
+                case .yuv420p10le: return "4:2:0 10-bit"
+                case .yuv422p: return "4:2:2 8-bit"
+                case .yuv422p10le: return "4:2:2 10-bit"
+                case .yuv444p: return "4:4:4 8-bit"
+                case .yuv444p10le: return "4:4:4 10-bit"
+                }
+            }
+        }
         struct Variant: Codable {
             let crf: Int?
             let bitrate_kbps: Int?
             let preset: String
             let max_gop: Int?
             let max_b_frames: Int?
+            var codec: Codec? = nil
+            var pixel_format: PixelFormat? = nil
 
             // JSONDecoder accepts 800.0 as Int. The shared CLI requires an integer JSON token.
             static func integerRate(_ fields: [String: Any]) -> Bool {
@@ -352,6 +373,8 @@ final class SweepForm {
     }
     struct Row {
         let include: NSButton
+        let codec: NSPopUpButton
+        let format: NSPopUpButton
         let mode: NSPopUpButton
         let crf: NSTextField
         let target: NSTextField
@@ -360,7 +383,7 @@ final class SweepForm {
         let bFrames: NSPopUpButton
     }
 
-    let view = NSView(frame: NSRect(x: 0, y: 0, width: 590, height: 260))
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 764, height: 260))
     let start = NSTextField()
     let seconds = NSTextField()
     let toEnd = NSButton(checkboxWithTitle: "To end", target: nil, action: nil)
@@ -400,8 +423,12 @@ final class SweepForm {
         toEnd.toolTip = "Use the rest of each master, starting at the selected time."
         put(toEnd,362,233,110)
         updateLength()
-        for (title,x) in [("Include",0),("Rate mode",84),("Value",207),("Preset",297),("Max GOP",420),("B-frames",505)] {
-            put(NSTextField(labelWithString:title),x,202,90)
+        let columns = [("Include",70), ("Codec",86), ("Pixel format",122), ("Rate mode",118),
+                       ("Value",83), ("Preset",119), ("Max GOP",78), ("B-frames",88)]
+        var x = 0
+        for (title, width) in columns {
+            put(NSTextField(labelWithString:title),x,202,width)
+            x += width
         }
         for i in 0..<6 {
             let y = 176 - 32*i
@@ -409,6 +436,16 @@ final class SweepForm {
             let row = i < cfg.variants.count ? cfg.variants[i] : nil
             let use = NSButton(checkboxWithTitle:title,target:nil,action:nil)
             use.state = row == nil ? .off : .on
+            let codec = NSPopUpButton()
+            codec.addItems(withTitles: Recipe.Codec.allCases.map(\.label))
+            codec.selectItem(withTitle: (row?.codec ?? .libx264).label)
+            codec.setAccessibilityLabel(title+" codec")
+            codec.toolTip = "H.264 uses libx264. HEVC uses libx265."
+            let format = NSPopUpButton()
+            format.addItems(withTitles: Recipe.PixelFormat.allCases.map(\.label))
+            format.selectItem(withTitle: (row?.pixel_format ?? .yuv420p).label)
+            format.setAccessibilityLabel(title+" pixel format")
+            format.toolTip = "Output chroma sampling and bit depth. A higher setting cannot recover lost detail."
             let mode = NSPopUpButton()
             mode.addItems(withTitles: ["CRF", "Target kb/s"])
             mode.selectItem(at: row?.bitrate_kbps == nil ? 0 : 1)
@@ -435,14 +472,15 @@ final class SweepForm {
             bFrames.selectItem(at: row?.max_b_frames.map { $0 + 1 } ?? 0)
             bFrames.setAccessibilityLabel(title+" maximum consecutive B-frames")
             bFrames.toolTip = "Auto uses the encoder preset. Select 0 to disable B-frames."
-            put(use,0,y,78)
-            put(mode,80,y,120)
-            put(crf,207,y,76)
-            put(target,207,y,76)
-            put(speed,292,y,120)
-            put(gop,420,y,72)
-            put(bFrames,500,y,90)
-            rows.append(Row(include:use, mode:mode, crf:crf, target:target,
+            x = 0
+            let controls: [NSView] = [use, codec, format, mode, crf, speed, gop, bFrames]
+            for (control, column) in zip(controls, columns) {
+                put(control,x,y,column.1 - 4)
+                x += column.1
+            }
+            target.frame = crf.frame
+            view.addSubview(target)
+            rows.append(Row(include:use, codec:codec, format:format, mode:mode, crf:crf, target:target,
                             preset:speed, gop:gop, bFrames:bFrames))
             updateRate(mode)
         }
@@ -478,11 +516,16 @@ final class SweepForm {
             else { throw ExperimentError("Use a maximum GOP from 1 to 600 or leave it blank.") }
             let choice = row.bFrames.indexOfSelectedItem
             guard (0...17).contains(choice) else { throw ExperimentError("Choose a B-frame limit or Auto.") }
+            guard let codec = Recipe.Codec.allCases.first(where: { $0.label == row.codec.titleOfSelectedItem }),
+                  let format = Recipe.PixelFormat.allCases.first(where: { $0.label == row.format.titleOfSelectedItem })
+            else { throw ExperimentError("Choose a codec and pixel format for each encode.") }
             let mode = row.mode.indexOfSelectedItem
             let variant = Recipe.Variant(crf:mode == 0 ? Int(row.crf.stringValue) : nil,
                                          bitrate_kbps:mode == 1 ? Int(row.target.stringValue) : nil,
                                          preset:preset, max_gop:Int(row.gop.stringValue),
-                                         max_b_frames:choice == 0 ? nil : choice - 1)
+                                         max_b_frames:choice == 0 ? nil : choice - 1,
+                                         codec:codec == .libx264 ? nil : codec,
+                                         pixel_format:format == .yuv420p ? nil : format)
             guard variant.validRate else {
                 throw ExperimentError(row.include.title + (mode == 1
                     ? " needs a whole target bitrate from 1 to 1,000,000 kb/s."

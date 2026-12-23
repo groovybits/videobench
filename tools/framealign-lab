@@ -86,7 +86,7 @@ def previous_run(directory, sources):
             if (type(row) is not dict or row['source_id'] != f'S{i+1:02d}' or
                     row['variant_id'] != f'VB{j+1:02d}' or row['seconds'] != cfg['seconds']
                     or row.get('start_seconds', 0) != cfg.get('start_seconds', 0)
-                    or avc.recipe(**{key: row.get(key) for key in avc.Recipe._fields}) != recipe):
+                    or avc.recipe(**{key: row.get(key) for key in avc.Recipe._fields if key in row}) != recipe):
                 raise Problem('Saved run has inconsistent settings or rows.')
             avc.validate_interval(row.get('start_seconds', 0), row['seconds'])
             if row['source_sha256'] != digest:
@@ -245,7 +245,7 @@ article{padding:16px 13px;border:1px solid #374d56;background:#14242c;border-rad
 .track a{text-decoration:none;color:#d1dcdf}.track a:hover{text-decoration:underline}
 p{max-width:83ch}
 </style><main><header>ENSOMNIA LABS &nbsp; / &nbsp; <b>GroovyVideoBench</b></header><h1>Encoding experiment</h1>""",
-             f'<p>{escape(version)} · x264 · {interval_label(config)} · video only</p>',
+             f'<p>{escape(version)} · {interval_label(config)} · video only</p>',
              '<p><a href="settings.json">Reuse settings</a> &nbsp; <a href="results.csv">Results CSV</a> &nbsp; '
              '<a href="results.json">Results JSON</a></p>']
     if comparison:
@@ -255,7 +255,7 @@ p{max-width:83ch}
     for source in dict.fromkeys(r['source_id'] for r in rows):
         group = [r for r in rows if r['source_id']==source]
         parts.append(f'<h2>{source} · <a href="{source}/manifest.json">Source and clocks</a></h2>' + charts(group) +
-                     '<section><table><tr><th>Encode</th><th>Rate control</th><th>Measured file rate</th>'
+                     '<section><table><tr><th>Encode</th><th>Encoder / format</th><th>Rate control</th><th>Measured file rate</th>'
                      '<th>Preset / max GOP / max B-frames</th><th>Size</th><th>Time</th>'
                      '<th>Paired / A / B</th><th>Δ Y · Cb · Cr</th><th>Checks</th></tr>')
         for row in group:
@@ -266,6 +266,7 @@ p{max-width:83ch}
             warnings = '<br>'.join(escape(v.replace('_',' ').lower()) for v in row['warnings'].split('|'))
             checks = '<em>'+warnings+'</em>' if warnings else 'Complete'
             parts.append(f"""<tr><td><a href="{escape(row['movie'])}">{row['variant_id']}</a></td>
+<td>{escape(row['codec'])} / {escape(row['pixel_format'])}</td>
 <td>{control}</td><td>{measured}</td>
 <td>{escape(row['preset'])} / {row['max_gop'] or 'auto'} / {row['max_b_frames'] if row['max_b_frames'] is not None else 'auto'}</td>
 <td>{row['variant_bytes']/1024:,.1f} KiB</td>
@@ -343,6 +344,7 @@ def sweep(args):
     ffmpeg = shutil.which('ffmpeg')
     if not binary or not ffmpeg or not shutil.which('ffprobe'):
         raise Problem('Requires FrameAlign, FFmpeg and FFprobe.')
+    avc.check_formats(recipes)
     version = avc.run(binary, '--version').stdout.decode().strip()
     if not re.fullmatch(r'framealign [0-9][A-Za-z0-9.+-]*', version):
         raise Problem('Unexpected FrameAlign version.')
@@ -354,6 +356,7 @@ def sweep(args):
         measured = avc.measure(source, seconds, start_seconds, cache=cache)
         if avc.signature(source) != fingerprint:
             raise Problem('Master changed during interval selection.')
+        avc.check_formats(recipes, measured)
         inputs[source] = fingerprint, measured
     print(version, len(sources), 'sources,', len(recipes), 'variants each,', interval_label(config))
     if args.dry_run:
@@ -390,6 +393,7 @@ def sweep(args):
             rows.append(dict(source_id=key, variant_id=v['id'], movie=key+'/'+v['file'], manifest=key+'/manifest.json',
                              report=key+'/'+path.name, source_sha256=left['sha256'], variant_sha256=v['sha256'],
                              source_bytes=left['bytes'], variant_bytes=v['bytes'], crf=v['crf'], preset=v['preset'],
+                             codec=v['encoder'], pixel_format=v['pixel_format'],
                              bitrate_kbps=v['bitrate_kbps'], measured_file_kbps=v['measured_file_kbps'],
                              max_gop=v['max_gop'], max_b_frames=v['max_b_frames'],
                              start_seconds=start_seconds, seconds=seconds, encode_ms=v['elapsed_ms'], align_ms=elapsed,
