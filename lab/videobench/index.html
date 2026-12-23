@@ -309,7 +309,15 @@
         </dl>
       </article>
     </div>
-    <p>Times use 90 kHz ticks. Pictures, packets and bytes start at zero. A dash means unavailable. An unpaired picture alone cannot establish packet loss.</p>
+    <details id="ts-counters" hidden><summary>Packet counts, bitrate and clocks</summary>
+      <p>Choose a point to jump to the nearest picture packet. Each strip spans one recording. Green marks pairs, amber marks unpaired pictures and red marks packet events. White shows the selection.</p>
+      <div class="ts-decks">
+        <article id="ts-stats-0"></article>
+        <article id="ts-stats-1"></article>
+      </div>
+      <p>Prior PCR is the latest raw clock sample at or before the picture packet, in 27 MHz ticks. CC counts continuity errors. TEI counts packets flagged with transport errors. Per-PID counts cover the recording. Rates cover the indicated interval. Network arrival times are unavailable.</p>
+    </details>
+    <p>PTS and DTS use 90 kHz ticks. Pictures, packets and bytes start at zero. A dash means unavailable. An unpaired picture alone cannot establish packet loss.</p>
   </section>
   <details id="ts-help"><summary>Create a transport report</summary>
     <p>Run the native reader from the transport folder on two short, single-program MPEG-2 recordings. Open the resulting JSON here.</p>

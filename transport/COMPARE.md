@@ -43,6 +43,29 @@ Choose **Streams → Open transport report → Open report** and select `compare
 
 From this directory, run `python3 -IB prove_compare.py --browser` to open the generated reports in local Chromium with Playwright. Set `CHROME_PATH` if needed. The check exercises full, trimmed and unrelated inputs, swapped recordings and invalid JSON at three screen widths. From the repository root, `node tests/transport.mjs` checks the importer without a browser.
 
+## Compare packet counters and program clocks
+
+Expand **Packet counts, bitrate and clocks**. Each strip spans one recording in packet order. Click it to select the nearest located picture. Arrow keys step by packet position. Home and End jump to the first and last located pictures. B-picture reordering can make these differ from display order. The picture controls above the strips still follow display order. An unresolved timestamp has no location on the strip and remains visible in the picture controls.
+
+Use the PID selector for per-stream counts. The event slider steps through table snapshots and packet flags independently of the pictures. A transport error, a continuity counter event and a gap in the match map have different meanings. File inputs provide no arrival timestamps. The prior PCR field shows a raw sample in 27 MHz ticks, never an interpolated clock.
+
+With two recordings of known continuity, add `--known-continuous` to request the final uninterrupted rate windows. For other recordings leave this off and the report withholds rates.
+
+```sh
+python3 -IB examples/compare.py --json --known-continuous reference.ts candidate.ts > compared.json
+```
+
+The `transport` object on both decks contains the following arrays. Older reports without this object still open in the picture view.
+
+| Field | Row order |
+| --- | --- |
+| pids | PID, packets, continuity errors, PCR samples, transport errors |
+| pcr | packet, PID, raw 27 MHz ticks |
+| events | packet, PID, type, cumulative per-PID count for cc or tei, or 1 for a discontinuity or invalid PCR |
+| tables | packet, change, program, PMT PID, PCR PID, PAT version, PMT version. Invalidation clears the last five values. |
+| window | PCR PID, first packet excluded, last packet included, elapsed ticks. Null when unavailable. |
+| rates | PID, packets in the measured interval, whole bits per second |
+
 ## Packet bitrate by PID
 
 For a known continuous recording, `target/debug/bench-transport --known-continuous recording.ts` appends tab-separated `pid_rate` rows after the existing PID totals. Fields after the row name are final packet index, final byte offset, PCR PID, program number, measured PID, starting packet index, elapsed 27 MHz ticks, packet count and bits per second.

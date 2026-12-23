@@ -4,9 +4,11 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 
+transport_counters = runpy.run_path(str(Path(__file__).with_name("transport_counters.py")))["transport_counters"]
 TIMELINE = Path(__file__).resolve().parents[1] / "target/debug/examples/timeline"
 FIELDS = ("frame", "pid", "frame_pts", "packet", "byte", "pes_pts", "pes_dts", "anchor")
 HEADER = ["relation"] + [f"{side}_{name}" for side in ("a", "b") for name in FIELDS]
@@ -130,7 +132,7 @@ def encode_report(decks, pairs):
     return encoded
 
 
-def compare(left, right, console=False):
+def compare(left, right, console=False, known_continuous=False):
     paths = [p.resolve(strict=True) for p in (left, right)]
     if any(not p.is_file() for p in paths):
         raise ValueError("expected two local recordings")
@@ -154,16 +156,21 @@ def compare(left, right, console=False):
     if (report["matched_count"] != count or job.returncode != (0 if count else 2)
             or report["status"] != expected):
         raise ValueError("inconsistent FrameAlign result")
-    if verify and hashes != [digest(path, stat[2]) for path, stat in zip(paths, start)]:
-        raise ValueError("recording contents changed during analysis")
     if console:
         output = []
         for path, stat, expected_hash, (program, pid, _), deck in zip(paths, start, hashes, streams, decks):
             output.append({"sha256": expected_hash, "bytes": stat[2], "program": program,
                            "pid": pid, "frames": [console_frame(f) for f in deck]})
-        result = encode_report(output, pair_ids(report, *decks))
+        pairs = pair_ids(report, *decks)
+        for path, deck in zip(paths, output):
+            remaining = MAX_JSON - len(encode_report(output, pairs)) - len(b',"transport":')
+            deck["transport"] = transport_counters(path, deck["program"], budget=remaining,
+                                                    known_continuous=known_continuous)
+        result = encode_report(output, pairs)
     else:
         result = list(rows(report, *decks))
+    if verify and hashes != [digest(path, stat[2]) for path, stat in zip(paths, start)]:
+        raise ValueError("recording contents changed during analysis")
     end = list(map(signature, paths))
     if any((before[:4] != after[:4] if verify else before != after)
            for before, after in zip(start, end)):
@@ -174,10 +181,15 @@ def compare(left, right, console=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="write a bounded console report instead of TSV")
+    parser.add_argument("--known-continuous", action="store_true",
+                        help="confirm continuity of both recordings to estimate rates in JSON")
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
     args = parser.parse_args()
-    result = compare(args.reference, args.candidate, console=args.json)
+    if args.known_continuous and not args.json:
+        parser.error("--known-continuous needs --json")
+    result = compare(args.reference, args.candidate, console=args.json,
+                     known_continuous=args.known_continuous)
     if args.json:
         sys.stdout.buffer.write(result)
     else:

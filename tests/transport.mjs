@@ -117,3 +117,45 @@ const pending = verifyTransport(result, files, () => current);
 current = false;
 assert.equal(await pending, false);
 console.log('PASS transport reports, gaps, 33-bit timestamp ties, unresolved anchors, file identity and limits.');
+
+// Independently counted 25 Hz MPEG-2 fixture from prove_compare.py.
+// Equal remainders for PAT and PMT put the final bit/s on the lower PID.
+{
+const t={
+    pids:[[0,18,0,0,0],[17,4,0,0,0],[256,562,0,25,0],[257,135,0,0,0],[4096,18,0,0,0]],
+    events:[],tables:[[2,'Initial',7,4096,256,0,0]],
+    pcr:[3,55,81,123,175,206,254,306,329,355,392,407,436,473,485,499,534,544,573,609,620,633,665,676,700]
+        .map((n,i)=>[n,256,18900000+2160000*i]),
+    window:[256,3,700,51840000],
+    rates:[[0,16,12534],[17,3,2350],[256,550,430833],[257,112,87733],[4096,16,12533]]
+};
+const deck={...doc.decks[0],bytes:737*188,transport:t};
+const validate=record=>parse({...doc,decks:[record,deck]});
+validate(deck);
+validate({...deck,transport:{...t,window:null,rates:[]}});
+assert.throws(()=>validate(doc.decks[0]),/Inconsistent transport/);
+const wrap=structuredClone(deck);
+for(const r of wrap.transport.pcr) r[2]=(r[2]+2**33*300-22000000)%(2**33*300);
+validate(wrap);
+const damaged=structuredClone(deck);
+Object.assign(damaged.transport,{window:null,rates:[],events:[[3,256,'discontinuity',1],
+    [55,256,'invalid_pcr',1],[56,256,'cc',1],[59,0,'tei',1]]});
+damaged.transport.pids[2][2]=damaged.transport.pids[0][4]=1;
+damaged.transport.tables.push([59,'Invalidated',null,null,null,null,null],[90,'Initial',7,4096,256,0,0]);
+validate(damaged);
+const bad=[
+    t=>t.pids[0][1]++,t=>t.pids[1][0]=0,t=>t.pids[2][3]++,t=>t.pids[0][4]++,
+    t=>t.pcr[1][0]=3,t=>t.pcr[1][2]=2**33*300,t=>t.pcr[1][2]=t.pcr[2][2],
+    t=>t.window[1]++,t=>t.window[3]--,t=>t.window=null,t=>t.rates.pop(),t=>t.rates[0][1]++,
+    t=>t.rates[0][2]++,t=>{t.rates[0][2]--;t.rates.at(-1)[2]++;}, // tied remainder, lower PID wins
+    t=>t.tables[0][2]++,t=>t.tables[0][5]=32,t=>t.tables[0][4]++,t=>t.tables[0][1]='Invalidated',
+    t=>t.events.push([737,256,'cc',1]),t=>t.events.push([2,256,'invalid_pcr',1]),
+    t=>t.events.push([65,257,'discontinuity',1]),t=>t.events.push([0,256,'cc',2]),
+    t=>t.events.push([0,256,'other',1]),t=>t.events.push([0,256,'tei',true])
+];
+for(const mutate of bad){
+    const data=structuredClone(deck); mutate(data.transport);
+    assert.throws(()=>validate(data),/Inconsistent transport/,String(mutate));
+}
+console.log('PASS generated packet window, optional counters, unmeasured, wrap, errors, recovery and '+bad.length+' invalid edits');
+}

@@ -42,15 +42,24 @@ def check(a, b, shift, label):
     return rows
 
 
-def console(a, b, tsv):
-    raw = subprocess.check_output([sys.executable, "-IB", "examples/compare.py", "--json", a, b])
+def console(a, b, tsv, *, continuous=False):
+    flags = ["--known-continuous"] if continuous else []
+    raw = subprocess.check_output([sys.executable, "-IB", "examples/compare.py", "--json", *flags, a, b])
     result = json.loads(raw)
     assert len(raw) <= 2 * 1024**2
     assert set(result) == {"format", "decks", "pairs"} and result["format"] == "videobench.transport/1"
     assert result["pairs"] == [[r[1], r[9]] for r in tsv if r[0].startswith("paired")]
     assert len(result["decks"]) == 2
     for path, side, deck in zip((a, b), (1, 9), result["decks"]):
-        assert set(deck) == {"sha256", "bytes", "program", "pid", "frames"}
+        assert set(deck) == {"sha256", "bytes", "program", "pid", "frames", "transport"}
+        tr = deck["transport"]
+        assert sum(row[1] for row in tr["pids"]) == deck["bytes"] // 188
+        assert tr["tables"][0][2] == deck["program"]
+        assert bool(tr["window"]) == bool(tr["rates"]) == continuous
+        if continuous:
+            pid, start, end, duration = tr["window"]
+            assert pid == deck["pid"] and sum(row[1] for row in tr["rates"]) == end-start
+            assert sum(row[2] for row in tr["rates"]) == ((end-start)*188*8*27000000+duration//2)//duration
         assert deck["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
         assert deck["bytes"] == path.stat().st_size
         assert (deck["program"], deck["pid"]) == example["probe"](path)[:2]
@@ -73,7 +82,7 @@ def rejects(message, f, *args):
 
 
 with tempfile.TemporaryDirectory() as tmp:
-    a, b, trim = [Path(tmp)/name for name in ("a.ts", "b.ts", "trim.ts")]
+    a, b, trim = [Path(tmp)/name for name in ("a.ts", "b.ts", "trimmed.ts")]
     ff = ["ffmpeg", "-nostdin", "-v", "error"]
     subprocess.run([*ff, "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=25:duration=2",
                     "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
@@ -85,7 +94,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         "-mpegts_service_id", "9", "-mpegts_start_pid", "600",
                         "-output_ts_offset", "2", "-f", "mpegts", path], check=True)
     full_report = console(a, b, check(a, b, 0, "clock and PID shift"))
-    cut_report = console(a, trim, check(a, trim, 12, "leading gap"))
+    cut_report = console(a, trim, check(a, trim, 12, "leading gap"), continuous=True)
     swapped = example["compare"](trim, a)
     assert [r[9] for r in swapped if r[0] == "unpaired_b"] == list(range(12))
     assert [(r[1], r[9]) for r in swapped if r[0] == "paired"] == [(i, i+12) for i in range(38)]
@@ -125,6 +134,9 @@ with tempfile.TemporaryDirectory() as tmp:
     for invalid in ([1, 3], [3, 1], [2, 4], [4, 50], [False, 4]):
         broken = dict(report, pairs=[[2, 2, 0], [*invalid, 0]])
         rejects("strictly increasing", example["pair_ids"], broken, left, right)
+
+    # Cross-check optional counters against the original bytes and injected damage.
+    runpy.run_path("prove_counters.py")["main"](Path("target/debug/bench-transport"), Path(tmp))
 
     # Force limits with small inputs, without allocating large test recordings.
     compare = example["compare"]

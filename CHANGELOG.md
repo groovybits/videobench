@@ -2,7 +2,7 @@
 
 ## Beta 11 · In development
 
-* Open a [transport report](transport/COMPARE.md) under **Streams**. Step through accepted pairs or unpaired spans, inspect each packet and its original timestamps, and check the two source files locally.
+* Open a [transport report](transport/COMPARE.md) under **Streams**. Step through accepted pairs or unpaired spans, inspect each packet and its original timestamps, and check the two source files locally. Select a packet on either graph to locate the nearest picture. Inspect PID counts, table changes, transport errors and raw program clocks. Confirm continuity before measuring packet rates.
 
 * [Trace a picture to its source packet](transport/README.md) on two short MPEG-2 recordings. The optional Rust tool reports programs, PID counts, transport errors, clock segments and measured rates. The example keeps unpaired pictures and missing or ambiguous timestamps visible.
 

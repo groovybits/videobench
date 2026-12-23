@@ -39,6 +39,97 @@ function readDeck(deck) {
     }
 }
 
+function validateCounters(deck) {
+    const t=deck.transport;
+    const packets=deck.bytes/188, modulus=cycle*300, totals=new Map(), events=new Map();
+    const valid=ok=>check(ok,'Inconsistent transport counters or clock window.');
+    const row=(r,n)=>valid(Array.isArray(r) && r.length===n);
+    valid(t && [t.pids,t.events,t.pcr,t.rates,t.tables].every(Array.isArray));
+    let count=0, prior=-1;
+    for (const r of t.pids) {
+        row(r,5);
+        const [pid,n,cc,pcr,tei]=r;
+        valid(int(pid,prior+1,8191) && int(n,1,packets) && [cc,pcr,tei].every(x=>int(x,0,n)));
+        totals.set(pid,{n,cc:0,tei:0,pcr:0});
+        prior=pid;
+        count+=n;
+    }
+    valid(count===packets && totals.has(deck.pid));
+    let barrier=-1, clock=null;
+    for (const r of t.tables) {
+        row(r,7);
+        const [i,kind,program,pmt,pcr,patV,pmtV]=r;
+        valid(int(i,barrier+1,packets-1));
+        if (kind==='Invalidated') valid(r.slice(2).every(x=>x===null));
+        else valid((kind==='Initial'||kind==='Changed') && program===deck.program &&
+            int(pmt,1,8190) && int(pcr,0,8191) && int(patV,0,31) && int(pmtV,0,31));
+        clock=pcr;
+        barrier=i;
+    }
+    prior=-1;
+    const kinds=['cc','tei','discontinuity','invalid_pcr'];
+    for (const r of t.events) {
+        row(r,4);
+        const [i,pid,kind,value]=r, total=totals.get(pid), rank=kinds.indexOf(kind);
+        valid(int(i,prior,packets-1) && total && rank>=0);
+        const event=events.get(i) || {pid,rank:-1};
+        valid(event.pid===pid && rank>event.rank && value===(rank<2 ? ++total[kind] : 1));
+        event.rank=rank;
+        event[kind]=true;
+        events.set(i,event);
+        barrier=Math.max(barrier,i);
+        prior=i;
+    }
+    // Reconstruct the final uninterrupted PCR segment, including short wraps.
+    let first=-1,last=-1,samples=0,ticks=0,raw=0;
+    prior=-1;
+    for (const r of t.pcr) {
+        row(r,3);
+        const [i,pid,x]=r, event=events.get(i);
+        valid(int(i,prior+1,packets-1) && totals.has(pid) && (!event || event.pid===pid) &&
+            int(x,0,modulus-1+(event?.invalid_pcr || event?.tei ? 212 : 0)));
+        prior=i;
+        totals.get(pid).pcr++;
+        if (event) event.pcr=true;
+        if (i<barrier || pid!==clock || event?.invalid_pcr || event?.tei) continue;
+        const step=(x+modulus-raw)%modulus;
+        if (!samples || !step || step>2700000) { first=i; ticks=0; samples=1; }
+        else { ticks+=step; samples++; }
+        last=i;
+        raw=x;
+    }
+    for (const e of events.values()) valid(!e.invalid_pcr || e.pcr);
+    for (const [pid,,cc,pcr,tei] of t.pids) {
+        const a=totals.get(pid);
+        valid(a.cc===cc && a.pcr===pcr && a.tei===tei);
+    }
+    if (t.window===null) return valid(!t.rates.length);
+    row(t.window,4);
+    valid(samples>=3 && clock!==8191 && t.window.every((x,j)=>x===[clock,first,last,ticks][j]));
+    // Native whole-bit apportionment. Each extra bit goes to a larger remainder
+    // or, for equal remainders, a smaller PID. Compare the boundary in one pass.
+    const scale=188n*8n*27000000n, d=BigInt(ticks);
+    let up=null, down=-1n, sum=0n, clockPackets=0;
+    count=0;
+    prior=-1;
+    for (const r of t.rates) {
+        row(r,3);
+        const [pid,n,bps]=r;
+        valid(int(pid,prior+1,8191) && int(n,1,totals.get(pid)?.n) && int(bps,0,Number.MAX_SAFE_INTEGER));
+        const num=BigInt(n)*scale, extra=BigInt(bps)-num/d;
+        const rank=(num%d)*8192n+BigInt(8191-pid);
+        valid(extra===0n || extra===1n);
+        if (extra===1n) { if (up===null || rank<up) up=rank; }
+        else if (rank>down) down=rank;
+        if (pid===clock) clockPackets=n;
+        prior=pid;
+        count+=n;
+        sum+=BigInt(bps);
+    }
+    valid(clockPackets>=samples-1 && clockPackets<totals.get(clock).n && count===last-first &&
+        sum===(BigInt(count)*scale+d/2n)/d && (up===null || up>down));
+}
+
 // Return maximal gaps in displayed picture order, including heads and tails.
 export function parseTransport(text) {
     check(typeof text==='string' && text.length<=2*mib,'Choose a transport report up to 2 MiB.');
@@ -49,6 +140,7 @@ export function parseTransport(text) {
         'Expected a GroovyVideoBench transport report.');
     const {decks,pairs}=doc;
     decks.forEach(readDeck);
+    if (decks.some(d=>'transport' in d)) decks.forEach(validateCounters);
     const next=[0,0], gaps=[[],[]];
     function advance(side,index) {
         if (index>next[side]) gaps[side].push([next[side],index-1]);
@@ -80,11 +172,164 @@ export async function verifyTransport(report, files, current=()=>true) {
     return current();
 }
 
+// Original packet order can run backwards as we step through decoded B pictures.
+function lastAt(rows, packet) {
+    if (packet==null) return null;
+    let lo=0, hi=rows.length;
+    while (lo<hi) {
+        const mid=(lo+hi)>>>1;
+        if (rows[mid][0]<=packet) lo=mid+1;
+        else hi=mid;
+    }
+    return rows[lo-1];
+}
+
+// The two axes use each recording's own packet coordinates. Only a saved
+// picture ID can change the selection. Error flags never create a new pair.
+function mountStrip(canvas, data, side, jump) {
+    const {frames,bytes,transport}=data.decks[side];
+    const count=bytes/188;
+    const targets=new Array(frames.length);
+    data.pairs.forEach((pair,i)=>targets[pair[side]]=['pairs',i]);
+    for (const [a,b] of data.gaps[side]) {
+        const key=[side,a,b].join('/');
+        for (let i=a;i<=b;i++) targets[i]=[key,i-a];
+    }
+    const points=frames.flatMap((row,i)=>row[1]===null?[]:[[row[1],i]])
+        .sort((a,b)=>a[0]-b[0]);
+    canvas.width=900;
+    canvas.height=100;
+    const ctx=canvas.getContext('2d');
+    const x=p=>Math.round(p*(canvas.width-1)/Math.max(1,count-1));
+    for (const [packet,i] of points) {
+        const paired=targets[i][0]==='pairs';
+        ctx.fillStyle=paired?'#82e9cf':'#ffc181';
+        ctx.fillRect(x(packet)-2,paired?10:45,5,31);
+    }
+    ctx.fillStyle='#ff7a80';
+    for (const [packet] of transport.events) ctx.fillRect(x(packet)-2,80,6,20);
+    if (!points.length) {
+        canvas.hidden=true;
+        return ()=>{};
+    }
+    const background=ctx.getImageData(0,0,canvas.width,canvas.height);
+    canvas.tabIndex=0;
+    canvas.setAttribute('role','slider');
+    canvas.setAttribute('aria-label','AB'[side]+' · Jump by packet to a located picture');
+    canvas.setAttribute('aria-valuemin','0');
+    canvas.setAttribute('aria-valuemax',String(count-1));
+    let position=-1;
+    function choose(i) {
+        jump(...targets[points[i][1]]);
+    }
+    canvas.onclick=e=>{
+        const rect=canvas.getBoundingClientRect();
+        const packet=(e.clientX-rect.left-canvas.clientLeft)/canvas.clientWidth*(count-1);
+        const j=points.findIndex(([p])=>p>=packet);
+        if (j<0) choose(points.length-1);
+        else choose(j && packet-points[j-1][0]<=points[j][0]-packet ? j-1 : j);
+    };
+    canvas.onkeydown=e=>{
+        const last=points.length-1;
+        const next={Home:0,End:last,ArrowLeft:position-1,ArrowRight:position+1,
+            ArrowDown:position-1,ArrowUp:position+1}[e.key];
+        if (!Number.isInteger(next)) return;
+        e.preventDefault();
+        choose(Math.max(0,Math.min(next,last)));
+    };
+    return packet=>{
+        ctx.putImageData(background,0,0);
+        position=points.findIndex(([p])=>p===packet);
+        canvas.setAttribute('aria-valuenow',String(packet??0));
+        canvas.setAttribute('aria-valuetext',position<0?'No selected packet':
+            'Picture '+points[position][1]+', packet '+packet);
+        if (position<0) return;
+        ctx.fillStyle='#fff';
+        ctx.fillRect(x(packet)-3,0,7,100);
+    };
+}
+
+function mountCounters(card, data, side, jump) {
+    const deck=data.decks[side], letter='AB'[side];
+    const {pids,events,tables,pcr,window:period,rates}=deck.transport;
+    card.replaceChildren();
+    function add(type, text='') {
+        const el=document.createElement(type);
+        el.textContent=text;
+        card.append(el);
+        return el;
+    }
+    add('h3',letter+' · '+deck.bytes/188+' packets');
+    const point=mountStrip(add('canvas'),data,side,jump);
+    add('p',pids.length+' PIDs · '+pcr.length+' PCR samples');
+    const total=i=>pids.reduce((sum,row)=>sum+row[i],0);
+    add('p',total(2)+' continuity errors · '+total(4)+' transport errors');
+    const clocks=new Map();
+    for (const row of pcr) {
+        const pid=row[1];
+        if (!clocks.has(pid)) clocks.set(pid,[]);
+        clocks.get(pid).push(row);
+    }
+    const clock=add('p');
+    clock.className='ts-clock';
+    if (period) {
+        const [pid,start,end,ticks]=period;
+        const bps=rates.reduce((sum,row)=>sum+row[2],0);
+        add('p','Mux '+bps+' bit/s · PCR PID '+pid+' · packets '+(start+1)+'–'+end+' · '+ticks+' ticks');
+    } else add('p','Rate unavailable · No confirmed continuous window');
+    const select=add('select');
+    select.setAttribute('aria-label',letter+' packet identifier');
+    const options=document.createDocumentFragment();
+    for (const [pid] of pids) options.append(new Option('PID '+pid+(pid===deck.pid?' · Video':''),String(pid)));
+    select.append(options);
+    const detail=add('p');
+    select.value=String(deck.pid);
+    select.onchange=()=>{
+        const [pid,n,cc,samples,tei]=pids[select.selectedIndex];
+        const rate=rates.find(r=>r[0]===pid);
+        detail.textContent=n+' packets · '+cc+' CC · '+tei+' TEI · '+samples+' PCR'+
+            (rate?' · '+rate[2]+' bit/s over '+rate[1]+' packets':'');
+    };
+    select.onchange();
+    const names={cc:'Continuity count',tei:'Transport error count',
+        discontinuity:'Discontinuity flag',invalid_pcr:'Invalid PCR'};
+    const history=[...events,...tables].sort((a,b)=>a[0]-b[0]);
+    if (history.length) {
+        const event=add('p');
+        const slider=add('input');
+        slider.type='range';
+        slider.setAttribute('aria-label',letter+' packet and table events');
+        slider.min=0;
+        slider.max=history.length-1;
+        slider.disabled=history.length===1;
+        slider.value=0;
+        slider.oninput=()=>{
+            const i=slider.valueAsNumber;
+            const [n,key,kind,x,y,pat,pmt]=history[i];
+            const label=typeof key==='number'?names[kind]+' '+x+' · PID '+key:
+                key==='Invalidated'?'Tables invalidated':key+' · Program '+kind+' · PMT PID '+x+
+                ' · PCR PID '+y+' · PAT v'+pat+' · PMT v'+pmt;
+            event.textContent='Event '+(i+1)+'/'+history.length+' · Packet '+n+' · '+label;
+            slider.setAttribute('aria-valuetext',event.textContent);
+        };
+        slider.oninput();
+    }
+    return packet=>{
+        point(packet);
+        const table=lastAt(tables,packet);
+        const row=lastAt(clocks.get(table?.[4])||[],packet);
+        const flag=lastAt(events,packet);
+        const sample=row && row[0]>=table[0] && (!flag || row[0]>flag[0]) ? row : null;
+        clock.textContent='Picture packet '+(packet??'—')+' · Prior PCR '+
+            (sample?sample[2]+' at packet '+sample[0]:'—');
+    };
+}
+
 export function mountTransport(pause) {
     const el=id=>document.getElementById('ts-'+id);
     const view=el('view'), file=el('file'), knobs=el('selector'), slider=el('position');
     const mode=el('mode'), state=el('status'), verify=el('verify');
-    let data=null, ticket=0, range=null, verified=false;
+    let data=null, ticket=0, range=null, verified=false, counters=[];
     const note=text=>state.textContent=text;
     function draw() {
         const index=slider.valueAsNumber;
@@ -100,16 +345,21 @@ export function mountTransport(pause) {
             const frame=i===null?null:deck.frames[i];
             card.querySelector('h3').textContent='AB'[s]+' · '+(frame?'Picture '+i:'Unpaired');
             const [pts,packet,offset,pes,dts,anchor]=frame || [];
+            counters[s]?.(packet);
             const info=[deck.program,deck.pid,pts,packet,offset,pes,dts,frame?why.get(anchor):'No pair'];
             values.forEach((v,j)=>v.textContent=String(info[j]??'—'));
         }
     }
-    function select() {
+    function jump(choice,index) {
+        mode.value=choice;
+        select(index);
+    }
+    function select(index=0) {
         const choice=mode.value;
         range=choice==='pairs'?null:choice.split('/').map(Number);
         slider.max=String(range?range[2]-range[1]:data.pairs.length-1);
         slider.min='0';
-        slider.value='0';
+        slider.value=String(index);
         slider.disabled=slider.max==='0';
         draw();
     }
@@ -125,6 +375,9 @@ export function mountTransport(pause) {
         const n=data.pairs.length;
         el('counts').textContent=n+(n===1?' pair':' pairs')+' · Unpaired A '+(data.decks[0].frames.length-n)+
             ' / B '+(data.decks[1].frames.length-n);
+        const available=!!data.decks[0].transport;
+        el('counters').hidden=!available;
+        counters=available?data.decks.map((deck,s)=>mountCounters(el('stats-'+s),data,s,jump)):[];
         knobs.hidden=false;
         el('help').open=false;
         select();
@@ -132,6 +385,9 @@ export function mountTransport(pause) {
     function clear() {
         ++ticket;
         data=null;
+        counters=[];
+        el('counters').open=false;
+        for (const s of [0,1]) el('stats-'+s).replaceChildren();
         verified=false;
         verify.hidden=knobs.hidden=true;
         mode.replaceChildren();
@@ -188,7 +444,7 @@ export function mountTransport(pause) {
     view.addEventListener('close',()=>{
         if (!view.open && !verified && (knobs.hidden || el('a').files.length || el('b').files.length)) clear();
     });
-    mode.onchange=select;
+    mode.onchange=()=>select();
     slider.oninput=draw;
     el('prev').onclick=()=>{slider.stepDown();draw();};
     el('next').onclick=()=>{slider.stepUp();draw();};
