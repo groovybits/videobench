@@ -13,6 +13,7 @@ final class MovieReader {
     private struct Source {
         let asset: AVURLAsset
         let track: AVAssetTrack
+        let emptyEdits: [CMTimeRange]
         let orientation: CGAffineTransform
         let aperture: CGRect
         let width: Int
@@ -27,6 +28,7 @@ final class MovieReader {
     private let startUs, endUs, width, height: Int
     private let context = CIContext(options: [.cacheIntermediates: false])
     private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+    private var nextEdit = 0
     private var previousUs = -1
     private var cancelled = false
     private var finished = false
@@ -68,7 +70,13 @@ final class MovieReader {
         else { throw Failure.unsupported }
         let orientation = CGAffineTransform(a: t.a, b: -t.b, c: -t.c, d: t.d, tx: 0, ty: 0)
         let display = CGRect(origin: .zero, size: size).applying(orientation)
-        return Source(asset: asset, track: track, orientation: orientation, aperture: aperture,
+        // AVAssetReader can render black at the start of an empty edit.
+        // Keep these intervals on the asset clock, separate from coded black
+        // pictures and ordinary long intervals between two real samples.
+        let segments = try await track.load(.segments)
+        let emptyEdits = segments.compactMap { $0.isEmpty ? $0.timeMapping.target : nil }
+        return Source(asset: asset, track: track, emptyEdits: emptyEdits,
+                      orientation: orientation, aperture: aperture,
                       width: Int(display.width.rounded()), height: Int(display.height.rounded()), durationUs: duration)
     }
 
@@ -148,12 +156,21 @@ final class MovieReader {
             finished = true
             return nil
         }
-        let timeUs = try Self.microseconds(sample.presentationTimeStamp)
+        let pts = sample.presentationTimeStamp
+        let timeUs = try Self.microseconds(pts)
         if timeUs < startUs { return nil }
         if timeUs >= endUs {
             finished = true
             reader.cancelReading()
             return nil
+        }
+        // Both the track segments and reader output are in presentation order.
+        // Use the exact half-open interval so the first real picture survives.
+        while nextEdit < source.emptyEdits.count {
+            let gap = source.emptyEdits[nextEdit]
+            if pts < gap.start { break }
+            if pts < gap.end { return nil }
+            nextEdit += 1
         }
         guard timeUs > previousUs, sample.numSamples == 1, let buffer = sample.imageBuffer else {
             throw Failure.badSample

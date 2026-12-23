@@ -2,6 +2,25 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
+## Empty edits and real black pictures
+
+A video track can start later than the file clock. In one test, AVFoundation supplied a black picture at zero even though the first recorded picture was at 2 seconds. The development reader checks the track’s empty edit intervals before counting pictures. A real black frame still counts, including one at the exact end of an empty edit. The source clock stays intact.
+
+Run the [reader check](tests/movie-reader/edits.py) from the repository root on macOS with Swift, Python 3, FFprobe and FFmpeg with libx264, libx265 and v210. Choose the second command to include exports in a temporary test window, using the player assets from a matching preview build. It supplies the file choices. Add `--keep NEW_DIRECTORY` to keep the six silent clips for display checks.
+
+```sh
+python3 -IB desktop/macos/tests/movie-reader/edits.py
+python3 -IB desktop/macos/tests/movie-reader/edits.py --app desktop/macos/build/VideoBench.app
+```
+
+| Generated control | Result on Apple silicon, macOS 26.6.2 |
+| --- | --- |
+| H.264 black video, with and without a two-second delay | The old reader returned 13 pictures on the delayed copy. The corrected reader returned all 12 coded black pictures on each copy, with identical preview bytes and no extra row. |
+| [Timing chart](../../tests/suite/cadence_hdr.py) with PQ and HLG tags in 10-bit v210 MOV and HEVC MP4 | Each of the four clips went from 46 preview pictures to the 45 timestamps in FFprobe. The first was at 2 seconds. The 500 ms interval between pictures remained visible. |
+| Two 16 fps encodes of the same two seconds of motion | All 32 rows matched the expected sample numbers and clocks at zero offset, then with the delayed encode on B and on A. The offset changed to +2 seconds and −2 seconds. Hash distances, preview MSE and PSNR stayed the same. |
+
+The preview uses 8-bit sRGB. The test checks motion and step order on synthetic patterns. It does not measure panel luminance, certify HDR color or verify an actual Spaces gesture. The [native VMAF profile](../../NATIVE-VMAF.md) requires SDR.
+
 ## Local tapes on the Mac
 
 This feature is in development. The installed Beta 8.1 release has window recall and CSV export.

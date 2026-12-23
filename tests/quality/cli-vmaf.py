@@ -54,11 +54,29 @@ def validate(root, report):
                             rel_tol=0, abs_tol=1.1e-6), key
 
 
+def transfer_controls(root):
+    # Keep the same H.264 pictures, size, depth, matrix and rate. Change just
+    # the transfer tag to prove this guard works independently of bit depth.
+    for trc, code in [('smpte2084', '16'), ('arib-std-b67', '18')]:
+        target = trc + '.mp4'
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-n', '-i', 'reference.mp4',
+                        '-c', 'copy', '-bsf:v', 'h264_metadata=transfer_characteristics=' + code,
+                        '-color_trc', trc, target], cwd=root, check=True, timeout=30)
+        frames = json.loads(subprocess.check_output([
+            os.environ.get('FRAMEALIGN_FFPROBE', 'ffprobe'), '-v', 'error', '-select_streams', 'v:0',
+            '-show_entries', 'frame=pix_fmt,color_transfer,color_primaries,color_space,color_range',
+            '-of', 'json', target], cwd=root, timeout=30))['frames']
+        assert len(frames) == 16 and all(
+            (f['pix_fmt'], f['color_transfer'], f['color_primaries'], f['color_space'], f['color_range']) ==
+            ('yuv420p', trc, 'bt709', 'bt709', 'tv') for f in frames)
+        yield target
+
+
 def check(binary, root):
     samples(root)
 
-    def score(name, out):
-        return subprocess.run([binary, '--vmaf', '-o', out, 'reference.mp4', name],
+    def score(name, out, reference='reference.mp4'):
+        return subprocess.run([binary, '--vmaf', '-o', out, reference, name],
                               cwd=root, capture_output=True, timeout=90)
 
     output = root / 'output.json'
@@ -68,14 +86,20 @@ def check(binary, root):
     validate(root, json.loads(original))
 
     # Nothing from a rejected run, including a partial report, may be published.
+    controls = list(transfer_controls(root))
     before = set(root.iterdir())
     for candidate, dest in [('smaller.mp4', 'rejected.json'), ('untagged.mp4', 'rejected.json'),
                             ('encode.mp4', output.name)]:
         run = score(candidate, dest)
         assert run.returncode != 0, (candidate, dest)
         assert set(root.iterdir()) == before and output.read_bytes() == original, (candidate, dest)
+    for tagged in controls:
+        for a, b, deck in [(tagged, 'encode.mp4', b'reference'), ('reference.mp4', tagged, b'candidate')]:
+            run = score(b, 'rejected.json', a)
+            assert run.returncode and not run.stdout and deck + b' requires ' in run.stderr, run.stderr[-500:]
+            assert set(root.iterdir()) == before and output.read_bytes() == original
     print('Passed 15/15 exact pairs, missing reference frame 7, SHA-256, three models, '
-          'CAMBI, SSIM, PSNR, size and transfer rejection, and existing report preservation.')
+          'CAMBI, SSIM, PSNR, size, missing tags, PQ and HLG rejection on both decks, and existing report preservation.')
 
 
 if __name__ == '__main__':

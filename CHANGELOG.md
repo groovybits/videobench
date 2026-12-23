@@ -2,6 +2,7 @@
 
 ## Development · Playback and matched quality
 
+* [Skip empty edits on the Mac](desktop/macos/README.md#empty-edits-and-real-black-pictures). The comparison now keeps the first recorded timestamp even when AVFoundation draws a black placeholder before the first picture. Recorded black frames stay in the report. Added tests for delayed tracks and [PQ and HLG rejection](NATIVE-VMAF.md#reproduce-the-checks) in the SDR scoring profile.
 * [Save a local tape on macOS](desktop/macos/README.md#local-tapes-on-the-mac) and reopen the active clips with their cues and preview warnings across launches. A fresh comparison uses the native decoder. The app now resolves temporary bundle paths consistently and waits for the shared player to be ready before offering saved clips.
 * [Save the selected files](tools/tape-window/README.md#reopen-the-active-files) even when the decoder needs a different media type. Check older unnamed video copies before opening either deck.
 * Keep [capture warnings and source times](tools/tape-window/README.md#saved-capture-warnings) when saving, reopening and exporting a tape. Distinguish a missed browser callback from a gap in the source.
