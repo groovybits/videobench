@@ -14,8 +14,8 @@ const code=[
   'const trustedPreview = false;',
   section('class ClipError','\n\n'),
   section('function check(signal)','function canvas('),
-  // Skip the separate VMAF controls and shell bridge in this browser-only VM.
-  section('function validSize(video','const vmaf = mountVmaf('),
+  // Stop before the transport and VMAF dialogs. The capture VM has no UI.
+  section('function validSize(video','const tsReport = mountTransport('),
   section('let referenceSelection','// A canvas may ignore'),
   'localClips'
 ].join('\n');
