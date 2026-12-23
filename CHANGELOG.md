@@ -4,6 +4,11 @@
 
 * Explain when a source file or its metadata changes during encoding. Both command-line runners stop before saving a completed run and suggest retrying in a new folder after the master finishes syncing.
 
+## Beta 10 · Shared player update for phones and Mac
+
+* Put **Encoder settings** and **VMAF report** above the decks on smaller screens. Keep both beside Analysis on desktop. Mac can also run VMAF on compatible local clips.
+* [Plan up to six encodes](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) and download a settings file compatible with the Mac experiment editor and command line. The browser prepares settings and reads FrameAlign quality reports locally.
+
 ## Beta 10 · Encoding experiments
 
 * Include the link preview image in the home container. Check the static player at image build time.

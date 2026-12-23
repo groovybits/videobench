@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=quality91">
+<link rel="stylesheet" href="./console.css?v=beta10-controls1">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=beta10"></script>
+<script type="module" src="./bench.js?v=beta10-controls1"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -53,6 +53,10 @@
 </header>
 <main id="main">
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
+  <div class="quick-tools" role="group" aria-label="Encoding and quality">
+    <button id="encoder-quick" type="button" aria-haspopup="dialog" aria-controls="encoder-view">Encoder settings</button>
+    <button id="vmaf-quick" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF report</button>
+  </div>
   <div class="bench">
     <section class="inputs" aria-labelledby="select-title">
       <div class="rack">
@@ -182,7 +186,9 @@
     </section>
   </div>
   <p id="status" role="status" aria-live="polite">Starting the monitors…</p>
-  <div class="instrument-label"><strong>Analysis</strong> <span>Select a tab</span><button id="vmaf-open" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF ↗</button></div>
+  <div class="instrument-label"><strong>Analysis</strong> <span>Select a tab</span>
+    <button id="encoder-open" type="button" aria-haspopup="dialog" aria-controls="encoder-view">Encoder settings</button>
+    <button id="vmaf-open" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF report</button></div>
   <div class="selector" role="tablist" aria-label="Bench instruments">
     <button type="button" role="tab" id="tab-report" aria-controls="bay-report" aria-selected="true">Report</button>
     <button type="button" role="tab" id="tab-scopes" aria-controls="bay-scopes" aria-selected="false" tabindex="-1">Scopes</button>
@@ -250,9 +256,21 @@
     <span><strong>Local processing.</strong> Original files stay on this device. <span id="save-policy">Saving previews is optional.</span> URLs contact their host directly. <span id="queue-mode"></span>.</span>
   </p>
 </main>
+<dialog id="encoder-view" aria-labelledby="encoder-title">
+  <div class="vm-actions"><h2 id="encoder-title">Encoder settings</h2>
+    <button type="button" class="console-key" id="encoder-close">Close</button></div>
+  <div id="encoder-editor"></div>
+  <details id="encoder-help"><summary>How to run these settings</summary>
+    <p>On Mac, choose <b>File → New Encoding Experiment…</b>, select your master and destination, then choose <b>Reuse Settings…</b> and open <b>settings.json</b>. Review each variant before running.</p>
+    <p>For the command line, put the recipe and master in the project folder with the <a href="https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/EXPERIMENTS.md" target="_blank" rel="noopener">Beta 10 command-line tools</a>. From the project folder, run the following command with a new output folder.</p>
+    <code>tools/framealign-lab --config settings.json --out first master.mp4</code>
+    <p>Open the resulting encodes in deck B to compare them with your master.</p>
+  </details>
+</dialog>
 <dialog id="vmaf-view" aria-labelledby="vmaf-title">
-  <div class="vm-actions"><h2 id="vmaf-title">VMAF <small>Native quality</small></h2>
+  <div class="vm-actions"><h2 id="vmaf-title">VMAF <small>Picture quality</small></h2>
     <button type="button" class="console-key" id="vmaf-close">Close</button></div>
+  <p id="vmaf-browser">Open a saved <b>quality.json</b> to inspect scores and graphs here. To score two clips, choose local files in the Mac app and select <b>Analysis → VMAF analysis → Run VMAF</b>, or use the command below.</p>
   <p id="vmaf-profile">Full clips · 1–64 frames each · MP4 · progressive 1080p up to 30 fps · 8-bit 4:2:0 · limited BT.709 SDR. Preview start and length controls do not trim these files.</p>
   <div class="vm-actions">
     <button class="console-key" type="button" id="vmaf-run" hidden>Run VMAF</button>
@@ -264,7 +282,7 @@
   </div>
   <p id="vmaf-state" role="status"></p>
   <details id="vmaf-help"><summary>Make a report locally</summary>
-    <p>Use the development FrameAlign CLI with patched FFmpeg, FFprobe, Python 3 and the VMAF 1.0.16 3H model. Run in a fresh directory with these two filenames.</p>
+    <p>Use the <a href="https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/NATIVE-VMAF.md" target="_blank" rel="noopener">Beta 10 FrameAlign tools</a> with the patched FFmpeg, FFprobe, Python 3 and the VMAF 1.0.16 3H model. Run in a fresh folder with these two filenames.</p>
     <code>framealign --vmaf -o quality.json reference.mp4 encode.mp4</code>
     <p>Open the result here. When decks are loaded, both file digests must match the report in order. Your videos stay on this device.</p>
   </details>

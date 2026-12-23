@@ -7,7 +7,7 @@ import { mountPreview, prepareActivity } from './preview.js?v=beta10';
 import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=beta10';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons } from './result-store.js';
-import { mountVmaf } from './quality.js?v=quality91';
+import { mountVmaf } from './quality.js?v=beta10-controls1';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -107,7 +107,7 @@ setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expande
 function sync() {
     $('variant').disabled = !!task;
     $('saved-results').disabled = !!task;
-    $('vmaf-open').disabled = !!task;
+    $('vmaf-quick').disabled = $('vmaf-open').disabled = !!task;
     for (const side of sides) {
         $(side).disabled = !!task;
         $('eject-'+side).disabled=!!task||!$('pick-'+side).classList.contains('picked');
@@ -2387,3 +2387,159 @@ function mountSavedResults() {
 }
 mountSavedResults();
 clear();
+
+// Prepare the same recipe as tools/framealign-lab. Never read a deck or encode here.
+function mountEncoderEditor() {
+    const open=$('encoder-open'), dialog=$('encoder-view'), close=$('encoder-close'), editor=$('encoder-editor');
+    if (!open || !dialog || !close || !editor) return;
+    $('encoder-quick').onclick=()=>open.click();
+    const node=(tag,cls='',text='')=>{
+        const el=document.createElement(tag);
+        if (cls) el.className=cls;
+        el.textContent=text;
+        return el;
+    };
+    const button=text=>Object.assign(node('button','console-key',text),{type:'button'});
+    const field=(box,title,control)=>{
+        const label=node('label','',title);
+        control.setAttribute('aria-label',title);
+        label.append(control);
+        box.append(label);
+        return control;
+    };
+    const number=(box,label,min,max,value='',placeholder='')=>field(box,label,
+        Object.assign(node('input'),{type:'number',inputMode:'numeric',min,max,step:1,value,placeholder}));
+    const select=(box,label,items)=>{
+        const control=field(box,label,node('select'));
+        for (const item of items) {
+            const [value,text]=Array.isArray(item) ? item : [item,item];
+            control.add(new Option(text,value));
+        }
+        return control;
+    };
+    const interval=node('div','encoder-fields'), picker=node('div','encoder-switch');
+    const start=number(interval,'Start (s)',0,2147483647,0);
+    const seconds=number(interval,'Length (s)',1,2147483647,8,'To end');
+    const current=select(picker,'Variant',[]), add=button('Add'), remove=button('Remove');
+    add.title='Copy the selected variant into a new slot';
+    picker.append(add,remove);
+    const variants=[], actions=node('div','encoder-actions'), download=button('Export settings.json');
+    const note=node('output');
+    note.id='encoder-status';
+    note.setAttribute('aria-live','polite');
+    actions.append(download);
+    editor.append(node('p','encoder-hint',desktop
+        ? 'To encode, choose File → New Encoding Experiment… and select Reuse Settings… to load settings.json.'
+        : 'Plan up to six encodes here. Export the settings to run them on Mac or from the command line.'),
+        interval,picker,actions,note);
+
+    function choose(i) {
+        current.selectedIndex=i;
+        variants.forEach((v,j)=>{
+            v.box.hidden=i!==j;
+            current.options[j].text=(j+1)+' of '+variants.length;
+        });
+        add.disabled=variants.length===6;
+        remove.disabled=variants.length===1;
+        note.textContent=variants.length===6 ? 'Six variants ready to edit.' : 'Add copies the selected variant.';
+    }
+    function append(crf,copy) {
+        if (variants.length>=6) return;
+        const box=node('div','encoder-fields');
+        const v={box,
+            width:number(box,'Width (px)',16,3840,'','Source'),
+            height:number(box,'Height (px)',16,2160,'','Source'),
+            fps:select(box,'Frame rate (fps)',[['','Source'],['24000/1001','23.976'],24,25,['30000/1001','29.97'],30,50,['60000/1001','59.94'],60]),
+            audio_kbps:select(box,'AAC (kb/s)',[['','Silent'],96,128,160,192,256,320]),
+            codec:select(box,'Codec',[['libx264','H.264'],['libx265','HEVC']]),
+            pixel_format:select(box,'Pixel format',[['yuv420p','4:2:0 8-bit'],['yuv420p10le','4:2:0 10-bit'],
+                ['yuv422p','4:2:2 8-bit'],['yuv422p10le','4:2:2 10-bit'],['yuv444p','4:4:4 8-bit'],['yuv444p10le','4:4:4 10-bit']]),
+            mode:select(box,'Rate control',[['crf','CRF'],['bitrate_kbps','Target kb/s']]),
+            crf:number(box,'CRF',0,51,crf),
+            bitrate_kbps:number(box,'Target (kb/s)',1,1000000,'','Required'),
+            preset:select(box,'Preset','ultrafast superfast veryfast faster fast medium slow slower veryslow'.split(' ')),
+            max_gop:number(box,'Max GOP',1,600,48,'Auto'),
+            max_b_frames:number(box,'B-frames',0,16,'','Auto')
+        };
+        v.preset.value='medium';
+        if (copy) for (const k of Object.keys(v)) if (k!=='box') v[k].value=copy[k].value;
+        function rate() {
+            v.crf.parentElement.hidden=v.mode.value!=='crf';
+            v.bitrate_kbps.parentElement.hidden=v.mode.value!=='bitrate_kbps';
+        }
+        v.mode.addEventListener('change',rate);
+        rate();
+        variants.push(v);
+        current.add(new Option(String(variants.length),String(variants.length)));
+        editor.insertBefore(box,actions);
+        choose(variants.length-1);
+    }
+    function reject(control,message) {
+        const i=variants.findIndex(v=>v.box.contains(control));
+        if (i!==-1) choose(i);
+        note.textContent=message;
+        control.focus();
+        return null;
+    }
+    function integer(input,optional=false) {
+        if (optional && !input.value && !input.validity.badInput) return undefined;
+        if (!/^\d+$/.test(input.value) || !input.validity.valid) {
+            return reject(input,input.parentElement.firstChild.data+' needs a whole number from '+input.min+' to '+input.max+'.');
+        }
+        return input.valueAsNumber;
+    }
+    function recipe() {
+        const offset=integer(start);
+        if (offset===null) return;
+        const length=integer(seconds,true);
+        if (length===null) return;
+        const config={schema:'videobench.sweep.v1',seconds:length ?? 'end',variants:[]};
+        if (offset) config.start_seconds=offset;
+        for (const v of variants) {
+            const row={preset:v.preset.value};
+            for (const key of [v.mode.value,'max_gop','max_b_frames','width','height']) {
+                const n=integer(v[key],key!==v.mode.value);
+                if (n===null) return;
+                if (n!==undefined) row[key]=n;
+            }
+            if (!!row.width!==!!row.height) return reject(row.width ? v.height : v.width,'Set both dimensions or clear both for source size.');
+            const format=v.pixel_format.value;
+            if (row.width%2 && !format.startsWith('yuv444')) return reject(v.width,'Choose an even width for 4:2:0 or 4:2:2.');
+            if (row.height%2 && format.startsWith('yuv420')) return reject(v.height,'Choose an even height for 4:2:0.');
+            if (format!=='yuv420p') row.pixel_format=format;
+            if (v.codec.value!=='libx264') row.codec=v.codec.value;
+            if (v.fps.value) row.fps=v.fps.value;
+            if (v.audio_kbps.value) row.audio_kbps=Number(v.audio_kbps.value);
+            config.variants.push(row);
+        }
+        return config;
+    }
+    current.addEventListener('change',()=>choose(current.selectedIndex));
+    add.addEventListener('click',()=>append(18,variants[current.selectedIndex]));
+    remove.addEventListener('click',()=>{
+        if (variants.length<=1) return;
+        const i=current.selectedIndex;
+        variants.splice(i,1)[0].box.remove();
+        current.remove(current.length-1);
+        choose(Math.min(i,variants.length-1));
+    });
+    editor.addEventListener('input',()=>{note.textContent='Changes stay here until you export.'});
+    download.addEventListener('click',()=>{
+        const config=recipe();
+        if (!config) return;
+        const link=node('a');
+        link.download='settings.json';
+        link.href=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)+'\n'],{type:'application/json'}));
+        editor.append(link);
+        link.click();
+        link.remove();
+        setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+        note.textContent='Export requested for '+variants.length+(variants.length===1?' variant.':' variants.');
+    });
+    open.addEventListener('click',()=>{player.stop();dialog.showModal();dialog.scrollTop=0});
+    close.addEventListener('click',()=>dialog.close());
+    append(18);
+    append(26);
+    choose(0);
+}
+mountEncoderEditor();
