@@ -4,6 +4,33 @@
 set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+if [ "${1:-}" = "--long-profile" ]; then
+    # Exercise the real match call across the 2,048-frame regional cutoff.
+    # No VMAF evaluation is needed to check a known one-to-one source clock.
+    ffmpeg -nostdin -n -v error -f lavfi -i testsrc2=s=320x180:r=60 -frames:v 2120 \
+        -c:v ffv1 -threads 2 "$tmp/a.nut"
+    ffmpeg -nostdin -n -v error -i "$tmp/a.nut" -c:v libx264 -crf 40 -g 60 -threads 2 "$tmp/b.mp4"
+    python3 -IB - "$tmp" <<'PYTHON'
+from pathlib import Path
+import runpy
+import shutil
+import sys
+api = runpy.run_path('../../tools/scaled_vmaf.py')
+options = api['match_options']
+assert '--regional-recovery' in options([2048, 2048])
+assert '--regional-recovery' not in options([2048, 2049])
+assert options([2049, 2048]) == options([2048, 2049])
+root = Path(sys.argv[1])
+media = api['Media']({key: shutil.which(key) for key in ('framealign', 'ffmpeg')})
+n = 2120
+clock = dict(output_time_base='1/60', pictures=[dict(output_pts=i) for i in range(n)])
+pairs = api['match'](media, [root/'a.nut', root/'b.mp4'], [clock, clock], [n, n])
+assert all(i == j for i, j, _ in pairs)
+assert len(pairs) >= n * 0.95, len(pairs)
+print('PASS long-file tracking', len(pairs), '/', n, 'matched, zero wrong pairs')
+PYTHON
+    exit 0
+fi
 contents="$tmp/Scoring.app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources/Experiment"
 for script in picture_plan scan_prepare scaled_vmaf; do

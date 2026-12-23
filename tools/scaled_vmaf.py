@@ -193,11 +193,19 @@ def ordered(pairs, counts):
     return pairs
 
 
+def match_options(counts):
+    if max(counts) <= 2048:
+        return scan.SCALED_VMAF_MATCH
+    # The CLI's regional flag also enables enhanced tracking. Above its
+    # 2,048-picture cap, omit only the regional pass. Keep the same thumbnail
+    # profile as the short-file path and the browser's Options::enhanced().
+    base = tuple(flag for flag in scan.SCALED_VMAF_MATCH if flag != '--regional-recovery')
+    return (*base, '--temporal', '--check-mixes', '--recover-overlays', '--texture',
+            '--blend-guard', '--context', '--guard-replays', '--guard-chroma')
+
+
 def match(media, prepared, recipes, counts):
-    # Regional recovery retains extra source data and the CLI enforces a
-    # 2,048-frame limit. Keep full-file SADD and file recovery on longer jobs.
-    options = scan.SCALED_VMAF_MATCH if max(counts) <= 2048 else tuple(
-        option for option in scan.SCALED_VMAF_MATCH if option != '--regional-recovery')
+    options = match_options(counts)
     proc = subprocess.run([media.tools['framealign'], *options,
                            '--', *prepared], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, env={**os.environ, 'FRAMEALIGN_FFMPEG': str(media.tools['ffmpeg'])},

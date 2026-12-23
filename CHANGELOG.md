@@ -4,6 +4,7 @@
 
 * [Measure more local file types](NATIVE-VMAF.md#which-clips-work) through the extended decoder. Check MOV, MKV, WebM and supported broadcast recordings without making another lossy encode first.
 * Read up to 4,096 frame positions per file. Use a reduced working grid for long comparisons and show it with the measured format. Keep real gaps and report scored pairs.
+* Keep enhanced tracking on Mac above 2,048 frames. Only the extra regional pass stops at that limit. Check the boundary with `cd desktop/macos && sh tests/scaled/check.sh --long-profile`.
 * Label HLG base-layer comparisons separately. Decline mixed HLG and SDR inputs and unsupported transfers.
 * The coordinated Beta 12 tag keeps the earlier Mac 12.0 and browser input profile. This follow-up changes the player and its scoring helpers. The matching engine and filter versions are unchanged.
 
