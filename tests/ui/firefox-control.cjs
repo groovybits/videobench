@@ -64,13 +64,39 @@ run(async ({p,click,text,fixture,done,requests})=>{
   assert.equal(new Set(byID.values()).size,64,'the hold is the only repeated card in a file');
   let source = readFileSync(join(__dirname,'../../lab/videobench/bench.js'),'utf8');
   const trace=process.env.VIDEOBENCH_TRACE_CLOCK==='1';
+  const lose=process.env.VIDEOBENCH_LOSE_CALLBACK==='1';
+  function after(mark, code) {
+    assert.equal(source.split(mark).length,2,'review hook for '+mark);
+    source=source.replace(mark,()=>mark+code);
+  }
   if (trace) {
-    const stamp='const timeUs = Math.round(meta.mediaTime * 1000000);';
-    source=source.replace(stamp,stamp+`
-                window.clockTrace.push([side,rate,meta.presentedFrames,timeUs,Math.round(video.currentTime*1e6),samples.length]);`)
-      .replace('if (!improvesCapture(e, fresh)) throw e;',`window.clockTrace.push({prior:e.samples.length,fresh:fresh.samples.length,
-                           mismatch:e.samples.flatMap((s,i)=>samePixels(s.image,fresh.samples[i]?.image??s.image)?[]:[i])});
-                       if (!improvesCapture(e, fresh)) throw e;`);
+    after('const timeUs = Math.round(meta.mediaTime * 1000000);',`
+      window.clockTrace.push([side,rate,meta.presentedFrames,timeUs,Math.round(video.currentTime*1e6),samples.length,pendingUs??null]);`);
+    after('const missed = skipped || metadata.countMismatch || metadata.uncertainTail;',`
+      window.clockTrace.push({side,rate,missed,metadata,err:err?.message,pts:samples.map(s=>s.timeUs)});`);
+    after('const fresh = await attempt(.25);',`
+      window.clockTrace.push({prior:e.samples.length,fresh:fresh.samples.length,
+        mismatch:e.samples.flatMap(s=>{
+          const other=fresh.samples.find(t=>t.timeUs===s.timeUs);
+          return other&&samePixels(s.image,other.image)?[]:[s.timeUs];
+        })});`);
+    after('if (improvesCapture(clip, next)) clip = next;',`
+      window.clockTrace.push({side:id,kept:clip.samples.length,accepted:clip===next});`);
+  }
+  if (lose) {
+    // Suppress delivery once on the initial read of the unedited input.
+    // Keep the native counter intact. The replay gets no replacement pixels or timestamps.
+    after('let presentationTimer, pendingUs;',`
+      if (window.injectLoss && file.name==='cards.mp4' && !seek) {
+        window.attempts.push([side,rate]);
+        const request=video.requestVideoFrameCallback.bind(video);
+        video.requestVideoFrameCallback=fn=>request(function observe(now,meta) {
+          if (rate===.5 && Math.round(meta.mediaTime*1e6)===1750000 && !window.omissions) {
+            window.omissions++;
+            callback=request(observe);
+          } else fn(now,meta);
+        });
+      }`);
   }
   const anchor = 'const data = {...summarize(sequences, pairs),reason,starts,metadata};';
   assert.equal(source.split(anchor).length,2,'review sample observation hook');
@@ -82,13 +108,22 @@ run(async ({p,click,text,fixture,done,requests})=>{
   const failures = [];
   for (const [label,left,right] of [['cut',a,b],['reverse cut',b,a],['unrelated',a,c],['reverse unrelated',c,a]]) {
     if (await p.locator('#clear').isEnabled()) await click('clear');
-    await p.evaluate(()=>{window.cards=null;window.clockTrace=[];});
+    await p.evaluate(inject=>{
+      window.cards=null;window.clockTrace=[];window.injectLoss=inject;window.attempts=[];window.omissions=0;
+    },lose && label.includes('cut'));
     await p.locator('#a').setInputFiles(left.file);
     await p.locator('#b').setInputFiles(right.file);
     await click('compare');
     await done();
     const captured = await p.evaluate(()=>window.cards);
     if (trace) console.log('trace',label,JSON.stringify(await p.evaluate(()=>window.clockTrace)));
+    if (lose && label.includes('cut')) {
+      const side=left===a?'A':'B';
+      const probe=await p.evaluate(()=>[window.omissions,window.attempts]);
+      console.log(label,'omitted callbacks and reads',probe);
+      if (JSON.stringify(probe)!==JSON.stringify([1,[[side,.5],[side,.25]]]))
+        failures.push({label,expected:'one suppression and a single slower read on '+side,probe});
+    }
     if (!captured) {
       failures.push({label,error:await text('status')});
       continue;

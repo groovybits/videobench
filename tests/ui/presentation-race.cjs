@@ -22,7 +22,9 @@ const code=[
 
 const correctionCases = ['interior','opening','both','missing','wrongCount','dropped','noQuality',
   'hardSkip','badReplay','unseen','uneven','lateStart','wrongDuration','nextGap'];
+const lateCases = ['lateRecover','lateRepeat','lateChanged','lateSourceGap'];
 async function probe(mode) {
+  const late = lateCases.includes(mode);
   const terminal = ['terminal','terminalChange','terminalWarning'].includes(mode);
   const correction = correctionCases.includes(mode);
   const opening = ['opening','both','badReplay'].includes(mode);
@@ -44,8 +46,10 @@ async function probe(mode) {
       next(100,{mediaTime:n/16,presentedFrames:++count,expectedDisplayTime:100+lead});
     }
     const v={
-      duration:correction?(mode==='wrongDuration'?6:5)/16:mode==='leap'?3:1,
-      getVideoPlaybackQuality:!correction || mode==='noQuality' ? undefined : () => ({
+      duration:late?2:correction?(mode==='wrongDuration'?6:5)/16:mode==='leap'?3:1,
+      getVideoPlaybackQuality:late ? () => ({
+        totalVideoFrames:mode==='lateSourceGap'?31:32,droppedVideoFrames:0
+      }) : !correction || mode==='noQuality' ? undefined : () => ({
         totalVideoFrames:mode==='wrongCount'?6:mode==='missing'?4:5,
         droppedVideoFrames:mode==='dropped'?1:0
       }),
@@ -66,6 +70,19 @@ async function probe(mode) {
         v.paused=false;
         rates.push(v.playbackRate);
         queueMicrotask(()=>{
+          if (late) {
+            // Distinguish a real PTS gap from losing the callback at 1.750 s.
+            // A second read may repeat the loss or disagree on an earlier picture.
+            for (let i=0;i<32;i++) {
+              if (i===28) {
+                if (mode==='lateSourceGap') continue;
+                if (rates.length===1 || mode==='lateRepeat') { count++; continue; }
+              }
+              frame(i,mode==='lateChanged' && rates.length===2 && i===27 ? 99 : i);
+            }
+            v.onended();
+            return;
+          }
           if (terminal) {
             frame(0);frame(1);frame(2);frame(3,2);
             if (rates.length===2 && mode==='terminalWarning') count++;
@@ -174,7 +191,16 @@ async function probe(mode) {
     const r=await result;
     assert.equal(!!r.metadata[0].clockRestart,['restart','corrected','origin','terminal'].includes(mode));
     if(mode==='corrected') assert.equal(r.metadata[0].callbackMisses,4);
-    if (correction) {
+    if (late) {
+      const recovered=mode==='lateRecover';
+      const warn=mode==='lateRepeat'||mode==='lateChanged';
+      const ids=Array.from({length:32},(_,i)=>i).filter(i=>recovered||i!==28);
+      assert.deepEqual(Array.from(r.sequences[0],s=>[s.timeUs,s.image.data[0],s.interrupted]),
+        ids.map(i=>[62500*i,i,warn&&i===29]),mode);
+      assert.equal(r.skipped[0],warn,mode);
+      assert.equal(r.metadata[0].countMismatch,warn,mode);
+      assert.equal(r.metadata[0].callbackMisses,Number(warn),mode);
+    } else if (correction) {
       const clip=r.metadata[0];
       assert.equal(clip.clockCorrections,proven?(mode==='both'?2:1):0,mode);
       assert.equal(r.skipped[0],!proven,mode);
@@ -192,7 +218,7 @@ async function probe(mode) {
       assert.equal(r.skipped[0],keepFirst||['keepCorrection','leap','segment','corrected','gap','twice','disagree'].includes(mode));
     }
   }
-  const retry=terminal||(correction&&!proven)||['keepCorrection','segment','origin','corrected','eof','restart','mismatch','reset','equal','more','lost','changed','supersede','gap','twice','disagree'].includes(mode);
+  const retry=(late&&mode!=='lateSourceGap')||terminal||(correction&&!proven)||['keepCorrection','segment','origin','corrected','eof','restart','mismatch','reset','equal','more','lost','changed','supersede','gap','twice','disagree'].includes(mode);
   assert.deepEqual(rates,mode==='abortPrime'?[]:retry?[.5,.25]:[.5]);
   assert.equal(timers.size,0);
   assert.equal(removed,mode==='abortPrime'?1:rates.length);
@@ -200,7 +226,7 @@ async function probe(mode) {
 }
 (async()=>{
   const timeout=setTimeout(()=>{throw Error('Capture did not settle');},3000);
-  const modes=[...correctionCases,'terminal','terminalChange','terminalWarning','keepCorrection','segment','leap','coarse','origin',
+  const modes=[...lateCases,...correctionCases,'terminal','terminalChange','terminalWarning','keepCorrection','segment','leap','coarse','origin',
     'prime','noPaint','abortPrime','gap','twice','normal','more','lost','changed','disagree','corrected','eof','reset','resetNoGap','mismatch','restart','equal','backward','supersede','abort'];
   for (const mode of modes) await probe(mode);
   clearTimeout(timeout);

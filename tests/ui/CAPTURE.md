@@ -4,6 +4,33 @@ Run `node tests/ui/card-rows.cjs` to check the repeated-card diagnostics. Then r
 
 The strict test compares every captured card and clock, then every CSV field in the five-column control. A missing capture can renumber later samples. A separate diagnostic uses both card identities, presentation times and the signed offset to distinguish those index shifts from wrong-picture pairs. A shifted row still fails the strict comparison. Missing cards, incomplete runs, extra rows and unrelated sources remain separate checks.
 
+## Lose one callback on a separate file
+
+Run each browser separately with FFmpeg and FFprobe installed. These switches affect the generated test page only.
+
+```sh
+node tests/ui/presentation-race.cjs
+VIDEOBENCH_FIREFOX=1 VIDEOBENCH_LOSE_CALLBACK=1 VIDEOBENCH_TRACE_CLOCK=1 node tests/ui/firefox-control.cjs
+VIDEOBENCH_WEBKIT=1 VIDEOBENCH_LOSE_CALLBACK=1 VIDEOBENCH_TRACE_CLOCK=1 node tests/ui/firefox-control.cjs
+```
+
+In both input orders the test withholds delivery of the 1.750 s picture on the first read of the 32-picture source. The browser still advances its presentation counter. It must take one slower read of that deck, keep every card at its original time, export exactly 27 eligible pairs with the correct offsets and reject unrelated clips. The edited source contains a deliberate hold and cut. The repeated card is ambiguous and excluded from the expected pairs.
+
+The trace records the deck, speed, presentation number, callback time, playback clock, sample count and pending time, then the retained times and counters for each pass. Times are in microseconds. The trace can change scheduling. Keep the separate ordinary run to check behavior without injection.
+
+The deterministic test also repeats the loss on both passes, changes a pixel on the retry and checks a genuine source gap. It requires a warning when the read remains incomplete or the retry changes a retained picture. It leaves a genuine timestamp gap intact and requires no slower read in that case.
+
+### Observed on December 23, 2026
+
+The control used generated 16 fps AVC files with FFmpeg and FFprobe 9.0.1, Node 24.24.0 and Playwright 1.62.1 on macOS. The player was unchanged from [the development build](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/lab/videobench/bench.js).
+
+| Desktop engine | Browser frame total on both reads | Pictures retained on the affected deck | Eligible pairs A/B and B/A | Unrelated pairs A/B and B/A |
+| --- | --- | --- | --- | --- |
+| Firefox 153 | 32 | 31 then 32 | 27/27 and 27/27 | 0 and 0 |
+| WebKit 26.5 | 0 | 31 then 32 | 27/27 and 27/27 | 0 and 0 |
+
+The presentation counter jumped by one missing delivery in both engines. The total from `getVideoPlaybackQuality()` alone could not identify that loss in WebKit. All four affected captures recovered their original image IDs and presentation times on the slower read. This reproduces a specific lost delivery. It does not establish why an earlier ordinary Firefox capture missed that picture, how often interruptions occur, or how an iPhone would behave.
+
 ## Earlier capture work
 
 These checks run against generated files on the research branch. They do not measure the accuracy of automatic alignment. The source pictures, presentation callbacks, retained samples and accepted pairs count different things.
