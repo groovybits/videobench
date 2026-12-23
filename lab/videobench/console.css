@@ -472,3 +472,61 @@ header .gvb span{color:#92edd4}
 @media screen and (max-width:1060px){header .intro .eyebrow span{display:none}}
 @media screen and (max-width:420px){header .intro .gvb{font-size:clamp(.95rem,4.7vw,1.21rem)}}
 @media screen and (max-width:360px){header .intro .eyebrow{display:none}}
+
+/* A short first reading and a longer measurement need the same space.
+   Fit columns to the instrument width, never to the current frame's digits. */
+@media screen {
+ .bay .pv-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8ch),1fr))}
+ .bay .pa-deck .pv-values{grid-template-columns:repeat(auto-fit,minmax(min(100%,23ch),1fr))}
+ .bay .pv-values>span{min-width:0;overflow-wrap:anywhere}
+ .bay .pa-deck .pv-title{display:grid;grid-template-columns:auto minmax(0,1fr)}
+ .bay .pa-deck .pv-title span{text-align:right}
+ .bay .trace:has(input) figcaption{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,27ch),1fr))}
+ .bay .trace:has(input) figcaption span{text-align:right}
+ .bay .cd-map{container-type:inline-size}
+ @container (max-width:23rem){
+  .bay .cd-time{min-height:2lh}
+ }
+ @container (max-width:16rem){
+  .bay .pa-deck .pa-note{min-height:2lh}
+ }
+}
+@media screen and (min-width:1180px){
+ /* Extra lines in an instrument can extend the page without stretching the transport. */
+ .review:not(:fullscreen){height:var(--height)}
+}
+
+/* Keep the archive controls out of the transport and the printout. */
+#saved-results{appearance:none;color:var(--aqua);font:inherit;font-weight:600;background:none;border:0;padding:0 6px;min-height:28px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.limit:has(#saved-results:not([hidden])){display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:0 6px}
+.limit:has(#saved-results:not([hidden])) span{display:none}
+@media(max-width:440px){.rack .limit:has(#saved-results:not([hidden])) a{display:none}}
+#results-drawer{box-sizing:border-box;width:min(92vw,29rem);max-height:90dvh;overflow:auto;color:var(--ink);background:#19262e;border:1px solid #67747a;border-radius:10px;box-shadow:0 18px 60px #0009;padding:20px;margin:auto}
+#results-drawer::backdrop{background:#070f15b8}
+#results-drawer h2{font:700 1.2rem var(--mono);text-transform:none;letter-spacing:0}
+#results-drawer p{font:normal .94rem/1.45 system-ui,sans-serif;color:#d6e1e5;margin:14px 0}
+#results-drawer .saved-actions{display:flex;gap:8px;flex-wrap:wrap}
+#results-drawer .console-key{padding:9px 12px}
+#results-drawer #saved-note{color:var(--aqua);font-weight:600}
+#results-drawer #forget-results{color:#ffbc99}
+
+/* Native selects can report the longest option as their intrinsic width.
+   Keep that measurement out of the deck grid. Only the closed label elides. */
+@media screen {
+ .inputs{grid-template-columns:minmax(0,1fr)}
+ .rack,.deck{min-width:0}
+ #variant-switch{contain:inline-size;max-width:100%;overflow:clip;overflow-clip-margin:5px}
+ #variant{max-width:100%}
+}
+@media screen and (min-width:961px) and (max-width:1670px) {
+ .rack>.bar{padding-inline:6px}
+ .rack>.bar:has(#saved-results:not([hidden])) h2{font-size:.63rem;letter-spacing:.07em;gap:6px}
+ .rack>.bar .limit:has(#saved-results:not([hidden])){font-size:.71rem;gap:4px}
+ .rack>.bar #saved-results{padding-inline:2px}
+}
+@media screen and (min-width:1180px) and (max-width:1550px) {
+ .rack .cue label{font-size:.69rem}
+ .rack .deck .cue{gap:4px}
+ .rack .cue button:last-child{padding-inline:4px}
+ .rack #analysis-range{padding-inline:5px;gap:4px}
+}

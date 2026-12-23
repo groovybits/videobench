@@ -11,7 +11,7 @@ from pathlib import Path
 # relative to this file only, then restore the original import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from suite_members import repositories
+    from suite_members import release_stage, repositories
 finally:
     sys.path.pop(0)
 
@@ -33,10 +33,10 @@ def git(path, *args):
 
 def check(remote):
     version = spec['version']
-    require(re.fullmatch(r'\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?', version), 'Invalid suite version')
+    stage = release_stage(version)
+    require(stage, 'Invalid suite version')
     require(tag == 'suite-v' + version, 'Unexpected tag')
-    require(spec['stage'] == (version.split('-')[1].split('.')[0] if '-' in version else 'stable'),
-            'Stage does not match version')
+    require(spec['stage'] == stage, 'Stage does not match version')
     require(spec['release'] == 'https://github.com/groovybits/videobench/releases/tag/' + tag,
             'Incorrect release URL')
     require(json.loads((ROOT / 'package.json').read_text())['version'] == version, 'Incorrect package version')
@@ -52,6 +52,9 @@ def check(remote):
     require('/' + tag + '/compose.registry.yaml' in tools, 'Tools must link the matching Compose file')
     members = repositories(version)
     require(set(spec['components']) == set(members), 'Incomplete release set')
+    require(spec['browser_matcher'] == {k: spec['components']['core'][k]
+                                        for k in ('source','revision','version')},
+            'Browser matcher and native core differ')
     require(set(spec['test_support']) == {'ph'}, 'Missing package integration checks')
     require(set(spec['components']['filter']['filters']) == {'framealign','phalign','audioalign','avalign'}
             and ('rog' not in members or spec['components']['rog']['filters'] == ['roguedetect']), 'Incomplete filter list')

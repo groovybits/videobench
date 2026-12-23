@@ -2,6 +2,12 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
+## Beta 8.1 · Mac build 8.1
+
+The Mac app bundles the same player files as suite `0.2.0-beta.8.1`. The picture monitor stays in place as the chart values change. The app retains its existing bundle identifier. Finder shows `0.2.0` with build `8.1`.
+
+Use **Report** to export a comparison you want to keep on the Mac. The app chooses a new local server port at launch. WebKit treats different ports as separate storage origins, so browser saves cannot reliably carry over between launches.
+
 ## Beta 8 · Mac build 8.0
 
 Build 8.0 packages the shared Beta 8 player and matcher from this checkout. The bundled manifest records the suite version `0.2.0-beta.8` and hashes for the player files. Finder shows `0.2.0` with build `8.0`. The standard build keeps the existing application identity. Use `--preview` for a separate installation.

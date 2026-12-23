@@ -1,11 +1,11 @@
 {
   "suite": "Ensomnia Labs video tools",
-  "version": "0.2.0-beta.8",
-  "tag": "suite-v0.2.0-beta.8",
+  "version": "0.2.0-beta.8.1",
+  "tag": "suite-v0.2.0-beta.8.1",
   "stage": "beta",
-  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8",
+  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8.1",
   "components": {
-    "videobench": { "source": "groovybits/videobench", "revision": "suite-v0.2.0-beta.8" },
+    "videobench": { "source": "groovybits/videobench", "revision": "suite-v0.2.0-beta.8.1" },
     "core": { "source": "groovybits/framealign", "revision": "1102fe8d54f566ca561d9726872af10450d6786f", "crate": "framealign", "version": "0.3.0-beta.8" },
     "filter": { "source": "groovybits/ffmpeg-phalign", "revision": "5207c1717d9a778e74d006c3a26dbacbbceddac9", "crate": "ffmpeg-phalign", "version": "0.2.0-beta.8", "filters": ["framealign", "phalign", "audioalign", "avalign"] },
     "gallery": { "source": "groovybits/hls-video-gallery", "revision": "98cc32d11164d0c5f7bc5dd1ac7e93dfb145900e", "version": "1.5.3" }

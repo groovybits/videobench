@@ -4,15 +4,19 @@
 
 Load a master in A and compare up to six encodes in B. Follow the picture and audio traces to a moment worth inspecting, then rate the result and export your observations.
 
+**Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.
+
+**Keep a result.** On a trusted browser, open **Saved results → Save current result** for each comparison you want to keep. Later, load the same videos in the same order, set the original starts and analysis length and choose **Reopen result**. The player checks the full contents of each file. See [storage limits and removal](SECURITY.md#saved-results). The Mac preview supports switching in one window. Export CSV before closing it.
+
 [Run an encoding experiment](EXPERIMENTS.md) · [Try generated clips](tests/ui/PLAYBACK-LAB.md) · [Mac preview](desktop/macos/README.md) · [Release checks](RELEASE.md#beta-3-to-stable)
 
 The player has used the GroovyVideoBench name since Beta 7. Beta 6 ships as VideoBench. Existing URLs, repository, image names and command names stay compatible.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 8 prerelease.** See the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8) for available artifacts. [FrameAlign 0.3.0-beta.8](https://crates.io/crates/framealign/0.3.0-beta.8) and [FFmpeg PHAlign 0.2.0-beta.8](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.8) are the target package versions. Check the registry before installing or use the pinned source. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build. The Mac preview remains a separate local build. For rollback use the [Beta 7 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7).
+**Beta 8.1 prerelease.** See the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8.1) for available artifacts. [FrameAlign 0.3.0-beta.8](https://crates.io/crates/framealign/0.3.0-beta.8) and [FFmpeg PHAlign 0.2.0-beta.8](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.8) are unchanged in this player update. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build. The Mac preview remains a separate local build. For rollback use the [Beta 8 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8).
 
-**Ensomnia Labs video tools · Beta 8** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Beta 8.1** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 

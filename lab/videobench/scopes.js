@@ -242,7 +242,10 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         return sound==='a'?pair.reference:pair.candidate;
     };
     const clip=()=>getResult()?.sequences[sound==='a'?0:1];
-    const sourceTime=()=>clip()[idx()].timeUs/1e6;
+    // Interpolate within the displayed interval. A skipped index is not
+    // necessarily missing audio: A's timeline already includes its hold.
+    const sourceTime=()=> (clip()[idx()].timeUs+elapsed)/1e6;
+    let correctedAt=-Infinity;
     // WebKit can still have range requests in flight after pause or mute.
     // Keep at most one URL per deck for the current result. Eject, clear,
     // replacing a file or changing an in-point all reset the result.
@@ -258,15 +261,35 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
             audio.onloadedmetadata=audio.onerror=null;
             audio.pause();audio.removeAttribute('src');audio.load();audio=null;
         }
-        if(toneSource){toneSource.stop();toneSource.disconnect();gain.disconnect();toneSource=null}
-        if(ctx){ctx.close().catch(()=>{});ctx=null}
+        fadeTone();
+        if(ctx){
+            const closing=ctx;
+            ctx=null;
+            setTimeout(()=>closing.close().catch(()=>{}),30);
+        }
+        correctedAt=-Infinity;
     }
     function announce(){
         hint.textContent=sound==='off'?'Muted': (files[sound]?'Source '+sound.toUpperCase()+' · native audio if present':'Demo tone '+sound.toUpperCase())+
             (changes?' · '+changes+' timing jump'+(changes===1?'':'s'):'');
     }
+    // A direct stop/start can splice a tone at an arbitrary sample.
+    // Crossfade on the audio clock, independently of animation frames.
+    function fadeTone() {
+        if (!toneSource) return;
+        const old=toneSource, envelope=gain, now=ctx.currentTime;
+        envelope.gain.cancelScheduledValues(now);
+        envelope.gain.setTargetAtTime(0,now,.002);
+        old.onended=()=>{old.disconnect();envelope.disconnect()};
+        old.stop(now+.016);
+        toneSource=null;
+    }
     function cueTone(buffer) {
-        if(toneSource){toneSource.stop();toneSource.disconnect()}
+        fadeTone();
+        gain=ctx.createGain();
+        gain.gain.setValueAtTime(0,ctx.currentTime);
+        gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.002);
+        gain.connect(ctx.destination);
         toneSource=ctx.createBufferSource();
         toneSource.buffer=buffer;
         toneSource.playbackRate.value=rate;
@@ -284,9 +307,6 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
                 ctx=new AudioContext();
                 const buffer=ctx.createBuffer(1,samples.length,sampleRate);
                 buffer.copyToChannel(samples,0);
-                gain=ctx.createGain();
-                gain.gain.value=demoGain();
-                gain.connect(ctx.destination);
                 previous=idx();
                 cueTone(buffer);
                 ctx.resume().catch(failed);
@@ -298,22 +318,34 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
             if (!audioURLs.has(sound)) audioURLs.set(sound, URL.createObjectURL(files[sound]));
             a.src=audioURLs.get(sound);
             a.onerror=failed;
-            a.onloadedmetadata=()=>{if(stamp===token){a.currentTime=sourceTime();a.playbackRate=rate}};
-            a.currentTime=sourceTime();previous=idx();
+            a.onloadedmetadata=()=>{
+                if (stamp!==token) return;
+                const target=sourceTime();
+                if (Math.abs(a.currentTime-target)>.015) a.currentTime=target;
+                a.playbackRate=rate;
+                correctedAt=performance.now();
+            };
+            previous=idx();
             a.play().catch(failed);
         } catch { failed() }
     }
     function followAudio(from) {
         if(!playing||sound==='off')return;
         const n=idx();
-        const jumped=previous>=0 && (n-previous!==current-from || Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(from)))>15000);
+        const shift=previous<0?0:Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(from)));
+        const jumped=previous>=0 && (n-previous!==current-from || shift>15000);
         previous=n;
         if(jumped){
             changes++;announce();
-            if(toneSource)cueTone(toneSource.buffer);
+            if(toneSource && shift>15000)cueTone(toneSource.buffer);
         }
-        if(audio&&audio.readyState>=1&&(jumped||(!audio.seeking&&Math.abs(audio.currentTime-sourceTime())>.105))){
-            audio.currentTime=sourceTime();
+        // Keep reporting every map jump, but don't flush the audio decoder
+        // for cadence jitter or while a previous correction is still settling.
+        if(!audio || audio.readyState<1 || audio.seeking)return;
+        const target=sourceTime(), now=performance.now();
+        if (Math.abs(audio.currentTime-target)>.105 && (shift>105000 || now-correctedAt>=350)) {
+            correctedAt=now;
+            audio.currentTime=target;
             if(audio.paused&&playing)audio.play().catch(()=>{});
         }
     }
@@ -359,7 +391,16 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         }
         if(due!==from){seek(due);followAudio(from)}
         if(due===n-1 && elapsed>=Math.max(1,clock(due)-clock(due-1))){
-            if(loop){seek(0);elapsed=0;startAudio()}
+            if(loop){
+                seek(0);elapsed=0;
+                // Reuse the decoder or tone buffer across loops.
+                if (toneSource) {previous=idx();cueTone(toneSource.buffer)}
+                else if (audio && audio.readyState>=1) {
+                    previous=idx();correctedAt=performance.now();
+                    audio.currentTime=sourceTime();
+                    if(audio.paused)audio.play().catch(()=>{});
+                } else startAudio();
+            }
             else {stop();return}
         }
         timer=playbackFrame(step);

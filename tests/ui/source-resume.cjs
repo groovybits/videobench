@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname,'../../lab/videobench/bench.js'),'utf8');
 const code = source.slice(source.indexOf('function sourceSession('), source.indexOf('function openSource('));
-function scenario(mac, audible, late, wait) {
+function scenario(mac, audible, late, wait, skew) {
     let tick;
     const document={hidden:false}, ui={setAttribute(){}};
     const session=vm.runInNewContext(code+'\nsourceSession',{
@@ -27,25 +27,24 @@ function scenario(mac, audible, late, wait) {
     tick(520);
     const lagging=audible==='b'?a:b;
     const other=lagging===a?b:a;
-    lagging.video.currentTime=lagging.start+1.305;
+    lagging.video.currentTime=lagging.start+1.493-skew;
     other.video.currentTime=other.start+1.493;
     lagging.video.seeking=wait;
     tick(late?1250:mac?620:800);
-    const recover=mac&&!late;
-    assert(Math.abs(lagging.video.currentTime-lagging.start-(recover&&!wait?1.493:1.305))<1e-6);
-    // Outside the return interval the original master still leads. Deck B
-    // follows A at the ordinary audible threshold of 120 ms.
-    const followsA=!recover && audible==='b';
-    assert.equal(other.video.currentTime,other.start+(followsA&&!wait?1.305:1.493));
+    const recover=(mac&&!late)||skew>.25;
+    assert(Math.abs(lagging.video.currentTime-lagging.start-(recover&&!wait?1.493:1.493-skew))<1e-6);
+    // Never seek the audible decoder even if a muted master lags.
+    assert.equal(other.video.currentTime,other.start+1.493);
+    if (!recover && !wait) assert.equal(lagging.video.playbackRate,1.04);
     if(wait) {
         lagging.video.seeking=false;
         tick(late?1340:mac?710:900);
-        assert.equal(other.video.currentTime,other.start+(followsA?1.305:1.493));
-        assert(Math.abs(lagging.video.currentTime-lagging.start-(recover?1.493:1.305))<1e-6);
+        assert.equal(other.video.currentTime,other.start+1.493);
+        assert(Math.abs(lagging.video.currentTime-lagging.start-(recover?1.493:1.493-skew))<1e-6);
     }
     transport.pause();
     assert.equal(tick,null);
 }
 for(const mac of [false,true]) for(const late of [false,true]) for(const wait of [false,true])
-    for(const audible of ['a','b',null]) scenario(mac,audible,late,wait);
-console.log('PASS 24 return, audible-deck, seek, browser and steady playback controls.');
+    for(const audible of ['a','b',null]) for (const skew of [.188,.33]) scenario(mac,audible,late,wait,skew);
+console.log('PASS 48 return, audible-deck, seek, browser and steady playback controls.');

@@ -1,15 +1,12 @@
-# GroovyVideoBench · Beta 8
+# GroovyVideoBench · Beta 8.1
 
-Compare a master and an encode, export a subset of matched frames, and inspect where their timing diverges. [Open the player](https://ensomnia.net/lab/videobench/) or [browse the three public tapes](https://ensomnia.net/hls-video-gallery/bench.html#shelf).
+[Open the player](https://ensomnia.net/lab/videobench/) · [Home installation](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.8.1/HOME.md) · [Previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8)
 
-## What changed
+* Graphs reserve room for changing labels. Long encode names stay inside the source decks on narrow desktops.
+* Source playback follows the audible deck. The other decoder can catch up while muted. While reviewing results, picture gaps remain visible without forcing a sound seek for every skipped picture. Demo tone changes use brief fades.
+* Choose up to six local encodes in B. Switch back to a completed comparison to restore its graphs, position and export. The Mac preview remembers comparisons in that window.
+* In a secure browser, **Saved results** can keep individual results including preview images, measurements and personal ratings on the device. Save each result explicitly. Reopen with the same two files and timing settings. The browser may evict this data. Use CSV for a separate record.
 
-* FrameAlign 0.3.0-beta.8 and FFmpeg PHAlign 0.2.0-beta.8 can report gap spans, quiet intervals, clock discontinuities, rate changes and field order. The pair limit applies after matching. A skipped interval alone cannot establish its cause.
-* Trimming one aligned video output now leaves the other running. In the 60-pair check, a seven-frame trim previously stopped the other side at eight. It now delivers all 60, in either direction.
-* GroovyVideoBench uses the matching Rust source in WebAssembly. The Mac preview is built locally from the shared player. HLS Video Gallery 1.5.3 adds a separate tape preview with explicit browser-local saves.
+The suite tags the same FrameAlign 0.3.0-beta.8, FFmpeg PHAlign 0.2.0-beta.8 and HLS Video Gallery 1.5.3 sources. Matching and native installs are unchanged. This prerelease covers player behavior. Mac builds remain local previews. Playback tests do not establish audio quality on every device.
 
-## Verify it
-
-[Clock tests](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_clock_runs.py) cover 583 timestamps on 11 generated inputs. The [74 independent-output and boundary checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_drain.py) exercise both output orders. [Build, run and verify](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.8/RELEASE.md#repeat-the-tests) or [run the image](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.8/HOME.md).
-
-Browser thumbnails and full-resolution native comparisons have different limits. The gallery retains each tool’s map. WebKit capture warnings can vary. Beta 9 covers memory and interruption checks, playback, tape persistence and real-device verification. The Mac source build has no public notarized installer. Check registry versions separately. [Previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7).
+[Player regression tests](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.8.1/tests/ui) · [Storage and privacy](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.8.1/SECURITY.md#saved-results) · [Roadmap](https://ensomnia.net/lab/roadmap/)

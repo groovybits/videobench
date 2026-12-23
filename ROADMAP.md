@@ -1,6 +1,6 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 8 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8)** · [FrameAlign 0.3.0-beta.8](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.8) and [FFmpeg PHAlign 0.2.0-beta.8](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.8). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
+**Beta 8.1 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8.1)** · [FrameAlign 0.3.0-beta.8](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.8.1) and [FFmpeg PHAlign 0.2.0-beta.8](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.8.1). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -26,6 +26,8 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 The existing regression suites protect working behavior. A new feature that breaks it must be corrected or held back. Known misses stay visible, with no percentage target for moving on. Two reserved sources remain sealed until the independent RC1 review.
 
 ## Beta 9 · Playback and reliability
+
+**Beta 8.1 · Player repairs** · Stabilize graphs and loaded decks, follow the selected sound, and restore each completed local comparison on switching encodes. Save individual results in the browser by choice. The Mac preview keeps them for the current window. The native engine and both crate versions stay on Beta 8.
 
 **In progress · 9.1** · Verify the combined buffer limit and peak memory, then interruption, cleanup and clear partial-output reporting. Start with the same Beta 8 pair and short, generated clips.
 

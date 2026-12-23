@@ -44,7 +44,9 @@ class AssetTests(unittest.TestCase):
         if "-beta." not in version:
             self.skipTest("Build numbering here applies only to coordinated betas")
         builder = runpy.run_path(str(ROOT / "desktop/macos/build.py"))
-        self.assertEqual(builder["BUILD"].split(".")[0], version.split("-beta.")[1])
+        # A coordinated beta N maps to build N.0, and beta N.M to build N.M.
+        beta = version.split("-beta.")[1]
+        self.assertEqual(builder["BUILD"], beta if "." in beta else beta + ".0")
         self.assertTrue(builder["PREVIEW_ID"].endswith(".b" + builder["BUILD"].replace(".", "-")))
 
     def test_reproducible_from_clean_archive(self):
@@ -70,6 +72,7 @@ class AssetTests(unittest.TestCase):
                 self.assertEqual((self.dest / "Web" / name).read_bytes(), data)
                 expected.append({"path": name, "size": len(data), "sha256": sha256(data).hexdigest()})
         self.assertEqual(info["files"], expected)
+        self.assertIn("lab/videobench/result-store.js", {item["path"] for item in expected})
 
     def test_rebuild_picks_up_player_changes(self):
         root = self.checkout()

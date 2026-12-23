@@ -17,7 +17,7 @@ for (const [page, entry] of [['index.html', 'bench.js'], ['tools.html', 'tools.j
     'worker-src': ["'self'"], 'img-src': ["'self'"], 'media-src': ['blob:']
   });
   assert.match(html, /name="referrer" content="no-referrer"/);
-  assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./' + entry + '?v=groovy8']);
+  assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./' + entry + '?v=patch81']);
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
     assert.match(html, /href="\.\/tools\.css\?v=beta8"/);
@@ -46,3 +46,8 @@ assert.match(command, /vmaf_v1\.0\.16_3d0h\.json/);
 assert.match(command, /version=vmaf_v0\.6\.1neg/);
 assert(!command.includes('user input'));
 console.log('PASS player and tools policies, static storage and rendering checks, 25 × 2,048 report rows, command isolation.');
+
+// Only the user-initiated comparison store can write device-local results.
+const store=file('result-store.js');
+assert.doesNotMatch(store,/\b(?:localStorage|sessionStorage|sendBeacon|fetch|XMLHttpRequest|WebSocket|innerHTML|outerHTML|insertAdjacentHTML|eval)\b/);
+assert.match(store,/indexedDB.open/);

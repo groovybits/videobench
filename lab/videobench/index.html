@@ -33,20 +33,20 @@
 <meta name="twitter:description" content="Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta name="twitter:image:alt" content="GroovyVideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.8","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.8.1","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
 <link rel="stylesheet" href="./bench.css?v=beta8">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=groovy8">
+<link rel="stylesheet" href="./console.css?v=patch81">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=groovy8"></script>
+<script type="module" src="./bench.js?v=patch81"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8" title="Beta 8 preview">Beta 8</a></div><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1></div>
+    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8.1" title="Beta 8.1 preview">Beta 8.1</a></div><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a class="tools-link" href="./tools.html" target="_blank" rel="noopener">Tools &amp; setup ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
@@ -57,7 +57,7 @@
       <div class="rack">
         <div class="bar row"><h2 id="select-title"><i aria-hidden="true"></i> Source decks</h2>
           <button id="deck-setup" type="button" aria-expanded="true" aria-controls="cue-a cue-b analysis-range feed-a feed-b" hidden>Hide setup</button>
-          <p class="limit" id="limits"><span>Local video stays on this device.</span> <a href="./tools.html#limits-details" target="_blank" rel="noopener">Clip requirements</a></p>
+          <p class="limit" id="limits"><button type="button" aria-haspopup="dialog" id="saved-results" hidden>Saved results</button><span>Local video stays on this device.</span> <a href="./tools.html#limits-details" target="_blank" rel="noopener">Clip requirements</a></p>
         </div>
         <div class="deck deck-a">
           <div class="deck-top">
@@ -246,9 +246,19 @@
     <section id="sync-panel" aria-label="Video offset and relative audio drift"></section>
   </div>
   <p class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
-    <span><strong>Local processing.</strong> Files stay in this tab. URLs contact their host directly. <span id="queue-mode"></span>.</span>
+    <span><strong>Local processing.</strong> Original files stay on this device. <span id="save-policy">Saving previews is optional.</span> URLs contact their host directly. <span id="queue-mode"></span>.</span>
   </p>
 </main>
+<dialog id="results-drawer" aria-labelledby="saved-title" aria-describedby="saved-help">
+  <div class="row"><h2 id="saved-title">Saved results</h2><button class="console-key" type="button" id="saved-close">Close</button></div>
+  <p id="saved-help">Switch encodes freely. Each completed comparison stays in this tab until you clear it or replace a source.</p>
+  <p>Save the current comparison in this browser to keep its preview pictures, measurements and ratings. Use a trusted device. The original videos and filenames stay out of storage.</p>
+  <div class="saved-actions"><button type="button" id="keep-result" class="console-key">Save current result</button><button type="button" id="open-result" class="console-key">Reopen result</button></div>
+  <p id="saved-note" role="status"></p>
+  <p>To reopen, select both files in the same order and use the same starts and analysis length. The player reads both files to check their contents. Renaming is fine.</p>
+  <p>Up to six results or 256 MiB. Oldest saves go first. Browser cleanup can remove them.</p>
+  <button type="button" class="console-key" id="forget-results">Delete saved results…</button>
+</dialog>
 <footer><a href="../about/">Christi Kennedy · Ensomnia Labs</a><a href="https://ensomnia.net/lab/roadmap/">Release roadmap</a><a href="https://github.com/groovybits/videobench">Source on GitHub</a><a href="./engine/NOTICE.txt">FrameAlign · LGPL-2.1-or-later</a><a href="./engine/source.zip">Matcher source ↓</a></footer>
 </body>
 </html>

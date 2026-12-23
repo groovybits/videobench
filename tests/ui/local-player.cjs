@@ -1,0 +1,37 @@
+const assert = require('node:assert/strict');
+const {rmSync} = require('node:fs');
+const {execFileSync,spawn} = require('node:child_process');
+const {join,basename} = require('node:path');
+const {once} = require('node:events');
+const {createInterface} = require('node:readline');
+const {chromium} = require('playwright');
+
+async function run(compare) {
+    const dir=execFileSync('sh',[join(__dirname,'fixtures.sh')],{encoding:'utf8'}).trimEnd();
+    assert.match(basename(dir),/^videobench\.[a-zA-Z0-9]{8}$/);
+    const server=spawn('python3',['-B','tools/serve.py','--port','0'],{
+        cwd:join(__dirname,'../..'),stdio:['ignore','pipe','inherit']});
+    let browser;
+    try {
+        const [url]=await once(createInterface({input:server.stdout}),'line',{signal:AbortSignal.timeout(8000)});
+        assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/videobench\/$/);
+        browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--mute-audio',
+            '--disable-background-networking','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
+        const p=await browser.newPage({viewport:{width:1400,height:980},serviceWorkers:'block'});
+        const issues=[];
+        p.on('pageerror',e=>issues.push(e.message));
+        p.on('request',r=>{
+            if (!r.url().startsWith('blob:') && (new URL(r.url()).origin!==new URL(url).origin ||
+                (r.method()==='POST' && (!r.url().includes('/_queue/') || r.postData())))) issues.push(r.url());
+        });
+        p.setDefaultTimeout(6500);
+        await p.goto(url);
+        await compare(p,name=>join(dir,name));
+        assert.deepEqual(issues,[]);
+    } finally {
+        server.kill();
+        try {await browser?.close();}
+        finally {rmSync(dir,{recursive:true,force:true});}
+    }
+}
+module.exports=fn=>run(fn).catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,11 +1,12 @@
-// GroovyVideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
+// GroovyVideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta8';
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
-import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=beta8';
+import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=patch81';
 import { mountPreview, prepareActivity } from './preview.js?v=groovy8';
-import { mountRatings } from './ratings.js?v=groovy8';
-import { mountConsole } from './console.js?v=groovy8';
+import { mountRatings } from './ratings.js?v=patch81';
+import { mountConsole } from './console.js?v=patch81';
+import { comparisonKey, loadComparison, saveComparison, clearComparisons } from './result-store.js';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -104,6 +105,7 @@ setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expande
 
 function sync() {
     $('variant').disabled = !!task;
+    $('saved-results').disabled = !!task;
     for (const side of sides) {
         $(side).disabled = !!task;
         $('eject-'+side).disabled=!!task||!$('pick-'+side).classList.contains('picked');
@@ -134,6 +136,7 @@ function sync() {
 }
 function reset(message, help = '') {
     ratings.hide();
+    completed = null;
     result = null;
     $('image').setAttribute('aria-label','Swipe between reference on the left and encode on the right');
     $('timeline').setAttribute('aria-label','Matched pair');
@@ -196,7 +199,14 @@ function choose(side, file, remote = false) {
 }
 $('span').addEventListener('input', () => {
     if (task) return;
+    invalidateComparisons();
     if (result) reset('Analysis range changed', 'Choose Inspect or Compare.');
+    sync();
+});
+$('avc-control').addEventListener('change', () => {
+    if (task) return;
+    invalidateComparisons();
+    if (result) reset('Decoder changed', 'Choose Inspect or Compare.');
     sync();
 });
 $('full').addEventListener('click', () => {
@@ -213,11 +223,120 @@ function clear() {
     sync();
     status('Inspect one deck or load both to compare.');
 }
-// Keep File handles and per-encode cue points only. One active B, one
-// comparison at a time. Session IDs survive a switch, never a replacement.
+// One completed local comparison per B slot. A new selection always gets a
+// fresh identity, even for files with equal names, sizes and modification dates.
 let variants = [], activeVariant = -1, selectionId = 0;
 const deckId = {a:0,b:0};
 let droppedB = false;
+let completed = null;
+const localFiles = {a:null,b:null};
+function comparisonFiles() {
+    return localFiles.a && localFiles.b ? {...localFiles} : null;
+}
+function comparisonSettings() {
+    if (!$('span').validity.valid || sides.some(side => !$('start-'+side).validity.valid)) return null;
+    const starts = Object.fromEntries(sides.map(side => [side,Math.round($('start-'+side).valueAsNumber*1e6)]));
+    if (!sides.every(side => Number.isSafeInteger(starts[side]) && starts[side]>=0)) return null;
+    const span = $('span').valueAsNumber;
+    return {starts,span:Number.isFinite(span) ? span : null,avc:trustedPreview && $('avc-control').checked};
+}
+function sameComparison(data, settings) {
+    const current = comparisonSettings();
+    return current && settings.avc === current.avc && settings.span === current.span &&
+        sides.every(side => data.starts[side] === current.starts[side]);
+}
+function comparisonSnapshot() {
+    if (task || !completed || !result || !sameComparison(result,completed) ||
+        sides.some(side => completed.files[side] !== localFiles[side])) return null;
+    return {result, position:picturePosition, split:$('split').valueAsNumber,
+        side:result.side ?? 0, positions:result.positions?.slice() || [0,0],
+        span:completed.span, avc:completed.avc, ratings:ratings.snapshot()};
+}
+function showRatings(votes) {
+    const label = variants[activeVariant]?.file.name || $('name-b').textContent;
+    ratings.show(result,{reference:deckId.a,encode:deckId.b,slot:Math.max(1,activeVariant+1),
+        count:variants.length||1, span:completed.span,
+        variant:label.match(/^VB0[1-6](?=-)/)?.[0] || ''},votes);
+}
+function labelVariant(item, ready) {
+    item.option.textContent = item.title + (ready ? ' ✓' : '');
+}
+function invalidateComparisons(side) {
+    completed = null;
+    for (const item of side==='b' ? variants.slice(activeVariant,activeVariant+1) : variants) {
+        item.saved = null;
+        labelVariant(item,false);
+    }
+}
+function markComplete(settings, votes) {
+    const originals=comparisonFiles();
+    if (!originals || !settings || result.partial.some(Boolean) || !sameComparison(result,settings)) return;
+    completed = {...settings, files:originals};
+    if (result.pairs.length) showRatings(votes);
+    if (variants[activeVariant]) labelVariant(variants[activeVariant],true);
+}
+// Only for a validated saved result and the selected original files. Keep
+// navigation and CSV in the same display path as a freshly finished run.
+function showComparison(snapshot) {
+    const data=snapshot?.result;
+    if (task || !comparisonFiles() || !data || data.partial.some(Boolean) || data.tones ||
+        data.metadata.some(m=>!m || m.remote) || !sameComparison(data,snapshot)) return false;
+    reset('Reopening comparison…');
+    result=data;
+    $('split').value=snapshot.split;
+    present(false,data.skipped,data.truncated,data.seek,data.identical,data.partial);
+    if (data.pairs.length) visit(snapshot.position);
+    else {
+        result.positions=snapshot.positions.slice();
+        selectDeck(snapshot.side);
+    }
+    // Set even the hidden instruments once on recall. Ordinary playback
+    // continues to update only the active tab on each frame.
+    desk.update(picturePosition,true);
+    signals.update(picturePosition);
+    markComplete(comparisonSettings(),snapshot.ratings);
+    sync();
+    return true;
+}
+// Six slots at most. A parked comparison keeps up to 16 MiB of decoded
+// pixels. Larger previews move to immutable, tab-owned Blobs so the browser
+// can page them out. They retain exact RGBA bytes, never the original files.
+// Each input is already bounded by DECK_PIXELS and OVERVIEW_LIMIT.
+function parkVariant() {
+    const item=variants[activeVariant];
+    if (!item) return;
+    const snapshot=comparisonSnapshot();
+    if (!snapshot) return;
+    const sequences=result.sequences;
+    let bytes=0;
+    for (const seq of new Set(sequences)) for (const {image} of seq) bytes+=image.data.byteLength;
+    let pixels;
+    if (bytes > 16*1024*1024) {
+        pixels=[];
+        const saved=sequences.map((seq,i)=>{
+            if (i && seq===sequences[0]) return null;
+            pixels[i]=new Blob(seq.map(s=>s.image.data));
+            return seq.map(({image,...sample})=>({...sample,width:image.width,height:image.height}));
+        });
+        snapshot.result={...result,sequences:saved};
+    }
+    item.saved={snapshot, pixels, files:completed.files, blob:files.b};
+}
+async function unpackVariant({snapshot,pixels},signal) {
+    const sequences=[];
+    for (const [i,seq] of snapshot.result.sequences.entries()) {
+        if (!seq) {sequences.push(sequences[0]);continue;}
+        const buffer=await pixels[i].arrayBuffer();
+        check(signal);
+        let offset=0;
+        sequences.push(seq.map(({width,height,...sample})=>{
+            const rgba=new Uint8ClampedArray(buffer,offset,width*height*4);
+            offset+=rgba.byteLength;
+            return {...sample,image:new ImageData(rgba,width,height)};
+        }));
+    }
+    return {...snapshot,result:{...snapshot.result,sequences}};
+}
 function clearVariants() {
     variants = [];
     activeVariant = -1;
@@ -225,8 +344,9 @@ function clearVariants() {
     $('variant').replaceChildren();
     show('variant-switch',false);
 }
-function switchVariant(index) {
+async function switchVariant(index) {
     if (task || !variants[index] || index === activeVariant) return;
+    parkVariant();
     if (activeVariant >= 0) variants[activeVariant].cue = $('start-b').value;
     const item = variants[index];
     activeVariant = index;
@@ -236,6 +356,33 @@ function switchVariant(index) {
     $('variant').value = String(index);
     display('variant-count','B '+(index+1)+' / '+variants.length);
     reset('Encode '+(index+1)+' selected','Check the start times, then play or compare.');
+    const saved = item.saved;
+    if (saved && sides.every(side=>saved.files[side]===localFiles[side]) &&
+        sameComparison(saved.snapshot.result,saved.snapshot)) {
+        const controller=new AbortController();
+        try {
+            let snapshot=saved.snapshot;
+            if (saved.pixels) {
+                task={controller,background:true};
+                status('Reopening comparison…');
+                sync();
+                snapshot=await unpackVariant(saved,controller.signal);
+                check(controller.signal);
+                task=null;
+            }
+            files.b=saved.blob;
+            if (showComparison(snapshot)) {
+                item.saved=null;
+                return;
+            }
+        } catch {
+            task=null;
+            if (variants[activeVariant]!==item) return;
+            reset('Could not reopen this comparison','Compare the selected files again.');
+        }
+    }
+    item.saved=null;
+    labelVariant(item,false);
     sync();
     status(files.a ? 'Reference A stays loaded. Compare to measure this encode.' : 'Load a reference or inspect this encode.');
 }
@@ -253,8 +400,9 @@ function select(side, list, remote = false, dropped = false) {
             droppedB = dropped;
             variants = Array.from(list,(file,i)=>{
                 const name = file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128);
-                $('variant').add(new Option((i+1)+' · '+name, String(i)));
-                return {file,cue:'0',id:++selectionId};
+                const title=(i+1)+' · '+name, option=new Option(title, String(i));
+                $('variant').add(option);
+                return {file,cue:'0',id:++selectionId,title,option};
             });
             show('variant-switch',true);
             switchVariant(0);
@@ -283,6 +431,7 @@ for (const side of sides) {
     const start = $('start-'+side);
     function changed() {
         if (task || !files[side]) return;
+        invalidateComparisons(side);
         if (result || movie) reset('Start changed', 'Run the preview again to apply the new times.');
         status('Start times changed. Play, inspect or compare from the new starts.');
         sync();
@@ -933,6 +1082,8 @@ function sparse(samples, startUs, duration) {
 const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
 const selected = {a:null,b:null};
 function selectLocal(side, file) {
+    localFiles[side]=file instanceof File ? file : null;
+    if (side==='a') invalidateComparisons();
     if (!desktop) return;
     if (side==='b' && droppedB) file = null;
     const details = file ? {name:file.name, size:file.size, modified:file.lastModified} : {};
@@ -1028,7 +1179,8 @@ async function macClip(side, file, mime, startUs, expected, signal) {
 }
 
 // One local reference, held only while A stays selected. Keep the File identity
-// as well as its possibly MIME-corrected Blob. Never memoize a comparison.
+// as well as its possibly MIME-corrected Blob. A new comparison still
+// reads B even if this selection has a completed report on another slot.
 let referenceSelection = null;
 const REFERENCE_BYTES = 64 * 1024 * 1024;
 function referenceKey(start, inspect, mime, job) {
@@ -1681,18 +1833,20 @@ function sourceSession(clips) {
         }
         function tick(now) {
             if (version !== generation) return;
-            const v = master.video;
-            let elapsed = v.ended ? duration : v.currentTime - master.start;
+            // The ears hear decoder seeks, even if the picture looks smooth.
+            // Track the selected sound until it ends. Only the muted deck
+            // may be nudged to catch up. The longest clip still sets the end.
+            const audible = clips.find(c => !c.video.muted && !c.video.paused &&
+                !c.video.ended && current<c.length);
+            const leader = audible ?? master;
+            let elapsed = leader.video.ended ? duration : leader.video.currentTime - leader.start;
             // WebKit may freeze muted video elements while the window is
             // occluded. Follow a playing audio deck when possible. Otherwise
             // advance the transport, then cue the decoders once on return.
             // This display clock never enters the analysis or CSV.
             const hidden = desktop && document.hidden;
             if (hidden || covered) {
-                const audible = clips.find(c => !c.video.muted && !c.video.paused &&
-                    !c.video.ended && current<c.length);
-                elapsed = audible ? audible.video.currentTime-audible.start :
-                    current+Math.max(0,now-mark)*targetRate/1000;
+                if (!audible) elapsed = current+Math.max(0,now-mark)*targetRate/1000;
                 if (!hidden && elapsed < duration) {
                     // Muted decoders can finish the same seek at different times.
                     // Recheck after the first paint, then restore ordinary pacing.
@@ -1720,14 +1874,10 @@ function sourceSession(clips) {
                 return;
             }
             const rejoining = now < rejoinUntil;
-            // During recovery never chase a muted track by seeking the listener's audio.
-            const leader = rejoining ? clips.find(c => !c.video.muted && !c.video.paused &&
-                !c.video.ended && elapsed < c.length) ?? master : master;
-            if (leader !== master) elapsed = leader.video.currentTime - leader.start;
             // Follow a real media clock, including buffering and rate changes.
             // Correct gross deck skew without repeatedly seeking a slow decoder.
             for (const c of clips) {
-                if (c === leader || c.video.seeking || leader.video.seeking) continue;
+                if (c === leader || !c.video.muted || c.video.seeking || leader.video.seeking) continue;
                 if (elapsed >= c.length) {
                     if (!c.video.paused) c.video.pause();
                 } else if (now-lastCorrection >= (rejoining ? 80 : 250) && leader.video.readyState>=3 && c.video.readyState>=3) {
@@ -1735,8 +1885,8 @@ function sourceSession(clips) {
                     // empty the decoder queue and look like a series of cuts.
                     const skew=c.video.currentTime-c.start-elapsed;
                     const drift=Math.abs(skew);
-                    const hard=drift>(rejoining && c.video.muted ? .060 : c.video.muted ? .25 : .12);
-                    const trim=!hard && c.video.muted && drift>.04 ? Math.sign(skew)*.04 : 0;
+                    const hard=drift>(rejoining ? .060 : .25);
+                    const trim=!hard && drift>.04 ? Math.sign(skew)*.04 : 0;
                     const corrected=Math.max(.25,targetRate*(1-trim));
                     if (Math.abs(c.video.playbackRate-corrected)>.001) c.video.playbackRate=corrected;
                     if (hard) c.video.currentTime=c.start+elapsed;
@@ -1817,6 +1967,7 @@ async function watch() {
     if (task || !loaded.length || loaded.some(side => fromURL[side])) return;
     const starts = readStarts();
     if (!starts) return;
+    parkVariant();
     const controller = new AbortController(), {signal} = controller;
     reset('Opening local video…');
     status('Opening the local sources…');
@@ -1871,6 +2022,9 @@ async function run(demo, inspect = false) {
     }
     const starts = readStarts(demo);
     if (!starts) return;
+    const settings=!demo && !inspect && comparisonFiles() ? comparisonSettings() : null;
+    if (inspect) parkVariant();
+    else if (!demo) invalidateComparisons('b');
     if (demo) clearVariants();
     if (demo) for (const side of sides) {
         choose(side,null);
@@ -1911,15 +2065,10 @@ async function run(demo, inspect = false) {
             result = {...summarize(sequences, pairs),reason,starts,metadata};
             if (demo) result.tones = demoTones(sequences);
             present(demo, skipped, truncated, seek, identical, partial);
-            if (!demo && !inspect && !fromURL.a && !fromURL.b && result.pairs.length) {
-                const span = $('span').valueAsNumber;
-                const label = variants[activeVariant]?.file.name || $('name-b').textContent;
-                ratings.show(result,{reference:deckId.a,encode:deckId.b,slot:Math.max(1,activeVariant+1),
-                    count:variants.length||1, span:Number.isFinite(span)?span:null,
-                    variant:label.match(/^VB0[1-6](?=-)/)?.[0] || ''});
-            }
             task.commitReference?.();
         });
+        check(signal);
+        if (settings) markComplete(settings);
     } catch (e) {
         const reason = signal.aborted ? signal.reason : e;
         const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message : signal.aborted ? 'Comparison cancelled.'
@@ -1930,6 +2079,7 @@ async function run(demo, inspect = false) {
         if (task.nativeJob) await desktop.postMessage({op:'end'}).catch(()=>{});
         task = null;
         sync();
+        if (completed && !signal.aborted) document.dispatchEvent(new Event('benchmeasured'));
     }
 }
 function download() {
@@ -1956,7 +2106,9 @@ $('split').addEventListener('input', wipe);
 $('watch').addEventListener('click', watch);
 $('cue-now').addEventListener('click', () => {
     if (!movie || task) return;
+    const oldA=$('start-a').valueAsNumber;
     movie.cue();
+    invalidateComparisons(oldA===$('start-a').valueAsNumber ? 'b' : 'a');
     reset('Start points set', 'Choose Inspect or Compare to analyze from here.');
     sync();
     status('Start points set from the monitor. Play or analyze from here.');
@@ -1993,4 +2145,124 @@ window.addEventListener('pagehide', () => {
     task?.controller.abort();
     clear();
 });
+// Local storage is an explicit action. The desktop loopback port changes on
+// relaunch, so the Mac preview keeps tab recall but does not offer disk saves.
+function mountSavedResults() {
+    if (desktop || !globalThis.isSecureContext || !globalThis.crypto?.subtle) {
+        $('save-policy').textContent='Results stay in this window unless exported.';
+        return;
+    }
+    const drawer=$('results-drawer'), open=$('saved-results'), save=$('keep-result'),
+        reopen=$('open-result'), forget=$('forget-results');
+    const note=message=>display('saved-note',message);
+    let pending=null;
+    open.hidden=false;
+    open.disabled=!!task;
+    function update() {
+        save.disabled=!!pending || !comparisonSnapshot();
+        reopen.disabled=!!pending || !!task || !comparisonFiles() || !comparisonSettings();
+        forget.disabled=!!pending;
+        display('saved-close',pending?'Cancel':'Close');
+    }
+    open.addEventListener('click',()=>{
+        player.stop();
+        update();
+        note(!save.disabled?'Ready to save this result.':!reopen.disabled?
+            'Compare to save a new result or reopen one for these files.':'Choose a local reference and encode to save or reopen.');
+        drawer.showModal();
+    });
+    function cancel() {
+        pending?.abort();
+        pending=null;
+    }
+    drawer.addEventListener('cancel',cancel);
+    drawer.addEventListener('close',()=>{if(!drawer.open)cancel()});
+    $('saved-close').addEventListener('click',()=>{cancel();drawer.close()});
+    window.addEventListener('pagehide',cancel);
+    function valid(snapshot, selected) {
+        const r=snapshot?.result;
+        const at=(i,n)=>Number.isSafeInteger(i) && i>=0 && i<n;
+        const both=x=>Array.isArray(x) && x.length===2;
+        if (!r || !r.starts || !sameComparison(r,snapshot) || !both(r.sequences) || !both(r.metadata) ||
+            ![r.partial,r.truncated,r.skipped].every(v=>both(v) && v.every(x=>typeof x==='boolean')) ||
+            r.partial.some(Boolean) || r.tones || !Array.isArray(r.pairs) || r.pairs.length>OVERVIEW_LIMIT ||
+            !at(snapshot.side,2) || !both(snapshot.positions) || !at(snapshot.split,101) ||
+            !Array.isArray(snapshot.ratings) || snapshot.ratings.length>128 ||
+            !Array.isArray(r.audioTracks) || r.audioTracks.length>2) return false;
+        for (const [i,seq] of r.sequences.entries()) {
+            const m=r.metadata[i], track=r.audioTracks[i];
+            if (!m || m.remote || m.bytes!==selected[sides[i]].size || !Number.isFinite(m.duration) ||
+                !Array.isArray(seq) || !seq.length || seq.length>OVERVIEW_LIMIT || !at(snapshot.positions[i],seq.length)) return false;
+            if (track && (!Array.isArray(track.channels) || !at(track.channels.length-1,2) ||
+                !at(track.bins-1,160) || !(track.syncEnvelope instanceof Float32Array) ||
+                track.syncEnvelope.length>1048576 || !Number.isFinite(track.syncStepMs) ||
+                track.syncStepMs<4 || track.syncStepMs>6 || track.start!==r.starts[sides[i]]/1e6 ||
+                !Number.isFinite(track.duration) || track.duration<=0 || !at(track.binFrames-1,Number.MAX_SAFE_INTEGER) ||
+                !Number.isInteger(track.sampleRate) || track.sampleRate<8000 || track.sampleRate>192000 ||
+                !Number.isFinite(track.silencePct) || (track.correlation!==null && !Number.isFinite(track.correlation)) ||
+                !track.channels.every(c=>['min','max','rms'].every(k=>c[k] instanceof Float32Array && c[k].length===track.bins)))) return false;
+            let last=-1, pixels=0;
+            for (const {timeUs,image} of seq) {
+                if (!Number.isSafeInteger(timeUs) || timeUs<=last || !(image instanceof ImageData) ||
+                    image.width*image.height>PREVIEW_PIXELS || image.width!==seq[0].image.width ||
+                    image.height!==seq[0].image.height || (pixels+=image.width*image.height)>DECK_PIXELS) return false;
+                last=timeUs;
+            }
+        }
+        const [a,b]=r.sequences;
+        if (r.pairs.length && (!at(snapshot.position,r.pairs.length) || a[0].image.width!==b[0].image.width ||
+            a[0].image.height!==b[0].image.height)) return false;
+        return r.pairs.every((p,i,rows)=>at(p.reference,a.length) && at(p.candidate,b.length) &&
+            at(p.distance,65) && (!i || (p.reference>rows[i-1].reference && p.candidate>rows[i-1].candidate)));
+    }
+    async function runSaved(action) {
+        if (pending || task || !drawer.open) return;
+        if (action==='delete' && !confirm('Delete all saved comparison results for this site in this browser? Open decks and original videos stay unchanged.')) return;
+        const selected=comparisonFiles(), settings=comparisonSettings(), snapshot=comparisonSnapshot();
+        const controller=pending=new AbortController(), {signal}=controller;
+        update();
+        try {
+            if (action==='delete') {
+                await clearComparisons();
+                if (!signal.aborted) note('Saved comparisons deleted. Open decks are unchanged.');
+                return;
+            }
+            if (!selected || !settings) return;
+            note('Checking both files on this device…');
+            const key=await comparisonKey(selected,settings,signal);
+            const current=()=>!signal.aborted && drawer.open && !task && sides.every(s=>selected[s]===localFiles[s]) && sameComparison(settings,settings);
+            if (!current()) return;
+            if (action==='save') {
+                if (!valid(snapshot,selected)) return note('Only complete local comparisons can be saved.');
+                const bytes=[...new Set(snapshot.result.sequences)].reduce((n,seq)=>n+seq.reduce((m,x)=>m+x.image.data.byteLength,0),0);
+                await saveComparison(key,snapshot,bytes,signal);
+                if (!signal.aborted) note('Saved in this browser. You can clear the decks now.');
+            } else {
+                const found=await loadComparison(key,signal);
+                if (!current()) return;
+                if (!found) return note('No saved result matches both files and these settings.');
+                if (!valid(found,selected)) return note('Saved result is incomplete or incompatible. Compare again.');
+                const data=found.result;
+                // Rebuild derived values from checked images and pair indices.
+                await prepareActivity(data.sequences,signal);
+                if (!current()) return;
+                Object.assign(data,summarize(data.sequences,data.pairs));
+                if (showComparison(found)) {
+                    drawer.close();
+                    status('Reopened this browser’s saved comparison for both selected files.');
+                }
+            }
+        } catch (error) {
+            if (!signal.aborted) note(error.name==='QuotaExceededError' || error instanceof RangeError ?
+                'Not enough space. Try a shorter comparison or delete older results.' :
+                'Could not access the saved result. Check browser storage and reselect the local files.');
+        } finally {
+            if (pending===controller) {pending=null;update()}
+        }
+    }
+    save.addEventListener('click',()=>runSaved('save'));
+    reopen.addEventListener('click',()=>runSaved('open'));
+    forget.addEventListener('click',()=>runSaved('delete'));
+}
+mountSavedResults();
 clear();

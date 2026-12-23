@@ -14,9 +14,10 @@ class PublicFiles(unittest.TestCase):
             build(good)
             with ZipFile(good) as z:
                 self.assertEqual(z.namelist()[-2:], ['lab/videobench/tools.html', 'lab/videobench/index.html'])
+                self.assertIn('lab/videobench/result-store.js', z.namelist())
                 for suffix in ('js', 'css'):
                     self.assertIn('lab/videobench/tools.' + suffix, z.namelist())
-                for mutation in ('private', 'link', 'content', 'path', 'missing', 'missing-tools'):
+                for mutation in ('private', 'link', 'content', 'path', 'missing', 'missing-tools', 'missing-store'):
                     with self.subTest(mutation=mutation):
                         with ZipFile(bad, 'w') as out:
                             for original in z.infolist():
@@ -24,6 +25,8 @@ class PublicFiles(unittest.TestCase):
                                 item = copy(original)
                                 data = z.read(original)
                                 if mutation == 'missing-tools' and item.filename.endswith('/tools.html'):
+                                    continue
+                                if mutation == 'missing-store' and item.filename.endswith('/result-store.js'):
                                     continue
                                 if item.filename.endswith('/index.html'):
                                     if mutation == 'private':

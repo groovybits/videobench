@@ -13,7 +13,7 @@ SITE = ROOT / 'lab'
 ENGINE = SITE / 'videobench/engine'
 ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobench-v1.jpg']
 APP = [
-    'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
+    'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
     'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'engine/NOTICE.txt', 'engine/source.zip',
     'engine/capture-worker.js', 'engine/avc-clock.js', 'engine/avc-bounded.js',
     'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',

@@ -1,4 +1,4 @@
-# Alpha security and privacy scope
+# Security and privacy scope
 
 Use trusted media and start with a short selection on devices with limited memory. VideoBench is a static browser interface with no media upload endpoint. The local FFmpeg builds and any host you ask the browser to contact are separate trust boundaries.
 
@@ -15,6 +15,12 @@ Use trusted media and start with a short selection on devices with limited memor
 * The browser never executes the FFmpeg command. It uses fixed filenames and known switches, with local file inputs, the MOV/MP4 demuxer and external track references disabled. Run it as an ordinary user in a fresh directory with trusted files. It writes alignment.log and, with metrics, quality.json. It is not a sandbox for untrusted media.
 
 [The release checks](RELEASE.md) exercise these controls with local generated samples, simulated requests and normal boundary cases. Independent review, full resource measurements and cross-platform coverage remain open. For a sensitive issue, use a private reporting channel with the maintainer. Keep footage, tokens, personal paths and signed URLs out of public issues.
+
+## Saved results
+
+The player remembers completed comparisons in the current window. Clear, eject, replace a file or close the page to release active previews. On secure browser origins **Saved results** offers a separate, explicit save. Only use it on a trusted device and site. The site’s other same-origin code and anyone with access to that browser profile may be able to read the stored preview pictures, audio summaries, measurements and ratings. They are private media data. Source videos, filenames and URLs are excluded. No automatic upload or cloud sync is provided.
+
+The lookup key includes ordered file sizes, a rolling SHA-256 digest over every 4 MiB chunk, starts, analysis length, decoder mode and format version. It allows renames. Use original media and fresh analysis for independent verification. Storage is limited to six results and an estimated 256 MiB total, evicting the oldest when needed. Quota or privacy settings can prevent saves. Use **Saved results → Delete saved results** to clear this store. Clearing the current decks leaves saved results alone. Clearing site data may also remove other site content. The desktop loopback server changes origin between launches and keeps only window-level recall.
 
 ## Home launcher
 

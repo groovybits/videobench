@@ -309,6 +309,7 @@ export function mountConsole({files,seek,stop,saveRows}) {
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
     const idle=document.querySelectorAll('.bay .idle');
+    const driftByTracks = new WeakMap();
     let task,tracks=[],buttons=[],cursor,result,position=0;
     function clear() {
         task?.abort(); task=null;
@@ -359,7 +360,8 @@ export function mountConsole({files,seek,stop,saveRows}) {
             add(panel,'p','','Audio levels cover the selection. Choose a shorter interval for the high-resolution drift graph.');
             return;
         }
-        const windows=estimateDrift(pts,tracks,result.starts);
+        if (!driftByTracks.has(tracks)) driftByTracks.set(tracks,estimateDrift(pts,tracks,result.starts));
+        const windows=driftByTracks.get(tracks);
         const good=windows.filter(p=>p.drift!==null);
         if (!good.length) {
             add(panel,'p','','No reliable drift estimate. Fewer than two windows had distinct shared sound and stable picture timing.');
@@ -377,6 +379,7 @@ export function mountConsole({files,seek,stop,saveRows}) {
     }
     function show(data) {
         result=data;
+        tracks=result.audioTracks ??= [];
         get('instruments').hidden=false;
         for (const el of idle) el.hidden=true;
         cadence.show(result);
@@ -408,12 +411,18 @@ export function mountConsole({files,seek,stop,saveRows}) {
             const requested=!info.remote && Number.isFinite(info.analysisDuration) && info.analysisDuration>0
                 ? info.analysisDuration : 4;
             const duration=Math.min(requested,info.duration-start);
+            function displayTrack(track) {
+                hint.textContent=letter(i)+' · '+sec(start*1000)+' to '+sec((start+track.duration)*1000);
+                soundCard(out,track,i,saveRows);
+            }
+            if (tracks[i]) displayTrack(tracks[i]);
             const button=key(top,'Measure '+letter(i),async()=>{
                 if (task) {task.abort();return;}
                 stop();
                 const controller=new AbortController();
                 task=controller;
                 tracks[i]=null;
+                driftByTracks.delete(tracks);
                 showSync();
                 for (const b of buttons) b.disabled=b!==button;
                 button.textContent='Cancel';
@@ -430,8 +439,7 @@ export function mountConsole({files,seek,stop,saveRows}) {
                     const data=await analyzeAudio(file,{start,duration,signal:controller.signal,progress});
                     if (task!==controller) return;
                     tracks[i]=data;
-                    hint.textContent=letter(i)+' · '+sec(start*1000)+' to '+sec((start+data.duration)*1000);
-                    soundCard(out,tracks[i],i,saveRows);
+                    displayTrack(data);
                     showSync();
                 } catch (err) {
                     if (task===controller) hint.textContent=controller.signal.aborted?'Scan cancelled.':err.message;
@@ -454,9 +462,9 @@ export function mountConsole({files,seek,stop,saveRows}) {
     const cadenceBay=get('bay-cadence'), syncBay=get('bay-sync');
     cadenceBay.addEventListener('benchactive',()=>{if(result)cadence.update(position);});
     syncBay.addEventListener('benchactive',()=>cursor?.(position));
-    return {show,clear,update(i){
+    return {show,clear,update(i,all=false){
         position=i;
-        if (!cadenceBay.hidden) cadence.update(i);
-        if (!syncBay.hidden) cursor?.(i);
+        if (all || !cadenceBay.hidden) cadence.update(i);
+        if (all || !syncBay.hidden) cursor?.(i);
     }};
 }

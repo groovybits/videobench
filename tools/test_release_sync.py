@@ -122,7 +122,7 @@ class Checks(unittest.TestCase):
 
     def test_installed_bundle(self):
         files = {"lab/videobench/bench.js": b"bench"}
-        spec = {"version": "0.2.0-beta.7", "browser_matcher": {"version": "1.2.3"}}
+        spec = {"version": "0.2.0-beta.8.1", "browser_matcher": {"version": "0.3.0-beta.8"}}
         resources = self.root / "Contents/Resources"
         script = resources / "Web/lab/videobench/bench.js"
         script.parent.mkdir(parents=True)
@@ -131,19 +131,19 @@ class Checks(unittest.TestCase):
         binary.parent.mkdir()
         binary.touch(mode=0o755)
         info = {"CFBundleIdentifier": "net.ensomnia.videobench.desktop", "CFBundleShortVersionString": "0.2.0",
-                "CFBundleVersion": "7.0", "CFBundleExecutable": "VideoBench"}
+                "CFBundleVersion": "8.1", "CFBundleExecutable": "VideoBench"}
         (self.root / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
         records = [{"path": "lab/videobench/bench.js", "size": 5, "sha256": m.digest(b"bench")}]
         manifest = {"product": "VideoBench Desktop", "upstreamUIVersion": spec["version"], "files": records,
                     "browserMatcher": spec["browser_matcher"], "upstreamRevision": "sha256:" +
                     m.digest(json.dumps(records, sort_keys=True, separators=(",", ":")).encode())}
         (resources / "release-manifest.json").write_bytes(enc(manifest))
-        self.assertIn("build 7.0", m.check_app(spec, files, self.root, "7.0", "a"*40))
+        self.assertIn("build 8.1", m.check_app(spec, files, self.root, "8.1", "a"*40))
         with self.assertRaises(ValueError):
-            m.check_app(spec, files, self.root, "6.3", "a"*40)
+            m.check_app(spec, files, self.root, "8.0", "a"*40)
         script.write_bytes(b"replaced")
         with self.assertRaises(ValueError):
-            m.check_app(spec, files, self.root, "7.0", "a"*40)
+            m.check_app(spec, files, self.root, "8.1", "a"*40)
 
     def test_enforced_aliases(self):
         name = "framealign"
@@ -156,7 +156,9 @@ class Checks(unittest.TestCase):
         (prefix / "bin").mkdir()
         (prefix / "bin" / name).symlink_to(actual)
         with patch.dict(os.environ, {"PATH": str(self.root)}):
-            self.assertIn("Homebrew", m.check_alias(name, local, prefix))
+            self.assertIn("Homebrew", m.check_alias(name, local, prefix, "1.2.3"))
+            with self.assertRaisesRegex(ValueError, "wrong Homebrew keg"):
+                m.check_alias(name, local, prefix, "1.2.4")
             local.unlink()
             local.touch(mode=0o755)
             with self.assertRaises(ValueError):

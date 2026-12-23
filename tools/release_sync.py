@@ -20,7 +20,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 # relative to this file only, then restore the original import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from suite_members import repositories
+    from suite_members import release_stage, repositories
 finally:
     sys.path.pop(0)
 
@@ -71,9 +71,9 @@ def release_input(source, revision, ui_revision):
     require(git("show", ui_revision + ":suite.json") == raw, "UI revision changed the suite manifest")
     spec = json.loads(raw)
     version = spec["version"]
-    match = re.fullmatch(r"\d+\.\d+\.\d+(?:-(alpha|beta|rc)\.\d+)?", version)
-    require(match and spec["tag"] == "suite-v" + version, "invalid suite version or tag")
-    require((match.group(1) or "stable") == spec["stage"], "invalid suite stage")
+    stage = release_stage(version)
+    require(stage and spec["tag"] == "suite-v" + version, "invalid suite version or tag")
+    require(stage == spec["stage"], "invalid suite stage")
     require(spec["release"] == "https://github.com/groovybits/videobench/releases/tag/" + spec["tag"],
             "wrong release URL")
     components = spec["components"]
@@ -257,13 +257,18 @@ def check_signature(app, team_id, run=command):
     return "matched Developer ID and notarization assessment"
 
 
-def check_alias(name, path, prefix):
+def check_alias(name, path, prefix, formula_version=None):
     resolved = shutil.which(name)
     require(resolved and Path(resolved).samefile(path), "PATH does not select the ~/bin executable")
     brew = prefix / "bin" / name
     require(brew.is_file() and os.access(brew, os.X_OK) and brew.samefile(path),
             "Homebrew bin and ~/bin do not resolve to the same file")
     require(brew.resolve().is_relative_to((prefix / "Cellar").resolve()), "not installed under Homebrew Cellar")
+    if formula_version:
+        keg = brew.resolve().relative_to((prefix / "Cellar").resolve())
+        require(len(keg.parts) == 4 and keg.parts[0] == name and
+                keg.parts[1].split("_")[0] == formula_version and keg.parts[2:] == ("bin", name),
+                "wrong Homebrew keg, expected " + name + " " + formula_version)
     return "PATH, ~/bin and Homebrew point to one installed executable"
 
 
@@ -284,7 +289,9 @@ def audit(args, get=read_public):
     for name in NAMES:
         path = args.bin_dir / name
         check(name, check_binary, name, path, components["core"]["version"], args.ffmpeg_version)
-        check("aliases " + name, check_alias, name, path, args.brew_prefix)
+        # Both formulae follow the native FFmpeg package version. A player-only
+        # beta patch keeps the two existing kegs and both published crate pins.
+        check("aliases " + name, check_alias, name, path, args.brew_prefix, components["filter"]["version"])
     check("Mac app", check_app, spec, files, args.app, args.desktop_build, ui)
     check("reviewed web files", check_manifest, files, args.site_manifest, args.stage)
     if args.local_only:

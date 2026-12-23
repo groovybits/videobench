@@ -1,7 +1,7 @@
-name: Coordinated Beta 8 prerelease
+name: Coordinated Beta 8.1 prerelease
 on:
   push:
-    tags: ['suite-v0.2.0-beta.8']
+    tags: ['suite-v0.2.0-beta.8.1']
 permissions:
   contents: read
 concurrency:
