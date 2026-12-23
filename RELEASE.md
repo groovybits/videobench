@@ -234,7 +234,9 @@ The existing regression suites protect working behavior. A new feature that brea
 
 **Checked · 9.2** · Controlled playback, retry and export tests passed. The browser can still miss pictures under load. Listening tests on physical devices remain open.
 
-**In progress · 9.3** · Reopen local tapes on the web and Mac. Check storage limits, file replacement and recovery.
+**Checked · 9.3** · Chrome and Mac tests reopened local tapes. Both Mac launches returned the same 18 pairs on generated clips. The test supplied the file choices.
+
+**In progress · 9.4** · Check Mac dialogs, Spaces, audio, iPhone Safari and HDR on physical devices.
 
 | Step | Workflow | Acceptance check |
 | --- | --- | --- |
