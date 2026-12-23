@@ -16,6 +16,6 @@
     "version": "0.3.0-beta.8"
   },
   "test_support": {
-    "ph": { "source": "groovybits/ffmpeg-phalign", "revision": "19363470a2092dee390c783d71be6defa2ca12b8", "path": "crate-test" }
+    "ph": { "source": "groovybits/ffmpeg-phalign", "revision": "e3747b96059d61058d283bc5f8d3b0f433470633", "path": "crate-test" }
   }
 }

@@ -1,6 +1,6 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
 import {mountCadence} from './cadence.js?v=console1';
-import {analyzeAudio,createMeter} from './audio-meter.js?v=groovy1';
+import {analyzeAudio,createMeter} from './audio-meter.js?v=groovy8';
 import {videoOffsets,estimateDrift} from './sync.js?v=beta8';
 
 const get = id => document.getElementById(id);

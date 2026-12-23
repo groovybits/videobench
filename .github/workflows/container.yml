@@ -4,6 +4,7 @@ on:
     branches: [main, 'research/beta7-capture']
     paths:
       - 'Dockerfile'
+      - 'suite.json'
       - '.dockerignore'
       - 'compose.yaml'
       - 'lab/**'

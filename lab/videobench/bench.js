@@ -1,11 +1,11 @@
 // GroovyVideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta8';
-import { schedule, QueueError } from './queue.js?v=groovy1';
+import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=beta8';
-import { mountPreview, prepareActivity } from './preview.js?v=groovy1';
-import { mountRatings } from './ratings.js?v=groovy1';
-import { mountConsole } from './console.js?v=groovy1';
+import { mountPreview, prepareActivity } from './preview.js?v=groovy8';
+import { mountRatings } from './ratings.js?v=groovy8';
+import { mountConsole } from './console.js?v=groovy8';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);

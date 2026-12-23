@@ -1,4 +1,4 @@
-import {activityHashes} from './engine/framealign.js?v=beta2';
+import {activityHashes} from './engine/framealign.js?v=beta8';
 
 // Thumbnails are never copied into the report. A weak key lets Clear release the
 // descriptor along with its image, including single-source and identical decks.

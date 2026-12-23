@@ -99,6 +99,7 @@ async function run(test, options = {}) {
     const text = id => p.locator('#' + id).innerText();
     const done = () => p.waitForFunction(() => !document.querySelector('#demo').disabled, null, {timeout: 70000});
     await p.goto(bench);
+    assert.deepEqual(errors, [], "Startup requests and module imports must succeed");
     await done();
     assert.equal(await text('count'), '');
     assert.equal(await p.locator('.bay:visible').count(), 1);

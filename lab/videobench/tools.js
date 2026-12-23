@@ -1,4 +1,4 @@
-import {mountQuality} from './quality.js?v=groovy1';
+import {mountQuality} from './quality.js?v=groovy8';
 import {mountFilters} from './filters.js?v=beta8';
 
 const el = id => document.getElementById(id);
