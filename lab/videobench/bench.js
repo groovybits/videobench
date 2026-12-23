@@ -8,7 +8,7 @@ import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=beta10';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
 import { mountTransport, mountPacketMonitor } from './transport.js?v=signals125';
-import { mountVmaf } from './quality.js?v=scale123';
+import { mountVmaf } from './quality.js?v=inputs12';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -1159,7 +1159,7 @@ if (desktop) {
     });
     show('scan-controls',true);
 }
-for (const side of sides) $(side).accept+=',.ts,video/mp2t';
+for (const side of sides) $(side).accept+=',.m4v,.qt,.mkv,.mxf,.nut,.avi,.ts,video/mp2t';
 if (desktop) {
     // The native picker alone owns file grants. Raw recordings picked in the
     // transport inspector must never be replaced by playable MP4s.
@@ -1208,6 +1208,9 @@ function scanRecording(side,file) {
     deckId[side]=++selectionId;
     choose(side,null);
     packetOnly[side]=true;
+    // The scanner has no playback timeline. Offline scoring can still read
+    // the original if the selected file has exactly one video service.
+    if (!desktop) selectLocal(side,file);
     const name=file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128);
     display('name-'+side,'TS · '+name);
     $('name-'+side).title=name+' · Packet scan only';
@@ -1216,7 +1219,7 @@ function scanRecording(side,file) {
     sync();
     $('tab-ts').click();
     meter.scan(side,file);
-    status('Deck '+side.toUpperCase()+' · Packet scan only. '+(desktop?'Choose file on the deck for playback.':'Use the Mac app for TS playback.'));
+    status('Deck '+side.toUpperCase()+' · Packet scan only. '+(desktop?'Choose file on the deck for playback.':'Single-video recordings can run VMAF. Use the Mac app for playback.'));
 }
 for (const side of sides) {
     const picker=$('ts-scan-'+side);

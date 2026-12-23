@@ -1,23 +1,30 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Offline Mac scoring. Read only the granted originals and use an isolated scratch directory."""
 from fractions import Fraction
+from copy import deepcopy
 import hashlib
 import importlib.util
 import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
 import sys
 
 LIMIT = 256 * 1024**2
-PIXELS = 134217728
-MAX_PICTURES = 2048
-JOB_TIMEOUT = 90
-INPUT = ['-f', 'mov', '-threads', '1', '-protocol_whitelist', 'file',
-         '-enable_drefs', '0', '-use_absolute_path', '0', '-max_pixels', '2073600']
+MAX_PICTURES = 4096
+PIXELS = MAX_PICTURES * 640 * 360
+SOURCE_PIXELS = MAX_PICTURES * 1920 * 1080
+JOB_TIMEOUT = 240
+INPUT = ['-threads', '2', '-protocol_whitelist', 'file', '-max_pixels', '2073600']
+MOV = {'.mp4', '.m4v', '.mov', '.qt'}
+TYPES = MOV | {'.mkv', '.webm', '.mxf', '.nut', '.avi', '.ts'}
+CODECS = {'h264', 'hevc', 'prores', 'dnxhd', 'mpeg2video', 'mpeg4', 'ffv1', 'v210',
+          'vp8', 'vp9', 'av1', 'rawvideo', 'mjpeg', 'huffyuv', 'ffvhuff', 'utvideo'}
+
 MODEL = 'e4cf8c147e1368b35497d772920bc92f98c1ad7853c1033d8a836947f427140e'
 MODELS = dict(v1='vmaf_v1.0.16_3d0h', neg='vmaf_v0.6.1neg', legacy='vmaf_v0.6.1')
 METRICS = [*MODELS, 'psnr_y', 'psnr_cb', 'psnr_cr', 'float_ssim',
@@ -59,16 +66,37 @@ class Media:
                               stderr=subprocess.DEVNULL, timeout=timeout, check=True)
 
     @staticmethod
-    def local_movie(path):
+    def input_options(path):
+        # Only private snapshots and the generated FFV1 intermediates enter
+        # this method. No autodetection of playlists, URLs or image sequences.
+        suffix = path.suffix.lower()
         with path.open('rb') as handle:
-            require(handle.read(8)[4:] == b'ftyp')
+            h = handle.read(377)
+        if suffix in MOV and (h[4:8] == b'ftyp' or
+                              (suffix in ('.mov', '.qt') and h[4:8] in (b'moov', b'mdat', b'wide', b'free'))):
+            return [*INPUT, '-f', 'mov', '-enable_drefs', '0', '-use_absolute_path', '0']
+        if suffix in ('.mkv', '.webm') and h.startswith(bytes.fromhex('1a45dfa3')):
+            demuxer = 'matroska'
+        elif suffix == '.avi' and h.startswith(b'RIFF') and h[8:12] == b'AVI ':
+            demuxer = 'avi'
+        elif suffix == '.mxf' and h[:14] == bytes.fromhex('060e2b34020501010d0102010102') and (
+                len(h) >= 16 and 1 <= h[14] <= 4 and h[15] == 0):
+            demuxer = 'mxf'
+        elif suffix == '.nut' and h.startswith(b'nut/multimedia container\0'):
+            demuxer = 'nut'
+        elif suffix == '.ts' and h[::188] == b'GGG':
+            demuxer = 'mpegts'
+        else:
+            raise ValueError('Unrecognized local container')
+        return [*INPUT, '-f', demuxer]
 
 
 def snapshot(path, folder, side):
     # Decode a single immutable copy. A picker change must not mix two inputs.
-    dest = folder / (side + '.mp4')
+    suffix = path.suffix.lower()
+    require(suffix in TYPES and path.is_file() and not path.is_symlink(), 'format-' + side)
+    dest = folder / (side + suffix)
     digest = hashlib.sha256()
-    require(path.suffix.lower() == '.mp4' and path.is_file() and not path.is_symlink())
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as src, dest.open('xb') as dst:
         before = os.fstat(src.fileno())
         require(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= LIMIT)
@@ -82,28 +110,55 @@ def snapshot(path, folder, side):
 
 def inspect(media, path, settings, assume, side):
     profile = 'profile-' + side
-    # Check both the packet count declared by the container and decoded frames.
-    info = json.loads(media.run('ffprobe', '-v', 'error', *INPUT, '-select_streams', 'v',
-                               '-show_entries', 'stream=width,height,nb_frames,codec_name,avg_frame_rate',
+    try:
+        args = media.input_options(path)
+    except ValueError:
+        raise Failure('format-' + side) from None
+    # Some containers omit nb_frames. Count video packets independently
+    # before decoding and require exactly one decoded picture per packet.
+    info = json.loads(media.run('ffprobe', '-v', 'error', *args, '-select_streams', 'v',
+                               '-read_intervals', f'%+#{MAX_PICTURES+1}', '-count_packets',
+                               '-show_entries', 'stream=width,height,nb_frames,nb_read_packets,codec_name,avg_frame_rate:stream_side_data=side_data_type,dv_profile,dv_bl_signal_compatibility_id',
                                '-of', 'json', str(path)).stdout)
-    require(len(info['streams']) == 1, profile)
+    require(len(info.get('streams', [])) == 1, 'track-' + side)
     header = info['streams'][0]
-    n = int(header.get('nb_frames', '0'))
-    w, h = header['width'], header['height']
-    require(header['codec_name'] in ('h264', 'hevc') and 1 <= n <= MAX_PICTURES and
+    require(header.get('codec_name') in CODECS, 'codec-' + side)
+    n = int(header.get('nb_read_packets', '0'))
+    w, h = header.get('width', 0), header.get('height', 0)
+    require(1 <= n <= MAX_PICTURES and int(header.get('nb_frames', n)) == n and
             320 <= w <= 1920 and 180 <= h <= 1080 and
-            max(w,h) <= 4*min(w,h) and n*w*h <= PIXELS, profile)
+            max(w,h) <= 4*min(w,h) and n*w*h <= SOURCE_PIXELS, profile)
     stream, frames = scan.probe(path, media)
-    require(n == len(frames) and all((f['width'], f['height']) == (w, h) and
-            f['pix_fmt'] in ('yuv420p', 'yuvj420p') and f.get('interlaced_frame') == 0
-            and f.get('repeat_pict') == 0 for f in frames), profile)
+    require(n == len(frames) and all((f['width'], f['height']) == (w, h)
+            and f.get('interlaced_frame') == 0 and f.get('repeat_pict') == 0 for f in frames), profile)
+    require(all(re.fullmatch(r'yuv(?:j?4(?:20|22|44)p|4(?:20|22|44)p1[02]le)',
+                             f.get('pix_fmt', '')) for f in frames), 'pixels-' + side)
     recipe = scan.plan(stream, frames, 'off', MAX_PICTURES)
     times = [Fraction(p['presentation_seconds']) for p in recipe['pictures']]
-    require(0 < Fraction(header['avg_frame_rate']) <= 30 and
-            all((b-a)*1000000 >= 33332 for a, b in zip(times, times[1:])), profile)
+    # Matroska can quantize a 30 fps source to alternating 33/34 ms steps.
+    tolerance = min(Fraction(1, 1000), Fraction(stream['time_base']))
+    rate = Fraction(header['avg_frame_rate'])
+    require(0 < rate <= 60 and all(b-a+tolerance >= Fraction(1,60) for a,b in zip(times, times[1:])), profile)
+    # A diagnostic may use *only* an explicitly signalled HLG base layer.
+    # No guessing HDR tags, mixing transfers or interpreting Dolby Vision RPU.
+    hlg = all(stream.get(k) == v for k, v in picture.HLG.items())
+    if hlg:
+        require(stream.get('pix_fmt', '').endswith('10le') and settings['range'] in ('limited', 'auto'),
+                'color-' + side)
+    dolby = False
+    for data in header.get('side_data_list', []):
+        kind = data.get('side_data_type', '')
+        if 'DOVI' in kind:
+            require(hlg and data.get('dv_profile') == 8 and data.get('dv_bl_signal_compatibility_id') == 4,
+                    'color-' + side)
+            dolby = True
+        else:
+            require(not re.search(r'mastering display|content light|HDR', kind, re.I), 'color-' + side)
     missing = False
     for field, accepted in [('color_range', ('tv', 'pc')), ('color_space', ('bt709',)),
                             ('color_transfer', ('bt709',)), ('color_primaries', ('bt709',))]:
+        if hlg:
+            accepted = (picture.HLG[field],)
         values = {f.get(field) for f in frames} | {stream.get(field)}
         values -= {None, 'unknown', 'unspecified', 'N/A'}
         require(len(values) <= 1 and values.issubset(accepted), 'color-' + side)
@@ -112,14 +167,19 @@ def inspect(media, path, settings, assume, side):
             if field == 'color_range' and settings['range'] == 'auto':
                 settings = dict(settings, range='limited')
     require(not missing or assume, 'untagged-' + side)
-    try:
-        working = picture.plan(dict(streams=[stream], frames=frames), dict(settings, scan='off'))
-    except ValueError:
-        raise Failure(profile) from None
-    require(working['tagged_range'] in (None, working['range']), 'color-' + side)
-    tw, th = working['target']
-    require(320 <= tw <= 1920 and 180 <= th <= 1080 and tw*th*n <= PIXELS, profile)
-    recipe.update(working=working, filter=working['filter'], assumed=missing)
+    def layout(target):
+        try:
+            working = picture.plan(dict(streams=[stream], frames=frames), dict(settings, scan='off', target=target),
+                                   allow_12bit=True, hlg_codes=hlg)
+        except ValueError:
+            raise Failure(profile) from None
+        require(working['tagged_range'] in (None, working['range']), 'color-' + side)
+        tw, th = working['target']
+        require(320 <= tw <= 1920 and 180 <= th <= 1080, profile)
+        working.update(codec=header['codec_name'], container=path.suffix[1:], dolby_vision_base=dolby)
+        recipe.update(working=working, filter=working['filter'])
+    layout(settings['target'])
+    recipe.update(assumed=missing, hlg=hlg, rate=rate, layout=layout)
     return recipe
 
 
@@ -134,7 +194,11 @@ def ordered(pairs, counts):
 
 
 def match(media, prepared, recipes, counts):
-    proc = subprocess.run([media.tools['framealign'], *scan.SCALED_VMAF_MATCH,
+    # Regional recovery retains extra source data and the CLI enforces a
+    # 2,048-frame limit. Keep full-file SADD and file recovery on longer jobs.
+    options = scan.SCALED_VMAF_MATCH if max(counts) <= 2048 else tuple(
+        option for option in scan.SCALED_VMAF_MATCH if option != '--regional-recovery')
+    proc = subprocess.run([media.tools['framealign'], *options,
                            '--', *prepared], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, env={**os.environ, 'FRAMEALIGN_FFMPEG': str(media.tools['ffmpeg'])},
                           timeout=JOB_TIMEOUT)
@@ -167,12 +231,12 @@ def select(pairs, side):
     return f"[{side}:v:0]select='{terms[0]}',settb=1/30,setpts=N[v{side}];"
 
 
-def score_pairs(media, prepared, pairs, target, folder):
+def score_pairs(media, prepared, pairs, target, folder, depth):
     w, h = target
     graph = select(pairs, 0) + select(pairs, 1) + (
         rf"[v1][v0]libvmaf=model='path=model.json\:name=v1\:cambi.enc_width={w}"
-        rf"\:cambi.enc_height={h}\:cambi.enc_bitdepth=8|version=vmaf_v0.6.1neg\:name=neg"
-        r"|version=vmaf_v0.6.1\:name=legacy':n_threads=1:"
+        rf"\:cambi.enc_height={h}\:cambi.enc_bitdepth={depth}|version=vmaf_v0.6.1neg\:name=neg"
+        r"|version=vmaf_v0.6.1\:name=legacy':n_threads=2:"
         r"feature='name=psnr|name=float_ssim|name=cambi\:full_ref=true':"
         'log_fmt=json:log_path=metrics.json[q]')
     source = ['-protocol_whitelist', 'file', '-f', 'nut', '-threads', '1', '-i']
@@ -180,13 +244,13 @@ def score_pairs(media, prepared, pairs, target, folder):
                            '-noauto_conversion_filters', '-filter_complex_threads', '1', '-progress', 'pipe:1',
                            *source, prepared[0], *source, prepared[1], '-filter_complex', graph, '-map', '[q]',
                            '-fps_mode', 'passthrough', '-f', 'null', '-'], stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=folder, timeout=180)
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=folder, timeout=360)
     require(proc.returncode == 0, 'scoring')
     progress = dict(line.split('=', 1) for line in proc.stdout.decode().rsplit('progress=continue\n', 1)[-1].splitlines())
     require(progress['progress'] == 'end' and int(progress['frame']) == len(pairs) and
             progress['dup_frames'] == progress['drop_frames'] == '0')
     path = folder / 'metrics.json'
-    require(0 < path.stat().st_size <= 12 * 1024**2)
+    require(0 < path.stat().st_size <= 32 * 1024**2)
     report = json.loads(path.read_bytes())
     frames = report['frames']
     require(len(frames) == len(pairs))
@@ -201,7 +265,7 @@ def score_pairs(media, prepared, pairs, target, folder):
     return report
 
 
-def score(files, settings, tools, folder, replay=None):
+def score(files, settings, tools, folder, replay=None, *, phase=lambda name: None):
     """replay is for offline cross-checks. The app never accepts a supplied map."""
     media = Media(tools)
     require(all(p.is_absolute() and p.is_file() for p in tools.values()))
@@ -218,6 +282,7 @@ def score(files, settings, tools, folder, replay=None):
     hashes, recipes, counts = [], [], []
     for k, path in enumerate(files):
         side = 'AB'[k]
+        phase('checking-' + side.lower())
         source, digest = snapshot(path, folder, side)
         originals.append(source)
         hashes.append(digest)
@@ -234,31 +299,78 @@ def score(files, settings, tools, folder, replay=None):
         recipes.append(recipe)
         target = recipe['working']['target']
         counts.append(len(recipe['pictures']))
+    require(recipes[0]['hlg'] == recipes[1]['hlg'], 'color-B')
+    scaled_for_budget = target[0] * target[1] * max(counts) > PIXELS
+    if scaled_for_budget:
+        # Fit the full presentation into a fixed, bounded grid. Never ignore
+        # an explicit target, trim input or discard pictures to make it fit.
+        require(not any(o['target'] for o in options), 'profile-' + 'AB'[counts.index(max(counts))])
+        target = [640, 360]
+        for recipe in recipes:
+            recipe['layout'](target)
+    for recipe in recipes:
+        del recipe['layout']
     prepared = [r['working'] for r in recipes]
+    depth = max(w['depth'] for w in prepared)
+    sampling = max(int(re.search(r'4(?:20|22|44)', w['format'])[0]) for w in prepared)
+    scoring_format = f'yuv{sampling}p' + (f'{depth}le' if depth > 8 else '')
+    matching_format = 'yuv420p'
     # Preserve the established CLI recipe on inputs already in its profile.
-    if (replay is None and 'picture' not in settings and max(counts) <= 64 and
+    if (replay is None and 'picture' not in settings and max(counts) <= 64 and all(r['rate'] <= 30 for r in recipes) and
+            all(w['container']=='mp4' and w['codec'] in ('h264','hevc') and w['format']=='yuv420p'
+                for w in prepared) and
             all(w['source'] == [1920, 1080] and w['sar'] == '1' and w['range'] == 'limited'
                 for w in prepared) and not any(r['assumed'] for r in recipes)):
         try:
+            phase('scoring')
             return media.run('framealign', '--vmaf', *originals, timeout=210).stdout.decode()
         except subprocess.CalledProcessError as error:
             raise Failure('unmatched' if error.returncode == 2 else 'scoring') from None
-    for side, source, recipe in zip('AB', originals, recipes):
-        resources.append(scan.prepare(source, folder/(side+'.nut'), recipe, media, 384*1024**2))
+    def prepare(fmt):
+        # The matcher requires limited 8-bit 4:2:0. Only scoring sees the
+        # higher common depth and chroma. Each pass reads the immutable files.
+        paths, validated = [], []
+        for side, source, recipe in zip('AB', originals, recipes):
+            phase(('preparing-' if fmt == matching_format else 'precision-') + side.lower())
+            plan = deepcopy(recipe)
+            plan['working']['format'] = fmt
+            plan['filter'] = plan['filter'].replace(',setsar=1', ',format='+fmt+',setsar=1')
+            budget = min(3*1024**3, max(384*1024**2, len(plan['pictures'])*target[0]*target[1]*6 + 96*1024**2))
+            require(shutil.disk_usage(folder).free > budget + 96*1024**2, 'space')
+            try:
+                paths.append(scan.prepare(source, folder/(side+'-prepared.nut'), plan, media, budget))
+            except scan.ScanError as exc:
+                raise Failure('space' if 'Insufficient room' in str(exc) else 'decode-' + side) from None
+            validated.append(plan)
+        return paths, validated
+
     if replay is None:
-        pairs = match(media, resources, recipes, counts)
+        resources, checked = prepare(matching_format)
+        phase('matching')
+        pairs = match(media, resources, checked, counts)
     else:
         mapping = replay['alignment']
         require(replay['source_sha256'] == hashes and
                 [mapping['reference_count'], mapping['candidate_count']] == counts)
         pairs = ordered(mapping['pairs'], counts)
-    report = score_pairs(media, resources, pairs, target, folder)
+    if replay is not None or scoring_format != matching_format:
+        for path in resources:
+            path.unlink()
+        resources, checked = prepare(scoring_format)
+    phase('scoring')
+    report = score_pairs(media, resources, pairs, target, folder, depth)
+    phase('verifying')
     report.update(models=MODELS, vmaf_alias='neg', source_sha256=hashes, engine='videobench-mac-vmaf/2',
                   alignment=dict(reference_count=counts[0], candidate_count=counts[1], pairs=pairs),
-                  working=dict(target=target, kernel=prepared[0]['kernel'], assumed709=[r['assumed'] for r in recipes],
+                  working=dict(target=target, kernel=prepared[0]['kernel'], matching_format=matching_format,
+                               scoring_format=scoring_format, scaled_for_budget=scaled_for_budget,
+                               regional_recovery=None if replay is not None else max(counts) <= 2048,
+                               assumed709=[r['assumed'] for r in recipes],
                                sources=[p['source'] for p in prepared], pad=[p['pad'] for p in prepared], decks=prepared))
+    if recipes[0]['hlg']:
+        report['working']['diagnostic'] = 'hlg-code-values'
     result = json.dumps(report, allow_nan=False, separators=(',', ':'))
-    require(len(result.encode()) <= 4 * 1024**2)
+    require(len(result.encode()) <= 16 * 1024**2)
     return result
 
 
@@ -269,7 +381,15 @@ if __name__ == '__main__':
         commands = {name: Path(os.environ['VB_'+name.upper()]) for name in
                     ('framealign', 'ffmpeg', 'ffprobe', 'patched', 'model')}
         options = json.loads((root/'settings.json').read_bytes())
-        result = score([Path(name) for name in sys.argv[1:]], options, commands, root)
+        def phase(name):
+            # A single fixed label in this private run. No clip details, paths
+            # or child process output cross the progress channel.
+            temp = root/'phase.tmp'
+            temp.write_text(name, encoding='ascii')
+            temp.replace(root/'phase')
+
+        result = score([Path(name) for name in sys.argv[1:]], options, commands, root, phase=phase)
+        phase('verifying')
         with (root/'quality.json').open('x') as out:
             out.write(result)
     except Failure as error:

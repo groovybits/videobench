@@ -10,7 +10,7 @@ The [native comparison command](../../tools/framealign-lab) recovered **54 of 54
 | --- | --- | --- |
 | Measure original precision and compare prepared pictures | `tools/framealign-lab --compare --picture reference` with full FFmpeg and FFprobe. Use a local MP4, MOV, NUT, MXF or 188-byte TS with one video stream. | Planar 8- or 10-bit 4:2:0, 4:2:2 or 4:4:4. Choose the program first for a multiplex. MXF needs a header partition at byte zero and a decoder for its picture codec. |
 | View clips and inspect transport | The browser can preview compatible MP4, MOV and WebM files. The browser and Mac can scan TS packets. The Mac can prepare a compatible H.264 or HEVC service for playback. | Playback depends on local decoders. The MXF results below apply to the CLI. Browser previews cannot verify source precision. |
-| Score completed clips with VMAF | The browser uses H.264 MP4, the Mac can also use HEVC MP4. Fit B to the reference display size. | Progressive 8-bit 4:2:0 SDR, limited BT.709 working pictures, up to 30 fps. The Mac can map declared full range. See [size, frame and pixel limits](../../NATIVE-VMAF.md#which-clips-work) and the separate 1080p standalone scoring profile. |
+| Score completed clips with VMAF | The browser and Mac 12.1 update support additional inputs, including compatible MOV, MP4, MKV and WebM. | Use two progressive BT.709 SDR sources or two matching HLG inputs. Check the [format and working-size limits](../../NATIVE-VMAF.md#which-clips-work). The standalone scoring profile is separate. |
 
 For a trusted, self-contained MXF pair, run this command from the repository root. Use a new output directory. If range tags are absent, provide `--range-a` and `--range-b` using the known levels of each source.
 

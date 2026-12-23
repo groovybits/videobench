@@ -6,15 +6,15 @@ import {align} from './engine/framealign.js?v=beta10';
 export async function scoreBrowser(files,signal,notice,{assume709=false,match}={}) {
     for (const file of files) {
         if (!(file instanceof File) || !file.size || file.size>256*1024*1024)
-            throw Error('Choose two completed local MP4 clips up to 256 MiB each.');
+            throw Error('Choose two completed local clips up to 256 MiB each.');
     }
     if (!globalThis.isSecureContext || !globalThis.crypto?.subtle)
         throw Error('Open the player in a secure browser context to score these clips.');
     signal.throwIfAborted();
     notice('Reading the two local videos…');
     return new Promise((resolve,reject)=>{
-        const worker=new Worker(new URL('./engine/quality-worker.js?v=scale123',import.meta.url),{type:'module'});
-        const timeout=setTimeout(()=>fail('Scoring timed out. Try a shorter excerpt.'),180000);
+        const worker=new Worker(new URL('./engine/quality-worker.js?v=inputs12',import.meta.url),{type:'module'});
+        const timeout=setTimeout(()=>fail('Scoring timed out. Try a shorter excerpt.'),1200000);
         const control=new AbortController();
         const cancel=()=>fail('Scoring cancelled.');
         const close=()=>{

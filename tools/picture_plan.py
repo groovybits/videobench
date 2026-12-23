@@ -16,7 +16,10 @@ def even(value):
     return 2 * int((value + 1) // 2)
 
 
-def plan(probe, options):
+HLG = dict(color_range='tv', color_space='bt2020nc', color_primaries='bt2020', color_transfer='arib-std-b67')
+
+
+def plan(probe, options, *, allow_12bit=False, hlg_codes=False):
     """Build a filter from validated measurements, never from raw filter text."""
     frames = probe['frames']
     require(len(probe['streams']) == 1 and frames, 'Choose one video track with pictures.')
@@ -44,15 +47,21 @@ def plan(probe, options):
     width, height, fmt = map(uniform, ('width', 'height', 'pix_fmt'))
     require(all(type(v) is int and 2 <= v <= 8192 and v % 2 == 0 for v in (width, height))
             and width*height <= 8294400, 'Use even source dimensions up to 8,294,400 pixels.')
-    require(re.fullmatch(r'yuv(?:j?4(?:20|22|44)p|4(?:20|22|44)p10le)', fmt or ''),
+    # Twelve-bit planes are opt-in for the Mac offline scorer only. The
+    # existing high-depth CLI and field readers retain their own contracts.
+    valid = re.fullmatch(r'yuv(?:j?4(?:20|22|44)p|4(?:20|22|44)p10le)', fmt or '')
+    require(valid or (allow_12bit and re.fullmatch(r'yuv4(?:20|22|44)p12le', fmt or '')),
             'Use 8 or 10-bit planar 4:2:0, 4:2:2 or 4:4:4 YUV.')
-    depth = 10 if fmt.endswith('10le') else 8
+    depth = 12 if fmt.endswith('12le') else 10 if fmt.endswith('10le') else 8
     warnings = []
     tags = {}
     for key, name in [('color_space', 'matrix'), ('color_primaries', 'primaries'), ('color_transfer', 'transfer')]:
         value = uniform(key)
-        require(value not in ('smpte2084', 'arib-std-b67'), 'PQ and HLG require separate HDR preparation.')
-        require(value in (None, 'bt709'), f'Prepare non-BT.709 {name} separately. No color conversion applied.')
+        if hlg_codes:
+            require(value == HLG[key] and depth == 10, 'HLG diagnostics require tagged 10-bit BT.2020.')
+        else:
+            require(value not in ('smpte2084', 'arib-std-b67'), 'PQ and HLG require separate HDR preparation.')
+            require(value in (None, 'bt709'), f'Prepare non-BT.709 {name} separately. No color conversion applied.')
         tags[name] = value
         if not value:
             warnings.append('unknown ' + name)
@@ -64,6 +73,9 @@ def plan(probe, options):
     require(kernel in ('bilinear', 'bicubic', 'lanczos'), 'Choose a supported scale kernel.')
     nominal = declared if requested == 'auto' else requested
     require(nominal, 'Range tag missing. Choose Limited or Full for this deck.')
+    if hlg_codes:
+        require(declared == nominal == 'limited', 'HLG diagnostics require limited-range samples.')
+        warnings.append('HLG code values only, no HDR calibration or dynamic metadata rendering')
     if declared != nominal:
         warnings.append('range overridden' if declared else 'range supplied')
     sar_tag = uniform('sample_aspect_ratio')

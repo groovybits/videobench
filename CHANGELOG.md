@@ -1,5 +1,12 @@
 # GroovyVideoBench changes
 
+## Beta 12 player update · Mac 12.1 and browser
+
+* [Measure more local file types](NATIVE-VMAF.md#which-clips-work) through the extended decoder. Check MOV, MKV, WebM and supported broadcast recordings without making another lossy encode first.
+* Read up to 4,096 frame positions per file. Use a reduced working grid for long comparisons and show it with the measured format. Keep real gaps and report scored pairs.
+* Label HLG base-layer comparisons separately. Decline mixed HLG and SDR inputs and unsupported transfers.
+* The coordinated Beta 12 tag keeps the earlier Mac 12.0 and browser input profile. This follow-up changes the player and its scoring helpers. The matching engine and filter versions are unchanged.
+
 ## Beta 12 · Picture and audio instruments
 
 The coordinated build includes the development steps below. [Try the two resolutions](https://ensomnia.net/hls-video-gallery/bench.html#tape-alpine), review [the format checks](tests/broadcast/BROADCAST.md) and read [the measurement limits](PICTURE-QUALITY.md).

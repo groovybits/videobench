@@ -9,6 +9,8 @@ models and closed WASI entry points. The internal model parser traps on invalid
 embedded constants in place of C++ exceptions. Raw picture pairs stay local.
 This component accepts paired 8-bit I420 pictures on one even grid, from
 320x180 through 1920x1080. The caller prepares both inputs before scoring.
+Each scoring session allows up to 4,096 pairs and 943,718,400 working
+pixels per deck. Its WebAssembly memory remains capped at 384 MiB.
 
 The matching source archive is vmaf-source.zip alongside this file.
 Extract the archive and follow README.md to build and replace vmaf.wasm

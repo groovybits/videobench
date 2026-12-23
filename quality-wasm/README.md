@@ -2,7 +2,7 @@
 
 This component scores ordered pairs of tightly packed 8-bit I420 pictures. Use progressive limited-range BT.709 SDR, up to 30 fps. Supply the reference first and prepare both pictures on the same even grid, 320–1920 pixels wide and 180–1080 high. The V1 model's CAMBI settings use that working grid. Compare results only with the same scale, model and picture preparation.
 
-One scoring session keeps the motion history across all selected pairs. Its limit is the smaller of 2,048 pairs or 134,217,728 pixels per deck divided by the working area, rounded down. For example, 640×360 allows 582 pairs and 1920×1080 allows 64. The caller must reject oversized jobs before starting, never discard the tail.
+One scoring session keeps the motion history across all selected pairs. Its limit is the smaller of 4,096 pairs or 943,718,400 pixels per deck divided by the working area, rounded down. For example, 640×360 allows 4,096 pairs, 1280×720 allows 1,024 and 1920×1080 allows 455. Decoder and file limits can reduce the usable duration. The caller must reject oversized jobs before starting, never discard the tail.
 
 The caller must verify the input profile, mapping and all picture counts. This module does no decoding, resampling, matching, metadata checks or file access. Use a dedicated worker, discard it on cancellation or error, and avoid queuing many full-resolution pictures. The module caps its linear memory at 384 MiB. Browser decoders and pending frames consume additional memory.
 
@@ -15,10 +15,11 @@ The source ZIP includes the library source used by this build in vendor/. For a 
 ```sh
 python3 -B build.py
 node check.mjs
+LONG_RUN=1 node check.mjs
 FULL_BOUNDARY=1 node check.mjs
 ```
 
-Use Node 22.12 or later for the checks. Copy the matching vmaf.wasm and vmaf-wasm.js into the local player asset directory, next to VMAF-NOTICE.txt and vmaf-source.zip. Update any integrity pins on the local copy if modifying the module. The reference binary is 537,711 bytes with SHA-256 81c915504fde10220270b5df3bc4be34621a29a348f819399b26ac6478310869. The published 3.2.1 source identifies its API as 3.2.0.
+Use Node 22.12 or later for the checks. The optional long run scores 3,261 successive 640×360 pairs using two reusable input buffers. The boundary run submits one extra pair at 1080p and 180p and checks that both jobs reject it. Copy the matching vmaf.wasm and vmaf-wasm.js into the local player asset directory, next to VMAF-NOTICE.txt and vmaf-source.zip. Update any integrity pins on the local copy if modifying the module. The reference binary is 537,711 bytes with SHA-256 3c62336d8d40aa12218dedcad3641a876100a897c0f7bc35961d9352291be8ae. The published 3.2.1 source identifies its API as 3.2.0.
 
 ## Interface and comparison
 

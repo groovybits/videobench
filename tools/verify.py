@@ -17,7 +17,7 @@ APP = [
     'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'transport.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
     'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'engine/NOTICE.txt', 'engine/source.zip', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip',
     'engine/capture-worker.js', 'engine/avc-clock.js', 'engine/avc-bounded.js',
-    'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',
+    'engine/decoder-source.zip', 'engine/DECODER-NOTICE.txt', 'engine/decoder.wasm', 'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',
 ]
 FILES = ASSETS + ['videobench/' + f for f in APP]
 
@@ -72,6 +72,17 @@ def verify():
             files.add(p.relative_to(SITE).as_posix())
     require(files == set(FILES), f'Unexpected or missing paths {files ^ set(FILES)}')
     verify_tools((SITE / 'videobench/tools.html').read_bytes())
+    decoder = sha256((ENGINE / 'decoder.wasm').read_bytes()).hexdigest()
+    require(f"decoderHash='{decoder}'" in (ENGINE / 'quality-worker.js').read_text(), 'Video decoder checksum differs')
+    with ZipFile(ENGINE / 'decoder-source.zip') as z:
+        names = {'adapter.c','no-host.c','check.cjs','notice.txt','README.md','build.py'}
+        require(sorted(z.namelist()) == sorted('decoder-wasm/' + n for n in
+                names | {'DECODER-NOTICE.txt','ffmpeg-9.0.1.tar.xz'}), 'Unexpected video decoder source')
+        for name in names | {'DECODER-NOTICE.txt'}:
+            base = ENGINE if name == 'DECODER-NOTICE.txt' else ROOT / 'decoder-wasm'
+            require(z.read('decoder-wasm/'+name) == (base/name).read_bytes(), 'Decoder source mismatch for '+name)
+        tar = sha256(z.read('decoder-wasm/ffmpeg-9.0.1.tar.xz')).hexdigest()
+        require(tar in (ROOT / 'decoder-wasm/build.py').read_text(), 'FFmpeg source pin mismatch')
     digest = sha256((ENGINE / 'vmaf.wasm').read_bytes()).hexdigest()
     require(f"moduleHash='{digest}'" in (ENGINE / 'quality-worker.js').read_text(),
             'Browser scorer does not match the quality worker')

@@ -20,8 +20,8 @@ static uint8_t *data;
 static int closed;
 PUBLIC("start") int start(unsigned w,unsigned h) {
     if(w<320 || h<180 || w>1920 || h>1080 || (w|h)&1 || ctx || closed) return -1;
-    max_pairs=134217728u/(w*h);
-    if(max_pairs>2048) max_pairs=2048;
+    max_pairs=943718400u/(w*h);
+    if(max_pairs>4096) max_pairs=4096;
     width=w; height=h;
     data=malloc(w*h*3);
     if(!data || vmaf_init(&ctx,(VmafConfiguration){.n_threads=0,.n_subsample=1})) return -2;

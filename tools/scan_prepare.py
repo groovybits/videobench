@@ -22,6 +22,9 @@ def require(ok, message):
 
 def inputs(path, avc):
     require(path.is_file() and not path.is_symlink(), 'Choose a regular local file.')
+    # The isolated Mac scoring helper has its own bounded demuxer allowlist.
+    if hasattr(avc, 'input_options'):
+        return avc.input_options(path)
     suffix = path.suffix.lower()
     if suffix in ('.mp4', '.mov'):
         try:

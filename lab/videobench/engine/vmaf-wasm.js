@@ -5,7 +5,7 @@ export async function createScorer(wasmBytes,width,height) {
     if (![width,height].every(n=>Number.isInteger(n) && n%2===0) ||
         width<320 || width>1920 || height<180 || height>1080)
         throw new RangeError('Use even I420 dimensions from 320×180 to 1920×1080.');
-    const limit=Math.min(2048,Math.floor(134217728/(width*height)));
+    const limit=Math.min(4096,Math.floor(943718400/(width*height)));
     const {instance}=await WebAssembly.instantiate(wasmBytes);
     let e=instance.exports;
     e._initialize();

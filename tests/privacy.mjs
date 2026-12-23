@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-for (const [page, entry] of [['index.html', 'bench.js?v=signals125'], ['tools.html', 'tools.js?v=beta12']]) {
+for (const [page, entry] of [['index.html', 'bench.js?v=inputs12'], ['tools.html', 'tools.js?v=beta12']]) {
   const html = file(page);
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
   assert.equal(policy.length, 1);
@@ -26,16 +26,16 @@ for (const [page, entry] of [['index.html', 'bench.js?v=signals125'], ['tools.ht
 for (const name of ['bench.js', 'transport.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js','engine/capture-worker.js','engine/avc-clock.js','engine/avc-bounded.js']) {
   assert.doesNotMatch(file(name), /\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|innerHTML|outerHTML|insertAdjacentHTML|eval)\b/, name);
 }
-const frames=Array.from({length:2048}, (_,frameNum)=>({frameNum,metrics:{vmaf:frameNum%100}}));
+const frames=Array.from({length:4096}, (_,frameNum)=>({frameNum,metrics:{vmaf:frameNum%100}}));
 const data=JSON.stringify({frames});
 for(let i=0;i<25;i++){
   const report=parseQualityReport(data);
-  assert.equal(report.count,2048);
+  assert.equal(report.count,4096);
   assert.equal(report.rows[0].worst,0);
   assert.equal(report.rows[0].mean,frames.reduce((sum,f)=>sum+f.metrics.vmaf,0)/frames.length);
 }
-for (const bad of [true,undefined,{},[],null,'', ' '.repeat(4194305),
-  JSON.stringify({frames:[...frames, {frameNum:2048,metrics:{vmaf:99}}]})]) {
+for (const bad of [true,undefined,{},[],null,'', ' '.repeat(16777217),
+  JSON.stringify({frames:[...frames, {frameNum:4096,metrics:{vmaf:99}}]})]) {
   assert.throws(()=>parseQualityReport(bad));
 }
 const command=qualityCommand(new Set(['VMAF']));
@@ -45,7 +45,7 @@ assert.equal(command.split('-protocol_whitelist file').length-1,2);
 assert.match(command, /vmaf_v1\.0\.16_3d0h\.json/);
 assert.match(command, /version=vmaf_v0\.6\.1neg/);
 assert(!command.includes('user input'));
-console.log('PASS player and tools policies, static storage and rendering checks, 25 × 2,048 report rows, command isolation.');
+console.log('PASS player and tools policies, static storage and rendering checks, 25 × 4,096 report rows, command isolation.');
 
 // Only the user-initiated comparison store can write device-local results.
 const store=file('result-store.js');

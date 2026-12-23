@@ -102,7 +102,7 @@ Choose **VMAF**, select two local MP4s in A and B, and choose **Run VMAF**. This
 
 In Beta 12 (Mac build 12.0), try the **Alpine light** 360p and 180p MP4s in A and B. The app scales B to A’s display size before scoring ordered matches. To change the target, crop or kernel use **Cadence → Size & luma**. A tagged full-range input can be mapped to limited range. For missing tags, confirm limited-range BT.709 SDR only when known. The public demo pair is recognized by content hashes.
 
-Use complete, progressive H.264 or HEVC MP4s in 8-bit 4:2:0 BT.709 SDR up to 30 fps. Keep deinterlacing off. Prepare separate excerpts if needed. The [pixel and file limits](../../NATIVE-VMAF.md#which-clips-work) allow 582 frames per file for this demo size and 64 at 1080p. The standalone `framealign --vmaf` command still expects two tagged 1080p originals. For other supported sizes the app prepares lossless working pictures and runs native alignment and FFmpeg scoring. [Check the pair maps](../../NATIVE-VMAF.md#compare-the-same-frames) before comparing browser and Mac scores.
+In Mac 12.1, choose compatible local files directly, including MOV, MP4, WebM, Matroska and MXF. Select progressive BT.709 SDR or a pair of tagged 10-bit HLG clips. Review the [working grid, precision and HLG limits](../../NATIVE-VMAF.md#which-clips-work). The HLG diagnostic compares base-layer code values only.
 
 The app allows one native VMAF run across all windows. Changing a deck or closing the window cancels it. The bridge ignores shell settings and rejects paths supplied by the page. Work files are temporary. The native command has a five-minute deadline and the app accepts at most 4 MiB of validated JSON.
 

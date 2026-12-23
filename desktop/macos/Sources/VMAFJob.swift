@@ -13,23 +13,26 @@ final class VMAFJob: @unchecked Sendable {
     enum Failure: Error {
         case missing, unsupported, cancelled, timeout, invalid
         case format(Deck), size(Deck), decode(Deck), profile(Deck), changed(Deck)
+        case track(Deck), codec(Deck), pixels(Deck)
         case unmatched, model, scoring, space, color(Deck), untagged(Deck)
         var message: String {
             switch self {
             case .missing: return "Install the matching Homebrew FrameAlign and FFmpeg filters with VMAF support, FFprobe, Python 3 and the VMAF model."
-            case .format(.reference): return "Deck A needs a local MP4 for VMAF. Encoding to B leaves A unchanged. Export the original as a compatible MP4 and select it again."
-            case .format(.candidate): return "Deck B needs a local MP4 for VMAF. Choose a compatible MP4 copy or use Encode to B."
-            case .size(let side): return "Deck \(side.rawValue) needs a nonempty MP4 up to 256 MiB. Save a shorter clip and select it again."
-            case .decode(let side): return "Could not decode the MP4 on deck \(side.rawValue). Try a self-contained H.264 MP4."
-            case .profile(let side): return "Deck \(side.rawValue) is outside this VMAF profile. Use progressive 8-bit 4:2:0 SDR, up to 30 fps and 2,048 frames within 134,217,728 pixels per file and working grid. Deck trims do not shorten the file."
-            case .space: return "Free space for temporary pictures and both original files. Allow at least 1 GiB plus the two file sizes."
+            case .format(let side): return "Deck \(side.rawValue) needs a self-contained local MP4, MOV, M4V, QT, MKV, WebM, MXF, NUT, AVI or single-video TS file. The extension must match the container."
+            case .size(let side): return "Deck \(side.rawValue) needs a nonempty file up to 256 MiB. Save a shorter clip and select it again."
+            case .decode(let side): return "FFmpeg could not decode or prepare deck \(side.rawValue). Check the video stream and file integrity."
+            case .track(let side): return "Deck \(side.rawValue) needs exactly one video track. Select a service or extract the required video first."
+            case .codec(let side): return "The codec on deck \(side.rawValue) is outside this VMAF profile. Try AVC, HEVC, ProRes, DNx, VP9, AV1, MPEG-2 or FFV1."
+            case .pixels(let side): return "Deck \(side.rawValue) needs planar 8, 10 or 12-bit YUV 4:2:0, 4:2:2 or 4:4:4. RGB and alpha need separate preparation."
+            case .profile(let side): return "Deck \(side.rawValue) needs progressive pictures, even dimensions from 320×180 to 1920×1080, up to 60 fps and 4,096 frames. Use automatic sizing for long files. Deck trims do not shorten the file."
+            case .space: return "Free space for temporary pictures and both original files. Allow up to 7 GiB plus the two file sizes for high-depth clips."
             case .untagged(let side): return "Deck \(side.rawValue) is missing color tags. Confirm limited-range BT.709 SDR only if you know the source levels."
-            case .color(let side): return "Deck \(side.rawValue) has conflicting range or non-BT.709 color tags. Check Size & luma and use SDR files."
+            case .color(let side): return "Deck \(side.rawValue) needs compatible color tags. Use two BT.709 SDR files or two tagged, limited 10-bit BT.2020 HLG files for a code-value diagnostic. PQ and mixed transfers are unsupported."
             case .changed(let side): return "The file on deck \(side.rawValue) changed while scoring. Wait for it to finish saving and select it again."
             case .unmatched: return "No matching pictures were found. Choose two clips that show the same scene. No VMAF score was calculated."
             case .model: return "The VMAF 3H model is missing or did not verify. Check the Homebrew libvmaf installation."
             case .scoring: return "FFmpeg could not score these files. Check that the clips overlap and that ffmpeg-phalign includes libvmaf."
-            case .unsupported: return "FrameAlign could not finish scoring. Try two short, compatible MP4 clips showing the same scene."
+            case .unsupported: return "FrameAlign could not finish scoring. Try two short, compatible local clips showing the same scene."
             case .cancelled: return "VMAF cancelled."
             case .timeout: return "VMAF timed out."
             case .invalid: return "VMAF could not verify both clips and a complete quality report."
@@ -46,6 +49,10 @@ final class VMAFJob: @unchecked Sendable {
             guard exitCode == 1 else { return .unsupported }
             for (name, side) in [("reference", Deck.reference), ("candidate", Deck.candidate)] {
                 switch message {
+                case "scaled-format-\(side.rawValue)": return .format(side)
+                case "scaled-track-\(side.rawValue)": return .track(side)
+                case "scaled-codec-\(side.rawValue)": return .codec(side)
+                case "scaled-pixels-\(side.rawValue)": return .pixels(side)
                 case "scaled-profile-\(side.rawValue)": return .profile(side)
                 case "scaled-color-\(side.rawValue)": return .color(side)
                 case "scaled-untagged-\(side.rawValue)": return .untagged(side)
@@ -81,6 +88,24 @@ final class VMAFJob: @unchecked Sendable {
     }
 
     private let lock = NSLock()
+    private var stage = "starting"
+    var phase: String { lock.withLock { stage } }
+
+    // The process monitor does this small read off the main thread. Never
+    // relay untrusted output, filenames or arbitrary status strings to WebKit.
+    private func updatePhase(_ file: URL) {
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        var bytes = [UInt8](repeating: 0, count: 24)
+        let count = Darwin.read(fd, &bytes, bytes.count)
+        guard count > 0, count < bytes.count,
+              let value = String(bytes: bytes.prefix(count), encoding: .ascii),
+              ["checking-a", "checking-b", "preparing-a", "preparing-b", "matching",
+               "precision-a", "precision-b", "scoring", "verifying"].contains(value) else { return }
+        lock.withLock { stage = value }
+    }
+
     private var cancelled = false
     private var group: pid_t = 0
     private static let queue = DispatchQueue(label: "net.ensomnia.videobench.vmaf", qos: .userInitiated)
@@ -156,8 +181,11 @@ final class VMAFJob: @unchecked Sendable {
     }
 
     func score(_ a: URL, _ b: URL, tools: Tools, settings: Data? = nil) throws -> String {
+        // The direct CLI recipe has its original MP4-only contract. App jobs
+        // always send settings and use the isolated, explicit demuxers.
+        let formats = settings == nil ? ["mp4"] : ["mp4","mov","qt","m4v","mkv","webm","mxf","nut","avi","ts"]
         for (side, url) in [(Deck.reference, a), (Deck.candidate, b)] {
-            guard url.isFileURL, url.pathExtension.lowercased() == "mp4" else { throw Failure.format(side) }
+            guard url.isFileURL, formats.contains(url.pathExtension.lowercased()) else { throw Failure.format(side) }
             guard let info = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
                   info.volumeIsLocal == true, info.isRegularFile == true, info.isSymbolicLink == false else {
                 throw Failure.invalid
@@ -189,7 +217,8 @@ final class VMAFJob: @unchecked Sendable {
                          "VB_PATCHED=" + tools.filter.path, "VB_FRAMEALIGN=" + tools.cli.path,
                          "VB_MODEL=" + tools.model.path]
             try invoke([tools.python.path, "-IB", script.path, a.path, b.path], env + media,
-                       temp, diagnose: true)
+                       temp, diagnose: true, timeoutSeconds: 1200, phaseFile: temp.appendingPathComponent("phase"))
+            lock.withLock { stage = "verifying" }
         } else {
             try invoke([tools.cli.path, "--vmaf", "-o", report.path, a.path, b.path], env, temp, diagnose: true)
         }
@@ -198,7 +227,7 @@ final class VMAFJob: @unchecked Sendable {
         guard fd >= 0 else { throw Failure.invalid }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         var stat = Darwin.stat()
-        let limit = 4 * 1024 * 1024
+        let limit = 16 * 1024 * 1024
         guard fstat(fd, &stat) == 0, stat.st_mode & S_IFMT == S_IFREG,
               stat.st_size > 0, stat.st_size <= limit,
               let bytes = try handle.read(upToCount: limit + 1), bytes.count == stat.st_size
@@ -229,11 +258,12 @@ final class VMAFJob: @unchecked Sendable {
         if let plan = report.working {
             guard plan.sources.count == 2, plan.assumed709.count == 2,
                   ["bilinear", "bicubic", "lanczos"].contains(plan.kernel),
-                  counts.allSatisfy({ (1...2048).contains($0) }) else { throw Failure.invalid }
+                  counts.allSatisfy({ (1...4096).contains($0) }) else { throw Failure.invalid }
             for (k, source) in plan.sources.enumerated() {
-                for size in [source, plan.target] {
+                for (index, size) in [source, plan.target].enumerated() {
                     guard size.count == 2, (320...1920).contains(size[0]), (180...1080).contains(size[1]),
-                          size.allSatisfy({ $0.isMultiple(of: 2) }), size[0]*size[1]*counts[k] <= 134217728,
+                          size.allSatisfy({ $0.isMultiple(of: 2) }),
+                          size[0]*size[1]*counts[k] <= (index == 0 ? 8_493_465_600 : 943_718_400),
                           max(size[0],size[1]) <= 4*min(size[0],size[1]) else { throw Failure.invalid }
                 }
             }
@@ -264,7 +294,8 @@ final class VMAFJob: @unchecked Sendable {
     // leave its Python or FFmpeg child running. Reap and clear under one lock
     // so a later cancellation can never target a recycled PID.
     // Also used for the bundled quick-encode script, under the same slot.
-    func invoke(_ command: [String], _ environment: [String], _ temp: URL, diagnose: Bool = false) throws {
+    func invoke(_ command: [String], _ environment: [String], _ temp: URL, diagnose: Bool = false,
+                timeoutSeconds: Int = 300, phaseFile: URL? = nil) throws {
         var actions: posix_spawn_file_actions_t?
         var attrs: posix_spawnattr_t?
         guard posix_spawn_file_actions_init(&actions) == 0 else { throw Failure.invalid }
@@ -304,9 +335,14 @@ final class VMAFJob: @unchecked Sendable {
             let count = Darwin.read(errors.fileHandleForReading.fileDescriptor, &bytes, bytes.count)
             if count > 0 { diagnostic.append(contentsOf: bytes.prefix(min(count, 513 - diagnostic.count))) }
         }
-        let deadline = DispatchTime.now() + 300
+        let deadline = DispatchTime.now() + .seconds(timeoutSeconds)
         var timedOut = false
+        var nextPhase = DispatchTime.now()
         while true {
+            if let phaseFile, DispatchTime.now() >= nextPhase {
+                updatePhase(phaseFile)
+                nextPhase = .now() + .milliseconds(250)
+            }
             drain()
             let done = try lock.withLock {
                 var status: Int32 = 0

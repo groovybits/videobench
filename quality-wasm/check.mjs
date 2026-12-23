@@ -39,20 +39,38 @@ if (process.argv.length===2) {
             Object.values(row.metrics).every(Number.isFinite)));
     }
     console.log('PASS varied even grids and continuous scoring across pair 64');
+    if (process.env.LONG_RUN==='1') {
+        const w=640,h=360,n=w*h,count=3261;
+        const ref=new Uint8Array(n*3/2).fill(128), dist=ref.slice();
+        const scorer=await createScorer(wasm,w,h);
+        for(let i=0;i<count;i++){
+            const start=(i*7%(h-16))*w;
+            ref.fill(60,0,n);
+            dist.fill(60,0,n);
+            ref.fill(200,start,start+16*w);
+            dist.fill(190,start,start+16*w);
+            scorer.add(ref,dist);
+        }
+        const rows=scorer.finish();
+        assert.equal(rows.length,count);
+        assert(rows.every((row,i)=>row.frameNum===i && row.metrics.neg===row.metrics.vmaf &&
+            Object.values(row.metrics).every(Number.isFinite)));
+        console.log('PASS 3261 ordered 640x360 pairs in one session');
+    }
     if (process.env.FULL_BOUNDARY==='1') {
         const batch=await newScorer();
-        for (let i=0;i<64;i++) {
+        for (let i=0;i<455;i++) {
             b[i]=(i*9)%219+16;
             batch.add(a,b);
         }
         assert.throws(()=>batch.add(a,b));
-        assert.equal(batch.finish().length,64);
+        assert.equal(batch.finish().length,455);
         const low=await createScorer(wasm,320,180);
         const input=new Uint8Array(320*180*3/2).fill(128);
-        for (let i=0;i<2048;i++) low.add(input,input);
+        for (let i=0;i<4096;i++) low.add(input,input);
         assert.throws(()=>low.add(input,input));
-        assert.equal(low.finish().length,2048);
-        console.log('PASS 64-pair pixel budget at 1080p and 2048-pair ceiling at 180p');
+        assert.equal(low.finish().length,4096);
+        console.log('PASS 455-pair pixel budget at 1080p and 4096-pair ceiling at 180p');
     }
 } else {
     const scaled=process.argv[2]==='--scaled';

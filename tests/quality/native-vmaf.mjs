@@ -29,12 +29,24 @@ scaled.working={sources:[[640,360],[320,180]],target:[640,360],kernel:'bicubic',
 scaled.alignment.reference_count=scaled.alignment.candidate_count=192;
 assert.equal(nativeQuality(JSON.stringify(scaled)).map.reference_count,192);
 for (const damage of [
-    r=>r.working.target=[1920,1080], r=>r.working.kernel='invalid',
+    r=>{r.working.target=[1920,1080];r.alignment.reference_count=456;}, r=>r.working.kernel='invalid',
     r=>r.working.assumed709=['false',false],r=>r.working.sources=[[320,180]],
-    r=>r.working.target=[640,357],r=>r.alignment.candidate_count=2049
+    r=>r.working.target=[640,357],r=>r.alignment.candidate_count=4097
 ]) {
     const copy=structuredClone(scaled);
     damage(copy);
     assert.throws(()=>nativeQuality(JSON.stringify(copy)));
 }
 console.log('PASS scaled report and six malformed settings');
+
+const long=structuredClone(scaled);
+long.working.sources=[[1920,1080],[1920,1080]];
+long.working.diagnostic='hlg-code-values';
+long.working.assumed709=[false,false];
+long.working.scaled_for_budget=true;
+long.alignment.reference_count=long.alignment.candidate_count=4096;
+assert.equal(nativeQuality(JSON.stringify(long)).working.diagnostic,'hlg-code-values');
+long.working.scoring_format='yuv420p10le';
+assert(nativeCSV(nativeQuality(JSON.stringify(long)))[1].endsWith(',hlg-base-layer-signal-only,640,360,yuv420p10le'));
+assert(!nativeCSV(parsed)[0].includes('diagnostic'));
+console.log('PASS longer source and bounded working picture');

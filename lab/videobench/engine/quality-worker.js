@@ -2,7 +2,7 @@
 // This worker handles one pair of completed local files. No video is sent out.
 import {readTrack} from './avc-clock.js?v=beta10';
 import {checkScoringFile} from '../quick-encode.js?v=scale123';
-import {createScorer} from './vmaf-wasm.js?v=scale123';
+import {createScorer} from './vmaf-wasm.js?v=inputs12';
 
 const budget=134217728;
 const limit=(width,height)=>Math.min(2048,Math.floor(budget/(width*height)));
@@ -10,10 +10,127 @@ const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'
 const digest=async bytes=>hex(await crypto.subtle.digest('SHA-256',bytes));
 const status=message=>self.postMessage({status:message});
 const check=(yes,msg)=>{if(!yes)throw Error(msg);};
-const moduleHash='81c915504fde10220270b5df3bc4be34621a29a348f819399b26ac6478310869';
+const moduleHash='3c62336d8d40aa12218dedcad3641a876100a897c0f7bc35961d9352291be8ae';
+
+// Decode only a user-selected File, in the disposable scoring worker. The
+// module can request byte ranges of this file and has no host filesystem.
+const decoderHash='0520480fc6cd96c7cadd1833d01a71f2e86965396caf4f5a08e65781ec6a4c51';
+const reasons=[
+    '', 'Choose a nonempty recording up to 256 MiB.',
+    'Unrecognized container. Choose a self-contained movie or recording.',
+    'Choose one video track. Extract the desired program first for a multiplex.',
+    'The local decoder does not support this codec or pixel format.',
+    'Use even dimensions from 320 × 180 to 1920 × 1080, square pixels and no rotation.',
+    'Deinterlace fields before measuring picture quality.',
+    'The color profile is unsupported. Use BT.709 SDR or two limited-range BT.2020 HLG clips.',
+    'Missing color tags. Confirm limited BT.709 SDR only if known, then retry.',
+    'The video needs distinct, increasing presentation times up to 120 fps.',
+    'The decoder could not read a complete video sequence.',
+    'The decoder reached its memory or picture limit.',
+    'The local file could not be read. Select it again.'
+];
+let decoderModule;
+function checked(code) {
+    if(code<0) throw Error(reasons[-code]||'The local video decoder stopped.');
+    return code;
+}
+async function openLocal(file,assume709) {
+    if(!decoderModule) {
+        const response=await fetch(new URL('./decoder.wasm?v=inputs12',import.meta.url),{
+            mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'
+        });
+        check(response.ok,'The extended decoder is unavailable. Refresh the player.');
+        const bytes=await response.arrayBuffer();
+        check(await digest(bytes)===decoderHash,'The decoder and player versions differ. Refresh the player.');
+        decoderModule=await WebAssembly.compile(bytes);
+    }
+    const reader=new FileReaderSync();
+    let e;
+    const instance=await WebAssembly.instantiate(decoderModule,{env:{
+        read_at(offset,dest,count) {
+            if(offset<0 || count<=0 || count>131072 || offset+count>file.size || dest<0 ||
+               dest+count>e.memory.buffer.byteLength) return -1;
+            try {
+                const data=reader.readAsArrayBuffer(file.slice(offset,offset+count));
+                new Uint8Array(e.memory.buffer,dest,data.byteLength).set(new Uint8Array(data));
+                return data.byteLength;
+            } catch { return -1; }
+        }
+    }});
+    e=instance.exports;
+    e._initialize();
+    const rc=e.video_open(file.size,assume709?1:0);
+    if(rc<0) { e.video_close(); checked(rc); }
+    return e;
+}
+function codecName(e) {
+    const pos=e.video_codec();
+    const s=new Uint8Array(e.memory.buffer,pos,Math.min(48,e.memory.buffer.byteLength-pos));
+    return new TextDecoder().decode(s.subarray(0,s.indexOf(0)<0?s.length:s.indexOf(0)));
+}
+function planeData(e,pos,deck) {
+    check(e.video_width()===deck.original[0] && e.video_height()===deck.original[1] &&
+        !!e.video_hlg()===deck.hlg && e.video_depth()===deck.depth && e.video_chroma()===deck.chroma,
+        'The picture size, color or pixel format changed within this recording.');
+    return new Uint8Array(e.memory.buffer,pos,deck.width*deck.height*3/2);
+}
+async function decodeLocal(file,assume709,side) {
+    const e=await openLocal(file,assume709);
+    try {
+        const w=e.video_width(), h=e.video_height(), hint=e.video_count_hint();
+        check(hint<=4096,'Choose a clip with up to 4,096 frames.');
+        const scale=w===1920 && h===1080 && hint*w*h>943718400 ? 3:1;
+        if(scale!==1) checked(e.video_output_scale(scale));
+        const times=[], samples=[];
+        let sample, deck;
+        for(;;) {
+            const pos=checked(e.video_next());
+            if(!pos)break;
+            check(times.length<4096,'Choose a clip with up to 4,096 frames.');
+            const time=e.video_time_us();
+            if(!deck) {
+                const original=[e.video_width(),e.video_height()];
+                const [width,height]=original.map(n=>n/scale);
+                check(original.every(n=>n>0 && !(n%2)) && width>=320 && height>=180 &&
+                    original[0]<=1920 && original[1]<=1080,'Unsupported video dimensions.');
+                sample=signature(width,height);
+                deck={file,times,samples,width,height,original,scale,assume709,
+                    ffmpeg:true,origin:time,depth:e.video_depth(),chroma:e.video_chroma(),
+                    codec:codecName(e),hlg:!!e.video_hlg(),assumed:false};
+            }
+            check(!deck.hlg || deck.depth===10,'This HLG comparison requires 10-bit base layers.');
+            const timeUs=time-deck.origin;
+            check(Number.isSafeInteger(timeUs) && timeUs<300000000 &&
+                (!times.length || timeUs-times.at(-1)>=8332),reasons[9]);
+            deck.assumed ||= !!e.video_assumed();
+            samples.push({timeUs,thumbnail:sample(planeData(e,pos,deck))});
+            times.push(timeUs);
+            if(times.length%48===1) status('Decoding deck '+side+' · '+times.length+
+                (hint>0?' of '+hint:'')+' frames…');
+        }
+        check(times.length>0,reasons[10]);
+        return deck;
+    } finally { e.video_close(); }
+}
+async function* replayLocal(deck,ids) {
+    const e=await openLocal(deck.file,deck.assume709);
+    try {
+        if(deck.scale!==1) checked(e.video_output_scale(deck.scale));
+        let i=0,selected=0;
+        for(;;) {
+            const pos=checked(e.video_next());
+            if(!pos)break;
+            check(e.video_time_us()-deck.origin===deck.times[i],'Presentation order changed during scoring.');
+            const frame=planeData(e,pos,deck);
+            if(ids[selected]===i) { selected++; yield frame; }
+            i++;
+        }
+        check(i===deck.times.length && selected===ids.length,'A picture was lost during replay.');
+    } finally { e.video_close(); }
+}
 
 async function loadScorer(width,height) {
-    const response=await fetch(new URL('./vmaf.wasm?v=scale123',import.meta.url),{
+    const response=await fetch(new URL('./vmaf.wasm?v=inputs12',import.meta.url),{
         mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-cache'
     });
     check(response.ok,'The local scoring engine is unavailable.');
@@ -231,10 +348,12 @@ async function score(decks,pairs) {
     const hashes=[];
     for(const deck of decks) hashes.push(await digest(await deck.file.arrayBuffer()));
     status('Starting local VMAF…');
-    const {width,height}=decks[0];
-    const transforms=decks.map(d=>fit(d,decks[0]));
+    const [sw,sh]=decks[0].original??[decks[0].width,decks[0].height];
+    const reduced=Math.max(...counts)*sw*sh>943718400;
+    const width=reduced?640:sw, height=reduced?360:sh;
+    const transforms=decks.map(d=>fit(d,{width,height}));
     const scorer=await loadScorer(width,height);
-    const streams=decks.map((d,i)=>pictures(d,pairs.map(p=>p[i])));
+    const streams=decks.map((d,i)=>(d.ffmpeg?replayLocal:pictures)(d,pairs.map(p=>p[i])));
     try {
         for(let i=0;i<pairs.length;i++) {
             status('Scoring pair '+(i+1)+' of '+pairs.length+'…');
@@ -247,7 +366,11 @@ async function score(decks,pairs) {
     const frames=scorer.finish();
     check(frames.length===pairs.length,'Incomplete VMAF result.');
     return {version:'3.2.1',engine:'videobench-web-vmaf/2',frames,source_sha256:hashes,
-        working:{target:[width,height],sources:decks.map(d=>[d.width,d.height]),kernel:'bicubic',
+        working:{target:[width,height],sources:decks.map(d=>d.original??[d.width,d.height]),kernel:'bicubic',
+            scoring_format:'yuv420p',scaled_for_budget:reduced,
+            diagnostic:decks[0].hlg?'hlg-code-values':undefined,
+            decks:decks.map(d=>({codec:d.codec??'h264',depth:d.depth??8,chroma:d.chroma??420,
+                origin_us:d.origin??0,box_reduction:d.scale??1})),
             pad:transforms.map(t=>t.pad),assumed709:decks.map(d=>d.assumed)},
         models:{neg:'vmaf_v0.6.1neg',v1:'vmaf_v1.0.16_3d0h',legacy:'vmaf_v0.6.1'},vmaf_alias:'neg',
         alignment:{reference_count:counts[0],candidate_count:counts[1],pairs}};
@@ -257,13 +380,24 @@ let inputs;
 self.onmessage=async ({data})=>{
     try {
         if (data.files && !inputs) {
-            check(self.VideoDecoder,'This browser needs WebCodecs for VMAF.');
+
             inputs=[];
             for(const [i,file] of data.files.entries()) {
                 status('Checking deck '+'AB'[i]+'…');
-                try {inputs.push(await read(file,data.assume709===true,inputs[0]));}
+                try {
+                    const assume=data.assume709===true;
+                    let deck;
+                    if(self.VideoDecoder) {
+                        try { deck=await read(file,assume,inputs[0]); }
+                        catch { /* A different container, codec or profile may be readable by FFmpeg. */ }
+                    }
+                    if(!deck) deck=await decodeLocal(file,assume,'AB'[i]);
+                    inputs.push(deck);
+                }
                 catch(e) {throw Error('Deck '+'AB'[i]+' · '+e.message);}
             }
+            check(!!inputs[0].hlg===!!inputs[1].hlg,
+                'HLG needs a second BT.2020 HLG source. Comparing HDR directly with SDR would give misleading scores.');
             self.postMessage({samples:inputs.map(d=>d.samples)});
         } else {
             self.onmessage=null;

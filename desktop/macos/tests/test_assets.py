@@ -32,7 +32,7 @@ class AssetTests(unittest.TestCase):
     def checkout(self):
         # An archive-like checkout, without .git or any prebuilt resources.
         root = self.work / "source tree"
-        for name in ("lab", "matcher", "quality-wasm"):
+        for name in ("lab", "matcher", "quality-wasm", "decoder-wasm"):
             shutil.copytree(ROOT / name, root / name, symlinks=True)
         for name in (SCRIPT, "tools/verify.py", "suite.json"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -46,7 +46,7 @@ class AssetTests(unittest.TestCase):
         builder = runpy.run_path(str(ROOT / "desktop/macos/build.py"))
         # Direct controls and progress updates retain their respective suite versions.
         beta = version.split("-beta.")[1]
-        expected = {"10": "10.1", "11": "11.5"}.get(beta, beta if "." in beta else beta + ".0")
+        expected = {"10": "10.1", "11": "11.5", "12": "12.1"}.get(beta, beta if "." in beta else beta + ".0")
         self.assertEqual(builder["BUILD"], expected)
         self.assertTrue(builder["PREVIEW_ID"].endswith(".b" + builder["BUILD"].replace(".", "-")))
 

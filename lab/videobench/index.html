@@ -40,7 +40,7 @@
 <link rel="stylesheet" href="./preview.css?v=groovy8">
 <link rel="stylesheet" href="./console.css?v=scale123">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=signals125"></script>
+<script type="module" src="./bench.js?v=inputs12"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -436,10 +436,10 @@
     <button type="button" id="vmaf-a" class="source-key"><b>A</b><span>Choose reference</span></button>
     <button type="button" id="vmaf-b" class="source-key"><b>B</b><span>Choose encode</span></button>
   </div>
-  <p id="vmaf-profile">B fits the size of A before scoring. Only matched frames count. Use progressive MP4, 8-bit 4:2:0 limited BT.709 SDR, up to 30 fps. The full files are read, regardless of deck start and length.</p>
+  <p id="vmaf-profile">B fits the size of A before scoring. Only matched frames count. Use two progressive BT.709 clips or two BT.2020 HLG clips. VMAF reads both files to the end.</p>
   <p id="vmaf-browser" hidden></p>
   <details id="vmaf-options"><summary>Size limits &amp; missing color tags</summary>
-    <p>Use even dimensions from 320 × 180 to 1920 × 1080. The larger picture sets the frame limit per file. At 360p it is 582 frames, at 720p 145 and at 1080p 64. Maximum 2,048 frames and 256 MiB per file.</p>
+    <p>Use a single video track with even dimensions from 320 × 180 to 1920 × 1080. Limit per file · 4,096 frames and 256 MiB. Long comparisons may use a 640 × 360 grid. Results show the working size. HLG measurements compare the encoded signal and do not predict HDR viewing quality.</p>
     <label><input id="vmaf-assume" type="checkbox" autocomplete="off"> Treat missing tags as limited-range BT.709 SDR for this pair</label>
     <p>Use only when you know the source. The public demo tapes use this assumption automatically.</p>
   </details>
@@ -459,6 +459,7 @@
     <input type="file" id="vmaf-file" accept=".json,application/json" hidden>
     <p>With both decks loaded, the report must match their original files. Clear both decks to read a report by itself.</p>
     <p>Browser VMAF · <a href="./engine/VMAF-NOTICE.txt" download>Licenses</a> · <a href="./engine/vmaf-source.zip" download>Source code</a></p>
+    <p>Local FFmpeg decoder · <a href="./engine/DECODER-NOTICE.txt" download>Licenses</a> · <a href="./engine/decoder-source.zip" download>Source code</a></p>
   </details>
 </dialog>
 <dialog id="results-drawer" aria-labelledby="saved-title" aria-describedby="saved-help">

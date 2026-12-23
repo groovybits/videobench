@@ -182,7 +182,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard let a = decks["a"], let b = decks["b"]
         else { reply(nil, "Choose a local file on both decks before running VMAF."); return }
         guard !a.isPreviewProxy && !b.isPreviewProxy else {
-            reply(nil, "VMAF cannot measure a TS playback preview. Choose the original MP4 and its encode.")
+            reply(nil, "VMAF cannot measure a TS playback preview. Choose original local video files.")
             return
         }
         // Only declarative settings may come from the page. No file paths,
@@ -489,6 +489,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard data.count == 1 else { reply(nil, "Unavailable"); return }
             cancelEncode()
             reply(true, nil)
+            return
+        case "vmafProgress":
+            guard data.count == 1 else { reply(nil, "Unavailable"); return }
+            reply(["phase": quality?.phase ?? "idle"], nil)
             return
         case "vmaf", "cancelVmaf":
             if op == "vmaf" { scoreSelected(data, reply) }
