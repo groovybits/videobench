@@ -81,6 +81,8 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **[Working pictures and release checks](PICTURE-QUALITY.md)** · 12.1 Verify per-input deinterlacing, telecine and source field times. 12.2 Set display size, scaling and luma range. 12.3 Keep 10-bit originals for grading and check 10→8→10 loss before conversion. 12.4 Separate rate conversion from gaps. 12.5 Locate added defects. Save the plan in Beta 10, report scene verdicts in 13 and check packaged filters in 15.
 
+Run VMAF on completed files only, on request. Keep live monitoring independent. For browser scoring, [replay the matched picture list](tests/quality/REPLAY.md) from both local originals and compare full-resolution results with native scoring. Check browser encoding separately using the [offline MP4 experiment](tests/browser-encode/README.md).
+
 Keep Report first and offer per-stream and aligned graphs with exact values, units, zoom, cursor, keyboard navigation, missing intervals and CSV or JSON export. Make filters individually selectable. Include VMAF and its model settings, CAMBI, PSNR, SSIM, blockiness, banding, black and frozen intervals, luma and chroma differences, color shifts, whole-frame and 3×3 perceptual activity, cadence, frame rate changes, field order and precision warnings.
 
 Support SD, NTSC and PAL forms, odd dimensions, scaling, crop, letterbox and pillarbox, progressive and interlaced sources, deinterlaced output and residual combing. Test 4:2:0, 4:2:2 and 4:4:4 at 8 and 10 bits, range conversion, SDR, HDR transfer and luminance handling, and MXF through native decoding. Retain the source pixels and label the working space. Publish the tested format matrix, including unsupported browser paths.

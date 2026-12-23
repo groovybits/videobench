@@ -2,6 +2,8 @@
 
 Beta 9 connects [FrameAlign](https://github.com/groovybits/framealign/tree/4e2121c8ce5e71eccfbe36e872fe5d29d77b09d6) to GroovyVideoBench. Beta 8.1 and the published Beta 8 CLI predate this feature.
 
+VMAF is an on-demand check for completed files only. Live playback, monitoring and feed switching stay independent of scoring.
+
 ## Try it
 
 1. Choose the reference in A and the compressed version in B. Use the file pickers in the [Mac build](desktop/macos/README.md). Open **VMAF** in the Analysis header and choose **Run VMAF**.
@@ -31,6 +33,14 @@ Use the report only on success. The CLI validates the last FFmpeg progress block
 | ADM, AIM, VIF and motion | Model inputs when available. Inspect these alongside the picture and the quality trace. |
 
 Missing frames get no quality score. A high score can coexist with missing content. Neither a quality mean nor coverage alone establishes alignment accuracy. A digest identifies the file bytes and cannot certify the truth of a third-party report.
+
+## Second-pass scoring experiment
+
+The [replay test](tests/quality/REPLAY.md) takes the ordered pair IDs and source hashes from a completed report. It rereads both originals in display order. The decoders still read the pictures needed for prediction, but only the selected full-resolution pairs reach libvmaf. The test keeps two I420 picture buffers. A gap stays in the source map and contributes no score.
+
+On the generated 16 against 15 control this recovered all 735 per-pair values and the pooled metrics at the precision written by native libvmaf. This result covers the saved map and the native decoders. A browser implementation must first verify both file identities, decoded planes, presentation order and the selected pairs, then compare scores against the native run. Preview thumbnails cannot stand in for the originals.
+
+The [offline browser MP4 check](tests/browser-encode/README.md) separately tests a one-second generated H.264 and AAC file. It uses a writer tailored to that fixture. The released browser prepares encode recipes and reads reports.
 
 ## Reproduce the checks
 
