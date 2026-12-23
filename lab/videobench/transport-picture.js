@@ -346,9 +346,14 @@ export function createPacketMeter(size) {
     const result={packets,tail_bytes,programs:[],pids:[],bins:bins(),errors:bins(),
         cc:0,tei:0,duplicates:0,discontinuities:0,invalid:0,crc:0};
     const states=new Map(), partial=new Uint8Array(packet);
+    // A per-packet PID index lets a new program select its own PCR window
+    // without keeping payloads or doing work proportional to programs × packets.
+    const order=new Uint16Array(packets), windows=new Map(), versions=new WeakMap();
+    let barrier=0;
     let services=new Map(), tables=new Set(), transportId, pat;
     let received=0,index=0,bin=0,done=false,tracks=0,readable=false;
     function fault(kind='invalid') {
+        barrier=index-1;
         result[kind]++;
         result.errors[bin]++;
     }
@@ -365,6 +370,8 @@ export function createPacketMeter(size) {
             if (!info) return fault();
             tracks+=info.streams.length-service.streams.length;
             check(tracks<=16384,'Too many elementary streams for the packet overview.');
+            if (versions.get(service)!==a[5] || service.pcr!==info.pcr) barrier=index-1;
+            versions.set(service,a[5]);
             Object.assign(service,info);
             return;
         }
@@ -394,6 +401,7 @@ export function createPacketMeter(size) {
             pids.add(pmt);
         }
         for (const pmt of tables) if (states.has(pmt)) states.get(pmt).n=0;
+        barrier=index-1;
         services=next;
         tables=pids;
         transportId=id;
@@ -410,6 +418,7 @@ export function createPacketMeter(size) {
         bin=Math.floor(index++*96/packets);
         result.bins[bin]++;
         const pid=word(a,1)&8191;
+        order[index-1]=pid;
         let s=states.get(pid);
         if (!s) {
             const row={pid,packets:0,cc:0,tei:0,duplicates:0,discontinuities:0,
@@ -454,6 +463,7 @@ export function createPacketMeter(size) {
             s.copy=false; // Only one consecutive duplicate is permitted.
             if (!refreshed) return;
         } else if (flags&128) {
+            barrier=index-1;
             row.discontinuities++;
             result.discontinuities++;
             reset(s);
@@ -473,12 +483,18 @@ export function createPacketMeter(size) {
             } else {
                 const base=(word(a,6)*65536+word(a,8))*2+(a[10]>>7);
                 const ticks=base*300+ext;
-                if (s.clock!==null) {
-                    const step=ticks-s.clock;
-                    const delta=step<0 ? step+wrap*300 : step;
-                    // A backwards jump isn't a 26-hour interval. Accept a short wrap.
-                    if (step>=0 || delta<=2700000)
-                        row.pcr[bin]=Math.max(row.pcr[bin]??0,delta/27000);
+                const step=s.clock===null ? null : ticks-s.clock;
+                const delta=step<0 ? step+wrap*300 : step;
+                // Keep long forward gaps on the graph, but never bridge one
+                // in a rate. Accept short wraps on the 33-bit base clock.
+                if (step!==null && (step>=0 || delta<=2700000))
+                    row.pcr[bin]=Math.max(row.pcr[bin]??0,delta/27000);
+                if (!delta || delta>2700000 || s.run.first<barrier)
+                    s.run={first:index-1,last:index-1,ticks:0,samples:1};
+                else {
+                    s.run.samples++;
+                    s.run.ticks+=delta;
+                    s.run.last=index-1;
                 }
                 s.clock=ticks;
             }
@@ -513,7 +529,27 @@ export function createPacketMeter(size) {
             check(readable,'No readable transport packets.');
             result.programs=[...services.values()].sort((a,b)=>a.program-b.program);
             result.pids.sort((a,b)=>a.pid-b.pid);
+            for (const service of result.programs) {
+                const run=states.get(service.pcr)?.run;
+                if (run && run.first>=barrier && run.samples>=3) windows.set(service.program,run);
+            }
+            // Only packet IDs and window bounds are needed for later selection.
+            states.clear();
+            tables.clear();
+            services.clear();
+            pat=null;
             return result;
+        },
+        rates(program) {
+            const run=windows.get(program);
+            if (!run) return null;
+            const {first,last,ticks}=run;
+            const counts=new Uint32Array(8192);
+            // The first timestamp marks the start boundary. Count (first, last].
+            for (let i=first+1;i<=last;i++) counts[order[i]]++;
+            const factor=packet*8*27000000/ticks;
+            if (!Number.isSafeInteger(Math.round((last-first)*factor))) return null;
+            return {...run,counts,bps:pid=>counts[pid]*factor};
         }
     };
 }

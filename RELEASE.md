@@ -316,7 +316,13 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 #### Beta 13 · 0.2.0-beta.13
 
-**In progress · Beta 13** · Review scenes and repeat shots, collect blind ratings and check encoder choices against new encodes.
+**In progress · Beta 13** · Choose analyzers, inspect transport integrity and review scenes before testing encoder choices.
+
+**13.1 · Analyzer preview** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local Groovy Super Intelligence (GSI 🇺🇸) hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
+
+**13.2 · Scene review** · Verify cuts, repeated shots, possible breaks and gaps against generated controls. Preserve the clocks and evidence for each proposed range.
+
+**13.3 · Encoder decisions** · Compare models on grounded explanations. Check optional recommendations with new encodes, blind ratings and measured tradeoffs. Use available CPU or GPU acceleration. Check support before offering Intel, NVIDIA, Apple and mobile execution paths. Investigate dedicated inference accelerators separately.
 
 **Scenes, ratings and encoder decisions**
 
@@ -330,11 +336,21 @@ Test constrained setting recommendations on independent material. Produce a shor
 
 **Live inputs and primary/spare rehearsal**
 
-Add local-only RTP, UDP, RTSP and SRT ingestion with bounded buffers, queue limits, drop counters, explicit network permissions and reconnect behavior. Keep URLs and credentials out of reports. Show whether a second feed carries the same program, how far to delay it and when confidence drops. Use audio and video together when available. Keep the core FFmpeg filter focused on synchronized video outputs for downstream processing and quality measurements.
+Integrate local multicast UDP, RTP, RTSP, HLS and SRT into the player. Add an optional rscap adapter with per-flow packet timestamps and actual capture drop counts where available. Skip expensive work first and show what was skipped. Keep VMAF off for live feeds. Test reception with bounded buffers, queue limits, drop counters, explicit network permissions and reconnect behavior. Keep URLs and credentials out of reports. Show whether a second feed carries the same program, how far to delay it and when confidence drops. Use audio and video together when available. Keep the core FFmpeg filter focused on synchronized video outputs for downstream processing and quality measurements.
 
 **Exit check** · Rehearse a handoff on recordings and controlled feeds. Verify both clocks, audio continuity, stale-feed refusal, lost packets, quiet content, latency and peak memory. Automatic production switching remains separate.
 
 #### Beta 15 · 0.2.0-beta.15
+
+**Cuts and social renditions**
+
+Choose a master from Tapes. Preview a reversible edit list on source clocks. Keep, remove or reorder approved ranges while preserving audio sync and the original. Show where a second aligned tape could supply missing material. A break candidate never authorizes a cut.
+
+Create destination-specific renditions and compare aspect ratio, crop, captions, audio, size, quality and coverage. Let Groovy Super Intelligence (GSI 🇺🇸) suggest compression settings within a chosen budget. Confirm by encoding and measuring the result. Draft captions and post copy from approved material. Offer local export first. Show the exact media, account, audience and text before publishing an approved post.
+
+**Exit check** · Restore the master, replay edits without timing drift, verify each rendition and confirm that cancelled or unapproved posts send nothing.
+
+#### Beta 16 · 0.2.0-beta.16
 
 **Install, upgrade and roll back**
 
@@ -352,7 +368,7 @@ Promote one coordinated set only after checking the actual downloads, registry v
 
 #### After stable
 
-Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
+Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
 
 ### Broadcast input and production roadmap
 

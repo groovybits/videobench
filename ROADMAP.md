@@ -4,14 +4,15 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
-**Working now · [Beta 13](#beta-13--scenes-ratings-and-encoder-decisions)** · Review scenes, blind ratings and encoder choices. The release link above identifies the latest published set.
+**Working now · [Beta 13](#beta-13--scenes-ratings-and-encoder-decisions)** · Select optional analyzers and review scenes, ratings and encoder choices. The release link above identifies the latest published set.
 
 | Milestone | What changes |
 | --- | --- |
 | [Beta 12](#beta-12--picture-and-audio-instruments) | Compare picture preparation, timing, quality and audio. Publish the tested format matrix. |
 | [Beta 13](#beta-13--scenes-ratings-and-encoder-decisions) | Review scenes and repeats, rate encodes blind and verify suggested settings with a new encode. |
 | [Beta 14](#beta-14--live-inputs-and-primaryspare-rehearsal) | Measure feed delay, rehearse a primary/spare handoff and show when sync confidence falls. |
-| [Beta 15](#beta-15--install-upgrade-and-roll-back) | Check install, upgrade and rollback across supported packages and containers. |
+| [Beta 15](#beta-15--cuts-and-social-renditions) | Review edits, make social renditions and approve posts. |
+| [Beta 16](#beta-16--install-upgrade-and-roll-back) | Check install, upgrade and rollback across supported packages and containers. |
 | [RC1](#rc1--freeze-and-reproduce) | Freeze one build set and evaluate the held-out material. |
 | [Stable 0.2.0](#stable-020--ship-the-tested-set) | Verify downloads and publish the tested set with limits and recovery instructions. |
 
@@ -124,7 +125,13 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 ## Beta 13 · Scenes, ratings and encoder decisions
 
-**In progress · Beta 13** · Review scenes and repeat shots, collect blind ratings and check encoder choices against new encodes.
+**In progress · Beta 13** · Choose analyzers, inspect transport integrity and review scenes before testing encoder choices.
+
+**13.1 · Analyzer preview** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local Groovy Super Intelligence (GSI 🇺🇸) hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
+
+**13.2 · Scene review** · Verify cuts, repeated shots, possible breaks and gaps against generated controls. Preserve the clocks and evidence for each proposed range.
+
+**13.3 · Encoder decisions** · Compare models on grounded explanations. Check optional recommendations with new encodes, blind ratings and measured tradeoffs. Use available CPU or GPU acceleration. Check support before offering Intel, NVIDIA, Apple and mobile execution paths. Investigate dedicated inference accelerators separately.
 
 Mark and split scenes using perceptual and pixel differences. Index scene fingerprints, repeated shots and possible commercial or break segments. Keep candidate labels distinct from confirmed identifications. Compare runs across scenes and variants by quality, size, speed and coverage. Add randomized blind review, repeat trials, reviewer notes and attributable exports. A single opinion stays an individual score.
 
@@ -134,11 +141,19 @@ Test constrained setting recommendations on independent material. Produce a shor
 
 ## Beta 14 · Live inputs and primary/spare rehearsal
 
-Add local-only RTP, UDP, RTSP and SRT ingestion with bounded buffers, queue limits, drop counters, explicit network permissions and reconnect behavior. Keep URLs and credentials out of reports. Show whether a second feed carries the same program, how far to delay it and when confidence drops. Use audio and video together when available. Keep the core FFmpeg filter focused on synchronized video outputs for downstream processing and quality measurements.
+Integrate local multicast UDP, RTP, RTSP, HLS and SRT into the player. Add an optional rscap adapter with per-flow packet timestamps and actual capture drop counts where available. Skip expensive work first and show what was skipped. Keep VMAF off for live feeds. Test reception with bounded buffers, queue limits, drop counters, explicit network permissions and reconnect behavior. Keep URLs and credentials out of reports. Show whether a second feed carries the same program, how far to delay it and when confidence drops. Use audio and video together when available. Keep the core FFmpeg filter focused on synchronized video outputs for downstream processing and quality measurements.
 
 **Exit check** · Rehearse a handoff on recordings and controlled feeds. Verify both clocks, audio continuity, stale-feed refusal, lost packets, quiet content, latency and peak memory. Automatic production switching remains separate.
 
-## Beta 15 · Install, upgrade and roll back
+## Beta 15 · Cuts and social renditions
+
+Choose a master from Tapes. Preview a reversible edit list on source clocks. Keep, remove or reorder approved ranges while preserving audio sync and the original. Show where a second aligned tape could supply missing material. A break candidate never authorizes a cut.
+
+Create destination-specific renditions and compare aspect ratio, crop, captions, audio, size, quality and coverage. Let Groovy Super Intelligence (GSI 🇺🇸) suggest compression settings within a chosen budget. Confirm by encoding and measuring the result. Draft captions and post copy from approved material. Offer local export first. Show the exact media, account, audience and text before publishing an approved post.
+
+**Exit check** · Restore the master, replay edits without timing drift, verify each rendition and confirm that cancelled or unapproved posts send nothing.
+
+## Beta 16 · Install, upgrade and roll back
 
 Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check desktop browsers, mobile layouts, Mac builds, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set.
 
@@ -154,4 +169,4 @@ Promote one coordinated set only after checking the actual downloads, registry v
 
 ## After stable
 
-Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
+Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.

@@ -694,7 +694,7 @@ async function demoPair(pair) {
   return true;
 }
 
-export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasScan=()=>false,picture=()=>null,match}) {
+export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasScan=()=>false,picture=()=>null,match,onSummary}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -709,7 +709,26 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     if (item?.key===key()) return item;
     return !localFiles.a && !localFiles.b ? report : null;
   }
-  let report=null, operation=null;
+  let report=null, operation=null, revision=0;
+  // A report opened without its original files can be inspected separately,
+  // but must never appear as this comparison's measurement.
+  function summary() {
+    if (!complete() || hasScan() || !ready()) return null;
+    const data=cached()?.data;
+    if (!data) return null;
+    const {count,map,working,series}=data;
+    const referenceCount=map.reference_count, candidateCount=map.candidate_count;
+    const hlg=working?.diagnostic==='hlg-code-values';
+    const target=working?.target.slice() ?? [1920,1080];
+    const scaled=!!working?.scaled_for_budget;
+    const means=Object.fromEntries(series.slice(0,3).map(r=>[r.key,r.mean]));
+    const text=(hlg?'HLG signal only · No HDR viewing prediction. ':'')+
+      'VMAF · A '+count+'/'+referenceCount+' · B '+count+'/'+candidateCount+' scored'+
+      (scaled?' · Reduced to '+target.join('×'):'')+
+      ' · Scored-pair means · NEG '+means.neg.toFixed(2)+' · v1 '+means.v1.toFixed(2)+
+      ' · Legacy '+means.legacy.toFixed(2);
+    return {count,referenceCount,candidateCount,hlg,target,scaled,means,text};
+  }
   const feedback=el('feedback'), meter=el('meter');
   function note(msg,kind=operation?'busy':'ready') {
     feedback.dataset.state=kind;
@@ -725,6 +744,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
   const scanLimit='VMAF measures progressive originals. Set both deinterlace controls to Off in Cadence.';
   const inspect=el('inspect');
   function overview() {
+    onSummary?.(summary());
     const box=el('overview');
     box.replaceChildren();
     if (hasScan()) {
@@ -804,6 +824,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
   }
   assume.onchange=()=>{cancel();present(null);note(helpText());sync();};
   function changed() {
+    revision++;
     cancel();
     assume.checked=false;
     el('options').open=false;
@@ -813,10 +834,10 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
       sync();
     }
   }
-  async function evaluate(input) {
+  async function evaluate(input,guard) {
     if (operation || !view.open) return;
     const job={native:!!desktop && !input,controller:new AbortController()}, pair=[localFiles.a,localFiles.b];
-    const current=()=>operation===job && view.open && localFiles.a===pair[0] && localFiles.b===pair[1];
+    const current=()=>operation===job && view.open && localFiles.a===pair[0] && localFiles.b===pair[1] && (!guard || guard());
     operation=job;
     note(input?'Opening the report…':'Checking both files for VMAF…');
     sync();
@@ -907,6 +928,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     } finally {
       if (operation===job) {
         operation=null;
+        if (guard && !guard()) note('The comparison changed. No new score saved.');
         sync();
         feedback.scrollIntoView({block:'nearest'});
       }
@@ -916,7 +938,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     'Choose '+(!localFiles.a && !localFiles.b?'a reference and an encode':(!localFiles.a?'a reference in A':'an encode in B'))+' above.';
   for (const side of ['a','b']) el(side).onclick=()=>document.getElementById(side).click();
   el('browser').textContent='Local decoding · MOV, MP4, MKV, WebM, MXF, AVI and compatible recordings. Your videos stay on this device.';
-  function open(start=false) {
+  function open(start=false,guard) {
     if(view.open)return;
     pause();
     const entry=hasScan()?null:cached();
@@ -925,7 +947,28 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     sync();
     view.showModal();
     view.scrollTop=0;
-    if(start && !entry && !run.disabled) evaluate(null);
+    if(start && !entry && !run.disabled) return evaluate(null,guard);
+  }
+  // Called only after a completed offline comparison releases its decoders.
+  // Preserve both File identities, the native picker grants and score settings
+  // across every await. Reuse the same modal, worker, cancel and digest checks.
+  async function runAfterCompare() {
+    try {
+      if (view.open || operation || !ready() || hasScan() || !complete()) return false;
+      const {a,b}=localFiles;
+      if (![a,b].every(f=>f instanceof File && f.size>0 && f.size<=256*1024**2)) return false;
+      const grants=desktop ? [selected.a,selected.b] : null;
+      const rev=revision, settings=key();
+      const guard=()=>rev===revision && localFiles.a===a && localFiles.b===b &&
+        (!grants || (selected.a===grants[0] && selected.b===grants[1])) &&
+        ready() && !hasScan() && key()===settings;
+      if (grants && cached() && !(await Promise.all(grants)).every(Boolean)) return false;
+      if (!guard() || view.open || operation) return false;
+      await open(true,guard);
+      return guard() && view.open && !!report && report===cached();
+    } catch {
+      return false;
+    }
   }
   el('open').onclick=()=>open();
   el('close').onclick=()=>{cancel();view.close();};
@@ -945,5 +988,5 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   };
-  return {changed,open};
+  return {changed,open,runAfterCompare,summary};
 }

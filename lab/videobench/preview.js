@@ -74,11 +74,12 @@ function transition(samples, i) {
         return {...empty, gap:'clock'};
     const a = descriptor(prev.image), b = descriptor(sample.image);
     const bits = distance(a[0],b[0]);
-    let peak = null, region = null, tiles = 0;
+    let peak = null, region = null, tiles = 0, changed = 0;
     for (let k = 1; k <= 9; k++) {
         const d = distance(a[k], b[k]);
         if (d == null) continue;
         tiles++;
+        if (d >= 16) changed++;
         if (peak == null || d > peak) {
             peak = d;
             region = d ? k : null;
@@ -86,13 +87,13 @@ function transition(samples, i) {
     }
     const gap = bits == null && !tiles ? 'low_contrast' : bits == null ? 'whole_invalid'
         : tiles < 9 ? 'partial_grid' : '';
-    return {bits,peak,region,tiles,gap};
+    return {bits,peak,region,tiles,changed,gap};
 }
 const percent = bits => bits == null ? '' : bits * 100 / 64;
 
-function isSteady(data, prev) {
+function withinRGB(data, prev, maxMean) {
     if (data.length !== prev.length) return false;
-    const limit = 3*data.length/4;
+    const limit = maxMean*3*data.length/4;
     let difference = 0;
     for (let k = 0; k < data.length; k += 4) {
         difference += Math.abs(data[k]-prev[k]) + Math.abs(data[k+1]-prev[k+1]) + Math.abs(data[k+2]-prev[k+2]);
@@ -118,7 +119,7 @@ function scan(samples) {
         const change = transition(samples,i);
         const adjacent = i > 0 && change.gap !== 'capture' && change.gap !== 'clock';
         const delta = adjacent ? picture.luma - pictureLevels(samples[i-1].image).luma : null;
-        const steady = adjacent && !irregular && isSteady(image.data, samples[i-1].image.data);
+        const steady = adjacent && !irregular && withinRGB(image.data, samples[i-1].image.data, 1);
         still = steady ? still + dt : 0;
         quiet = steady && change.bits === 0 && change.peak === 0 && change.tiles === 9 ? quiet + dt : 0;
         return {number:i+1, timeUs, ...picture, delta,
@@ -147,6 +148,48 @@ export function previewSeries({sequences, pairs}) {
     }
     extras(a.length,b.length);
     return {columns, matched};
+}
+
+// A cut needs two stable pictures on each side. An isolated bright
+// excursion that returns to the original picture is a flash cue instead.
+// Read only captured previews, never alter the match map or fill missing steps.
+export function previewScenes(columns, sequences) {
+    const cues = [];
+    const paired = columns.some(c => Number.isInteger(c.pair));
+    function connected(i, key) {
+        const left = columns[i-1], right = columns[i];
+        if (!left || !right) return false;
+        if (paired && (!Number.isInteger(left.pair) || right.pair !== left.pair+1)) return false;
+        return (paired ? ['a','b'] : [key]).every(k => {
+            const row = right[k];
+            if (!row || row.number !== left[k]?.number+1 || row.irregular || interrupted(row)) return false;
+            const samples = sequences[k === 'a' ? 0 : 1];
+            const old = samples[row.number-2].image, now = samples[row.number-1].image;
+            return old.width === now.width && old.height === now.height;
+        });
+    }
+    const stable = row => row.bits != null && row.bits <= 12 && row.tiles >= 5 &&
+        row.peak <= 20 && Math.abs(row.delta) <= 12;
+    for (let i=1; i+1<columns.length; i++) {
+        const c = columns[i];
+        for (const [side,key] of ['a','b'].entries()) {
+            const row = c[key];
+            if (!row || !connected(i,key) || !connected(i+1,key)) continue;
+            const prev = columns[i-1][key], next = columns[i+1][key];
+            const pixels = r => sequences[side][r.number-1].image.data;
+            let kind;
+            if (row.delta >= 40 && next.delta <= -40 && withinRGB(pixels(prev),pixels(next),8))
+                kind = 'flash';
+            else if (row.bits >= 20 && row.changed >= 5 && connected(i-1,key) &&
+                     stable(prev) && stable(next) && !withinRGB(pixels(prev),pixels(row),24))
+                kind = 'cut';
+            else continue;
+            const last = cues.at(-1);
+            if (last?.first === i && last.kind === kind) last.decks = 'both';
+            else cues.push({kind,decks:key,first:i,end:i+1,points:1,scope:paired?'paired':'single'});
+        }
+    }
+    return cues;
 }
 
 const nearBlack = row => row?.black >= 98;
@@ -201,13 +244,14 @@ export function previewIntervals(columns) {
 
 // Keep only one interval visible at a time. Playback updates the graph cursors,
 // never the selected interval, its text or the layout of this disclosure.
-function intervalPanel(panel, actions, columns, runs, seek, single) {
-    const labels = {nearBlack:'Near black', still:'Still'};
+function intervalPanel(panel, actions, columns, runs, seek, single, scenes=false) {
+    const labels = scenes ? {cut:'Cut cue',flash:'Flash cue'} : {nearBlack:'Near black', still:'Still'};
     const counts = Object.keys(labels).map(kind => runs.filter(run => run.kind === kind));
-    const title = 'Intervals · Near black '+counts[0].length+' · Still '+counts[1].length;
-    const toggle = add(actions,'button','pv-intervals',title+' ▾');
+    const title = scenes ? 'Scene cues · Cuts '+counts[0].length+' · Flashes '+counts[1].length
+        : 'Intervals · Near black '+counts[0].length+' · Still '+counts[1].length;
+    const toggle = add(actions,'button',scenes ? 'pv-scenes' : 'pv-intervals',title+' ▾');
     const box = add(panel,'div');
-    box.id = 'pv-interval-list';
+    box.id = scenes ? 'pv-scene-list' : 'pv-interval-list';
     box.hidden = true;
     toggle.type = 'button';
     toggle.setAttribute('aria-controls',box.id);
@@ -240,17 +284,18 @@ function intervalPanel(panel, actions, columns, runs, seek, single) {
     }
     const previous = button('Previous', () => show(index-1));
     const next = button('Next', () => show(index+1));
-    button('Go to start', () => seek(runs[index].first));
-    const end = button('Go to end', () => seek(runs[index].end-1));
+    if (scenes) button('Before', () => seek(runs[index].first-1));
+    button(scenes ? 'Show cue' : 'Go to start', () => seek(runs[index].first));
+    const end = button(scenes ? 'After' : 'Go to end', () => seek(scenes ? runs[index].first+1 : runs[index].end-1));
     function show(i) {
         index = i;
         const run = runs[i], first = columns[run.first], last = columns[run.end-1];
         const where = run.decks === 'both' ? 'Both' : run.decks.toUpperCase();
-        const label = run.scope === 'paired' ? where+(run.decks === 'both' ? '' : ' only')
+        const label = single ? where : run.scope === 'paired' ? where+(run.decks === 'both' ? '' : ' only')
             : (run.scope === 'unpaired' ? 'Unpaired' : 'Short history')+' · '+where;
         previous.disabled = i === 0;
         next.disabled = i === runs.length-1;
-        end.disabled = run.points === 1;
+        end.disabled = !scenes && run.points === 1;
         info.replaceChildren();
         add(info,'strong','', (i+1)+' / '+runs.length+' · '+labels[run.kind]+' · '+label);
         const range = (x,y) => run.points === 1 ? x : x+'–'+y;
@@ -261,10 +306,15 @@ function intervalPanel(panel, actions, columns, runs, seek, single) {
                 continue;
             }
             add(info,'p','',key.toUpperCase()+' #'+range(a.number,b.number)+' · '+
-                range(seconds(a.timeUs),seconds(b.timeUs)));
+                range(seconds(a.timeUs),seconds(b.timeUs)) + (scenes ?
+                    ' · '+(a.bits == null ? 'No hash' : a.bits+'/64 bits')+' · ΔY '+a.delta.toFixed(1) : ''));
         }
     }
     show(0);
+    if (scenes) {
+        add(box,'p','','Check the pictures before and after each cue. A flash lasts one preview sample. Seek timing and missed frames can hide changes.');
+        return;
+    }
     add(box,'p','','Ranges show the first and last flagged preview samples. Static scenes and fades can be intentional.');
     if (!single) add(box,'p','','Still comparisons need 0.5 s of continuous pairs on both decks. Short history and unpaired marks are observations only. Unpaired samples move the graph cursor only.');
 }
@@ -568,6 +618,101 @@ function activityPlots(panel, columns, seek, settings, save, inspect) {
     return column => { current = column; updates.forEach(update => update(column)); };
 }
 
+// Pick only retained source pictures. Prefer a playable pair in each
+// ten-second window, but keep an unpaired window available for graph review.
+export function previewThumbnails(columns, key, startUs=0) {
+    const picks = [];
+    let previous = -1;
+    for (const [i,column] of columns.entries()) {
+        const row = column[key];
+        if (!row || !Number.isSafeInteger(row.timeUs) || row.timeUs < startUs) continue;
+        const bucket = Math.floor((row.timeUs-startUs)/10000000);
+        if (bucket > previous) {
+            picks.push(i);
+            previous = bucket;
+        } else if (bucket === previous && unpaired(columns[picks.at(-1)]) && !unpaired(column)) {
+            picks[picks.length-1] = i;
+        }
+    }
+    return picks;
+}
+
+// At most six small canvases per deck. Changing pages replaces them, and
+// playback moves only the selection. No strings, files or new media decodes.
+function filmstrip(panel, columns, result, seek, empty) {
+    const tracks = ['a','b'].map((key,side) => ({
+        key,side,picks:previewThumbnails(columns,key,result.starts?.[key]),
+    })).filter(track => track.picks.length);
+    const box = add(panel,'details','pv-filmstrip');
+    const counts = tracks.map(t => t.key.toUpperCase()+' '+t.picks.length);
+    add(box,'summary','','Filmstrip · 10 s steps · '+counts.join(' · '));
+    const pages = [];
+    let current = 0;
+    for (const {key,side,picks} of tracks) {
+        const deck = key.toUpperCase();
+        const row = add(box,'div','pv-film-row');
+        add(row,'strong','',deck);
+        const prev = add(row,'button','pv-film-prev','‹');
+        const tiles = add(row,'div','pv-film-tiles');
+        const next = add(row,'button','pv-film-next','›');
+        prev.type = next.type = 'button';
+        prev.setAttribute('aria-label','Previous thumbnails on deck '+deck);
+        next.setAttribute('aria-label','Next thumbnails on deck '+deck);
+        let start = 0;
+        const size = 6;
+        function page(offset) {
+            start = offset;
+            prev.disabled = start === 0;
+            next.disabled = start+size >= picks.length;
+            empty(tiles);
+            const source = document.createElement('canvas');
+            const ctx = source.getContext('2d');
+            for (const index of picks.slice(start,start+size)) {
+                const sample = columns[index][key];
+                const image = result.sequences[side][sample.number-1].image;
+                const tile = add(tiles,'button','pv-film-frame');
+                tile.type = 'button';
+                const screen = add(tile,'canvas');
+                screen.width = 112;
+                screen.height = 63;
+                screen.setAttribute('aria-hidden','true');
+                const out = screen.getContext('2d');
+                if (ctx && out) {
+                    source.width = image.width;
+                    source.height = image.height;
+                    ctx.putImageData(image,0,0);
+                    const scale = Math.min(112/image.width,63/image.height);
+                    const w = image.width*scale, h = image.height*scale;
+                    out.drawImage(source,(112-w)/2,(63-h)/2,w,h);
+                } else screen.hidden = true;
+                const stamp = (result.seek ? '≈' : '')+seconds(sample.timeUs);
+                const extra = unpaired(columns[index]) ? ' · Unpaired' : '';
+                add(tile,'span','',stamp+extra);
+                tile.setAttribute('aria-label','Deck '+deck+' sample '+sample.number+' · '+stamp+extra);
+                tile.onclick = () => seek(index);
+            }
+            source.width = 0;
+            tiles.scrollLeft = 0;
+            mark();
+        }
+        function mark() {
+            for (const [n,tile] of Array.from(tiles.children).entries()) {
+                const active = picks[start+n] === current ? 'true' : 'false';
+                if (tile.getAttribute('aria-current') !== active) tile.setAttribute('aria-current',active);
+            }
+        }
+        prev.onclick = () => page(start-size);
+        next.onclick = () => page(start+size);
+        pages.push({mark,open:()=>page(start),close:()=>empty(tiles)});
+    }
+    add(box,'p','','Times show available previews from each deck. Empty windows are skipped. Unpaired pictures move the graphs only.');
+    box.ontoggle = () => pages.forEach(p => box.open ? p.open() : p.close());
+    return index => {
+        current = index;
+        if (box.open) pages.forEach(p => p.mark());
+    };
+}
+
 export function mountPreview(panel, save) {
     const settings = {whole:true,peak:true,detail:false,picture:false};
     let render = null;
@@ -597,6 +742,7 @@ export function mountPreview(panel, save) {
             ...perDeck(cards.slice(3))
         ] : cards;
         if (!columns.length) return;
+        const markFilm = filmstrip(panel,columns,result,seek,empty);
         const activity = activityPlots(panel, columns, seek, settings, single ? null : save, inspect);
         const top = add(panel, 'div', 'pv-head');
         add(top, 'h2', '', single ? 'Deck '+name+' signals' : 'Preview signals');
@@ -648,6 +794,7 @@ export function mountPreview(panel, save) {
                 readout(cursor,...heading,' · A ',[c.a?.number ?? '—',digits],' / B ',[c.b?.number ?? '—',digits]);
             }
             if (!hovering) {
+                markFilm(i);
                 scrubber.value = String(i+1);
                 scrubber.setAttribute('aria-valuetext',cursor.textContent+' · '+
                     ['a','b'].filter(k=>c[k]).map(k=>k.toUpperCase()+' '+seconds(c[k].timeUs)).join(' · '));
@@ -657,12 +804,16 @@ export function mountPreview(panel, save) {
         const approximate = result.seek ? 'Approximate seek timing. ' : '';
         add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag to seek · A solid / B dashed · Gold unpaired / red gaps.'));
         const runs = previewIntervals(columns);
+        const scenes = previewScenes(columns,result.sequences);
         // Share the help row so adding intervals doesn't push the compact
         // desktop console past the bottom of the screen.
-        const actions = runs.length ? add(panel,'div','pa-controls') : panel;
+        const actions = runs.length || scenes.length ? add(panel,'div','pa-controls') : panel;
         if (runs.length) intervalPanel(panel, actions, columns, runs, seek, single);
+        if (scenes.length) intervalPanel(panel, actions, columns, scenes, seek, single, true);
         const notes = add(actions, 'details');
-        add(notes, 'summary', '', runs.length ? 'Signal help' : 'How to read these signals');
+        add(notes, 'summary', '', runs.length || scenes.length ? 'Signal help' : 'How to read these signals');
+        add(notes,'p','', (scenes.length ? '' : 'No scene cues in the sampled previews. ')+
+            'Cut cues need a sudden RGB change and a large fingerprint change across at least five regions between stable previews. A flash cue brightens by at least 40 luma codes and returns to a similar picture. Gaps interrupt review. These are preview clues only.');
         if (!runs.length) add(notes,'p','','No near-black or still intervals in the sampled previews.');
         add(notes,'p','','Hover to inspect or use the slider arrow keys. Activity follows each deck’s clock. The lower plots follow sample order, with a gold column for each unpaired sample. Red marks clock jumps or capture interruptions. Activity compares each picture to the previous sample on that deck. One changed hash bit is 1.5625% of 64. Region numbers run left to right from the top. Missing steps and low-contrast hashes leave gaps. A partial grid uses only valid regions. A quiet run needs 250 ms with no hash changes across the full grid and little RGB change. Small movements can still escape detection.');
         if (single) add(notes, 'p', '', 'Mean RGB shows average red, green and blue levels in each scaled browser image.');
@@ -676,13 +827,17 @@ export function mountPreview(panel, save) {
         choose(settings.picture, matched[Number(document.getElementById('timeline')?.value || 1)-1] ?? 0);
     }
     function exportRows(result) {
-        const rows = ['deck,sample,time_us,mean_r,mean_g,mean_b,near_black_pct,still_s,interval_ms,irregular,seek_preview,partial,capture_warning,activity_bits,activity_pct,activity_peak_bits,activity_peak_pct,activity_region,activity_tiles,activity_gap,quiet_s,pair,near_black_run,near_black_scope,near_black_decks,still_run,still_scope,still_decks,mean_luma,rms_contrast,luma_change,mean_rgb_spread,near_white_pct,rgb_limit_pct'];
+        const rows = ['deck,sample,time_us,mean_r,mean_g,mean_b,near_black_pct,still_s,interval_ms,irregular,seek_preview,partial,capture_warning,activity_bits,activity_pct,activity_peak_bits,activity_peak_pct,activity_region,activity_tiles,activity_gap,quiet_s,pair,near_black_run,near_black_scope,near_black_decks,still_run,still_scope,still_decks,preview_scene_cue,mean_luma,rms_contrast,luma_change,mean_rgb_spread,near_white_pct,rgb_limit_pct'];
         const {columns} = previewSeries(result);
         // Both sides of a pair share the interval ID, even for a one-sided
         // flag. Keep CSV rows in source order and retain every unpaired row.
         for (const [index,run] of previewIntervals(columns).entries()) {
             const fields = [index+1,run.scope,run.decks];
             for (let i=run.first; i<run.end; i++) columns[i][run.kind] = fields;
+        }
+        for (const cue of previewScenes(columns,result.sequences)) {
+            for (const key of cue.decks === 'both' ? ['a','b'] : [cue.decks])
+                columns[cue.first][key+'Cue'] = cue.kind;
         }
         const blank = [null,null,null];
         for (const [side,key] of ['a','b'].entries()) {
@@ -694,7 +849,7 @@ export function mountPreview(panel, save) {
                     Number(result.partial[side]),Number(result.skipped[side]),row.bits,percent(row.bits),
                     row.peak,percent(row.peak),row.region,row.tiles,row.gap,row.quiet,
                     column.pair == null ? '' : column.pair+1,
-                    ...(column.nearBlack ?? blank), ...(column.still ?? blank),
+                    ...(column.nearBlack ?? blank), ...(column.still ?? blank), column[key+'Cue'],
                     row.luma.toFixed(3),row.contrast.toFixed(3),row.delta?.toFixed(3),
                     row.spread.toFixed(3),row.white.toFixed(3),row.limits.toFixed(3)].join(','));
             }

@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Local loopback tests only. Generate one small MPEG-TS recording in memory."""
+import contextlib
+import http.server
+import json
+from pathlib import Path
+import socketserver
+import struct
+import subprocess as sp
+import sys
+import tempfile
+import threading
+import unittest
+
+APP = Path(__file__).with_name('sample.py').resolve()
+HOST = '127.0.0.1'
+
+
+@contextlib.contextmanager
+def serve(handler):
+    with socketserver.TCPServer((HOST, 0), handler) as server:
+        server.calls = []
+        thread = threading.Thread(target=server.serve_forever, args=(.01,), daemon=True)
+        thread.start()
+        try:
+            yield f'{HOST}:{server.server_address[1]}', server.calls
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+class Media(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.server.calls.append(self.path)
+        paths = {'/first.ts': TS[:188*40], '/second.ts': TS[188*40:],
+                 '/index.m3u8': b'#EXTM3U\n#EXTINF:4,\nold.ts\n#EXTINF:0.5,\nfirst.ts\n#EXTINF:0.5,\nsecond.ts\n',
+                 '/large.m3u8': b'#EXTM3U\n#EXTINF:1,\nlarge.ts\n', '/large.ts': b'',
+                 '/lie.m3u8': b'#EXTM3U\n#EXTINF:0.1,\nlong.ts\n', '/long.ts': LONG,
+                 '/invalid.m3u8': b'#EXTM3U\n#EXTINF:0.1,\nbad.ts\n', '/bad.ts': bytes(188*5),
+                 '/nested.m3u8': b'#EXTM3U\n#EXTINF:1,\nchild.m3u8\n',
+                 '/unsafe.m3u8': b'#EXTM3U\n#EXTINF:1,\n../outside.ts\n',
+                 '/key.m3u8': b'#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\n#EXTINF:1,\npart.ts\n'}
+        if self.path == '/redirect.m3u8':
+            self.send_response(302)
+            self.send_header('Location', '/index.m3u8')
+            self.end_headers()
+            return
+        body = paths.get(self.path, b'')
+        self.send_response(200)
+        self.send_header('Content-Length', str(2**21 if self.path == '/large.ts' else len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class Camera(socketserver.StreamRequestHandler):
+    def handle(self):
+        for seq, method in enumerate(['DESCRIBE', 'SETUP', 'PLAY'], 1):
+            first = self.rfile.readline()
+            self.server.calls.append(method)
+            assert first.startswith(method.encode()+b' rtsp://127.0.0.1:')
+            while self.rfile.readline() not in (b'',b'\r\n'):
+                pass
+            headers = 'Session: test\r\nTransport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n'
+            body = b''
+            if seq == 1:
+                if b'/redirect' in first:
+                    self.wfile.write(b'RTSP/1.0 302 Found\r\nLocation: rtsp://127.0.0.1:1/other\r\n\r\n')
+                    return
+                body = b'v=0\r\nm=video 0 RTP/AVP 33\r\na=control:trackID=0\r\n'
+                if b'/other' in first:
+                    body = body.replace(b'trackID=0', b'rtsp://127.0.0.1:1/other')
+                headers = 'Content-Type: application/sdp\r\n'
+            response = f'RTSP/1.0 200 OK\r\nCSeq: {seq}\r\n{headers}Content-Length: {len(body)}\r\n\r\n'
+            self.wfile.write(response.encode()+body)
+            if b'/other' in first:
+                return
+        self.wfile.write(b'$\x01\x00\x04RTCP')
+        for n, pos in enumerate(range(0, len(TS), 1316)):
+            rtp = struct.pack('!BBHII',128,33,n,n*500,123) + TS[pos:pos+1316]
+            self.wfile.write(struct.pack('!BBH',36,0,len(rtp)) + rtp)
+
+
+def generated(seconds):
+    return sp.check_output(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i',
+        f'testsrc2=s=160x96:r=25:d={seconds}','-c:v','mpeg2video','-threads','1','-g','8','-f','mpegts','pipe:1'])
+
+
+class Tests(unittest.TestCase):
+    def request(self, kind, source, code, flags=('--connect',), existing=False):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)/'sample.ts'
+            if existing:
+                out.write_bytes(b'original')
+            p = sp.run([sys.executable,'-IB',APP,kind,*flags,'--seconds','1','--max-mib','1','--output',out],
+                input=source.encode()+b'\n',capture_output=True,timeout=13)
+            self.assertNotIn(HOST.encode(),p.stdout+p.stderr)
+            self.assertNotIn(b'private',p.stdout+p.stderr)
+            self.assertEqual(p.returncode,code,p.stderr)
+            if existing:
+                self.assertEqual(out.read_bytes(),b'original')
+            elif code:
+                self.assertEqual(list(Path(folder).iterdir()),[])
+            else:
+                self.assertEqual(out.read_bytes(),TS)
+                self.assertEqual(out.stat().st_mode & 0o777,0o600)
+                receipt = json.loads(p.stdout)
+                self.assertEqual(receipt['duration'],1)
+                self.assertFalse(receipt['remux'])
+                self.assertIsNone(receipt['network_iat'])
+
+    def test_hls(self):
+        with serve(Media) as (host,calls):
+            self.request('hls',f'http://{host}/index.m3u8',0)
+            self.assertEqual(calls,['/index.m3u8','/first.ts','/second.ts'])
+            for path,code in [('unsafe',4),('nested',4),('key',4),('redirect',4),
+                              ('large',7),('invalid',6),('lie',11)]:
+                calls.clear()
+                self.request('hls',f'http://{host}/{path}.m3u8',code)
+                if code == 4:
+                    self.assertEqual(calls,['/'+path+'.m3u8'])
+
+    def test_rtsp(self):
+        with serve(Camera) as (host,calls):
+            self.request('rtsp',f'rtsp://{host}/feed',0)
+            self.assertEqual(calls,['DESCRIBE','SETUP','PLAY'])
+            for path in ('redirect','other'):
+                calls.clear()
+                self.request('rtsp',f'rtsp://{host}/{path}',5)
+                self.assertEqual(calls,['DESCRIBE'])
+
+    def test_preflight(self):
+        with serve(Media) as (host,calls):
+            self.request('hls',f'http://{host}/index.m3u8',10,existing=True)
+            self.request('hls',f'http://{host}/index.m3u8',2,flags=())
+            self.request('hls','',2,flags=('http://private@'+host+'/index.m3u8',))
+            for kind, text in [('rtsp',f'rtsp://private@{host}/feed'),
+                               ('srt',f'srt://{host}?mode=listener'),
+                               ('hls','file:///private/test.m3u8'),
+                               ('hls',f'http://{host}/index.m3u8?private=value')]:
+                self.request(kind,text,2)
+            self.assertFalse(calls)
+
+
+def setUpModule():
+    global TS, LONG
+    TS, LONG = generated(1), generated(2)
+
+
+if __name__ == '__main__':
+    unittest.main()

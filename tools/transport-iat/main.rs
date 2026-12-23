@@ -1,0 +1,415 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+//! One bounded socket, one TS flow. No packet capture, discovery or forwarding.
+#![forbid(unsafe_code)]
+#[path = "lib.rs"]
+pub mod iat;
+use iat::DatagramIat;
+use std::fs::OpenOptions;
+use std::io::{ErrorKind, Write};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+const HELP: &str = "transport-iat --listen IPv4:PORT --mode udp|rtp [--interface IPv4] [--source IPv4:PORT] [--seconds 1..30] [--sample new.ts]\nUse a specific local address or a multicast group with a specific local interface. RTP expects MPEG-TS payload type 33. Default 5 seconds.";
+const TS: usize = 188;
+const MAX_SAMPLE: usize = 32 * 1024 * 1024;
+const MAX_INPUT: usize = 128 * 1024 * 1024;
+const MAX_DATAGRAMS: u64 = 100_000;
+type Result<T> = std::result::Result<T, &'static str>;
+
+struct Config {
+    listen: SocketAddrV4,
+    interface: Option<Ipv4Addr>,
+    source: Option<SocketAddrV4>,
+    rtp: bool,
+    duration: Duration,
+    sample: Option<PathBuf>,
+}
+
+fn host(ip: &Ipv4Addr) -> bool {
+    !ip.is_unspecified() && !ip.is_multicast() && !ip.is_broadcast()
+}
+
+fn parse(args: &[String]) -> Result<Config> {
+    let mut opts = std::collections::BTreeMap::new();
+    for pair in args.chunks(2) {
+        if pair.len() != 2 || opts.insert(pair[0].as_str(), pair[1].as_str()).is_some() {
+            return Err(HELP);
+        }
+    }
+    let listen: SocketAddrV4 = opts
+        .remove("--listen")
+        .ok_or(HELP)?
+        .parse()
+        .map_err(|_| HELP)?;
+    let rtp = match opts.remove("--mode") {
+        Some("udp") => false,
+        Some("rtp") => true,
+        _ => return Err(HELP),
+    };
+    let interface: Option<Ipv4Addr> = opts
+        .remove("--interface")
+        .map(str::parse)
+        .transpose()
+        .map_err(|_| HELP)?;
+    let source: Option<SocketAddrV4> = opts
+        .remove("--source")
+        .map(str::parse)
+        .transpose()
+        .map_err(|_| HELP)?;
+    let seconds = opts
+        .remove("--seconds")
+        .unwrap_or("5")
+        .parse()
+        .map_err(|_| HELP)?;
+    let sample = opts.remove("--sample").map(PathBuf::from);
+    if !opts.is_empty()
+        || !(1..=30).contains(&seconds)
+        || listen.port() < 1024
+        || (!host(listen.ip()) && !listen.ip().is_multicast())
+        || listen.ip().is_multicast() != interface.is_some()
+        || interface.is_some_and(|v| !host(&v))
+        || source.is_some_and(|v| !host(v.ip()) || v.port() == 0)
+    {
+        return Err(HELP);
+    }
+    if let Some(p) = &sample {
+        if p.extension().and_then(|s| s.to_str()) != Some("ts")
+            || !matches!(p.symlink_metadata(), Err(e) if e.kind()==ErrorKind::NotFound)
+        {
+            return Err("Choose an unused .ts filename.");
+        }
+    }
+    Ok(Config {
+        listen,
+        interface,
+        source,
+        rtp,
+        duration: Duration::from_secs(seconds),
+        sample,
+    })
+}
+
+// Check fixed packet boundaries, header and adaptation-field lengths before
+// counting or saving any part of a datagram. This is not a decoder or PSI check.
+fn valid_ts(data: &[u8]) -> bool {
+    !data.is_empty()
+        && data.len() % TS == 0
+        && data.chunks_exact(TS).all(|p| {
+            if p[0] != 0x47 {
+                return false;
+            }
+            let n = p[4] as usize;
+            match (p[3] >> 4) & 3 {
+                1 => return true,
+                2 if n == 183 => (),
+                3 if n <= 182 => (),
+                _ => return false,
+            }
+            if n == 0 {
+                return true;
+            }
+            let mut pos = 6;
+            let end = 5 + n;
+            for (mask, size) in [(16, 6), (8, 6), (4, 1), (2, 0), (1, 0)] {
+                if p[5] & mask != 0 {
+                    if pos >= end {
+                        return false;
+                    }
+                    pos += if size == 0 { 1 + p[pos] as usize } else { size };
+                    if pos > end {
+                        return false;
+                    }
+                }
+            }
+            true
+        })
+}
+
+fn rtp_payload(data: &[u8]) -> Option<(u32, u16, &[u8])> {
+    if data.len() < 12 || data[0] >> 6 != 2 || data[1] & 127 != 33 {
+        return None;
+    }
+    let seq = u16::from_be_bytes([data[2], data[3]]);
+    let ssrc = u32::from_be_bytes(data[8..12].try_into().ok()?);
+    let mut start = 12 + 4 * (data[0] & 15) as usize;
+    if data[0] & 16 != 0 {
+        let ext = data.get(start..start + 4)?;
+        start += 4 + 4 * usize::from(u16::from_be_bytes([ext[2], ext[3]]));
+    }
+    let mut end = data.len();
+    if data[0] & 32 != 0 {
+        let n = *data.last()? as usize;
+        if n == 0 {
+            return None;
+        }
+        end = end.checked_sub(n)?;
+    }
+    Some((ssrc, seq, data.get(start..end)?))
+}
+
+#[derive(Default)]
+struct Stats {
+    iat: DatagramIat,
+    received: u64,
+    invalid: u64,
+    filtered: u64,
+    dropped: u64,
+    rtp_gaps: u64,
+    late_or_duplicate: u64,
+    packets: u64,
+    tei: u64,
+    cc_errors: u64,
+    resets: u64,
+    duplicates: u64,
+}
+
+struct Flow {
+    peer: Option<SocketAddrV4>,
+    rtp: bool,
+    stream: Option<(u32, u16)>,
+    previous: Vec<Option<([u8; TS], bool)>>,
+    bytes: Option<Vec<u8>>,
+    stats: Stats,
+}
+
+impl Flow {
+    fn new(config: &Config) -> Self {
+        Self {
+            peer: config.source,
+            rtp: config.rtp,
+            stream: None,
+            previous: vec![None; 8192],
+            bytes: config
+                .sample
+                .as_ref()
+                .map(|_| Vec::with_capacity(MAX_SAMPLE)),
+            stats: Stats::default(),
+        }
+    }
+
+    // False ends this run before a whole datagram would exceed the sample cap.
+    fn receive(&mut self, peer: SocketAddrV4, data: &[u8], ns: u64) -> bool {
+        let s = &mut self.stats;
+        s.received += 1;
+        if self.peer.is_some_and(|x| x != peer) {
+            s.filtered += 1;
+            return true;
+        }
+        let rtp = if self.rtp {
+            let Some((ssrc, seq, payload)) = rtp_payload(data) else {
+                s.invalid += 1;
+                return true;
+            };
+            if self.stream.is_some_and(|(id, _)| id != ssrc) {
+                s.filtered += 1;
+                return true;
+            }
+            Some((ssrc, seq, payload))
+        } else {
+            None
+        };
+        let ts = rtp.map_or(data, |(_, _, payload)| payload);
+        if !valid_ts(ts) {
+            s.invalid += 1;
+            return true;
+        }
+        if let Some(bytes) = &mut self.bytes {
+            if bytes.len() + ts.len() > MAX_SAMPLE {
+                s.dropped += 1;
+                return false;
+            }
+            bytes.extend_from_slice(ts);
+        }
+        self.peer = Some(peer);
+        let _ = s.iat.observe(Some(ns));
+        if let Some((id, seq, _)) = rtp {
+            // Track forward gaps modulo 2^16. A late packet never moves
+            // the high-water mark backwards or rewrites the sample.
+            let step = self.stream.map_or(1, |(_, prev)| seq.wrapping_sub(prev));
+            if (1..32768).contains(&step) {
+                s.rtp_gaps += u64::from(step - 1);
+                self.stream = Some((id, seq));
+            } else {
+                s.late_or_duplicate += 1;
+            }
+        }
+        for p in ts.chunks_exact(TS) {
+            s.packets += 1;
+            let pid = usize::from(u16::from_be_bytes([p[1], p[2]]) & 8191);
+            let last = &mut self.previous[pid];
+            if p[1] & 128 != 0 {
+                s.tei += 1;
+                *last = None;
+                continue;
+            }
+            if pid == 8191 {
+                continue;
+            }
+            let payload = p[3] & 16 != 0;
+            if p[3] & 32 != 0 && p[4] != 0 && p[5] & 128 != 0 {
+                s.resets += 1;
+                *last = None;
+            }
+            if let Some((prior, repeated)) = last {
+                if payload && prior.as_slice() == p && !*repeated {
+                    *repeated = true;
+                    s.duplicates += 1;
+                    continue;
+                }
+                let expected = ((prior[3] & 15) + u8::from(payload)) & 15;
+                if p[3] & 15 != expected {
+                    s.cc_errors += 1;
+                }
+            }
+            *last = Some((p.try_into().unwrap(), false));
+        }
+        true
+    }
+
+    fn report(&self, reason: &str, elapsed: Duration) -> String {
+        let s = &self.stats;
+        let w = s.iat.window();
+        let number = |n: Option<u64>| n.map_or_else(|| "null".to_owned(), |x| x.to_string());
+        let mode = if self.rtp { "rtp" } else { "udp" };
+        let rtp = if self.rtp {
+            format!(
+                r#"{{"gap_slots":{},"late_or_duplicate":{}}}"#,
+                s.rtp_gaps, s.late_or_duplicate
+            )
+        } else {
+            "null".into()
+        };
+        let mean = w
+            .mean_ns()
+            .map_or_else(|| "null".to_owned(), |n| n.to_string());
+        format!(
+            concat!(
+                r#"{{"schema":"transport-iat/1","mode":"{}","stop":"{}","elapsed_ms":{},"#,
+                r#""received":{},"accepted":{},"invalid":{},"filtered":{},"sample_limit_drops":{},"socket_drops":null,"#,
+                r#""rtp":{},"ts_packets":{},"transport_errors":{},"continuity_errors":{},"#,
+                r#""discontinuities":{},"duplicates":{},"sample_bytes":{},"#,
+                r#""iat":{{"clock":"socket-receive-monotonic","intervals":{},"equal_timestamps":{},"min_ns":{},"mean_ns":{},"max_ns":{}}}}}"#
+            ),
+            mode,
+            reason,
+            elapsed.as_millis(),
+            s.received,
+            w.datagrams,
+            s.invalid,
+            s.filtered,
+            s.dropped,
+            rtp,
+            s.packets,
+            s.tei,
+            s.cc_errors,
+            s.resets,
+            s.duplicates,
+            self.bytes.as_ref().map_or(0, Vec::len),
+            w.intervals,
+            w.equal_timestamps,
+            number(w.min_ns),
+            mean,
+            number(w.max_ns)
+        )
+    }
+}
+
+fn save(path: &Path, data: &[u8]) -> Result<()> {
+    let mut open = OpenOptions::new();
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open.mode(0o600);
+    }
+    let mut file = open
+        .open(path)
+        .map_err(|_| "Cannot create sample. Choose a new local filename.")?;
+    file.write_all(data)
+        .and_then(|_| file.sync_all())
+        .map_err(|_| "Write failed. Discard the incomplete sample.")
+}
+
+fn run(config: Config) -> Result<bool> {
+    let socket =
+        UdpSocket::bind(config.listen).map_err(|_| "Cannot bind the selected endpoint.")?;
+    if let Some(interface) = config.interface {
+        socket
+            .join_multicast_v4(config.listen.ip(), &interface)
+            .map_err(|_| "Cannot join this group on the selected interface.")?;
+    }
+    socket
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .map_err(|_| "Cannot set a receive deadline.")?;
+    let mut flow = Flow::new(&config);
+    let mut buf = [0; 65535];
+    let mut input = 0;
+    let start = Instant::now();
+    let reason = loop {
+        if start.elapsed() >= config.duration {
+            break "deadline";
+        }
+        if flow.stats.received >= MAX_DATAGRAMS || input > MAX_INPUT - buf.len() {
+            break "input-limit";
+        }
+        match socket.recv_from(&mut buf) {
+            Ok((n, SocketAddr::V4(peer))) => {
+                let elapsed = start.elapsed();
+                if elapsed >= config.duration {
+                    break "deadline";
+                }
+                input += n;
+                if !flow.receive(peer, &buf[..n], elapsed.as_nanos() as u64) {
+                    break "sample-limit";
+                }
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                ) =>
+            {
+                ()
+            }
+            _ => return Err("Cannot receive the selected stream."),
+        }
+    };
+    let elapsed = start.elapsed();
+    drop(socket);
+    let accepted = flow.stats.iat.window().datagrams > 0;
+    if let (Some(path), Some(data)) = (&config.sample, &flow.bytes) {
+        if accepted {
+            save(path, data)?;
+        }
+    }
+    println!("{}", flow.report(reason, elapsed));
+    Ok(accepted)
+}
+
+fn main() -> ExitCode {
+    let Ok(args) = std::env::args_os()
+        .skip(1)
+        .map(|s| s.into_string())
+        .collect::<std::result::Result<Vec<_>, _>>()
+    else {
+        eprintln!("Use UTF-8 filenames.");
+        return ExitCode::FAILURE;
+    };
+    if args == ["--help"] {
+        println!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
+    match parse(&args).and_then(run) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(2),
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

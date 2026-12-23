@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture, packetCount, createPacketMeter } from './transport-picture.js?v=mpts11';
+import { drawTransportPicture, packetCount, createPacketMeter } from './transport-picture.js?v=pid13';
 
 // Display the native pair map only. Browser preview samples use different clocks.
 const mib = 1024 * 1024, cycle = 2 ** 33;
@@ -1603,10 +1603,14 @@ export function transportClock(chunk) {
 
 // File positions, not a reconstructed wall clock. Empty PCR windows stay blank.
 // Scanning the local recording is independent of any saved comparison report.
-export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}}={}) {
+export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onReading=()=>{}}={}) {
     const el=id=>document.getElementById('ts-'+id);
     const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
     const program=el('program'), stream=el('stream');
+    const pidMap=document.createElement('section');
+    pidMap.id='ts-pid-map';
+    pidMap.setAttribute('aria-label','Program PID map');
+    el('errors').after(pidMap);
     let active='a', position=0, link=null;
     const map=document.createElement('div');
     map.id='ts-picture-map';
@@ -1737,6 +1741,56 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}}={})
                 ' · '+errors[i]+' mux errors'+(index===null?'':' · Seek pair '+(index+1));
         };
     }
+    // A PMT describes the last observed program. Packet, CC and TEI totals
+    // belong to PIDs across the whole recording, even after a program change.
+    function drawPIDs(job,p) {
+        const title=document.createElement('strong'), rows=document.createElement('div');
+        const note=document.createElement('p'), rate=job.rate;
+        title.textContent=p?'PID map · Program '+p.program+' → PMT '+p.pmt+' → PCR '+(p.pcr??'unavailable'):
+            'PID map · No complete PAT';
+        rows.className='ts-pid-rows';
+        const roles=new Map();
+        if (job.byPID.has(0)) roles.set(0,'PAT · Program list');
+        if (p) {
+            roles.set(p.pmt,'PMT · Stream list');
+            if (p.pcr!=null) roles.set(p.pcr,'Clock · PCR');
+            for (const t of p.streams) {
+                const role=t.kind[0].toUpperCase()+t.kind.slice(1);
+                roles.set(t.pid,role+' · '+t.codec+(t.pid===p.pcr?' + PCR':''));
+            }
+        }
+        if (!roles.has(job.pid)) roles.set(job.pid,job.pid===8191?'Null packets':'Other mux PID');
+        const retain=pidMap.contains(document.activeElement);
+        for (const [pid,role] of roles) {
+            const stats=job.byPID.get(pid);
+            const button=document.createElement('button'), key=document.createElement('b');
+            const type=document.createElement('span'), counts=document.createElement('small');
+            button.type='button';
+            button.className='ts-pid-row';
+            button.dataset.pid=String(pid);
+            button.setAttribute('aria-pressed',String(pid===job.pid));
+            button.disabled=!stats;
+            key.textContent='PID '+pid;
+            type.textContent=role;
+            const bps=rate?.bps(pid);
+            const speed=!bps?'—':bps<1000?Math.round(bps)+' bit/s':(bps/1000).toFixed(1)+' kb/s';
+            counts.textContent=stats?stats.packets.toLocaleString()+' packets · '+stats.cc+' CC · '+
+                stats.tei+' TEI · '+speed:'No packets observed';
+            if (stats) button.onclick=()=>{
+                stream.value=String(pid);
+                stream.onchange();
+            };
+            button.append(key,type,counts);
+            rows.append(button);
+        }
+        note.className='ts-foot';
+        note.textContent='Latest program map. Packet counts, CC errors and TEI flags cover the recording. '+
+            (rate?'TS rates use PCR packets '+rate.first+'–'+rate.last+' ('+rate.samples+' samples). ':
+                'Rates need three consecutive PCR samples up to 100 ms apart. ')+
+            'PCR spacing measures the encoded clock. Plain TS has no network arrival times (IAT).';
+        pidMap.replaceChildren(title,rows,note);
+        if (retain) rows.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+    }
     function draw(job) {
         const d=job.data, byPID=job.byPID, p=d.programs.find(p=>p.program===job.program);
         const row=byPID.get(job.pid);
@@ -1751,6 +1805,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}}={})
         chart('clock-chart',intervals,Math.max(max,1),'Peak PCR spacing · '+spacing,' ms');
         el('errors').textContent='Start → end by packet · Red marks mux errors. '+d.cc+' continuity, '+d.tei+' transport, '+
             d.crc+' table CRC, '+d.invalid+' malformed. '+(d.tail_bytes?'Incomplete last packet · '+d.tail_bytes+' bytes excluded.':'');
+        drawPIDs(job,p);
         const bars=el('breakdown');
         bars.replaceChildren();
         for(const r of job.top) {
@@ -1763,11 +1818,11 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}}={})
             line.append(name,gauge,value);bars.append(line);
         }
         el('detail').textContent='Largest PIDs across the mux · '+d.duplicates+' duplicates · '+d.discontinuities+
-            ' signalled discontinuities. '+(p?'Program '+p.program+' · PMT '+p.pmt+' · PCR '+(p.pcr??'unavailable')+'. ':'')+
-            (job.original?'Program changes here affect the graphs only.':'');
+            ' signalled discontinuities. '+(job.original?'Program changes affect this monitor only.':'');
     }
     function chooseStream(job) {
         const p=job.data.programs.find(p=>p.program===job.program);
+        job.rate=job.rates(p?.program);
         const listed=new Map((p?.streams||[]).map(t=>[t.pid,t]));
         const order=[...new Set([...listed.keys(),p?.pcr,...job.data.pids.map(r=>r.pid)])].filter(i=>job.byPID.has(i));
         const firstVideo=p?.streams.find(t=>t.kind==='video' && job.byPID.has(t.pid));
@@ -1808,6 +1863,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}}={})
     async function scan(side,file,selection) {
         const job=jobs[side]={note:'Reading transport packets…'};
         active=side;display();
+        onReading(side,{pending:true});
         try {
             const original=!!selection;
             let size=file.size, offset=0, grant, meter;
@@ -1843,6 +1899,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}}={})
                 if(active===side)el('meter-note').textContent=side.toUpperCase()+' · '+job.note;
             } while(offset<size);
             const data=meter.finish();
+            job.rates=meter.rates;
             job.byPID=new Map(data.pids.map(row=>[row.pid,row]));
             job.top=[...data.pids].sort((a,b)=>b.packets-a.packets).slice(0,5);
             if(!data.programs.some(p=>p.program===job.program))job.program=data.programs[0]?.program;
@@ -1856,11 +1913,15 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}}={})
             job.note=e instanceof Error?e.message:'Cannot read the recording. Choose the original TS again.';
         }
         if(jobs[side]!==job)return;
+        const d=job.data;
+        onReading(side,d ? {packets:d.packets,programs:d.programs.length,pids:d.pids.length,cc:d.cc,
+            tei:d.tei,crc:d.crc,invalid:d.invalid,tail:d.tail_bytes,original:!!job.original,errors:d.errors.slice()} : {failed:true});
         refresh();
         if(active===side)display();
     }
     return {scan,update,reset(side) {
         jobs[side]=null;
+        onReading(side,null);
         refresh();
         if(!jobs[active])active=jobs.a?'a':'b';
         display();

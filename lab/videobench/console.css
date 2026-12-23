@@ -902,3 +902,65 @@ header .gvb span{color:#92edd4}
 #vmaf-options label {display:flex;align-items:flex-start;gap:.55rem;color:#f5faff}
 #vmaf-options input {width:1.1rem;height:1.1rem;flex:none;accent-color:var(--aqua)}
 #vmaf-view .vm-working {font:600 .82rem/1.45 var(--mono);color:var(--aqua)}
+
+/* Keep analyzer choices in one place, outside the instrument grid. */
+#options-open{flex:none;min-height:25px;margin-left:auto;padding:3px 8px;border:1px solid #74918b;border-radius:4px;background:#132a2c;color:var(--aqua);font:700 .75rem/1.2 var(--mono)}
+.instrument-label #encoder-open{margin-left:0}
+#options-view{width:min(94vw,26rem);max-height:90dvh;overflow:auto;box-sizing:border-box;color:#ebf5f6;background:linear-gradient(150deg,#25343e,#111e25);border:1px solid #647781;border-radius:10px;box-shadow:0 12px 64px #0009;padding:17px;margin:auto;font:500 .9rem/1.42 system-ui}
+#options-view::backdrop{background:#030a10c9}
+#options-view .row{display:flex;align-items:center;justify-content:space-between}
+#options-view h2{margin:0;font:700 1.25rem var(--mono)}
+#options-view p{color:#bed1d7;margin:.8rem 0}
+#options-view label{display:flex;align-items:start;gap:12px;padding:.85rem 0;border-block-start:1px solid #42555c;color:#c6d8dc;cursor:pointer}
+#options-view input{flex:none;accent-color:var(--aqua);width:20px;height:20px;margin:0}
+#options-view label:has(input:disabled){opacity:.64;cursor:default}
+#options-view b{display:block;margin-bottom:3px;color:#fff}
+#options-view label:has(input:checked:enabled) b{color:var(--aqua)}
+#options-view button{min-height:38px;min-width:64px}
+#bay-report:has(#extra-report:not([hidden])) .idle{display:none}
+#extra-report{display:grid;gap:4px;margin-bottom:9px}
+#extra-report[hidden],#extra-report [hidden]{display:none}
+#extra-report button{font:600 .77rem/1.45 var(--mono);font-variant-numeric:tabular-nums;padding:8px 10px;display:block;width:100%;text-align:left;overflow-wrap:anywhere;background:#0d242a;color:#d4eee9;border:1px solid #415d64;border-left:3px solid var(--aqua);border-radius:4px}
+#report-mux-b button{border-left-color:#ffb385}
+#extra-report button::after{content:' ↗';color:var(--aqua)}
+#ts-pid-map{min-width:0;container-type:inline-size;border-top:1px solid #435660;padding-top:8px;overflow-wrap:anywhere}
+#ts-pid-map strong{font:650 .78rem/1.5 var(--mono);color:var(--signal)}
+.ts-pid-rows{display:grid;gap:4px;margin:6px 0}
+#ts-pid-map .ts-pid-row{padding:7px 8px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 9px;align-items:baseline;min-height:44px;border-radius:4px;text-align:left;color:#e4edef;background:#101e26;border:1px solid #40525d;font:600 .76rem/1.36 system-ui;white-space:normal}
+.ts-pid-row b{font:650 .75rem var(--mono);color:var(--signal)}
+.ts-pid-row small{grid-column:1/-1;color:#b8cfd6;font:500 .71rem/1.35 var(--mono)}
+#ts-pid-map .ts-pid-row[aria-pressed=true]{border-color:var(--signal);background:#213941;box-shadow:inset 2px 0 var(--signal)}
+#ts-pid-map .ts-pid-row:not(:disabled):hover,#extra-report button:hover{background:#28424a}
+@container (min-width:545px){.ts-pid-rows{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#preview-panel .pv-filmstrip{margin:8px 0;min-width:0;max-width:100%;overflow:hidden;font:600 .76rem/1.38 var(--mono)}
+.pv-filmstrip summary{color:var(--aqua);padding:9px 1px;cursor:pointer}
+.pv-film-row{display:grid;gap:5px;align-items:center;grid-template-columns:auto auto minmax(0,1fr) auto;min-width:0;margin-bottom:8px}
+.pv-film-tiles{display:flex;align-items:stretch;gap:5px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin}
+#preview-panel .pv-film-row button{background:#0c1a20;color:#d8e9f0;min-height:44px;min-width:25px;padding:3px;border-radius:5px;border:1px solid #465f69;font:600 1.2rem/1.25 var(--mono)}
+#preview-panel .pv-film-row .pv-film-frame{flex:none;width:120px;font-size:.7rem;scroll-snap-align:start}
+#preview-panel .pv-film-row .pv-film-frame[aria-current=true]{border-color:var(--aqua);color:var(--aqua);background:#213e40}
+#preview-panel .pv-film-row canvas{display:block;width:112px;height:63px;max-width:none;margin:0 auto 4px;border:0;background:#061014}
+#preview-panel .pv-film-row span{display:block;font-size:inherit;white-space:normal}
+@media(max-width:1179px){#options-open{min-height:36px}}
+@media(max-width:520px){.instrument-label strong{display:none}#options-open,.instrument-label #encoder-open,.instrument-label #vmaf-open{flex:1;min-height:42px;margin:0;padding-inline:4px}}
+@media print{#extra-report button{color:#111;background:white;border:1px solid #444}}
+#options-view #ai-backend{min-width:0;flex:1;padding:6px;border-radius:4px;border:1px solid #526a72;background:#102329;color:#dcf7f3;font:600 .84rem/1.3 system-ui}
+#ts-patterns p{margin:6px 0;border-left:2px solid var(--aqua);background:#0d242a;padding:8px 10px;font:500 .8rem/1.45 system-ui;color:#c8efe9}
+#ts-patterns #pattern-b{border-color:#ffb385}
+#gi-review{background:#0f2129;color:#d8e4e8;border:1px solid #45636a;border-radius:5px;padding:8px 10px;margin:0 0 7px;font:500 .8rem/1.42 system-ui}
+#gi-review[hidden]{display:none}
+#gi-review summary{font:650 .8rem/1.55 var(--mono);color:var(--aqua);cursor:pointer}
+#gi-review label{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0}
+#gi-review select{min-width:0;max-width:100%;background:#112e35;color:#d7f3e7;border-radius:5px;border:1px solid #5b797e;padding:6px}
+#gi-review p{color:#b3cad2;margin:5px 0}
+#gi-review ol{margin:0;padding-left:1.2rem}
+#gi-review li button{text-align:left;background:transparent;border:0;font:inherit;color:#effcfa;border-bottom:1px solid #375664;padding:8px 0;white-space:normal}
+#gi-review li button:hover{color:var(--aqua)}
+#gi-review li button::after{content:' ↗';color:var(--aqua)}
+#options-view .gi-brand{color:var(--aqua);font:600 .78rem var(--mono)}
+#options-view .setup-assist{background:#11242c;border:1px solid #495e6a;border-radius:6px;padding:10px}
+#options-view .setup-assist label{display:block;border:0;padding:0 0 5px;font-weight:650;color:#f1f4f8}
+#options-view .setup-assist textarea{display:block;box-sizing:border-box;width:100%;min-height:56px;margin:0 0 6px;background:#09161b;border-radius:4px;border:1px solid #657e87;padding:7px;color:white;font:1rem/1.35 system-ui;resize:vertical}
+#options-view .setup-assist p:empty{display:none}
+#options-view .setup-assist small{display:block;margin:7px 0 0;color:#b2c9d2}
+#options-view .gi-brand{border-left:3px solid #d76e70;padding-left:9px}

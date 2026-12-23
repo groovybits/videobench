@@ -3,12 +3,12 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=sound92';
-import { mountPreview, prepareActivity } from './preview.js?v=signals125';
+import { mountPreview, prepareActivity } from './preview.js?v=review13';
 import { mountRatings } from './ratings.js?v=patch81';
-import { mountConsole, readout } from './console.js?v=beta10';
+import { mountConsole, readout } from './console.js?v=review13';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
-import { mountTransport, mountPacketMonitor } from './transport.js?v=signals125';
-import { mountVmaf } from './quality.js?v=inputs12';
+import { mountTransport, mountPacketMonitor } from './transport.js?v=pid13';
+import { mountVmaf } from './quality.js?v=review13';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -107,6 +107,10 @@ function showSetup(open) {
 setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expanded') !== 'true'));
 
 function sync() {
+    $('options-open').disabled=!!task;
+    const online=!!(fromURL.a || fromURL.b);
+    $('auto-vmaf').disabled=$('auto-audio').disabled=online;
+    $('options-open').title=online?'URL inputs · Offline passes unavailable':'Select optional analysis passes';
     $('encoder-quick').disabled = $('encoder-open').disabled = !!task;
     $('variant').disabled = !!task;
     if (desktop) {
@@ -149,9 +153,13 @@ function sync() {
     showSetup(!fold);
 }
 function reset(message, help = '') {
+    extraRun=null;
+    reportLine('report-sound',null);
+    reportLine('report-quality',null);
     ratings.hide();
     completed = null;
     result = null;
+    refreshGuide();
     meter.update(0);
     $('image').setAttribute('aria-label','Swipe between reference on the left and encode on the right');
     $('timeline').setAttribute('aria-label','Matched pair');
@@ -205,10 +213,10 @@ function choose(side, file, remote = false) {
     if (desktop && remote) $('picture-on').checked=false;
     selectLocal(side,remote ? null : file);
     packetOnly[side]=false;
+    recordings[side]=null;
     meter.reset(side);
     if (desktop && !remote && (isTransportPreview(file) || /\(TS copy \d+ · P\d+(?: · video only)?\)\.mp4$/.test(file?.name || ''))) {
-        meter.scan(side,file,selected[side]);
-        $('tab-ts').click();
+        if (autoTransport(side,file,selected[side])) $('tab-ts').click();
     }
     $('start-'+side).value = '0';
     fromURL[side] = !!file && remote;
@@ -1127,7 +1135,236 @@ function sparse(samples, startUs, duration) {
 // The macOS shell grants a file only from its own picker. The page has no
 // path-based read API. Browser jobs retain the presentation-clock safeguards.
 const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
+// Additional passes belong to one completed local job. Retain only the current
+// TS source for a rescan and clear every reading when its deck changes.
+const recordings={a:null,b:null}, muxReadings={a:null,b:null};
+const extraOptions=$('options-view');
+const setupRequest=$('setup-request'), setupApply=$('setup-apply');
+let planned=null;
+function forgetPlan() {
+    planned=null;
+    setupApply.disabled=true;
+    $('setup-proposal').textContent='';
+}
+setupRequest.oninput=forgetPlan;
+extraOptions.addEventListener('close',()=>{forgetPlan();setupRequest.value='';});
+$('setup-suggest').onclick=async()=>{
+    const request=setupRequest.value;
+    forgetPlan();
+    const output=$('setup-proposal');
+    const online=fromURL.a || fromURL.b;
+    try {
+        const {suggestedChecks}=await import('./transport-ai.js?v=review13');
+        if(!extraOptions.open || request!==setupRequest.value)return;
+        planned=suggestedChecks(request,online);
+    } catch { output.textContent='Choose the switches below.';return; }
+    if(!planned) {
+        output.textContent='Try “check audio sync and packet errors, skip VMAF” or choose the switches below.';
+        return;
+    }
+    const names={mux:'TS',audio:'Audio',vmaf:'VMAF',ai:'Error patterns'};
+    output.textContent=(planned.live?'Offline work excluded. ':'')+
+        Object.entries(planned.checks).map(([id,on])=>names[id]+(on?' on':' off')).join(' · ')+
+        '. Applying replaces these four switches.';
+    setupApply.disabled=false;
+};
+setupApply.onclick=()=>{
+    if(!planned || task)return;
+    for(const key of ['ai','mux','audio','vmaf']) {
+        const el=$('auto-'+key);
+        const value=!el.disabled && planned.checks[key];
+        if(el.checked===value)continue;
+        el.checked=value;
+        el.dispatchEvent(new Event('change'));
+    }
+    forgetPlan();
+    $('setup-proposal').textContent='Switches set. Check the decks before you start.';
+};
+let extraRun=null;
+// Generate an evidence-only reading guide. Inputs are measurements, never
+// filenames, captions, URLs or arbitrary text from a saved report.
+let guideRevision=0;
+function refreshGuide() {
+    ++guideRevision;
+    $('gi-notes').replaceChildren();
+    $('gi-status').textContent='';
+    $('gi-review').hidden=!result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
+}
+async function explainReadings() {
+    const rev=++guideRevision, items=[], links=[];
+    const add=(tab,text)=>{items.push(text);links.push(tab);};
+    const q=vmaf.summary();
+    if (result) {
+        const [a,b]=result.sequences, paired=result.pairs.length;
+        if (a.length && b.length && !result.reason) {
+            if (!paired) add('cadence','No matching pictures were accepted. Inspect each deck separately before interpreting quality.');
+            else if(result.gaps.length) add('report',paired+' preview pairs have '+result.gaps.length+' unpaired ranges. Use Next gap to check both pictures before calling anything a dropped frame.');
+            else add('picture','All '+paired+' preview pairs lined up. Check the filmstrip for changes between sampled pictures.');
+        }
+        if (result.audioTracks?.filter(Boolean).length===2)
+            add('sync','Both soundtracks were measured. Check for drift where the two decks share distinct sound. A flat trace alone cannot confirm lip sync.');
+    }
+    for (const side of sides) {
+        const d=muxReadings[side];
+        if (!d?.packets) continue;
+        const errors=d.errors.reduce((s,n)=>s+n,0);
+        const lead='Deck '+side.toUpperCase()+' · '+d.packets.toLocaleString()+' packets. ';
+        const peak=d.errors.indexOf(Math.max(...d.errors));
+        add('ts',lead+(errors?errors+' mux errors. Start with interval '+(peak+1)+' of 96 in MPEG-TS and check the affected PIDs. File evidence alone cannot establish network loss.':
+            'No mux errors counted. The recording shows clock spacing but does not measure network arrivals.'));
+        if (d.tail) add('ts','Deck '+side.toUpperCase()+' ends with '+d.tail+' extra bytes. Confirm whether the recording stopped mid-packet.');
+    }
+    if(q) {
+        const unmatched=q.referenceCount+q.candidateCount-2*q.count;
+        add('vmaf',q.count+' picture pairs contributed to VMAF. '+(unmatched?unmatched+' unpaired positions across both files did not affect the score. ':'')+
+            (q.hlg?'This compares HLG signals only. It cannot predict HDR viewing quality.':
+            'Open Worst pair to inspect the picture behind the score.')+(q.scaled?' The working picture was reduced to '+q.target.join(' × ')+'.':''));
+    }
+    const list=$('gi-notes'), status=$('gi-status');
+    list.replaceChildren();
+    if (!items.length) { status.textContent='Inspect a recording or compare two clips for more evidence.';return; }
+    const assist=$('gi-model').value==='local';
+    let first=null;
+    if (assist && items.length>=2) {
+        status.textContent='Checking for an installed browser model…';
+        try {
+            const {prioritizeNotes}=await import('./transport-ai.js?v=review13');
+            if(rev!==guideRevision)return;
+            first=await prioritizeNotes(items);
+        } catch { /* The measured notes are complete without inference. */ }
+    }
+    if(rev!==guideRevision)return;
+    status.textContent=first!==null?'First check selected by the browser model. Measurements unchanged.':
+        assist && items.length>=2?'Local model unavailable. Showing measured notes in standard order.':'Based on the available measurements.';
+    const order=items.map((_,i)=>i);
+    if(first!==null)order.unshift(...order.splice(first,1));
+    for(const i of order) {
+        const li=document.createElement('li'), link=document.createElement('button');
+        link.type='button';link.textContent=items[i];
+        link.onclick=()=>{$('tab-'+links[i]).click();$('tab-'+links[i]).focus();};
+        li.append(link);list.append(li);
+    }
+}
+$('gi-read').onclick=explainReadings;
+$('gi-model').onchange=refreshGuide;
+
+function reportLine(id,text,tab) {
+    const row=$(id);
+    row.replaceChildren();
+    row.hidden=!text;
+    if (text) {
+        const btn=document.createElement('button');
+        btn.type='button';
+        btn.textContent=text;
+        btn.onclick=()=>{$('tab-'+tab).click();$('tab-'+tab).focus();};
+        row.append(btn);
+    }
+    refreshGuide();
+    $('extra-report').hidden=![...$('extra-report').children].some(el=>!el.hidden);
+}
+// Only aggregate counters go to the optional hint. A later deck selection,
+// a different backend or switching the model off invalidates pending work.
+const patternToken={a:null,b:null};
+async function explainMux(side,d) {
+    const token=patternToken[side]={}, box=$('ts-patterns');
+    const id='pattern-'+side;
+    $(id)?.remove();
+    box.hidden=!box.childElementCount;
+    if (!$('auto-ai').checked || !d?.errors) return;
+    const row=document.createElement('p');
+    row.id=id;
+    const prefix=side.toUpperCase()+' · ';
+    row.textContent=prefix+'Checking error counts…';
+    box.append(row);
+    box.hidden=false;
+    const requested=$('ai-backend').value;
+    let text='Local model unavailable.';
+    try {
+        const {triageTransport}=await import('./transport-ai.js?v=review13');
+        if(patternToken[side]!==token)return;
+        const data=await triageTransport({packets:d.packets,errors:d.errors},requested);
+        if (data?.label==='clear') text='No mux errors counted. Model skipped.';
+        else if (d.packets<960 || d.errors.reduce((x,y)=>x+y,0)<4)
+            text='Too few packets or errors for a pattern. Model skipped.';
+        else if (!data) text=requested==='webgpu'?'WebGPU unavailable. Select Auto or CPU.':text;
+        else {
+            const labels={localized:'Errors cluster in one area',recurrent:'Errors appear in separate bursts',
+                distributed:'Errors span the recording',uncertain:'No clear pattern'};
+            text='GSI 🇺🇸 · '+labels[data.label]+' · '+(data.backend==='webgpu'?'WebGPU':'CPU / Wasm')+
+                ' · '+data.total+' errors in '+d.errors.filter(Boolean).length+' of 96 intervals. Synthetic model. Cause unknown.';
+        }
+    } catch { /* An optional hint must never block or replace measurements. */ }
+    if (patternToken[side]===token) row.textContent=prefix+text;
+}
+function refreshPatterns() {
+    $('ai-backend').disabled=!$('auto-ai').checked;
+    for(const side of sides) explainMux(side,muxReadings[side]);
+}
+$('auto-ai').onchange=$('ai-backend').onchange=refreshPatterns;
+function reportTransport(side,d) {
+    explainMux(side,d);
+    muxReadings[side]=d;
+    const title=side.toUpperCase()+' · TS · ';
+    const text=!d?'':d.pending?'Reading packets…':d.failed?'Scan unavailable · Check MPEG-TS':
+        (d.original?'Original · ':'Scan only · ')+d.programs+' programs · '+d.pids+' PIDs · '+
+        d.packets.toLocaleString()+' packets · '+d.cc+' CC · '+d.tei+' TEI · '+d.crc+' CRC · '+d.invalid+
+        ' malformed'+(d.tail?' · '+d.tail+' trailing bytes':'');
+    reportLine('report-mux-'+side,text && title+text,'ts');
+}
+function reportQuality(data) {
+    reportLine('report-quality',data?.text,'vmaf');
+}
+function runMeter(side) {
+    const r=recordings[side];
+    if (r) meter.scan(side,r.file,r.selection);
+}
+function autoTransport(side,file,selection) {
+    recordings[side]={file,selection};
+    if (!$('auto-mux').checked) return false;
+    runMeter(side);
+    return true;
+}
+$('options-open').onclick=()=>extraOptions.showModal();
+$('options-close').onclick=()=>extraOptions.close();
+$('auto-mux').onchange=()=>{
+    for (const side of sides) {
+        if (!recordings[side]) continue;
+        if ($('auto-mux').checked) runMeter(side);
+        else meter.reset(side);
+    }
+};
+$('auto-audio').onchange=()=>{if (!$('auto-audio').checked && extraRun) desk.cancelAudio();};
+async function afterMeasurement(data,inspect) {
+    const run={};
+    extraRun=run;
+    const current=()=>extraRun===run && !task && result===data && !fromURL.a && !fromURL.b;
+    try {
+        if (!current()) return;
+        reportQuality(vmaf.summary());
+        if ($('auto-audio').checked) {
+            const finished=await desk.measureAll(current,deck=>{
+                reportLine('report-sound','Measuring audio · '+deck+' · Open Audio to cancel','audio');
+            });
+            if (!current()) return;
+            const scanned=sides.filter((_,i)=>data.audioTracks?.[i]).join(' + ').toUpperCase();
+            reportLine('report-sound',!finished?'Audio scan cancelled':scanned?'Audio measured · '+scanned+' · Open levels':'No audio readings · Check Audio','audio');
+            if (!finished) return;
+        }
+        if (!inspect && current() && $('auto-vmaf').checked) {
+            if (sides.some(side=>scanMode(side)!=='off' || isTransportPreview(files[side]))) {
+                reportLine('report-quality','VMAF skipped · Use progressive originals without a converted TS preview','vmaf');
+                return;
+            }
+            const done=await vmaf.runAfterCompare();
+            if (current() && !done && !vmaf.summary())
+                reportLine('report-quality','VMAF incomplete · Check the VMAF panel','vmaf');
+        }
+    } finally {
+        if (extraRun===run) extraRun=null;
+    }
+}
 const meter = mountPacketMonitor(desktop, {
+    onReading:reportTransport,
     getResult: () => result,
     seek: i => { player.stop(); visit(i); }
 });
@@ -1175,7 +1412,7 @@ function isTransportPreview(file) {
 }
 const selected = {a:null,b:null};
 const tsReport = mountTransport(() => player.stop());
-const vmaf = mountVmaf({desktop, selected, localFiles, saveRows,
+const vmaf = mountVmaf({desktop, selected, localFiles, saveRows, onSummary:reportQuality,
     hasScan: () => sides.some(side => scanMode(side)!=='off'),
     picture: () => pictureEnabled() ? sides.map(side=>pictureOptions(side)) : null,
     match: (decks,signal) => compareWindows(decks,{a:0,b:0},signal,true),
@@ -1198,7 +1435,7 @@ function showTransportSummary() {
     });
 }
 if (desktop) $('ts-deck-guide').textContent='Choose a .ts on either deck for playback and graphs. Scan below for packets only, including unsupported video codecs.';
-function scanRecording(side,file) {
+function scanRecording(side,file,manual=false) {
     if(task || !file)return;
     if(!/\.ts$/i.test(file.name) || file.size<188 || file.size>EQUALITY_BYTES) {
         status('Choose one .ts recording up to 256 MiB.',true);
@@ -1217,14 +1454,19 @@ function scanRecording(side,file) {
     $('pick-'+side).classList.add('picked');
     reset('Transport monitor','Review program traffic and clocks in MPEG-TS.');
     sync();
+    recordings[side]={file};
+    if (!manual && !$('auto-mux').checked) {
+        status('TS scan off · Turn on Transport stream in Analyzers or use Scan in MPEG-TS.');
+        return;
+    }
     $('tab-ts').click();
-    meter.scan(side,file);
+    runMeter(side);
     status('Deck '+side.toUpperCase()+' · Packet scan only. '+(desktop?'Choose file on the deck for playback.':'Single-video recordings can run VMAF. Use the Mac app for playback.'));
 }
 for (const side of sides) {
     const picker=$('ts-scan-'+side);
     $('ts-pick-'+side).onclick=()=>picker.click();
-    picker.onchange=()=>{scanRecording(side,picker.files[0]);picker.value='';};
+    picker.onchange=()=>{scanRecording(side,picker.files[0],true);picker.value='';};
 }
 $('ts-inspect').onclick=()=>$('ts-open').click();
 $('bay-ts').addEventListener('benchactive',showTransportSummary);
@@ -1929,6 +2171,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     result.identical = identical;
     result.partial = partial;
     desk.show(result);
+    refreshGuide();
     const native = result.metadata?.filter(Boolean).every(m=>m.decoded);
     display('activity-summary', ['Perceptual activity · '+(seek ? 'seek samples' : native ? 'decoded samples' : 'browser samples'),
         ...signals.summary(result)].join('\n'));
@@ -2307,6 +2550,7 @@ async function run(demo, inspect = false) {
     reset(demo ? 'Preparing the robot demo…' : 'Checking clips…');
     status('Preparing local previews…');
     sync();
+    let measured=null;
     try {
         let endFailed = false;
         const staged = await schedule(controller, position => {
@@ -2350,6 +2594,7 @@ async function run(demo, inspect = false) {
         present(demo, staged.skipped, staged.truncated, staged.seek, staged.identical, staged.partial);
         if (settings) markComplete(settings);
         task.commitReference?.();
+        measured=result;
     } catch (e) {
         const reason = signal.aborted ? signal.reason : e;
         const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message : signal.aborted ? 'Comparison cancelled.'
@@ -2360,6 +2605,10 @@ async function run(demo, inspect = false) {
         task = null;
         sync();
         if (completed && !signal.aborted) document.dispatchEvent(new Event('benchmeasured'));
+    }
+    if (measured && !demo && !signal.aborted && result===measured) {
+        try { await afterMeasurement(measured,inspect); }
+        catch { if (result===measured) status('Extra analysis stopped. The picture report is still available.',true); }
     }
 }
 function download() {

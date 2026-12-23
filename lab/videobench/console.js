@@ -313,11 +313,11 @@ export function mountConsole({files,seek,stop,saveRows}) {
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
     const idle=document.querySelectorAll('.bay .idle');
     const driftByTracks = new WeakMap();
-    let task,tracks=[],buttons=[],cursor,result,position=0;
+    let task,tracks=[],buttons=[],scans=[],cursor,result,position=0;
     function clear() {
         task?.abort(); task=null;
         get('instruments').hidden=true;
-        tracks=[]; buttons=[]; cursor=null; result=null; position=0;
+        tracks=[]; buttons=[]; scans=[]; cursor=null; result=null; position=0;
         for (const el of idle) el.hidden=false;
         for (const el of [sources,sound,sync]) emptyPanel(el);
         cadence.clear();
@@ -419,7 +419,7 @@ export function mountConsole({files,seek,stop,saveRows}) {
                 soundCard(out,track,i,saveRows);
             }
             if (tracks[i]) displayTrack(tracks[i]);
-            const button=key(top,'Measure '+letter(i),async()=>{
+            const measure=async()=>{
                 if (task) {task.abort();return;}
                 stop();
                 const controller=new AbortController();
@@ -453,7 +453,10 @@ export function mountConsole({files,seek,stop,saveRows}) {
                         button.textContent='Measure '+letter(i);
                     }
                 }
-            });
+                return !controller.signal.aborted;
+            };
+            scans[i]=measure;
+            const button=key(top,'Measure '+letter(i),measure);
             button.id='measure-'+side;
             buttons.push(button);
         }
@@ -465,7 +468,16 @@ export function mountConsole({files,seek,stop,saveRows}) {
     const cadenceBay=get('bay-cadence'), syncBay=get('bay-sync');
     cadenceBay.addEventListener('benchactive',()=>{if(result)cadence.update(position);});
     syncBay.addEventListener('benchactive',()=>cursor?.(position));
-    return {show,clear,refresh(){
+    return {show,clear,cancelAudio(){task?.abort();},async measureAll(current,progress) {
+        const inputs=scans;
+        for (const [i,scan] of inputs.entries()) {
+            if (!current() || scans!==inputs || task) return false;
+            if (!scan || tracks[i]) continue;
+            progress(letter(i));
+            if (!await scan()) return false;
+        }
+        return current() && scans===inputs;
+    },refresh(){
         // Repaint the selected instrument after a recall without changing tabs or focus.
         document.querySelector('.bay:not([hidden])')?.dispatchEvent(new Event('benchactive'));
     },update(i,all=false){

@@ -1,5 +1,12 @@
 # GroovyVideoBench changes
 
+## Beta 13 development · Analyzer preview and Mac 12.2
+
+* [Choose analyzers](ANALYZERS.md) before comparing clips. Review suggested switches, skip scans, measure audio or run a separate offline VMAF pass. Show available readings together in Report.
+* Navigate recorded program PIDs, packet counts, clock-based rates and transport flags. Review 10-second preview thumbnails and inspect sampled cuts and flashes.
+* Add optional Groovy Super Intelligence (GSI 🇺🇸) transport hints and evidence-based notes. Compare local model choices on generated fixtures.
+* Sample one explicitly chosen feed with the native [UDP/RTP](tools/transport-iat/README.md) or [HLS, RTSP and SRT](tools/live-sample/README.md) command. These tools preserve TS payloads within their documented profiles. The suite tag remains Beta 12.
+
 ## Beta 12 player update · Mac 12.1 and browser
 
 * [Measure more local file types](NATIVE-VMAF.md#which-clips-work) through the extended decoder. Check MOV, MKV, WebM and supported broadcast recordings without making another lossy encode first.

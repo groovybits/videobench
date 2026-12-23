@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+use super::*;
+
+fn config(s: &str) -> Result<Config> {
+    parse(&s.split_whitespace().map(str::to_string).collect::<Vec<_>>())
+}
+
+fn flow(mode: &str) -> Flow {
+    Flow::new(&config(&format!("--mode {mode} --listen 127.0.0.1:5000")).unwrap())
+}
+
+fn peer(port: u16) -> SocketAddrV4 {
+    SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)
+}
+
+fn packet(cc: u8) -> [u8; TS] {
+    let mut p = [0; TS];
+    p[0] = 0x47;
+    p[2] = 32;
+    p[3] = 0x10 | cc;
+    p
+}
+
+fn rtp(seq: u16) -> Vec<u8> {
+    // One CSRC, one extension word, two bytes padding and a marker.
+    let mut r = vec![
+        0xb1, 0xa1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 4, 0, 0, 0, 1, 0, 0, 0, 0,
+    ];
+    r[2..4].copy_from_slice(&seq.to_be_bytes());
+    r.extend(packet((seq & 15) as u8));
+    r.extend([0, 2]);
+    r
+}
+
+#[test]
+fn explicit_destination_and_limits() {
+    assert!(config("--listen 239.1.2.3:5000 --mode rtp --interface 127.0.0.1").is_ok());
+    for bad in [
+        "0.0.0.0:5000",
+        "127.0.0.1:0",
+        "localhost:5000",
+        "239.1.2.3:5000",
+        "239.1.2.3:5000 --interface 0.0.0.0",
+        "127.0.0.1:5000 --interface 127.0.0.1",
+        "127.0.0.1:5000 --seconds 31",
+        "127.0.0.1:5000 --seconds 0",
+        "127.0.0.1:5000 --mode rtp",
+        "127.0.0.1:5000 --sample x.txt",
+    ] {
+        assert!(config(&format!("--mode udp --listen {bad}")).is_err());
+    }
+}
+
+#[test]
+fn whole_datagrams_only() {
+    let mut f = flow("udp");
+    let data = [packet(0), packet(1)].concat();
+    for len in 0..data.len() {
+        assert_eq!(valid_ts(&data[..len]), len == TS);
+    }
+    let mut bad = data.clone();
+    bad[TS] = 0;
+    f.receive(peer(1), &bad, 1);
+    f.receive(peer(2), &data, 2);
+    f.receive(peer(1), &data, 3);
+    f.receive(peer(2), &packet(2), 9);
+    let s = &f.stats;
+    assert_eq!((s.received, s.invalid, s.filtered, s.packets), (4, 1, 1, 3));
+    assert_eq!(
+        (s.iat.window().intervals, s.iat.window().max_ns),
+        (1, Some(7))
+    );
+    assert!(f.bytes.is_none());
+}
+
+#[test]
+fn invalid_headers_and_adaptation_lengths() {
+    for (afc, len, flags) in [
+        (0, 0, 0),
+        (2, 182, 0),
+        (3, 183, 0),
+        (3, 1, 16),
+        (3, 1, 1),
+        (3, 2, 2),
+    ] {
+        let mut p = packet(0);
+        p[3] = afc << 4;
+        p[4] = len;
+        p[5] = flags;
+        p[6] = 1;
+        assert!(!valid_ts(&p));
+    }
+}
+
+#[test]
+fn rtp_bounds_padding_and_type() {
+    let r = rtp(12);
+    assert_eq!(rtp_payload(&r), Some((1, 12, &packet(12)[..])));
+    for len in 0..24 {
+        assert!(rtp_payload(&r[..len]).is_none());
+    }
+    for (i, v) in [
+        (0, 0x71),
+        (1, 96),
+        (18, 255),
+        (r.len() - 1, 0),
+        (r.len() - 1, 255),
+    ] {
+        let mut bad = r.clone();
+        bad[i] = v;
+        assert!(rtp_payload(&bad).is_none());
+    }
+}
+
+#[test]
+fn rtp_ssrc_wrap_forward_gaps_and_late_arrivals() {
+    let mut f = flow("rtp");
+    for (i, seq) in [65535, 0, 2, 1, 2, 3].iter().enumerate() {
+        f.receive(peer(1), &rtp(*seq), i as u64);
+    }
+    let mut other = rtp(4);
+    other[11] = 2;
+    f.receive(peer(1), &other, 7);
+    let s = &f.stats;
+    assert_eq!(
+        (s.rtp_gaps, s.late_or_duplicate, s.filtered, s.packets),
+        (1, 2, 1, 6)
+    );
+}
+
+#[test]
+fn per_pid_continuity_flags_and_duplicates() {
+    let mut f = flow("udp");
+    let mut adaptation = packet(15);
+    adaptation[3] = 0x2f;
+    adaptation[4] = 183;
+    let mut reset = packet(8);
+    reset[3] = 0x38;
+    reset[4] = 1;
+    reset[5] = 128;
+    let mut bad = packet(2);
+    bad[1] = 128;
+    let mut other = packet(5);
+    other[2] = 33;
+    for p in [
+        packet(15),
+        adaptation,
+        packet(0),
+        other,
+        packet(0),
+        packet(2),
+        reset,
+        bad,
+        packet(12),
+    ] {
+        f.receive(peer(1), &p, 0);
+    }
+    let s = f.stats;
+    assert_eq!((s.duplicates, s.cc_errors, s.resets, s.tei), (1, 1, 1, 1));
+}
+
+#[test]
+fn sample_stops_before_splitting_datagram() {
+    let mut f = flow("udp");
+    f.bytes = Some(vec![0; MAX_SAMPLE - TS]);
+    assert!(!f.receive(peer(2), &[packet(0), packet(1)].concat(), 1));
+    assert_eq!(f.bytes.unwrap().len(), MAX_SAMPLE - TS);
+    assert_eq!((f.stats.dropped, f.stats.packets), (1, 0));
+}

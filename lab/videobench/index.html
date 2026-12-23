@@ -38,20 +38,43 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=scale123">
+<link rel="stylesheet" href="./console.css?v=review13">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=inputs12"></script>
+<script type="module" src="./bench.js?v=review13"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12" title="Beta 12 preview">Beta 12</a></div><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1></div>
+    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12" title="Beta 13 development preview · View the latest coordinated Beta 12 release">Beta 13 dev</a></div><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" aria-haspopup="dialog" aria-controls="tape-window">Tapes</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener">Tools &amp; setup ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
 <main id="main">
+  <dialog id="options-view" aria-labelledby="options-title">
+    <div class="row"><h2 id="options-title">Analyzers</h2><button class="console-key" type="button" id="options-close">Done</button></div>
+    <p class="gi-brand">Fueled by Groovy Super Intelligence (GSI 🇺🇸)</p>
+    <div class="setup-assist">
+      <label for="setup-request">What do you want to check?</label>
+      <textarea id="setup-request" rows="2" maxlength="240" autocomplete="off" spellcheck="false" placeholder="Check audio sync and packet errors, skip VMAF"></textarea>
+      <div><button class="console-key" type="button" id="setup-suggest">Suggest settings</button>
+      <button class="console-key" type="button" id="setup-apply" disabled>Apply</button></div>
+      <p id="setup-proposal" role="status"></p>
+      <small>Local keyword guide · No model download. Apply can start a TS scan for a loaded recording.</small>
+    </div>
+    <p>Frame alignment runs with Compare. Choose the extra work to run on this device.</p>
+    <label><input type="checkbox" autocomplete="off" id="auto-mux" checked><span><b>Transport stream</b>Scan packets when you load a TS recording. Turn off to skip the scan. Scan A and Scan B still work manually.</span></label>
+    <label><input type="checkbox" autocomplete="off" id="auto-audio"><span><b>Audio and A/V drift</b>Measure available local soundtracks after Inspect or Compare. This can take the full playing time per deck.</span></label>
+    <label><input type="checkbox" autocomplete="off" id="auto-vmaf"><span><b>VMAF after Compare</b>Score two completed local files in a separate pass. Uses the full files, including outside the preview window.</span></label>
+    <label><input type="checkbox" autocomplete="off" id="auto-ai"><span><b>GSI 🇺🇸 · TS error patterns</b>Use only counts from 96 packet intervals. This experimental model learned from synthetic examples. It cannot determine the cause of a fault.</span></label>
+    <label for="ai-backend">Local model <select id="ai-backend" disabled autocomplete="off">
+      <option value="auto">Auto · WebGPU or CPU</option>
+      <option value="wasm">CPU · WebAssembly</option>
+      <option value="webgpu">WebGPU only</option>
+    </select></label>
+    <p id="options-note">Extra audio and VMAF passes stay off for URLs and live feeds. Manual analysis remains available for compatible recordings.</p>
+  </dialog>
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
   <div class="quick-tools" role="group" aria-label="Tapes, encoding and quality">
     <button id="quick-tapes" type="button" aria-haspopup="dialog" aria-controls="tape-window">Tapes</button>
@@ -188,6 +211,7 @@
   </div>
   <p id="status" role="status" aria-live="polite">Starting the monitors…</p>
   <div class="instrument-label"><strong>Analysis</strong> <span>Select a tab</span>
+    <button type="button" id="options-open" aria-haspopup="dialog" aria-controls="options-view">Analyzers</button>
     <button id="encoder-open" type="button" aria-haspopup="dialog" aria-controls="encoder-view">Encode</button>
     <button id="vmaf-open" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF</button></div>
   <div class="selector" role="tablist" aria-label="Bench instruments">
@@ -208,6 +232,21 @@
       <div class="paper-tracks" aria-hidden="true"><span>A</span><span>B</span></div>
       <p>Inspect a deck or compare two clips to see your report here.</p>
     </div>
+    <section id="extra-report" aria-label="Additional measurements" hidden>
+      <div id="report-mux-a" hidden></div>
+      <div id="report-mux-b" hidden></div>
+      <div id="report-sound" hidden></div>
+      <div id="report-quality" hidden></div>
+    </section>
+    <details id="gi-review" hidden>
+      <summary>GSI 🇺🇸 · What should I check?</summary>
+      <label>Review mode <select id="gi-model" autocomplete="off">
+        <option value="standard">Measured notes</option><option value="local">Local language model</option>
+      </select></label>
+      <button class="console-key" type="button" id="gi-read">Explain results</button>
+      <p>Use measured notes or let an installed browser model choose the first check. No download or upload.</p>
+      <p id="gi-status" role="status"></p><ol id="gi-notes"></ol>
+    </details>
     <div id="ratings" hidden></div>
     <section id="results" hidden aria-label="Analysis results">
     <div class="paper-head row"><div><div class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</div><h2 id="report-name">Alignment report</h2></div>
@@ -257,6 +296,7 @@
           <button type="button" class="console-key" id="ts-side-b" aria-pressed="false">Deck B</button>
         </div>
         <p id="ts-meter-note" role="status"></p>
+        <div id="ts-patterns" hidden aria-live="polite"></div>
         <div id="ts-readings" hidden>
           <label class="ts-service">Program<select id="ts-program"></select></label>
           <div class="ts-kpis">

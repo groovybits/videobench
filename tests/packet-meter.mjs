@@ -90,6 +90,42 @@ assert.deepEqual(many.bins,Array(96).fill(2));
 for (const row of many.pids) assert.deepEqual(row.bins,Array(96).fill(1));
 console.log('PASS PCR wrap and reset, continuity gaps, duplicate, TEI, discontinuity and per-PID bins.');
 
+// Two clocks with different sampling periods must use their own packet spans.
+// Count the packets after the first PCR through and including the last one.
+function rateMeter(array) {
+    const bytes=Buffer.concat([p,a,b,...array]), m=createPacketMeter(bytes.length);
+    m.push(bytes.subarray(0,101));
+    m.push(bytes.subarray(101));
+    m.finish();
+    return m;
+}
+function other(cc,time) {
+    const r=clock(cc,time);
+    r[1]=2;
+    return r;
+}
+const periods=rateMeter([clock(1,2**33-1800),other(2,0),pkt(257,0),clock(2,0),
+    other(3,3600),pkt(257,1),clock(3,1800),other(4,7200),pkt(257,2)]);
+const alpha=periods.rates(101), beta=periods.rates(202);
+assert.deepEqual([alpha.first,alpha.last,alpha.ticks,alpha.samples],[3,9,1080000,3]);
+assert.deepEqual([beta.first,beta.last,beta.ticks,beta.samples],[4,10,2160000,3]);
+assert.equal(alpha.counts[256],2);
+assert.equal(alpha.counts[257],2);
+assert.equal(alpha.counts.reduce((a,b)=>a+b),6);
+assert.equal(alpha.bps(257),75200);
+assert.equal(beta.bps(257),37600);
+assert.equal(periods.rates(303),null);
+const span=[clock(0,0),clock(1,1800),clock(2,3600)];
+for (const tail of [[clock(3,3600)], [clock(3,100)], [clock(3,18000)], [clock(3,7000,128)],
+    [bad], [short], [pkt(257,0),pkt(257,2)], [clock(4,5400)], [psi(4096,1,section(2,101,
+        [0xe1,0,0xf0,0,0x1b,0xe1,0,0xf0,0],0xc3))]]) {
+    assert.equal(rateMeter([...span,...tail]).rates(101),null);
+}
+assert.equal(rateMeter(span.slice(1)).rates(101),null);
+assert.equal(rateMeter([...span,bad,...span]).rates(101).first,7);
+assert.equal(rateMeter([span[0],psi(4096,1,pmtA),...span.slice(1)]).rates(101).first,3);
+console.log('PASS independent MPTS PCR rate windows, short wrap, discontinuities, table changes and recovery.');
+
 for (const n of [1,36,187]) {
     const cut=meter([...mux,a.subarray(0,n)],2);
     assert.deepEqual(cut,{...result,tail_bytes:n});

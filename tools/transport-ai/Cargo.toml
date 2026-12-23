@@ -1,0 +1,21 @@
+[package]
+name = "transport-ai"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "LGPL-2.1-or-later"
+
+[features]
+default = []
+metal = ["candle-core/metal", "dep:candle-metal-kernels"]
+cuda = ["candle-core/cuda"]
+
+[dependencies]
+candle-metal-kernels = { version = "=0.11.1", optional = true }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+candle-core = { version = "=0.11.1", default-features = false }
+
+[profile.dev]
+debug = 0
+incremental = false

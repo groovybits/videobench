@@ -1,5 +1,9 @@
 # GroovyVideoBench
 
+**Your all-in-one lab for video quality and stream integrity.** Compare encodes, measure picture quality, and trace problems from frames to packets.
+
+Fueled by Groovy Super Intelligence (GSI 🇺🇸) · [Choose analyzers and explore the development preview](ANALYZERS.md).
+
 [Open GroovyVideoBench](https://ensomnia.net/lab/videobench/) and choose **Encode** above the decks on a narrow screen or beside **Analysis** on a wider screen. Pick the original in A, try **Balanced** and select **Encode to B**. The original stays in A. Choose **Compare clips**, **Save MP4** or **Run VMAF** when the copy is ready.
 
 Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**. [Check the scoring profile](NATIVE-VMAF.md) first. The web and Mac 12.1 update can open supported MOV, MP4, WebM, Matroska and MXF recordings for scoring. Compare two BT.709 SDR clips or use the separate HLG signal diagnostic. Check which pairs were scored and the working size. Supported browsers and the Mac app process local files on your device.

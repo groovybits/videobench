@@ -1,5 +1,7 @@
 # GroovyVideoBench Desktop for macOS
 
+Mac development build 12.2 includes the [first Beta 13 analyzer preview](../../ANALYZERS.md). The app uses the shared web player. The optional Candle CLI and live sampling commands run separately.
+
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
 Use **Tapes** to open a local tape folder or save the active selection, just as in the File menu. **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
