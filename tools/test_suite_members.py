@@ -17,8 +17,21 @@ class SuiteMembers(unittest.TestCase):
         self.assertEqual({k: 'groovybits/' + v for k, v in repositories(spec['version']).items()},
                          {k: v['source'] for k, v in spec['components'].items()})
 
+    def test_display(self):
+        tool = Path(__file__).with_name('suite.py')
+        lines = subprocess.check_output([sys.executable, '-IB', tool, '--list'], text=True).splitlines()
+        spec = json.loads((tool.parents[1] / 'suite.json').read_text())
+        self.assertEqual(len(lines), 5)
+        self.assertIn(spec['version'], lines[0])
+        for line, key, name in zip(lines[1:], ('videobench','gallery','core','filter'),
+                                   ('GroovyVideoBench','TapeDeck','FrameAlign','FFmpeg PHAlign')):
+            entry = spec['components'][key]
+            self.assertEqual(line.split('  '), [name, entry.get('version',spec['version']),
+                                                 entry['source'], entry['revision']])
+
     def test_boundary(self):
-        self.assertIn('rog', repositories('0.2.0-beta.7'))
+        with self.assertRaisesRegex(ValueError, 'original tag'):
+            repositories('0.2.0-beta.7')
         for version in ('0.2.0-beta.8', '0.2.0-beta.8.1', '0.2.0-beta.14', '0.2.0-rc.1', '0.2.0'):
             self.assertEqual(set(repositories(version)), {'core', 'filter', 'gallery', 'videobench'})
 

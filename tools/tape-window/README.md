@@ -1,6 +1,6 @@
 # GroovyVideoBench tape window
 
-The [archive preview](https://ensomnia.net/hls-video-gallery/bench.html#shelf) uses the shared player. **Tapes** opens a shelf in the current bench. **New window** opens another player with the corresponding tape highlighted. **Load** restores the selection after confirmation if the bench is occupied. Each window has its own transport.
+The [TapeDeck archive](https://ensomnia.net/hls-video-gallery/bench.html#shelf) uses the shared player. **Tapes** opens a shelf in the current bench. **New window** opens another player with the corresponding tape highlighted. **Load** restores the selection after confirmation if the bench is occupied. Each window has its own transport.
 
 1. Choose a local master or an encode, load both decks, or choose a public pair.
 2. Set the cues and analysis length. Run Compare to include a pair map with the saved tape.
@@ -11,7 +11,7 @@ Storage is opt-in, origin-wide IndexedDB on this browser profile. Anyone using t
 
 ## Build and test
 
-Stage the [Rust public gallery](https://github.com/groovybits/hls-video-gallery/tree/main/tools/tape-archive) first. Use the exact VideoBench checkout that supplies the site's /lab/ assets. From this folder run the following with Playwright and Chromium installed.
+Stage the [Rust TapeDeck catalog](https://github.com/groovybits/hls-video-gallery/tree/main/tools/tape-archive) first. Use the exact VideoBench checkout that supplies the site's /lab/ assets. From this folder run the following with Playwright and Chromium installed.
 
 ```sh
 python3 build.py /path/to/staged/hls-video-gallery

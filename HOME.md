@@ -1,6 +1,6 @@
 # VideoBench at home
 
-**Beta 12 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12) for available builds. For rollback use the [Beta 11 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11).
+**Beta 12 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12) for available builds. For rollback use the [Beta 11 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11).
 
 Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and check that the example finds **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Compare clips** for shared footage. See [the playback guide](README.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local clips, filenames and numeric results stay in the tab.
 

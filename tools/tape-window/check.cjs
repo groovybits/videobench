@@ -33,6 +33,8 @@ if (require.main===module) withShelf(async({context,p,requests,base})=>{
  assert.match(await p.locator('.tape-stats').textContent(),/0 \/ 192.*141 \/ 192/);
  await p.goto(base+'bench.html#tape-current');
  await p.waitForSelector('#tape-window[open]');
+ assert.equal(await p.textContent('#shelf-heading'),'TapeDeck');
+ assert.equal(await p.getAttribute('#browse-tapes','href'),'./');
  assert.equal(await p.locator('#public-tapes article').count(),3);
  assert(!requests.some(v=>v.endsWith('.mp4')));
  if(process.env.SHOTS)await p.screenshot({path:'shelf.png'});

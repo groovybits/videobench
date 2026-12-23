@@ -11,7 +11,7 @@ from pathlib import Path
 # relative to this file only, then restore the original import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from suite_members import release_stage, repositories
+    from suite_members import NAMES, release_stage, repositories
 finally:
     sys.path.pop(0)
 
@@ -56,8 +56,8 @@ def check(remote):
                                         for k in ('source','revision','version')},
             'Browser matcher and native core differ')
     require(set(spec['test_support']) == {'ph'}, 'Missing package integration checks')
-    require(set(spec['components']['filter']['filters']) == {'framealign','phalign','audioalign','avalign'}
-            and ('rog' not in members or spec['components']['rog']['filters'] == ['roguedetect']), 'Incomplete filter list')
+    require(set(spec['components']['filter']['filters']) == {'framealign','phalign','audioalign','avalign'},
+            'Incomplete filter list')
     for name, entry in {**spec['components'], **spec['test_support']}.items():
         repo, rev = entry['source'], entry['revision']
         require(re.fullmatch(r'groovybits/[a-z0-9-]+', repo), 'Unexpected repository')
@@ -92,5 +92,17 @@ def check(remote):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--remote', action='store_true', help='Check public tags via GitHub HTTPS')
-    check(parser.parse_args().remote)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--remote', action='store_true', help='Check public tags via GitHub HTTPS')
+    mode.add_argument('--list', action='store_true', help='Display the release manifest without checking installations')
+    args = parser.parse_args()
+    if args.list:
+        members = repositories(spec['version'])
+        require(set(spec['components']) == set(members) == set(NAMES), 'Incomplete release set')
+        print('GroovyVideoBench suite', spec['version'], '(release manifest)')
+        for key, name in NAMES.items():
+            component = spec['components'][key]
+            require(component['source'] == 'groovybits/' + members[key], 'Wrong component repository')
+            print(name, component.get('version', spec['version']), component['source'], component['revision'], sep='  ')
+    else:
+        check(args.remote)

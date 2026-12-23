@@ -49,7 +49,7 @@
   <div class="intro">
     <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12" title="Beta 13 development preview · View the latest coordinated Beta 12 release">Beta 13 dev</a></div><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1></div>
   </div>
-  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" aria-haspopup="dialog" aria-controls="tape-window">Tapes</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener">Tools &amp; setup ↗</a><a href="../">Back to Labs ↗</a></nav>
+  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" title="Open TapeDeck" aria-haspopup="dialog" aria-controls="tape-window">Tapes</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener">Tools &amp; setup ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
 <main id="main">
   <dialog id="options-view" aria-labelledby="options-title">
@@ -77,7 +77,7 @@
   </dialog>
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
   <div class="quick-tools" role="group" aria-label="Tapes, encoding and quality">
-    <button id="quick-tapes" type="button" aria-haspopup="dialog" aria-controls="tape-window">Tapes</button>
+    <button id="quick-tapes" title="Open TapeDeck" type="button" aria-haspopup="dialog" aria-controls="tape-window">Tapes</button>
     <button id="encoder-quick" type="button" aria-haspopup="dialog" aria-controls="encoder-view">Encode</button>
     <button id="vmaf-quick" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF</button>
   </div>
@@ -514,7 +514,7 @@
 </dialog>
 <footer><a href="../about/">Christi Kennedy · Ensomnia Labs</a><a href="https://ensomnia.net/lab/roadmap/">Release roadmap</a><a href="https://github.com/groovybits/videobench">Source on GitHub</a><a href="./engine/NOTICE.txt">FrameAlign · LGPL-2.1-or-later</a><a href="./engine/source.zip">Matcher source ↓</a></footer>
 <dialog id="tape-window" aria-labelledby="shelf-heading">
-  <div class="shelf-head"><h2 id="shelf-heading">Tape archive</h2>
+  <div class="shelf-head"><h2 id="shelf-heading">TapeDeck</h2>
     <button id="close-tapes" type="button">Back to decks ×</button></div>
   <p id="tape-message" role="status"></p>
   <div id="mac-tapes" class="save-line" hidden>
@@ -532,7 +532,7 @@
   </div>
   <h3 id="public-heading">Public test tapes</h3>
   <div id="public-tapes"></div>
-  <a href="https://ensomnia.net/hls-video-gallery/bench.html#shelf" target="_blank" rel="noopener" id="browse-tapes">Open public test tapes ↗</a>
+  <a href="https://ensomnia.net/hls-video-gallery/bench.html#shelf" target="_blank" rel="noopener" id="browse-tapes">Open public tapes in TapeDeck ↗</a>
 </dialog>
 </body>
 </html>

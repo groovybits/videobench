@@ -1,8 +1,12 @@
-"""Active components and historical manifest compatibility."""
+"""Release names and the stable repository IDs used since Beta 8."""
 import re
 
 ACTIVE = {"videobench": "videobench", "core": "framealign",
           "filter": "ffmpeg-phalign", "gallery": "hls-video-gallery"}
+
+
+NAMES = {"videobench": "GroovyVideoBench", "gallery": "TapeDeck",
+         "core": "FrameAlign", "filter": "FFmpeg PHAlign"}
 
 
 def release_stage(version):
@@ -13,7 +17,6 @@ def release_stage(version):
 
 
 def repositories(version):
-    members = ACTIVE.copy()
     if re.fullmatch(r"0\.2\.0-(?:alpha\.\d+|beta\.[1-7](?:\.[1-9][0-9]*)?)", version):
-        members["rog"] = "ffmpeg-roguedetect"
-    return members
+        raise ValueError("Use the verification tools in the original tag for releases before Beta 8")
+    return ACTIVE.copy()
