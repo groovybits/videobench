@@ -1,6 +1,8 @@
 //! Offline reader for controlled, packet-aligned MPEG-TS recordings.
 #![deny(unsafe_op_in_unsafe_fn)]
 pub const TS_PACKET_LEN: usize = 188;
+pub mod caption_track;
+pub mod cea608;
 pub mod clock;
 pub mod cues;
 pub mod pid_stats;

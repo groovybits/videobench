@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// node tests/transport-picture.mjs [directory saved by transport/prove_captions.py]
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {readPictureWindow,drawTransportPicture} from '../lab/videobench/transport-picture.js';
+
+const wrap=2**33;
+const hex=s=>Buffer.from(s,'hex');
+function clock(pts,prefix) {
+    return Buffer.from([prefix*16+Math.floor(pts/2**30)*2+1,Math.floor(pts/2**22),
+        Math.floor(pts/2**15)*2+1,Math.floor(pts/128),pts*2+1]);
+}
+// One PES per packet. Generated SPS/PPS for 192x112 and abbreviated slice
+// headers exercise the parser. Real decoding is a separate browser check.
+function fixture(count=4) {
+    const frames=[], packets=[];
+    const order=count===4?[0,3,1,2]:Array.from({length:count},(_,i)=>i);
+    for (const [n,id] of order.entries()) {
+        const pts=(id-1)*3000, raw=(wrap+pts)%wrap, dts=(wrap+(n-3)*3000)%wrap;
+        frames[id]=[pts,n,n*188,raw,dts,'Packet'];
+        const pes=Buffer.concat([hex('000001e0000080c00a'),clock(raw,3),clock(dts,1),hex('0000000109f0'),
+            !n ? hex('000000016764000bacd9430fb0110000030001000003003c0f14299600000168ebe3cb22c0000001658884') :
+                hex('000001419aa9')]);
+        const ts=Buffer.alloc(188,255);
+        ts.set([0x47,0x41,0,0x30|(n&15),183-pes.length,0]);
+        ts.set(pes,188-pes.length);
+        packets.push(ts);
+    }
+    const bytes=Buffer.concat(packets);
+    return {bytes,file:new Blob([bytes]),deck:{frames,pid:256,bytes:bytes.length}};
+}
+const {bytes,file,deck}=fixture();
+const test=await readPictureWindow(file,deck,1);
+assert.deepEqual(test.track.config,{codec:'avc1.64000b',codedWidth:192,codedHeight:112});
+assert.deepEqual(test.track.rows.map(r=>[r.picture,r.us,r.key]),[[0,0,true],[3,100000,false],[1,33333,false]]);
+assert.equal(test.us,33333);
+assert.equal(test.source.size,test.track.rows.reduce((n,r)=>n+r.size,0));
+assert.equal((await readPictureWindow(file,deck,3)).track.rows.length,2);
+assert.equal((await readPictureWindow(file,deck,0)).us,0);
+for (const [index,value] of [[0,1],[1,0xc1],[2,1],[3,0xb0],[4,184],[5,0x80],[188+3,0x33],
+    [188*3+1,1],[188*3+3,0x37]]) {
+    const bad=Buffer.from(bytes);
+    bad[index]=value;
+    await assert.rejects(readPictureWindow(new Blob([bad]),deck,1));
+}
+const header=5+bytes[4];
+for (const [offset,value] of [[2,2],[3,0xc0],[5,1],[7,128],[8,5],[9,0],[13,0],[14,0],[23,70],[30,110]]) {
+    const bad=Buffer.from(bytes);
+    bad[header+offset]=value;
+    await assert.rejects(readPictureWindow(new Blob([bad]),deck,1));
+}
+for (const [field,value] of [[0,0],[1,0],[2,0],[3,0],[4,null],[5,'Ambiguous']]) {
+    const bad=structuredClone(deck);
+    bad.frames[2][field]=value;
+    await assert.rejects(readPictureWindow(file,bad,2));
+}
+const long=fixture(121);
+await assert.rejects(readPictureWindow(long.file,long.deck,120),/120 pictures/);
+await assert.rejects(readPictureWindow(file,deck,5));
+await assert.rejects(readPictureWindow(file.slice(0,-1),deck,1));
+await assert.rejects(readPictureWindow(file,deck,1,AbortSignal.abort()),{name:'AbortError'});
+await assert.rejects(readPictureWindow(file,{...deck,transport:{events:[[1,256,'cc',1]],tables:[]}},1),/discontinuity/);
+console.log('PASS transport clocks, reordered pictures, bounded GOP, damaged headers and incomplete anchors.');
+
+// Exercise decoder ownership without a browser. The mock flushes B pictures
+// in presentation order. A late error after the requested picture must still
+// close all frames and leave the visible canvas untouched.
+let outstanding=0, opened=0, fail=false;
+class Frame {
+    constructor(timestamp) {
+        this.timestamp=timestamp;
+        this.displayWidth=this.codedWidth=192;
+        this.displayHeight=this.codedHeight=112;
+        this.visibleRect={x:0,y:0,width:192,height:112};
+        outstanding++;
+    }
+    clone() {return new Frame(this.timestamp);}
+    close() {assert.ok(!this.closed);this.closed=true;outstanding--;}
+}
+globalThis.EncodedVideoChunk=class {constructor(init) {Object.assign(this,init);}};
+globalThis.VideoDecoder=class {
+    constructor({output}) {this.output=output;this.chunks=[];opened++;}
+    configure(config) {assert.equal(config.codec,'avc1.64000b');}
+    decode(chunk) {this.chunks.push(chunk);}
+    async flush() {
+        for (const c of this.chunks.sort((a,b)=>a.timestamp-b.timestamp)) this.output(new Frame(c.timestamp));
+        if (fail) throw Error('decoder rejected sample');
+    }
+    close() {opened--;}
+};
+const painted=[];
+const canvas={getContext:()=>({drawImage:frame=>painted.push(frame.timestamp)})};
+assert.equal(await drawTransportPicture(file,deck,1,canvas),true);
+assert.deepEqual(painted,[33333]);
+assert.equal(canvas.width,192);
+fail=true;
+await assert.rejects(drawTransportPicture(file,deck,2,canvas),/decoder rejected/);
+fail=false;
+const stale=drawTransportPicture(file,deck,3,canvas);
+const current=drawTransportPicture(file,deck,2,canvas);
+await assert.rejects(stale,{name:'AbortError'});
+await current;
+const controller=new AbortController();
+const cancelled=drawTransportPicture(file,deck,0,canvas,controller.signal);
+controller.abort();
+await assert.rejects(cancelled,{name:'AbortError'});
+assert.deepEqual(painted,[33333,66667]);
+assert.equal(outstanding,0);
+assert.equal(opened,0);
+console.log('PASS decoder ownership, requested-only paint, late failure, stale request and cancellation.');
+
+if (process.argv[2]) {
+    const read=name=>readFileSync(join(process.argv[2],name));
+    let pictures=0;
+    for (const codec of ['avc','hevc']) {
+        const {decks}=JSON.parse(read(codec+'.json'));
+        for (const [s,d] of decks.entries()) {
+            const source=new Blob([read(codec+'-'+'ab'[s]+'.ts')]);
+            if (codec==='hevc') {
+                await assert.rejects(readPictureWindow(source,d,6),/AVC/);
+                continue;
+            }
+            for (const [i,row] of d.frames.entries()) {
+                const {track,us}=await readPictureWindow(source,d,i);
+                assert.equal(track.rows.at(-1).picture,i);
+                assert.equal(us,Math.round((row[0]-d.frames[0][0])*100/9));
+                assert.equal(track.rows.at(-1).raw,row[3]);
+                assert.equal(track.rows.at(-1).dts,row[4]);
+                assert.deepEqual([track.config.codedWidth,track.config.codedHeight],[192,112]);
+                pictures++;
+            }
+        }
+    }
+    assert.equal(pictures,60);
+    console.log('PASS 60 generated AVC windows and HEVC declined on both decks.');
+}

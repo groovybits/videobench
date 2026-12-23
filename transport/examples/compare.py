@@ -138,7 +138,7 @@ def encode_report(decks, pairs):
     return encoded
 
 
-def compare(left, right, console=False, known_continuous=False):
+def compare(left, right, console=False, known_continuous=False, captions=False):
     paths = [p.resolve(strict=True) for p in (left, right)]
     if any(not p.is_file() for p in paths):
         raise ValueError("expected two local recordings")
@@ -149,6 +149,8 @@ def compare(left, right, console=False, known_continuous=False):
     if verify:
         hashes = [digest(path, stat[2]) for path, stat in zip(paths, start)]
     streams = [probe(path, with_codec=True) for path in paths]
+    if captions and (not console or any(codec not in ("h264", "hevc") for *_, codec in streams)):
+        raise ValueError("Caption text needs --json and AVC or HEVC on both decks")
     if console and any(not 1 <= len(times) <= MAX_FRAMES for _, _, times, _ in streams):
         raise ValueError("expected 1 to 4096 displayed pictures per deck")
     pes_maps = [{} for _ in paths]
@@ -177,7 +179,7 @@ def compare(left, right, console=False, known_continuous=False):
             codec = stream[3]
             if codec != "mpeg2video":
                 remaining = MAX_JSON - len(encode_report(output, pairs)) - len(b',"sei":')
-                deck["sei"] = sei_report(path, deck, codec, mapping, remaining)
+                deck["sei"] = sei_report(path, deck, codec, mapping, remaining, captions=captions)
         result = encode_report(output, pairs)
     else:
         result = list(rows(report, *decks))
@@ -195,15 +197,19 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--cues", action="store_true", help="summarize recorded splice events by ID in JSON")
     mode.add_argument("--json", action="store_true", help="write a bounded console report instead of TSV")
+    parser.add_argument("--captions", action="store_true",
+                        help="include decoded CEA-608 text in --json for local AVC or HEVC recordings")
     parser.add_argument("--known-continuous", action="store_true",
                         help="confirm continuity of both recordings to estimate rates in JSON")
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
     args = parser.parse_args()
+    if args.captions and not args.json:
+        parser.error("--captions needs --json")
     if args.known_continuous and not args.json:
         parser.error("--known-continuous needs --json")
     result = compare(args.reference, args.candidate, console=args.json or args.cues,
-                     known_continuous=args.known_continuous)
+                     known_continuous=args.known_continuous, captions=args.captions)
     if args.cues:
         compare_cues = runpy.run_path(str(Path(__file__).with_name("cue_diff.py")))["compare_cues"]
         summary = json.dumps(compare_cues(json.loads(result)), separators=(",", ":"))

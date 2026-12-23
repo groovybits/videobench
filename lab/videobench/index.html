@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=ts113">
+<link rel="stylesheet" href="./console.css?v=ts114cc1">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=ts113"></script>
+<script type="module" src="./bench.js?v=ts114cc1"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -322,6 +322,7 @@
   <details id="ts-help"><summary>Create a transport report</summary>
     <p>Run the native reader from the transport folder on two short, single-program MPEG-TS recordings with MPEG-2, AVC or HEVC video. Open the resulting JSON here.</p>
     <code>python3 -IB examples/compare.py --json reference.ts candidate.ts &gt; transport.json</code>
+    <p>For AVC or HEVC, add <strong>--captions</strong> after --json to compare CC1–CC4. This puts readable caption text in your report. Leave it out to keep the text private.</p>
     <p>This view uses the native picture pairs in the report. It stays separate from the preview decks.</p>
   </details>
 </dialog>

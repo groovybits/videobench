@@ -22,16 +22,66 @@ def _anchors(frames):
             if reason == "Packet" and pts is not None and raw == pts % WRAP and counts[raw] == 1}
 
 
-def _parse(stream, deck, codec, pes_map, budget):
+def _screen(line, anchors, changes):
+    _, index, service, *cells = line[:-1].decode("utf-8").split("\t")
+    i, channel = int(index), int(service)
+    if (i not in anchors or not 1 <= channel <= 4 or len(cells) % 4
+            or (changes and changes[-1][:2] >= [i, channel])):
+        raise ValueError("Invalid caption timing or service")
+    runs = []
+    end = 0
+    for j in range(0, len(cells), 4):
+        row, col, style = map(int, cells[j:j+3])
+        text = cells[j+3]
+        if (not 0 <= row < 15 or not 0 <= col < 32 or not 0 <= style <= 15
+                or not text or col + len(text) > 32 or not text.isprintable() or row*32 + col < end):
+            raise ValueError("Invalid caption screen")
+        runs.append([row, col, style, text])
+        end = row*32 + col + len(text)
+    return [i, channel, runs]
+
+
+def _parse(stream, deck, codec, pes_map, budget, *, captions=False):
     remaining = min(budget, MAX_JSON) - 2  # opening and closing brackets
     if remaining < 0:
         raise ValueError(LIMIT)
     anchors = _anchors(deck["frames"])
+    if captions:
+        # Budget the optional field and its complete text in the same JSON limit.
+        track = {"format": "cea608/1", "changes": [], "parity_errors": 0, "unresolved": 0}
+        remaining -= len(b',"captions":') + len(json.dumps(track, separators=(",", ":")))
+        changes = track["changes"]
+        resolved = set(anchors.values())
+        finished = False
     rows = []
     last, messages = -1, 0
-    for line in iter(lambda: stream.readline(512), b""):
+    for line in iter(lambda: stream.readline(16384 if captions else 512), b""):
         if not line.endswith(b"\n"):
             raise ValueError("Oversized or incomplete SEI row")
+        if captions:
+            if finished:
+                raise ValueError("Unexpected data after caption report")
+            if line.startswith(b"screen\t"):
+                screen = _screen(line, resolved, changes)
+                remaining -= len(json.dumps(screen, separators=(",", ":"))) + bool(changes)
+                if remaining < 0:
+                    raise ValueError(LIMIT)
+                changes.append(screen)
+                continue
+            if line.startswith(b"caption_status\t"):
+                _, errors, unresolved = line[:-1].split(b"\t")
+                for name, value in (("parity_errors", errors), ("unresolved", unresolved)):
+                    count = int(value)
+                    if not 0 <= count <= 4096*31*(2 if name == "parity_errors" else 1):
+                        raise ValueError("Invalid caption counters")
+                    remaining -= len(str(count)) - 1
+                    track[name] = count
+                if remaining < 0:
+                    raise ValueError(LIMIT)
+                finished = True
+                continue
+            if changes or len(line) > 512:
+                raise ValueError("Invalid SEI row in caption mode")
         tag, n, offset, program, pid, segment, pes, pts, nal, ty, size, kind = (
             line.decode("ascii").rstrip("\n").split("\t"))
         n, offset, pes, ty, size = map(int, (n, offset, pes, ty, size))
@@ -51,17 +101,29 @@ def _parse(stream, deck, codec, pes_map, budget):
         if remaining < 0:
             raise ValueError(LIMIT)
         rows.append(row)
+    if captions:
+        if not finished:
+            raise ValueError("Incomplete caption report")
+        deck["captions"] = track
     return rows
 
 
-def sei_report(path, deck, codec, pes_map, budget, *, binary=BINARY):
+def sei_report(path, deck, codec, pes_map, budget, *, binary=BINARY, captions=False):
     """Use the same single local recording, selected program and PID as the timeline."""
     command = [binary, path, str(deck["program"]), str(deck["pid"])]
-    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as reader:
+    if captions:
+        command.append("--captions")
+    with subprocess.Popen(command, stdin=subprocess.PIPE if captions else subprocess.DEVNULL,
+                          stdout=subprocess.PIPE) as reader:
         timeout = Timer(30, reader.kill)
         timeout.start()
         try:
-            rows = _parse(reader.stdout, deck, codec, pes_map, budget)
+            if captions:
+                # The reader consumes the display map before it starts to write.
+                for (packet, raw), i in _anchors(deck["frames"]).items():
+                    reader.stdin.write(f"{i} {packet} {raw}\n".encode("ascii"))
+                reader.stdin.close()
+            rows = _parse(reader.stdout, deck, codec, pes_map, budget, captions=captions)
             if reader.wait() != 0:
                 raise ValueError("Native SEI reader failed or timed out")
             return rows

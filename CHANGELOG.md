@@ -2,6 +2,8 @@
 
 ## Beta 11 · In development
 
+* [Compare CEA-608 captions](transport/CAPTIONS.md) under Streams. Step through CC1–CC4 on recorded AVC or HEVC, check timing, words, placement and style, and preview supported AVC pictures from verified local recordings. Caption text requires an explicit export option.
+
 * [Trace AVC and HEVC metadata](transport/SEI.md) in Streams. Step through recorded messages on paired or unpaired pictures. A generated transcode retained all 25 picture pairs while intentionally stripping the metadata. Caption markers identify carriage only.
 
 * Compare [recorded SCTE-35 cues](transport/CUES.md) in Streams and on the command line. Inspect packet spans, repeats, cancellations and missing commands. A timing difference requires a consistent clock offset from matched pictures. Cues alone cannot establish that an ad aired.

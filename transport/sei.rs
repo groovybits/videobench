@@ -1,7 +1,9 @@
 //! Recorded AVC and HEVC Annex B SEI. Consume Timeline reports in order.
-//! Retain at most one 64 KiB escaped SEI NAL. Never emit user data or UUIDs.
+//! Retain at most one 64 KiB escaped SEI NAL. No raw payloads or UUIDs are
+//! exported. Only an explicitly attached caption track can decode text.
 //! The PES timestamp is evidence about the container. It may cover several pictures.
 use crate::{
+    caption_track::CaptionTrack,
     presentation::Pes,
     timeline::{TimelineReport, Video},
 };
@@ -52,7 +54,7 @@ fn registered(data: &[u8]) -> Kind {
     if data.starts_with(&[0xb5, 0, 0x3c, 0, 1, 4]) && data.len() >= 8 {
         return Kind::Hdr10Plus;
     }
-    // ATSC A/53 cc_data. Classify only valid triplets, never decode or retain text.
+    // ATSC A/53 cc_data. Only valid triplets determine the carriage classification.
     if data.len() < 11 || !data.starts_with(b"\xb5\x00\x31GA94\x03") || data[8] & 0x40 == 0 {
         return Kind::RegisteredT35;
     }
@@ -129,6 +131,7 @@ struct AnnexB {
     start: bool,
     origin: Option<(Nal, Pes, u64)>,
     data: Vec<u8>,
+    captions: Option<CaptionTrack>,
 }
 impl AnnexB {
     fn end(&mut self, out: &mut Vec<Event>) -> io::Result<()> {
@@ -159,6 +162,12 @@ impl AnnexB {
             let payload = body
                 .get(..size)
                 .ok_or_else(|| invalid("truncated SEI payload"))?;
+            let kind = classify(ty, payload);
+            if matches!(kind, Kind::Cea608 | Kind::CeaMixed) {
+                if let Some(track) = self.captions.as_mut() {
+                    track.record(pes, payload)?;
+                }
+            }
             out.push(Event {
                 pes,
                 packet_index: offset / 188,
@@ -166,7 +175,7 @@ impl AnnexB {
                 nal,
                 payload_type: ty,
                 payload_size: size,
-                kind: classify(ty, payload),
+                kind,
             });
             body = &body[size..];
         }
@@ -232,15 +241,27 @@ pub struct Reader {
     stream: AnnexB,
 }
 impl Reader {
+    pub fn with_captions(track: CaptionTrack) -> Self {
+        let mut reader = Self::default();
+        reader.stream.captions = Some(track);
+        reader
+    }
+
     /// Call immediately after Timeline::push with the same validated packet.
     /// A discontinuity drops incomplete evidence. Discard the reader on errors.
     pub fn push(&mut self, p: &[u8; 188], report: &TimelineReport) -> io::Result<Vec<Event>> {
         let mut out = Vec::new();
         if self.video != report.video {
-            *self = Self {
-                video: report.video,
-                ..Self::default()
-            };
+            // A caption screen cannot be carried across program discontinuities.
+            if self.video.is_some() && self.stream.captions.is_some() {
+                return Err(invalid(
+                    "caption input needs one uninterrupted video selection",
+                ));
+            }
+            let captions = self.stream.captions.take();
+            *self = Self::default();
+            self.video = report.video;
+            self.stream.captions = captions;
         }
         let Some(v) = self.video else { return Ok(out) };
         let obs = report.transport.packet;
@@ -317,11 +338,14 @@ impl Reader {
         }
         Ok(())
     }
-    pub fn finish(mut self) -> io::Result<Vec<Event>> {
+    pub fn finish(self) -> io::Result<Vec<Event>> {
+        self.finish_with_captions().map(|(events, _)| events)
+    }
+    pub fn finish_with_captions(mut self) -> io::Result<(Vec<Event>, Option<CaptionTrack>)> {
         self.check_envelope()?;
         let mut out = Vec::new();
         self.stream.end(&mut out)?;
-        Ok(out)
+        Ok((out, self.stream.captions))
     }
 }
 
@@ -390,6 +414,26 @@ mod tests {
             assert_eq!(out[1].kind, Kind::ContentLight);
             assert_eq!(out[0].byte_offset, if n > 4 { 604 } else { 804 - n as u64 });
         }
+    }
+
+    #[test]
+    fn mixed_carriage_ignores_708_and_invalid_triplets() {
+        let mut parser = AnnexB {
+            captions: Some(CaptionTrack::new([(0, 2, 90002)]).unwrap()),
+            ..AnnexB::default()
+        };
+        let mut out = Vec::new();
+        // Valid CC1 paint-on, invalid 608, digital data and odd-parity "OK".
+        let bytes = b"\x00\x00\x01\x06\x04\x17\xb5\x00\x31GA94\x03\x44\xff\xfc\x94\x29\xf8\x58\x58\xff\x58\x58\xfc\x4f\xcb\xff\x80";
+        parser.push(false, pes(2), 400, bytes, &mut out).unwrap();
+        parser.end(&mut out).unwrap();
+        assert_eq!(out[0].kind, Kind::CeaMixed);
+        let mut result = Vec::new();
+        parser.captions.unwrap().write_changes(&mut result).unwrap();
+        assert_eq!(
+            result,
+            b"screen\t0\t1\t14\t0\t0\tOK\ncaption_status\t0\t0\n"
+        );
     }
 
     #[test]

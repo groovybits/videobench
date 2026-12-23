@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { File } from 'node:buffer';
 import { createHash } from 'node:crypto';
-import { compareCues, compareSei, parseTransport, verifyTransport } from '../lab/videobench/transport.js';
+import { captionTimeline, compareCues, compareSei, parseTransport, verifyTransport } from '../lab/videobench/transport.js';
 
 const cycle = 2 ** 33, mib = 1024 ** 2;
 function recording(pid) {
@@ -308,3 +308,68 @@ console.log('PASS picture-relative cue offsets, clock ambiguity, changes, repeat
     assert.throws(()=>parse(tooMany),/SEI/);
 }
 console.log('PASS SEI packet locations, reordered pictures, caption markers, missing measurements and payload bounds.');
+
+// CEA-608 changes are complete visible screens in display order. Deck B's
+// clock starts a second later. The first A picture has a negative timestamp.
+{
+    const track=(...changes)=>({format:'cea608/1',changes,parity_errors:0,unresolved:0});
+    const cc=structuredClone(doc);
+    cc.decks[0].captions=track(
+        [0,1,[[14,0,0,'LABS']]],[0,2,[[1,2,15,'É♪']]],[1,3,[[3,4,8,'HI']]],
+        [3,1,[]],[4,1,[[1,2,2,'A & B']]],[6,4,[[14,31,7,'\u{1D11E}']]]);
+    cc.decks[1].captions=track(
+        [0,2,[[1,2,1,'É♪']]],[1,1,[[14,0,0,'LA'],[14,2,0,'BS']]],
+        [1,3,[[4,4,8,'HI']]],[3,1,[]],[4,1,[[1,2,2,'A + B']]]);
+    cc.decks[1].captions.parity_errors=1;
+    cc.decks[1].captions.unresolved=2;
+    const report=parse(cc);
+    const read=captionTimeline(report,1);
+    assert.deepEqual(read([0,0]).differences,['Text']);
+    assert.equal(read([0,0]).delta,null);
+    assert.deepEqual(read([0,0]).next,['pairs',1]);
+    assert.deepEqual(read([1,1]).previous,['pairs',0]);
+    assert.deepEqual(read([2,2]).differences,['Timing']);
+    assert.equal(read([2,2]).delta,3600); // +40 ms against the selected pair
+    assert.equal(read([2,2]).screens[0].pts,-3600);
+    assert.equal(read([3,3]).delta,0);
+    assert.deepEqual(read([3,3]).screens.map(s=>s.cells),[[],[]]);
+    assert.deepEqual(read([3,3]).next,['pairs',4]);
+    assert.deepEqual(read([4,4]).differences,['Text']);
+    assert.equal(read([4,4]).delta,null);
+    assert.deepEqual(captionTimeline(report,2)([2,2]).differences,['Style']);
+    assert.deepEqual(captionTimeline(report,3)([2,2]).differences,['Placement']);
+    const last=captionTimeline(report,4)([6,6]);
+    assert.equal(last.screens[0].cells[0].pos,479);
+    assert.equal(last.screens[0].cells.length,1);
+    assert.equal(last.screens[1].start,null);
+    assert.deepEqual(captionTimeline(parse(doc),1)([1,1]).screens,[null,null]);
+    const one=captionTimeline(parse({...cc,decks:[cc.decks[0],doc.decks[1]]}),1)([1,1]);
+    assert.equal(one.screens[1],null);
+    assert.equal(one.delta,null);
+    const gap=captionTimeline(parse({...cc,pairs:[[0,0],[2,2],[4,4]]}),1);
+    assert.deepEqual(gap([0,0]).next,['1/1/1',0]);
+    assert.deepEqual(gap([null,1]).next,['0/3/3',0]);
+    assert.deepEqual(gap([3,null]).next,['1/3/3',0]);
+    assert.deepEqual(gap([null,3]).previous,['0/3/3',0]);
+    assert.deepEqual(gap([4,4]).previous,['1/3/3',0]);
+    assert.equal(gap([3,null]).delta,null);
+    assert.equal(gap([3,null]).screens[1],null);
+    assert.equal(gap([4,4]).next,undefined);
+    const missing=structuredClone(cc);
+    missing.decks[0].frames[2]=[null,null,null,null,null,'MissingFramePts'];
+    assert.equal(captionTimeline(parse(missing),1)([2,2]).delta,null);
+    missing.decks[0].frames[1]=[0,null,null,null,null,'NoPes'];
+    assert.throws(()=>parse(missing),/CEA-608/);
+    const corrupt=captions=>assert.throws(()=>parse({...doc,decks:[{...doc.decks[0],captions},doc.decks[1]]}),/CEA-608/);
+    for (const bad of [null,{},[],{...track(),format:'cea708/1'},{...track(),unresolved:-1},
+            {...track(),parity_errors:4096*62+1}, {...track(),changes:false},
+            track([0,1,[]],[0,1,[]]),track([1,4,[]],[1,2,[]]),track([1,1,[]],[0,2,[]]),
+            track([0,0,[]]),track([0,5,[]]),track([7,1,[]]),track([0,1,null])]) corrupt(bad);
+    for (const bad of [[0,0,16,'A'],[15,0,0,'A'],[0,-1,0,'A'],[0,31,0,'AB'],[0,0,-1,'A'],
+            ...['',null,'\n','\t','\u202e','\u2066','\ud800','\u2028','a\u0301'].map(t=>[0,0,0,t])]) {
+        corrupt(track([0,1,[bad]]));
+    }
+    corrupt(track([1,1,[[0,1,3,'ABC'],[0,3,7,'D']]]));
+    corrupt(track([1,1,[[1,0,3,'ABC'],[0,0,7,'D']]]));
+    console.log('PASS 608 services, clock wrap and offset, gaps, clear, text/style/placement, missing evidence and input bounds.');
+}

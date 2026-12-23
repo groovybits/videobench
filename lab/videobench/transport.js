@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+import { drawTransportPicture } from './transport-picture.js?v=ts114cc1';
+
 // Display the native pair map only. Browser preview samples use different clocks.
 const mib = 1024 * 1024, cycle = 2 ** 33;
 const int = (x, low, high) => Number.isSafeInteger(x) && low <= x && x <= high;
@@ -255,6 +257,7 @@ export function parseTransport(text) {
     const {decks,pairs}=doc;
     decks.forEach(readDeck);
     decks.forEach(validateSei);
+    decks.forEach(validateCaptions);
     if (decks.some(d=>'transport' in d)) decks.forEach(validateCounters);
     const next=[0,0], gaps=[[],[]];
     function advance(side,index) {
@@ -553,6 +556,254 @@ function mountSei(panel,data,jump) {
     return pair=>{status.textContent=compareSei(...readers.map((read,i)=>read(pair[i])));};
 }
 
+function validateCaptions(deck) {
+    if (!('captions' in deck)) return;
+    const c=deck.captions;
+    const valid=ok=>check(ok,'Invalid CEA-608 service, screen or picture change.');
+    valid(c?.format==='cea608/1' && Array.isArray(c.changes) && c.changes.length<=4*deck.frames.length &&
+        int(c.parity_errors,0,4096*31*2) && int(c.unresolved,0,4096*31));
+    let previous=-1;
+    for (const change of c.changes) {
+        valid(Array.isArray(change) && change.length===3);
+        const [picture,service,runs]=change;
+        valid(int(picture,0,deck.frames.length-1) && deck.frames[picture][5]==='Packet' && int(service,1,4) &&
+            4*picture+service>previous && Array.isArray(runs) && runs.length<=480);
+        previous=4*picture+service;
+        let end=0;
+        for (const run of runs) {
+            valid(Array.isArray(run) && run.length===4);
+            const [line,col,style,text]=run;
+            // One visible scalar per cell. Exclude controls, bidi overrides,
+            // isolated surrogates, combining marks and line separators.
+            valid(int(line,0,14) && int(col,0,31) && int(style,0,15) &&
+                typeof text==='string' && int(text.length,1,64) && !/[\p{C}\p{M}\p{Z}]/u.test(text.replaceAll(' ','')));
+            const start=32*line+col;
+            valid(start>=end);
+            end=start+Array.from(text).length;
+            valid(end<=32*(line+1));
+        }
+    }
+}
+
+// Compare the ages of the two latest screen changes at a saved pair. This
+// removes different PTS origins without guessing a match for a change in a gap.
+function screenAt(deck,rows,id) {
+    if (id===null || !deck.captions) return null;
+    const [start,,runs]=lastAt(rows,id) || [null,null,[]];
+    const frame=deck.frames[id], change=deck.frames[start];
+    const pts=change?.[0]??null;
+    let age=null;
+    if (pts!==null && frame[5]==='Packet') {
+        const ticks=signedClock(frame[0]%cycle-pts%cycle);
+        if (ticks!==null && ticks>=0) age=ticks;
+    }
+    const cells=[];
+    for (const [line,col,style,text] of runs) {
+        let pos=32*line+col;
+        for (const glyph of text) cells.push({pos:pos++,style,glyph});
+    }
+    return {start,pts,age,cells,runs};
+}
+
+function compareScreens(screens) {
+    const [a,b]=screens;
+    const differences=[];
+    let delta=null;
+    if (a && b) {
+        const sameText=a.cells.length===b.cells.length && a.cells.every((c,i)=>c.glyph===b.cells[i].glyph);
+        if (!sameText) differences.push('Text');
+        // Splitting a run into adjacent runs does not change visible cells.
+        if (a.cells.some((c,i)=>b.cells[i] && c.style!==b.cells[i].style)) differences.push('Style');
+        if (a.cells.some((c,i)=>b.cells[i] && c.pos!==b.cells[i].pos)) differences.push('Placement');
+        if (sameText && a.age!==null && b.age!==null) {
+            delta=a.age-b.age;
+            if (delta) differences.push('Timing');
+        }
+    }
+    return {screens,differences,delta};
+}
+
+// The native picture maps define navigation too. Between two anchors visit
+// unpaired A and B changes separately. Only one target is needed when both
+// services changed on a matched pair. Neither gaps nor caption text add pairs.
+export function captionTimeline(data,service) {
+    const tracks=data.decks.map(d=>(d.captions?.changes||[]).filter(row=>row[1]===service));
+    const ranks=data.decks.map(d=>new Array(d.frames.length));
+    let rank=0;
+    const next=[0,0];
+    for (const pair of [...data.pairs,ranks.map(r=>r.length)]) {
+        for (const s of [0,1]) while (next[s]<pair[s]) ranks[s][next[s]++]=rank++;
+        for (const s of [0,1]) if (next[s]<ranks[s].length) ranks[s][next[s]++]=rank;
+        rank++;
+    }
+    const positions=new Map();
+    tracks.forEach((rows,s)=>{
+        const targets=pictureTargets(data,s);
+        for (const [id] of rows) positions.set(ranks[s][id],targets[id]);
+    });
+    const changes=[...positions].sort((a,b)=>a[0]-b[0]).map(([rank,target],i)=>[rank,target,i]);
+    return pair=>{
+        const position=pair[0]===null?ranks[1][pair[1]]:ranks[0][pair[0]];
+        const before=lastAt(changes,position-1);
+        const after=lastAt(changes,position);
+        return {
+            ...compareScreens(data.decks.map((d,s)=>screenAt(d,tracks[s],pair[s]))),
+            previous:before?.[1],
+            next:changes[after?after[2]+1:0]?.[1]
+        };
+    };
+}
+
+function drawCaption(screen,reading) {
+    const lines=document.createDocumentFragment();
+    let index=0;
+    for (let row=0;row<15;row++) {
+        const line=document.createElement('div');
+        line.className='ts-caption-row';
+        let column=0;
+        while (reading.runs[index]?.[0]===row) {
+            const [,start,style,text]=reading.runs[index++];
+            if (column<start) line.append(' '.repeat(start-column));
+            const span=document.createElement('span');
+            span.className='ts-cc-color-'+(style&7)+(style&8?' ts-cc-underline':'');
+            span.textContent=text;
+            line.append(span);
+            column=start+Array.from(text).length;
+        }
+        if (column<32) line.append(' '.repeat(32-column));
+        lines.append(line);
+    }
+    screen.replaceChildren(lines);
+}
+
+// Scope every decode to the selected picture and the verified File objects.
+// Paint offscreen so an old result can never reappear after a seek or reset.
+function captionPicture(screen,label,file,deck,enabled) {
+    let current=null, job;
+    return id=>{
+        const wanted=enabled() && file && id!==null ? id : null;
+        if (wanted===current) return;
+        current=wanted;
+        job?.abort();
+        screen.querySelector('canvas')?.remove();
+        label.textContent='';
+        if (wanted===null) return;
+        const canvas=document.createElement('canvas');
+        canvas.setAttribute('aria-hidden','true');
+        job=new AbortController();
+        const {signal}=job;
+        label.textContent='Decoding picture '+id+'…';
+        const timer=setTimeout(async()=>{
+            try {
+                await drawTransportPicture(file,deck,id,canvas,signal);
+                if (signal.aborted) return;
+                screen.prepend(canvas);
+                label.textContent='Verified source · Picture '+id;
+            } catch {
+                if (!signal.aborted) label.textContent='Picture unavailable · Showing captions only';
+            }
+        },100);
+        signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+    };
+}
+
+function mountCaptions(panel,data,jump,files) {
+    panel.replaceChildren();
+    panel.hidden=!data.decks.some(d=>d.captions);
+    if (panel.hidden) return null;
+    function add(parent,tag,text='',style='') {
+        const el=document.createElement(tag);
+        el.textContent=text;
+        if (style) el.className=style;
+        parent.append(el);
+        return el;
+    }
+    add(panel,'summary','Closed captions · CEA-608');
+    const nav=add(panel,'div','','ts-caption-nav');
+    const service=add(nav,'select');
+    service.id='ts-cc-service';
+    service.setAttribute('aria-label','Caption service');
+    let first;
+    for (let n=1;n<=4;n++) {
+        const counts=data.decks.map(d=>d.captions?.changes.filter(r=>r[1]===n).length);
+        if (counts.some(Boolean)) first??=n;
+        service.add(new Option('CC'+n+' · A '+(counts[0]??'—')+' / B '+(counts[1]??'—'),String(n)));
+    }
+    service.value=String(first||1);
+    const prev=add(nav,'button','Previous change','console-key'), next=add(nav,'button','Next change','console-key');
+    prev.type=next.type='button';
+    prev.id='ts-cc-prev';
+    next.id='ts-cc-next';
+    const overlay=add(panel,'button','Show pictures','console-key');
+    overlay.id='ts-cc-overlay';
+    overlay.type='button';
+    overlay.disabled=!files || typeof VideoDecoder==='undefined';
+    overlay.setAttribute('aria-pressed','false');
+    add(panel,'p',!files?'Check both original recordings above to show pictures.':
+        overlay.disabled?'This browser cannot decode the local recording.':'AVC previews use the recorded timestamps. Colors can vary, especially with untagged video.');
+    const status=add(panel,'p');
+    status.id='ts-cc-status';
+    status.setAttribute('role','status');
+    const cards=add(panel,'div','','ts-decks');
+    const views=data.decks.map((d,s)=>{
+        const card=add(cards,'article'), heading=add(card,'h3');
+        const holder=add(card,'div','','ts-caption-holder');
+        const screen=add(holder,'div','','ts-caption-screen');
+        screen.id=s?'ts-cc-b':'ts-cc-a';
+        const grid=add(screen,'div','','ts-caption-grid');
+        const message=add(card,'p','','ts-picture-note');
+        const picture=captionPicture(screen,message,files?.[s],d,
+            ()=>panel.open && overlay.getAttribute('aria-pressed')==='true');
+        const info=add(card,'p','','ts-caption-info');
+        if (d.captions) add(card,'p','Parity errors '+d.captions.parity_errors+' · Unresolved '+d.captions.unresolved,'ts-caption-errors');
+        let prior=null;
+        return (reading,id)=>{
+            heading.textContent='AB'[s]+' · '+(id===null?'Unpaired':'Picture '+id);
+            info.textContent=!d.captions?'Not measured':id===null?'No picture selected':
+                reading.start===null?'No earlier change':(reading.cells.length?'Changed':'Cleared')+
+                    ' on picture '+reading.start+' · PTS '+(reading.pts??'—');
+            picture(reading?id:null);
+            if (prior===reading?.runs) return;
+            prior=reading?.runs;
+            screen.hidden=!reading;
+            if (reading) drawCaption(grid,reading);
+            else grid.replaceChildren();
+        };
+    });
+    add(panel,'p','Service counts show screen changes. Δ compares the latest changes against the selected picture pair. Positive means B changed later.');
+    if (data.decks.some(d=>d.captions?.parity_errors || d.captions?.unresolved)) {
+        add(panel,'p','Some caption data was skipped. A blank screen can mean the decoder missed a change.');
+    }
+    let selected, read=captionTimeline(data,Number(service.value));
+    function draw(pair) {
+        selected=pair;
+        const {screens,differences,delta,previous,next:following}=read(pair);
+        prev.disabled=!previous;
+        next.disabled=!following;
+        prev.onclick=()=>jump(...previous);
+        next.onclick=()=>jump(...following);
+        if (!screens.every(Boolean)) status.textContent=pair.includes(null)?'Unpaired picture · No comparison':'Captions not measured on both decks';
+        else {
+            const summary=differences.length?'Differences · '+differences.join(', '):
+                screens[0].cells.length?'Same visible screen':'Both screens blank';
+            status.textContent=summary+(delta===null?' · Timing unavailable':
+                ' · Δ '+(delta>0?'+':'')+Number((delta/90).toFixed(3))+' ms ('+delta+' ticks)');
+        }
+        views.forEach((show,s)=>show(screens[s],pair[s]));
+    }
+    service.onchange=()=>{read=captionTimeline(data,Number(service.value));draw(selected);};
+    function toggle(on) {
+        overlay.setAttribute('aria-pressed',String(on));
+        overlay.textContent=on?'Hide pictures':'Show pictures';
+        if (selected) draw(selected);
+    }
+    overlay.onclick=()=>toggle(overlay.getAttribute('aria-pressed')!=='true');
+    panel.ontoggle=()=>{ if (!panel.open) toggle(false); };
+    draw.stop=()=>toggle(false);
+    draw.dispose=()=>{toggle(false);panel.ontoggle=null;};
+    return draw;
+}
+
 function mountCues(panel,data) {
     panel.replaceChildren();
     const reports=data.decks.map(d=>d.transport);
@@ -678,10 +929,12 @@ export function mountTransport(pause) {
     const mode=el('mode'), state=el('status'), verify=el('verify');
     const sei=document.createElement('details');
     sei.id='ts-sei';
-    let showSei=null;
+    const captions=document.createElement('details');
+    captions.id='ts-captions';
+    let showSei=null, showCaptions=null;
     const cues=document.createElement('details');
     cues.id='ts-cues';
-    el('counters').before(cues,sei);
+    el('counters').before(cues,sei,captions);
     let data=null, ticket=0, range=null, verified=false, counters=[];
     const note=text=>state.textContent=text;
     function draw() {
@@ -690,6 +943,7 @@ export function mountTransport(pause) {
         const pair=range ? [null,null] : data.pairs[index];
         if (range) pair[side]=start+index;
         showSei?.(pair);
+        showCaptions?.(pair);
         el('label').textContent=(range?'Picture '+ 'AB'[side]+' '+pair[side]:'Pair '+(index+1)+' of '+data.pairs.length);
         el('prev').disabled=index===0;
         el('next').disabled=index>=Number(slider.max);
@@ -717,7 +971,8 @@ export function mountTransport(pause) {
         slider.disabled=slider.max==='0';
         draw();
     }
-    function show() {
+    function show(files=null) {
+        showCaptions?.dispose();
         mode.replaceChildren();
         if (data.pairs.length) mode.add(new Option('Matched pictures','pairs'));
         for (const [s,runs] of data.gaps.entries()) {
@@ -733,6 +988,7 @@ export function mountTransport(pause) {
         el('counters').hidden=!available;
         mountCues(cues,data);
         showSei=mountSei(sei,data,jump);
+        showCaptions=mountCaptions(captions,data,jump,files);
         counters=available?data.decks.map((deck,s)=>mountCounters(el('stats-'+s),data,s,jump)):[];
         knobs.hidden=false;
         el('help').open=false;
@@ -743,6 +999,11 @@ export function mountTransport(pause) {
         data=null;
         counters=[];
         el('counters').open=false;
+        showCaptions?.dispose();
+        showCaptions=null;
+        captions.open=false;
+        captions.hidden=true;
+        captions.replaceChildren();
         showSei=null;
         sei.open=false;
         sei.hidden=true;
@@ -763,10 +1024,11 @@ export function mountTransport(pause) {
         knobs.hidden=true;
         note('Verifying both local recordings…');
         try {
-            if (!await verifyTransport(data,[el('a').files[0],el('b').files[0]],()=>id===ticket)) return;
+            const files=[el('a').files[0],el('b').files[0]];
+            if (!await verifyTransport(data,files,()=>id===ticket)) return;
             verified=true;
             note('Both recordings match the report digests.');
-            show();
+            show(files);
         } catch (e) { if (id===ticket) note(e.message); }
     }
     async function read(input) {
@@ -790,6 +1052,9 @@ export function mountTransport(pause) {
     file.onchange=()=>{const input=file.files[0];if (input) read(input);};
     for (const key of ['a','b']) el(key).onchange=()=>{
         if (!data) return;
+        showCaptions?.dispose();
+        showCaptions=null;
+        captions.replaceChildren();
         ++ticket;
         verified=false;
         knobs.hidden=true;
@@ -805,6 +1070,7 @@ export function mountTransport(pause) {
         show();
     };
     view.addEventListener('close',()=>{
+        if (!view.open) showCaptions?.stop();
         if (!view.open && !verified && (knobs.hidden || el('a').files.length || el('b').files.length)) clear();
     });
     mode.onchange=()=>select();
