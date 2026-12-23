@@ -1,14 +1,20 @@
 # GroovyVideoBench · Encoding experiments
 
-**Beta 10.** Try a controlled change on a selected interval or a whole master. Keep the output folder and reuse its settings for the next question. The Mac menu and the companion command run the same local experiment. The shared player handles review and scoring. The public website does not launch FFmpeg.
+**Beta 10.** Try a quick copy in the player or save a repeatable experiment using the Mac menu or command line. Local files stay on your device.
 
 ## Plan encodes from a phone or browser
 
-On [GroovyVideoBench](https://ensomnia.net/lab/videobench/), choose **Encoder settings** above the decks on a narrow screen or beside **Analysis** on a wide screen. Choose a start and length, edit one to six variants, and export **settings.json**. Leave both dimensions empty to keep the source size. Leave length blank for the rest of the master. The editor works without opening media.
+1. Open [GroovyVideoBench](https://ensomnia.net/lab/videobench/) and choose **Encode**. On a narrow screen the button sits above the decks. On desktop it sits beside **Analysis**.
+2. Choose a local reference in A. Try **Smaller file**, **Balanced** or **Fine detail**. The browser targets 1.5, 4 or 8 Mb/s respectively. **Advanced settings** lets you change the target or set both output dimensions.
+3. Choose **Encode to B**. If B is occupied, **Replace B** loads the new result in its place. Then choose **Compare clips**, **Save MP4** or [**Run VMAF**](NATIVE-VMAF.md). Scoring has a shorter input limit than encoding.
 
-On a Mac, choose **File → New Encoding Experiment…**, select the master and a new output folder, then choose **Reuse Settings…** and open the exported file. From a shell, pass it to `tools/framealign-lab --config settings.json --out first master.mp4`. Check the settings against the encoders available on the computer that will run the job. The browser prepares the recipe. Encoding runs on the computer.
+Browser encoding needs HTTPS or localhost and WebCodecs with H.264 decode and encode support. Use one unrotated, non-fragmented 8-bit H.264 SDR MP4 up to 256 MiB, 120 seconds and 3,600 frames. Both dimensions must be even, between 16 and 1,920 pixels, with up to 2,073,600 pixels total. The browser encodes the whole clip as one video-only MP4 up to 64 MiB. The target range is 1–20,000 kb/s. File size depends on the content.
 
-The browser's **VMAF report** opens a FrameAlign quality report. Clear both decks to read a report by itself, or load both original files for a digest check. To score two compatible local clips, use **VMAF analysis → Run VMAF** on Mac or [FrameAlign on the command line](NATIVE-VMAF.md). Raw libvmaf logs lack the paired frame map required by the viewer.
+### Save a recipe for Mac or CLI
+
+Under **Advanced settings**, check **Prepare a Mac or command-line recipe instead**. Edit one to six variants and choose **Export settings** to save `settings.json`. Leave both dimensions blank to keep the source size. A blank length runs to the end. You can prepare a recipe without opening media.
+
+On Mac, choose **File → New Encoding Experiment…**, select a master and a new output folder, then use **Reuse Settings…** to open the exported file. From a shell, run `tools/framealign-lab --config settings.json --out first master.mp4`. Check that the target computer has the required encoders.
 
 ## First run on a Mac
 

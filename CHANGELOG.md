@@ -2,8 +2,9 @@
 
 ## Beta 10 · Shared player update for phones and Mac
 
-* Put **Encoder settings** and **VMAF report** above the decks on smaller screens. Keep both beside Analysis on desktop. Mac can also run VMAF on compatible local clips.
-* [Plan up to six encodes](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) and download a settings file compatible with the Mac experiment editor and command line. The browser prepares settings and reads FrameAlign quality reports locally.
+* Open **Encode** or **VMAF** directly above the decks on narrow screens or beside Analysis on desktop. Choose the source files inside either panel.
+* [Encode to B](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) creates one silent H.264 copy in supported browsers. The Mac app can create up to six variants locally. Keep the original in A, compare the copy or save the active MP4. Advanced settings still export reusable recipes.
+* [Run VMAF](NATIVE-VMAF.md) on compatible local clips using WebCodecs and libvmaf in WebAssembly in the browser or native tools on Mac. Inspect matched pairs, export CSV or JSON and reopen a saved report.
 
 ## Beta 10 · Encoding experiments
 

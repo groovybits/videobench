@@ -21,6 +21,9 @@ tools/*
 !lab/videobench/engine/framealign.wasm
 !lab/videobench/engine/source.zip
 !lab/videobench/engine/NOTICE.txt
+!lab/videobench/engine/vmaf.wasm
+!lab/videobench/engine/vmaf-source.zip
+!lab/videobench/engine/VMAF-NOTICE.txt
 !suite.json
 !tools/native/
 tools/native/*

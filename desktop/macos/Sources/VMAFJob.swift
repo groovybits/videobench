@@ -50,26 +50,26 @@ final class VMAFJob: @unchecked Sendable {
 
     struct Tools {
         let cli, probe, filter, python, model: URL
-        static func installed() throws -> Tools {
+        static func resolve(_ relative: String, _ formula: String, executable: Bool = true) throws -> URL {
             #if arch(arm64)
             let brew = "/opt/homebrew"
             #else
             let brew = "/usr/local"
             #endif
-            func resolve(_ relative: String, _ formula: String, executable: Bool = true) throws -> URL {
-                let url = URL(fileURLWithPath: brew + "/" + relative).resolvingSymlinksInPath()
-                let parts = url.pathComponents
-                let cellar = URL(fileURLWithPath: brew + "/Cellar").pathComponents
-                guard parts.starts(with: cellar), parts.count > cellar.count + 2,
-                      parts[cellar.count] == formula ||
-                        (formula == "python" && parts[cellar.count].hasPrefix("python@3.")),
-                      let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .volumeIsLocalKey]),
-                      info.isRegularFile == true, info.volumeIsLocal == true,
-                      !executable || FileManager.default.isExecutableFile(atPath: url.path) else {
-                    throw Failure.missing
-                }
-                return url
+            let url = URL(fileURLWithPath: brew + "/" + relative).resolvingSymlinksInPath()
+            let parts = url.pathComponents
+            let cellar = URL(fileURLWithPath: brew + "/Cellar").pathComponents
+            guard parts.starts(with: cellar), parts.count > cellar.count + 2,
+                  parts[cellar.count] == formula ||
+                    (formula == "python" && parts[cellar.count].hasPrefix("python@3.")),
+                  let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .volumeIsLocalKey]),
+                  info.isRegularFile == true, info.volumeIsLocal == true,
+                  !executable || FileManager.default.isExecutableFile(atPath: url.path) else {
+                throw Failure.missing
             }
+            return url
+        }
+        static func installed() throws -> Tools {
             #if VMAF_DEVELOPMENT
             // An explicitly separate development bundle can carry just the
             // pinned CLI. Never fall back to PATH or a page-provided command.
@@ -165,7 +165,8 @@ final class VMAFJob: @unchecked Sendable {
     // Start a separate process group. Cancelling only the Rust process would
     // leave its Python or FFmpeg child running. Reap and clear under one lock
     // so a later cancellation can never target a recycled PID.
-    private func invoke(_ command: [String], _ environment: [String], _ temp: URL) throws {
+    // Also used for the bundled quick-encode script, under the same slot.
+    func invoke(_ command: [String], _ environment: [String], _ temp: URL) throws {
         var actions: posix_spawn_file_actions_t?
         var attrs: posix_spawnattr_t?
         guard posix_spawn_file_actions_init(&actions) == 0 else { throw Failure.invalid }

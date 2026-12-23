@@ -603,3 +603,30 @@ header .gvb span{color:#92edd4}
  .instrument-label strong{font-size:.66rem;letter-spacing:.04em}
  #encoder-open,#vmaf-open{padding-inline:6px}
 }
+
+/* Keep each deck's identity visible while making and scoring a copy. */
+.direct-sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:7px;margin:12px 0}
+.direct-sources .source-key{display:flex;align-items:center;min-width:0;gap:10px;min-height:48px;border:1px solid #48616b;background:#0d1c24;border-radius:6px;padding:7px;font:600 .88rem/1.25 var(--mono);color:#ebf8f6}
+.source-key b{background:var(--aqua);color:#102d2f;font-weight:800;padding:5px 8px;border-radius:3px}
+#vmaf-b b{background:#ffbb92}
+.source-key span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.direct-profiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0 14px}
+#encoder-view .direct-profiles button{display:grid;gap:5px;align-items:center;padding:12px 4px;white-space:normal;min-width:0}
+.direct-profiles small{font:500 .74rem var(--mono);opacity:.88}
+#encoder-view .direct-profiles button[aria-pressed=true]{background:#173f3c;color:#abffde;border-color:#86edce;box-shadow:inset 0 -3px #86edce}
+#encoder-help{border-bottom:1px solid #445963;padding:0 0 4px}
+#encoder-help summary,#vmaf-help summary{padding:12px 0;cursor:pointer;font-weight:630;color:var(--aqua)}
+#encoder-view #encoder-help .direct-plan{display:flex;align-items:center;padding-bottom:10px}
+#encoder-view #encoder-help .console-key{margin-block:5px;min-height:40px}
+#encoder-view .encoder-actions button,#vmaf-view #vmaf-run{min-height:46px;font:700 .96rem system-ui;width:100%}
+#encoder-view .encoder-actions #encoder-stop{background:#522a24;color:#ffded1}
+#encoder-view #encoder-status{display:block;overflow-wrap:anywhere;margin:8px 0}
+#encoder-view .vm-actions:last-child{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#encoder-view .vm-actions:last-child button{white-space:normal;min-height:44px}
+#vmaf-help{border-top:1px solid #45595d}
+#vmaf-view #vmaf-run:disabled{opacity:.55}
+#vmaf-view .vm-actions #vmaf-stop{min-height:44px}
+#encoder-view .encoder-options>.encoder-fields:first-child{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+#vmaf-view.scored #vmaf-run{width:auto;font-size:.82rem;min-height:40px}
+#encoder-view .encode-done button:nth-child(2){color:#102627;background:linear-gradient(#adf4dd,#7fd6c3)}

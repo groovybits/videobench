@@ -14,7 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "10.0"
+BUILD = "10.1"
 PREVIEW_ID = IDENTIFIER + ".preview.b" + BUILD.replace(".", "-")
 MINIMUM = "14.0"
 
@@ -41,7 +41,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
     binary = contents / "MacOS/VideoBench"
     binary.parent.mkdir(parents=True)
     run(sys.executable, ASSETS, resources)
-    # Native menu only. No executable or settings are served through WebKit.
+    # Local experiment tools stay outside the assets served through WebKit.
     experiment = resources / "Experiment"
     experiment.mkdir()
     for filename in ("framealign-lab", "framealign-lab.example.json", "encode-variants.py"):
@@ -49,6 +49,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
         if source.is_symlink() or not source.is_file():
             raise SystemExit(f"Missing experiment tool {filename}")
         shutil.copyfile(source, experiment / filename)
+    shutil.copyfile(ROOT / "scripts/quick-encode.py", experiment / "quick-encode.py")
     manifest = json.loads((resources / "release-manifest.json").read_bytes())
     version = manifest["upstreamUIVersion"].split("-")[0]
     run("iconutil", "-c", "icns", ROOT / "Artwork/VideoBench.iconset",

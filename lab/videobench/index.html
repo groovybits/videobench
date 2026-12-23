@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <title>GroovyVideoBench | Compare video encodes frame by frame</title>
-<meta name="description" content="Match frames, spot gaps, check A/V drift and review VMAF reports in your browser. Run the demo or compare two local videos without uploading them.">
+<meta name="description" content="Encode a copy, match frames and run VMAF on compatible clips in your browser. Check A/V drift and frame gaps without uploading your videos.">
 <meta name="author" content="Christi Kennedy">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
 <link rel="canonical" href="https://ensomnia.net/lab/videobench/">
@@ -22,7 +22,7 @@
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://ensomnia.net/lab/videobench/">
 <meta property="og:title" content="GroovyVideoBench | Compare video encodes frame by frame">
-<meta property="og:description" content="Match frames, spot gaps, check A/V drift and review VMAF reports in your browser. Run the demo or compare two local videos without uploading them.">
+<meta property="og:description" content="Encode a copy, match frames and run VMAF on compatible clips in your browser. Check A/V drift and frame gaps without uploading your videos.">
 <meta property="og:image" content="https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg">
 <meta property="og:image:secure_url" content="https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg">
 <meta property="og:image:type" content="image/jpeg">
@@ -31,16 +31,16 @@
 <meta property="og:image:alt" content="GroovyVideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="GroovyVideoBench | Compare video encodes frame by frame">
-<meta name="twitter:description" content="Match frames, spot gaps, check A/V drift and review VMAF reports in your browser. Run the demo or compare two local videos without uploading them.">
+<meta name="twitter:description" content="Encode a copy, match frames and run VMAF on compatible clips in your browser. Check A/V drift and frame gaps without uploading your videos.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg">
 <meta name="twitter:image:alt" content="GroovyVideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench","description":"Match frames, spot gaps, check A/V drift and review VMAF reports in your browser. Run the demo or compare two local videos without uploading them.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.10","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg","width":2400,"height":1260,"caption":"GroovyVideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg"},"headline":"GroovyVideoBench | Compare video encodes frame by frame","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","VMAF report import","CSV export","Local video processing"]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench","description":"Encode a copy, match frames and run VMAF on compatible clips in your browser. Check A/V drift and frame gaps without uploading your videos.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.10","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg","width":2400,"height":1260,"caption":"GroovyVideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg"},"headline":"GroovyVideoBench | Compare video encodes frame by frame","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing"]}</script>
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=beta10-controls1">
+<link rel="stylesheet" href="./console.css?v=direct1">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=beta10-controls1"></script>
+<script type="module" src="./bench.js?v=direct1"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -54,8 +54,8 @@
 <main id="main">
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
   <div class="quick-tools" role="group" aria-label="Encoding and quality">
-    <button id="encoder-quick" type="button" aria-haspopup="dialog" aria-controls="encoder-view">Encoder settings</button>
-    <button id="vmaf-quick" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF report</button>
+    <button id="encoder-quick" type="button" aria-haspopup="dialog" aria-controls="encoder-view">Encode</button>
+    <button id="vmaf-quick" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF</button>
   </div>
   <div class="bench">
     <section class="inputs" aria-labelledby="select-title">
@@ -187,8 +187,8 @@
   </div>
   <p id="status" role="status" aria-live="polite">Starting the monitors…</p>
   <div class="instrument-label"><strong>Analysis</strong> <span>Select a tab</span>
-    <button id="encoder-open" type="button" aria-haspopup="dialog" aria-controls="encoder-view">Encoder settings</button>
-    <button id="vmaf-open" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF report</button></div>
+    <button id="encoder-open" type="button" aria-haspopup="dialog" aria-controls="encoder-view">Encode</button>
+    <button id="vmaf-open" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF</button></div>
   <div class="selector" role="tablist" aria-label="Bench instruments">
     <button type="button" role="tab" id="tab-report" aria-controls="bay-report" aria-selected="true">Report</button>
     <button type="button" role="tab" id="tab-scopes" aria-controls="bay-scopes" aria-selected="false" tabindex="-1">Scopes</button>
@@ -257,36 +257,33 @@
   </p>
 </main>
 <dialog id="encoder-view" aria-labelledby="encoder-title">
-  <div class="vm-actions"><h2 id="encoder-title">Encoder settings</h2>
+  <div class="vm-actions"><h2 id="encoder-title">Encode a copy</h2>
     <button type="button" class="console-key" id="encoder-close">Close</button></div>
   <div id="encoder-editor"></div>
-  <details id="encoder-help"><summary>How to run these settings</summary>
-    <p>On Mac, choose <b>File → New Encoding Experiment…</b>, select your master and destination, then choose <b>Reuse Settings…</b> and open <b>settings.json</b>. Review each variant before running.</p>
-    <p>For the command line, put the recipe and master in the project folder with the <a href="https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/EXPERIMENTS.md" target="_blank" rel="noopener">Beta 10 command-line tools</a>. From the project folder, run the following command with a new output folder.</p>
-    <code>tools/framealign-lab --config settings.json --out first master.mp4</code>
-    <p>Open the resulting encodes in deck B to compare them with your master.</p>
-  </details>
 </dialog>
 <dialog id="vmaf-view" aria-labelledby="vmaf-title">
   <div class="vm-actions"><h2 id="vmaf-title">VMAF <small>Picture quality</small></h2>
     <button type="button" class="console-key" id="vmaf-close">Close</button></div>
-  <p id="vmaf-browser">Open a saved <b>quality.json</b> to inspect scores and graphs here. To score two clips, choose local files in the Mac app and select <b>Analysis → VMAF analysis → Run VMAF</b>, or use the command below.</p>
-  <p id="vmaf-profile">Full clips · 1–64 frames each · MP4 · progressive 1080p up to 30 fps · 8-bit 4:2:0 · limited BT.709 SDR. Preview start and length controls do not trim these files.</p>
+  <div id="vmaf-sources" class="direct-sources">
+    <button type="button" id="vmaf-a" class="source-key"><b>A</b><span>Choose reference</span></button>
+    <button type="button" id="vmaf-b" class="source-key"><b>B</b><span>Choose encode</span></button>
+  </div>
+  <p id="vmaf-profile">Scores matched pictures from both completed files. Up to 64 frames each · 1080p MP4 · 30 fps or less · 8-bit 4:2:0 limited-range BT.709 SDR.</p>
+  <p id="vmaf-browser" hidden></p>
   <div class="vm-actions">
-    <button class="console-key" type="button" id="vmaf-run" hidden>Run VMAF</button>
-    <button class="console-key" type="button" id="vmaf-choose">Open quality.json</button>
-    <input type="file" id="vmaf-file" accept=".json,application/json" hidden>
+    <button class="console-key" type="button" id="vmaf-run">Run VMAF</button>
     <button class="console-key" type="button" id="vmaf-stop" hidden>Cancel</button>
     <button class="console-key" type="button" id="vmaf-csv" hidden>Save CSV ↓</button>
     <button class="console-key" type="button" id="vmaf-json" hidden>Save JSON ↓</button>
   </div>
   <p id="vmaf-state" role="status"></p>
-  <details id="vmaf-help"><summary>Make a report locally</summary>
-    <p>Use the <a href="https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/NATIVE-VMAF.md" target="_blank" rel="noopener">Beta 10 FrameAlign tools</a> with the patched FFmpeg, FFprobe, Python 3 and the VMAF 1.0.16 3H model. Run in a fresh folder with these two filenames.</p>
-    <code>framealign --vmaf -o quality.json reference.mp4 encode.mp4</code>
-    <p>Open the result here. When decks are loaded, both file digests must match the report in order. Your videos stay on this device.</p>
-  </details>
   <section id="vmaf-readings" aria-label="Matched quality results" hidden></section>
+  <details id="vmaf-help"><summary>Open a saved report</summary>
+    <button class="console-key" type="button" id="vmaf-choose">Choose report…</button>
+    <input type="file" id="vmaf-file" accept=".json,application/json" hidden>
+    <p>With both decks loaded, the report must match their original files. Clear both decks to read a report by itself.</p>
+    <p>Browser VMAF · <a href="./engine/VMAF-NOTICE.txt" download>Licenses</a> · <a href="./engine/vmaf-source.zip" download>Source code</a></p>
+  </details>
 </dialog>
 <dialog id="results-drawer" aria-labelledby="saved-title" aria-describedby="saved-help">
   <div class="row"><h2 id="saved-title">Saved results</h2><button class="console-key" type="button" id="saved-close">Close</button></div>

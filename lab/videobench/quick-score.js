@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Keep the VMAF calculation separate from preview playback. Only user-picked
+// local Files can enter this job, which has a disposable worker and no storage.
+import {align} from './engine/framealign.js?v=beta10';
+
+export async function scoreBrowser(files,signal,notice) {
+    for (const file of files) {
+        if (!(file instanceof File) || !file.size || file.size>256*1024*1024)
+            throw Error('Choose two completed local MP4 clips up to 256 MiB each.');
+    }
+    if (!globalThis.isSecureContext || !globalThis.crypto?.subtle)
+        throw Error('Open the player in a secure browser context to score these clips.');
+    signal.throwIfAborted();
+    notice('Reading the two local videos…');
+    return new Promise((resolve,reject)=>{
+        const worker=new Worker(new URL('./engine/quality-worker.js?v=direct1',import.meta.url),{type:'module'});
+        const timeout=setTimeout(()=>fail('Scoring timed out. Try a shorter excerpt.'),180000);
+        const control=new AbortController();
+        const cancel=()=>fail('Scoring cancelled.');
+        const close=()=>{
+            worker.terminate();
+            clearTimeout(timeout);
+            control.abort();
+            signal.removeEventListener('abort',cancel);
+        };
+        const fail=msg=>{ close();reject(new Error(msg)); };
+        signal.addEventListener('abort',cancel,{once:true});
+        worker.onerror=worker.onmessageerror=()=>fail('Could not run browser VMAF. Check WebCodecs and WebAssembly support.');
+        worker.onmessage=async ({data})=>{
+            if (signal.aborted) return;
+            try {
+                if (data.error) return fail(data.error);
+                if (data.status) return notice(data.status);
+                if (data.samples) {
+                    notice('Finding matching pictures…');
+                    const rows=await align(...data.samples,{signal:control.signal});
+                    if (!rows.length) return fail('No matching pictures were found. No score was calculated.');
+                    worker.postMessage({pairs:rows.map(r=>[r.reference,r.candidate,r.distance])});
+                } else if (data.report) {
+                    close();
+                    resolve(JSON.stringify(data.report));
+                } else fail('Incomplete response from the VMAF worker.');
+            } catch(e) { fail(e.message); }
+        };
+        try { worker.postMessage({files}); } catch(e) { fail(e.message); }
+    });
+}

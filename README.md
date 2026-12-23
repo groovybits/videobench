@@ -1,8 +1,10 @@
 # GroovyVideoBench
 
-[Run an encoding experiment](EXPERIMENTS.md) on Mac or from the command line. Scale a master, change frame rate, choose audio and compare up to six outputs. Reopen the run to change a setting. The web player reviews finished media and reports.
+[Open GroovyVideoBench](https://ensomnia.net/lab/videobench/) and choose **Encode** above the decks on a narrow screen or beside **Analysis** on a wider screen. Pick the original in A, try **Balanced** and select **Encode to B**. The original stays in A. Choose **Compare clips**, **Save MP4** or **Run VMAF** when the copy is ready.
 
-[Use matched VMAF](NATIVE-VMAF.md) with the paired native tools and open the report in GroovyVideoBench.
+Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**. [Check the scoring profile](NATIVE-VMAF.md) first. A two-second, 30 fps, 1080p H.264 MP4 tagged as limited-range BT.709 SDR is a good starting point. Supported browsers and the Mac app process local files on your device.
+
+[Run an encoding experiment](EXPERIMENTS.md) on Mac or from the command line to compare up to six encodes, change frame rate, add audio and repeat a saved run.
 
 [Open the tape shelf](https://ensomnia.net/hls-video-gallery/bench.html#shelf) · [Stream the public tests](https://ensomnia.net/hls-video-gallery/) · [Build the browser preview](tools/tape-window/)
 
@@ -85,9 +87,9 @@ From the source folder, run `python3 tools/serve.py --open` with Python 3.11 or 
 
 [Which pictures did we score?](PICTURE-QUALITY.md) covers the two FFmpeg filters, thumbnail scaling, field order, luma range, 10-bit inputs and the [reproducible format checks](tests/broadcast/working_picture.py). Matching across sizes and scoring at a common resolution are separate operations.
 
-Choose any combination of VMAF, PSNR, SSIM and full-reference CAMBI. With all four off, the command aligns and logs pairs only. Put `reference.mp4` and `encode.mp4` in an empty working directory. Copy the command from the page and run it there with the [patched FFmpeg build](https://github.com/groovybits/ffmpeg-phalign) on your PATH. It writes or replaces `alignment.log` and, when scoring, `quality.json`. See [Align before VMAF](https://ensomnia.net/lab/news/align-before-vmaf/).
+**VMAF → Run VMAF** scores matched pictures from the two complete local files. The browser uses WebCodecs and an on-demand WebAssembly build of libvmaf. The Mac app uses native FrameAlign and FFmpeg. Check the pair map and coverage alongside the three scores. [Scoring limits and saved reports](NATIVE-VMAF.md) explain how these differ from the playback preview.
 
-For VMAF, follow the [model setup](HOME.md#run-the-copied-command-outside-docker) for tagged 1080p SDR. **Open quality.json** plots NEG, standard v1 and legacy scores separately. The browser cannot verify which clips generated an imported report. Check coverage and the frame map alongside the scores. FFmpeg logs use zero-based positions, while the browser displays one-based sample numbers.
+For a custom command, open [Tools & setup](https://ensomnia.net/lab/videobench/tools.html). Choose VMAF, PSNR, SSIM or full-reference CAMBI. Turning all four off logs alignment alone. Follow [model setup](HOME.md#run-the-copied-command-outside-docker) for VMAF. Run the copied command with [patched FFmpeg](https://github.com/groovybits/ffmpeg-phalign) in a fresh directory containing `reference.mp4` and `encode.mp4`. It writes `alignment.log` and, when scoring, `quality.json`. Open raw FFmpeg logs in Tools & setup. The player's saved-report viewer needs FrameAlign's pair map and file digests.
 
 ## Explore the instruments
 

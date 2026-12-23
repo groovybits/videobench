@@ -5,3 +5,8 @@ matcher/framealign-*/** linguist-vendored
 matcher/rust-notices/** linguist-vendored
 lab/videobench/engine/source.zip binary
 lab/videobench/engine/framealign.wasm binary
+lab/videobench/engine/vmaf-source.zip binary
+lab/videobench/engine/vmaf.wasm binary
+# Preserve the upstream notice exactly as supplied.
+lab/videobench/engine/VMAF-NOTICE.txt -whitespace
+quality-wasm/** -text

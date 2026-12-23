@@ -14,8 +14,8 @@ ENGINE = SITE / 'videobench/engine'
 ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobench-v1.jpg',
           'groovyvideobench-preview-v2.jpg']
 APP = [
-    'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
-    'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'engine/NOTICE.txt', 'engine/source.zip',
+    'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
+    'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'engine/NOTICE.txt', 'engine/source.zip', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip',
     'engine/capture-worker.js', 'engine/avc-clock.js', 'engine/avc-bounded.js',
     'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',
 ]
@@ -72,6 +72,13 @@ def verify():
             files.add(p.relative_to(SITE).as_posix())
     require(files == set(FILES), f'Unexpected or missing paths {files ^ set(FILES)}')
     verify_tools((SITE / 'videobench/tools.html').read_bytes())
+    digest = sha256((ENGINE / 'vmaf.wasm').read_bytes()).hexdigest()
+    require(f"moduleHash='{digest}'" in (ENGINE / 'quality-worker.js').read_text(),
+            'Browser scorer does not match the quality worker')
+    with ZipFile(ENGINE / 'vmaf-source.zip') as source:
+        for name in ['README.md', 'adapter.c', 'build.py', 'no-host.c', 'check.mjs', 'VMAF-NOTICE.txt']:
+            path = ENGINE / name if name == 'VMAF-NOTICE.txt' else ROOT / 'quality-wasm' / name
+            require(source.read('quality-wasm/' + name) == path.read_bytes(), f'Browser scorer source mismatch for {name}')
     # Browser and native tools can advance independently within a suite.
     browser = json.loads((ROOT / 'suite.json').read_text())['browser_matcher']
     notice = (ENGINE / 'NOTICE.txt').read_text(encoding='utf-8')
