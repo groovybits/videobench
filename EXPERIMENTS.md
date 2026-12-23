@@ -1,6 +1,6 @@
 # GroovyVideoBench · Encoding experiments
 
-**Beta 7 experiment preview.** Try a controlled change on a short clip. Keep the output folder and reuse its settings for the next question. The Mac menu and the companion command run the same local experiment. The shared player handles review and scoring. The public Beta 6 website does not launch FFmpeg.
+**Beta 10 development.** Try a controlled change on a short clip. Keep the output folder and reuse its settings for the next question. The Mac menu and the companion command run the same local experiment. The shared player handles review and scoring. The public website does not launch FFmpeg.
 
 ## First run on a Mac
 
@@ -19,17 +19,37 @@ Install Python 3.11 or later, FFmpeg with libx264, FFprobe and the standalone Fr
 python3 -IB tools/playback-fixtures.py controls --preset smoke
 tools/framealign-lab --config tools/framealign-lab.example.json --out run-01 --dry-run controls/master.mp4
 tools/framealign-lab --config tools/framealign-lab.example.json --out run-01 controls/master.mp4
-tools/framealign-lab --config run-01/settings.json --out reproduction controls/master.mp4
+tools/framealign-lab --from-run run-01 --out reproduction controls/master.mp4
 ```
 
 Use multiple local paths after the options for batch comparisons. Set `--framealign /path/to/framealign` to choose an installed build explicitly. Inspect `results.json` to verify the version. For encoding alone, use `python3 -IB tools/encode-variants.py master.mp4 new-folder --seconds 8 --variant 18:medium:48 --variant 26:medium:48`.
 
 The [settings example](tools/framealign-lab.example.json) accepts 1–30 whole seconds and up to six AVC variants per source. Each has a CRF between 0 and 51, an x264 preset from ultrafast through veryslow and optionally a maximum GOP between 1 and 600. Outputs use 8-bit 4:2:0 without audio or HDR tone mapping. No URL or shell options are accepted in the configuration. Jobs run sequentially. The batch runner checks free space, bounds output growth and declines existing folders. Keep incomplete runs separate. A successful run ends with a new results.json.
 
+## Repeat a saved experiment
+
+The Mac menu and CLI produce a local run folder. To make a comparison from the command line, pass the earlier folder to `--from-run`. Supply the masters again in their original order. A renamed file with identical bytes is fine. A changed master or unfinished run stops the job before encoding. No media paths are read from the old report.
+
+To change a setting, copy the recipe, edit the copy and choose a new output folder. This example changes only the first CRF.
+
+```sh
+python3 -c 'import json; p=json.load(open("run-01/settings.json")); p["variants"][0]["crf"]=22; print(json.dumps(p))' > changed.json
+tools/framealign-lab --from-run run-01 --config changed.json --out run-02 controls/master.mp4
+```
+
+Open `run-02/results.html` and follow **Changes from the saved run** to `comparison.csv`. Each row compares the same source and variant slot, for example S01/VB01, in the two runs. Reordering recipes changes what the slots mean. The JSON includes the earlier settings, a SHA-256 digest of the earlier results file and the comparison rows.
+
+* Changes are new minus previous. A negative byte change means a smaller encode.
+* Signal changes appear only when both runs have pairs and the same frame indices and timestamps on both decks. A partial comparison still covers only its accepted pairs. Equal counts alone are insufficient.
+* New slots and changed windows have no deltas. Zero matches, a different frame population, or an older report without the population digest leave signal changes blank. Keep both run folders for inspection.
+
+`--from-run` is currently a CLI option. **Reuse Settings…** in the Mac app still loads a recipe only. Each run encodes and measures afresh.
+
 ## How to read a run
 
 * **results.html** compares encoded bytes, encoder time, reference coverage and luma change. The CSV and JSON carry per-deck coverage, color differences, clocks, warnings and content digests. Coverages in those files are fractions from 0 to 1.
 * **S01/manifest.json** identifies the first input in the selected order, its SHA-256 digest, measured clocks and encoder settings. S02 is the second input. Paths and master media stay out of reports. Each folder still contains the actual generated clips. Treat it as private.
+* **encode_argv** in each variant manifest and **align_argv** in the results record the command arguments. `{master}` and `{variant}` stand for the local files, and executable names omit installation paths. The runner never executes stored commands.
 * **S01/VB01-pairs.json** is the standalone FrameAlign report for the first variant. Inspect the coordinates before comparing quality. The batch uses `--sadd --duration N` with default tracking. This differs from the regional research benchmark.
 * **Δ Y, Cb, Cr** average absolute differences over the 64 cells of each matched thumbnail. Smaller values indicate less change at that scale. They do not measure subjective quality. Unpaired pictures are absent from these averages. Zero matches produce blanks. This experiment makes no VMAF claim.
 

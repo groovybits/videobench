@@ -1,5 +1,9 @@
 # GroovyVideoBench changes
 
+## Beta 10 · In development
+
+* [Repeat a saved experiment](EXPERIMENTS.md#repeat-a-saved-experiment) with `framealign-lab --from-run`. Check master files by content, reuse or change settings, and save deltas in a new folder. Record encoder and matcher arguments without local paths. Compare signal changes only for identical pairs and clocks.
+
 ## Beta 9 · Playback and matched quality
 
 * Beta 9 release checks use automated playback, decoder and export tests. Physical device testing is outside the release criteria.

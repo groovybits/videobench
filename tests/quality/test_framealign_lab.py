@@ -3,6 +3,7 @@
 """Set FRAMEALIGN_BIN to the trusted standalone executable under test."""
 import argparse
 import csv
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -93,6 +94,98 @@ class Batch(unittest.TestCase):
                 self.assertNotIn(str(self.root), path.read_text())
         self.cli(self.movie, fail=True)
         self.assertEqual(results, json.loads((self.out/'results.json').read_text()))
+
+    def repeat(self, prior, *args, fail=False):
+        p = subprocess.run([str(TOOL), '--from-run', str(prior), '--out', str(self.out),
+                            '--framealign', BINARY, *map(str, args)], capture_output=True, text=True, timeout=40)
+        self.assertEqual(p.returncode, 2 if fail else 0, p.stdout + p.stderr)
+        self.assertNotIn(str(self.root), p.stdout + p.stderr)
+        return p
+
+    def test_reuse_then_change_one_setting(self):
+        self.cli(self.movie, self.hold)
+        prior = self.out
+        original = (prior/'results.json').read_bytes()
+        before = json.loads(original)
+        self.assertEqual(before['align_argv'], ['framealign', '--sadd', '--duration', '1', '--',
+                                                '{master}', '{variant}'])
+        command = json.loads((prior/'S01/manifest.json').read_text())['variants'][0]['encode_argv']
+        self.assertEqual(command[command.index('-i')+1], '{master}')
+        self.assertEqual(command[-1], '{variant}')
+        self.assertEqual(command[command.index('-g')+1], '6')
+        self.out = self.root/'repeat'
+        moved = self.root/'renamed.mp4'
+        moved.write_bytes(self.movie.read_bytes())
+        self.repeat(prior, '--dry-run', moved, self.hold)
+        self.assertFalse(self.out.exists())
+        self.repeat(prior, moved, self.hold)
+        replay = json.loads((self.out/'results.json').read_text())
+        self.assertEqual(replay['settings'], CONFIG)
+        self.assertEqual(replay['comparison']['results_sha256'], hashlib.sha256(original).hexdigest())
+        changes = replay['comparison']['changes']
+        self.assertEqual(changes[0]['status'], 'SAME_POPULATION')
+        self.assertEqual(changes[0]['delta_mean_abs_y'], 0)
+        self.assertEqual(changes[0]['delta_bytes'], 0)
+        self.assertEqual(changes[0]['delta_matches'], 0)
+        self.assertEqual(changes[2]['status'], 'ZERO_MATCHES')
+        self.assertIsNone(changes[2]['delta_mean_abs_y'])
+        self.assertIn('comparison.csv', (self.out/'results.html').read_text())
+        with (self.out/'comparison.csv').open() as handle:
+            rows = list(csv.DictReader(handle))
+            self.assertEqual(rows[2]['delta_mean_abs_y'], '')
+        self.out = self.root/'change'
+        revised = json.loads(json.dumps(CONFIG))
+        revised['variants'][0]['crf'] = 24
+        self.config.write_text(json.dumps(revised))
+        self.repeat(prior, '--config', self.config, moved, self.hold)
+        changed = json.loads((self.out/'results.json').read_text())
+        self.assertEqual(changed['settings'], revised)
+        self.assertEqual(changed['comparison']['settings'], CONFIG)
+        self.assertEqual(changed['comparison']['changes'][0]['delta_bytes'],
+                         changed['results'][0]['variant_bytes'] - before['results'][0]['variant_bytes'])
+        self.assertEqual((prior/'results.json').read_bytes(), original)
+        for path in self.out.rglob('*.json'):
+            self.assertNotIn(str(self.root), path.read_text())
+            self.assertNotIn('renamed.mp4', path.read_text())
+
+    def test_reject_wrong_masters_and_incomplete_runs(self):
+        self.cli(self.movie, self.hold)
+        prior = self.out
+        self.out = self.root/'refused'
+        self.repeat(prior, self.movie, fail=True)
+        self.repeat(prior, self.hold, self.movie, fail=True)
+        damaged = self.root/'modified.mp4'
+        damaged.write_bytes(self.movie.read_bytes() + b'change')
+        self.repeat(prior, damaged, self.hold, fail=True)
+        path = prior/'results.json'
+        original = path.read_text()
+        unsafe = json.loads(original)
+        unsafe['settings']['variants'][0]['args'] = ['-i', 'https://example.invalid']
+        path.write_text(json.dumps(unsafe))
+        self.repeat(prior, self.movie, self.hold, fail=True)
+        path.write_text(original)
+        path.rename(prior/'results.json.partial')
+        self.repeat(prior, self.movie, self.hold, fail=True)
+        path.symlink_to(prior/'results.json.partial')
+        self.repeat(prior, self.movie, self.hold, fail=True)
+        self.assertFalse(self.out.exists())
+
+    def test_same_count_different_pairs_or_clocks(self):
+        report = dict(left_timing={'pts_us':[0,100,200]}, right_timing={'pts_us':[0,100,200]},
+                      pairs=[[0,0,1],[2,2,7]])
+        row = dict(source_id='S01', variant_id='VB01', seconds=1, source_sha256='abc',
+                   variant_bytes=32, matched_count=2, mean_abs_y=1, mean_abs_cb=2, mean_abs_cr=3,
+                   population_sha256=LAB['population'](report))
+        old = {'rows':{('S01','VB01'):row}}
+        for change in [dict(pairs=[[0,0,1],[1,1,7]]), dict(right_timing={'pts_us':[0,100,201]})]:
+            different = dict(row, population_sha256=LAB['population'](dict(report, **change)))
+            comparison = LAB['compare_rows'](old, different)
+            self.assertEqual(comparison['status'], 'DIFFERENT_POPULATION')
+            self.assertIsNone(comparison['delta_mean_abs_y'])
+        self.assertEqual(LAB['compare_rows'](old, dict(row, seconds=2))['status'], 'DIFFERENT_WINDOW')
+        self.assertEqual(LAB['compare_rows'](old, dict(row, variant_id='VB02'))['status'], 'NEW_SLOT')
+        del row['population_sha256']
+        self.assertEqual(LAB['compare_rows'](old, row)['status'], 'UNKNOWN_POPULATION')
 
     def test_config_and_limits(self):
         for bad in [dict(CONFIG, source='x.mp4'), dict(CONFIG, command='ignore'),

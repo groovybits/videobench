@@ -16,7 +16,7 @@ import re
 import subprocess
 import time
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 PRESETS = 'ultrafast superfast veryfast faster fast medium slow slower veryslow'.split()
 # Force one demuxer, disallow external media references and network protocols.
 INPUT = ['-f', 'mov', '-protocol_whitelist', 'file', '-enable_drefs', '0',
@@ -105,13 +105,15 @@ def encode(source, directory, seconds, specs, *, byte_limit=None):
         output = directory.resolve() / name
         limit = byte_limit() if byte_limit else None
         start = time.monotonic()
-        result = run('ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-n', '-xerror',
-                     *INPUT, '-i', str(source), '-map', '0:V:0', '-an', '-sn', '-dn',
-                     '-map_metadata', '-1', '-map_metadata:s:v', '-1', '-map_chapters', '-1',
-                     '-vf', 'setpts=PTS-STARTPTS', '-t', str(seconds), '-fps_mode', 'passthrough',
-                     '-enc_time_base', 'demux', '-c:v', 'libx264', '-threads', '1', '-pix_fmt', 'yuv420p',
-                     '-crf', str(crf), '-preset', preset, *(['-g', str(gop)] if gop else []),
-                     *(['-fs', str(limit)] if limit else []), '-movflags', '+faststart', str(output))
+        argv = ['ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-n', '-xerror',
+                *INPUT, '-i', '{master}', '-map', '0:V:0', '-an', '-sn', '-dn',
+                '-map_metadata', '-1', '-map_metadata:s:v', '-1', '-map_chapters', '-1',
+                '-vf', 'setpts=PTS-STARTPTS', '-t', str(seconds), '-fps_mode', 'passthrough',
+                '-enc_time_base', 'demux', '-c:v', 'libx264', '-threads', '1', '-pix_fmt', 'yuv420p',
+                '-crf', str(crf), '-preset', preset, *(['-g', str(gop)] if gop else []),
+                *(['-fs', str(limit)] if limit else []), '-movflags', '+faststart', '{variant}']
+        paths = {'{master}': str(source), '{variant}': str(output)}
+        result = run(*(paths.get(arg, arg) for arg in argv))
         if limit and output.stat().st_size >= limit:
             raise ValueError('Output exceeded its space budget.')
         elapsed = round(1000 * (time.monotonic() - start))
@@ -119,7 +121,7 @@ def encode(source, directory, seconds, specs, *, byte_limit=None):
         info = measure(output, seconds)
         if signature(source) != before:
             raise ValueError('Source changed during encoding.')
-        manifest['variants'].append(dict(id=label, file=name, encoder='libx264',
+        manifest['variants'].append(dict(id=label, file=name, encoder='libx264', encode_argv=argv,
             encoder_core=version[1].decode() if version else None,
             crf=crf, preset=preset, max_gop=gop, elapsed_ms=elapsed,
             same_window_pts=info['window_pts_us'] == manifest['source']['window_pts_us'], **info))

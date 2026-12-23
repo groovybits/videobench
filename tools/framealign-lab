@@ -3,11 +3,13 @@
 """Run local GroovyVideoBench encoding and FrameAlign SADD experiments, one at a time.
 
 tools/framealign-lab --config tools/framealign-lab.example.json --out new-run master.mp4 [more.mov ...]
+tools/framealign-lab --from-run saved-run [--config changed.json] --out new-run master.mp4 [more.mov ...]
 Use --dry-run to check the inputs and plan without encoding or writing a folder.
 Use only trusted self-contained movies and a trusted FrameAlign binary.
 """
 import argparse
 import csv
+import hashlib
 from html import escape
 import importlib.util
 import json
@@ -41,7 +43,10 @@ def unique(items):
 def settings(path):
     if not path.is_file() or path.is_symlink() or path.stat().st_size > 8192:
         raise Problem('Expected a regular settings file up to 8 KiB.')
-    obj = json.loads(path.read_text('utf-8'), object_pairs_hook=unique)
+    return validate_settings(json.loads(path.read_text('utf-8'), object_pairs_hook=unique))
+
+
+def validate_settings(obj):
     if (type(obj) is not dict or set(obj) != {'schema', 'seconds', 'variants'} or
             obj['schema'] != 'videobench.sweep.v1' or type(obj['seconds']) is not int or
             not 1 <= obj['seconds'] <= 30 or type(obj['variants']) is not list or
@@ -55,6 +60,73 @@ def settings(path):
             raise Problem('Only integer crf, string preset and optional integer max_gop are allowed.')
         recipes.append(avc.variant(f"{v['crf']}:{v['preset']}" + (f":{v['max_gop']}" if 'max_gop' in v else '')))
     return obj, recipes
+
+
+def previous_run(directory, sources):
+    # Only the caller supplies paths. Never execute or follow anything from an earlier report.
+    path = directory / 'results.json'
+    if directory.is_symlink() or path.is_symlink() or not path.is_file():
+        raise Problem('Choose a completed local run containing results.json.')
+    with path.open('rb') as handle:
+        data = handle.read(MIB + 1)
+    if len(data) > MIB:
+        raise Problem('Saved results exceed 1 MiB.')
+    old = json.loads(data, object_pairs_hook=unique)
+    if (type(old) is not dict or old.get('schema') != 'videobench.results.v1'
+            or old.get('sadd') is not True or type(old.get('results')) is not list):
+        raise Problem('Expected completed videobench.results.v1 measurements.')
+    cfg, recipes = validate_settings(old['settings'])
+    if len(old['results']) != len(sources) * len(recipes):
+        raise Problem('Provide all masters in the original order.')
+    for i, source in enumerate(sources):
+        digest = avc.digest(source)
+        for j, recipe in enumerate(recipes):
+            row = old['results'][i * len(recipes) + j]
+            if (type(row) is not dict or row['source_id'] != f'S{i+1:02d}' or
+                    row['variant_id'] != f'VB{j+1:02d}' or row['seconds'] != cfg['seconds']
+                    or (row['crf'], row['preset'], row['max_gop']) != recipe):
+                raise Problem('Saved run has inconsistent settings or rows.')
+            if row['source_sha256'] != digest:
+                raise Problem(f'Master S{i+1:02d} differs from the saved run. Check the files and order.')
+            a, b, n = (row[k] for k in ('left_count', 'right_count', 'matched_count'))
+            if (not all(type(v) is int for v in (a,b,n,row['variant_bytes']))
+                    or min(a,b,row['variant_bytes']) <= 0 or not 0 <= n <= min(a,b)
+                    or any((type(v) not in (int,float) or not 0 <= v <= 255) if n else v is not None
+                           for v in (row['mean_abs_'+k] for k in ('y','cb','cr')))):
+                raise Problem('Invalid saved measurements.')
+    return dict(results_sha256=hashlib.sha256(data).hexdigest(), settings=cfg,
+                rows={(row['source_id'], row['variant_id']): row for row in old['results']})
+
+
+def population(report):
+    # Exclude measured distances. A new encode can change those on the same pictures.
+    clocks = [report[side+'_timing']['pts_us'] for side in ('left','right')]
+    pairs = [[a,b] for a,b,_ in report['pairs']]
+    return hashlib.sha256(json.dumps([clocks, pairs], separators=(',',':')).encode()).hexdigest()
+
+
+def compare_rows(previous, row):
+    old = previous['rows'].get((row['source_id'], row['variant_id']))
+    result = dict(source_id=row['source_id'], variant_id=row['variant_id'],
+                  delta_bytes=None, delta_matches=None, delta_mean_abs_y=None,
+                  delta_mean_abs_cb=None, delta_mean_abs_cr=None)
+    if old is None:
+        return dict(**result, status='NEW_SLOT')
+    if row['source_sha256'] != old['source_sha256']:
+        raise Problem('Master changed after the saved run was checked.')
+    if old['seconds'] != row['seconds']:
+        return dict(**result, status='DIFFERENT_WINDOW')
+    result.update(delta_bytes=row['variant_bytes']-old['variant_bytes'],
+                  delta_matches=row['matched_count']-old['matched_count'])
+    if not min(old['matched_count'], row['matched_count']):
+        return dict(**result, status='ZERO_MATCHES')
+    if not old.get('population_sha256'):
+        return dict(**result, status='UNKNOWN_POPULATION')
+    if old['population_sha256'] != row['population_sha256']:
+        return dict(**result, status='DIFFERENT_POPULATION')
+    for key in ('mean_abs_y','mean_abs_cb','mean_abs_cr'):
+        result['delta_'+key] = round(row[key]-old[key], 5)
+    return dict(**result, status='SAME_POPULATION')
 
 
 def room(path):
@@ -136,7 +208,7 @@ def charts(group):
     return ''.join(items) + '</div>'
 
 
-def render(rows, version, config):
+def render(rows, version, config, comparison=None):
     # All links are local generated names. No scripts or remote resources.
     parts = ["""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -164,6 +236,10 @@ p{max-width:83ch}
              f'<p>{escape(version)} · x264 · first {config["seconds"]} s or less · video only</p>',
              '<p><a href="settings.json">Reuse settings</a> &nbsp; <a href="results.csv">Results CSV</a> &nbsp; '
              '<a href="results.json">Results JSON</a></p>']
+    if comparison:
+        parts.append('<p><a href="comparison.csv">Changes from the saved run</a> · '
+                     'New minus previous, by source and encode slot. Signal changes require '
+                     'the same paired frames and clocks in both runs.</p>')
     for source in dict.fromkeys(r['source_id'] for r in rows):
         group = [r for r in rows if r['source_id']==source]
         parts.append(f'<h2>{source} · <a href="{source}/manifest.json">Source and clocks</a></h2>' + charts(group) +
@@ -192,14 +268,17 @@ Choose this run’s settings.json for the next experiment. Change one setting an
 
 
 def sweep(args):
-    config, recipes = settings(args.config)
-    seconds = config['seconds']
     root = args.out
     if not 1 <= len(args.sources) <= 12 or root.exists() or root.is_symlink() or not root.parent.is_dir():
         raise Problem('Use 1–12 trusted sources and a new folder under an existing directory.')
     sources = [avc.local_movie(p) for p in args.sources]
     if len(set(sources)) != len(sources):
         raise Problem('Repeated source path.')
+    previous = previous_run(args.from_run, sources) if getattr(args, 'from_run', None) else None
+    if not args.config and not previous:
+        raise Problem('Supply --config or --from-run.')
+    config, recipes = settings(args.config) if args.config else validate_settings(previous['settings'])
+    seconds = config['seconds']
     binary = shutil.which(args.framealign)
     ffmpeg = shutil.which('ffmpeg')
     if not binary or not ffmpeg or not shutil.which('ffprobe'):
@@ -233,7 +312,8 @@ def sweep(args):
             if avc.signature(source) != fingerprint or avc.digest(movie) != v['sha256']:
                 raise Problem('Inputs changed during the batch.')
             start = time.monotonic()
-            proc = subprocess.run([binary, '--sadd', '--duration', str(seconds), '--', str(source), str(movie.resolve())],
+            align_args = ['--sadd', '--duration', str(seconds), '--']
+            proc = subprocess.run([binary, *align_args, str(source), str(movie.resolve())],
                                   stdin=subprocess.DEVNULL, capture_output=True, timeout=180,
                                   env={**os.environ, 'FRAMEALIGN_FFMPEG': ffmpeg})
             elapsed = round((time.monotonic()-start)*1000)
@@ -248,22 +328,36 @@ def sweep(args):
                              source_bytes=left['bytes'], variant_bytes=v['bytes'], crf=v['crf'], preset=v['preset'],
                              max_gop=v['max_gop'], seconds=seconds, encode_ms=v['elapsed_ms'], align_ms=elapsed,
                              source_duration_us=left['duration_us'], variant_duration_us=v['duration_us'],
-                             same_window_pts=v['same_window_pts'], **signal_means(report), **counts))
+                             population_sha256=population(report), same_window_pts=v['same_window_pts'],
+                             **signal_means(report), **counts))
             print(key, v['id'], counts['matched_count'], 'accepted', counts['warnings'])
-    with (root/'results.csv').open('x', encoding='utf-8', newline='') as out:
-        writer = csv.DictWriter(out, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
+    results = dict(schema='videobench.results.v1', framealign=version, sadd=True,
+                   align_argv=['framealign', *align_args, '{master}', '{variant}'],
+                   settings=config, note=NOTICE, results=rows)
+    files = {'results.csv': rows}
+    if previous:
+        changes = [compare_rows(previous, row) for row in rows]
+        results['comparison'] = dict(results_sha256=previous['results_sha256'],
+                                     settings=previous['settings'], changes=changes)
+        files['comparison.csv'] = changes
+    for filename, table in files.items():
+        with (root/filename).open('x', encoding='utf-8', newline='') as out:
+            writer = csv.DictWriter(out, fieldnames=list(table[0]))
+            writer.writeheader()
+            writer.writerows(table)
     with (root/'results.html').open('x', encoding='utf-8') as page:
-        page.write(render(rows, version, config))
-    save(root/'results.json', dict(schema='videobench.results.v1', framealign=version, sadd=True,
-                                   settings=config, note=NOTICE, results=rows))
+        page.write(render(rows, version, config, previous))
+    # Only a complete JSON file marks the new experiment ready to reopen.
+    pending = root/'results.json.partial'
+    save(pending, results)
+    pending.replace(root/'results.json')
     print(NOTICE)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--config', type=avc.local_path, required=True)
+    parser.add_argument('--config', type=avc.local_path, help='Use these settings for the new run')
+    parser.add_argument('--from-run', type=avc.local_path, help='Verify masters and compare to a saved run')
     parser.add_argument('--out', type=avc.local_path, required=True)
     parser.add_argument('--framealign', default='framealign', help='Trusted local FrameAlign executable')
     parser.add_argument('--dry-run', action='store_true')
