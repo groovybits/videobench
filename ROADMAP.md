@@ -46,8 +46,6 @@ The existing regression suites protect working behavior. A new feature that brea
 | 9.3 | Reopen tapes | Exercise explicit local saves, quota errors, source replacement and the shared web and Mac player. |
 | 9.4 | Check decoder timing and exports | Skip empty edits, keep recorded pictures and compare both input orders against known timestamps. |
 
-**Compatibility review** · Compare native `phalign` with and without `sadd=1` on existing color ties, shifted colors and ordinary feeds. Record cost, any changed pairs and compatibility before deciding on the default. The Rust-backed filter already uses these differences. Keep this review separate from release acceptance.
-
 **[Store preparation](STORE-READINESS.md) · After Beta 9** · In parallel with Beta 10, prepare Mac, iPhone and iPad builds for TestFlight and an Android build for Google Play testing. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
 
 ## Beta 10 · Run and save experiments
