@@ -130,7 +130,9 @@ with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp)/(name + ".json")).write_text(json.dumps(data))
         cues = Path(tmp).resolve() / "cues"
         subprocess.run([sys.executable, "-IB", "prove_cues.py", "--save", cues], check=True)
-        subprocess.run(["node", "tests/ui/transport.cjs", str(Path(tmp).resolve()), cues],
+        sei = Path(tmp).resolve() / "sei"
+        subprocess.run([sys.executable, "-IB", "prove_sei_report.py", "--save", sei], check=True)
+        subprocess.run(["node", "tests/ui/transport.cjs", str(Path(tmp).resolve()), cues, sei],
                        cwd=Path.cwd().parent, check=True)
     print("PASS exact original hashes and all TSV anchors in full, trimmed and zero-pair JSON")
     for invalid in ([1, 3], [3, 1], [2, 4], [4, 50], [False, 4]):

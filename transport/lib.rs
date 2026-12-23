@@ -6,6 +6,7 @@ pub mod cues;
 pub mod pid_stats;
 pub mod presentation;
 mod programs;
+pub mod sei;
 pub mod timeline;
 use clock::{Pcr, ProgramClock, Reading, Span};
 use pid_stats::{PacketObservation, PidStats, PidTotals};

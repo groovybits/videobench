@@ -623,7 +623,11 @@ header .gvb span{color:#92edd4}
 #ts-position{width:100%;margin:0;accent-color:var(--aqua);height:26px}
 .ts-decks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .ts-decks article{background:#0b1a1f;border:1px solid #456263;border-radius:5px;padding:clamp(6px,1.6vw,12px);color:var(--aqua)}
-.ts-decks #ts-deck-1{color:#ffba88}
+.ts-decks article:nth-child(2){color:#ffba88}
+#ts-sei .console-key{display:block;margin-top:6px;width:100%}
+#ts-view :is(#ts-cues,#ts-sei) article{overflow-wrap:anywhere}
+#ts-view .ts-scrub input[type=range]{min-width:0;width:100%;margin:0;accent-color:var(--aqua)}
+#ts-view .ts-scrub label{min-width:0;gap:4px}
 .ts-decks h3{font:700 .92rem var(--mono);margin:0 0 8px;color:inherit}
 .ts-decks dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin:0;gap:6px;font:600 .94rem/1.4 var(--mono)}
 .ts-decks dt{font:500 .84rem/1.5 system-ui;color:#bdcbd2}
@@ -641,9 +645,15 @@ header .gvb span{color:#92edd4}
 #ts-counters input{height:30px}
 @media(max-width:480px){#ts-view #ts-counters select{padding-inline:3px;font-size:.75rem}}
 @media(min-width:611px) {
- #ts-view{padding-block:16px}
- #ts-view summary{padding-block:6px}
- .ts-decks dl{row-gap:4px}
+ #ts-view{padding-block:12px}
+ #ts-view details{padding-block:1px}
+ #ts-view summary{padding-block:5px}
+ #ts-view .vm-actions:first-child{margin-bottom:5px}
+ #ts-view .ts-decks dl{row-gap:2px}
+ #ts-view .ts-decks article{padding-block:8px}
+ #ts-view .ts-decks h3{margin-bottom:4px}
+ #ts-view #ts-selector>p,#ts-view #ts-status{margin-block:5px}
+ #ts-view .ts-scrub{margin-block:5px}
 }
 #ts-counters canvas{display:block;width:100%;height:48px;cursor:crosshair;background:#040d11;border:1px solid #41575e;border-radius:3px;box-sizing:border-box}
 #ts-counters canvas:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}

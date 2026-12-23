@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { File } from 'node:buffer';
 import { createHash } from 'node:crypto';
-import { compareCues, parseTransport, verifyTransport } from '../lab/videobench/transport.js';
+import { compareCues, compareSei, parseTransport, verifyTransport } from '../lab/videobench/transport.js';
 
 const cycle = 2 ** 33, mib = 1024 ** 2;
 function recording(pid) {
@@ -281,3 +281,30 @@ for (const bad of [null,{},[segment,segment],[segment,stop.with(5,2)],
 }
 console.log('PASS picture-relative cue offsets, clock ambiguity, changes, repeats, cancellation and segmentation descriptors.');
 }
+
+// The display order differs from the PES order. Two messages share one NAL.
+{
+    const metadata=structuredClone(doc);
+    const [a,b]=metadata.decks;
+    const item=(side,i,packet,tag)=>[i,packet,packet*188+10,side.frames[i][1],side.frames[i][3],
+        'Avc',4,14,tag];
+    a.sei=[item(a,2,1,'Cea608'),[2,1,198,1,3600,'Avc',511,300,'Other'],item(a,1,3,'Cea708')];
+    b.sei=[item(b,2,1,'Cea708')];
+    assert.deepEqual(parse(metadata).decks,metadata.decks);
+    assert.equal(compareSei(a.sei.slice(0,1),b.sei),'Message structure differs');
+    assert.equal(compareSei([a.sei[2]],b.sei),'Same message types and sizes');
+    assert.equal(compareSei(a.sei,[]),'Messages only on A');
+    assert.equal(compareSei(null,b.sei),'No two-sided comparison');
+    for(const [k,v] of [[0,1],[1,2],[2,187],[2,189],[3,0],[4,0],[5,'Missing'],[6,137],[7,65537],[8,'invalid']]){
+        const corrupt=structuredClone(metadata);
+        corrupt.decks[0].sei[0][k]=v;
+        assert.throws(()=>parse(corrupt),/SEI/);
+    }
+    const missing=structuredClone(metadata);
+    missing.decks[1].sei[0][0]=null;
+    assert.equal(parse(missing).decks[1].sei[0][0],null);
+    const tooMany=structuredClone(metadata);
+    tooMany.decks[0].sei=Array(257).fill(a.sei[0]);
+    assert.throws(()=>parse(tooMany),/SEI/);
+}
+console.log('PASS SEI packet locations, reordered pictures, caption markers, missing measurements and payload bounds.');

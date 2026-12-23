@@ -1,4 +1,4 @@
-"""Compare two short, single-program MPEG-2 transport recordings. See COMPARE.md."""
+"""Compare two short, single-program MPEG-TS recordings. See COMPARE.md."""
 import argparse
 import csv
 import hashlib
@@ -9,6 +9,8 @@ import subprocess
 import sys
 
 transport_counters = runpy.run_path(str(Path(__file__).with_name("transport_counters.py")))["transport_counters"]
+sei_report = runpy.run_path(str(Path(__file__).with_name("sei_report.py")))["sei_report"]
+STREAM_TYPES = {"mpeg2video": 0x02, "h264": 0x1b, "hevc": 0x24}
 TIMELINE = Path(__file__).resolve().parents[1] / "target/debug/examples/timeline"
 FIELDS = ("frame", "pid", "frame_pts", "packet", "byte", "pes_pts", "pes_dts", "anchor")
 HEADER = ["relation"] + [f"{side}_{name}" for side in ("a", "b") for name in FIELDS]
@@ -18,7 +20,7 @@ MAX_BYTES = 256 * 1024 * 1024
 MAX_JSON = 2 * 1024 * 1024
 
 
-def probe(path):
+def probe(path, *, with_codec=False):
     # Never request packet positions, DTS or inferred best-effort timestamps here.
     data = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", "mpegts", "-select_streams", "v",
@@ -27,14 +29,16 @@ def probe(path):
     if len(data["streams"]) != 1 or len(data["programs"]) != 1:
         raise ValueError("expected one program with one video PID")
     stream = data["streams"][0]
-    if stream["codec_name"] != "mpeg2video" or stream["time_base"] != "1/90000":
-        raise ValueError("expected MPEG-2 video with 90 kHz presentation times")
+    codec = stream.get("codec_name")
+    if codec not in STREAM_TYPES or stream["time_base"] != "1/90000":
+        raise ValueError("expected MPEG-2, AVC or HEVC video with 90 kHz presentation times")
     pid = int(stream["id"], 0)
     program = data["programs"][0]["program_id"]
-    return program, pid, [f.get("pts", "-") for f in data["frames"]]
+    times = [f.get("pts", "-") for f in data["frames"]]
+    return (program, pid, times, codec) if with_codec else (program, pid, times)
 
 
-def locate(path, program, pid, timestamps):
+def locate(path, program, pid, timestamps, codec="mpeg2video", *, pes_map=None):
     # Only the decoded, original per-deck PTS enters the Rust PES lookup.
     text = "".join(f"0 {pid} {pts}\n" for pts in timestamps)
     lines = subprocess.check_output([TIMELINE, path, str(program), str(pid)],
@@ -58,8 +62,10 @@ def locate(path, program, pid, timestamps):
         elif tag == "unresolved":
             frame, reason = fields
             anchors[int(frame)] = ["-", "-", "-", "-", reason]
-    if selection != [[str(program), str(pid), "2", "0"]]:
-        raise ValueError("expected a single uninterrupted MPEG-2 selection")
+    if selection != [[str(program), str(pid), str(STREAM_TYPES[codec]), "0"]]:
+        raise ValueError("expected one uninterrupted PMT video selection matching the decoded codec")
+    if pes_map is not None and codec != "mpeg2video":
+        pes_map.update((int(k), None if row[2] == "-" else int(row[2])) for k, row in pes.items())
     return [[i, pid, pts, *anchors[i]] for i, pts in enumerate(timestamps)]
 
 
@@ -142,10 +148,12 @@ def compare(left, right, console=False, known_continuous=False):
     verify = console or all(0 < stat[2] <= MAX_BYTES for stat in start)
     if verify:
         hashes = [digest(path, stat[2]) for path, stat in zip(paths, start)]
-    streams = [probe(path) for path in paths]
-    if console and any(not 1 <= len(times) <= MAX_FRAMES for _, _, times in streams):
+    streams = [probe(path, with_codec=True) for path in paths]
+    if console and any(not 1 <= len(times) <= MAX_FRAMES for _, _, times, _ in streams):
         raise ValueError("expected 1 to 4096 displayed pictures per deck")
-    decks = [locate(path, *stream) for path, stream in zip(paths, streams)]
+    pes_maps = [{} for _ in paths]
+    decks = [locate(path, *stream, pes_map=mapping if console else None)
+             for path, stream, mapping in zip(paths, streams, pes_maps)]
     job = subprocess.run(["framealign", "--sadd", "--", *paths], stdout=subprocess.PIPE,
                          stdin=subprocess.DEVNULL, timeout=60)
     if job.returncode not in (0, 2):
@@ -158,14 +166,18 @@ def compare(left, right, console=False, known_continuous=False):
         raise ValueError("inconsistent FrameAlign result")
     if console:
         output = []
-        for path, stat, expected_hash, (program, pid, _), deck in zip(paths, start, hashes, streams, decks):
+        for path, stat, expected_hash, (program, pid, _, _), deck in zip(paths, start, hashes, streams, decks):
             output.append({"sha256": expected_hash, "bytes": stat[2], "program": program,
                            "pid": pid, "frames": [console_frame(f) for f in deck]})
         pairs = pair_ids(report, *decks)
-        for path, deck in zip(paths, output):
+        for path, deck, stream, mapping in zip(paths, output, streams, pes_maps):
             remaining = MAX_JSON - len(encode_report(output, pairs)) - len(b',"transport":')
             deck["transport"] = transport_counters(path, deck["program"], budget=remaining,
                                                     known_continuous=known_continuous)
+            codec = stream[3]
+            if codec != "mpeg2video":
+                remaining = MAX_JSON - len(encode_report(output, pairs)) - len(b',"sei":')
+                deck["sei"] = sei_report(path, deck, codec, mapping, remaining)
         result = encode_report(output, pairs)
     else:
         result = list(rows(report, *decks))

@@ -14,6 +14,7 @@ export CARGO_TARGET_DIR="$PWD/target"
 cargo build --locked --offline --bin bench-transport
 cargo test --locked --offline --lib
 python3 -IB prove.py
-cargo build --locked --offline --example timeline
+cargo build --locked --offline --example timeline --example sei
 cargo test --locked --offline --test presentation
 python3 -IB prove_timeline.py
+python3 -IB prove_sei.py

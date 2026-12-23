@@ -25,6 +25,11 @@ const assert=require('node:assert/strict');
             });
             page.setDefaultTimeout(5000);
             await page.goto(url);
+            async function checkHeight(){
+                if(narrow) return;
+                const [used,available]=await page.locator('#ts-view').evaluate(el=>[el.scrollHeight,el.clientHeight]);
+                assert(used<=available+1,'transport readout should fit on desktop '+used+'/'+available);
+            }
             const layout=async id=>{
                 const view=page.locator(id);
                 assert(await view.isVisible(),id);
@@ -76,10 +81,7 @@ const assert=require('node:assert/strict');
             await waitStatus('Both recordings match');
             await get('verify').locator('summary').click();
             await layout('#ts-view');
-            if (!narrow) {
-                const clipped=await get('view').evaluate(el=>el.scrollHeight>el.clientHeight+1);
-                assert(!clipped,'transport readout should fit on desktop');
-            }
+            await checkHeight();
             await photo('transport');
             await get('counters').locator('summary').click();
             await layout('#ts-view');
@@ -148,8 +150,48 @@ const assert=require('node:assert/strict');
                 await layout('#ts-view');
                 console.log('PASS',width,'recorded cue shift, repeat, cancellation, missing event and segmentation');
             }
+            if (process.argv[4]) {
+                const panel=get('sei');
+                const root=path.resolve(process.argv[4]);
+                for (const name of ['avc','hevc','transcode']) {
+                    await get('file').setInputFiles(path.join(root,name+'.json'));
+                    await panel.locator('summary').waitFor({state:'visible'});
+                    await checkHeight();
+                    await panel.locator('summary').click();
+                    assert.match(await get('counts').innerText(),/25 pairs/);
+                    const cards=panel.locator('article');
+                    if (name==='transcode') {
+                        assert.equal(await get('sei-status').innerText(),'Messages only on A');
+                        assert.match(await cards.first().innerText(),/Content light/);
+                        assert.match(await cards.last().innerText(),/No recorded SEI/);
+                        await panel.getByRole('button',{name:'Next message on A'}).click();
+                        assert.match(await cards.first().innerText(),/Mastering display/);
+                        await panel.getByRole('button',{name:'Next picture with SEI on A'}).click();
+                        assert.equal(await get('label').innerText(),'Pair 13 of 25');
+                    } else {
+                        assert.equal(await get('sei-status').innerText(),'Same message types and sizes');
+                        await panel.getByRole('button',{name:'Next picture with SEI on B'}).click();
+                        assert.equal(await get('label').innerText(),'Pair 2 of 25');
+                        assert.equal(await get('sei-status').innerText(),'Message structure differs');
+                        assert.match(await cards.first().innerText(),/CEA-608/);
+                        assert.match(await cards.last().innerText(),/CEA-708/);
+                        await layout('#ts-view');
+                        await panel.evaluate(e=>e.scrollIntoView({block:'center'}));
+                        if(name==='hevc') await photo('sei');
+                        await panel.getByRole('button',{name:'Next message on A'}).click();
+                        assert.match(await cards.first().innerText(),/Type 511.*300 bytes/);
+                    }
+                    await layout('#ts-view');
+                }
+                console.log('PASS',width,'AVC and HEVC reorder, changed caption markers and removed metadata');
+            }
             await load('unrelated');
-            assert(await get('cues').isHidden());
+            const clean=JSON.parse(fs.readFileSync(file('unrelated.json')));
+            if(clean.decks.some(d=>d.transport?.cues)){
+                assert.match(await get('cues').locator('summary').innerText(),/A 0 .* B 0/);
+                assert.equal(await get('cue-label').count(),0);
+            } else assert(await get('cues').isHidden());
+            assert(await get('sei').isHidden());
             assert.equal(await get('counts').innerText(),'0 pairs · Unpaired A 50 / B 25');
             assert.equal(await get('mode').locator('option').count(),2);
             await get('mode').selectOption({index:1});

@@ -4,7 +4,7 @@ Run commands from this crate’s root. The experiment reads packet-aligned, 188-
 
 ## Prerequisites
 
-Use Bash, Git, tar, a native C/C++ toolchain, GNU Make, Autoconf, Automake, GNU Libtool, pkg-config, Rust and Cargo, libclang, libpcap development files, Python 3, FFmpeg and FFprobe. The fixture generator needs the testsrc2 and sine sources, MPEG-2 video, MP2 audio and the MPEG-TS muxer.
+Use Bash, Git, tar, a native C/C++ toolchain, GNU Make, Autoconf, Automake, GNU Libtool, pkg-config, Rust and Cargo, libclang, libpcap development files, Python 3, FFmpeg and FFprobe. The fixture generator needs the testsrc2 and sine sources, MPEG-2 video, MP2 audio and the MPEG-TS muxer. The AVC and HEVC examples use libx264, libx265 and the filter_units bitstream filter.
 
 Make the tools available on PATH or point TOOLS_PREFIX to a local Autotools installation containing bin and share/aclocal. The launcher accepts LIBTOOLIZE and detects glibtoolize. On macOS it uses xcrun to locate the active SDK and libclang. A configured SDKROOT, LIBCLANG_PATH or BINDGEN_EXTRA_CLANG_ARGS takes precedence. If library headers or pkg-config files live elsewhere, set the usual compiler and PKG_CONFIG_PATH variables before running the build. An unspaced build path is recommended for the upstream Autotools flags.
 

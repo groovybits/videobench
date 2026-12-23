@@ -254,6 +254,7 @@ export function parseTransport(text) {
         'Expected a GroovyVideoBench transport report.');
     const {decks,pairs}=doc;
     decks.forEach(readDeck);
+    decks.forEach(validateSei);
     if (decks.some(d=>'transport' in d)) decks.forEach(validateCounters);
     const next=[0,0], gaps=[[],[]];
     function advance(side,index) {
@@ -300,15 +301,20 @@ function lastAt(rows, packet) {
 
 // The two axes use each recording's own packet coordinates. Only a saved
 // picture ID can change the selection. Error flags never create a new pair.
-function mountStrip(canvas, data, side, jump) {
-    const {frames,bytes,transport}=data.decks[side];
-    const count=bytes/188;
-    const targets=new Array(frames.length);
+function pictureTargets(data,side) {
+    const targets=new Array(data.decks[side].frames.length);
     data.pairs.forEach((pair,i)=>targets[pair[side]]=['pairs',i]);
     for (const [a,b] of data.gaps[side]) {
         const key=[side,a,b].join('/');
         for (let i=a;i<=b;i++) targets[i]=[key,i-a];
     }
+    return targets;
+}
+
+function mountStrip(canvas, data, side, jump) {
+    const {frames,bytes,transport}=data.decks[side];
+    const count=bytes/188;
+    const targets=pictureTargets(data,side);
     const points=frames.flatMap((row,i)=>row[1]===null?[]:[[row[1],i]])
         .sort((a,b)=>a[0]-b[0]);
     canvas.width=900;
@@ -439,7 +445,114 @@ function mountCounters(card, data, side, jump) {
     };
 }
 
-// Show one group at a time, even for reports with thousands of sections.
+// Compare only recorded message structure. No payload bytes are exported.
+const seiKinds=new Map([
+    ['RegisteredT35',['Registered T.35',4]],['Unregistered',['Unregistered user data',5]],
+    ['Cea608',['CEA-608 marker',4]],['Cea708',['CEA-708 marker',4]],['CeaMixed',['CEA-608 / 708 markers',4]],
+    ['Hdr10Plus',['HDR10+ marker',4]],['MasteringDisplay',['Mastering display',137,24]],
+    ['ContentLight',['Content light',144,4]],['AlternativeTransfer',['Transfer characteristic',147,1]],
+    ['Other',['Other']]
+]);
+const seiNals=new Map([['Avc','AVC'],['HevcPrefix','HEVC prefix'],['HevcSuffix','HEVC suffix']]);
+
+function validateSei(deck) {
+    if (!('sei' in deck)) return;
+    const valid=ok=>check(ok,'Invalid SEI record or picture association.');
+    valid(Array.isArray(deck.sei));
+    const packets=deck.bytes/188;
+    let previous=-1, messages=0, isAvc;
+    for (const row of deck.sei) {
+        valid(Array.isArray(row) && row.length===9);
+        const [id,packet,offset,pes,pts,nal,type,size,kind]=row;
+        valid(int(packet,0,packets-1) && int(offset,packet*188+4,(packet+1)*188-1) &&
+            offset>=previous && int(pes,0,packet) && (pts===null || raw(pts)) && seiNals.has(nal) &&
+            int(type,0,0xffffff) && int(size,0,65536) && seiKinds.has(kind));
+        messages=offset===previous?messages+1:1;
+        isAvc??=nal==='Avc';
+        valid(messages<=256 && isAvc===(nal==='Avc'));
+        previous=offset;
+        const [,expected,bytes]=seiKinds.get(kind);
+        valid((expected===undefined || type===expected) && (bytes===undefined || bytes===size));
+        if (id===null) continue;
+        valid(int(id,0,deck.frames.length-1) && deck.frames[id][5]==='Packet' &&
+            deck.frames[id][1]===pes && deck.frames[id][3]===pts);
+    }
+}
+
+export function compareSei(a,b) {
+    if (!a || !b) return 'No two-sided comparison';
+    if (!a.length && !b.length) return 'No messages on this pair';
+    if (!a.length || !b.length) return 'Messages only on '+(a.length?'A':'B');
+    // A remux may move packet addresses and change the clock origin.
+    const signature=rows=>rows.map(row=>row.slice(6).join('/')).sort().join('|');
+    return signature(a)===signature(b)?'Same message types and sizes':'Message structure differs';
+}
+
+function mountSei(panel,data,jump) {
+    const sides=data.decks.map(d=>d.sei);
+    panel.hidden=!sides.some(Boolean);
+    panel.replaceChildren();
+    if (panel.hidden) return null;
+    function add(parent,tag,text='') {
+        const el=document.createElement(tag);
+        el.textContent=text;
+        parent.append(el);
+        return el;
+    }
+    const counts=sides.map((rows,i)=>'AB'[i]+' '+(rows?.length??'—'));
+    add(panel,'summary','Picture metadata · SEI · '+counts.join(' / '));
+    const status=add(panel,'p');
+    status.id='ts-sei-status';
+    const cards=add(panel,'div');
+    cards.className='ts-decks';
+    const readers=sides.map((rows,side)=>{
+        const card=add(cards,'article'), letter='AB'[side];
+        const title=add(card,'h3',letter);
+        if (!rows) { add(card,'p','Not measured'); return ()=>null; }
+        const grouped=new Map();
+        for (const row of rows) {
+            if (!grouped.has(row[0])) grouped.set(row[0],[]);
+            grouped.get(row[0]).push(row);
+        }
+        const targets=pictureTargets(data,side);
+        const ids=[...grouped.keys()].filter(id=>id!==null).sort((a,b)=>a-b);
+        const info=add(card,'p'), position=add(card,'p');
+        const next=add(card,'button','Next message');
+        const seek=add(card,'button','Next picture with SEI');
+        for (const button of [next,seek]) {
+            button.type='button';
+            button.className='console-key';
+            button.setAttribute('aria-label',button.textContent+' on '+letter);
+        }
+        const unknown=grouped.get(null)||[];
+        if (unknown.length) add(card,'p',unknown.length+' without a picture anchor');
+        return id=>{
+            title.textContent=letter+(id===null?' · Unpaired':' · Picture '+id);
+            const list=id===null?[]:grouped.get(id)||[];
+            let cursor=0;
+            function describe() {
+                position.textContent='';
+                if (!list.length) {
+                    info.textContent=id===null?'No picture selected':'No recorded SEI';
+                    return;
+                }
+                const [,packet,offset,,,nal,type,size,kind]=list[cursor];
+                info.textContent=(cursor+1)+'/'+list.length+' · '+seiKinds.get(kind)[0]+' · '+
+                    seiNals.get(nal)+' · Type '+type+' · '+size+' bytes';
+                position.textContent='Packet '+packet+' · Byte '+offset;
+            }
+            next.hidden=list.length<2;
+            next.onclick=()=>{cursor=(cursor+1)%list.length;describe();};
+            seek.hidden=!ids.length || (ids.length===1 && ids[0]===id);
+            seek.onclick=()=>jump(...targets[ids.find(k=>id===null || k>id)??ids[0]]);
+            describe();
+            return id===null?null:list;
+        };
+    });
+    add(panel,'p','SEI messages are linked by the original picture timestamp and packet. Equal labels and sizes do not establish identical contents. Caption markers do not verify the text.');
+    return pair=>{status.textContent=compareSei(...readers.map((read,i)=>read(pair[i])));};
+}
+
 function mountCues(panel,data) {
     panel.replaceChildren();
     const reports=data.decks.map(d=>d.transport);
@@ -563,9 +676,12 @@ export function mountTransport(pause) {
     const el=id=>document.getElementById('ts-'+id);
     const view=el('view'), file=el('file'), knobs=el('selector'), slider=el('position');
     const mode=el('mode'), state=el('status'), verify=el('verify');
+    const sei=document.createElement('details');
+    sei.id='ts-sei';
+    let showSei=null;
     const cues=document.createElement('details');
     cues.id='ts-cues';
-    el('counters').before(cues);
+    el('counters').before(cues,sei);
     let data=null, ticket=0, range=null, verified=false, counters=[];
     const note=text=>state.textContent=text;
     function draw() {
@@ -573,6 +689,7 @@ export function mountTransport(pause) {
         const [side,start]=range || [];
         const pair=range ? [null,null] : data.pairs[index];
         if (range) pair[side]=start+index;
+        showSei?.(pair);
         el('label').textContent=(range?'Picture '+ 'AB'[side]+' '+pair[side]:'Pair '+(index+1)+' of '+data.pairs.length);
         el('prev').disabled=index===0;
         el('next').disabled=index>=Number(slider.max);
@@ -615,6 +732,7 @@ export function mountTransport(pause) {
         const available=!!data.decks[0].transport;
         el('counters').hidden=!available;
         mountCues(cues,data);
+        showSei=mountSei(sei,data,jump);
         counters=available?data.decks.map((deck,s)=>mountCounters(el('stats-'+s),data,s,jump)):[];
         knobs.hidden=false;
         el('help').open=false;
@@ -625,6 +743,10 @@ export function mountTransport(pause) {
         data=null;
         counters=[];
         el('counters').open=false;
+        showSei=null;
+        sei.open=false;
+        sei.hidden=true;
+        sei.replaceChildren();
         cues.open=false;
         cues.hidden=true;
         cues.replaceChildren();

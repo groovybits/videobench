@@ -1,6 +1,6 @@
 # Locate a matched picture on both transport decks
 
-Run the [native build](BUILD.md) from this directory. Add FrameAlign with `--sadd` to PATH alongside FFmpeg, FFprobe and Python 3. The comparison is an optional local example for small, trusted MPEG-2 video recordings. Each input must have a single program and one video PID in a single segment, with aligned 188-byte packets and a 90 kHz timebase.
+Run the [native build](BUILD.md) from this directory. Add FrameAlign with `--sadd` to PATH alongside FFmpeg, FFprobe and Python 3. The comparison is an optional local example for small, trusted MPEG-TS recordings with MPEG-2, AVC or HEVC video. Each input must have a single program and one video PID in a single segment, with aligned 188-byte packets and a 90 kHz timebase.
 
 ```sh
 ./run.sh
@@ -76,3 +76,5 @@ The `transport` object on both decks contains the following arrays. Older report
 For a known continuous recording, `target/debug/bench-transport --known-continuous recording.ts` appends tab-separated `pid_rate` rows after the existing PID totals. Fields after the row name are final packet index, final byte offset, PCR PID, program number, measured PID, starting packet index, elapsed 27 MHz ticks, packet count and bits per second.
 
 Each program clock measures the **entire multiplex** over its own final uninterrupted interval, excluding the first clock packet and including the last. The sum includes other services, tables, packet headers and null packets. Never add totals across program clocks. Whole-bit rounding distributes the residual by largest remainder. Unknown continuity, clock resets and damaged intervals with too few fresh observations withhold rates. Three valid clock observations are required. [prove.py](prove.py) verifies a 1,200,000 bit/s single-service input and independent 2,400,000 bit/s sums for both clocks of the same dual-service recording.
+
+[AVC and HEVC metadata](SEI.md) is included as an optional per-deck SEI array in the JSON report. The MPEG-2 example keeps its existing packet and picture fields.
