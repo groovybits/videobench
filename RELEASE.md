@@ -230,7 +230,9 @@ The existing regression suites protect working behavior. A new feature that brea
 
 **Beta 8.1 · Player repairs** · Stabilize graphs and loaded decks, follow the selected sound, and restore each completed local comparison on switching encodes. Save individual results in the browser by choice. The Mac preview keeps them for the current window. The native engine and both crate versions stay on Beta 8.
 
-**In progress · 9.1** · Verify the combined buffer limit and peak memory, then interruption, cleanup and clear partial-output reporting. Start with the same Beta 8 pair and short, generated clips.
+**Checked · 9.1** · Tested buffer limits, cancellation and [incomplete reports](https://github.com/groovybits/ffmpeg-phalign/blob/e4816163b2a0b3d00893fae4578358ee0384f6fd/verify_delivery.py). The [VMAF preview](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/NATIVE-VMAF.md) scores short matched SDR clips in development.
+
+**In progress · 9.2** · Check playback, deck switching and exports. Verify capture warnings and retries in WebKit and Firefox.
 
 | Step | Workflow | Acceptance check |
 | --- | --- | --- |

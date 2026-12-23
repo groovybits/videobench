@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Development · 9.1 and 9.2
+
+* Try [matched VMAF](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/NATIVE-VMAF.md) with the development CLI and player. A [generated check](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/tests/quality/cli-vmaf.py) covers the 15 surviving pairs in a 16-frame example. The website still serves Beta 8.1.
+* [Playback](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/tests/ui/playback.cjs) follows the selected speaker. [Switching encodes](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/tests/ui/variant-recall.cjs) restores the report directly. [Late cancellation](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/tests/ui/commit-comparison.cjs) blocks publication before the decoder and queue finish.
+* Clarified the planned transport and caption features in the roadmap.
+
 ## Development · Working pictures
 
 * Added [generated format checks](tests/broadcast/working_picture.py) and [acceptance criteria](PICTURE-QUALITY.md) for scan, size, range, precision and scoring. The shipped Beta 8.1 player and native binaries are unchanged.
