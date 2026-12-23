@@ -1,6 +1,9 @@
 # GroovyVideoBench changes
 
-## Development · Beta 8
+## Beta 8 · 0.2.0-beta.8
+
+* [Independent output checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_drain.py) cover the one-sided trim fix, empty results and input limits.
+* Rebuilt the WebAssembly player and Mac build 8.0 sources. The four-project release includes HLS Video Gallery 1.5.3.
 
 * [Tape shelf](tools/tape-window/) preview for public HLS pairs and opt-in browser-local saves, including cues and reports. The active release set moves to four components from Beta 8. Earlier manifests stay intact.
 * Step 8.3 [clock and field checks](https://github.com/groovybits/ffmpeg-phalign/blob/15a605d6211cfb3ac33101966c69b736b1a0634f/verify_clock_runs.py) passed. The [timeline report](https://github.com/groovybits/ffmpeg-phalign/blob/98c30c93313a3710777e675a153ecb08040bf8e7/verify_timeline.py) from step 8.2 shows quiet intervals, repeated thumbnails and clock changes beyond an export limit. This is available in the paired native development builds.

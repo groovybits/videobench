@@ -2,7 +2,13 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
-## Preview 7.3
+## Beta 8 · Mac build 8.0
+
+Build 8.0 packages the shared Beta 8 player and matcher from this checkout. The bundled manifest records the suite version `0.2.0-beta.8` and hashes for the player files. Finder shows `0.2.0` with build `8.0`. The standard build keeps the existing application identity. Use `--preview` for a separate installation.
+
+The new timing reports and output controls are available through the matching FrameAlign and FFmpeg tools. The Mac app uses the shared browser player for comparison and installed tools for encoding experiments. The separate tape archive preview, physical Spaces testing and on-device iPhone checks remain outside this release.
+
+## Earlier preview 7.3
 
 Choose **File → New Encoding Experiment…** to [run a local sweep](../../EXPERIMENTS.md). The experiment uses installed tools. The comparison player is bundled. Keep the app open and the Mac awake. For background comparison use the native picker on both decks.
 

@@ -1,11 +1,20 @@
 """Check the coordinated release against local checkouts or public GitHub tags."""
 import argparse
-from suite_members import repositories
+import sys
 import json
 import os
 import re
 import subprocess
 from pathlib import Path
+
+# Isolated Python (-I) omits the script directory. Load the trusted sibling
+# relative to this file only, then restore the original import path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from suite_members import repositories
+finally:
+    sys.path.pop(0)
+
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = json.loads((ROOT / 'suite.json').read_text())

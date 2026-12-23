@@ -24,6 +24,41 @@ fn gaps(out: &mut String, reasons: &[Reason]) {
     out.push(']');
 }
 
+// Use consecutive matched anchors, including the edges of both inputs. A gap
+// describes missing correspondences, not proof of an edit or a lost picture.
+fn gap_spans(out: &mut String, result: &Alignment) {
+    out.push_str(",\n  \"gap_spans\": [");
+    let (mut l, mut r) = (0, 0);
+    let mut sep = "";
+    for k in 0..=result.pairs.len() {
+        let (end_l, end_r, _) =
+            result
+                .pairs
+                .get(k)
+                .copied()
+                .unwrap_or((result.left.len(), result.right.len(), 0));
+        if l < end_l || r < end_r {
+            let position = if result.pairs.is_empty() {
+                "unresolved"
+            } else if k == 0 {
+                "lead"
+            } else if k == result.pairs.len() {
+                "tail"
+            } else {
+                "interior"
+            };
+            write!(
+                out,
+                r#"{sep}{{"position":"{position}","left":[{l},{end_l}],"right":[{r},{end_r}]}}"#
+            )
+            .unwrap();
+            sep = ",";
+        }
+        (l, r) = (end_l + 1, end_r + 1);
+    }
+    out.push(']');
+}
+
 // Only integers and fixed labels are emitted. Paths and file metadata stay local.
 pub fn json(
     result: &Alignment,
@@ -96,15 +131,18 @@ pub fn json(
     if let Some(t) = opts.timeout {
         write!(bounds, r#","timeout":{t}"#).unwrap();
     }
+    // The status and gaps describe the full input. Only pair-indexed rows are limited.
+    let available = result.pairs.len();
+    let emitted = opts.output_count(available);
     let mut out=format!(
         concat!(
             "{{\n  \"format\": \"framealign/1\",\n  \"status\": \"{}\",\n",
             "  \"left_count\": {},\n  \"right_count\": {},\n  \"matched_count\": {},\n",
             "  \"settings\": {{\"mode\":\"{}\",\"max_distance\":{},\"margin\":{},\"refine\":{}{} }},\n",
             "  \"left_timing\": {},\n  \"right_timing\": {},\n  \"pairs\": ["
-        ),status(result),result.left.len(),result.right.len(),result.pairs.len(),mode,opts.distance,opts.margin,opts.refine,bounds,lc.json(result.left.len()),rc.json(result.right.len()));
+        ),status(result),result.left.len(),result.right.len(),emitted,mode,opts.distance,opts.margin,opts.refine,bounds,lc.json(result.left.len()),rc.json(result.right.len()));
     let mut sep = "";
-    for &(a, b, d) in &result.pairs {
+    for &(a, b, d) in &result.pairs[..emitted] {
         write!(out, "{sep}[{a},{b},{d}]").unwrap();
         sep = ",";
     }
@@ -117,6 +155,17 @@ pub fn json(
     gaps(&mut out, &result.left);
     out.push_str(",\n  \"right_gaps\": ");
     gaps(&mut out, &result.right);
+    if opts.gap_spans {
+        gap_spans(&mut out, result);
+    }
+    if opts.max_pairs != 0 {
+        write!(
+            out,
+            ",\n  \"pair_output\": {{\"limit\":{},\"available\":{available},\"emitted\":{emitted},\"omitted\":{}}}",
+            opts.max_pairs, available - emitted
+        )
+        .unwrap();
+    }
     if opts.temporal {
         write!(out, ",\n  \"temporal_left\": {recovered:?}").unwrap();
     }
@@ -128,6 +177,43 @@ pub fn json(
 mod tests {
     use super::*;
     use crate::align::align;
+    #[test]
+    fn output_limit_preserves_input_gaps_and_status() {
+        let a = align(&[Some(3), None, Some(31)], &[Some(3), Some(31)], 0, 1);
+        for n in ["0", "1", "2", "100000"] {
+            let args = ["--max-pairs".into(), n.into(), "a".into(), "b".into()];
+            let crate::Action::Run(opt) = crate::parse(args).unwrap() else {
+                panic!()
+            };
+            let s = json(&a, &opt, &Default::default(), &Default::default(), &[]);
+            assert!(s.contains(r#""left_gaps": [[1,"flat"]]"#));
+            assert!(s.contains(r#""right_gaps": []"#));
+            assert!(s.contains(r#""status": "partial""#));
+            if n == "1" {
+                assert!(s.contains(r#""pairs": [[0,0,0]]"#));
+                assert!(s.contains(r#""available":2,"emitted":1,"omitted":1"#));
+            } else {
+                assert!(s.contains(r#""pairs": [[0,0,0],[2,1,0]]"#));
+                assert_eq!(s.contains("pair_output"), n != "0");
+            }
+        }
+        for n in ["-1", "100001", "1.5"] {
+            let args = ["--max-pairs".into(), n.into(), "a".into(), "b".into()];
+            assert!(crate::parse(args).is_err());
+        }
+    }
+
+    #[test]
+    fn spans_are_half_open_and_do_not_assert_edits() {
+        let a = align(&[Some(3), None, Some(31)], &[Some(3), Some(31)], 0, 1);
+        let mut out = String::new();
+        gap_spans(&mut out, &a);
+        assert!(out.contains(r#"[{"position":"interior","left":[1,2],"right":[1,1]}]"#));
+        let mut out = String::new();
+        gap_spans(&mut out, &align(&[None], &[None], 0, 1));
+        assert!(out.contains(r#"[{"position":"unresolved","left":[0,1],"right":[0,1]}]"#));
+    }
+
     #[test]
     fn temporal_mode_identifies_recoveries() {
         let a = align(&[Some(3)], &[Some(3)], 0, 1);

@@ -17,10 +17,10 @@ for (const [page, entry] of [['index.html', 'bench.js'], ['tools.html', 'tools.j
     'worker-src': ["'self'"], 'img-src': ["'self'"], 'media-src': ['blob:']
   });
   assert.match(html, /name="referrer" content="no-referrer"/);
-  assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./' + entry + '?v=groovy1']);
+  assert.deepEqual([...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map(m=>m[1]), ['./' + entry + '?v=groovy8']);
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
-    assert.match(html, /href="\.\/tools\.css\?v=beta7"/);
+    assert.match(html, /href="\.\/tools\.css\?v=beta8"/);
   }
 }
 for (const name of ['bench.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js','engine/capture-worker.js','engine/avc-clock.js','engine/avc-bounded.js']) {

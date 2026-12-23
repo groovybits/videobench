@@ -17,6 +17,7 @@ pub struct Timing {
     top: usize,
     bottom: usize,
     unknown_scan: bool,
+    scan_flags: Vec<u8>,
 }
 
 /// Drain stderr even when the frame limit is exceeded. Bound individual lines
@@ -163,6 +164,12 @@ impl Timing {
                 self.depth = None;
             }
         }
+        self.scan_flags.push(match scan {
+            "P" => b'P',
+            "T" => b'T',
+            "B" => b'B',
+            _ => b'?',
+        });
         match scan {
             "P" => {}
             "T" => self.top += 1,
@@ -172,11 +179,21 @@ impl Timing {
         self.frames += 1;
     }
 
+    pub(crate) fn scan_flags(&self, count: usize) -> Option<&[u8]> {
+        (!self.misaligned && self.scan_flags.len() == count).then_some(self.scan_flags.as_slice())
+    }
+
     pub(crate) fn regional_size(&self) -> Option<(usize, usize)> {
         self.size
             .filter(|_| !self.incompatible && !self.misaligned)
             .map(|(w, h)| (w as usize, h as usize))
     }
+    /// Aligned to picture indices even if the clock itself stopped or reversed.
+    pub(crate) fn observed_pts(&self, count: usize) -> Option<&[i64]> {
+        (count == self.frames && !self.misaligned && self.pts.len() == count)
+            .then_some(self.pts.as_slice())
+    }
+
     pub(crate) fn monotonic_pts(&self, count: usize) -> Option<&[i64]> {
         (count == self.frames
             && !self.misaligned
@@ -265,6 +282,20 @@ mod tests {
             .unwrap();
         }
         log
+    }
+
+    #[test]
+    fn flags_keep_their_indices_even_when_pts_are_incomplete() {
+        let log = frames().replace("i:B", "i:?").replace("32958", "NOPTS");
+        let result = collect(log.as_bytes(), 3).unwrap();
+        assert_eq!(result.scan_flags(3), Some(b"T?P".as_slice()));
+        assert_eq!(result.scan_flags(2), None);
+        assert!(result.observed_pts(3).is_none());
+        let shifted = frames().replace("n:   1", "n:   8");
+        assert!(collect(shifted.as_bytes(), 3)
+            .unwrap()
+            .scan_flags(1)
+            .is_none());
     }
 
     #[test]

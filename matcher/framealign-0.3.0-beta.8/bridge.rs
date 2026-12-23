@@ -14,6 +14,7 @@ pub use api::{
 };
 mod cadence;
 mod chroma;
+mod clock_runs;
 mod consensus;
 mod context;
 mod engine;
@@ -40,6 +41,7 @@ mod sequence;
 mod sparse;
 mod temporal;
 mod texture;
+mod timeline;
 mod window;
 
 const LIMIT: usize = 2048;
@@ -429,6 +431,245 @@ mod bridge_tests {
                 )
             };
             assert_eq!(count, expected);
+        }
+    }
+}
+
+/// Stream non-scoring JSON observations to a synchronous FFmpeg log sink.
+///
+/// # Safety
+/// The caller supplies immutable buffers for the duration of this call. Each
+/// side has n complete STRIDE-byte thumbnails and n aligned i64 timestamps in
+/// microseconds. Unknown times use i64::MIN. The map contains count valid Pair
+/// entries. Null is allowed for an empty slice. The sink may read its temporary
+/// byte span only during the call, must not mutate inputs and must not unwind.
+#[no_mangle]
+pub unsafe extern "C" fn framealign_events_v1(
+    a: *const u8,
+    na: usize,
+    b: *const u8,
+    nb: usize,
+    apos: *const i64,
+    bpos: *const i64,
+    map: *const Pair,
+    count: usize,
+    ctx: *mut std::ffi::c_void,
+    sink: Option<unsafe extern "C" fn(*mut std::ffi::c_void, *const u8, i32)>,
+) -> i32 {
+    let Some(send) = sink else { return -1 };
+    if na > LIMIT
+        || nb > LIMIT
+        || count > na.min(nb)
+        || (count > 0 && map.is_null())
+        || (na > 0 && (a.is_null() || apos.is_null()))
+        || (nb > 0 && (b.is_null() || bpos.is_null()))
+    {
+        return -1;
+    }
+    std::panic::catch_unwind(|| {
+        let side = |ptr, n: usize, pts| {
+            if n == 0 {
+                return (Vec::new(), None);
+            }
+            // SAFETY: checked non-null, length bounded by LIMIT, buffers owned by caller.
+            let raw: &[u8] = unsafe { std::slice::from_raw_parts(ptr, n * STRIDE) };
+            let times = unsafe { std::slice::from_raw_parts(pts, n) };
+            let colors = raw
+                .chunks_exact(STRIDE)
+                .map(|frame| {
+                    std::array::from_fn(|k| {
+                        sadd::reduce(frame[k * 1024..(k + 1) * 1024].try_into().unwrap())
+                    })
+                })
+                .collect();
+            (colors, Some(times))
+        };
+        let (left, lt) = side(a, na, apos);
+        let (right, rt) = side(b, nb, bpos);
+        // SAFETY: no zero-sized slice from a null pointer. Length checked above.
+        let rows = if count == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(map, count) }
+        };
+        let pairs = rows
+            .iter()
+            .map(|m| (m.reference as usize, m.candidate as usize));
+        if pairs.clone().any(|(i, j)| i >= na || j >= nb)
+            || rows
+                .windows(2)
+                .any(|p| p[1].reference <= p[0].reference || p[1].candidate <= p[0].candidate)
+        {
+            return -1;
+        }
+        timeline::inspect([&left, &right], [lt, rt], pairs, |line| {
+            // SAFETY: the sink consumes only this short record before returning.
+            unsafe { send(ctx, line.as_ptr(), line.len() as i32) }
+        });
+        0
+    })
+    .unwrap_or(-1)
+}
+
+/// Report presentation intervals, decoded scan flags and non-unit pair steps.
+///
+/// # Safety
+/// For each side provide n aligned timestamps (microseconds, i64::MIN if
+/// missing) and n bytes of P/T/B/? scan flags. Supply count initialized Pairs.
+/// All pointers must be non-null, readable and immutable until return. The
+/// synchronous sink may read its byte span only during the call. It must not
+/// modify the inputs or unwind.
+#[no_mangle]
+pub unsafe extern "C" fn framealign_clock_runs_v1(
+    lt: *const i64,
+    lf: *const u8,
+    nl: usize,
+    rt: *const i64,
+    rf: *const u8,
+    nr: usize,
+    map: *const Pair,
+    count: usize,
+    ctx: *mut std::ffi::c_void,
+    sink: Option<unsafe extern "C" fn(*mut std::ffi::c_void, *const u8, i32)>,
+) -> i32 {
+    let Some(send) = sink else {
+        return -1;
+    };
+    if nl > LIMIT
+        || nr > LIMIT
+        || count > nl.min(nr)
+        || map.is_null()
+        || lt.is_null()
+        || lf.is_null()
+        || rt.is_null()
+        || rf.is_null()
+    {
+        return -1;
+    }
+    std::panic::catch_unwind(|| {
+        // SAFETY: caller provides aligned immutable buffers. Lengths checked above.
+        let deck = |pts, scan, n| clock_runs::Deck {
+            n,
+            pts: Some(unsafe { std::slice::from_raw_parts(pts, n) }),
+            scan: Some(unsafe { std::slice::from_raw_parts(scan, n) }),
+        };
+        let rows = unsafe { std::slice::from_raw_parts(map, count) };
+        let pairs = rows
+            .iter()
+            .map(|m| (m.reference as usize, m.candidate as usize));
+        if pairs.clone().any(|(i, j)| i >= nl || j >= nr)
+            || rows
+                .windows(2)
+                .any(|p| p[1].reference <= p[0].reference || p[1].candidate <= p[0].candidate)
+        {
+            return -1;
+        }
+        clock_runs::report([deck(lt, lf, nl), deck(rt, rf, nr)], pairs, |line| {
+            // SAFETY: the sink finishes reading the short record before it is dropped.
+            unsafe { send(ctx, line.as_ptr(), line.len() as i32) }
+        });
+        0
+    })
+    .unwrap_or(-1)
+}
+
+#[cfg(test)]
+mod event_tests {
+    use super::*;
+    use std::ffi::c_void;
+
+    unsafe extern "C" fn capture(ctx: *mut c_void, bytes: *const u8, len: i32) {
+        // SAFETY: the test supplies an exclusively borrowed vector and the
+        // synchronous interface holds the bytes until this function returns.
+        let out = unsafe { &mut *ctx.cast::<Vec<String>>() };
+        let row = unsafe { std::slice::from_raw_parts(bytes, len as usize) };
+        out.push(String::from_utf8_lossy(row).into_owned());
+    }
+
+    #[test]
+    fn clock_runs_validate_before_emitting() {
+        let mut rows = Vec::<String>::new();
+        let mut pairs = [Pair::default(); 2];
+        let run = |left: &[i64], map: &[Pair], rows: &mut Vec<String>| unsafe {
+            framealign_clock_runs_v1(
+                left.as_ptr(),
+                b"TBBP".as_ptr(),
+                left.len(),
+                [0, 1, 2, 3].as_ptr(),
+                b"PPPP".as_ptr(),
+                4,
+                map.as_ptr(),
+                map.len(),
+                (rows as *mut Vec<String>).cast(),
+                Some(capture),
+            )
+        };
+        assert_eq!(run(&[0, 1], &pairs, &mut rows), -1);
+        assert_eq!(
+            run(
+                &[0, 1],
+                &[Pair {
+                    reference: 2,
+                    ..Pair::default()
+                }],
+                &mut rows
+            ),
+            -1
+        );
+        assert!(rows.is_empty());
+        pairs[1].reference = 1;
+        pairs[1].candidate = 2;
+        assert_eq!(run(&[0, 1, i64::MIN, 3], &pairs, &mut rows), 0);
+        assert_eq!(rows.len(), 7);
+        assert!(rows[1].contains("bottom_first"));
+        assert!(rows[3].contains("cadence_unavailable"));
+        assert!(rows[6].contains("pair_step"));
+    }
+
+    #[test]
+    fn checked_map_and_missing_timestamps_in_log() {
+        let bytes = [127u8; STRIDE * 5];
+        let left = [0i64, 10, 10, 9, 20];
+        let right = [0, 1, i64::MIN, 2, 3];
+        let mut rows = Vec::<String>::new();
+        let mut map = [Pair::default(); 2];
+        map[1].reference = 4;
+        map[1].candidate = 3;
+        let run = |map: &[Pair], dst: &mut Vec<String>| unsafe {
+            framealign_events_v1(
+                bytes.as_ptr(),
+                5,
+                bytes.as_ptr(),
+                5,
+                left.as_ptr(),
+                right.as_ptr(),
+                map.as_ptr(),
+                map.len(),
+                (dst as *mut Vec<String>).cast(),
+                Some(capture),
+            )
+        };
+        assert_eq!(run(&map, &mut rows), 0);
+        assert_eq!(rows.len(), 6);
+        for (i, kind) in [
+            "same_pts",
+            "backward_pts",
+            "same_thumbnail",
+            "clock_unavailable",
+            "same_thumbnail",
+            "both_unmatched",
+        ]
+        .iter()
+        .enumerate()
+        {
+            assert!(rows[i].contains(kind));
+        }
+        assert!(rows[5].contains(r#""left":[1,4],"right":[1,3]"#));
+        rows.clear();
+        for index in [0, 5] {
+            map[1].reference = index;
+            assert_eq!(run(&map, &mut rows), -1);
+            assert!(rows.is_empty());
         }
     }
 }

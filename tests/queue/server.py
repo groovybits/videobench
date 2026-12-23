@@ -136,7 +136,7 @@ class LoopbackTests(unittest.TestCase):
             path = 'videobench/tools.' + suffix
             conn = HTTPConnection('127.0.0.1', port, timeout=4)
             try:
-                conn.request('GET', '/' + path + '?v=beta7')
+                conn.request('GET', '/' + path + '?v=beta8')
                 response = conn.getresponse()
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.getheader('Content-Type').split(';')[0], mime)

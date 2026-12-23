@@ -53,7 +53,7 @@ async function run(test, options = {}) {
       if (req.method() === 'GET' && !req.postData()) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
-        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|ratings|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:groovy1|beta7|beta6|desk1|shelf1|counts1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
+        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|ratings|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:groovy8|beta8|beta7|beta6|desk1|shelf1|counts1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
         if (file === 'index.html' && options.playbackLimit !== undefined) {

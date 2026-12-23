@@ -1,6 +1,6 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 7 is available. Beta 8 step 8.4 is in development.** [FrameAlign 0.3.0-beta.7](https://crates.io/crates/framealign/0.3.0-beta.7) and [FFmpeg PHAlign 0.2.0-beta.7](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.7) are on crates.io. Both downloaded archives match the reviewed packages. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build. The current work is reporting, playback and the experiment workflow. The existing tests guard against regressions.
+**Beta 8 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8)** · [FrameAlign 0.3.0-beta.8](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.8) and [FFmpeg PHAlign 0.2.0-beta.8](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.8). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -12,7 +12,7 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 
 ## Beta 8 · Functional repairs and clear results
 
-**In progress · 8.4** · Check buffering, cancellation and end of stream. Step 8.3 passed on the development branches. The [Rust CLI](https://github.com/groovybits/framealign/blob/5816f2bd74d3eddcce1a1fab304abea67dfb65cb/README.md#read-the-clocks-and-field-order) and [FFmpeg checks](https://github.com/groovybits/ffmpeg-phalign/blob/15a605d6211cfb3ac33101966c69b736b1a0634f/verify_clock_runs.py) covered 583 decoded timestamps, eight fixed rates, variable timing and changes in field order. Reporting preserved the tested output hashes and timestamps.
+**Verified · 8.3** · The [Rust CLI](https://github.com/groovybits/framealign/blob/1102fe8d54f566ca561d9726872af10450d6786f/README.md#read-the-clocks-and-field-order) and [FFmpeg checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_clock_runs.py) covered 583 decoded timestamps, eight fixed rates, variable timing and changes in field order. Reporting preserved the tested output hashes and timestamps.
 
 **Tape archive preview** · The [HLS gallery](https://ensomnia.net/hls-video-gallery/) is the streaming front end for the public test tapes. Open both renditions, save local decks and preview data, and reopen them in another [bench window](https://ensomnia.net/hls-video-gallery/bench.html#shelf). The gallery presents the two native maps separately when they disagree. Check storage failures, device behavior and desktop integration in 8.5. Carry saved tapes into the Beta 9 experiment workflow. From Beta 8 the coordinated set is GroovyVideoBench, FrameAlign, FFmpeg PHAlign and HLS Video Gallery. Historical tags keep their original components.
 
@@ -21,20 +21,32 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 | 8.1 · Closed | Keep the existing regression cases fixed. | Completed 386 comparisons in both directions. No new wrong pairs or lost correct pairs. The fixed suite now checks for regressions. |
 | 8.2 · Passed · Output controls and gaps | Let the user limit the number of emitted pairs independently of input length. Show missing sections, repeats, lead-ins, possible substitutions and discontinuities. | The CLI and both filter outputs agree. A limit of 37 on 60 available matches emits the first 37. Show omitted matches separately from gaps. Leaving the limit off preserves output. |
 | 8.3 · Passed · Cadence and clock reporting | Explain field order, rate conversions, timestamps, repeats, inserted and dropped frames using existing matches. | Verify reports against known timestamps for standard broadcast rates and variable-rate video. Keep generated pictures separate from original source frames. |
-| 8.4 · Active · FFmpeg processing | Handle buffer limits, cancellation, partial output and end of stream. | Exercise both input orders and both output pads. Verify timestamps, pixels, memory limits and clear failures. |
-| 8.5 · Playback | Finish the Mac, web and phone checks. Preserve shared player behavior and exports. | Test Spaces, background processing, real phone clips, long playback, Firefox fallback, Safari counters, source changes and exports. |
+| Output fix · Passed | Keep independent filter consumers running. | [74 checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_drain.py) covered downstream trims, empty maps and frame limits. A seven-frame trim leaves all 60 frames on the untrimmed branch. |
 
 The existing regression suites protect working behavior. A new feature that breaks it must be corrected or held back. Known misses stay visible, with no percentage target for moving on. Two reserved sources remain sealed until the independent RC1 review.
 
-## Beta 9 · Run and save experiments
+## Beta 9 · Playback and reliability
+
+**In progress · 9.1** · Verify the combined buffer limit and peak memory, then interruption, cleanup and clear partial-output reporting. Start with the same Beta 8 pair and short, generated clips.
+
+| Step | Workflow | Acceptance check |
+| --- | --- | --- |
+| 9.1 | Stop or interrupt a comparison | Confirm both input orders, pixel limits, peak memory and safe cleanup. |
+| 9.2 | Play, switch and export | Verify long playback, WebKit warnings, Firefox fallback, background operation, source changes and exports. |
+| 9.3 | Reopen tapes | Exercise explicit local saves, quota errors, source replacement and the shared web and Mac player. |
+| 9.4 | Check devices | Test actual iPhone Safari, HDR and Mac Spaces. Report missing evidence and preserve working versions. |
+
+**Compatibility review** · Compare native `phalign` with and without `sadd=1` on existing color ties, shifted colors and ordinary feeds. Record cost, any changed pairs and compatibility before deciding on the default. The Rust-backed filter already uses these differences. Keep this review separate from release acceptance.
+
+## Beta 10 · Run and save experiments
 
 Open a master, plan a set of encodes, choose a clip or the full file and run a queue. Use the same versioned settings and job runner from the Mac interface, standalone command line, batch files and scripts. Support explicit codec, quality, bitrate, speed, GOP, B-frame, pixel format, scale, rate and audio choices as available. Show unsupported settings before encoding.
 
-Keep the sources, actual commands, tool and model versions, settings, frame maps, warnings, timing, size, scores and notes together. Reopen a saved run, change one variable and compare a second run without overwriting the first. Cache by source identity, interval and decoding settings. Include generated fixtures for every supported playback path.
+Keep the sources, actual commands, tool and model versions, settings, frame maps, warnings, timing, size, scores and notes together. Reopen a saved run, change one variable and compare a second run without overwriting the first. Cache by source identity, interval and decoding settings. Include generated fixtures for every supported playback path. Verify local tape reopen before considering optional S3 archives. Saving to remote storage requires an explicit choice.
 
 **Exit check** · Reproduce the same measurements from the GUI and a clean CLI run. Exercise interrupted runs, insufficient disk, file changes, zero matches and partial coverage.
 
-## Beta 10 · Synchronized MPEG-TS inspection
+## Beta 11 · Synchronized MPEG-TS inspection
 
 Build on separate branches of public [ltntstools](https://github.com/LTNGlobal-opensource/ltntstools/tree/00a42be5ee9fb55d05c23d8333f7e5ae11722d56) and [libltntstools](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd). Start with the existing [Rust bindings](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd/rust). Extend the wrapper where required. Review licensing for the selected sources and every linked dependency. The current bindings build static libraries. Supply notices, sources and a compliant relinking path before redistribution.
 
@@ -42,16 +54,16 @@ Inventory the public nic_monitor functions. Classify each as available from TS p
 
 | Phase | What the operator can check | Test before enabling |
 | --- | --- | --- |
-| 10.1 · Transport | Compare programs, PIDs, table changes, error counters, bitrate and clocks on the same timeline. | Use known remuxes, PID changes, transport errors, wrap and clock resets. Separate file evidence from live arrival data. |
-| 10.2 · Splices | Compare SCTE-35 commands, descriptors, event IDs, adjusted splice times, durations, cancellations and returns. Evaluate [libklscte35](https://github.com/stoth68000/libklscte35). | Test missing, duplicated, shifted and cancelled cues across A and B. Label a cue as signaling. It cannot prove what actually aired. |
-| 10.3 · Video metadata | Inspect AVC and HEVC SEI messages, including registered and unregistered user data. Associate each event with a decoded picture where possible. | Preserve unknown payloads as typed, bounded records. Test reordering and metadata dropped or altered by a transcode. |
-| 10.4 · Closed captions | Start with CEA-608, then verify CEA-708 services separately. Select a service, overlay captions on each deck, step through cues and compare text, timing, placement, style and missing intervals. Evaluate teletext and OP-47 carriage separately where present. | Check roll-up, pop-on, erase, service changes, delayed cues, missing captions and discontinuities. Keep raw timing, decoded text and rendered appearance distinct. |
+| 11.1 · Transport | Compare programs, PIDs, table changes, error counters, bitrate and clocks on the same timeline. | Use known remuxes, PID changes, transport errors, wrap and clock resets. Separate file evidence from live arrival data. |
+| 11.2 · Splices | Compare SCTE-35 commands, descriptors, event IDs, adjusted splice times, durations, cancellations and returns. Evaluate [libklscte35](https://github.com/stoth68000/libklscte35). | Test missing, duplicated, shifted and cancelled cues across A and B. Label a cue as signaling. It cannot prove what actually aired. |
+| 11.3 · Video metadata | Inspect AVC and HEVC SEI messages, including registered and unregistered user data. Associate each event with a decoded picture where possible. | Preserve unknown payloads as typed, bounded records. Test reordering and metadata dropped or altered by a transcode. |
+| 11.4 · Closed captions | Start with CEA-608, then verify CEA-708 services separately. Select a service, overlay captions on each deck, step through cues and compare text, timing, placement, style and missing intervals. Evaluate teletext and OP-47 carriage separately where present. | Check roll-up, pop-on, erase, service changes, delayed cues, missing captions and discontinuities. Keep raw timing, decoded text and rendered appearance distinct. |
 
 Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource/ltntstools/blob/00a42be5ee9fb55d05c23d8333f7e5ae11722d56/src/caption_analyzer.c). Record support by codec, carriage, service and decoder. Distinguish a missing service from a service we cannot decode. Evaluate [libklvanc](https://github.com/stoth68000/libklvanc) for ancillary data where applicable. These are proposed integrations subject to source and dependency review.
 
 **Exit check** · Run known remuxes, PID changes, packet loss, splices and clock resets. Compare A and B by program, track and aligned frame. A click on a graph seeks the corresponding pictures. Export the same evidence from the CLI. Show unavailable measurements when arrival timestamps are absent.
 
-## Beta 11 · Picture and audio instruments
+## Beta 12 · Picture and audio instruments
 
 Keep Report first and offer per-stream and aligned graphs with exact values, units, zoom, cursor, keyboard navigation, missing intervals and CSV or JSON export. Make filters individually selectable. Include VMAF and its model settings, CAMBI, PSNR, SSIM, blockiness, banding, black and frozen intervals, luma and chroma differences, color shifts, whole-frame and 3×3 perceptual activity, cadence, frame rate changes, field order and precision warnings.
 
@@ -61,7 +73,7 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Exit check** · Match graphs to native measurements and known synthetic defects. Distinguish browser previews from native, full-resolution analysis. Preserve both audio tracks and active speaker selection during review.
 
-## Beta 12 · Scenes, ratings and encoder decisions
+## Beta 13 · Scenes, ratings and encoder decisions
 
 Mark and split scenes using perceptual and pixel differences. Index scene fingerprints, repeated shots and possible commercial or break segments. Keep candidate labels distinct from confirmed identifications. Compare runs across scenes and variants by quality, size, speed and coverage. Add randomized blind review, repeat trials, reviewer notes and attributable exports. A single opinion stays an individual score.
 
@@ -69,13 +81,13 @@ Test constrained setting recommendations on independent material. Produce a shor
 
 **Exit check** · Validate flash versus cut, repeated scenes, false break alarms, blind ordering, reproducible summaries and held-out recommendations.
 
-## Beta 13 · Live inputs and primary/spare rehearsal
+## Beta 14 · Live inputs and primary/spare rehearsal
 
 Add local-only RTP, UDP, RTSP and SRT ingestion with bounded buffers, queue limits, drop counters, explicit network permissions and reconnect behavior. Keep URLs and credentials out of reports. Show whether a second feed carries the same program, how far to delay it and when confidence drops. Use audio and video together when available. Keep the core FFmpeg filter focused on synchronized video outputs for downstream processing and quality measurements.
 
 **Exit check** · Rehearse a handoff on recordings and controlled feeds. Verify both clocks, audio continuity, stale-feed refusal, lost packets, quiet content, latency and peak memory. Automatic production switching remains separate.
 
-## Beta 14 · Install, upgrade and roll back
+## Beta 15 · Install, upgrade and roll back
 
 Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check browser, Mac, phone, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set.
 

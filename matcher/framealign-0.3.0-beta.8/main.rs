@@ -2,6 +2,7 @@ mod align;
 mod audio_cli;
 mod cadence;
 mod chroma;
+mod clock_runs;
 mod consensus;
 mod context;
 mod decode;
@@ -25,6 +26,7 @@ mod replay;
 mod report;
 mod sadd;
 mod scenes;
+mod timeline;
 use framealign::regional;
 mod seed;
 mod sequence;
@@ -86,6 +88,10 @@ Usage: framealign [OPTIONS] REFERENCE CANDIDATE
   --right-raw SPEC    Uncompressed candidate, e.g. 1920x1080:yuv420p10le:30000/1001
   --duration SECONDS  Bound both captures by media time (default 10 on URL/stdin)
   --frames N          Stop after at most N pictures per side
+  --cadence-report    Report field order, observed rates and non-unit pair steps
+  --timeline-events   Report observed clock, quiet-run and two-sided gaps (needs --sadd)
+  --gap-spans         Report unmatched intervals on both inputs before output limits
+  --max-pairs N       Return only the first N pairs after analysis (0 means all)
   --timeout SECONDS   Wall-clock deadline per capture (default duration + 30 on streams)
   --left-video N      Select reference video by zero-based video ordinal
   --right-video N     Select candidate video by zero-based video ordinal
@@ -141,7 +147,20 @@ struct Options {
     selections: [source::Select; 2],
     duration: Option<f64>,
     frames: Option<usize>,
+    max_pairs: usize,
+    gap_spans: bool,
+    cadence_report: bool,
+    timeline_events: bool,
     timeout: Option<u64>,
+}
+
+impl Options {
+    fn output_count(&self, available: usize) -> usize {
+        match self.max_pairs {
+            0 => available,
+            n => n.min(available),
+        }
+    }
 }
 
 enum Action {
@@ -159,6 +178,10 @@ fn number(arg: Option<OsString>, flag: &str, min: u32) -> Result<u32, String> {
 fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
     let mut selections = [source::Select::default(), source::Select::default()];
     let (mut duration, mut frames, mut timeout) = (None, None, None);
+    let mut max_pairs = 0;
+    let mut gap_spans = false;
+    let mut cadence_report = false;
+    let mut timeline_events = false;
     let mut args = args.into_iter();
     let mut files = Vec::new();
     let mut output = None;
@@ -206,6 +229,16 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
                         .filter(|n| (1..=decode::MAX_FRAMES).contains(n))
                         .ok_or("--frames needs 1 to 100000 pictures")?,
                 );
+            }
+            Some("--cadence-report") => cadence_report = true,
+            Some("--timeline-events") => timeline_events = true,
+            Some("--gap-spans") => gap_spans = true,
+            Some("--max-pairs") => {
+                max_pairs = args
+                    .next()
+                    .and_then(|s| s.to_str()?.parse::<usize>().ok())
+                    .filter(|&n| n <= decode::MAX_FRAMES)
+                    .ok_or("--max-pairs needs 0 to 100000 pairs")?;
             }
             Some("--timeout") => {
                 timeout = Some(
@@ -321,6 +354,12 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
     }
     let single = scenes && files.len() == 1;
     if single {
+        if gap_spans {
+            return Err("--gap-spans requires two inputs".into());
+        }
+        if max_pairs != 0 {
+            return Err("--max-pairs requires two inputs".into());
+        }
         // The single-input path never opens a second decoder.
         if raw[1].is_some()
             || ranges[1].is_some()
@@ -395,6 +434,12 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
         guard_replays = true;
         guard_chroma = true;
         relock |= !file_recovery;
+    }
+    if cadence_report && single {
+        return Err("--cadence-report requires two inputs".into());
+    }
+    if timeline_events && (single || !sadd) {
+        return Err("--timeline-events needs two inputs and --sadd".into());
     }
     if trace_gaps
         && (single || !refine || !sadd || !mean64 || frames.is_some_and(|n| n > trace::MAX))
@@ -498,6 +543,10 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
         selections,
         duration,
         frames,
+        max_pairs,
+        gap_spans,
+        cadence_report,
+        timeline_events,
         timeout,
     })))
 }
@@ -730,9 +779,48 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
         colors: rc,
         ..
     } = right;
+    let emitted = opts.output_count(a.pairs.len());
     let mut data = report::json(&a, &opts, &lclock, &rclock, &recovered);
+    if opts.cadence_report {
+        fn deck(t: &timing::Timing, n: usize) -> clock_runs::Deck<'_> {
+            clock_runs::Deck {
+                n,
+                scan: t.scan_flags(n),
+                pts: t.observed_pts(n),
+            }
+        }
+        data.truncate(data.trim_end().len() - 1);
+        data.push_str(",\n  \"cadence_report\": [");
+        let mut sep = "";
+        clock_runs::report(
+            [deck(&lclock, a.left.len()), deck(&rclock, a.right.len())],
+            a.pairs.iter().map(|&(i, j, _)| (i, j)),
+            |row| {
+                data.push_str(sep);
+                data.push_str(row);
+                sep = ",";
+            },
+        );
+        data.push_str("]\n}\n");
+    }
+    if opts.timeline_events {
+        data.truncate(data.trim_end().len() - 1);
+        data.push_str(",\n  \"timeline_events\": [");
+        let mut sep = "";
+        timeline::inspect(
+            [&lc, &rc],
+            [lclock.observed_pts(lc.len()), rclock.observed_pts(rc.len())],
+            a.pairs.iter().map(|&(i, j, _)| (i, j)),
+            |event| {
+                data.push_str(sep);
+                data.push_str(event);
+                sep = ",";
+            },
+        );
+        data.push_str("]\n}\n");
+    }
     if opts.sadd {
-        sadd::append(&mut data, &lc, &rc, &a, &picked);
+        sadd::append(&mut data, &lc, &rc, &a.pairs[..emitted], &picked);
         holds::append(
             &mut data,
             [&lc, &rc],
@@ -773,7 +861,7 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
                 .monotonic_pts(second.hashes.len())
                 .unwrap_or_default(),
         );
-        cadence::append(&mut data, &steps);
+        cadence::append(&mut data, &steps[..emitted]);
     }
     if let Some(added) = cadence_added {
         data.truncate(data.trim_end().len() - 1);
@@ -816,11 +904,16 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
         data.truncate(data.trim_end().len() - 1);
         data.push_str(&format!(",\n  \"audio\": {audio}\n}}\n"));
     }
+    let output_note = if opts.max_pairs == 0 {
+        String::new()
+    } else {
+        format!(" | {emitted} emitted | {} omitted", a.pairs.len() - emitted)
+    };
     write_report(
         &opts,
         data.as_bytes(),
         &format!(
-            "{} | {} pairs | {} reference gaps | {} candidate gaps",
+            "{} | {} pairs{output_note} | {} reference gaps | {} candidate gaps",
             report::status(&a),
             a.pairs.len(),
             a.left.len() - a.pairs.len(),

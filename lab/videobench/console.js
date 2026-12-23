@@ -1,7 +1,7 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
 import {mountCadence} from './cadence.js?v=console1';
 import {analyzeAudio,createMeter} from './audio-meter.js?v=groovy1';
-import {videoOffsets,estimateDrift} from './sync.js?v=beta7';
+import {videoOffsets,estimateDrift} from './sync.js?v=beta8';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];

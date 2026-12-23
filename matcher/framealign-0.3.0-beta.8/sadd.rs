@@ -206,10 +206,16 @@ fn uniform_bias(a: &[Color], b: &[Color]) -> bool {
     })
 }
 
-pub fn append(out: &mut String, a: &[Color], b: &[Color], map: &Alignment, picked: &[usize]) {
+pub fn append(
+    out: &mut String,
+    a: &[Color],
+    b: &[Color],
+    pairs: &[(usize, usize, u32)],
+    picked: &[usize],
+) {
     out.truncate(out.trim_end().len() - 1);
     write!(out,",\n  \"sadd_left\": {picked:?},\n  \"sadd\": {{\"cells\":64,\"fields\":[\"abs_y\",\"abs_cb\",\"abs_cr\",\"sum_y\",\"sum_cb\",\"sum_cr\"],\"pairs\":[").unwrap();
-    for (n, &(i, j, _)) in map.pairs.iter().enumerate() {
+    for (n, &(i, j, _)) in pairs.iter().enumerate() {
         if n != 0 {
             out.push(',');
         }

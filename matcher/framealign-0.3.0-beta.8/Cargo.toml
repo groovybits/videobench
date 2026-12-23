@@ -1,6 +1,6 @@
 [package]
 name = "framealign"
-version = "0.3.0-beta.7"
+version = "0.3.0-beta.8"
 edition = "2021"
 rust-version = "1.75"
 description = "Match video frames, trace gaps, compare audio fingerprints and measure relative A/V timing in Rust and on the command line"
@@ -24,6 +24,7 @@ include = [
     "/api.rs",
     "/align.rs",
     "/cadence.rs",
+    "/clock_runs.rs",
     "/chroma.rs",
     "/consensus.rs",
     "/context.rs",
@@ -81,6 +82,7 @@ include = [
     "/temporal.rs",
     "/texture.rs",
     "/timing.rs",
+    "/timeline.rs",
     "/window.rs",
 ]
 

@@ -3,6 +3,7 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,14 @@ class AssetTests(unittest.TestCase):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, root / name)
         return root
+
+    def test_desktop_build_tracks_suite_beta(self):
+        version = json.loads((ROOT / "suite.json").read_bytes())["version"]
+        if "-beta." not in version:
+            self.skipTest("Build numbering here applies only to coordinated betas")
+        builder = runpy.run_path(str(ROOT / "desktop/macos/build.py"))
+        self.assertEqual(builder["BUILD"].split(".")[0], version.split("-beta.")[1])
+        self.assertTrue(builder["PREVIEW_ID"].endswith(".b" + builder["BUILD"].replace(".", "-")))
 
     def test_reproducible_from_clean_archive(self):
         self.stage(self.dest)

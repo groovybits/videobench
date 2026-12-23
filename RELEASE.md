@@ -1,20 +1,19 @@
-# Ensomnia Labs video tools · Beta 7
+# Ensomnia Labs video tools · Beta 8
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 7 prerelease.** See the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7) for available artifacts. Package registries and desktop builds have separate verification. For rollback use the [Beta 6 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6).
+**Beta 8 prerelease.** See the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8) for available artifacts. Package registries and desktop builds have separate verification. For rollback use the [Beta 7 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7).
 
 [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.7` to five projects. The [release workflow](.github/workflows/suite.yml) checks all five tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-beta.8` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.7) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.7](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.7) | Rust CLI and library, source version `0.3.0-beta.7` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.7) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.7` |
-| [RogueDetect](https://github.com/groovybits/ffmpeg-roguedetect/tree/suite-v0.2.0-beta.7) | Separate FFmpeg filter for one- or two-picture interruptions |
-| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.7) | Version 1.5.2, delivery and quality inspection |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.8) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.8](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.8) | Rust CLI and library, source version `0.3.0-beta.8` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.8) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.8` |
+| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.8) | Version 1.5.3, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -114,8 +113,8 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.7
-for repo in videobench framealign ffmpeg-phalign ffmpeg-roguedetect hls-video-gallery
+tag=suite-v0.2.0-beta.8
+for repo in videobench framealign ffmpeg-phalign hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
 done
@@ -123,12 +122,10 @@ git clone https://github.com/groovybits/ffmpeg-phalign.git ph-checks
 ph_revision=$(python3 -c 'import json; print(json.load(open("videobench/suite.json"))["test_support"]["ph"]["revision"])')
 git -C ph-checks switch --detach "$ph_revision"
 export core="$PWD/framealign" filter="$PWD/ffmpeg-phalign" ph="$PWD/ph-checks"
-export rog="$PWD/ffmpeg-roguedetect" gallery="$PWD/hls-video-gallery"
+export gallery="$PWD/hls-video-gallery"
 cargo build --manifest-path "$core/Cargo.toml" --release --locked
 export cli="$core/target/release/framealign"
-sh "$filter/build-bridge.sh" "$core" --enable-libvmaf --enable-filter=libvmaf,testsrc2 --enable-muxer=framecrc
-(cd "$rog" && sh build.sh)
-export rd="$rog/ffmpeg-rogue"
+sh "$filter/build-bridge.sh" "$core" --enable-libvmaf --enable-filter=libvmaf,testsrc2,setfield --enable-muxer=framecrc --enable-demuxer=yuv4mpegpipe
 ```
 
 Set `ff` to the absolute executable path printed by `build-bridge.sh`. Use a build with the four alignment filters, libvmaf and its CAMBI and float SSIM features, testsrc2 and framecrc. For the HDR test set `HDR_FFMPEG` to an FFmpeg with zscale and tonemap. Keep the general FFmpeg on PATH for fixture generation. Make the patched program available to the quality command under the name `ffmpeg-phalign`, for example with a local symlink in this fresh folder.
@@ -154,7 +151,7 @@ python3 -B "$ph/benchmark/experiments/audio-assist/measure.py" "$cli" "$ff" > au
 
 Follow [the browser and WebAssembly instructions](README.md#verify-the-release) for independent decks, paired controls, queue contention, signal charts, stress and WebKit tests. Use [the container checks](HOME.md#boundaries-and-checks) on an idle home instance and [test offline analysis](HOME.md#test-without-personal-footage) with generated media. Test equipment affects presentation counts. The native helper checks require Python assertions and Cargo offline mode after dependencies have been fetched. See [known limits](SECURITY.md).
 
-After publication, `python3 tools/suite.py --remote` checks the five public GitHub tag targets from a Git checkout of this release. `python3 tools/verify.py --live` compares each deployed file with the checkout, including the separate tools page. The Beta 6 check covered 33 files and the player directory URL. A later website deployment may legitimately differ.
+After publication, `python3 tools/suite.py --remote` checks the four public GitHub tag targets from a Git checkout of this release. `python3 tools/verify.py --live` compares each deployed file with the checkout, including the separate tools page. The Beta 6 check covered 33 files and the player directory URL. A later website deployment may legitimately differ.
 
 ## Release policy and roadmap
 
@@ -214,7 +211,7 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 
 **Functional repairs and clear results**
 
-**In progress · 8.4** · Check buffering, cancellation and end of stream. Step 8.3 passed on the development branches. The [Rust CLI](https://github.com/groovybits/framealign/blob/5816f2bd74d3eddcce1a1fab304abea67dfb65cb/README.md#read-the-clocks-and-field-order) and [FFmpeg checks](https://github.com/groovybits/ffmpeg-phalign/blob/15a605d6211cfb3ac33101966c69b736b1a0634f/verify_clock_runs.py) covered 583 decoded timestamps, eight fixed rates, variable timing and changes in field order. Reporting preserved the tested output hashes and timestamps.
+**Verified · 8.3** · The [Rust CLI](https://github.com/groovybits/framealign/blob/1102fe8d54f566ca561d9726872af10450d6786f/README.md#read-the-clocks-and-field-order) and [FFmpeg checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_clock_runs.py) covered 583 decoded timestamps, eight fixed rates, variable timing and changes in field order. Reporting preserved the tested output hashes and timestamps.
 
 **Tape archive preview** · The [HLS gallery](https://ensomnia.net/hls-video-gallery/) is the streaming front end for the public test tapes. Open both renditions, save local decks and preview data, and reopen them in another [bench window](https://ensomnia.net/hls-video-gallery/bench.html#shelf). The gallery presents the two native maps separately when they disagree. Check storage failures, device behavior and desktop integration in 8.5. Carry saved tapes into the Beta 9 experiment workflow. From Beta 8 the coordinated set is GroovyVideoBench, FrameAlign, FFmpeg PHAlign and HLS Video Gallery. Historical tags keep their original components.
 
@@ -223,22 +220,36 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 | 8.1 · Closed | Keep the existing regression cases fixed. | Completed 386 comparisons in both directions. No new wrong pairs or lost correct pairs. The fixed suite now checks for regressions. |
 | 8.2 · Passed · Output controls and gaps | Let the user limit the number of emitted pairs independently of input length. Show missing sections, repeats, lead-ins, possible substitutions and discontinuities. | The CLI and both filter outputs agree. A limit of 37 on 60 available matches emits the first 37. Show omitted matches separately from gaps. Leaving the limit off preserves output. |
 | 8.3 · Passed · Cadence and clock reporting | Explain field order, rate conversions, timestamps, repeats, inserted and dropped frames using existing matches. | Verify reports against known timestamps for standard broadcast rates and variable-rate video. Keep generated pictures separate from original source frames. |
-| 8.4 · Active · FFmpeg processing | Handle buffer limits, cancellation, partial output and end of stream. | Exercise both input orders and both output pads. Verify timestamps, pixels, memory limits and clear failures. |
-| 8.5 · Playback | Finish the Mac, web and phone checks. Preserve shared player behavior and exports. | Test Spaces, background processing, real phone clips, long playback, Firefox fallback, Safari counters, source changes and exports. |
+| Output fix · Passed | Keep independent filter consumers running. | [74 checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_drain.py) covered downstream trims, empty maps and frame limits. A seven-frame trim leaves all 60 frames on the untrimmed branch. |
 
 The existing regression suites protect working behavior. A new feature that breaks it must be corrected or held back. Known misses stay visible, with no percentage target for moving on. Two reserved sources remain sealed until the independent RC1 review.
 
 #### Beta 9 · 0.2.0-beta.9
 
+**Playback and reliability**
+
+**In progress · 9.1** · Verify the combined buffer limit and peak memory, then interruption, cleanup and clear partial-output reporting. Start with the same Beta 8 pair and short, generated clips.
+
+| Step | Workflow | Acceptance check |
+| --- | --- | --- |
+| 9.1 | Stop or interrupt a comparison | Confirm both input orders, pixel limits, peak memory and safe cleanup. |
+| 9.2 | Play, switch and export | Verify long playback, WebKit warnings, Firefox fallback, background operation, source changes and exports. |
+| 9.3 | Reopen tapes | Exercise explicit local saves, quota errors, source replacement and the shared web and Mac player. |
+| 9.4 | Check devices | Test actual iPhone Safari, HDR and Mac Spaces. Report missing evidence and preserve working versions. |
+
+**Compatibility review** · Compare native `phalign` with and without `sadd=1` on existing color ties, shifted colors and ordinary feeds. Record cost, any changed pairs and compatibility before deciding on the default. The Rust-backed filter already uses these differences. Keep this review separate from release acceptance.
+
+#### Beta 10 · 0.2.0-beta.10
+
 **Run and save experiments**
 
 Open a master, plan a set of encodes, choose a clip or the full file and run a queue. Use the same versioned settings and job runner from the Mac interface, standalone command line, batch files and scripts. Support explicit codec, quality, bitrate, speed, GOP, B-frame, pixel format, scale, rate and audio choices as available. Show unsupported settings before encoding.
 
-Keep the sources, actual commands, tool and model versions, settings, frame maps, warnings, timing, size, scores and notes together. Reopen a saved run, change one variable and compare a second run without overwriting the first. Cache by source identity, interval and decoding settings. Include generated fixtures for every supported playback path.
+Keep the sources, actual commands, tool and model versions, settings, frame maps, warnings, timing, size, scores and notes together. Reopen a saved run, change one variable and compare a second run without overwriting the first. Cache by source identity, interval and decoding settings. Include generated fixtures for every supported playback path. Verify local tape reopen before considering optional S3 archives. Saving to remote storage requires an explicit choice.
 
 **Exit check** · Reproduce the same measurements from the GUI and a clean CLI run. Exercise interrupted runs, insufficient disk, file changes, zero matches and partial coverage.
 
-#### Beta 10 · 0.2.0-beta.10
+#### Beta 11 · 0.2.0-beta.11
 
 **Synchronized MPEG-TS inspection**
 
@@ -248,16 +259,16 @@ Inventory the public nic_monitor functions. Classify each as available from TS p
 
 | Phase | What the operator can check | Test before enabling |
 | --- | --- | --- |
-| 10.1 · Transport | Compare programs, PIDs, table changes, error counters, bitrate and clocks on the same timeline. | Use known remuxes, PID changes, transport errors, wrap and clock resets. Separate file evidence from live arrival data. |
-| 10.2 · Splices | Compare SCTE-35 commands, descriptors, event IDs, adjusted splice times, durations, cancellations and returns. Evaluate [libklscte35](https://github.com/stoth68000/libklscte35). | Test missing, duplicated, shifted and cancelled cues across A and B. Label a cue as signaling. It cannot prove what actually aired. |
-| 10.3 · Video metadata | Inspect AVC and HEVC SEI messages, including registered and unregistered user data. Associate each event with a decoded picture where possible. | Preserve unknown payloads as typed, bounded records. Test reordering and metadata dropped or altered by a transcode. |
-| 10.4 · Closed captions | Start with CEA-608, then verify CEA-708 services separately. Select a service, overlay captions on each deck, step through cues and compare text, timing, placement, style and missing intervals. Evaluate teletext and OP-47 carriage separately where present. | Check roll-up, pop-on, erase, service changes, delayed cues, missing captions and discontinuities. Keep raw timing, decoded text and rendered appearance distinct. |
+| 11.1 · Transport | Compare programs, PIDs, table changes, error counters, bitrate and clocks on the same timeline. | Use known remuxes, PID changes, transport errors, wrap and clock resets. Separate file evidence from live arrival data. |
+| 11.2 · Splices | Compare SCTE-35 commands, descriptors, event IDs, adjusted splice times, durations, cancellations and returns. Evaluate [libklscte35](https://github.com/stoth68000/libklscte35). | Test missing, duplicated, shifted and cancelled cues across A and B. Label a cue as signaling. It cannot prove what actually aired. |
+| 11.3 · Video metadata | Inspect AVC and HEVC SEI messages, including registered and unregistered user data. Associate each event with a decoded picture where possible. | Preserve unknown payloads as typed, bounded records. Test reordering and metadata dropped or altered by a transcode. |
+| 11.4 · Closed captions | Start with CEA-608, then verify CEA-708 services separately. Select a service, overlay captions on each deck, step through cues and compare text, timing, placement, style and missing intervals. Evaluate teletext and OP-47 carriage separately where present. | Check roll-up, pop-on, erase, service changes, delayed cues, missing captions and discontinuities. Keep raw timing, decoded text and rendered appearance distinct. |
 
 Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource/ltntstools/blob/00a42be5ee9fb55d05c23d8333f7e5ae11722d56/src/caption_analyzer.c). Record support by codec, carriage, service and decoder. Distinguish a missing service from a service we cannot decode. Evaluate [libklvanc](https://github.com/stoth68000/libklvanc) for ancillary data where applicable. These are proposed integrations subject to source and dependency review.
 
 **Exit check** · Run known remuxes, PID changes, packet loss, splices and clock resets. Compare A and B by program, track and aligned frame. A click on a graph seeks the corresponding pictures. Export the same evidence from the CLI. Show unavailable measurements when arrival timestamps are absent.
 
-#### Beta 11 · 0.2.0-beta.11
+#### Beta 12 · 0.2.0-beta.12
 
 **Picture and audio instruments**
 
@@ -269,7 +280,7 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Exit check** · Match graphs to native measurements and known synthetic defects. Distinguish browser previews from native, full-resolution analysis. Preserve both audio tracks and active speaker selection during review.
 
-#### Beta 12 · 0.2.0-beta.12
+#### Beta 13 · 0.2.0-beta.13
 
 **Scenes, ratings and encoder decisions**
 
@@ -279,7 +290,7 @@ Test constrained setting recommendations on independent material. Produce a shor
 
 **Exit check** · Validate flash versus cut, repeated scenes, false break alarms, blind ordering, reproducible summaries and held-out recommendations.
 
-#### Beta 13 · 0.2.0-beta.13
+#### Beta 14 · 0.2.0-beta.14
 
 **Live inputs and primary/spare rehearsal**
 
@@ -287,7 +298,7 @@ Add local-only RTP, UDP, RTSP and SRT ingestion with bounded buffers, queue limi
 
 **Exit check** · Rehearse a handoff on recordings and controlled feeds. Verify both clocks, audio continuity, stale-feed refusal, lost packets, quiet content, latency and peak memory. Automatic production switching remains separate.
 
-#### Beta 14 · 0.2.0-beta.14
+#### Beta 15 · 0.2.0-beta.15
 
 **Install, upgrade and roll back**
 
