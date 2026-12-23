@@ -298,7 +298,9 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **12.3 · Development verified** · [CLI precision and pair replay](PICTURE-QUALITY.md#measure-precision-before-conversion) measures Y, Cb and Cr at the higher working depth and flags possible precision loss. [Offline VMAF](PICTURE-QUALITY.md#offline-vmaf-in-the-browser-and-mac-app) in the browser and Mac app fits B to A with bicubic scaling by default. Try the 192-frame Alpine Light 360p and 180p MP4s.
 
-**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.4 distinguish rate conversion, reused pictures and expected omissions from real gaps on a shared clock. 12.5 Locate added defects. Report scene verdicts in 13 and check packaged filters in 15.
+**12.4 · CLI development verified** · [Review frame rates and gaps](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) on a shared clock. Exact and nearest-time views report elapsed coverage, expected rate omissions and reuse without changing the scoring map.
+
+**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.5 locate added defects. Report scene verdicts in 13 and check packaged filters in 15.
 
 Carry the selected program and track IDs through picture preparation. Add automatic picture-to-packet comparison from both SPTS and MPTS recordings on Mac with the native reader. Keep cue, packet and clock evidence attached to the selected program. Flag unsupported streams and missing timestamps.
 

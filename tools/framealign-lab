@@ -7,6 +7,8 @@ tools/framealign-lab --from-run saved-run [--config changed.json] --out new-run 
 tools/framealign-lab --compare --scan-a tff-field --scan-b off --out new-run reference.ts encode.mp4
 tools/framealign-lab --compare --picture reference --out new-run reference.mp4 encode.mp4
 Compare existing files without making a new delivery encode. With --picture, replay accepted pairs for Y/Cb/Cr PSNR.
+Use --timing exact to review common timestamps. Use --timing nearest --tolerance 1/60
+to review nearby timestamps within 1/60 s. Both leave accepted pairs and metrics unchanged.
 Pair indices address scan.a.pictures and scan.b.pictures in results.json.
 Field preparation needs FFmpeg with BWDIF and FFV1.
 Use --dry-run to check the inputs and plan without encoding or writing a folder.
@@ -405,6 +407,13 @@ def compare(args):
         raise Problem('Requires FrameAlign, FFmpeg and FFprobe.')
     version = matcher_version(binary)
     scan = load_tool('scan', 'scan_prepare.py')
+    if args.timing:
+        timeline = load_tool('timeline', 'timeline_review.py')
+        try:
+            options = timeline.parameters(args.timing, args.tolerance, 0 if args.b_offset is None else args.b_offset)
+        except ValueError as exc:
+            raise Problem(str(exc)) from None
+        durations, repeats = {}, {}
     if args.picture:
         planner = load_tool('picture', 'picture_plan.py')
         evidence = load_tool('precision', 'precision_evidence.py')
@@ -413,6 +422,8 @@ def compare(args):
         target = [] if args.picture == 'reference' else list(map(int, args.picture.split('x')))
     decks, sources, signatures = {}, [], []
     plan = alignment_plan(0, 'end')
+    if args.match_profile == 'scaled-vmaf':
+        plan = None, ['framealign', *scan.SCALED_VMAF_MATCH, '--', '{master}', '{variant}']
     workspace = nullcontext() if args.dry_run else tempfile.TemporaryDirectory(dir=root.parent)
     with workspace as temp:
         for side, path, mode in zip('ab', args.sources, (args.scan_a, args.scan_b)):
@@ -421,6 +432,9 @@ def compare(args):
                 signatures.append(avc.signature(source))
                 stream, frames = scan.probe(source, avc)
                 recipe = scan.plan(stream, frames, mode or 'off', avc.MAX_PICTURES)
+                if args.timing:
+                    durations[side] = timeline.output_durations(recipe, frames)
+                    repeats[side] = timeline.repeat_flags(frames)
                 if args.picture:
                     crop = getattr(args, 'crop_'+side)
                     if crop is None:
@@ -450,6 +464,9 @@ def compare(args):
             except ValueError as exc:
                 raise Problem(f'Deck {side.upper()} · {exc}') from None
         if args.dry_run:
+            if args.timing:
+                print('Timing review only', options['mode'], 'tolerance (s)', options['tolerance'],
+                      'subtract from B (s)', options['b_offset'])
             print('Dry run only. No outputs created.')
             return
         proc = align(plan, binary, ffmpeg, *sources)
@@ -478,12 +495,30 @@ def compare(args):
         result['scoring'] = 'psnr' if metrics['pair_count'] else 'no_pairs'
         if metrics['pair_count']:
             result['source_precision_comparison'] = evidence.transitions(decks)
+    if args.timing:
+        try:
+            result['timeline_review'] = timeline.review(decks, report['pairs'], durations=durations,
+                                                       repeat_flags=repeats, **options)
+            result['timeline_review']['measurement'] = dict(
+                scoring=result['scoring'], model=None, enhancement_gain=None,
+                peak=metrics['peak'] if args.picture and metrics['pair_count'] else None)
+        except ValueError as exc:
+            raise Problem(str(exc)) from None
     room(root.parent)
     root.mkdir(mode=0o700)
     pending = root/'results.json.partial'
     save(pending, result)
     pending.replace(root/'results.json')
     print(counts['matched_count'], 'accepted', counts['warnings'])
+    if args.timing:
+        review = result['timeline_review']
+        print('Timing review only', review['mode'], 'B selections reused', review['reuse_count'])
+        for side in 'ab':
+            clock = review[side]
+            elapsed = clock['elapsed']
+            fraction = elapsed['fraction'] if elapsed else 'unknown'
+            print(side.upper(), 'origin (s)', clock['origin_seconds'], 'clock gaps', len(clock['clock_gaps']),
+                  'accepted elapsed fraction', fraction)
     if args.picture and metrics['planes']:
         print('PSNR in dB at', metrics['depth'], 'bits,', metrics['chroma'], 'chroma')
         for plane, values in metrics['planes'].items():
@@ -593,6 +628,11 @@ def sweep(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--compare', action='store_true', help='Match two existing files directly')
+    parser.add_argument('--match-profile', choices=('default', 'scaled-vmaf'),
+                        help='With --compare, reuse native scaled VMAF matching options without running VMAF.')
+    parser.add_argument('--timing', choices=('exact', 'nearest'), help='Review timestamps with --compare')
+    parser.add_argument('--tolerance', metavar='SECONDS', help='Required for nearest only, e.g. 1/60 or 0.02')
+    parser.add_argument('--b-offset', metavar='SECONDS', help='Subtract from B for review, e.g. --b-offset=-1/25')
     parser.add_argument('--picture', metavar='reference|WxH', help='Fit both decks to square pixels for --compare')
     parser.add_argument('--kernel', choices=('bicubic', 'bilinear', 'lanczos'), help='Scale kernel. Default bicubic')
     for side in 'ab':
@@ -608,6 +648,14 @@ if __name__ == '__main__':
     parser.add_argument('sources', nargs='+', type=avc.local_path)
     try:
         args = parser.parse_args()
+        if args.match_profile and not args.compare:
+            raise Problem('Use --match-profile with --compare.')
+        if args.timing and not args.compare:
+            raise Problem('Use --timing with --compare.')
+        if args.tolerance is not None and args.timing != 'nearest':
+            raise Problem('Use --tolerance with --timing nearest only.')
+        if args.b_offset is not None and not args.timing:
+            raise Problem('Use --b-offset with --timing.')
         if args.picture is not None and (not args.compare or not args.picture):
             raise Problem('Use --picture with --compare and reference or WxH.')
         if not args.picture and any(v is not None for v in (args.kernel, args.crop_a, args.crop_b,

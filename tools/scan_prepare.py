@@ -4,6 +4,10 @@ from fractions import Fraction
 import json
 import subprocess
 
+# Keep the native offline scoring path and the optional CLI comparison
+# reproducible on identically prepared inputs. No scoring options belong here.
+SCALED_VMAF_MATCH = ('--sadd', '--file-recovery', '--regional-recovery', '--phash', 'mean64')
+
 MODES = ('off', 'tff-frame', 'bff-frame', 'tff-field', 'bff-field')
 
 

@@ -134,8 +134,8 @@ def ordered(pairs, counts):
 
 
 def match(media, prepared, recipes, counts):
-    proc = subprocess.run([media.tools['framealign'], '--sadd', '--file-recovery', '--regional-recovery',
-                           '--phash', 'mean64', '--', *prepared], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+    proc = subprocess.run([media.tools['framealign'], *scan.SCALED_VMAF_MATCH,
+                           '--', *prepared], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, env={**os.environ, 'FRAMEALIGN_FFMPEG': str(media.tools['ffmpeg'])},
                           timeout=JOB_TIMEOUT)
     require(proc.returncode in (0, 2))

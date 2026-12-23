@@ -67,6 +67,43 @@ python3 -IB tests/broadcast/picture_cli.py
 python3 -IB desktop/macos/tests/picture/compare.py
 ```
 
+## Review frame rate changes and gaps
+
+Use the [comparison CLI](tools/framealign-lab) when you need to tell a picture match from a timestamp coincidence. For example, a recording at 30 fps has six more display positions per second than one at 24 fps. An extra position can be consistent with the rate change even when both files are intact.
+
+```sh
+tools/framealign-lab --compare --timing exact --out exact-run reference.mp4 encode.mp4
+tools/framealign-lab --compare --timing nearest --tolerance 1/60 --out near-run reference.mp4 encode.mp4
+```
+
+**Exact** compares presentation times as rational seconds. **Nearest** selects the closest B timestamp within your tolerance for each A picture. A tie goes to the earlier timestamp. If B starts 120 ms late, add `--b-offset 0.120`. This subtracts the delay from B for the timing review only. For a negative value use `--b-offset=-0.120`. Both original clocks are preserved. Add `--picture reference` for matched plane measurements when the inputs meet the picture requirements.
+
+In `results.json`, read `timeline_review` alongside `alignment.pairs`.
+
+* `positions` lists each A picture, the accepted B index and the time-based B selection. It reports their offsets from A separately. Selecting one B position again increases `reuse_count`. Only the verified alignment list contributes to PSNR. Timestamp proximity alone cannot establish picture identity.
+* `a` and `b` each include rate runs, decoder repeat flags, unpaired ranges and clock gaps. A clock gap means a declared duration ends before the next picture starts. The report keeps residuals up to one tick and 1% of the interval separate because timestamp rounding can cause them. Longer overlaps are clipped at the next picture. Clock evidence cannot identify the cause of a gap.
+* `expected_rate_omission` identifies extra positions between two accepted anchors at stable, different rates. The label requires adjacent anchors on the slower deck, known durations, consistent timing and no decoder repeat flags. The picture remains unpaired. Unpaired ranges exclude their end index. Rate runs include both endpoints.
+* `elapsed` counts the display time of accepted pictures once. `shared_elapsed` reports how long both members of accepted pairs were on screen together over the common span. Missing durations leave elapsed coverage unknown. `measurement` records the PSNR peak where applicable. Model and enhancement gain are null because these commands run no VMAF model.
+
+The clock fixtures cover 24 and 30 fps in both directions, changing rates, repeated positions, gaps, missing durations and 90 kHz timestamp rounding. The generated CLI checks preserve eight matched plane measurements with positive and negative offsets and all 16 field moments of a 60000/1001 fps output.
+
+```sh
+python3 -IB tests/broadcast/test_timeline_review.py
+python3 -IB tests/broadcast/test_timeline_cli.py
+```
+
+### Check the Mac pair list from the CLI
+
+The default CLI comparison uses the installed FrameAlign defaults with SADD. On the two public Alpine Light files it accepted zero pairs even though all 192 timestamps agreed. For the same options used by native **scaled** VMAF, select `--match-profile scaled-vmaf`. This reuses the existing mean64, file recovery, regional recovery and SADD settings. It does not start VMAF. Use the same source files and picture preparation for the comparison.
+
+```sh
+tools/framealign-lab --compare --picture reference --range-a limited --range-b limited \
+  --match-profile scaled-vmaf --timing nearest --tolerance 1/60 \
+  --out alpine-timing deck-360.mp4 deck-180.mp4
+```
+
+This run reproduced all 138 Mac pair IDs and distances. The accepted pictures covered 5.75 of the eight seconds. All 192 timestamps still lined up. The 54 unpaired pictures remained excluded from PSNR. The separate browser matcher can select a different list. See [replaying that list on the same source files](NATIVE-VMAF.md#compare-the-same-frames).
+
 ## Compare interlaced and progressive video
 
 On **Mac 11.3 and later** load the recordings with **Choose file**, then open **Cadence → Deinterlace**. On an interlaced deck choose **Top first** or **Bottom first** according to capture order. **One per frame** keeps the first field's moment at the input frame rate. **One per field** shows consecutive moments, for example 25 to 50 or 30000/1001 to 60000/1001 pictures per second. Leave a progressive deck on **Off**. Select **Compare clips** or **Inspect**. **Play** still plays the original files. The hosted browser player has no native field reader.

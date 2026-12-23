@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 12.4 development · Review the presentation clock
+
+* [Check exact or nearby timestamps](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) with the comparison CLI. Review clock gaps, variable frame rates, likely rate omissions, repeated selections and accepted display time without altering the scoring map.
+* Use `--match-profile scaled-vmaf` to reproduce the native scaled player’s matcher settings in CLI comparisons. On Alpine Light the option recovered the same 138 pairs and distances as the Mac, with 54 pictures left unpaired. Default settings remain unchanged.
+* The [Alpine Light example](https://ensomnia.net/hls-video-gallery/bench.html#tape-alpine) now supports the full 360p and 180p demo files in the hosted VMAF player. Choose **Load both → VMAF → Run VMAF**.
+
 ## Beta 12.3 development · Scaled VMAF in the browser and Mac 11.5
 
 * Run offline VMAF on differently sized MP4s. Fit the encode to the reference display by default and score only matched pictures. The [size budget](NATIVE-VMAF.md#which-clips-work) covers both complete Alpine light clips.

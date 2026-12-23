@@ -10,6 +10,8 @@ Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**
 
 **Different frame sizes?** In Beta 12.3 development, put **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **VMAF → Run VMAF** in the browser or Mac build 11.5. B fits A’s 640 × 360 picture automatically. Only matched pairs count. [See scoring limits and compare the two runs](NATIVE-VMAF.md#which-clips-work). For custom sizing on Mac and the CLI, [choose a target and check luma range](PICTURE-QUALITY.md#compare-different-picture-sizes).
 
+**Different frame rates?** [Review clock gaps and rate changes](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) with `tools/framealign-lab --compare --timing exact` or select nearby times with `--timing nearest --tolerance 1/60`. Both preserve the original scored pairs.
+
 **Interlaced broadcast and progressive stream?** In Mac development build 11.5, open **Cadence → Deinterlace**, choose the first field on the interlaced deck and leave the progressive deck on **Off**. The [field timing guide](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) covers the controls, exact source timestamps and a two-file command. The hosted player uses the browser decoder.
 
 [Run an encoding experiment](EXPERIMENTS.md) on Mac or from the command line to compare up to six encodes, change frame rate, add audio and repeat a saved run.
