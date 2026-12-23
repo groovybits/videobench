@@ -15,7 +15,9 @@ def render(root):
     catalog = version(assets/'tapes.js')
     js = (PLAYER/'bench.js').read_text()
     html = (PLAYER/'index.html').read_text()
-    assert html.count('src="./bench.js?v=patch81"') == 1
+    modules = re.findall(r'<script type="module" src="\./bench\.js\?v=[A-Za-z0-9._-]+"></script>', html)
+    if len(modules) != 1:
+        raise ValueError('Expected one versioned player module')
     assert js.endswith('clear();\n') and "function select(side," in js
     js = js.replace("from './", "from '/lab/videobench/").replace("new URL('./engine/", "new URL('/lab/videobench/engine/")
     js = js.replace('No uploads or persistent storage.', 'Optional local tape storage on Save.')
@@ -24,7 +26,7 @@ def render(root):
     style = assets/'shelf.css'
     style.write_bytes((HERE/'shelf.css').read_bytes())
     html = html.replace('href="../','href="/lab/').replace('src="../','src="/lab/').replace('href="./','href="/lab/videobench/')
-    html = html.replace('<script type="module" src="./bench.js?v=patch81"></script>',
+    html = html.replace(modules[0],
         f'<link rel="stylesheet" href="assets/{version(style)}">\n<script defer src="assets/{catalog}"></script>\n<script type="module" src="assets/{version(script)}"></script>')
     html = html.replace('<a href="/lab/#framealign">FrameAlign</a>', '<button type="button" id="show-tapes">Tapes</button>')
     assert html.count('id="show-tapes"') == 1

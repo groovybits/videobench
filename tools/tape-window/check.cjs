@@ -39,6 +39,31 @@ const base='https://ensomnia.net/hls-video-gallery/';
  await p.waitForSelector('#download:enabled',{timeout:30000});
  await p.click('#show-tapes');
  await p.fill('#tape-title','My <test> & tape');
+ // Simulate a full disk after the metadata write. A retry must save exactly one complete tape.
+ await p.evaluate(()=>{
+   const add=IDBObjectStore.prototype.add;
+   IDBObjectStore.prototype.add=function(...args){
+     if(this.transaction.db.name!=='groovy-video-tapes'||this.name!=='media')return add.apply(this,args);
+     IDBObjectStore.prototype.add=add;
+     throw new DOMException('Simulated quota failure','QuotaExceededError');
+   };
+ });
+ await p.click('#save-tape');
+ await p.waitForFunction(()=>document.querySelector('#tape-message').textContent.includes('storage is full'));
+ assert.equal(await p.isEnabled('#save-tape'),true);
+ assert.equal(await p.inputValue('#tape-title'),'My <test> & tape');
+ const counts=await p.evaluate(()=>new Promise((resolve,reject)=>{
+   const req=indexedDB.open('groovy-video-tapes');
+   req.onerror=()=>reject(req.error);
+   req.onsuccess=()=>{
+     const db=req.result, tx=db.transaction(['cards','media']);
+     const cards=tx.objectStore('cards').count(), media=tx.objectStore('media').count();
+     tx.oncomplete=()=>resolve([cards.result,media.result]);
+     tx.onabort=()=>reject(tx.error);
+     db.close();
+   };
+ }));
+ assert.deepEqual(counts,[0,0]);
  await p.click('#save-tape');
  await p.waitForSelector('#local-tapes article');
  assert.match(await p.textContent('#local-tapes'),/pairs/);
@@ -64,6 +89,23 @@ const base='https://ensomnia.net/hls-video-gallery/';
  await p.getByRole('button',{name:'Report ↓'}).click();
  const report=JSON.parse(fs.readFileSync(await (await capture).path()));
  assert(report.pairs.length>0);
+ // A second tab can lose access to media. Never replace working decks with half a comparison.
+ await p.evaluate(()=>new Promise((resolve,reject)=>{
+   const req=indexedDB.open('groovy-video-tapes');
+   req.onerror=()=>reject(req.error);
+   req.onsuccess=()=>{
+     const db=req.result, tx=db.transaction('media','readwrite');
+     const cursor=tx.objectStore('media').openCursor();
+     cursor.onsuccess=()=>cursor.result.update({a:cursor.result.value.a});
+     tx.oncomplete=()=>resolve();
+     tx.onabort=()=>reject(tx.error);
+     db.close();
+   };
+ }));
+ await p.getByRole('button',{name:'Load',exact:true}).click();
+ await p.waitForFunction(()=>document.querySelector('#tape-message').textContent.includes('unavailable'));
+ assert(await p.isVisible('#tape-window'));
+ assert(!/Current 360p/.test(await p.textContent('#name-a')));
  await p.getByRole('button',{name:'Delete'}).click();
  await p.waitForSelector('#local-tapes article',{state:'detached'});
  await p.setViewportSize({width:390,height:844});
@@ -88,6 +130,6 @@ const base='https://ensomnia.net/hls-video-gallery/';
  await p.waitForFunction(()=>document.querySelector('#timeline').value>0);
  assert.equal(requests.filter(v=>v.endsWith('.mp4')).length,count);
  assert.deepEqual(errors,[]);
- console.log('Gallery report, explicit public load, compare, local save, reload, second window, playback, export, delete and 390px layout passed.',report.pairs.length,'preview pairs.');
+ console.log('Gallery report, explicit public load, compare, quota rollback, retry, reload, second window, playback, export, incomplete tape, delete and 390px layout passed.',report.pairs.length,'preview pairs.');
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

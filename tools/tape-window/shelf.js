@@ -62,7 +62,10 @@ function mountTapes() {
         } finally { busy = false; controls(); }
     }
     function restore(media,card) {
-        if (task || !sides.some(k=>media?.[k] instanceof File) ||
+        // A legacy comparison always needs two inputs. New cards also record single-deck saves.
+        const expected = card.decks ?? (card.report ? sides.join('') : null);
+        const available = sides.filter(k=>media?.[k] != null).join('');
+        if (task || !available || (expected !== null && expected !== available) ||
             !sides.every(k=>media[k] == null || (media[k] instanceof File && media[k].size))) {
             message('This tape is unavailable. Refresh the shelf and try again.');
             return;
@@ -139,7 +142,7 @@ function mountTapes() {
             skipped:result.skipped, partial:result.partial, truncated:result.truncated, seek:result.seek
         };
         const summary = sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');
-        const card = {title:label,created,id,summary,a:$('start-a').value,b:$('start-b').value,span:$('span').value,report};
+        const card = {title:label,created,id,summary,decks:sides.filter(k=>media[k]).join(''),a:$('start-a').value,b:$('start-b').value,span:$('span').value,report};
         await transaction('readwrite',(cards,blobs)=>{cards.add(card,id);blobs.add(media,id);});
         title.value = '';
         await refresh();

@@ -18,4 +18,6 @@ python3 build.py /path/to/staged/hls-video-gallery
 node check.cjs /path/to/staged/hls-video-gallery
 ```
 
-The builder reads the normal player markup and module, adjusts asset paths, and appends the optional tape controls. It leaves the ordinary player, its storage policy and the Mac bundle untouched. The test intercepts all requests. It checks that files are requested only after selection and that restoring a tape needs no new media request. This is a browser preview. The desktop app still needs persistence and lifecycle checks before integrating this extension.
+The builder reads the normal player markup and module, adjusts asset paths, and appends the optional tape controls. It leaves the ordinary player, its storage policy and the Mac bundle untouched. The test intercepts all requests. It checks that files are requested only after selection and that restoring a tape needs no new media request. It simulates a quota failure while writing the media and checks that no metadata survives the failed save. It retries the save, opens both decks in another window and tests that an incomplete tape cannot load as a single deck. Earlier single-deck saves remain readable.
+
+This is a browser preview. The desktop app still needs persistence and lifecycle checks before integrating this extension.
