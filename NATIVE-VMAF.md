@@ -12,7 +12,7 @@ If a run stops, look beside **Retry VMAF** for the reason. Check the deck named 
 
 ## Which clips work?
 
-In Beta 12.3 development, try **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **Run VMAF**. Both the browser and Mac build 11.5 fit B to A’s display size, 640 × 360 in this example. The default bicubic resize preserves the picture shape and adds black borders if needed. Keep the reference in A across runs. Swapping decks changes the scoring size and the meaning of the score.
+In Beta 12, try **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **Run VMAF**. Both the browser and Mac build 12.0 fit B to A’s display size, 640 × 360 in this example. The default bicubic resize preserves the picture shape and adds black borders if needed. Keep the reference in A across runs. Swapping decks changes the scoring size and the meaning of the score.
 
 Use two complete local MP4s, each self-contained with one progressive video track. Preview start times and analysis length do not trim the files. Prepare excerpts separately.
 

@@ -39,7 +39,7 @@ def render(root):
         f'<script defer src="assets/{catalog}"></script>\n<script type="module" src="assets/{version(script)}"></script>')
     assert html.count('id="show-tapes"') == html.count('id="tape-window"') == 1
     html = html.replace('https://ensomnia.net/hls-video-gallery/bench.html#shelf', './').replace('Open public test tapes ↗','Browse the HLS gallery ↗')
-    html = html.replace('Original files stay on this device.', 'Save tapes only on trusted devices.').replace('>Beta 11</a>','>Beta 11 · Archive preview</a>')
+    html = html.replace('Original files stay on this device.', 'Save tapes only on trusted devices.').replace('>Beta 12</a>','>Beta 12 · Archive preview</a>')
     html = re.sub('<title>.*?</title>','<title>GroovyVideoBench · Tape archive preview</title>',html)
     html = re.sub('<meta name="robots"[^>]*>','<meta name="robots" content="noindex,follow">',html)
     (root/'bench.html').write_text(html)

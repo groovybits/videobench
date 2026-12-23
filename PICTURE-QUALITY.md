@@ -4,7 +4,7 @@ A 1080i broadcast and a 720p stream can show the same event. First identify the 
 
 ## Compare different picture sizes
 
-In Beta 12.3 development, load the **Alpine Light** 360p reference in A and the 180p encode in B. Choose **Compare clips** for matching and the wipe. To measure quality separately, open **VMAF → Run VMAF**. Both original files have 192 frames. By default, the player fits B to A’s 640 × 360 display grid using bicubic scaling. The report shows the working size, model scores, matched frames and unpaired counts on each deck.
+In Beta 12, load the **Alpine Light** 360p reference in A and the 180p encode in B. Choose **Compare clips** for matching and the wipe. To measure quality separately, open **VMAF → Run VMAF**. Both original files have 192 frames. By default, the player fits B to A’s 640 × 360 display grid using bicubic scaling. The report shows the working size, model scores, matched frames and unpaired counts on each deck.
 
 ### Offline VMAF in the browser and Mac app
 
@@ -37,7 +37,7 @@ The CLI counts the original Y samples before cropping, field processing or scali
 
 ### Measure precision before conversion
 
-Beta 12.3 development adds [per-plane evidence](tools/precision_evidence.py) to the `--compare --picture` command above. In `results.json`, check these fields.
+Beta 12 adds [per-plane evidence](tools/precision_evidence.py) to the `--compare --picture` command above. In `results.json`, check these fields.
 
 * `scan.a.working.source_precision` and `scan.b.working.source_precision` describe Y, Cb and Cr before cropping, scaling or range conversion. For 10-bit inputs they count each of the four possible low-bit patterns and estimate how many samples would change in a 10→8→10 conversion. The simulation rounds to nearest with ties up, clamps to storage limits and uses the declared range.
 * `source_precision_comparison` flags possible 10→8 or 10→8→10 loss across the full sources. A flat plane can be inconclusive. Compression or dithering can hide a previous conversion. Expanding 8-bit codes cannot recover discarded detail.

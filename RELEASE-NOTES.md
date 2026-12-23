@@ -1,11 +1,11 @@
-# GroovyVideoBench · Beta 11
+# GroovyVideoBench · Beta 12
 
-Find the packet behind a matched picture. Compare two short MPEG-TS recordings with the [local tools](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/transport/COMPARE.md), then open the JSON report in **Streams**. Inspect both clocks, program and PID changes, continuity errors and gaps. Step through splice cues, AVC or HEVC video metadata and supported CEA-608 and CEA-708 captions.
+Compare a master and an encode at different resolutions. Open [Alpine Light](https://ensomnia.net/hls-video-gallery/bench.html#tape-alpine), load both clips and choose **VMAF → Run VMAF**. The browser and Mac fit the encode to the reference for this offline measurement. Check the accepted pair count beside the scores.
 
-* [Check supported measurements](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/transport/FILE-EVIDENCE.md). Use trusted, single-program recordings with 188-byte packets and one MPEG-2, AVC or HEVC video stream. The report generator runs separately. Picture preview requires compatible AVC recordings.
-* Caption text export is opt-in. Keep reports local when they contain private information. Teletext signaling does not establish text decoding. OP-47 payload decoding remains unverified.
-* Recorded timestamps cannot measure live packet arrival jitter. A splice cue alone cannot prove that an ad aired.
+* [Picture and sound](https://ensomnia.net/lab/videobench/) · Inspect near-black and still intervals on either deck. Follow a paired moment or inspect an unpaired section. Compare audio and switch speakers.
+* [Picture preparation](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.12/PICTURE-QUALITY.md) · Set field order and output cadence, fit the display grid and check range. The CLI traces level excursions, precision clues, blocky regions and motion detail. The timing view keeps clock gaps separate from scoreable pairs.
+* In the Mac MPEG-TS tab, follow the selected program back to original packet positions. Unknown timestamps stay unlinked.
+* [Formats and measurements](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.12/tests/broadcast/BROADCAST.md) · Review generated MXF, SD and HD checks and the separate browser and native limits. PQ and HLG are outside this SDR scoring profile. The indicators can miss defects.
+* [Offline VMAF](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.12/NATIVE-VMAF.md) · Check supported files and the scoring model. Scores describe accepted pairs only. Never use the scoring pass for live feed switching.
 
-For regular clips, open [GroovyVideoBench](https://ensomnia.net/lab/videobench/), choose **Encode** to make a copy or use **VMAF** and **Run VMAF** on compatible completed local files. [Scoring limits](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/NATIVE-VMAF.md) apply.
-
-The [coordinated suite](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/suite.json) keeps FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4 unchanged. [Run at home](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/HOME.md) · [Changes](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/CHANGELOG.md) · [Previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10)
+The [suite](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.12/suite.json) retains FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. [Run locally](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.12/HOME.md) · [Changes](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.12/CHANGELOG.md) · [Previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11)

@@ -1,19 +1,19 @@
-# Ensomnia Labs video tools · Beta 11
+# Ensomnia Labs video tools · Beta 12
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 11 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11) for available builds. For rollback use the [Beta 10 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10).
+**Beta 12 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12) for available builds. For rollback use the [Beta 11 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11).
 
 [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.11` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-beta.12` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.11) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.11) | Rust CLI and library, source version `0.3.0-beta.10` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.11) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
-| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.11) | Version 1.5.4, delivery and quality inspection |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.12) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.12) | Rust CLI and library, source version `0.3.0-beta.10` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.12) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
+| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.12) | Version 1.5.4, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -73,7 +73,7 @@ Local playback runs to the end by default, including on Labs. To limit playback 
 
 **Compare clips** and **Inspect separately** analyze the rest of each local file. Set **Analysis length** in seconds for a shorter selection. For long intervals, **Overview** samples across the selection. The browser can miss presentations. Only accepted pairs receive comparison scores. [URL limits](SECURITY.md) remain four seconds, 240 pictures, 20 MiB and 1080p per deck.
 
-**Run VMAF** in Beta 12.3 development scores matched pictures from completed local files of different sizes. The [picture guide](PICTURE-QUALITY.md#offline-vmaf-in-the-browser-and-mac-app) explains the 8-bit scoring limits and how the reference size affects the frame budget.
+**Run VMAF** in Beta 12 scores matched pictures from completed local files of different sizes. The [picture guide](PICTURE-QUALITY.md#offline-vmaf-in-the-browser-and-mac-app) explains the 8-bit scoring limits and how the reference size affects the frame budget.
 
 **Run demo** includes a missing picture and two tones. Choose **Loop** and **Play** to repeat the same 23 scored pairs. The graphs, printout and CSV describe one sample.
 
@@ -115,7 +115,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.11
+tag=suite-v0.2.0-beta.12
 for repo in videobench framealign ffmpeg-phalign hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -290,7 +290,7 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **Picture and audio instruments**
 
-**In progress · Beta 12** · Check field timing, scaling and color range before comparing picture and audio measurements.
+**Beta 12 · [Picture and audio instruments](PICTURE-QUALITY.md)** · Check field timing, scaling and color range before comparing measurements.
 
 **12.1 · Development verified** · [Mac and CLI field preparation](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) keeps source times and field identity. Progressive inputs bypass deinterlacing. Repeated fields need separate telecine review.
 
@@ -300,7 +300,7 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **12.4 · CLI development verified** · [Review frame rates and gaps](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) on a shared clock. Exact and nearest-time views report elapsed coverage, expected rate omissions and reuse without changing the scoring map.
 
-**12.5 · Development** · [Locate picture defects](PICTURE-QUALITY.md#locate-picture-defects) on each deck. Review near-black and still intervals, precision, levels, blockiness and motion. Keep unmatched positions separate from evidence of an added defect. Check the [format matrix](tests/broadcast/BROADCAST.md) and native measurements before packaging Beta 12.
+**12.5 · Picture defects** · [Locate picture defects](PICTURE-QUALITY.md#locate-picture-defects) on each deck. Review near-black and still intervals, precision, levels, blockiness and motion. Keep unmatched positions separate from evidence of an added defect. Check the [format matrix](tests/broadcast/BROADCAST.md) and native measurements when interpreting results.
 
 On Mac, trace selected SPTS and MPTS services to the original video packet in **MPEG-TS**. Check the program, video PID, audio PID when present, and 90 kHz clock. Positions require a verified packet header, unique timestamps and one clock translation. Unverified positions remain unavailable. Use the [separate recording report](transport/COMPARE.md) for supported caption and splice details.
 
@@ -315,6 +315,8 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 **Exit check** · Match graphs to native measurements and known synthetic defects. Distinguish browser previews from native, full-resolution analysis. Preserve both audio tracks and active speaker selection during review.
 
 #### Beta 13 · 0.2.0-beta.13
+
+**In progress · Beta 13** · Review scenes and repeat shots, collect blind ratings and check encoder choices against new encodes.
 
 **Scenes, ratings and encoder decisions**
 

@@ -1,5 +1,9 @@
 # GroovyVideoBench changes
 
+## Beta 12 · Picture and audio instruments
+
+The coordinated build includes the development steps below. [Try the two resolutions](https://ensomnia.net/hls-video-gallery/bench.html#tape-alpine), review [the format checks](tests/broadcast/BROADCAST.md) and read [the measurement limits](PICTURE-QUALITY.md).
+
 ## Beta 12.5 development · Locate picture defects
 
 * [Jump to near-black and still intervals](PICTURE-QUALITY.md#locate-picture-defects) in the preview and export each run with its deck and pair status. Gaps and insufficient history stay visible.

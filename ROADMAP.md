@@ -1,10 +1,10 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 11 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.11) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.11). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
+**Beta 12 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.12) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.12). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
-**Working now · [Beta 12.5](#beta-12--picture-and-audio-instruments)** · Locate picture defects, check selected transport programs against the picture clock and verify the candidate. The numbered steps inside Beta 12 are development checkpoints. The release link above identifies the latest published set.
+**Working now · [Beta 13](#beta-13--scenes-ratings-and-encoder-decisions)** · Review scenes, blind ratings and encoder choices. The release link above identifies the latest published set.
 
 | Milestone | What changes |
 | --- | --- |
@@ -15,7 +15,7 @@
 | [RC1](#rc1--freeze-and-reproduce) | Freeze one build set and evaluate the held-out material. |
 | [Stable 0.2.0](#stable-020--ship-the-tested-set) | Verify downloads and publish the tested set with limits and recovery instructions. |
 
-**Earlier releases · Betas 7–11**
+**Earlier releases · Betas 7–12**
 
 ## Beta 7 · Review the same moment
 
@@ -98,7 +98,7 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **Player update · Mac 11.2 and the shared web bench** · **MPEG-TS** graphs packet share, clock spacing and errors directly from a recording. Choose programs independently on A and B. Mac can play a supported service from a multiplex. [Paired reports](transport/COMPARE.md) follow the chosen programs and video PIDs back to the original packets. **Tapes** opens the local archive. **VMAF** scores eligible completed files on request. A converted playback preview cannot be scored as an original.
 
-**In progress · Beta 12** · Check field timing, scaling and color range before comparing picture and audio measurements.
+**Beta 12 · [Picture and audio instruments](PICTURE-QUALITY.md)** · Check field timing, scaling and color range before comparing measurements.
 
 **12.1 · Development verified** · [Mac and CLI field preparation](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) keeps source times and field identity. Progressive inputs bypass deinterlacing. Repeated fields need separate telecine review.
 
@@ -108,7 +108,7 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **12.4 · CLI development verified** · [Review frame rates and gaps](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) on a shared clock. Exact and nearest-time views report elapsed coverage, expected rate omissions and reuse without changing the scoring map.
 
-**12.5 · Development** · [Locate picture defects](PICTURE-QUALITY.md#locate-picture-defects) on each deck. Review near-black and still intervals, precision, levels, blockiness and motion. Keep unmatched positions separate from evidence of an added defect. Check the [format matrix](tests/broadcast/BROADCAST.md) and native measurements before packaging Beta 12.
+**12.5 · Picture defects** · [Locate picture defects](PICTURE-QUALITY.md#locate-picture-defects) on each deck. Review near-black and still intervals, precision, levels, blockiness and motion. Keep unmatched positions separate from evidence of an added defect. Check the [format matrix](tests/broadcast/BROADCAST.md) and native measurements when interpreting results.
 
 On Mac, trace selected SPTS and MPTS services to the original video packet in **MPEG-TS**. Check the program, video PID, audio PID when present, and 90 kHz clock. Positions require a verified packet header, unique timestamps and one clock translation. Unverified positions remain unavailable. Use the [separate recording report](transport/COMPARE.md) for supported caption and splice details.
 
@@ -123,6 +123,8 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 **Exit check** · Match graphs to native measurements and known synthetic defects. Distinguish browser previews from native, full-resolution analysis. Preserve both audio tracks and active speaker selection during review.
 
 ## Beta 13 · Scenes, ratings and encoder decisions
+
+**In progress · Beta 13** · Review scenes and repeat shots, collect blind ratings and check encoder choices against new encodes.
 
 Mark and split scenes using perceptual and pixel differences. Index scene fingerprints, repeated shots and possible commercial or break segments. Keep candidate labels distinct from confirmed identifications. Compare runs across scenes and variants by quality, size, speed and coverage. Add randomized blind review, repeat trials, reviewer notes and attributable exports. A single opinion stays an individual score.
 

@@ -6,17 +6,17 @@ Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**
 
 **MPEG-TS** graphs a local recording directly. Choose **Scan A** or **Scan B**, then select a program and a stream. The web bench and Mac graph PID traffic and clock spacing with packet error markers. The Mac source decks also support playback for compatible H.264 and HEVC services. Local recordings stay on your device.
 
-**Mac development build** · Compare compatible TS recordings with **Choose file**. In **MPEG-TS**, look for **Selected TS pictures**. Step through the pairs and compare the original video PID, packet position and presentation timestamp. The link needs unique timestamps and at most 4,096 video packets per service. A scan without a verified clock map still shows transport measurements.
+**Mac 12.0** · Compare compatible TS recordings with **Choose file**. In **MPEG-TS**, look for **Selected TS pictures**. Step through the pairs and compare the original video PID, packet position and presentation timestamp. The link needs unique timestamps and at most 4,096 video packets per service. A scan without a verified clock map still shows transport measurements.
 
 [Compare recorded MPEG-TS files](transport/COMPARE.md) with the optional local tools. Open the report in **Streams** to trace a picture to its packet, inspect clocks and splices, or compare supported captions.
 
-**Where did the picture change?** In the development build, open **Picture → Preview signals → Intervals** for near-black and still runs. Check both decks and unpaired sections. [Inspect levels, precision, blockiness and motion in the CLI report](PICTURE-QUALITY.md#locate-picture-defects).
+**Where did the picture change?** Open **Picture → Preview signals → Intervals** for near-black and still runs. Check both decks and unpaired sections. [Inspect levels, precision, blockiness and motion in the CLI report](PICTURE-QUALITY.md#locate-picture-defects).
 
-**Different frame sizes?** In Beta 12.3 development, put **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **VMAF → Run VMAF** in the browser or Mac build 11.5. B fits A’s 640 × 360 picture automatically. Only matched pairs count. [See scoring limits and compare the two runs](NATIVE-VMAF.md#which-clips-work). For custom sizing on Mac and the CLI, [choose a target and check luma range](PICTURE-QUALITY.md#compare-different-picture-sizes).
+**Different frame sizes?** In Beta 12, put **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **VMAF → Run VMAF** in the browser or Mac build 12.0. B fits A’s 640 × 360 picture automatically. Only matched pairs count. [See scoring limits and compare the two runs](NATIVE-VMAF.md#which-clips-work). For custom sizing on Mac and the CLI, [choose a target and check luma range](PICTURE-QUALITY.md#compare-different-picture-sizes).
 
 **Different frame rates?** [Review clock gaps and rate changes](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) with `tools/framealign-lab --compare --timing exact` or select nearby times with `--timing nearest --tolerance 1/60`. Both preserve the original scored pairs.
 
-**Interlaced broadcast and progressive stream?** In Mac development build 11.5, open **Cadence → Deinterlace**, choose the first field on the interlaced deck and leave the progressive deck on **Off**. The [field timing guide](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) covers the controls, exact source timestamps and a two-file command. The hosted player uses the browser decoder.
+**Interlaced broadcast and progressive stream?** In Mac build 12.0, open **Cadence → Deinterlace**, choose the first field on the interlaced deck and leave the progressive deck on **Off**. The [field timing guide](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) covers the controls, exact source timestamps and a two-file command. The hosted player uses the browser decoder.
 
 [Run an encoding experiment](EXPERIMENTS.md) on Mac or from the command line to compare up to six encodes, change frame rate, add audio and repeat a saved run.
 
@@ -36,9 +36,9 @@ The player has used the GroovyVideoBench name since Beta 7. Beta 6 ships as Vide
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 11 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11) for available builds. For rollback use the [Beta 10 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10).
+**Beta 12 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12) for available builds. For rollback use the [Beta 11 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11).
 
-**Ensomnia Labs video tools · Beta 11** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Beta 12** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 

@@ -1,6 +1,6 @@
 # Broadcast input checks
 
-## Beta 12 development
+## Beta 12 input checks
 
 The [native comparison command](../../tools/framealign-lab) recovered **54 of 54 expected picture pairs** in nine generated file pairs with a known two-picture cut. Each run compared eight pictures in A with a re-encode of its last six in B. We checked the complete ordered map, from (2, 0) through (7, 5), and the two unmatched pictures at the head of A. These short controls test decoding, preparation and a known offset. They provide no estimate of field accuracy.
 
