@@ -1,5 +1,9 @@
 # GroovyVideoBench changes
 
+## Website · Link previews
+
+* [GroovyVideoBench](https://ensomnia.net/lab/videobench/) now shares a view of the working demo with its A/B wipe, tape decks and video scopes. [Render the card](tools/render-share-card.cjs) from the bundled demo without personal media. Earlier article images remain available.
+
 ## Beta 9 · Playback and matched quality
 
 * Beta 9 release checks use automated playback, decoder and export tests. Physical device testing is outside the release criteria.
