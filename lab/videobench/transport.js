@@ -39,6 +39,119 @@ function readDeck(deck) {
     }
 }
 
+const cueKinds=new Map([['Out','Out'],['In','In'],['ImmediateOut','Immediate out'],
+    ['ImmediateIn','Immediate in'],['Cancel','Cancel'],['TimeSignal','Time signal']]);
+const cueErrors=new Map([['length','Invalid length'],['header','Invalid header'],['crc','CRC mismatch'],
+    ['protected_or_version','Protected or unsupported version'],['unspecified_length','Unspecified length'],
+    ['stuffing','Invalid stuffing'],['components','Component splice unsupported'],
+    ['unsupported_command','Unsupported command'],['incomplete','Incomplete section'],['pointer','Invalid pointer']]);
+
+function validateCues({cues=[],cue_errors:errors=[],cue_descriptors:descriptors=[]},pids,packets) {
+    const valid=ok=>check(ok,'Invalid SCTE-35 cue or section error.');
+    valid(Array.isArray(cues) && Array.isArray(errors));
+    function span(r,n) {
+        valid(Array.isArray(r) && r.length===n && int(r[0],0,packets-1) && int(r[1],r[0],packets-1) &&
+            int(r[2],1,8190) && pids.has(r[2]));
+    }
+    for (const r of errors) { span(r,4); valid(cueErrors.has(r[3])); }
+    for (const r of cues) {
+        span(r,10);
+        const [,,,kind,id,pts,adjust,time,duration,auto]=r;
+        valid(cueKinds.has(kind) && (kind==='TimeSignal' ? id===null : int(id,0,0xffffffff)));
+        valid(raw(adjust) && (pts===null ? time===null :
+            (kind==='Out'||kind==='In'||kind==='TimeSignal') && raw(pts) && time===(pts+adjust)%cycle));
+        valid(duration===null ? auto===null :
+            kind!=='Cancel' && kind!=='TimeSignal' && raw(duration) && (auto===0 || auto===1));
+    }
+    const byte=x=>int(x,0,255), next=new Map();
+    valid(Array.isArray(descriptors));
+    for (const r of descriptors) {
+        valid(Array.isArray(r) && r.length===13);
+        const [index,n,tag,status,id,type,duration,num,count,sub,total,upid,length]=r;
+        valid(int(index,0,cues.length-1) && cues[index][3]==='TimeSignal' &&
+            n===(next.get(index)||0) && n<=2036 && byte(tag) && (tag===2 || status==='Unsupported'));
+        next.set(index,n+1);
+        if (status==='Segment') {
+            valid(int(id,0,0xffffffff) && [type,num,count,upid,length].every(byte) &&
+                (duration===null || int(duration,0,2**40-1)) &&
+                ((sub===null && total===null) || ([0x34,0x36,0x38,0x3a].includes(type) && byte(sub) && byte(total))));
+        } else if (status==='Cancel') valid(int(id,0,0xffffffff) && r.slice(5).every(x=>x===null));
+        else valid(['Unsupported','Components','Identifier','Length'].includes(status) && r.slice(4).every(x=>x===null));
+    }
+}
+
+function signedClock(ticks) {
+    const d=((ticks%cycle)+cycle)%cycle;
+    return d===cycle/2 ? null : d>cycle/2 ? d-cycle : d;
+}
+
+// Use the raw 33-bit PES clock already checked against each signed picture
+// time. Subtracting very large unwrapped JS timestamps could lose precision.
+function pictureOffset(decks,pairs) {
+    let offset=null;
+    for (const [i,j] of pairs) {
+        const a=decks[0].frames[i], b=decks[1].frames[j];
+        if (a[5]!=='Packet' || b[5]!=='Packet') continue;
+        const step=signedClock(b[3]-a[3]);
+        if (step===null || (offset!==null && offset!==step)) return null;
+        offset=step;
+    }
+    return offset;
+}
+
+// Mirror transport/examples/cue_diff.py. One group per splice event ID,
+// independent of PID. A time signal has no splice ID, even when it carries
+// a separately numbered segmentation descriptor. Retain the original rows.
+export function compareCues({decks,pairs}) {
+    const byEvent=new Map(), other=[], offset=pictureOffset(decks,pairs);
+    const reports=decks.map(d=>d.transport);
+    reports.forEach((t,side)=>{
+        const descriptors=new Map();
+        for (const row of t?.cue_descriptors || []) {
+            if (!descriptors.has(row[0])) descriptors.set(row[0],[]);
+            descriptors.get(row[0]).push(row);
+        }
+        function unpaired(r,kind,items=[]) {
+            const sides=[[],[]];
+            sides[side].push(r);
+            other.push({id:null,kind,sides,descriptors:items});
+        }
+        (t?.cues || []).forEach((r,i)=>{
+            const id=r[4];
+            if (id===null) { unpaired(r,'TimeSignal',descriptors.get(i)); return; }
+            if (!byEvent.has(id)) byEvent.set(id,{id,sides:[[],[]]});
+            byEvent.get(id).sides[side].push(r);
+        });
+        for (const r of t?.cue_errors || []) unpaired(r,'Error');
+    });
+    const groups=[...byEvent.values()].sort((a,b)=>a.id-b.id).concat(other);
+    for (const g of groups) {
+        const counts=g.sides.map(rows=>new Set(rows.map(r=>JSON.stringify(r.slice(3)))).size);
+        g.repeats=g.sides.map((rows,s)=>rows.length-counts[s]);
+        g.cancels=g.sides.map(rows=>rows.filter(r=>r[3]==='Cancel').length);
+        g.pictureDelta=offset;
+        g.delta=null;
+        const [a,b]=g.sides.map(rows=>rows[0]);
+        if (g.kind==='Error') g.state='Section error';
+        else if (g.id===null) g.state='No splice event ID';
+        else if (g.cancels.some(Boolean)) g.state='Cancelled';
+        else if (!a || !b) {
+            const side=a?1:0;
+            g.state=(reports[side]?.cues?'Missing ':'Unreported ')+'AB'[side];
+        } else if (counts.some(n=>n>1)) g.state='Ambiguous';
+        else if (a[3]!==b[3] || a[8]!==b[8] || a[9]!==b[9]) g.state='Command changed';
+        else if (a[7]===null || b[7]===null) g.state='No scheduled PTS';
+        else if (offset===null) g.state='No consistent picture offset';
+        else {
+            const corrected=b[7]-a[7]-offset;
+            g.delta=signedClock(corrected);
+            g.wrapped=g.delta!==null && g.delta!==corrected;
+            g.state=g.delta===null?'Ambiguous half-cycle':g.delta?'Shifted':'Same time';
+        }
+    }
+    return groups;
+}
+
 function validateCounters(deck) {
     const t=deck.transport;
     const packets=deck.bytes/188, modulus=cycle*300, totals=new Map(), events=new Map();
@@ -55,6 +168,7 @@ function validateCounters(deck) {
         count+=n;
     }
     valid(count===packets && totals.has(deck.pid));
+    validateCues(t,totals,packets);
     let barrier=-1, clock=null;
     for (const r of t.tables) {
         row(r,7);
@@ -325,10 +439,133 @@ function mountCounters(card, data, side, jump) {
     };
 }
 
+// Show one group at a time, even for reports with thousands of sections.
+function mountCues(panel,data) {
+    panel.replaceChildren();
+    const reports=data.decks.map(d=>d.transport);
+    panel.hidden=!reports.some(t=>t?.cues || t?.cue_errors);
+    if (panel.hidden) return;
+    function add(parent,tag,text='',style='') {
+        const node=document.createElement(tag);
+        node.textContent=text;
+        if (style) node.className=style;
+        parent.append(node);
+        return node;
+    }
+    function button(parent,text,action) {
+        const btn=add(parent,'button',text,'console-key');
+        btn.type='button';
+        btn.onclick=action;
+        return btn;
+    }
+    const groups=compareCues(data);
+    const counts=reports.map((t,s)=>'AB'[s]+' '+(t.cues?.length??'—')).join(' / ');
+    const errors=reports.reduce((n,t)=>n+(t.cue_errors?.length||0),0);
+    add(panel,'summary','Recorded SCTE-35 cues · '+counts+(errors?' · Errors '+errors:''));
+    if (!groups.length) {
+        add(panel,'p','No cue observations in this report.');
+        return;
+    }
+    const nav=add(panel,'div','','ts-scrub');
+    const prev=button(nav,'◀',()=>{slider.stepDown();draw();});
+    const label=add(nav,'label');
+    const title=add(label,'span');
+    const slider=add(label,'input');
+    slider.type='range';
+    slider.min=0;
+    slider.max=groups.length-1;
+    slider.value=0;
+    slider.disabled=groups.length===1;
+    const next=button(nav,'▶',()=>{slider.stepUp();draw();});
+    prev.id='ts-cue-prev';
+    next.id='ts-cue-next';
+    title.id='ts-cue-label';
+    prev.setAttribute('aria-label','Previous cue');
+    next.setAttribute('aria-label','Next cue');
+    const status=add(panel,'p');
+    status.id='ts-cue-status';
+    status.setAttribute('role','status');
+    const clock=groups[0].pictureDelta;
+    add(panel,'p','Picture offset B − A · '+(clock===null?'Unresolved':clock+' ticks')).id='ts-cue-clock';
+    const cards=add(panel,'div','','ts-decks');
+    function descriptors(card,items,letter) {
+        let index=0;
+        const line=add(card,'p','','ts-descriptor');
+        const hex=n=>'0x'+n.toString(16).toUpperCase().padStart(2,'0');
+        function show() {
+            const [,,tag,status,id,type,duration,num,count,sub,total,upid,length]=items[index];
+            let text='Descriptor '+(index+1)+'/'+items.length+' · ';
+            if (status==='Segment') text+='Segment ID '+id+' · Type '+hex(type)+' · '+num+'/'+count+
+                (sub===null?'':' · Subsegment '+sub+'/'+total)+
+                (duration===null?'':' · '+duration+' ticks')+' · UPID '+hex(upid)+' ('+length+' bytes)';
+            else if (status==='Cancel') text+='Segment ID '+id+' cancelled';
+            else text+='Tag '+hex(tag)+' · '+({Components:'Component scope unsupported',
+                Length:'Invalid length',Identifier:'Unexpected identifier',Unsupported:'Unsupported tag'})[status];
+            line.textContent=text;
+        }
+        if (items.length>1) button(card,'Next descriptor',()=>{
+            index=(index+1)%items.length;
+            show();
+        }).setAttribute('aria-label','Next descriptor on '+letter);
+        show();
+    }
+    function detail(g,rows,s) {
+        const card=add(cards,'article'), letter='AB'[s];
+        const heading=add(card,'h3',letter);
+        if (!rows.length) {
+            add(card,'p',reports[s].cues?'No corresponding record':'Cues not reported');
+            return;
+        }
+        const location=add(card,'p'), timing=add(card,'p');
+        let index=0;
+        function show() {
+            const [first,last,pid,kind,,pts,adjust,time,duration,auto]=rows[index];
+            heading.textContent=letter+' · PID '+pid+(g.cancels[s]?' · Cancelled':'');
+            location.textContent=(first===last?'Packet '+first:'Packets '+first+'–'+last)+
+                (rows.length>1?' · Record '+(index+1)+'/'+rows.length:'');
+            if (g.kind==='Error') { timing.textContent=cueErrors.get(kind); return; }
+            let text=cueKinds.get(kind);
+            if (time!==null) text+=' · PTS '+time+' ('+(time/90000).toFixed(3)+' s)'+
+                (adjust?' · '+pts+' + '+adjust+(pts+adjust>=cycle?' wrapped':''):'');
+            else if (kind!=='Cancel') text+=' · No scheduled PTS';
+            if (duration!==null) text+=' · Duration '+duration+' ticks · Auto return '+(auto?'on':'off');
+            timing.textContent=text;
+        }
+        if (g.repeats[s]) add(card,'p',g.repeats[s]+(g.repeats[s]===1?' repeat':' repeats'));
+        if (rows.length>1) button(card,'Next record',()=>{
+            index=(index+1)%rows.length;
+            show();
+        }).setAttribute('aria-label','Next record on '+letter);
+        show();
+        if (g.descriptors?.length) descriptors(card,g.descriptors,letter);
+    }
+    function draw() {
+        const index=slider.valueAsNumber, g=groups[index];
+        prev.disabled=index===0;
+        next.disabled=index===groups.length-1;
+        title.textContent=(index+1)+'/'+groups.length+' · '+
+            (g.id===null?(cueKinds.get(g.kind)||'Section error'):'Event '+g.id);
+        slider.setAttribute('aria-valuetext',title.textContent);
+        const sign=g.delta>0?'+':'';
+        status.textContent=g.delta===null?g.state+' · Δ PTS unavailable':
+            g.state+' · Δ B − A against pictures '+sign+Number((g.delta/90).toFixed(3))+' ms ('+sign+g.delta+' ticks)'+
+            (g.wrapped?' · Across wrap':'');
+        cards.replaceChildren();
+        g.sides.forEach((rows,s)=>detail(g,rows,s));
+    }
+    slider.oninput=draw;
+    draw();
+    add(panel,'p','Δ compares scheduled times for the same splice event ID after subtracting the matched picture offset. '+
+        'Clocks use 90 kHz ticks. A signal alone cannot confirm a break.');
+}
+
 export function mountTransport(pause) {
     const el=id=>document.getElementById('ts-'+id);
     const view=el('view'), file=el('file'), knobs=el('selector'), slider=el('position');
     const mode=el('mode'), state=el('status'), verify=el('verify');
+    const cues=document.createElement('details');
+    cues.id='ts-cues';
+    el('counters').before(cues);
     let data=null, ticket=0, range=null, verified=false, counters=[];
     const note=text=>state.textContent=text;
     function draw() {
@@ -377,6 +614,7 @@ export function mountTransport(pause) {
             ' / B '+(data.decks[1].frames.length-n);
         const available=!!data.decks[0].transport;
         el('counters').hidden=!available;
+        mountCues(cues,data);
         counters=available?data.decks.map((deck,s)=>mountCounters(el('stats-'+s),data,s,jump)):[];
         knobs.hidden=false;
         el('help').open=false;
@@ -387,6 +625,9 @@ export function mountTransport(pause) {
         data=null;
         counters=[];
         el('counters').open=false;
+        cues.open=false;
+        cues.hidden=true;
+        cues.replaceChildren();
         for (const s of [0,1]) el('stats-'+s).replaceChildren();
         verified=false;
         verify.hidden=knobs.hidden=true;

@@ -180,7 +180,9 @@ def compare(left, right, console=False, known_continuous=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--json", action="store_true", help="write a bounded console report instead of TSV")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--cues", action="store_true", help="summarize recorded splice events by ID in JSON")
+    mode.add_argument("--json", action="store_true", help="write a bounded console report instead of TSV")
     parser.add_argument("--known-continuous", action="store_true",
                         help="confirm continuity of both recordings to estimate rates in JSON")
     parser.add_argument("reference", type=Path)
@@ -188,9 +190,15 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.known_continuous and not args.json:
         parser.error("--known-continuous needs --json")
-    result = compare(args.reference, args.candidate, console=args.json,
+    result = compare(args.reference, args.candidate, console=args.json or args.cues,
                      known_continuous=args.known_continuous)
-    if args.json:
+    if args.cues:
+        compare_cues = runpy.run_path(str(Path(__file__).with_name("cue_diff.py")))["compare_cues"]
+        summary = json.dumps(compare_cues(json.loads(result)), separators=(",", ":"))
+        if len(summary) + 1 > MAX_JSON:
+            raise ValueError("cue summary exceeds 2 MiB")
+        print(summary)
+    elif args.json:
         sys.stdout.buffer.write(result)
     else:
         writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")

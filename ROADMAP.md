@@ -50,6 +50,8 @@ The existing regression suites protect working behavior. A new feature that brea
 
 ## Beta 10 · Run and save experiments
 
+**Beta 10 player update** · Choose **Encode**, pick a local master, then **Encode to B**. Run [VMAF](NATIVE-VMAF.md) directly on compatible completed clips. Browser encoding produces one silent H.264 copy. Mac 10.1 can make up to six copies. Recipes and saved reports are optional.
+
 **Beta 10 · [Encoding experiments](EXPERIMENTS.md)** · Use a local master and save each run in its own directory. Repeat with different settings. Compare signal changes only when the underlying picture pairs and times agree.
 
 Open a master, plan a set of encodes, choose a clip or the full file and run a queue. Use the same versioned settings and job runner from the Mac interface, standalone command line, batch files and scripts. Support explicit codec, quality, bitrate, speed, GOP, B-frame, pixel format, scale, rate and audio choices as available. Show unsupported settings before encoding.

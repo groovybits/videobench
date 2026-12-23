@@ -2,6 +2,8 @@
 
 ## Beta 11 · In development
 
+* Compare [recorded SCTE-35 cues](transport/CUES.md) in Streams and on the command line. Inspect packet spans, repeats, cancellations and missing commands. A timing difference requires a consistent clock offset from matched pictures. Cues alone cannot establish that an ad aired.
+
 * Add two independent development checks. [Replay accepted pairs](tests/quality/REPLAY.md) from the original files through native VMAF, compare decoded picture bytes in Chrome and [encode a generated MP4](tests/browser-encode/README.md) in offline Chrome. The direct player now supports [local browser scoring](NATIVE-VMAF.md) and silent H.264 copies.
 
 * Open a [transport report](transport/COMPARE.md) under **Streams**. Step through accepted pairs or unpaired spans, inspect each packet and its original timestamps, and check the two source files locally. Select a packet on either graph to locate the nearest picture. Inspect PID counts, table changes, transport errors and raw program clocks. Confirm continuity before measuring packet rates.

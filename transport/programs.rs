@@ -15,6 +15,8 @@ pub struct Program {
     pub pmt_version: u8,
     /// Pairs of elementary PID and ISO stream_type.
     pub streams: Vec<(u16, u8)>,
+    /// Type 0x86 with a CUEI registration on the program or stream.
+    pub cue_pids: Vec<u16>,
 }
 
 pub(super) struct Tables {
@@ -108,6 +110,17 @@ impl Tables {
                 .streams
                 .get(..pmt.stream_count as usize)
                 .ok_or_else(invalid)?;
+            // SAFETY: both pointers belong to this live immutable PMT snapshot.
+            // The upstream classifier inspects the descriptor loops synchronously.
+            let mut cue_pids = Vec::new();
+            for entry in streams {
+                if entry.stream_type == 0x86 && unsafe { sys::pmt_entry_is_scte35(pmt, entry) } == 1
+                {
+                    cue_pids.push(entry.elementary_PID as u16);
+                }
+            }
+            cue_pids.sort_unstable();
+            cue_pids.dedup();
             let mut streams: Vec<_> = streams
                 .iter()
                 .map(|e| (e.elementary_PID as u16, e.stream_type as u8))
@@ -121,6 +134,7 @@ impl Tables {
                 pat_version: pat.version_number as u8,
                 pmt_version: pmt.version_number as u8,
                 streams,
+                cue_pids,
             });
         }
         result.sort_by_key(|p| p.number);

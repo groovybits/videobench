@@ -2,6 +2,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 pub const TS_PACKET_LEN: usize = 188;
 pub mod clock;
+pub mod cues;
 pub mod pid_stats;
 pub mod presentation;
 mod programs;

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { File } from 'node:buffer';
 import { createHash } from 'node:crypto';
-import { parseTransport, verifyTransport } from '../lab/videobench/transport.js';
+import { compareCues, parseTransport, verifyTransport } from '../lab/videobench/transport.js';
 
 const cycle = 2 ** 33, mib = 1024 ** 2;
 function recording(pid) {
@@ -158,4 +158,126 @@ for(const mutate of bad){
     assert.throws(()=>validate(data),/Inconsistent transport/,String(mutate));
 }
 console.log('PASS generated packet window, optional counters, unmeasured, wrap, errors, recovery and '+bad.length+' invalid edits');
+}
+
+// Mirror the generated SCTE-35 controls in transport/prove_cues.py. Several
+// sections can share a packet. Repeated deliveries keep distinct positions.
+{
+const withCues=(rows,errors=[])=>({...doc.decks[0],bytes:500*188,transport:{
+    pids:[[256,400,0,0,0],[500,60,0,0,0],[501,40,0,0,0]],events:[],tables:[],
+    pcr:[],rates:[],window:null,cues:rows,cue_errors:errors
+}});
+const group=(a,b)=>compareCues(parse({...doc,decks:[withCues(a),withCues(b)]}));
+const out=(id,pts,adjust=0)=>[110,111,500,'Out',id,pts,adjust,pts===null?null:(pts+adjust)%cycle,90000,1];
+const a=out(77,cycle-45000,180000), b=out(77,cycle-41400,180000);
+const cancel=[113,113,500,'Cancel',88,null,0,null,null,null];
+const signal=[114,114,500,'TimeSignal',null,245000,250,245250,null,null];
+const left=[a,[113,113,...a.slice(2)],[114,114,...out(88,180000).slice(2)],
+    [114,114,...out(99,210000).slice(2)],signal];
+const right=[b,[111,111,...out(88,180000).slice(2)],cancel];
+const groups=group(left,right);
+assert.deepEqual(groups.map(g=>[g.id,g.state,g.delta]),[
+    [77,'Shifted',3600],[88,'Cancelled',null],[99,'Missing B',null],
+    [null,'No splice event ID',null]]);
+assert.deepEqual(groups[0].repeats,[1,0]);
+assert.deepEqual(groups[0].sides[0],left.slice(0,2));
+assert.deepEqual(groups[1].cancels,[0,1]);
+assert.deepEqual(groups[1].sides[1],[right[1],cancel]);
+assert.equal(groups[0].pictureDelta,0);
+const rebased={...doc,decks:[withCues([a]),withCues([b])]};
+function shift(deck,ticks) {
+    deck.frames=deck.frames.map(([pts,packet,offset,raw,dts,anchor])=>
+        [pts+ticks,packet,offset,(raw+ticks+cycle)%cycle,dts,anchor]);
+}
+const measured=report=>compareCues(parse(report))[0];
+shift(rebased.decks[1],3600);
+assert.equal(measured(rebased).pictureDelta,3600);
+assert.equal(measured(rebased).delta,0);
+assert.equal(measured(rebased).state,'Same time');
+const half=structuredClone(rebased);
+shift(half.decks[1],cycle/2-3600);
+assert.equal(measured(half).pictureDelta,null);
+assert.equal(measured(half).delta,null);
+assert.equal(measured({...rebased,pairs:[]}).delta,null);
+const [first]=rebased.decks[1].frames;
+first[0]++;
+first[3]++;
+assert.equal(measured(rebased).state,'No consistent picture offset');
+assert.equal(measured(rebased).delta,null);
+rebased.decks[1].frames[0]=[null,null,null,null,null,'MissingFramePts'];
+assert.equal(measured(rebased).delta,0);
+assert.equal(measured({...rebased,pairs:[[0,0]]}).delta,null);
+shift(rebased.decks[0],7200);
+assert.equal(measured(rebased).pictureDelta,-3600);
+assert.equal(measured(rebased).delta,7200);
+assert.deepEqual(compareCues(parse(doc)),[]);
+const prior=withCues([]);
+delete prior.transport.cues;
+delete prior.transport.cue_errors;
+assert.equal(compareCues(parse({...doc,decks:[prior,withCues([a])]}))[0].state,'Unreported A');
+const errors=[[110,111,500,'crc'],[112,112,501,'pointer'],[90,114,500,'incomplete']];
+const damaged=compareCues(parse({...doc,decks:[withCues([],errors),withCues([])]}));
+assert.deepEqual(damaged.map(g=>g.sides[0][0]),errors);
+assert.ok(damaged.every(g=>g.delta===null && g.state==='Section error'));
+assert.equal(group([signal],[signal]).length,2); // no identity, even at exactly equal times
+assert.equal(group([a],[b.with(2,501)])[0].delta,3600); // PID remap is allowed between recordings
+assert.equal(group([a],[a])[0].delta,0);
+assert.equal(group([b],[a])[0].delta,-3600);
+assert.equal(group([out(0,cycle-100)],[out(0,50)])[0].delta,150);
+assert.equal(group([out(0,50)],[out(0,cycle-100)])[0].delta,-150);
+assert.equal(group([out(0,0)],[out(0,cycle/2)])[0].state,'Ambiguous half-cycle');
+assert.equal(group([out(0xffffffff,null)],[out(0xffffffff,8)])[0].state,'No scheduled PTS');
+const immediate=out(77,null).with(3,'ImmediateOut').with(9,0);
+assert.equal(group([immediate],[a])[0].delta,null);
+const [remap]=group([a,a.with(2,501)],[b]);
+assert.deepEqual(remap.repeats,[1,0]);
+assert.equal(remap.delta,3600);
+assert.equal(group([a,b],[])[0].state,'Missing B');
+assert.equal(group([a.with(4,88),cancel,a.with(4,88)],[b.with(4,88)])[0].state,'Cancelled');
+for (const changed of [a.with(3,'In'),a.with(8,0),a.with(9,0),immediate]) {
+    const [g]=group([a],[changed]);
+    assert.equal(g.state,'Command changed');
+    assert.equal(g.delta,null);
+}
+for (const changed of [b,a.with(3,'In'),a.with(8,0),a.with(9,0),immediate]) {
+    const [g]=group([a,changed],[b]);
+    assert.equal(g.state,'Ambiguous');
+    assert.equal(g.delta,null);
+}
+for (const [i,v] of [[0,-1],[0,112],[1,500],[2,502],[3,'unknown'],[4,-1],[4,2**32],[4,null],
+        [5,cycle],[5,null],[6,cycle],[7,135001],[7,null],[8,null],[8,-1],[8,cycle],[9,true],[9,2]]) {
+    assert.throws(()=>group([a.with(i,v)],[]),/SCTE-35/);
+}
+for (const row of [null,[],[...a,null],signal.with(4,7),signal.with(8,300).with(9,1),
+        cancel.with(8,1).with(9,1),a.with(3,'Cancel'),a.with(3,'ImmediateIn')]) {
+    assert.throws(()=>group([row],[]),/SCTE-35/);
+}
+for (const bad of [null,{},[[0,0,500,'bad']],[[1,0,500,'length']],[[1,1,500,'crc',null]]]) {
+    assert.throws(()=>parse({...doc,decks:[withCues([],bad),prior]}),/SCTE-35/);
+}
+const segment=[1,0,2,'Segment',77,0x34,2**40-1,1,3,1,2,12,10];
+const stop=[1,1,2,'Cancel',77,...Array(8).fill(null)];
+const unknown=[1,2,99,'Unsupported',...Array(9).fill(null)];
+const segmentReport=rows=>{
+    const deck=withCues([a,signal]);
+    deck.transport.cue_descriptors=rows;
+    return compareCues(parse({...doc,decks:[deck,withCues([b])]}));
+};
+const segmented=segmentReport([segment,stop,unknown]);
+assert.deepEqual(segmented[1].descriptors,[segment,stop,unknown]);
+assert.equal(segmented[1].delta,null);
+assert.equal(segmented[0].delta,3600); // segmentation and splice IDs are separate
+for (const row of [segment.with(6,null).with(9,null).with(10,null),stop.with(1,0),
+        ...['Components','Length','Identifier'].map(status=>unknown.with(1,0).with(2,2).with(3,status))]) {
+    assert.deepEqual(segmentReport([row])[1].descriptors,[row]);
+}
+for (const [i,v] of [[0,0],[0,2],[1,1],[2,7],[3,'bad'],[4,2**32],[5,0x30],[6,2**40],
+        [7,-1],[8,256],[9,null],[10,null],[11,256],[12,-1]]) {
+    assert.throws(()=>segmentReport([segment.with(i,v)]),/SCTE-35/);
+}
+for (const bad of [null,{},[segment,segment],[segment,stop.with(5,2)],
+        [segment,stop,unknown.with(4,88)],[[...segment,'private']]]) {
+    assert.throws(()=>segmentReport(bad),/SCTE-35/);
+}
+console.log('PASS picture-relative cue offsets, clock ambiguity, changes, repeats, cancellation and segmentation descriptors.');
 }

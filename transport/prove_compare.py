@@ -128,7 +128,9 @@ with tempfile.TemporaryDirectory() as tmp:
     if sys.argv[1:] == ["--browser"]:
         for name, data in [("full", full_report), ("trimmed", cut_report), ("unrelated", unrelated_report)]:
             (Path(tmp)/(name + ".json")).write_text(json.dumps(data))
-        subprocess.run(["node", "tests/ui/transport.cjs", str(Path(tmp).resolve())],
+        cues = Path(tmp).resolve() / "cues"
+        subprocess.run([sys.executable, "-IB", "prove_cues.py", "--save", cues], check=True)
+        subprocess.run(["node", "tests/ui/transport.cjs", str(Path(tmp).resolve()), cues],
                        cwd=Path.cwd().parent, check=True)
     print("PASS exact original hashes and all TSV anchors in full, trimmed and zero-pair JSON")
     for invalid in ([1, 3], [3, 1], [2, 4], [4, 50], [False, 4]):

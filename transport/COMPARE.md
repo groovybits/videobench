@@ -65,6 +65,11 @@ The `transport` object on both decks contains the following arrays. Older report
 | tables | packet, change, program, PMT PID, PCR PID, PAT version, PMT version. Invalidation clears the last five values. |
 | window | PCR PID, first packet excluded, last packet included, elapsed ticks. Null when unavailable. |
 | rates | PID, packets in the measured interval, whole bits per second |
+| cues | first packet, last packet, PID, kind, event ID, raw PTS, adjustment, adjusted PTS, duration, auto return |
+| cue_errors | first packet, last packet, PID, diagnostic reason |
+| cue_descriptors (optional) | cue index, ordinal, tag, status, segmentation event ID, type ID, duration, segment number, segments expected, sub-segment number, sub-segments expected, UPID type, UPID length |
+
+[Recorded SCTE-35 cues](CUES.md) describes the 90 kHz fields and the separate `--cues` summary.
 
 ## Packet bitrate by PID
 

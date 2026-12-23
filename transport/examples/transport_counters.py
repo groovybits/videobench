@@ -14,16 +14,21 @@ def _size(value):
 
 
 def _parse(stream, program, known, budget, packets):
-    result = {"pids": [], "events": [], "pcr": [], "rates": [], "window": None, "tables": []}
+    result = {"pids": [], "events": [], "pcr": [], "rates": [], "window": None, "tables": [],
+              "cues": [], "cue_errors": []}
     remaining = min(budget, MAX_JSON) - _size(result)
 
     def emit(key, row):
         nonlocal remaining
+        if key not in result:
+            remaining -= _size(key) + len(',:[]')
+            result[key] = []
         remaining -= _size(row) + bool(result[key])  # comma after the first row
         if remaining < 0:
             raise ValueError(LIMIT)
         result[key].append(row)
 
+    ordinal = 0
     snapshot = None
     clock = None
     for line in iter(lambda: stream.readline(65536), b""):
@@ -41,6 +46,31 @@ def _parse(stream, program, known, budget, packets):
             raise ValueError("Invalid native packet location")
         if kind in ("cc", "tei", "discontinuity", "invalid_pcr"):
             emit("events", [index, pid, kind, int(fields[4])])
+        elif kind in ("cue", "cue_error"):
+            number, last = map(int, fields[4:6])
+            if number != program:
+                continue
+            if not index <= last < packets or len(fields) != (13 if kind == "cue" else 7):
+                raise ValueError("Invalid SCTE-35 observation")
+            row = [index, last, pid, fields[6]]
+            if kind == "cue":
+                row.extend(None if n == "-" else int(n) for n in fields[7:])
+                emit("cues", row)
+                ordinal = 0
+            else:
+                emit("cue_errors", row)
+        elif kind == "cue_descriptor":
+            number, last, position, tag = map(int, fields[4:8])
+            if number != program:
+                continue
+            cues = result["cues"]
+            if (len(fields) != 18 or not cues or position != ordinal or
+                    cues[-1][:4] != [index, last, pid, "TimeSignal"]):
+                raise ValueError("Invalid SCTE-35 descriptor position")
+            row = [len(cues)-1, position, tag, fields[8]]
+            row.extend(None if n == "-" else int(n) for n in fields[9:])
+            emit("cue_descriptors", row)
+            ordinal += 1
         elif kind == "pcr":
             emit("pcr", [index, pid, int(fields[4])])
         elif kind == "table":
