@@ -1,0 +1,31 @@
+# Locate a matched picture on both transport decks
+
+Run the [native build](BUILD.md) from this directory. Add FrameAlign with `--sadd` to PATH alongside FFmpeg, FFprobe and Python 3. The comparison is an optional local example for small, trusted MPEG-2 video recordings. Each input must have a single program and one video PID in a single segment, with aligned 188-byte packets and a 90 kHz timebase.
+
+```sh
+./run.sh
+python3 -IB prove_compare.py
+python3 -IB examples/compare.py reference.ts candidate.ts > compared.tsv
+```
+
+[compare.py](examples/compare.py) uses FrameAlign's returned picture IDs to pair the decks. Each zero-based ID refers to a displayed picture in its own file. FFprobe provides its original signed presentation timestamp. The [Rust timeline](TIMELINE.md) resolves that timestamp against the deck's video PES headers. Neither decode order, equal row numbers nor equal timestamps across decks establish a picture match.
+
+The first TSV column distinguishes paired pictures, unpaired pictures on A or B, and unresolved anchors. Paired rows come first. Unpaired rows follow on their respective sides. Each deck has these columns.
+
+| Column | Meaning |
+|---|---|
+| frame, pid | Displayed picture ID and decimal video PID |
+| frame_pts | Original decoded PTS in 90 kHz ticks |
+| packet, byte | Zero-based index and byte offset of the TS packet that started the PES |
+| pes_pts, pes_dts | Original 33-bit PTS and explicitly carried DTS in 90 kHz ticks |
+| anchor | Packet, MissingFramePts, NoPes or Ambiguous |
+
+A dash preserves missing information, including absent DTS. An unresolved anchor leaves the picture pair intact. A PES offset identifies a timestamp anchor and can precede the start of the picture. It does not imply an independently decodable access point. The example rejects multiple selections or differing decoder frame counts. It buffers results in memory and assumes both decoders expose the same displayed pictures for each input.
+
+[prove_compare.py](prove_compare.py) generates two seconds of video with B-pictures, remuxes it with a different program, PID and time origin, then cuts the front of one copy. FFprobe packet positions are read separately after comparison. The full pair matched 100 of 100 positions. The shortened case matched 88 of 88 positions, including the 12 unpaired pictures. The first pair was A12 with B0. Reversing the decks moved the gap to B. Injected missing, duplicate and unmatched PTS remained unresolved. These are packet attribution checks on generated material.
+
+## Packet bitrate by PID
+
+For a known continuous recording, `target/debug/bench-transport --known-continuous recording.ts` appends tab-separated `pid_rate` rows after the existing PID totals. Fields after the row name are final packet index, final byte offset, PCR PID, program number, measured PID, starting packet index, elapsed 27 MHz ticks, packet count and bits per second.
+
+Each program clock measures the **entire multiplex** over its own final uninterrupted interval, excluding the first clock packet and including the last. The sum includes other services, tables, packet headers and null packets. Never add totals across program clocks. Whole-bit rounding distributes the residual by largest remainder. Unknown continuity, clock resets and damaged intervals with too few fresh observations withhold rates. Three valid clock observations are required. [prove.py](prove.py) verifies a 1,200,000 bit/s single-service input and independent 2,400,000 bit/s sums for both clocks of the same dual-service recording.

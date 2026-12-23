@@ -1,0 +1,8 @@
+/build/
+/target/
+/vendor/
+/cache/
+/diagnostics/
+/tmp/
+*.log
+__pycache__/

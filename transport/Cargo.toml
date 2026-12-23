@@ -1,0 +1,16 @@
+[package]
+name = "bench-transport"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[[bin]]
+name = "bench-transport"
+path = "main.rs"
+
+[dependencies]
+sys = { package = "libltntstools-sys", path = "vendor/libltntstools/rust/libltntstools-sys" }
+libc = "0.2"
