@@ -113,6 +113,9 @@ run(async ({p, click, text, done, fixture, requests, openTools}) => {
 
   // No missing callbacks. Inflate just A on both passes. Preserve all
   // matched pictures, both CSV flags, and the distinction from a browser drop.
+  // Select A again so the new decoder counters are actually sampled. An
+  // unchanged deck can legitimately reuse the last complete reference.
+  await p.locator('#a').setInputFiles(fixture('a.mp4'));
   await p.evaluate(() => {
     const proto = HTMLVideoElement.prototype, real = proto.getVideoPlaybackQuality;
     window.restoreQuality = () => { proto.getVideoPlaybackQuality = real; };
@@ -125,6 +128,7 @@ run(async ({p, click, text, done, fixture, requests, openTools}) => {
   await done();
   await p.evaluate(() => window.restoreQuality());
   const note = await text('sampling-note');
+  assert.doesNotMatch(note,/Reused local A preview/);
   assert.match(note, /Possible skipped or uncaptured pictures on A\./);
   assert.match(note, /A · 48 samples retained, browser counted 49 frames\./);
   assert.doesNotMatch(note, /browser drop|missing from callbacks/);
