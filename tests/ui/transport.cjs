@@ -1,0 +1,113 @@
+// Driven by python3 -IB prove_compare.py --browser in transport/.
+const {chromium}=require('playwright');
+const {spawn}=require('node:child_process');
+const {once}=require('node:events');
+const {createInterface}=require('node:readline');
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+
+(async()=>{
+    const server=spawn('python3',['-B','tools/serve.py','--port','0'],{stdio:['ignore','pipe','inherit']});
+    let browser;
+    try {
+        const [url]=await once(createInterface({input:server.stdout}),'line',{signal:AbortSignal.timeout(8000)});
+        assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/videobench\/$/);
+        browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--mute-audio',
+            '--disable-background-networking','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
+        for(const width of [320,390,1280]) {
+            const narrow=width<1180;
+            const page=await browser.newPage({viewport:{width,height:width===320?568:844},hasTouch:narrow,isMobile:narrow});
+            const errors=[];
+            page.on('pageerror',e=>errors.push(e.message));
+            page.on('request',r=>{
+                if (/^https?:/.test(r.url()) && new URL(r.url()).origin!==new URL(url).origin) errors.push('off-site request');
+            });
+            page.setDefaultTimeout(5000);
+            await page.goto(url);
+            const layout=async id=>{
+                const view=page.locator(id);
+                assert(await view.isVisible(),id);
+                const dims=await view.evaluate(v=>[v.scrollWidth,v.clientWidth]);
+                assert(dims[0]<=dims[1]+1,JSON.stringify([width,id,dims]));
+            };
+            const photo=async label=>{
+                if(process.env.BENCH_SHOTS && (width===390 || width===1280))
+                    await page.screenshot({path:path.join(process.env.BENCH_SHOTS,width+'-'+label+'.png')});
+            };
+            await page.locator('#encoder-editor select').first().waitFor({state:'attached'});
+            await layout('html');
+            const root=process.argv[2], file=name=>path.join(root,name);
+            const get=id=>page.locator('#ts-'+id);
+            const click=id=>get(id).click();
+            const load=async name=>{
+                await get('file').setInputFiles(file(name+'.json'));
+                await get('selector').waitFor({state:'visible'});
+                assert.match(await get('status').innerText(),/unverified/);
+                await layout('#ts-view');
+            };
+            const waitStatus=async text=>get('status').filter({hasText:text}).waitFor({state:'visible'});
+            const read=async side=>get('deck-'+side).locator('dd').allTextContents();
+            const cut=JSON.parse(fs.readFileSync(file('trimmed.json')));
+            await page.locator('#tab-streams').click();
+            await click('open');
+            await layout('#ts-view');
+            await load('trimmed');
+            assert.equal(await get('counts').innerText(),'38 pairs · Unpaired A 12 / B 0');
+            for(const side of [0,1]){
+                const d=cut.decks[side],frame=d.frames[cut.pairs[0][side]];
+                assert.deepEqual(await read(side),[d.program,d.pid,...frame.slice(0,5),'Located'].map(x=>String(x??'—')));
+            }
+            await click('next');
+            assert.equal(await get('label').innerText(),'Pair 2 of 38');
+            await click('prev');
+            await get('mode').selectOption({index:1});
+            await get('position').press('End');
+            assert.equal(await get('label').innerText(),'Picture A 11');
+            assert.equal((await read(1))[7],'No pair');
+            assert(await get('next').isDisabled());
+            await get('verify').locator('summary').click();
+            await get('a').setInputFiles(file('a.ts'));
+            assert(await get('selector').isHidden());
+            await get('b').setInputFiles(file('b.ts'));
+            await waitStatus('Recording B does not match');
+            assert(await get('selector').isHidden());
+            await get('b').setInputFiles(file('trim.ts'));
+            await waitStatus('Both recordings match');
+            await get('verify').locator('summary').click();
+            await layout('#ts-view');
+            if (!narrow) {
+                const clipped=await get('view').evaluate(el=>el.scrollHeight>el.clientHeight+1);
+                assert(!clipped,'transport readout should fit on desktop');
+            }
+            await photo('transport');
+            await load('full');
+            assert.equal(await get('counts').innerText(),'50 pairs · Unpaired A 0 / B 0');
+            await get('verify').locator('summary').click();
+            await get('a').setInputFiles(file('b.ts'));
+            await get('b').setInputFiles(file('a.ts'));
+            await waitStatus('Recording A does not match');
+            assert(await get('selector').isHidden());
+            await click('unverify');
+            await waitStatus('unverified');
+            await load('unrelated');
+            assert.equal(await get('counts').innerText(),'0 pairs · Unpaired A 50 / B 25');
+            assert.equal(await get('mode').locator('option').count(),2);
+            await get('mode').selectOption({index:1});
+            assert.equal((await read(0))[7],'No pair');
+            await get('file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{')});
+            await waitStatus('Could not read');
+            assert(await get('selector').isHidden());
+            await load('trimmed');
+            await click('clear');
+            assert(await get('selector').isHidden());
+            await click('close');
+            await page.close();
+            assert.deepEqual(errors,[]);
+            console.log('PASS',width,'pair clocks, unpaired ranges, local verification and reset');
+        }
+    } finally {
+        server.kill();
+        if(browser)await browser.close();
+    }
+})().catch(err=>{console.error(err);process.exitCode=1});

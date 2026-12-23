@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=beta10-controls1">
+<link rel="stylesheet" href="./console.css?v=ts111">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=beta10-controls1"></script>
+<script type="module" src="./bench.js?v=ts111"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -233,6 +233,8 @@
     <section id="instruments" hidden></section>
   </div>
   <div class="bay" id="bay-streams" role="tabpanel" aria-labelledby="tab-streams" tabindex="0" hidden>
+    <div class="ts-entry"><strong>MPEG-TS</strong>
+      <button type="button" class="console-key" id="ts-open" aria-haspopup="dialog" aria-controls="ts-view">Open transport report</button></div>
     <p class="idle">Read dimensions, timing and capture details after you inspect or compare clips.</p>
     <section id="streams-panel" aria-label="Per-deck stream details"></section>
   </div>
@@ -256,6 +258,65 @@
     <span><strong>Local processing.</strong> Original files stay on this device. <span id="save-policy">Saving previews is optional.</span> URLs contact their host directly. <span id="queue-mode"></span>.</span>
   </p>
 </main>
+<dialog id="ts-view" aria-labelledby="ts-title">
+  <div class="vm-actions"><h2 id="ts-title">Transport report</h2>
+    <button type="button" class="console-key" id="ts-close">Close</button></div>
+  <div class="vm-actions">
+    <button type="button" class="console-key" id="ts-choose">Open report…</button>
+    <input type="file" id="ts-file" accept=".json,application/json" hidden>
+    <button type="button" class="console-key" id="ts-clear">Clear report</button>
+  </div>
+  <p id="ts-status" role="status"></p>
+  <details id="ts-verify" hidden><summary>Check original recordings</summary>
+    <p>Choose both recordings to check their file sizes and SHA-256 digests on this device.</p>
+    <label>Reference A <input type="file" id="ts-a" accept=".ts,video/mp2t"></label>
+    <label>Candidate B <input type="file" id="ts-b" accept=".ts,video/mp2t"></label>
+    <button type="button" class="console-key" id="ts-unverify">View report only</button>
+  </details>
+  <section id="ts-selector" aria-label="Recorded transport" hidden>
+    <div class="vm-coverage">
+      <span id="ts-counts"></span>
+      <select id="ts-mode" aria-label="Matched pictures or unpaired spans"></select>
+    </div>
+    <div class="ts-scrub">
+      <button type="button" class="console-key" id="ts-prev" aria-label="Previous picture">◀</button>
+      <label><span id="ts-label"></span><input id="ts-position" type="range" min="0" max="0" step="1"></label>
+      <button type="button" class="console-key" id="ts-next" aria-label="Next picture">▶</button>
+    </div>
+    <div class="ts-decks">
+      <article id="ts-deck-0"><h3>A</h3>
+        <dl>
+          <dt>Program</dt><dd>—</dd>
+          <dt>Video PID</dt><dd>—</dd>
+          <dt>Picture PTS</dt><dd>—</dd>
+          <dt>TS packet</dt><dd>—</dd>
+          <dt>Byte offset</dt><dd>—</dd>
+          <dt>PES PTS</dt><dd>—</dd>
+          <dt>PES DTS</dt><dd>—</dd>
+          <dt>Anchor</dt><dd>—</dd>
+        </dl>
+      </article>
+      <article id="ts-deck-1"><h3>B</h3>
+        <dl>
+          <dt>Program</dt><dd>—</dd>
+          <dt>Video PID</dt><dd>—</dd>
+          <dt>Picture PTS</dt><dd>—</dd>
+          <dt>TS packet</dt><dd>—</dd>
+          <dt>Byte offset</dt><dd>—</dd>
+          <dt>PES PTS</dt><dd>—</dd>
+          <dt>PES DTS</dt><dd>—</dd>
+          <dt>Anchor</dt><dd>—</dd>
+        </dl>
+      </article>
+    </div>
+    <p>Times use 90 kHz ticks. Pictures, packets and bytes start at zero. A dash means unavailable. An unpaired picture alone cannot establish packet loss.</p>
+  </section>
+  <details id="ts-help"><summary>Create a transport report</summary>
+    <p>Run the native reader from the transport folder on two short, single-program MPEG-2 recordings. Open the resulting JSON here.</p>
+    <code>python3 -IB examples/compare.py --json reference.ts candidate.ts &gt; transport.json</code>
+    <p>This view uses the native picture pairs in the report. It stays separate from the preview decks.</p>
+  </details>
+</dialog>
 <dialog id="encoder-view" aria-labelledby="encoder-title">
   <div class="vm-actions"><h2 id="encoder-title">Encoder settings</h2>
     <button type="button" class="console-key" id="encoder-close">Close</button></div>

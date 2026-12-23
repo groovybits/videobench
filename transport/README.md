@@ -1,10 +1,10 @@
 # Find the transport packets behind a picture
 
-This is a Beta 11.1 development tool for short, trusted local recordings. It runs separately from the web and desktop players. The Rust reader uses the pinned upstream libltntstools bindings for program tables and packet counters. The two-deck example uses the existing FrameAlign matcher, then attributes the accepted pictures to transport packets. Transport evidence never creates a match.
+This is a Beta 11.1 development tool for short, trusted local recordings. The native reader runs locally. The shared player opens its JSON reports under **Streams**. The Rust reader uses the pinned upstream libltntstools bindings for program tables and packet counters. The two-deck example uses the existing FrameAlign matcher, then attributes the accepted pictures to transport packets. Transport evidence never creates a match.
 
 1. [Build the reader](BUILD.md) and run `./run.sh` to generate the transport, timing and error cases.
 2. [Inspect a program](TIMELINE.md) to find video PID changes, clock segments and the packet that carried a presentation timestamp.
-3. [Compare two recordings](COMPARE.md) with FrameAlign on PATH. Run `python3 -IB prove_compare.py` for the generated remux, trim and unrelated-content checks.
+3. [Compare two recordings](COMPARE.md) with FrameAlign on PATH. Run `python3 -IB prove_compare.py` for the generated remux, trim and unrelated-content checks. Add `--browser` to check the console with Playwright.
 
 The low-level reader follows independent program clocks. For a recording of unknown continuity, rates are unavailable. With known continuity, an interrupted clock window starts over. The final per-PID rates include packet headers and stuffing. A recording with two programs has two estimates of one multiplex.
 

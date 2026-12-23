@@ -1,9 +1,12 @@
 """Generated comparisons and independent FFprobe position checks, run from this crate."""
+import hashlib
 import json
+import sys
 from pathlib import Path
 import runpy
 import subprocess
 import tempfile
+from unittest.mock import patch
 
 example = runpy.run_path("examples/compare.py")
 
@@ -39,6 +42,36 @@ def check(a, b, shift, label):
     return rows
 
 
+def console(a, b, tsv):
+    raw = subprocess.check_output([sys.executable, "-IB", "examples/compare.py", "--json", a, b])
+    result = json.loads(raw)
+    assert len(raw) <= 2 * 1024**2
+    assert set(result) == {"format", "decks", "pairs"} and result["format"] == "videobench.transport/1"
+    assert result["pairs"] == [[r[1], r[9]] for r in tsv if r[0].startswith("paired")]
+    assert len(result["decks"]) == 2
+    for path, side, deck in zip((a, b), (1, 9), result["decks"]):
+        assert set(deck) == {"sha256", "bytes", "program", "pid", "frames"}
+        assert deck["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+        assert deck["bytes"] == path.stat().st_size
+        assert (deck["program"], deck["pid"]) == example["probe"](path)[:2]
+        frames = sorted(r[side:side+8] for r in tsv if r[side] != "-")
+        assert len(deck["frames"]) == len(frames)
+        for i, anchor in enumerate(deck["frames"]):
+            assert frames[i][0] == i
+            expected = [None if n == "-" else int(n) for n in frames[i][2:7]]
+            assert anchor == [*expected, frames[i][7]]
+    return result
+
+
+def rejects(message, f, *args):
+    try:
+        f(*args)
+    except ValueError as exc:
+        assert message in str(exc), exc
+    else:
+        raise AssertionError("expected rejection: " + message)
+
+
 with tempfile.TemporaryDirectory() as tmp:
     a, b, trim = [Path(tmp)/name for name in ("a.ts", "b.ts", "trim.ts")]
     ff = ["ffmpeg", "-nostdin", "-v", "error"]
@@ -51,8 +84,8 @@ with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([*ff, "-i", a, *seek, "-map", "0", "-c", "copy",
                         "-mpegts_service_id", "9", "-mpegts_start_pid", "600",
                         "-output_ts_offset", "2", "-f", "mpegts", path], check=True)
-    check(a, b, 0, "clock and PID shift")
-    check(a, trim, 12, "leading gap")
+    full_report = console(a, b, check(a, b, 0, "clock and PID shift"))
+    cut_report = console(a, trim, check(a, trim, 12, "leading gap"))
     swapped = example["compare"](trim, a)
     assert [r[9] for r in swapped if r[0] == "unpaired_b"] == list(range(12))
     assert [(r[1], r[9]) for r in swapped if r[0] == "paired"] == [(i, i+12) for i in range(38)]
@@ -68,6 +101,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert all(r[0] == "paired_unresolved" and r[4:8] == ["-"]*4 and r[16] == "Packet"
                for r in rows[:4])
     assert rows[0][3] == "-" and rows[4][0] == "paired"
+    assert example["console_frame"](left[0]) == [None]*5 + ["MissingFramePts"]
+    assert example["console_frame"](left[1]) == [times[1], None, None, None, None, "Ambiguous"]
+    assert example["console_frame"](left[3]) == [times[3], None, None, None, None, "NoPes"]
     print("PASS reversed gap, missing, duplicate and unmatched PTS kept explicit")
 
     other = Path(tmp)/"unrelated.ts"
@@ -77,3 +113,42 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(unrelated) == 75
     assert all(row[0].startswith("unpaired_") for row in unrelated)
     print("PASS unrelated video preserved 50 + 25 unmatched pictures")
+
+    unrelated_report = console(a, other, unrelated)
+    assert unrelated_report["pairs"] == []
+    if sys.argv[1:] == ["--browser"]:
+        for name, data in [("full", full_report), ("trimmed", cut_report), ("unrelated", unrelated_report)]:
+            (Path(tmp)/(name + ".json")).write_text(json.dumps(data))
+        subprocess.run(["node", "tests/ui/transport.cjs", str(Path(tmp).resolve())],
+                       cwd=Path.cwd().parent, check=True)
+    print("PASS exact original hashes and all TSV anchors in full, trimmed and zero-pair JSON")
+    for invalid in ([1, 3], [3, 1], [2, 4], [4, 50], [False, 4]):
+        broken = dict(report, pairs=[[2, 2, 0], [*invalid, 0]])
+        rejects("strictly increasing", example["pair_ids"], broken, left, right)
+
+    # Force limits with small inputs, without allocating large test recordings.
+    compare = example["compare"]
+    env = compare.__globals__
+    with patch.dict(env, MAX_FRAMES=49):
+        rejects("4096", compare, a, b, True)
+    with patch.dict(env, MAX_BYTES=a.stat().st_size - 1):
+        rejects("256 MiB", compare, a, b, True)
+    with patch.dict(env, MAX_JSON=20):
+        rejects("2 MiB", compare, a, b, True)
+
+    # Change one byte between the analysis and final hash, leaving size intact.
+    def mutate(path, size):
+        if path == a.resolve() and mutate.seen:
+            with path.open("r+b") as f:
+                byte = f.read(1)[0]
+                f.seek(0)
+                f.write(bytes([byte ^ 1]))
+        if path == a.resolve():
+            mutate.seen = True
+        return original_digest(path, size)
+
+    original_digest = example["digest"]
+    mutate.seen = False
+    with patch.dict(env, digest=mutate):
+        rejects("contents changed", compare, a, b, True)
+    print("PASS invalid pairs, frame/file/report limits and same-size mutation rejected")

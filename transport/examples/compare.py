@@ -1,6 +1,7 @@
 """Compare two short, single-program MPEG-2 transport recordings. See COMPARE.md."""
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -10,6 +11,9 @@ TIMELINE = Path(__file__).resolve().parents[1] / "target/debug/examples/timeline
 FIELDS = ("frame", "pid", "frame_pts", "packet", "byte", "pes_pts", "pes_dts", "anchor")
 HEADER = ["relation"] + [f"{side}_{name}" for side in ("a", "b") for name in FIELDS]
 ABSENT = ["-"] * len(FIELDS)
+MAX_FRAMES = 4096
+MAX_BYTES = 256 * 1024 * 1024
+MAX_JSON = 2 * 1024 * 1024
 
 
 def probe(path):
@@ -57,13 +61,23 @@ def locate(path, program, pid, timestamps):
     return [[i, pid, pts, *anchors[i]] for i, pts in enumerate(timestamps)]
 
 
-def rows(report, a, b):
+def pair_ids(report, a, b):
     if report["format"] != "framealign/1" or (report["left_count"], report["right_count"]) != (len(a), len(b)):
         raise ValueError("FrameAlign and FFprobe must describe the same decoded frames")
-    used_a, used_b = set(), set()
+    previous_a = previous_b = -1
+    pairs = []
     for i, j, _distance in report["pairs"]:
-        if not (0 <= i < len(a) and 0 <= j < len(b)) or i in used_a or j in used_b:
-            raise ValueError("invalid or repeated frame ID")
+        if (type(i) is not int or type(j) is not int or
+                not (previous_a < i < len(a) and previous_b < j < len(b))):
+            raise ValueError("expected strictly increasing, in-range frame IDs")
+        previous_a, previous_b = i, j
+        pairs.append([i, j])
+    return pairs
+
+
+def rows(report, a, b):
+    used_a, used_b = set(), set()
+    for i, j in pair_ids(report, a, b):
         used_a.add(i)
         used_b.add(j)
         kind = "paired" if a[i][-1] == b[j][-1] == "Packet" else "paired_unresolved"
@@ -75,16 +89,61 @@ def rows(report, a, b):
                 yield [kind, *(frame + ABSENT if name == "a" else ABSENT + frame)]
 
 
-def compare(left, right):
+def signature(path):
+    st = path.stat()
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+def digest(path, size):
+    # Hash the exact original bytes in bounded chunks, including null packets.
+    if not 0 < size <= MAX_BYTES:
+        raise ValueError("expected a non-empty file up to 256 MiB")
+    h = hashlib.sha256()
+    with path.open("rb") as source:
+        remaining = size
+        while remaining:
+            chunk = source.read(min(remaining, 1024 * 1024))
+            if not chunk:
+                raise ValueError("recording truncated while hashing")
+            h.update(chunk)
+            remaining -= len(chunk)
+        if source.read(1):
+            raise ValueError("recording grew while hashing")
+    return h.hexdigest()
+
+
+def console_frame(frame):
+    _, _, *numbers, reason = frame
+    if reason not in ("Packet", "MissingFramePts", "NoPes", "Ambiguous"):
+        raise ValueError("unknown timestamp anchor")
+    values = [None if v == "-" else int(v) for v in numbers]
+    if any(v is not None and abs(v) >= 2**53 for v in values):
+        raise ValueError("timestamp exceeds safe console precision")
+    return [*values, reason]
+
+
+def encode_report(decks, pairs):
+    report = {"format": "videobench.transport/1", "decks": decks, "pairs": pairs}
+    encoded = (json.dumps(report, separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
+    if len(encoded) > MAX_JSON:
+        raise ValueError("console report exceeds 2 MiB")
+    return encoded
+
+
+def compare(left, right, console=False):
     paths = [p.resolve(strict=True) for p in (left, right)]
     if any(not p.is_file() for p in paths):
         raise ValueError("expected two local recordings")
-    def signature(path):
-        st = path.stat()
-        return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
-
     start = list(map(signature, paths))
-    decks = [locate(path, *probe(path)) for path in paths]
+    # macOS can change ctime while indexing a new recording. For short
+    # originals, verify the bytes directly instead of rejecting metadata alone.
+    verify = console or all(0 < stat[2] <= MAX_BYTES for stat in start)
+    if verify:
+        hashes = [digest(path, stat[2]) for path, stat in zip(paths, start)]
+    streams = [probe(path) for path in paths]
+    if console and any(not 1 <= len(times) <= MAX_FRAMES for _, _, times in streams):
+        raise ValueError("expected 1 to 4096 displayed pictures per deck")
+    decks = [locate(path, *stream) for path, stream in zip(paths, streams)]
     job = subprocess.run(["framealign", "--sadd", "--", *paths], stdout=subprocess.PIPE,
                          stdin=subprocess.DEVNULL, timeout=60)
     if job.returncode not in (0, 2):
@@ -95,17 +154,33 @@ def compare(left, right):
     if (report["matched_count"] != count or job.returncode != (0 if count else 2)
             or report["status"] != expected):
         raise ValueError("inconsistent FrameAlign result")
-    if list(map(signature, paths)) != start:
+    if verify and hashes != [digest(path, stat[2]) for path, stat in zip(paths, start)]:
+        raise ValueError("recording contents changed during analysis")
+    if console:
+        output = []
+        for path, stat, expected_hash, (program, pid, _), deck in zip(paths, start, hashes, streams, decks):
+            output.append({"sha256": expected_hash, "bytes": stat[2], "program": program,
+                           "pid": pid, "frames": [console_frame(f) for f in deck]})
+        result = encode_report(output, pair_ids(report, *decks))
+    else:
+        result = list(rows(report, *decks))
+    end = list(map(signature, paths))
+    if any((before[:4] != after[:4] if verify else before != after)
+           for before, after in zip(start, end)):
         raise ValueError("recording changed during analysis")
-    return list(rows(report, *decks))
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", action="store_true", help="write a bounded console report instead of TSV")
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
     args = parser.parse_args()
-    result = compare(args.reference, args.candidate)
-    writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
-    writer.writerow(HEADER)
-    writer.writerows(result)
+    result = compare(args.reference, args.candidate, console=args.json)
+    if args.json:
+        sys.stdout.buffer.write(result)
+    else:
+        writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
+        writer.writerow(HEADER)
+        writer.writerows(result)

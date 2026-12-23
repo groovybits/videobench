@@ -7,6 +7,7 @@ import { mountPreview, prepareActivity } from './preview.js?v=beta10';
 import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=beta10';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons } from './result-store.js';
+import { mountTransport } from './transport.js?v=ts111';
 import { mountVmaf } from './quality.js?v=beta10-controls1';
 import { loadFeed, validateFeedURL } from './feed.js';
 
@@ -107,6 +108,7 @@ setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expande
 function sync() {
     $('variant').disabled = !!task;
     $('saved-results').disabled = !!task;
+    $('ts-open').disabled = !!task;
     $('vmaf-quick').disabled = $('vmaf-open').disabled = !!task;
     for (const side of sides) {
         $(side).disabled = !!task;
@@ -217,6 +219,7 @@ $('full').addEventListener('click', () => {
     status('Analysis will run from each start to the end.');
 });
 function clear() {
+    tsReport.clear();
     clearVariants();
     ratings.clear();
     $('span').value = '';
@@ -1087,6 +1090,7 @@ function sparse(samples, startUs, duration) {
 // path-based read API. Browser jobs retain the presentation-clock safeguards.
 const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
 const selected = {a:null,b:null};
+const tsReport = mountTransport(() => player.stop());
 const vmaf = mountVmaf({desktop, selected, localFiles, saveRows,
     ready: () => !task && !fromURL.a && !fromURL.b,
     pause: () => player.stop()});

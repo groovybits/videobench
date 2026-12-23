@@ -6,6 +6,7 @@ Run the [native build](BUILD.md) from this directory. Add FrameAlign with `--sad
 ./run.sh
 python3 -IB prove_compare.py
 python3 -IB examples/compare.py reference.ts candidate.ts > compared.tsv
+python3 -IB examples/compare.py --json reference.ts candidate.ts > compared.json
 ```
 
 [compare.py](examples/compare.py) uses FrameAlign's returned picture IDs to pair the decks. Each zero-based ID refers to a displayed picture in its own file. FFprobe provides its original signed presentation timestamp. The [Rust timeline](TIMELINE.md) resolves that timestamp against the deck's video PES headers. Neither decode order, equal row numbers nor equal timestamps across decks establish a picture match.
@@ -23,6 +24,24 @@ The first TSV column distinguishes paired pictures, unpaired pictures on A or B,
 A dash preserves missing information, including absent DTS. An unresolved anchor leaves the picture pair intact. A PES offset identifies a timestamp anchor and can precede the start of the picture. It does not imply an independently decodable access point. The example rejects multiple selections or differing decoder frame counts. It buffers results in memory and assumes both decoders expose the same displayed pictures for each input.
 
 [prove_compare.py](prove_compare.py) generates two seconds of video with B-pictures, remuxes it with a different program, PID and time origin, then cuts the front of one copy. FFprobe packet positions are read separately after comparison. The full pair matched 100 of 100 positions. The shortened case matched 88 of 88 positions, including the 12 unpaired pictures. The first pair was A12 with B0. Reversing the decks moved the gap to B. Injected missing, duplicate and unmatched PTS remained unresolved. These are packet attribution checks on generated material.
+
+## Export a console report
+
+Use `--json` to write a single `videobench.transport/1` object to standard output. Keep the two original TS files in the same deck order. The report contains no media, paths or filenames. It contains SHA-256 fingerprints, so treat it as a record of the files you compared.
+
+* `decks` holds reference A and candidate B in order. Each entry has a lowercase hexadecimal `sha256` over every original byte, integer `bytes`, `program`, `pid` and a `frames` array in display order.
+* Each frame is `[frame_pts, packet, byte, pes_pts, pes_dts, anchor]`. Units match the TSV columns. Missing numbers are `null`. The anchor is `Packet`, `MissingFramePts`, `NoPes` or `Ambiguous`.
+* `pairs` contains strictly increasing zero-based `[a_frame, b_frame]` IDs. Unpaired frames stay in their own arrays. The trimmed example starts at `[12, 0]`. The unrelated example retains all 50 and 25 pictures with an empty pair list.
+
+The export accepts up to 256 MiB and 4,096 decoded pictures per file. It rejects oversized input or a report over 2 MiB without printing a partial JSON report. It checks both original file hashes before and after analysis as well as file identity, size and modification time. Only use the output after a successful exit.
+
+## Open the report in GroovyVideoBench
+
+Choose **Streams → Open transport report → Open report** and select `compared.json`. Use the slider or step buttons to inspect a pair. Select an unpaired range to walk just those pictures. This view uses the native picture IDs in the report. It stays independent of any loaded preview clips.
+
+**Check original recordings** compares the size and SHA-256 of each selected recording with its entry in the report. A missing or mismatched recording hides the readings until both match or you explicitly return to report-only mode. Matching digests identify the files. They cannot authenticate the person who made the report or validate its conclusions.
+
+From this directory, run `python3 -IB prove_compare.py --browser` to open the generated reports in local Chromium with Playwright. Set `CHROME_PATH` if needed. The check exercises full, trimmed and unrelated inputs, swapped recordings and invalid JSON at three screen widths. From the repository root, `node tests/transport.mjs` checks the importer without a browser.
 
 ## Packet bitrate by PID
 
