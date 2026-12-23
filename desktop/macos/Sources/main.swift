@@ -240,6 +240,10 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         guard let active = current, let window = active.window else { return }
         experiments.start(window: window, reference: active.capture.experimentMaster)
     }
+    @MainActor @objc func repeatExperiment() {
+        guard let active = current, let window = active.window else { return }
+        experiments.start(window: window, reference: active.capture.experimentMaster, repeating: true)
+    }
     private var current: BenchWindow? { windows.first { $0.window === NSApp.keyWindow } ?? windows.first }
     @objc func newComparison() { _ = makeWindow() }
     @objc func showTools() { _ = makeWindow(tools: true) }
@@ -275,6 +279,7 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         item(file, "Open Local Tape…", #selector(openTape), "", self)
         file.addItem(.separator())
         item(file, "New Encoding Experiment…", #selector(runExperiment), "e", self)
+        item(file, "Repeat Encoding Experiment…", #selector(repeatExperiment), "", self)
         item(file, "Export Comparison Report…", #selector(exportReport), "s", self)
         item(file, "Print Report…", #selector(printReport), "p", self)
         file.addItem(.separator()); item(file, "Close Window", #selector(NSWindow.performClose(_:)), "w")

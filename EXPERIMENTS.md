@@ -9,7 +9,7 @@
 3. Choose **Run Experiment**. The batch starts at the beginning of each master and processes up to the selected number of seconds. Deck cue positions apply to player review only. Use **Open Report** for charts or **Show in Finder** for the files.
 4. For review, load that source’s generated MP4s together in B. Set the analysis length to match the run. Each B slot keeps its start time. Choose a slot, then compare. A clean, unchanged reference preview can be reused. B and every pair map are measured again.
 5. Under **Report → Your ratings**, choose a test and rate the current pair 1–5. Save the ratings CSV in the corresponding source folder before Clear or closing the window. Start a fresh session per source and run. A label such as VB01 only identifies an encode within that folder. These individual observations do not establish a mean opinion score. The experiment encodes are silent. Use the separate [sound controls](tests/ui/PLAYBACK-LAB.md) to review audio.
-6. Run another experiment in a new folder. Select **Reuse Settings…** and choose the earlier `settings.json`. Change one variable. Compare reports only on the same source, interval and frame population.
+6. Choose **File → Repeat Encoding Experiment…** and select the earlier folder containing `results.json`. A single-source repeat uses the local master on A when available. For a batch, select the masters in the original order. Choose a fresh output folder, change one setting and run again. Follow **Changes from the saved run** in the new report.
 
 ## Command line
 
@@ -43,7 +43,7 @@ Open `run-02/results.html` and follow **Changes from the saved run** to `compari
 * Signal changes appear only when both runs have pairs and the same frame indices and timestamps on both decks. A partial comparison still covers only its accepted pairs. Equal counts alone are insufficient.
 * New slots and changed windows have no deltas. Zero matches, a different frame population, or an older report without the population digest leave signal changes blank. Keep both run folders for inspection.
 
-`--from-run` is currently a CLI option. **Reuse Settings…** in the Mac app still loads a recipe only. Each run encodes and measures afresh.
+The Mac repeat command uses the same `--from-run` runner. It takes a snapshot of the selected results file when you open the folder. To reuse a recipe on unrelated footage, choose **File → New Encoding Experiment… → Reuse Settings…** and open `settings.json`. Each run encodes and measures afresh.
 
 ## How to read a run
 
@@ -67,3 +67,14 @@ node tests/ui/space-resume.cjs
 ```
 
 See the [release plan](RELEASE.md#beta-3-to-stable) for quality metrics, blind review and future constrained searches.
+
+### Mac and command-line parity
+
+On a Mac with the experiment tools installed, use this focused check from the repository root. It makes a temporary 24-picture clip, compares the Mac job with a separate CLI process and exercises changed files and incomplete runs without opening a picker.
+
+```sh
+scratch=$(mktemp -d)
+xcrun swiftc -parse-as-library -framework AppKit desktop/macos/Sources/Experiment.swift \
+  desktop/macos/tests/experiment/Smoke.swift -o "$scratch/videobench-experiment-smoke"
+"$scratch/videobench-experiment-smoke" --headless
+```

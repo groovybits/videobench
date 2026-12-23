@@ -14,6 +14,7 @@ struct ExperimentJob: Sendable {
     let movies: [URL]
     let output: URL
     let settings: String
+    var previous: SavedExperiment? = nil
 
     static func readSettings(_ url: URL) throws -> String {
         guard try regularLocalFile(url) else {
@@ -34,13 +35,52 @@ struct ExperimentJob: Sendable {
         return info.isRegularFile == true && info.isSymbolicLink != true && info.volumeIsLocal == true
     }
 
+    struct SavedExperiment: Sendable {
+        let folderName: String
+        let settings: String
+        let sourceCount: Int
+        fileprivate let snapshot: Data
+
+        init(folder: URL) throws {
+            guard folder.isFileURL else { throw ExperimentError("Choose a local run folder.") }
+            let meta = try folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .volumeIsLocalKey])
+            let file = folder.appendingPathComponent("results.json")
+            guard meta.isDirectory == true, meta.isSymbolicLink != true, meta.volumeIsLocal == true,
+                  (try? ExperimentJob.regularLocalFile(file)) == true else {
+                throw ExperimentError("Choose a completed local run folder containing results.json.")
+            }
+            let handle = try FileHandle(forReadingFrom: file)
+            defer { try? handle.close() }
+            let limit = 1024 * 1024
+            guard let data = try handle.read(upToCount: limit + 1), data.count <= limit,
+                  let report = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  report["schema"] as? String == "videobench.results.v1",
+                  let rows = report["results"] as? [[String: Any]], (1...72).contains(rows.count),
+                  let recipe = report["settings"] as? [String: Any],
+                  let variants = recipe["variants"] as? [[String: Any]], (1...6).contains(variants.count),
+                  rows.count.isMultiple(of: variants.count), (1...12).contains(rows.count / variants.count)
+            else { throw ExperimentError("Choose a complete experiment with compatible settings.") }
+            self.folderName = folder.lastPathComponent
+            self.settings = String(decoding: try JSONSerialization.data(withJSONObject: recipe), as: UTF8.self)
+            self.sourceCount = rows.count / variants.count
+            // The shared CLI validates the entire report, master digests and settings before encoding.
+            // Snapshot exactly what the user opened, without following any path in that report.
+            self.snapshot = data
+        }
+    }
+
     private struct Results: Decodable {
         struct Row: Decodable {
             let matched_count: Int
             let warnings: String
         }
+        struct Comparison: Decodable {
+            struct Change: Decodable { let status: String }
+            let changes: [Change]
+        }
         let schema: String
         let results: [Row]
+        let comparison: Comparison?
     }
 
     func run() throws -> String {
@@ -89,8 +129,15 @@ struct ExperimentJob: Sendable {
         try Data(settings.utf8).write(to: config, options: .withoutOverwriting)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: python)
-        process.arguments = ["-I", "-B", script.path, "--config", config.path, "--out", output.path,
-                             "--framealign", matcher, "--"] + movies.map(\.path)
+        var args = ["-I", "-B", script.path, "--config", config.path, "--out", output.path,
+                    "--framealign", matcher]
+        if let previous {
+            let baseline = temp.appendingPathComponent("previous", isDirectory: true)
+            try fm.createDirectory(at: baseline, withIntermediateDirectories: false)
+            try previous.snapshot.write(to: baseline.appendingPathComponent("results.json"), options: .withoutOverwriting)
+            args += ["--from-run", baseline.path]
+        }
+        process.arguments = args + ["--"] + movies.map(\.path)
         process.environment = ["PATH": paths.joined(separator: ":"), "HOME": home, "TMPDIR": temp.path]
         process.currentDirectoryURL = temp
         process.standardInput = FileHandle.nullDevice
@@ -118,9 +165,18 @@ struct ExperimentJob: Sendable {
         guard report.schema == "videobench.results.v1", (1...72).contains(report.results.count) else {
             throw ExperimentError("Unexpected experiment results.")
         }
+        var comparison = ""
+        if previous != nil {
+            guard let changes = report.comparison?.changes, changes.count == report.results.count,
+                  try Self.regularLocalFile(output.appendingPathComponent("comparison.csv")) else {
+                throw ExperimentError("The run did not produce the saved comparison.")
+            }
+            let comparable = changes.filter { $0.status == "SAME_POPULATION" }.count
+            comparison = "\n\nSignal changes available for \(comparable) of \(changes.count) encodes. See comparison.csv."
+        }
         let warnings = report.results.filter { !$0.warnings.isEmpty }.count
         let pairs = report.results.reduce(0) { $0 + $1.matched_count }
-        return "Encodes · \(report.results.count)     Warnings · \(warnings)\n\(pairs) accepted pairs.\n\nCheck results.csv for coverage and timing. Pair counts alone cannot establish accuracy."
+        return "Encodes · \(report.results.count)     Warnings · \(warnings)\n\(pairs) accepted pairs.\n\nCheck results.csv for coverage and timing. Pair counts alone cannot establish accuracy." + comparison
     }
 }
 
@@ -128,12 +184,12 @@ struct ExperimentJob: Sendable {
 final class ExperimentController {
     private var busy = false
 
-    func start(window: NSWindow, reference: URL? = nil) {
+    func start(window: NSWindow, reference: URL? = nil, repeating: Bool = false) {
         guard !busy, window.attachedSheet == nil else { NSSound.beep(); return }
         busy = true
         Task {
             defer { busy = false }
-            do { try await configure(window, reference: reference) }
+            do { try await configure(window, reference: reference, repeating: repeating) }
             catch {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
@@ -144,23 +200,39 @@ final class ExperimentController {
         }
     }
 
-    private func configure(_ window: NSWindow, reference: URL?) async throws {
+    private func configure(_ window: NSWindow, reference: URL?, repeating: Bool) async throws {
         guard let resources = Bundle.main.resourceURL else { throw ExperimentError("Missing app resources.") }
         let directory = resources.appendingPathComponent("Experiment", isDirectory: true)
+        var previous: ExperimentJob.SavedExperiment?
+        if repeating {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.resolvesAliases = false
+            panel.message = "Choose the saved experiment folder containing results.json."
+            panel.prompt = "Select Experiment"
+            guard await panel.beginSheetModal(for: window) == .OK, let folder = panel.url else { return }
+            previous = try ExperimentJob.SavedExperiment(folder: folder)
+        }
         let inputs: [URL]
-        if let reference {
+        let useReference = (previous?.sourceCount ?? 1) == 1 ? reference : nil
+        if let reference = useReference {
             inputs = [reference]
         } else {
             let movies = NSOpenPanel()
             movies.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie]
-            movies.allowsMultipleSelection = true
+            movies.allowsMultipleSelection = previous?.sourceCount != 1
             movies.canChooseDirectories = false
-            movies.message = "Choose 1–12 trusted local MP4 or MOV files. Only self-contained movies are supported."
+            movies.message = previous.map { "Select the same \($0.sourceCount) master file(s) in the original order. Each file will be checked by content." }
+                ?? "Choose 1–12 trusted local MP4 or MOV files. Only self-contained movies are supported."
             guard await movies.beginSheetModal(for: window) == .OK else { return }
             inputs = movies.urls
             guard (1...12).contains(inputs.count) else { throw ExperimentError("Choose 1–12 different movies.") }
         }
-        let source = reference.map { "Deck A · " + $0.lastPathComponent } ?? "Local movies · \(inputs.count)"
+        if let previous, inputs.count != previous.sourceCount {
+            throw ExperimentError("Select all \(previous.sourceCount) masters from the saved run.")
+        }
+        let source = useReference.map { "Deck A · " + $0.lastPathComponent } ?? "Local movies · \(inputs.count)"
 
         let save = NSSavePanel()
         save.message = "Name a new folder for the local encodes, settings and reports."
@@ -169,11 +241,12 @@ final class ExperimentController {
         save.prompt = "Choose"
         guard await save.beginSheetModal(for: window) == .OK, let output = save.url else { return }
 
-        var text = try ExperimentJob.readSettings(directory.appendingPathComponent("framealign-lab.example.json"))
+        var text = try previous?.settings ?? ExperimentJob.readSettings(directory.appendingPathComponent("framealign-lab.example.json"))
         while true {
             let alert = NSAlert()
-            alert.messageText = "Compare encoding settings"
-            alert.informativeText = "\(source) → \(output.lastPathComponent)\n\nTest the first 1–30 seconds. Select up to six x264 encodes. Lower CRF usually preserves more detail. Video only, 8-bit SDR. Requires Python 3, FFmpeg, FFprobe and FrameAlign."
+            alert.messageText = previous == nil ? "Compare encoding settings" : "Repeat encoding experiment"
+            let baseline = previous.map { "Compare with \($0.folderName) by encode slot. The original stays unchanged.\n" } ?? ""
+            alert.informativeText = baseline + "\(source) → \(output.lastPathComponent)\n\nTest the first 1–30 seconds. Select up to six x264 encodes. Lower CRF usually preserves more detail. Video only, 8-bit SDR. Requires Python 3, FFmpeg, FFprobe and FrameAlign."
             let form = try SweepForm(text)
             alert.accessoryView = form.view
             alert.addButton(withTitle: "Run Experiment")
@@ -198,7 +271,7 @@ final class ExperimentController {
             }
         }
 
-        let job = ExperimentJob(directory: directory, movies: inputs, output: output, settings: text)
+        let job = ExperimentJob(directory: directory, movies: inputs, output: output, settings: text, previous: previous)
         let subtitle = window.subtitle
         window.subtitle = "Running local experiment…"
         defer { window.subtitle = subtitle }

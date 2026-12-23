@@ -2,6 +2,10 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
+## Repeat an encoding experiment
+
+Choose **File → Repeat Encoding Experiment…** and select a completed Mac or CLI run folder. Supply the original master or batch and a new destination. The saved settings open in the editor. After changing a setting, open the report to compare encodes by slot. The [shared runner](../../EXPERIMENTS.md#repeat-a-saved-experiment) checks the master files by content and keeps both runs.
+
 ## Empty edits and real black pictures
 
 A video track can start later than the file clock. In one test, AVFoundation supplied a black picture at zero even though the first recorded picture was at 2 seconds. The Beta 9 reader checks the track’s empty edit intervals before counting pictures. A real black frame still counts, including one at the exact end of an empty edit. The source clock stays intact.

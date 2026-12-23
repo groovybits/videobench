@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // From the repository root, build Experiment.swift and Smoke.swift together
 // with xcrun swiftc -parse-as-library -framework AppKit. Run the resulting
-// binary from here. Requires the same local tools as the Mac app.
+// binary from here. Pass --headless to skip AppKit form creation. Requires the Mac app tools.
 import AppKit
 
 @main
@@ -17,21 +17,23 @@ struct Smoke {
 
     @MainActor static func main() throws {
         let fm = FileManager.default
-        let tools = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "tools")
-        let example = try ExperimentJob.readSettings(tools.appendingPathComponent("framealign-lab.example.json"))
-        precondition(example.contains("videobench.sweep.v1"))
-        _ = NSApplication.shared
-        let form = try SweepForm(example)
-        let savedSettings = try form.encode()
-        let loaded = try SweepForm(savedSettings)
-        precondition(loaded.seconds.stringValue == "8" && loaded.rows[0].1.stringValue == "18")
-        precondition(loaded.rows[1].1.stringValue == "26" && loaded.rows[2].0.state == .off)
-        loaded.rows[0].1.stringValue = "52"
-        rejects("CRF") { _ = try loaded.encode() }
-        loaded.rows[0].0.state = .off
-        loaded.rows[1].0.state = .off
-        rejects("Select at least") { _ = try loaded.encode() }
-        print("PASS recipe form, two default rows, reuse, invalid quality and empty selection")
+        let tools = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first { $0 != "--headless" } ?? "tools")
+        if !CommandLine.arguments.contains("--headless") {
+            let example = try ExperimentJob.readSettings(tools.appendingPathComponent("framealign-lab.example.json"))
+            precondition(example.contains("videobench.sweep.v1"))
+            _ = NSApplication.shared
+            let form = try SweepForm(example)
+            let savedSettings = try form.encode()
+            let loaded = try SweepForm(savedSettings)
+            precondition(loaded.seconds.stringValue == "8" && loaded.rows[0].1.stringValue == "18")
+            precondition(loaded.rows[1].1.stringValue == "26" && loaded.rows[2].0.state == .off)
+            loaded.rows[0].1.stringValue = "52"
+            rejects("CRF") { _ = try loaded.encode() }
+            loaded.rows[0].0.state = .off
+            loaded.rows[1].0.state = .off
+            rejects("Select at least") { _ = try loaded.encode() }
+            print("PASS recipe form, two default rows, reuse, invalid quality and empty selection")
+        }
         let work = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: work, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: work) }
@@ -71,5 +73,52 @@ struct Smoke {
         precondition(saved == after)
         print("PASS native runner, settings, counts, actual local encode and reports, existing folder preserved.")
         print(summary)
+
+        let baseline = try ExperimentJob.SavedExperiment(folder: out)
+        precondition(baseline.sourceCount == 1)
+        let followup = work.appendingPathComponent("Repeated experiment")
+        let rerun = ExperimentJob(directory: tools, movies: [movie], output: followup,
+                                  settings: baseline.settings, previous: baseline)
+        let second = try rerun.run()
+        precondition(second.contains("Signal changes available for 1 of 1 encodes"))
+        let change = try String(contentsOf: followup.appendingPathComponent("comparison.csv"), encoding: .utf8)
+        precondition(change.contains("SAME_POPULATION"))
+        let original = try Data(contentsOf: csv)
+        precondition(saved == original)
+
+        let cli = work.appendingPathComponent("Direct CLI")
+        let direct = Process()
+        direct.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        direct.arguments = ["python3", "-IB", tools.appendingPathComponent("framealign-lab").path,
+                            "--from-run", out.path, "--out", cli.path, "--", movie.path]
+        direct.environment = ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" +
+                              fm.homeDirectoryForCurrentUser.appendingPathComponent("bin").path]
+        direct.standardOutput = FileHandle.nullDevice
+        try direct.run()
+        direct.waitUntilExit()
+        precondition(direct.terminationStatus == 0)
+        let cliChanges = try String(contentsOf: cli.appendingPathComponent("comparison.csv"), encoding: .utf8)
+        precondition(cliChanges == change)
+        let nativePairs = try Data(contentsOf: followup.appendingPathComponent("S01/VB01-pairs.json"))
+        let cliPairs = try Data(contentsOf: cli.appendingPathComponent("S01/VB01-pairs.json"))
+        precondition(nativePairs == cliPairs)
+        print("PASS native and CLI repeats have identical maps and measurement changes")
+
+        let refused = work.appendingPathComponent("Refused")
+        let wrong = work.appendingPathComponent("replacement.mp4")
+        var altered = try Data(contentsOf: movie)
+        altered.append(0)
+        try altered.write(to: wrong)
+        rejects("differs from the saved run") {
+            _ = try ExperimentJob(directory: tools, movies: [wrong], output: refused,
+                                  settings: baseline.settings, previous: baseline).run()
+        }
+        precondition(!fm.fileExists(atPath: refused.path))
+        try fm.createDirectory(at: refused, withIntermediateDirectories: false)
+        rejects("completed local run") { _ = try ExperimentJob.SavedExperiment(folder: refused) }
+        let link = refused.appendingPathComponent("results.json")
+        try fm.createSymbolicLink(at: link, withDestinationURL: out.appendingPathComponent("results.json"))
+        rejects("completed local run") { _ = try ExperimentJob.SavedExperiment(folder: refused) }
+        print("PASS rejects changed master, incomplete run and linked results")
     }
 }
