@@ -650,11 +650,17 @@ function drawQuality(container, data) {
 export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
+  if (desktop) el('open').textContent='VMAF analysis';
+  const quick=document.getElementById('vmaf-quick');
+  if (desktop) quick.textContent='VMAF analysis';
+  quick.onclick=()=>el('open').click();
   const cache=new WeakMap();
   let report=null, operation=null;
   const note=msg=>el('state').textContent=msg;
   function present(entry) {
     report=entry;
+    el('browser').hidden=!!desktop || !!entry;
+    el('profile').hidden=!!entry;
     readings.hidden=el('csv').hidden=el('json').hidden=!entry;
     el('help').open=!entry && !desktop;
     readings.replaceChildren();
@@ -732,9 +738,10 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
     const entry=cache.get(localFiles.a)?.get(localFiles.b) || (!localFiles.a && !localFiles.b ? report:null);
     present(entry);
     note(entry ? (complete()?'Both file digests match · Full clips':'Report only · No source files verified') :
-      desktop?'Choose two local MP4 files to run the native tools, or open a report.':'Open a local FrameAlign report. Scoring runs in the native tools.');
+      desktop?'Choose two local MP4 files to run the native tools, or open a report.':'Browser mode · Review a report from Mac or CLI.');
     sync();
     view.showModal();
+    view.scrollTop=0;
   };
   el('close').onclick=()=>{cancel();view.close();};
   el('stop').onclick=cancel;

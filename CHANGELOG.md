@@ -1,5 +1,10 @@
 # GroovyVideoBench changes
 
+## Beta 10 · Player update and Mac build 10.1
+
+* Put **Encoder settings** and **VMAF report** above the decks on smaller screens. Keep both beside Analysis on desktop. Mac can also run VMAF on compatible local clips.
+* [Plan up to six encodes](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) and download a settings file compatible with the Mac experiment editor and command line. The browser prepares settings and reads FrameAlign quality reports locally.
+
 ## Beta 10 · Encoding experiments
 
 * Include the link preview image in the home container. Check the static player at image build time.

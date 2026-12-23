@@ -2,6 +2,14 @@
 
 **Beta 10.** Try a controlled change on a selected interval or a whole master. Keep the output folder and reuse its settings for the next question. The Mac menu and the companion command run the same local experiment. The shared player handles review and scoring. The public website does not launch FFmpeg.
 
+## Plan encodes from a phone or browser
+
+On [GroovyVideoBench](https://ensomnia.net/lab/videobench/), choose **Encoder settings** above the decks on a narrow screen or beside **Analysis** on a wide screen. Choose a start and length, edit one to six variants, and export **settings.json**. Leave both dimensions empty to keep the source size. Leave length blank for the rest of the master. The editor works without opening media.
+
+On a Mac, choose **File → New Encoding Experiment…**, select the master and a new output folder, then choose **Reuse Settings…** and open the exported file. From a shell, pass it to `tools/framealign-lab --config settings.json --out first master.mp4`. Check the settings against the encoders available on the computer that will run the job. The browser prepares the recipe. Encoding runs on the computer.
+
+The browser's **VMAF report** opens a FrameAlign quality report. Clear both decks to read a report by itself, or load both original files for a digest check. To score two compatible local clips, use **VMAF analysis → Run VMAF** on Mac or [FrameAlign on the command line](NATIVE-VMAF.md). Raw libvmaf logs lack the paired frame map required by the viewer.
+
 ## First run on a Mac
 
 1. Load a trusted, self-contained SDR MP4 or MOV with **Choose file** on reference A. Keep the master where it is. For a batch, start with A empty and select up to 12 sources from the experiment menu.
