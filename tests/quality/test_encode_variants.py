@@ -38,8 +38,9 @@ class Variants(unittest.TestCase):
         out = self.root / 'suite'
         options = ['--seconds', '1']
         limits = (None, None, 0, 2, 16, 0)
-        for i, suffix in enumerate(('', ':6', '::0', ':6:2', '::16', ':6:0')):
+        for i, suffix in enumerate(('', ':6', '::0', ':6:2', '::16')):
             options += ['--variant', f'{17+i}:fast{suffix}']
+        options += ['--variant', '800k:fast:48:0']
         result = self.invoke(self.source, out, *options, success=True)
         text = (out / 'manifest.json').read_text()
         for secret in [self.source.name, str(self.root), 'do-not-copy']:
@@ -59,9 +60,17 @@ class Variants(unittest.TestCase):
         for i, row in enumerate(manifest['variants']):
             self.assertEqual(row['id'], labels[i])
             self.assertTrue(row['file'].startswith(row['id'] + '-'))
-            self.assertEqual((row['crf'], row['preset'], row['max_gop']), (17+i, 'fast', 6 if i % 2 else None))
+            self.assertEqual(row['preset'], 'fast')
             self.assertEqual(row['max_b_frames'], limits[i])
             argv = row['encode_argv']
+            if i == 5:
+                self.assertEqual((row['crf'], row['bitrate_kbps'], row['max_gop']), (None, 800, 48))
+                self.assertEqual(argv[argv.index('-b:v')+1], '800k')
+                self.assertNotIn('-crf', argv)
+            else:
+                self.assertEqual((row['crf'], row['bitrate_kbps'], row['max_gop']), (17+i, None, 6 if i % 2 else None))
+                self.assertEqual(argv[argv.index('-crf')+1], str(17+i))
+                self.assertNotIn('-b:v', argv)
             self.assertEqual([argv[j+1] for j, flag in enumerate(argv) if flag == '-bf'],
                              [] if limits[i] is None else [str(limits[i])])
             self.assertEqual(row['encoder'], 'libx264')
@@ -131,7 +140,8 @@ class Variants(unittest.TestCase):
                      *[['--variant',s] for s in ['52:fast', '18:invalid', '18:fast:0', '18:fast:601',
                                                  '18:medium;touch bad', '18:medium:-1', '18:fast::-1',
                                                  '18:fast:6:17', '18:fast::true', '18:fast::2.0',
-                                                 '18:fast:6:', '18:fast::1:2']]]:
+                                                 '18:fast:6:', '18:fast::1:2', '0k:fast', '1000001k:fast',
+                                                 '1.5k:fast', '800:fast', '1M:fast']]]:
             with self.subTest(args=args):
                 self.invoke(self.source, out, *args)
                 self.assertFalse(out.exists())

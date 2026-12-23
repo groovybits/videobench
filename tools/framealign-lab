@@ -56,9 +56,9 @@ def validate_settings(obj):
     avc.validate_interval(obj.get('start_seconds', 0), obj['seconds'])
     recipes = []
     for v in obj['variants']:
-        if (type(v) is not dict or not {'crf', 'preset'} <= v.keys() <=
-                {'crf', 'preset', 'max_gop', 'max_b_frames'} or None in v.values()):
-            raise Problem('Use crf and preset with optional integer max_gop and max_b_frames.')
+        if (type(v) is not dict or 'preset' not in v or set(v) - set(avc.Recipe._fields)
+                or None in v.values()):
+            raise Problem('Use a preset and either crf or bitrate_kbps. Omit unused options.')
         recipes.append(avc.recipe(**v))
     return obj, recipes
 
@@ -86,7 +86,7 @@ def previous_run(directory, sources):
             if (type(row) is not dict or row['source_id'] != f'S{i+1:02d}' or
                     row['variant_id'] != f'VB{j+1:02d}' or row['seconds'] != cfg['seconds']
                     or row.get('start_seconds', 0) != cfg.get('start_seconds', 0)
-                    or avc.recipe(row['crf'], row['preset'], row['max_gop'], row.get('max_b_frames')) != recipe):
+                    or avc.recipe(**{key: row.get(key) for key in avc.Recipe._fields}) != recipe):
                 raise Problem('Saved run has inconsistent settings or rows.')
             avc.validate_interval(row.get('start_seconds', 0), row['seconds'])
             if row['source_sha256'] != digest:
@@ -194,6 +194,7 @@ def charts(group):
     items = ['<div class="charts">']
     for metric,label,unit,scale,color in [
             ('variant_bytes','File size','KiB',1/1024,'#79e6c8'),
+            ('measured_file_kbps','Measured file rate','kb/s',1,'#86d9e9'),
             ('encode_ms','Encode time','ms',1,'#eeba84'),
             ('left_coverage','Reference paired','%',100,'#90c9ff'),
             ('mean_abs_y','Luma change','levels',1,'#deaff9')]:
@@ -254,14 +255,19 @@ p{max-width:83ch}
     for source in dict.fromkeys(r['source_id'] for r in rows):
         group = [r for r in rows if r['source_id']==source]
         parts.append(f'<h2>{source} · <a href="{source}/manifest.json">Source and clocks</a></h2>' + charts(group) +
-                     '<section><table><tr><th>Encode</th><th>CRF / preset / max GOP / max B-frames</th><th>Size</th><th>Encode</th>'
+                     '<section><table><tr><th>Encode</th><th>Rate control</th><th>Measured file rate</th>'
+                     '<th>Preset / max GOP / max B-frames</th><th>Size</th><th>Time</th>'
                      '<th>Paired / A / B</th><th>Δ Y · Cb · Cr</th><th>Checks</th></tr>')
         for row in group:
+            control = (f"Target {row['bitrate_kbps']:,} kb/s" if row['bitrate_kbps'] is not None
+                       else f"CRF {row['crf']}")
+            measured = '—' if row['measured_file_kbps'] is None else f"{row['measured_file_kbps']:,.1f} kb/s"
             d = ' · '.join('—' if row['mean_abs_'+k] is None else f"{row['mean_abs_'+k]:.3f}" for k in ('y','cb','cr'))
             warnings = '<br>'.join(escape(v.replace('_',' ').lower()) for v in row['warnings'].split('|'))
             checks = '<em>'+warnings+'</em>' if warnings else 'Complete'
             parts.append(f"""<tr><td><a href="{escape(row['movie'])}">{row['variant_id']}</a></td>
-<td>{row['crf']} / {escape(row['preset'])} / {row['max_gop'] or 'auto'} / {row['max_b_frames'] if row['max_b_frames'] is not None else 'auto'}</td>
+<td>{control}</td><td>{measured}</td>
+<td>{escape(row['preset'])} / {row['max_gop'] or 'auto'} / {row['max_b_frames'] if row['max_b_frames'] is not None else 'auto'}</td>
 <td>{row['variant_bytes']/1024:,.1f} KiB</td>
 <td>{row['encode_ms']:,} ms</td>
 <td><a href="{row['report']}">{row['matched_count']} / {row['left_count']} / {row['right_count']}</a></td>
@@ -269,6 +275,8 @@ p{max-width:83ch}
         parts.append('</table></section>')
     parts.append("""<h2>Read the experiment</h2><p>Paired counts show accepted matches and the picture count on each deck.
 Coverage cannot establish accuracy. Click a count for the frame map. Check warnings before comparing runs.</p>
+<p>Target is the requested average video bitrate. Measured file rate includes MP4 overhead.
+Short clips can differ substantially from the target. CRF sets quality without a bitrate target.</p>
 <p>Δ Y, Cb and Cr are mean absolute differences per cell on 8×8 thumbnails of paired pictures.
 A dash means no paired pictures. These measurements describe changes in brightness and color.
 They cannot establish viewer preference. A different set of pairs changes the average.</p>
@@ -382,6 +390,7 @@ def sweep(args):
             rows.append(dict(source_id=key, variant_id=v['id'], movie=key+'/'+v['file'], manifest=key+'/manifest.json',
                              report=key+'/'+path.name, source_sha256=left['sha256'], variant_sha256=v['sha256'],
                              source_bytes=left['bytes'], variant_bytes=v['bytes'], crf=v['crf'], preset=v['preset'],
+                             bitrate_kbps=v['bitrate_kbps'], measured_file_kbps=v['measured_file_kbps'],
                              max_gop=v['max_gop'], max_b_frames=v['max_b_frames'],
                              start_seconds=start_seconds, seconds=seconds, encode_ms=v['elapsed_ms'], align_ms=elapsed,
                              source_duration_us=left['duration_us'], variant_duration_us=v['duration_us'],

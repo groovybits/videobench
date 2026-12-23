@@ -2,6 +2,7 @@
 
 ## Beta 10 · In development
 
+* [Select CRF or a target bitrate](EXPERIMENTS.md#compare-quality-and-bitrate-settings) per encode. See measured file rates beside requested settings in Mac and CLI results.
 * [Select a clip or the whole master](EXPERIMENTS.md#select-a-clip-or-a-full-master) from the Mac or CLI. Preserve source gaps and selected clocks, reject oversized intervals before encoding, and withhold deltas between different windows.
 * [Compare B-frame settings](EXPERIMENTS.md#compare-b-frame-settings) for each x264 variant on the Mac and command line. Keep the preset default, disable B-frames or set a limit from 1 to 16. Save the choice with the report and reuse it when repeating a run.
 * [Repeat a saved experiment](EXPERIMENTS.md#repeat-a-saved-experiment) using **File → Repeat Encoding Experiment…** on the Mac or `framealign-lab --from-run` in a shell. Check master files by content, reuse or change settings, and save deltas in a new folder. Record encoder and matcher arguments without local paths. Compare signal changes only for identical pairs and clocks.

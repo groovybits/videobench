@@ -302,10 +302,25 @@ final class ExperimentController {
 final class SweepForm {
     struct Recipe: Codable {
         struct Variant: Codable {
-            let crf: Int
+            let crf: Int?
+            let bitrate_kbps: Int?
             let preset: String
             let max_gop: Int?
             let max_b_frames: Int?
+
+            // JSONDecoder accepts 800.0 as Int. The shared CLI requires an integer JSON token.
+            static func integerRate(_ fields: [String: Any]) -> Bool {
+                guard let number = (fields["crf"] ?? fields["bitrate_kbps"]) as? NSNumber else { return false }
+                return !["c", "B", "d", "f"].contains(String(cString: number.objCType))
+            }
+
+            var validRate: Bool {
+                switch (crf, bitrate_kbps) {
+                case (.some(let quality), nil): return (0...51).contains(quality)
+                case (nil, .some(let target)): return (1...1_000_000).contains(target)
+                default: return false
+                }
+            }
         }
         enum Length: Codable, Equatable {
             case timed(Int)
@@ -335,11 +350,21 @@ final class SweepForm {
         let seconds: Length
         let variants: [Variant]
     }
-    let view = NSView(frame: NSRect(x: 0, y: 0, width: 484, height: 260))
+    struct Row {
+        let include: NSButton
+        let mode: NSPopUpButton
+        let crf: NSTextField
+        let target: NSTextField
+        let preset: NSPopUpButton
+        let gop: NSTextField
+        let bFrames: NSPopUpButton
+    }
+
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 590, height: 260))
     let start = NSTextField()
     let seconds = NSTextField()
     let toEnd = NSButton(checkboxWithTitle: "To end", target: nil, action: nil)
-    var rows = [(NSButton, NSTextField, NSPopUpButton, NSTextField, NSPopUpButton)]()
+    var rows = [Row]()
     let presets = ["ultrafast","superfast","veryfast","faster","fast","medium","slow","slower","veryslow"]
 
     init(_ text: String) throws {
@@ -349,8 +374,10 @@ final class SweepForm {
               (1...6).contains(cfg.variants.count),
               let input = try? JSONSerialization.jsonObject(with: data) as? NSDictionary,
               let clean = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(cfg)) as? NSDictionary,
-              input == clean, cfg.variants.allSatisfy({
-                  presets.contains($0.preset) && ($0.max_b_frames.map((0...16).contains) ?? true)
+              input == clean, let fields = input["variants"] as? [[String: Any]],
+              fields.allSatisfy(Recipe.Variant.integerRate),
+              cfg.variants.allSatisfy({
+                  $0.validRate && presets.contains($0.preset) && ($0.max_b_frames.map((0...16).contains) ?? true)
               })
         else { throw ExperimentError("Choose settings.json from a compatible experiment.") }
         func put(_ v: NSView, _ x: Int, _ y: Int, _ width: Int) {
@@ -373,7 +400,7 @@ final class SweepForm {
         toEnd.toolTip = "Use the rest of each master, starting at the selected time."
         put(toEnd,362,233,110)
         updateLength()
-        for (title,x) in [("Include",0),("CRF",86),("Preset",159),("Max GOP",302),("B-frames",394)] {
+        for (title,x) in [("Include",0),("Rate mode",84),("Value",207),("Preset",297),("Max GOP",420),("B-frames",505)] {
             put(NSTextField(labelWithString:title),x,202,90)
         }
         for i in 0..<6 {
@@ -382,8 +409,20 @@ final class SweepForm {
             let row = i < cfg.variants.count ? cfg.variants[i] : nil
             let use = NSButton(checkboxWithTitle:title,target:nil,action:nil)
             use.state = row == nil ? .off : .on
+            let mode = NSPopUpButton()
+            mode.addItems(withTitles: ["CRF", "Target kb/s"])
+            mode.selectItem(at: row?.bitrate_kbps == nil ? 0 : 1)
+            mode.setAccessibilityLabel(title+" rate control mode")
+            mode.target = self
+            mode.action = #selector(updateRate(_:))
+            // Keep the last typed value for each mode. Never reinterpret a CRF as a bitrate.
             let crf = NSTextField(string:String(row?.crf ?? (18+i*3)))
             crf.setAccessibilityLabel(title+" CRF")
+            crf.toolTip = "Choose a CRF from 0 to 51. Lower values usually preserve more detail."
+            let target = NSTextField(string:row?.bitrate_kbps.map(String.init) ?? "")
+            target.placeholderString = "kb/s"
+            target.setAccessibilityLabel(title+" target bitrate in kilobits per second")
+            target.toolTip = "Target average video bitrate, 1 to 1,000,000 kb/s. The actual rate can differ."
             let speed = NSPopUpButton()
             speed.addItems(withTitles:presets)
             speed.selectItem(withTitle:row?.preset ?? "medium")
@@ -396,13 +435,23 @@ final class SweepForm {
             bFrames.selectItem(at: row?.max_b_frames.map { $0 + 1 } ?? 0)
             bFrames.setAccessibilityLabel(title+" maximum consecutive B-frames")
             bFrames.toolTip = "Auto uses the encoder preset. Select 0 to disable B-frames."
-            put(use,0,y,85)
-            put(crf,86,y,54)
-            put(speed,154,y,136)
-            put(gop,302,y,80)
-            put(bFrames,390,y,94)
-            rows.append((use,crf,speed,gop,bFrames))
+            put(use,0,y,78)
+            put(mode,80,y,120)
+            put(crf,207,y,76)
+            put(target,207,y,76)
+            put(speed,292,y,120)
+            put(gop,420,y,72)
+            put(bFrames,500,y,90)
+            rows.append(Row(include:use, mode:mode, crf:crf, target:target,
+                            preset:speed, gop:gop, bFrames:bFrames))
+            updateRate(mode)
         }
+    }
+
+    @objc private func updateRate(_ sender: NSPopUpButton) {
+        guard let row = rows.first(where: { $0.mode === sender }) else { return }
+        row.crf.isHidden = sender.indexOfSelectedItem != 0
+        row.target.isHidden = !row.crf.isHidden
     }
 
     @objc private func updateLength() {
@@ -423,15 +472,23 @@ final class SweepForm {
             throw ExperimentError("Length must be 1 to 2,147,483,647 whole seconds. Or select To end.")
         }
         var variants = [Recipe.Variant]()
-        for (use,quality,speed,gop,bFrames) in rows where use.state == .on {
-            guard let crf = Int(quality.stringValue), (0...51).contains(crf),
-                  let preset = speed.titleOfSelectedItem,
-                  gop.stringValue.isEmpty || (1...600).contains(Int(gop.stringValue) ?? 0)
-            else { throw ExperimentError("Use CRF 0–51. Use a maximum GOP from 1 to 600 or leave it blank.") }
-            let choice = bFrames.indexOfSelectedItem
+        for row in rows where row.include.state == .on {
+            guard let preset = row.preset.titleOfSelectedItem,
+                  row.gop.stringValue.isEmpty || (1...600).contains(Int(row.gop.stringValue) ?? 0)
+            else { throw ExperimentError("Use a maximum GOP from 1 to 600 or leave it blank.") }
+            let choice = row.bFrames.indexOfSelectedItem
             guard (0...17).contains(choice) else { throw ExperimentError("Choose a B-frame limit or Auto.") }
-            variants.append(.init(crf:crf, preset:preset, max_gop:Int(gop.stringValue),
-                                  max_b_frames:choice == 0 ? nil : choice - 1))
+            let mode = row.mode.indexOfSelectedItem
+            let variant = Recipe.Variant(crf:mode == 0 ? Int(row.crf.stringValue) : nil,
+                                         bitrate_kbps:mode == 1 ? Int(row.target.stringValue) : nil,
+                                         preset:preset, max_gop:Int(row.gop.stringValue),
+                                         max_b_frames:choice == 0 ? nil : choice - 1)
+            guard variant.validRate else {
+                throw ExperimentError(row.include.title + (mode == 1
+                    ? " needs a whole target bitrate from 1 to 1,000,000 kb/s."
+                    : " needs a CRF from 0 to 51."))
+            }
+            variants.append(variant)
         }
         guard !variants.isEmpty else { throw ExperimentError("Select at least one encode.") }
         return String(decoding:try JSONEncoder().encode(Recipe(schema:"videobench.sweep.v1",

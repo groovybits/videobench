@@ -6,6 +6,10 @@ This development build wraps the [shared VideoBench player](../../lab/videobench
 
 Choose **File → New Encoding Experiment…** and enter a start and length in whole seconds. Check **To end** to process the rest of each master. Start at zero with **To end** for the whole file. The same interval applies to every encode in the batch. If it exceeds 100,000 frames per master, choose a shorter interval. The runner rejects oversized selections without truncation.
 
+## Choose a video rate per encode
+
+Choose **CRF** for a quality setting from 0 to 51, or **Target kb/s** for an average video bitrate from 1 to 1,000,000 kilobits per second. A target of 1000 means 1 Mb/s. Actual bitrate can vary, especially during short clips. Each row saves just the selected mode and value. You can mix modes in a single experiment. Earlier recipes reopen in CRF mode.
+
 ## Repeat an encoding experiment
 
 Choose **File → Repeat Encoding Experiment…** and select a completed Mac or CLI run folder. Supply the original master or batch and a new destination. The saved settings open in the editor. After changing a setting, open the report to compare encodes by slot. The [shared runner](../../EXPERIMENTS.md#repeat-a-saved-experiment) checks the master files by content and keeps both runs.

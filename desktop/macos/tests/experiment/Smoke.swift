@@ -23,6 +23,20 @@ struct Smoke {
         let originalJSON = try JSONEncoder().encode(originalRecipe)
         precondition(!String(decoding: originalJSON, as: UTF8.self).contains("max_b_frames"))
         precondition(originalRecipe.seconds == .timed(8) && originalRecipe.start_seconds == nil)
+        precondition(originalRecipe.variants.allSatisfy { $0.validRate && $0.bitrate_kbps == nil })
+        precondition(!String(decoding: originalJSON, as: UTF8.self).contains("bitrate_kbps"))
+        for (crf, target, valid) in [(0,nil,true), (51,nil,true), (52,nil,false),
+                                     (nil,1,true), (nil,1_000_000,true), (nil,0,false),
+                                     (nil,1_000_001,false), (nil,nil,false), (18,1_000,false)] as [(Int?, Int?, Bool)] {
+            let variant = SweepForm.Recipe.Variant(crf: crf, bitrate_kbps: target, preset: "fast",
+                                                   max_gop: nil, max_b_frames: nil)
+            precondition(variant.validRate == valid)
+        }
+        for (number, valid) in [("0", true), ("1", true), ("1000000", true), ("800.0", false), ("true", false)] {
+            let payload = Data("{\"bitrate_kbps\":\(number)}".utf8)
+            let fields = try JSONSerialization.jsonObject(with: payload) as! [String: Any]
+            precondition(SweepForm.Recipe.Variant.integerRate(fields) == valid)
+        }
         precondition(!String(decoding: originalJSON, as: UTF8.self).contains("start_seconds"))
         let whole = SweepForm.Recipe(schema: originalRecipe.schema, start_seconds: nil, seconds: .end,
                                      variants: originalRecipe.variants)
@@ -40,14 +54,22 @@ struct Smoke {
             let form = try SweepForm(example)
             let savedSettings = try form.encode()
             let loaded = try SweepForm(savedSettings)
-            precondition(loaded.seconds.stringValue == "8" && loaded.rows[0].1.stringValue == "18")
-            precondition(loaded.rows[1].1.stringValue == "26" && loaded.rows[2].0.state == .off)
-            precondition(loaded.rows[0].4.titleOfSelectedItem == "Auto")
-            loaded.rows[0].4.selectItem(withTitle: "0 (off)")
-            loaded.rows[1].4.selectItem(withTitle: "16")
+            precondition(loaded.seconds.stringValue == "8" && loaded.rows[0].crf.stringValue == "18")
+            precondition(loaded.rows[1].crf.stringValue == "26" && loaded.rows[2].include.state == .off)
+            precondition(loaded.rows[0].bFrames.titleOfSelectedItem == "Auto")
+            loaded.rows[0].bFrames.selectItem(withTitle: "0 (off)")
+            loaded.rows[1].bFrames.selectItem(withTitle: "16")
             let explicit = try SweepForm(loaded.encode())
-            precondition(explicit.rows[0].4.titleOfSelectedItem == "0 (off)")
-            precondition(explicit.rows[1].4.titleOfSelectedItem == "16")
+            precondition(explicit.rows[0].bFrames.titleOfSelectedItem == "0 (off)")
+            precondition(explicit.rows[1].bFrames.titleOfSelectedItem == "16")
+            loaded.rows[1].mode.selectItem(withTitle: "Target kb/s")
+            loaded.rows[1].target.stringValue = "0"
+            rejects("kb/s") { _ = try loaded.encode() }
+            loaded.rows[1].target.stringValue = "1000"
+            let mixed = try SweepForm(loaded.encode())
+            precondition(mixed.rows[0].mode.titleOfSelectedItem == "CRF" && mixed.rows[0].target.isHidden)
+            precondition(mixed.rows[1].mode.titleOfSelectedItem == "Target kb/s" && mixed.rows[1].crf.isHidden)
+            precondition(mixed.rows[1].target.stringValue == "1000")
             precondition(loaded.start.stringValue == "0" && loaded.seconds.isEnabled)
             loaded.start.stringValue = "1"
             loaded.toEnd.performClick(nil)
@@ -63,10 +85,10 @@ struct Smoke {
             loaded.seconds.stringValue = "90"
             let longer = try SweepForm(loaded.encode())
             precondition(longer.seconds.stringValue == "90")
-            loaded.rows[0].1.stringValue = "52"
+            loaded.rows[0].crf.stringValue = "52"
             rejects("CRF") { _ = try loaded.encode() }
-            loaded.rows[0].0.state = .off
-            loaded.rows[1].0.state = .off
+            loaded.rows[0].include.state = .off
+            loaded.rows[1].include.state = .off
             rejects("Select at least") { _ = try loaded.encode() }
             print("PASS recipe form, two default rows, reuse, invalid quality and empty selection")
         }
@@ -119,8 +141,15 @@ struct Smoke {
         let baseline = try ExperimentJob.SavedExperiment(folder: out)
         precondition(baseline.sourceCount == 1)
         let followup = work.appendingPathComponent("Repeated experiment")
+        let old = try JSONDecoder().decode(SweepForm.Recipe.self, from: Data(baseline.settings.utf8))
+        let first = old.variants[0]
+        let target = SweepForm.Recipe.Variant(crf: nil, bitrate_kbps: 1000, preset: first.preset,
+                                              max_gop: first.max_gop, max_b_frames: first.max_b_frames)
+        let changed = SweepForm.Recipe(schema: old.schema, start_seconds: old.start_seconds,
+                                       seconds: old.seconds, variants: [target])
+        let updated = String(decoding: try JSONEncoder().encode(changed), as: UTF8.self)
         let rerun = ExperimentJob(directory: tools, movies: [movie], output: followup,
-                                  settings: baseline.settings, previous: baseline)
+                                  settings: updated, previous: baseline)
         let second = try rerun.run()
         precondition(second.contains("Signal changes available for 1 of 1 encodes"))
         let change = try String(contentsOf: followup.appendingPathComponent("comparison.csv"), encoding: .utf8)
@@ -132,7 +161,8 @@ struct Smoke {
         let direct = Process()
         direct.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         direct.arguments = ["python3", "-IB", tools.appendingPathComponent("framealign-lab").path,
-                            "--from-run", out.path, "--out", cli.path, "--", movie.path]
+                            "--from-run", out.path, "--config", followup.appendingPathComponent("settings.json").path,
+                            "--out", cli.path, "--", movie.path]
         direct.environment = ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" +
                               fm.homeDirectoryForCurrentUser.appendingPathComponent("bin").path]
         direct.standardOutput = FileHandle.nullDevice
@@ -150,8 +180,19 @@ struct Smoke {
                   let args = encodes.first?["encode_argv"] as? [String],
                   let option = args.firstIndex(of: "-bf"), option + 1 < args.count, args[option+1] == "0"
             else { fatalError("The encoder did not receive the zero B-frame limit.") }
+            let variant = savedRecipe.variants[0]
+            if folder == out {
+                precondition(variant.crf == 20 && variant.bitrate_kbps == nil)
+                precondition(args.contains("-crf") && !args.contains("-b:v"))
+            } else {
+                precondition(variant.crf == nil && variant.bitrate_kbps == 1000)
+                guard let rate = args.firstIndex(of: "-b:v"), rate + 1 < args.count else {
+                    fatalError("Missing bitrate option")
+                }
+                precondition(args[rate+1] == "1000k" && !args.contains("-crf"))
+            }
         }
-        print("PASS old recipes preserve Auto, native and CLI repeats retain -bf 0")
+        print("PASS old recipes preserve CRF and Auto, native and CLI repeats use 1000 kb/s and retain -bf 0")
         print("PASS selected the final 24 of 48 frames with start 1 and To end")
         let cliChanges = try String(contentsOf: cli.appendingPathComponent("comparison.csv"), encoding: .utf8)
         precondition(cliChanges == change)

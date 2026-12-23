@@ -15,8 +15,9 @@ from pathlib import Path
 import re
 import subprocess
 import time
+from typing import NamedTuple
 
-VERSION = '1.3.0'
+VERSION = '1.4.0'
 MAX_PICTURES = 100_000  # FrameAlign's per-file limit.
 MAX_SECONDS = 2_147_483_647
 JOB_TIMEOUT = 3600
@@ -32,21 +33,34 @@ def local_path(value):
     return Path(value)
 
 
-def recipe(crf, preset, max_gop=None, max_b_frames=None):
-    if (type(crf) is not int or not 0 <= crf <= 51 or preset not in PRESETS or
+class Recipe(NamedTuple):
+    crf: int | None
+    preset: str
+    max_gop: int | None
+    max_b_frames: int | None
+    bitrate_kbps: int | None
+
+
+def recipe(crf=None, preset=None, max_gop=None, max_b_frames=None, bitrate_kbps=None):
+    if ((crf is None) == (bitrate_kbps is None) or
+            (crf is not None and (type(crf) is not int or not 0 <= crf <= 51)) or
+            (bitrate_kbps is not None and (type(bitrate_kbps) is not int or not 1 <= bitrate_kbps <= 1_000_000))):
+        raise argparse.ArgumentTypeError('Select one rate control, CRF 0–51 or a target of 1–1,000,000 kb/s.')
+    if (preset not in PRESETS or
             (max_gop is not None and (type(max_gop) is not int or not 1 <= max_gop <= 600)) or
             (max_b_frames is not None and (type(max_b_frames) is not int or not 0 <= max_b_frames <= 16))):
-        raise argparse.ArgumentTypeError('Use CRF 0–51, an x264 preset, optional maximum GOP 1–600 '
+        raise argparse.ArgumentTypeError('Use an x264 preset, optional maximum GOP 1–600 '
                                          'and optional maximum B-frames 0–16.')
-    return crf, preset, max_gop, max_b_frames
+    return Recipe(crf, preset, max_gop, max_b_frames, bitrate_kbps)
 
 
 def variant(spec):
-    match = re.fullmatch(r'([0-9]{1,2}):([a-z]+)(?::([0-9]{0,3})(?::([0-9]{1,2}))?)?', spec)
+    match = re.fullmatch(r'([0-9]{1,2}|[0-9]{1,7}k):([a-z]+)(?::([0-9]{0,3})(?::([0-9]{1,2}))?)?', spec)
     if not match or (match[3] == '' and match[4] is None):
-        raise argparse.ArgumentTypeError('Use CRF:PRESET[:GOP[:BFRAMES]], for example 22:medium::0.')
-    return recipe(int(match[1]), match[2], int(match[3]) if match[3] else None,
-                  int(match[4]) if match[4] else None)
+        raise argparse.ArgumentTypeError('Use RATE:PRESET[:GOP[:BFRAMES]], for example 22:medium::0 or 800k:fast.')
+    target = match[1].endswith('k')
+    return recipe(None if target else int(match[1]), match[2], int(match[3]) if match[3] else None,
+                  int(match[4]) if match[4] else None, int(match[1][:-1]) if target else None)
 
 
 def run(program, *args, timeout=300):
@@ -153,9 +167,13 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
                     start_seconds=start_seconds, seconds=seconds, audio=False,
                     source=measured or measure(source, seconds, start_seconds), variants=[])
     directory.mkdir(mode=0o700)
-    for index, (crf, preset, gop, b_frames) in enumerate(specs, 1):
+    for index, spec in enumerate(specs, 1):
+        gop, b_frames = spec.max_gop, spec.max_b_frames
+        rate_args = (['-b:v', f'{spec.bitrate_kbps}k'] if spec.bitrate_kbps is not None
+                     else ['-crf', str(spec.crf)])
+        rate_name = f'{spec.bitrate_kbps}k' if spec.bitrate_kbps is not None else f'crf{spec.crf}'
         label = f'VB{index:02d}'
-        name = (f'{label}-crf{crf}-{preset}' + (f'-g{gop}' if gop else '') +
+        name = (f'{label}-{rate_name}-{spec.preset}' + (f'-g{gop}' if gop else '') +
                 (f'-bf{b_frames}' if b_frames is not None else '') + '.mp4')
         output = directory.resolve() / name
         limit = byte_limit() if byte_limit else None
@@ -165,7 +183,7 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
                 '-map_metadata', '-1', '-map_metadata:s:v', '-1', '-map_chapters', '-1',
                 '-vf', select, '-fps_mode', 'passthrough',
                 '-enc_time_base', 'demux', '-c:v', 'libx264', '-threads', '1', '-pix_fmt', 'yuv420p',
-                '-crf', str(crf), '-preset', preset, *(['-g', str(gop)] if gop else []),
+                *rate_args, '-preset', spec.preset, *(['-g', str(gop)] if gop else []),
                 *(['-bf', str(b_frames)] if b_frames is not None else []),
                 *(['-fs', str(limit)] if limit else []), '-movflags', '+faststart', '{variant}']
         paths = {'{master}': str(source), '{variant}': str(output)}
@@ -179,7 +197,8 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
             raise ValueError('Source changed during encoding.')
         manifest['variants'].append(dict(id=label, file=name, encoder='libx264', encode_argv=argv,
             encoder_core=version[1].decode() if version else None,
-            crf=crf, preset=preset, max_gop=gop, max_b_frames=b_frames, elapsed_ms=elapsed,
+            measured_file_kbps=round(info['bytes'] * 8000 / info['duration_us'], 3) if info['duration_us'] > 0 else None,
+            elapsed_ms=elapsed, **spec._asdict(),
             same_window_pts=info['window_pts_us'] == manifest['source']['window_pts_us'], **info))
         print(label, info['window_pictures'], 'pictures,', info['bytes'], 'bytes')
     # Publish the manifest only when every variant has been read back.
@@ -198,8 +217,8 @@ def main():
     parser.add_argument('--seconds', type=lambda s: s if s == 'end' else int(s), default=8,
                         help='positive whole seconds or end for the remainder, default 8')
     parser.add_argument('--variant', action='append', required=True, type=variant,
-                        metavar='CRF:PRESET[:GOP[:BFRAMES]]',
-                        help='repeat up to six times. Use 22:medium::0 for automatic GOP and no B-frames')
+                        metavar='RATE:PRESET[:GOP[:BFRAMES]]',
+                        help='up to six encodes. Use 22:medium for CRF or 800k:medium for target kb/s')
     args = parser.parse_args()
     if len(args.variant) > 6:
         parser.error('Use one to six variants.')

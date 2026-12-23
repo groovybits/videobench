@@ -48,7 +48,7 @@ class Batch(unittest.TestCase):
 
     def test_real_batch(self):
         settings = dict(CONFIG, variants=[dict(CONFIG['variants'][0], max_b_frames=0),
-                                          dict(CONFIG['variants'][1], max_b_frames=16)])
+                                          dict(bitrate_kbps=800, preset='ultrafast', max_b_frames=16)])
         self.config.write_text(json.dumps(settings))
         self.cli('--dry-run', self.movie, self.hold)
         self.assertFalse(self.out.exists())
@@ -73,6 +73,14 @@ class Batch(unittest.TestCase):
             report = json.loads((self.out/row['report']).read_text())
             manifest = json.loads((self.out/row['manifest']).read_text())
             variant = next(v for v in manifest['variants'] if v['id'] == row['variant_id'])
+            target = (18, None) if row['variant_id'] == 'VB01' else (None, 800)
+            for entry in (row, variant):
+                self.assertEqual((entry['crf'], entry['bitrate_kbps']), target)
+            self.assertEqual([csv_row['crf'], csv_row['bitrate_kbps']],
+                             ['' if value is None else str(value) for value in target])
+            self.assertEqual(float(csv_row['measured_file_kbps']), row['measured_file_kbps'])
+            self.assertEqual(row['variant_duration_us'], 1000000)
+            self.check_file_rate(row)
             limit = {'VB01': 0, 'VB02': 16}[row['variant_id']]
             self.assertEqual(row['max_b_frames'], limit)
             self.assertEqual(csv_row['max_b_frames'], str(limit))
@@ -106,12 +114,20 @@ class Batch(unittest.TestCase):
         prior = self.out
         self.out = self.root/'check-replay'
         self.repeat(prior, '--dry-run', self.movie, self.hold)
+        results['results'][1]['bitrate_kbps'] = 799
+        (prior/'results.json').write_text(json.dumps(results))
+        self.repeat(prior, '--dry-run', self.movie, self.hold, fail=True)
+        results['results'][1]['bitrate_kbps'] = 800
         for bad in (False, 1):
             with self.subTest(saved_limit=bad):
                 results['results'][0]['max_b_frames'] = bad
                 (prior/'results.json').write_text(json.dumps(results))
                 self.repeat(prior, '--dry-run', self.movie, self.hold, fail=True)
         self.assertFalse(self.out.exists())
+
+    def check_file_rate(self, row):
+        size = (self.out/row['movie']).stat().st_size
+        self.assertAlmostEqual(row['measured_file_kbps'], size * 8000 / row['variant_duration_us'], delta=0.001)
 
     def repeat(self, prior, *args, fail=False):
         p = subprocess.run([str(TOOL), '--from-run', str(prior), '--out', str(self.out),
@@ -121,7 +137,7 @@ class Batch(unittest.TestCase):
         return p
 
     def test_interval_to_end_and_replay(self):
-        settings = dict(CONFIG, start_seconds=1, seconds='end', variants=CONFIG['variants'][:1])
+        settings = dict(CONFIG, start_seconds=1, seconds='end', variants=[dict(bitrate_kbps=800, preset='fast')])
         self.config.write_text(json.dumps(settings))
         self.cli(self.movie)
         prior = self.out
@@ -132,6 +148,7 @@ class Batch(unittest.TestCase):
             results = json.loads((root/'results.json').read_text())
             self.assertEqual(results['settings'], settings)
             row = results['results'][0]
+            self.assertEqual((row['crf'], row['bitrate_kbps']), (None, 800))
             self.assertEqual((row['start_seconds'], row['seconds']), (1, 'end'))
             report = json.loads((root/row['report']).read_text())
             manifest = json.loads((root/row['manifest']).read_text())
@@ -142,6 +159,15 @@ class Batch(unittest.TestCase):
                 self.assertEqual(report[side+'_timing']['pts_us'], expected)
             self.assertTrue(row['same_window_pts'])
         self.assertEqual(results['comparison']['changes'][0]['status'], 'SAME_POPULATION')
+        self.out = self.root/'new-bitrate'
+        revised = dict(settings, variants=[dict(settings['variants'][0], bitrate_kbps=400)])
+        self.config.write_text(json.dumps(revised))
+        self.repeat(prior, '--config', self.config, self.movie)
+        changed = json.loads((self.out/'results.json').read_text())
+        self.assertEqual(changed['comparison']['settings'], settings)
+        self.assertEqual(changed['results'][0]['bitrate_kbps'], 400)
+        argv = json.loads((self.out/'S01/manifest.json').read_text())['variants'][0]['encode_argv']
+        self.assertEqual(argv[argv.index('-b:v')+1], '400k')
 
     def test_full_master_and_late_window_keep_fractional_clocks(self):
         # Go past both the old 30-second ceiling and the 10-second stdin default.
@@ -157,6 +183,7 @@ class Batch(unittest.TestCase):
             self.config.write_text(json.dumps(settings))
             self.cli(master, *(['--from-run', prior] if prior else []))
             data = json.loads((self.out/'results.json').read_text())
+            self.check_file_rate(data['results'][0])
             report = json.loads((self.out/data['results'][0]['report']).read_text())
             ticks = [n*1001 for n in range(816) if start*24000 <= n*1001 < end*24000 and n != 31]
             expected = [((t-ticks[0])*1000000+12000)//24000 for t in ticks]
@@ -182,9 +209,11 @@ class Batch(unittest.TestCase):
     def test_reuse_then_change_one_setting(self):
         self.cli(self.movie, self.hold)
         prior = self.out
-        # Simulate a saved run from before the optional B-frame control.
+        # Simulate a saved run from before the optional variant and window controls.
         before = json.loads((prior/'results.json').read_text())
         for row in before['results']:
+            self.assertIsNone(row.pop('bitrate_kbps', None))
+            row.pop('measured_file_kbps', None)
             self.assertIsNone(row.pop('max_b_frames', None))
             self.assertEqual(row.pop('start_seconds', 0), 0)
         original = json.dumps(before).encode()
@@ -276,12 +305,17 @@ class Batch(unittest.TestCase):
         del row['population_sha256']
         self.assertEqual(LAB['compare_rows'](old, row)['status'], 'UNKNOWN_POPULATION')
 
-    def test_invalid_b_frame_limit_rejected_before_first_encode(self):
+    def test_invalid_variant_rejected_before_first_encode(self):
         args = argparse.Namespace(sources=[self.movie], out=self.out, config=self.config,
                                   dry_run=False, framealign=BINARY)
-        for bad in (False, True, -1, 17, 0.0, '3', None):
-            with self.subTest(limit=bad), mock.patch.object(LAB['avc'], 'encode') as encode:
-                variants = [CONFIG['variants'][0], dict(CONFIG['variants'][1], max_b_frames=bad)]
+        for valid in (dict(crf=0), dict(crf=51), dict(bitrate_kbps=1), dict(bitrate_kbps=1000000)):
+            LAB['validate_settings'](dict(CONFIG, variants=[dict(valid, preset='fast')]))
+        invalid = [{}, dict(crf=18, bitrate_kbps=800), dict(crf=None, bitrate_kbps=800)]
+        invalid += [dict(bitrate_kbps=v) for v in (False, True, 0, -1, 1000001, 800.0, '800', None)]
+        invalid += [dict(crf=40, max_b_frames=v) for v in (False, True, -1, 17, 0.0, '3', None)]
+        for bad in invalid:
+            with self.subTest(variant=bad), mock.patch.object(LAB['avc'], 'encode') as encode:
+                variants = [CONFIG['variants'][0], dict(bad, preset='ultrafast')]
                 self.config.write_text(json.dumps(dict(CONFIG, variants=variants)))
                 with self.assertRaises((LAB['Problem'], argparse.ArgumentTypeError)):
                     LAB['sweep'](args)

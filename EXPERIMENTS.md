@@ -24,7 +24,7 @@ tools/framealign-lab --from-run run-01 --out reproduction controls/master.mp4
 
 Use multiple local paths after the options for batch comparisons. Set `--framealign /path/to/framealign` to choose an installed build explicitly. Inspect `results.json` to verify the version. For encoding alone, use `python3 -IB tools/encode-variants.py master.mp4 new-folder --seconds 8 --variant 18:medium:48 --variant 26:medium:48`.
 
-The [settings example](tools/framealign-lab.example.json) accepts up to six AVC variants per source. Each has a CRF between 0 and 51, an x264 preset from ultrafast through veryslow and optionally a maximum GOP between 1 and 600. Outputs use 8-bit 4:2:0 without audio or HDR tone mapping. No URL or shell options are accepted in the configuration. Jobs run sequentially. The batch runner checks free space, bounds output growth and declines existing folders. Keep incomplete runs separate. A successful run ends with a new results.json.
+The [settings example](tools/framealign-lab.example.json) accepts up to six AVC variants per source. Choose a CRF or target bitrate per variant, an x264 preset from ultrafast through veryslow and optionally a maximum GOP between 1 and 600. Outputs use 8-bit 4:2:0 without audio or HDR tone mapping. No URL or shell options are accepted in the configuration. Jobs run sequentially. The batch runner checks free space, bounds output growth and declines existing folders. Keep incomplete runs separate. A successful run ends with a new results.json.
 
 ## Select a clip or a full master
 
@@ -42,6 +42,27 @@ Save the chosen fields alongside `schema` and `variants` in a copy of the exampl
 **Scope.** The current standalone matcher accepts up to 100,000 selected pictures per file. A dry run reads the chosen interval and checks that limit before encoding. An empty or oversized selection stops the batch. An interval extending beyond the last frame uses the available pictures. Long decodes, encodes and matches have a one-hour timeout per operation. The separate [VMAF profile](NATIVE-VMAF.md) still applies to whole supported short files.
 
 **What gets measured.** Offset runs send the selected reference pictures to FrameAlign through a lossless FFV1 pipe. This avoids writing a second master. Unsupported lossless formats stop the run. The manifest records the requested start, the first selected offset in microseconds (`source.window_start_us`) and the relative picture timestamps. The batch reuses source clock measurements only when the file digest, interval and decoder options match. Each new run measures afresh. The report records the reference command when used. A change to start or length leaves the comparison deltas blank.
+
+## Compare quality and bitrate settings
+
+Use **CRF** for a quality setting or **Target kb/s** for a requested average video bitrate. Select one per encode. For example, compare an existing CRF encode against two delivery budgets.
+
+```json
+{
+  "schema": "videobench.sweep.v1",
+  "start_seconds": 1,
+  "seconds": "end",
+  "variants": [
+    {"crf": 22, "preset": "medium"},
+    {"bitrate_kbps": 800, "preset": "medium"},
+    {"bitrate_kbps": 1600, "preset": "medium"}
+  ]
+}
+```
+
+Save as `rates.json` and run `tools/framealign-lab --config rates.json --out rates-01 master.mp4`. For encoding alone use `--variant 22:medium --variant 800k:medium --variant 1600k:medium`. Existing CRF recipes remain valid. CRF accepts integer values from 0 to 51. Target bitrate accepts whole numbers from 1 to 1,000,000 kb/s. The encoder can reject values unsuitable for a particular format.
+
+The target uses single-pass average bitrate control. File size and duration give the actual file rate in decimal kb/s, including MP4 overhead. A short sample may miss the target by a wide margin. Compare file size and visible changes on the same paired pictures.
 
 ## Compare B-frame settings
 
