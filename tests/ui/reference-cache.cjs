@@ -38,6 +38,8 @@ function bench(mac=false) {
     return clip;
   }
   const {choose,localClips} = runInNewContext(code,{
+    // This test only selects movies. TS controls are mounted by the full player.
+    packetOnly:{}, meter:{reset:noop}, isTransportPreview:()=>false,
     File, setTimeout, AbortController, sides:['a','b'], files:{}, fromURL:{}, OVERVIEW_LIMIT:16000,
     EQUALITY_BYTES:1024, SEEK_STEP_US:100000, document:{hidden:false,addEventListener:noop,removeEventListener:noop}, trustedPreview:true,
     $:id => inputs[id] || {classList:{toggle:noop}}, feedState:{a:{input:{},box:{}},b:{input:{},box:{}}},

@@ -2,6 +2,41 @@
 
 A 1080i broadcast and a 720p stream can show the same event. First identify the same moment in both. Then decide how a viewer would see it. A thumbnail can answer the first question. A quality score needs the second decision recorded as well.
 
+## Compare interlaced and progressive video
+
+On **Mac 11.3** load the recordings with **Choose file**, then open **Cadence → Deinterlace**. On an interlaced deck choose **Top first** or **Bottom first** according to capture order. **One per frame** keeps the first field's moment at the input frame rate. **One per field** shows consecutive moments, for example 25 to 50 or 30000/1001 to 60000/1001 pictures per second. Leave a progressive deck on **Off**. Select **Compare clips** or **Inspect**. **Play** still plays the original files. The hosted browser player has no native field reader.
+
+Step a pair and read the retained field and presentation timestamp (PTS) in Cadence. Multiply source PTS by the time base to get the source frame time in seconds. Both fields of a frame share that PTS. Their output times differ. On the Mac the source clock belongs to the selected movie, including a temporary TS stream copy. In the pair CSV, source indices start at zero. With both controls off the original CSV columns stay unchanged.
+
+For a full-resolution comparison of two local files use Python 3, FrameAlign, FFprobe and stock FFmpeg with BWDIF and FFV1. This example compares a top-first TS with an existing progressive MP4. Use a new output folder.
+
+```sh
+tools/framealign-lab --compare --scan-a tff-field --scan-b off --out run-01 master.ts delivery.mp4
+```
+
+Each deck accepts `off`, `tff-frame`, `bff-frame`, `tff-field` or `bff-field`. Add `--dry-run` to check the plan first. Use self-contained local MP4, MOV, NUT or 188-byte TS with one video stream. For a multiplex, select a program on the Mac or extract it first. The CLI makes temporary lossless pictures only for active inputs. The matcher still uses signatures. In `run-01/results.json`, each pair in `alignment.pairs` indexes `scan.a.pictures` and `scan.b.pictures` from zero. These tables include rejected pictures, exact presentation times, the input PTS and which field supplied the retained lines. A mismatch between declared and requested order sets `override`.
+
+Progressive inputs bypass BWDIF. Separate mixed scan or mixed order material first. Repeated-field flags require a separate telecine check. There is no automatic inverse telecine or detection of burned-in cadence. A field-rate run stops if the source clock breaks. Frame-rate mode preserves the gap. Keep VMAF on original progressive files that meet the [scoring profile](NATIVE-VMAF.md). Derived field comparisons report no VMAF score.
+
+### Reproduce the field checks
+
+```sh
+python3 -IB tests/broadcast/field_cli.py
+python3 -IB tests/broadcast/field_encode.py
+(cd desktop/macos && sh tests/fields/check.sh)
+```
+
+The [generated moving edge](tests/broadcast/field_cli.py) checks 240 retained fields and exact timestamps at two rates, including deliberately reversed tags. The [Mac check](desktop/macos/tests/fields/main.swift) covers 216 output pictures, a cut beginning on the second field and an 80 ms interval. These are preparation checks.
+
+The [encode comparison](tests/broadcast/field_encode.py) uses a short generated top-first H.264 transport stream. Each cell counts accepted pairs out of 60 expected after deinterlacing. Both orders gave the same counts on the tested build. Every accepted pair had the correct index. All streams delivered all 60 timestamps.
+
+| Progressive rate | Lossless FFV1 | H.264 CRF 24 |
+| --- | ---: | ---: |
+| 50 | 60/60 | 58/60 |
+| 60000/1001 | 60/60 | 39/60 |
+
+The missing matches appeared with compression. Two short examples cannot establish the effect of frame rate or predict accuracy on other material.
+
 ## What Beta 8.1 does
 
 The player update keeps the Beta 8 native tools. These are separate paths.

@@ -873,3 +873,16 @@ header .gvb span{color:#92edd4}
  #ts-meter .ts-deck-switch button,#ts-readings select,#bay-ts .instrument-buttons button,#bay-ts .instrument-card>.console-key{min-height:44px}
  #ts-readings select{font-size:1rem}
 }
+
+/* Field choices stay with the timing instruments, outside the playback deck. */
+#scan-controls {min-width:0;padding:10px}
+#scan-controls:not([hidden]) + .idle {height:auto}
+#scan-controls h2 {margin:0 0 8px;font-size:1rem}
+#scan-controls :is(p,summary) {font-size:.8rem;line-height:1.35;margin:7px 0 0}
+#scan-controls summary {cursor:pointer;color:var(--aqua)}
+.scan-choice {--signal:var(--aqua);display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:5px 8px;margin-top:6px}
+.scan-choice + .scan-choice {--signal:var(--warm)}
+.scan-choice label {font:800 .86rem var(--mono);color:#08181b;background:var(--signal);border-radius:3px;padding:.3em .5em}
+.scan-choice select {min-width:0;width:100%;min-height:34px;font:600 .8rem system-ui,sans-serif;padding:4px;border-radius:4px;background:#0c1a21;color:var(--ink);border:1px solid #536b75}
+.scan-choice select:focus-visible {outline:2px solid var(--signal);outline-offset:1px}
+.scan-choice output {grid-column:1/-1;color:var(--signal);font:600 .76rem/1.45 var(--mono);white-space:pre-line;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

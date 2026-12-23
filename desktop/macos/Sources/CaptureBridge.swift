@@ -5,24 +5,30 @@ import WebKit
 // at a time so a covered window cannot leave an unbounded pile of pixel data.
 private final class DecodeJob {
     var reader: MovieReader?
+    var fields: FieldReader?
     var file: Pick?
     func close() {
         reader?.cancel()
         reader = nil
+        fields = nil
         file = nil
     }
     func pull() throws -> [String: Any] {
-        guard let reader else { throw CocoaError(.fileReadUnknown) }
+        guard reader != nil || fields != nil else { throw CocoaError(.fileReadUnknown) }
         var frames = [[String: Any]]()
         var bytes = 0
         while frames.count < 16 && bytes < 768 * 1024 {
-            guard let frame = try reader.next() else {
+            if let fields, let frame = try fields.next() {
+                frames.append(frame)
+                bytes += (frame["pixels"] as? String)?.utf8.count ?? 0
+            } else if let frame = try reader?.next() {
+                bytes += frame.rgba.count
+                frames.append(["us":frame.timeUs, "pixels":frame.rgba.base64EncodedString()])
+            } else {
                 guard file?.current == true else { throw CocoaError(.fileReadUnknown) }
                 close()
                 return ["frames":frames, "done":true]
             }
-            bytes += frame.rgba.count
-            frames.append(["us":frame.timeUs, "pixels":frame.rgba.base64EncodedString()])
         }
         return ["frames":frames, "done":false]
     }
@@ -36,6 +42,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var decks = [String: Pick]()
     private var transportReads = [String: (grant: String, next: Int)]()
     private var job: DecodeJob?
+    private var preparation: VMAFJob?
     private var quality: VMAFJob?
     private var transport: VMAFJob?
     private var progress: EncodeProgress?
@@ -325,7 +332,57 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard started else { transport = nil; explain(busy); return }
         showProgress()
     }
+    // Use the shared local helper slot. Stop/close can cancel both the probe
+    // and decoder without waiting for a potentially slow field preparation.
+    private func openFields(_ pick: Pick, job: DecodeJob, data: [String: Any],
+                            reply: @escaping (Any?, String?) -> Void) {
+        guard data.count == 7, let scan = data["scan"] as? String, let mode = FieldReader.Mode(rawValue: scan),
+              let start = EncodeProgress.integer(data["startUs"], minimum: 0),
+              let end = EncodeProgress.integer(data["endUs"]),
+              let width = EncodeProgress.integer(data["width"]),
+              let height = EncodeProgress.integer(data["height"])
+        else { reply(nil, "Choose a field order and analysis range."); return }
+        let task = VMAFJob()
+        busy = true
+        preparation = task
+        let started = task.start {
+            let result = Result {
+                try FieldReader.open(pick, mode: mode, startUs: start, endUs: end,
+                                     width: width, height: height, task: task)
+            }
+            DispatchQueue.main.async {
+                guard self.job === job, self.preparation === task else { reply(nil, "Cancelled"); return }
+                self.preparation = nil
+                self.busy = false
+                switch result {
+                case .success(let reader):
+                    self.queue.async {
+                        job.close()
+                        if let reader { job.file = pick; job.fields = reader }
+                    }
+                    if let reader {
+                        reply(["active":true, "timeBase":reader.timeBase, "override":reader.override], nil)
+                    } else { reply(["active":false], nil) }
+                case .failure(let error):
+                    if let issue = error as? FieldReader.Failure { reply(nil, issue.localizedDescription) }
+                    else if case VMAFJob.Failure.missing = error {
+                        reply(nil, "Install Homebrew FFmpeg and FFprobe to prepare fields.")
+                    } else if case VMAFJob.Failure.timeout = error {
+                        reply(nil, "Field preparation timed out. Try a shorter clip.")
+                    } else { reply(nil, FieldReader.Failure.verification.localizedDescription) }
+                }
+            }
+        }
+        if !started {
+            preparation = nil
+            busy = false
+            reply(nil, "Another local job is running. Try again after it finishes.")
+        }
+    }
+
     func stop() {
+        preparation?.cancel()
+        preparation = nil
         if let old = job { queue.async { old.close() } }
         job = nil
         busy = false
@@ -448,6 +505,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 }
             }
             return
+        case "scanOpen":
+            guard let job, !busy, let pick = decks[side] else { reply(nil,"Unavailable clip"); return }
+            openFields(pick, job: job, data: data, reply: reply)
+            return
         case "begin":
             guard !isActive, encoding == nil, quality == nil else { reply(nil,"Already comparing"); return }
             job = DecodeJob()
@@ -474,7 +535,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     let details = try MovieReader.inspect(url: pick.url)
                     response = ["width": details.width, "height": details.height, "durationUs": details.durationUs]
                 case "open":
-                    guard job.reader == nil, pick.current,
+                    guard job.reader == nil, job.fields == nil, pick.current,
                           let start = data["startUs"] as? Int, let end = data["endUs"] as? Int,
                           let width = data["width"] as? Int, let height = data["height"] as? Int
                     else { throw CocoaError(.fileReadUnknown) }

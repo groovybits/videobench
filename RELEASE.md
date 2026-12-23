@@ -290,7 +290,9 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **In progress · Beta 12** · Check field timing, scaling and color range before comparing picture and audio measurements.
 
-**[Working pictures and release checks](PICTURE-QUALITY.md)** · 12.1 Verify per-input deinterlacing, telecine and source field times. 12.2 Set display size, scaling and luma range. 12.3 Keep 10-bit originals for grading and check 10→8→10 loss before conversion. 12.4 Separate rate conversion from gaps. 12.5 Locate added defects. Save the plan in Beta 10, report scene verdicts in 13 and check packaged filters in 15.
+**12.1 · Development verified** · [Mac and CLI field preparation](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) keeps source times and field identity. Progressive inputs bypass deinterlacing. Repeated fields need separate telecine review.
+
+**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.2 set display size, scaling and luma range. 12.3 Keep 10-bit originals for grading and check 10→8→10 loss before conversion. 12.4 Separate rate conversion from gaps. 12.5 Locate added defects. Save the plan in Beta 10, report scene verdicts in 13 and check packaged filters in 15.
 
 Run VMAF on completed files only, on request. Keep live monitoring independent. For browser scoring, [replay the matched picture list](tests/quality/REPLAY.md) from both local originals and compare full-resolution results with native scoring. Check browser encoding separately using the [offline MP4 experiment](tests/browser-encode/README.md).
 

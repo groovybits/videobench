@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=mpts11">
+<link rel="stylesheet" href="./console.css?v=fields121">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=mpts11"></script>
+<script type="module" src="./bench.js?v=fields121"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -295,6 +295,22 @@
     <section id="preview-panel" aria-label="Browser sample measurements" hidden></section>
   </div>
   <div class="bay" id="bay-cadence" role="tabpanel" aria-labelledby="tab-cadence" tabindex="0" hidden>
+    <section id="scan-controls" class="instrument-card" hidden aria-labelledby="scan-title">
+      <h2 id="scan-title">Deinterlace</h2>
+      <div class="scan-choice">
+        <label for="scan-a">A</label><select id="scan-a" aria-label="Deinterlace reference A" aria-describedby="scan-help" autocomplete="off"></select>
+        <output id="scan-readout-a" for="scan-a" aria-live="off" hidden></output>
+      </div>
+      <div class="scan-choice">
+        <label for="scan-b">B</label><select id="scan-b" aria-label="Deinterlace encode B" aria-describedby="scan-help" autocomplete="off"></select>
+        <output id="scan-readout-b" for="scan-b" aria-live="off" hidden></output>
+      </div>
+      <p id="scan-help">Use Choose file, then Inspect or Compare. Progressive pictures pass through unchanged.</p>
+      <details><summary>Frame or field?</summary>
+        <p>Choose which field comes first. One picture per frame keeps the original rate. One per field shows both moments, turning 25 interlaced frames per second into 50 progressive pictures.</p>
+        <p>Use Off for telecine or mixed footage. BWDIF runs before matching. Play uses the original. The VMAF profile accepts original progressive files only.</p>
+      </details>
+    </section>
     <p class="idle">Compare frame rates and locate gaps after you inspect or compare clips.</p>
     <section id="cadence-panel" aria-label="Frame rates, conversions and unpaired samples"></section>
   </div>

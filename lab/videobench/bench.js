@@ -8,7 +8,7 @@ import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=beta10';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
 import { mountTransport, mountPacketMonitor } from './transport.js?v=mpts11';
-import { mountVmaf } from './quality.js?v=meter11';
+import { mountVmaf } from './quality.js?v=fields121';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -115,6 +115,7 @@ function sync() {
     $('vmaf-quick').disabled = $('vmaf-open').disabled = !!task;
     for (const side of sides) {
         $(side).disabled = !!task;
+        if (desktop) $('scan-'+side).disabled = !!task || !files[side] || fromURL[side] || isTransportPreview(files[side]);
         $('eject-'+side).disabled=!!task||!$('pick-'+side).classList.contains('picked');
         feedState[side].input.disabled=feedState[side].button.disabled=!!task;
     }
@@ -149,6 +150,7 @@ function reset(message, help = '') {
     $('timeline').setAttribute('aria-label','Matched pair');
     $('timeline').removeAttribute('aria-valuetext');
     display('report-name','Alignment report');
+    for (const side of sides) show('scan-readout-'+side, false);
     show('save-signals',false);
     show('download',true);
     $('download').disabled = true;
@@ -255,19 +257,20 @@ function comparisonSettings() {
     const starts = Object.fromEntries(sides.map(side => [side,Math.round($('start-'+side).valueAsNumber*1e6)]));
     if (!sides.every(side => Number.isSafeInteger(starts[side]) && starts[side]>=0)) return null;
     const span = $('span').valueAsNumber;
-    return {starts,span:Number.isFinite(span) ? span : null,avc:trustedPreview && $('avc-control').checked};
+    return {starts,scan:sides.map(scanMode),span:Number.isFinite(span) ? span : null,avc:trustedPreview && $('avc-control').checked};
 }
 function sameComparison(data, settings) {
     const current = comparisonSettings();
     return current && settings.avc === current.avc && settings.span === current.span &&
-        sides.every(side => data.starts[side] === current.starts[side]);
+        sides.every((side,i) => data.starts[side] === current.starts[side] &&
+            (settings.scan?.[i] ?? 'off') === current.scan[i]);
 }
 function comparisonSnapshot() {
     if (task || !completed || !result || !sameComparison(result,completed) ||
         sides.some(side => completed.files[side] !== localFiles[side])) return null;
     return {result, position:picturePosition, split:$('split').valueAsNumber,
         side:result.side ?? 0, positions:result.positions?.slice() || [0,0],
-        span:completed.span, avc:completed.avc, ratings:ratings.snapshot()};
+        span:completed.span, avc:completed.avc, scan:completed.scan, ratings:ratings.snapshot()};
 }
 function showRatings(votes) {
     const label = variants[activeVariant]?.file.name || $('name-b').textContent;
@@ -365,12 +368,19 @@ function clearVariants() {
 async function switchVariant(index) {
     if (task || !variants[index] || index === activeVariant) return;
     parkVariant();
-    if (activeVariant >= 0) variants[activeVariant].cue = $('start-b').value;
+    if (activeVariant >= 0) {
+        variants[activeVariant].cue = $('start-b').value;
+        variants[activeVariant].scan = scanMode('b');
+    }
     const item = variants[index];
     activeVariant = index;
     deckId.b = item.id;
     choose('b',item.file);
     $('start-b').value = item.cue;
+    if (desktop && item.scan && item.scan!=='off') {
+        $('scan-b').value=item.scan;
+        vmaf.changed();
+    }
     $('variant').value = String(index);
     display('variant-count','B '+(index+1)+' / '+variants.length);
     reset('Encode '+(index+1)+' selected','Check the start times, then play or compare.');
@@ -1107,6 +1117,26 @@ function sparse(samples, startUs, duration) {
 // path-based read API. Browser jobs retain the presentation-clock safeguards.
 const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
 const meter=mountPacketMonitor(desktop);
+if (desktop) {
+    for (const side of sides) {
+        const control=$('scan-'+side);
+        control.add(new Option('Off · original','off'));
+        for (const [order,name] of [['tff','Top first'],['bff','Bottom first']]) {
+            for (const mode of ['frame','field'])
+                control.add(new Option(name+' · one per '+mode,order+'-'+mode));
+        }
+        control.value='off';
+        control.onchange=()=>{
+            if (task) return;
+            invalidateComparisons(side);
+            vmaf.changed();
+            reset('Field settings changed','Inspect or compare to apply your selection.');
+            sync();
+            status('Deck '+side.toUpperCase()+' · '+control.selectedOptions[0].text+'. Choose Inspect or Compare.');
+        };
+    }
+    show('scan-controls',true);
+}
 for (const side of sides) $(side).accept+=',.ts,video/mp2t';
 if (desktop) {
     // The native picker alone owns file grants. Raw recordings picked in the
@@ -1116,7 +1146,7 @@ if (desktop) {
         if (input instanceof HTMLInputElement && input.type==='file')
             window.groovyDeckPicker=sides.includes(input.id)?input.id:'';
     },true);
-    $('limits').querySelector('span').textContent='Choose file also opens compatible MPEG-TS recordings.';
+    $('limits').querySelector('span').textContent='Choose file opens compatible TS programs. Deinterlace in Cadence.';
 }
 function isTransportPreview(file) {
     return !!desktop && !!file?.name?.endsWith(' (TS preview).mp4');
@@ -1124,6 +1154,7 @@ function isTransportPreview(file) {
 const selected = {a:null,b:null};
 const tsReport = mountTransport(() => player.stop());
 const vmaf = mountVmaf({desktop, selected, localFiles, saveRows,
+    hasScan: () => sides.some(side => scanMode(side)!=='off'),
     ready: () => !task && !fromURL.a && !fromURL.b,
     pause: () => player.stop()});
 function showTransportSummary() {
@@ -1173,6 +1204,7 @@ $('bay-ts').addEventListener('benchactive',showTransportSummary);
 $('ts-view').addEventListener('close',()=>{showTransportSummary();sync();});
 $('vmaf-view').addEventListener('close',sync);
 function selectLocal(side, file) {
+    if (desktop) $('scan-'+side).value = 'off';
     localFiles[side]=file instanceof File ? file : null;
     vmaf.changed();
     if (side==='a') invalidateComparisons();
@@ -1189,7 +1221,7 @@ async function nativeRequest(signal, data) {
         return await Promise.race([desktop.postMessage(data), new Promise((_,reject)=>{
             abort = () => reject(signal.reason);
             signal.addEventListener('abort',abort,{once:true});
-            timer = setTimeout(()=>reject(new ClipError('The Mac decoder stopped responding. Try the clip again.')),30000);
+            timer = setTimeout(()=>reject(new ClipError('The Mac decoder stopped responding. Try the clip again.')),data.op==='scanOpen' ? 300000 : 30000);
         })]);
     } finally {
         clearTimeout(timer);
@@ -1200,14 +1232,19 @@ async function nativeRequest(signal, data) {
 // Read in batches under backpressure. The caller receives a complete deck or
 // nothing. Use the existing preview and overview limits even for long clips.
 async function macClip(side, file, mime, startUs, expected, signal) {
-    if (!await selected[side] || mime==='video/webm') return null;
+    const id = side.toUpperCase(), scan = scanMode(side);
+    const requested = scan !== 'off';
+    if (!await selected[side] || mime==='video/webm') {
+        if (requested) throw new ClipError(id+' · Use Choose file with a local MOV, MP4 or a supported TS program for field processing.');
+        return null;
+    }
     const ask = (op, options) => nativeRequest(signal,{op,side,...options});
-    const id = side.toUpperCase();
     let info;
     try { info = await ask('inspect'); }
     catch (error) {
         check(signal);
         if (error instanceof ClipError) throw error;
+        if (requested) throw new ClipError(id+' · The Mac reader could not inspect this clip for field processing.');
         return null;
     }
     const {durationUs,width,height} = info;
@@ -1226,13 +1263,28 @@ async function macClip(side, file, mime, startUs, expected, signal) {
     let bucketUs=0, previous=-1, decoded=0;
     const bucket = t => Math.floor((t-startUs)/bucketUs);
     display('help','Mac decoder · You can switch apps');
+    const options = {startUs,endUs,width:w,height:h};
+    let prepared;
+    if (requested) {
+        display('placeholder','Preparing fields on '+id+'…');
+        display('help','Checking scan flags and timestamps on this Mac.');
+        try {
+            prepared = await ask('scanOpen',{...options,scan});
+            if (typeof prepared?.active!=='boolean' || (prepared.active &&
+                (!/^[1-9]\d*\/[1-9]\d*$/.test(prepared.timeBase) || typeof prepared.override!=='boolean')))
+                throw Error('The decoder did not return a verified field clock.');
+        } catch (error) {
+            check(signal);
+            throw new ClipError(id+' · '+String(error?.message || error || 'Field preparation failed.').slice(0,240));
+        }
+    }
     try {
-        await ask('open',{startUs,endUs,width:w,height:h});
+        if (!prepared?.active) await ask('open',options);
         for (;;) {
             const {frames,done} = await ask('pull');
             check(signal);
             if (!done && !frames.length) throw Error('No progress');
-            for (const {us,pixels} of frames) {
+            for (const {us,pixels,sourcePts,field,sourceIndex} of frames) {
                 if (!Number.isSafeInteger(us) || us<=previous || us<startUs || us>=endUs)
                     throw Error('Invalid source clock');
                 previous=us;
@@ -1251,7 +1303,13 @@ async function macClip(side, file, mime, startUs, expected, signal) {
                 if (raw.length!==w*h*4 || samples.length>=capacity) throw Error('Invalid preview');
                 const bytes = new Uint8ClampedArray(raw.length);
                 for(let k=0;k<raw.length;k++) bytes[k]=raw.charCodeAt(k);
-                samples.push({timeUs:us,interrupted:false,image:new ImageData(bytes,w,h)});
+                const sample = {timeUs:us,interrupted:false,image:new ImageData(bytes,w,h)};
+                if (prepared?.active) {
+                    if (!Number.isSafeInteger(sourcePts) || !Number.isSafeInteger(sourceIndex) ||
+                        sourceIndex<0 || !['top','bottom'].includes(field)) throw Error('Invalid source field');
+                    sample.origin = {sourcePts,sourceIndex,field};
+                }
+                samples.push(sample);
             }
             display('placeholder','Reading '+id+' · '+Math.floor((previous-startUs)*100/(endUs-startUs))+'%');
             display('help',decoded+' decoded pictures · You can switch apps');
@@ -1261,12 +1319,13 @@ async function macClip(side, file, mime, startUs, expected, signal) {
         check(signal);
         if (error instanceof ClipError) throw error;
         // Never substitute an incomplete native batch or change clocks midway.
-        if (decoded) throw new ClipError(id+' · The Mac decoder could not finish. No partial result was used.');
+        if (requested || decoded) throw new ClipError(id+' · The Mac decoder could not finish. No partial result was used.');
         return null;
     }
     if (samples.length<3) throw new ClipError(id+' · Fewer than three pictures in this range. Choose a longer excerpt.');
     const metadata = {width,height,duration:durationUs/1e6,analysisDuration:(endUs-startUs)/1e6,
         overview:!!bucketUs,mime,bytes:file.size,remote:false,seek:false,decoded,retained:samples.length};
+    if (requested) metadata.scan = {mode:scan,active:prepared.active,timeBase:prepared.timeBase,override:prepared.override};
     return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
 }
 
@@ -1274,12 +1333,15 @@ async function macClip(side, file, mime, startUs, expected, signal) {
 // as well as its possibly MIME-corrected Blob. A new comparison still
 // reads B even if this selection has a completed report on another slot.
 let referenceSelection = null;
+function scanMode(side) {
+    return desktop && !fromURL[side] ? $('scan-'+side).value || 'off' : 'off';
+}
 const REFERENCE_BYTES = 64 * 1024 * 1024;
 function referenceKey(start, inspect, mime, job) {
     if (!referenceSelection || fromURL.a || fromURL.b || job.demo ||
         (trustedPreview && $('avc-control').checked) || (desktop && !job.nativeJob)) return null;
     const span = $('span').valueAsNumber;
-    return {file:referenceSelection.file, blob:files.a, start, inspect, mime,
+    return {file:referenceSelection.file, blob:files.a, start, inspect, mime, scan:scanMode('a'),
         span:Number.isFinite(span) ? Math.round(span * 1e6) : null, native:!!job.nativeJob};
 }
 async function takeReference(key, signal) {
@@ -1387,7 +1449,7 @@ async function localClips(signal, starts, inspect, job = {}) {
                 continue;
             }
         }
-        if (side === 'b' && starts.a === starts.b && files.a && files.a.size <= EQUALITY_BYTES && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
+        if (side === 'b' && scanMode('a') === scanMode('b') && starts.a === starts.b && files.a && files.a.size <= EQUALITY_BYTES && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
             display('placeholder', 'Checking for identical files…');
             identical = await sameBytes(files.a, files.b, signal);
             check(signal);
@@ -1664,8 +1726,32 @@ let picturePosition=0;
 $('bay-picture').addEventListener('benchactive',()=>{
     if(result) signals.update(picturePosition);
 });
+// Report the retained source lines separately from the playback clock. A
+// field-rate pair can have two different positions with the same source PTS.
+function scanSummary(m) {
+    const scan=m?.scan;
+    if (!scan) return '';
+    if (!scan.active) return 'Progressive · unchanged';
+    return scan.mode.slice(0,3).toUpperCase()+' · one per '+scan.mode.slice(4) + (scan.override ? ' · order overridden' : '');
+}
+function updateFieldTrace() {
+    if (!desktop || !result || $('bay-cadence').hidden) return;
+    const pair=result.pairs[picturePosition];
+    if (!pair && !result.positions) return;
+    for (const [i,side] of sides.entries()) {
+        const m=result.metadata?.[i], key='scan-readout-'+side;
+        show(key,!!m?.scan);
+        if (!m?.scan) continue;
+        const index=pair ? (i ? pair.candidate : pair.reference) : result.positions[i];
+        const origin=result.sequences[i][index]?.origin;
+        const trace=origin ? '\n#'+(origin.sourceIndex+1)+' · '+origin.field+' · PTS '+origin.sourcePts+' × '+m.scan.timeBase : '';
+        display(key,scanSummary(m)+trace);
+    }
+}
+$('bay-cadence').addEventListener('benchactive',updateFieldTrace);
 function updateInstruments(pos) {
     picturePosition=pos;
+    updateFieldTrace();
     if (!$('bay-picture').hidden) signals.update(pos);
     desk.update(pos);
 }
@@ -1776,6 +1862,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
+        ...sides.map((side,i) => result.metadata?.[i]?.scan ? side.toUpperCase()+' · '+scanSummary(result.metadata[i])+'. See Cadence for field timing.' : ''),
         result.metadata?.[0]?.reused ? 'Reused local A preview.' : '',
         ...sides.map((side,i)=>result.metadata?.[i]?.avc ? side.toUpperCase()+' · AVC decoder preview.' :
             result.metadata?.[i]?.avcFallback ? side.toUpperCase()+' · AVC preview unavailable. Used playback.' : ''),
@@ -2207,12 +2294,21 @@ function download() {
     if (!result?.pairs.length) return;
     const {sequences:[a,b], pairs} = result;
     const rows = ['a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db,a_capture_warning,b_capture_warning,a_truncated,b_truncated,seek_preview,identical_files,a_partial,b_partial'];
+    const trace=result.metadata?.some(m=>m?.scan);
+    if (trace) for (const side of sides)
+        rows[0]+=','+['scan','source_index','source_pts','time_base','field'].map(k=>side+'_'+k).join(',');
+    const fields=(s,i)=>{
+        const scan=result.metadata[i].scan;
+        return [scan?.mode ?? 'off',s.origin?.sourceIndex,s.origin?.sourcePts,scan?.timeBase,
+            s.origin?.field];
+    };
     for (const p of pairs) {
         const left = a[p.reference], right = b[p.candidate];
         rows.push([p.reference+1,p.candidate+1,left.timeUs,right.timeUs,right.timeUs-left.timeUs,p.distance,
             p.mse.toFixed(6),p.mse === 0 ? 'Inf' : (10*Math.log10(255*255/p.mse)).toFixed(4),
             ...result.skipped.map(Number),...result.truncated.map(Number),Number(result.seek),
-            Number(result.identical),...result.partial.map(Number)].join(','));
+            Number(result.identical),...result.partial.map(Number),
+            ...(trace ? [...fields(left,0),...fields(right,1)] : [])].join(','));
     }
     saveRows(rows,'videobench-pairs.csv');
 }

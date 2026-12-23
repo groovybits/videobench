@@ -4,6 +4,12 @@ This development build wraps the [shared VideoBench player](../../lab/videobench
 
 Use **Tapes** to open a local tape folder or save the active selection, just as in the File menu. **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
 
+## Deinterlace an input
+
+In development build 11.3, load the local files with **Choose file** and open **Cadence → Deinterlace**. For 25 interlaced frames per second with the top field first, choose **Top first · one per field** to compare with 50p. Leave the progressive deck on **Off**. Choose **Compare clips** or **Inspect**. Step the monitor to see the retained field and source PTS. The order override appears when your choice disagrees with the flags.
+
+Field preparation uses Homebrew FFmpeg and FFprobe. The Mac checks up to 32,000 input pictures and uses at most 256 MiB of temporary RGBA data per prepared deck. A compatible TS stream copy uses its own movie clock. To trace raw TS timestamps use the [two-file command](../../PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) with one video stream. Converted playback proxies cannot supply fields.
+
 ## Open a transport recording
 
 In Mac 11.2, use **Choose file** on A or **Choose files** on B for a local 188-byte MPEG-TS recording up to 256 MiB. Dragging a TS file onto the deck cannot grant the native reader access. Install Homebrew FFmpeg and FFprobe locally. Choose the program and track when the recording has several options.

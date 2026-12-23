@@ -4,11 +4,15 @@
 
 tools/framealign-lab --config tools/framealign-lab.example.json --out new-run master.mp4 [more.mov ...]
 tools/framealign-lab --from-run saved-run [--config changed.json] --out new-run master.mp4 [more.mov ...]
+tools/framealign-lab --compare --scan-a tff-field --scan-b off --out new-run reference.ts encode.mp4
+Compare existing files without making a new delivery encode or scoring quality. Pair indices address scan.a.pictures and
+scan.b.pictures in results.json. Field preparation needs FFmpeg with BWDIF and FFV1.
 Use --dry-run to check the inputs and plan without encoding or writing a folder.
 In settings, start_seconds defaults to zero. Use "seconds": "end" for the remainder.
 Use only trusted self-contained movies and a trusted FrameAlign binary.
 """
 import argparse
+from contextlib import nullcontext
 import csv
 import hashlib
 from html import escape
@@ -20,12 +24,20 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location('variants', Path(__file__).resolve().with_name('encode-variants.py'))
-avc = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(avc)
+
+
+def load_tool(name, file):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().with_name(file))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+avc = load_tool('variants', 'encode-variants.py')
 MIB = 1024 ** 2
 FLOOR = (16 * 1024 + 256) * MIB
 NOTICE = 'Coverage counts accepted pairs in the selected window. It does not establish accuracy.'
@@ -146,7 +158,7 @@ def save(path, obj):
         out.write('\n')
 
 
-def check_pairs(report, exit_code, left, right):
+def check_pairs(report, exit_code, left=None, right=None):
     if report['format'] != 'framealign/1':
         raise Problem('Unexpected report format.')
     a, b, n = (report[k] for k in ('left_count','right_count','matched_count'))
@@ -166,12 +178,13 @@ def check_pairs(report, exit_code, left, right):
         warnings.append('ZERO_MATCHES')
     if n < a or n < b:
         warnings.append('PARTIAL_COVERAGE')
-    for side, count, meta in [('left', a, left), ('right', b, right)]:
-        pts = report[side+'_timing']['pts_us']
-        if len(pts) != count or [t-pts[0] for t in pts] != meta['window_pts_us']:
-            warnings.append(side.upper() + '_CLOCK_OR_COUNT_DIFFERS')
-    if not right['same_window_pts']:
-        warnings.append('ENCODE_TIMING_CHANGED')
+    if left is not None and right is not None:
+        for side, count, meta in [('left', a, left), ('right', b, right)]:
+            pts = report[side+'_timing']['pts_us']
+            if len(pts) != count or [t-pts[0] for t in pts] != meta['window_pts_us']:
+                warnings.append(side.upper() + '_CLOCK_OR_COUNT_DIFFERS')
+        if not right['same_window_pts']:
+            warnings.append('ENCODE_TIMING_CHANGED')
     return dict(status=status, matched_count=n, left_count=a, right_count=b,
                 left_coverage=n/a, right_coverage=n/b, warnings='|'.join(warnings))
 
@@ -371,6 +384,74 @@ def align(plan, binary, ffmpeg, source, movie):
                 pipe.kill()
 
 
+def matcher_version(binary):
+    version = avc.run(binary, '--version').stdout.decode().strip()
+    if not re.fullmatch(r'framealign [0-9][A-Za-z0-9.+-]*', version):
+        raise Problem('Unexpected FrameAlign version.')
+    return version
+
+
+def compare(args):
+    """Match existing files directly, keeping their original clocks beside the ordered pair map."""
+    root = args.out
+    if args.config or args.from_run or len(args.sources) != 2:
+        raise Problem('Use --compare with exactly two files and no experiment settings.')
+    if root.exists() or root.is_symlink() or not root.parent.is_dir():
+        raise Problem('Use a new folder under an existing directory.')
+    binary, ffmpeg = shutil.which(args.framealign), shutil.which('ffmpeg')
+    if not binary or not ffmpeg or not shutil.which('ffprobe'):
+        raise Problem('Requires FrameAlign, FFmpeg and FFprobe.')
+    version = matcher_version(binary)
+    scan = load_tool('scan', 'scan_prepare.py')
+    decks, sources, signatures = {}, [], []
+    plan = alignment_plan(0, 'end')
+    workspace = nullcontext() if args.dry_run else tempfile.TemporaryDirectory(dir=root.parent)
+    with workspace as temp:
+        for side, path, mode in zip('ab', args.sources, (args.scan_a, args.scan_b)):
+            try:
+                source = path.absolute()
+                signatures.append(avc.signature(source))
+                recipe = scan.plan(*scan.probe(source, avc), mode or 'off', avc.MAX_PICTURES)
+                decks[side] = recipe
+                count = len(recipe['pictures'])
+                operation = recipe['filter'] or 'original'
+                warning = ' (field order overridden)' if recipe['override'] else ''
+                print(side.upper(), operation + warning, count, 'pictures')
+                if not args.dry_run:
+                    recipe['sha256'] = avc.digest(source)
+                    sources.append(scan.prepare(source, Path(temp)/(side+'.nut'), recipe, avc, room(root.parent)))
+            except subprocess.CalledProcessError:
+                raise Problem(f'Deck {side.upper()} · FFprobe could not read this video.') from None
+            except scan.ScanError as exc:
+                raise Problem(f'Deck {side.upper()} · {exc}') from None
+        if args.dry_run:
+            print('Dry run only. No outputs created.')
+            return
+        proc = align(plan, binary, ffmpeg, *sources)
+        if proc.returncode not in (0, 2):
+            raise Problem('FrameAlign failed. No comparison saved.')
+        if signatures != [avc.signature(p) for p in args.sources]:
+            raise Problem('Inputs changed during comparison.')
+        report = json.loads(proc.stdout)
+        counts = check_pairs(report, proc.returncode)
+        for key, side in [('a', 'left'), ('b', 'right')]:
+            try:
+                scan.verify_clock(decks[key], report[side+'_timing'], report[side+'_count'])
+            except scan.ScanError as exc:
+                raise Problem(f'Deck {key.upper()} · {exc}') from None
+    scoring = 'unsupported' if any(d['filter'] for d in decks.values()) else 'not_requested'
+    result = dict(schema='videobench.compare.v1', framealign=version, align_argv=plan[1],
+                  scan=decks, alignment=report, coverage=counts, scoring=scoring, note=NOTICE)
+    room(root.parent)
+    root.mkdir(mode=0o700)
+    pending = root/'results.json.partial'
+    save(pending, result)
+    pending.replace(root/'results.json')
+    print(counts['matched_count'], 'accepted', counts['warnings'])
+    print('No quality score. See results.json for the pair map and source fields.')
+    print(NOTICE)
+
+
 def sweep(args):
     root = args.out
     if not 1 <= len(args.sources) <= 12 or root.exists() or root.is_symlink() or not root.parent.is_dir():
@@ -390,9 +471,7 @@ def sweep(args):
     if not binary or not ffmpeg or not shutil.which('ffprobe'):
         raise Problem('Requires FrameAlign, FFmpeg and FFprobe.')
     avc.check_formats(recipes)
-    version = avc.run(binary, '--version').stdout.decode().strip()
-    if not re.fullmatch(r'framealign [0-9][A-Za-z0-9.+-]*', version):
-        raise Problem('Unexpected FrameAlign version.')
+    version = matcher_version(binary)
     if room(root.parent) < len(sources) * len(recipes) * 2 * MIB:
         raise Problem('Insufficient space for this batch.')
     cache, inputs = {}, {}
@@ -471,6 +550,10 @@ def sweep(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--compare', action='store_true', help='Match two existing files directly')
+    for side in 'ab':
+        parser.add_argument('--scan-'+side, choices=('off', 'tff-frame', 'bff-frame', 'tff-field', 'bff-field'),
+                            help='First field and output frequency for --compare. Default off')
     parser.add_argument('--config', type=avc.local_path, help='Use these settings for the new run')
     parser.add_argument('--from-run', type=avc.local_path, help='Verify masters and compare to a saved run')
     parser.add_argument('--out', type=avc.local_path, required=True)
@@ -478,9 +561,17 @@ if __name__ == '__main__':
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('sources', nargs='+', type=avc.local_path)
     try:
-        sweep(parser.parse_args())
+        args = parser.parse_args()
+        if args.compare:
+            compare(args)
+        elif args.scan_a or args.scan_b:
+            raise Problem('Use --scan-a and --scan-b with --compare.')
+        else:
+            sweep(args)
     except (Problem, argparse.ArgumentTypeError) as exc:
         parser.error(str(exc))
     except (OSError, ValueError, TypeError, ArithmeticError, IndexError, KeyError, subprocess.SubprocessError,
             RecursionError):
+        if '--compare' in sys.argv:
+            parser.error('Comparison failed. Check the tools and local media.')
         parser.error('Batch failed. Check the settings and local media. Discard any incomplete folder.')

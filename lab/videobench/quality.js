@@ -647,7 +647,7 @@ function drawQuality(container, data) {
   choose(0);
 }
 
-export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
+export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasScan=()=>false}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -697,10 +697,16 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
     }
     return '';
   }
+  const scanLimit='VMAF measures progressive originals up to 30 fps. Set both deinterlace controls to Off in Cadence to check the originals.';
   const inspect=el('inspect');
   function overview() {
     const box=el('overview');
     box.replaceChildren();
+    if (hasScan()) {
+      inspect.textContent='VMAF requirements';
+      add(box,'p','',scanLimit);
+      return;
+    }
     const saved=cache.get(localFiles.a)?.get(localFiles.b) || (!localFiles.a && !localFiles.b ? report:null);
     inspect.textContent=saved?'View scores and graphs':complete()?'Run VMAF':'Choose VMAF clips';
     if (!saved) {
@@ -752,8 +758,8 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
     }
     run.hidden=!!operation;
     run.textContent=report?'Score again':feedback.dataset.state==='error'?'Retry VMAF':'Run VMAF';
-    run.disabled=!!operation || !complete();
-    el('choose').disabled=!!operation;
+    run.disabled=!!operation || !complete() || hasScan();
+    el('choose').disabled=!!operation || hasScan();
     el('stop').hidden=!operation;
   }
   function cancel() {
@@ -782,6 +788,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
     feedback.scrollIntoView({block:'nearest'});
     const problem=message=>{throw new Error(message);};
     try {
+      if (hasScan()) problem(scanLimit);
       if (!ready() || !!pair[0]!==!!pair[1]) problem('Select both local files, or clear both decks to read a report separately.');
       let text;
       if(input) {
@@ -843,14 +850,14 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
       }
     }
   }
-  const helpText=()=>complete()?'Ready to score these two files.':
+  const helpText=()=>hasScan()?scanLimit:complete()?'Ready to score these two files.':
     'Choose '+(!localFiles.a && !localFiles.b?'a reference and an encode':(!localFiles.a?'a reference in A':'an encode in B'))+' above.';
   for (const side of ['a','b']) el(side).onclick=()=>document.getElementById(side).click();
   el('browser').textContent='Browser mode · Local H.264 files only. Your videos stay on this device.';
   function open(start=false) {
     if(view.open)return;
     pause();
-    const entry=cache.get(localFiles.a)?.get(localFiles.b) || (!localFiles.a && !localFiles.b ? report:null);
+    const entry=hasScan()?null:cache.get(localFiles.a)?.get(localFiles.b) || (!localFiles.a && !localFiles.b ? report:null);
     present(entry);
     note(entry ? (complete()?'Both file digests match · Full clips':'Report only · No source files verified') : helpText());
     sync();

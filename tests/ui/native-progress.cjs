@@ -52,7 +52,7 @@ require('./local-player.cjs')(async (page,file)=>{
             dataTransfer.items.add(new File(['fixture'],'recording.TS',{type:'video/mp2t'}));
             zone.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
         });
-        assert.match(await q('status').textContent(),new RegExp('Choose file on deck '+side.toUpperCase()+'.*program'));
+        assert.match(await q('status').textContent(),/Choose one \.ts recording up to 256 MiB/);
         assert.equal(await q('name-a').textContent(),'a.mp4');
     }
     assert.deepEqual(await page.evaluate(()=>testBridge.selections.filter(s=>s.name).map(s=>s.name)),['a.mp4']);
