@@ -1,6 +1,6 @@
 # GroovyVideoBench on the app stores
 
-**Planned after Beta 9.** While Beta 10 work continues, prepare the Mac App Store, App Store for iPhone and iPad, and Google Play versions. Our goal is to offer the same core comparison workflow with stable 0.2.0. Each store controls its own review timing. A working desktop preview or a browser test on a phone does not establish store availability.
+**Planned after Beta 9.** Prepare the Mac App Store, App Store for iPhone and iPad, and Google Play versions. Our goal is to offer the same core comparison workflow with stable 0.2.0. Each store controls its own review timing. A working desktop preview or a browser test on a phone does not establish store availability.
 
 ## What Christi needs to decide
 

@@ -1,6 +1,6 @@
 # Compare closed captions on two recordings
 
-Beta 11 development supports CEA-608 services CC1 through CC4 in recorded AVC and HEVC transport streams. A picture can match even when the words change or arrive late. Use this view to check both. The same flag also enables [supported CEA-708 services](DIGITAL.md).
+Beta 11 supports CEA-608 services CC1 through CC4 in recorded AVC and HEVC transport streams. A picture can match even when the words change or arrive late. Use this view to check both. The same flag also enables [supported CEA-708 services](DIGITAL.md).
 
 ## Try it
 

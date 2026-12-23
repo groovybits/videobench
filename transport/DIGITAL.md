@@ -1,6 +1,6 @@
 # Digital captions on a matched pair
 
-A matching picture can carry a different caption, a delayed caption or no comparable service. This Beta 11 development reader checks a subset of CEA-708 in AVC and HEVC recordings. It also reports selected program map table (PMT) descriptors for teletext and ancillary streams.
+A matching picture can carry a different caption, a delayed caption or no comparable service. The Beta 11 reader checks a subset of CEA-708 in AVC and HEVC recordings. It also reports selected program map table (PMT) descriptors for teletext and ancillary streams.
 
 ## Check a service
 

@@ -4,6 +4,8 @@
 
 Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**. [Check the scoring profile](NATIVE-VMAF.md) first. A two-second, 30 fps, 1080p H.264 MP4 tagged as limited-range BT.709 SDR is a good starting point. Supported browsers and the Mac app process local files on your device.
 
+[Compare recorded MPEG-TS files](transport/COMPARE.md) with the optional local tools. Open the report in **Streams** to trace a picture to its packet, inspect clocks and splices, or compare supported captions.
+
 [Run an encoding experiment](EXPERIMENTS.md) on Mac or from the command line to compare up to six encodes, change frame rate, add audio and repeat a saved run.
 
 [Open the tape shelf](https://ensomnia.net/hls-video-gallery/bench.html#shelf) · [Stream the public tests](https://ensomnia.net/hls-video-gallery/) · [Build the browser preview](tools/tape-window/)
@@ -20,9 +22,9 @@ The player has used the GroovyVideoBench name since Beta 7. Beta 6 ships as Vide
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 10 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10) for available builds. For rollback use the [Beta 9 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.9).
+**Beta 11 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11) for available builds. For rollback use the [Beta 10 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10).
 
-**Ensomnia Labs video tools · Beta 10** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Beta 11** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 

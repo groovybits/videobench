@@ -1,6 +1,6 @@
 # Compare recorded SCTE-35 cues
 
-This Beta 11.2 development example reads scheduled splice commands from local transport recordings. A cue says what the encoder signalled. It cannot establish whether a switch or a commercial actually aired.
+The Beta 11 example reads scheduled splice commands from local transport recordings. A cue says what the encoder signalled. It cannot establish whether a switch or a commercial actually aired.
 
 [Build the reader and timeline example](BUILD.md), then use the [two-deck comparison tools](COMPARE.md) from this directory with FFmpeg, FFprobe and FrameAlign on PATH.
 

@@ -1,6 +1,6 @@
 # GroovyVideoBench · Encoding experiments
 
-**Beta 10.** Try a quick copy in the player or save a repeatable experiment using the Mac menu or command line. Local files stay on your device.
+**Beta 11.** Try a quick copy in the player or save a repeatable experiment using the Mac menu or command line. Local files stay on your device.
 
 ## Plan encodes from a phone or browser
 

@@ -1,6 +1,6 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 10 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.10) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.10). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
+**Beta 11 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.11) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.11). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -46,7 +46,7 @@ The existing regression suites protect working behavior. A new feature that brea
 | 9.3 | Reopen tapes | Exercise explicit local saves, quota errors, source replacement and the shared web and Mac player. |
 | 9.4 | Check decoder timing and exports | Skip empty edits, keep recorded pictures and compare both input orders against known timestamps. |
 
-**[Store preparation](STORE-READINESS.md) · After Beta 9** · In parallel with Beta 10, prepare Mac, iPhone and iPad builds for TestFlight and an Android build for Google Play testing. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
+**[Store preparation](STORE-READINESS.md) · After Beta 9** · Prepare Mac, iPhone and iPad builds for TestFlight and an Android build for Google Play testing. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
 
 ## Beta 10 · Run and save experiments
 
@@ -62,7 +62,9 @@ Keep the sources, actual commands, tool and model versions, settings, frame maps
 
 ## Beta 11 · Synchronized MPEG-TS inspection
 
-**In progress · Beta 11** · Start with recorded MPEG-TS files. Link packet continuity, program changes and clock events to the same moment on each deck.
+**Beta 11 · [Recorded transport](transport/COMPARE.md)** · Open a local comparison report in **Streams**. Select a packet or paired picture to inspect the original clocks, program tables, splices, video metadata and supported captions. Unpaired pictures stay visible.
+
+The [native analyzer](transport/BUILD.md) handles short, trusted recordings. A file cannot establish live arrival jitter. A splice cue alone cannot establish which ad aired. See [what a recording can establish](transport/FILE-EVIDENCE.md) for the supported checks and limits.
 
 Use [ltntstools](https://github.com/LTNGlobal-opensource/ltntstools/tree/00a42be5ee9fb55d05c23d8333f7e5ae11722d56) and [libltntstools](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd) through the existing [Rust bindings](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd/rust) to compare two recordings at the same point in the program. Show which transport events coincide with a picture or sound change.
 
@@ -80,6 +82,8 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 **Exit check** · Run known remuxes, PID changes, packet loss, splices and clock resets. Compare A and B by program, track and aligned frame. A click on a graph seeks the corresponding pictures. Export the same evidence from the CLI. Show unavailable measurements when arrival timestamps are absent.
 
 ## Beta 12 · Picture and audio instruments
+
+**In progress · Beta 12** · Check field timing, scaling and color range before comparing picture and audio measurements.
 
 **[Working pictures and release checks](PICTURE-QUALITY.md)** · 12.1 Verify per-input deinterlacing, telecine and source field times. 12.2 Set display size, scaling and luma range. 12.3 Keep 10-bit originals for grading and check 10→8→10 loss before conversion. 12.4 Separate rate conversion from gaps. 12.5 Locate added defects. Save the plan in Beta 10, report scene verdicts in 13 and check packaged filters in 15.
 

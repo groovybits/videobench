@@ -1,6 +1,6 @@
 # GroovyVideoBench changes
 
-## Beta 11 · In development
+## Beta 11 · Recorded MPEG-TS inspection
 
 * [Follow audio timestamps and table errors](transport/FILE-EVIDENCE.md) in Streams. Select a track on each deck, compare the first verified audio times relative to a matched picture pair and jump from a flagged section to the nearest recorded picture. These checks leave unpaired pictures visible.
 

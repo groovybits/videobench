@@ -1,12 +1,11 @@
-# GroovyVideoBench · Beta 10
+# GroovyVideoBench · Beta 11
 
-[Run a local encoding experiment](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/EXPERIMENTS.md) on a Mac or from the command line. Use a master or a selected interval. Keep up to six variants per source, then repeat in a fresh folder. The shared player reviews the encodes. The public website keeps local files on the device and does not run an encoding service.
+Find the packet behind a matched picture. Compare two short MPEG-TS recordings with the [local tools](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/transport/COMPARE.md), then open the JSON report in **Streams**. Inspect both clocks, program and PID changes, continuity errors and gaps. Step through splice cues, AVC or HEVC video metadata and supported CEA-608 and CEA-708 captions.
 
-* Choose H.264 or HEVC, 8 or 10 bits, 4:2:0, 4:2:2 or 4:4:4 with a compatible FFmpeg installation.
-* Set CRF or a target bitrate, speed preset, GOP and B-frame limits. Choose dimensions, frame rate and optional AAC independently.
-* Read measured output values, timestamps, frame maps, unpaired pictures and warnings in local reports. Compare signal changes only on identical frame pairs and clocks.
-* Try the [12-format generated example](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/tests/quality/encoder_formats.py). It checks encoding and timing. Coverage alone cannot establish accuracy.
+* [Check supported measurements](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/transport/FILE-EVIDENCE.md). Use trusted, single-program recordings with 188-byte packets and one MPEG-2, AVC or HEVC video stream. The report generator runs separately. Picture preview requires compatible AVC recordings.
+* Caption text export is opt-in. Keep reports local when they contain private information. Teletext signaling does not establish text decoding. OP-47 payload decoding remains unverified.
+* Recorded timestamps cannot measure live packet arrival jitter. A splice cue alone cannot prove that an ad aired.
 
-The matcher and native VMAF input limits are unchanged. Experiments require local tooling. Browser codec support varies. Keep earlier runs and the original master.
+For regular clips, open [GroovyVideoBench](https://ensomnia.net/lab/videobench/), choose **Encode** to make a copy or use **VMAF** and **Run VMAF** on compatible completed local files. [Scoring limits](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/NATIVE-VMAF.md) apply.
 
-[Suite manifest](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/suite.json) · [Previous release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.9)
+The [coordinated suite](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/suite.json) keeps FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4 unchanged. [Run at home](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/HOME.md) · [Changes](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.11/CHANGELOG.md) · [Previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10)

@@ -1,19 +1,19 @@
-# Ensomnia Labs video tools · Beta 10
+# Ensomnia Labs video tools · Beta 11
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 10 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10) for available builds. For rollback use the [Beta 9 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.9).
+**Beta 11 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and HLS Video Gallery 1.5.4. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11) for available builds. For rollback use the [Beta 10 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.10).
 
 [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.10` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-beta.11` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.10) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.10) | Rust CLI and library, source version `0.3.0-beta.10` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.10) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
-| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.10) | Version 1.5.4, delivery and quality inspection |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.11) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.11) | Rust CLI and library, source version `0.3.0-beta.10` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.11) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
+| [HLS Video Gallery](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.11) | Version 1.5.4, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -113,7 +113,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.10
+tag=suite-v0.2.0-beta.11
 for repo in videobench framealign ffmpeg-phalign hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -247,7 +247,7 @@ The existing regression suites protect working behavior. A new feature that brea
 | 9.3 | Reopen tapes | Exercise explicit local saves, quota errors, source replacement and the shared web and Mac player. |
 | 9.4 | Check decoder timing and exports | Skip empty edits, keep recorded pictures and compare both input orders against known timestamps. |
 
-**[Store preparation](STORE-READINESS.md) · After Beta 9** · In parallel with Beta 10, prepare Mac, iPhone and iPad builds for TestFlight and an Android build for Google Play testing. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
+**[Store preparation](STORE-READINESS.md) · After Beta 9** · Prepare Mac, iPhone and iPad builds for TestFlight and an Android build for Google Play testing. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
 
 #### Beta 10 · 0.2.0-beta.10
 
@@ -265,7 +265,9 @@ Keep the sources, actual commands, tool and model versions, settings, frame maps
 
 **Synchronized MPEG-TS inspection**
 
-**In progress · Beta 11** · Start with recorded MPEG-TS files. Link packet continuity, program changes and clock events to the same moment on each deck.
+**Beta 11 · [Recorded transport](transport/COMPARE.md)** · Open a local comparison report in **Streams**. Select a packet or paired picture to inspect the original clocks, program tables, splices, video metadata and supported captions. Unpaired pictures stay visible.
+
+The [native analyzer](transport/BUILD.md) handles short, trusted recordings. A file cannot establish live arrival jitter. A splice cue alone cannot establish which ad aired. See [what a recording can establish](transport/FILE-EVIDENCE.md) for the supported checks and limits.
 
 Use [ltntstools](https://github.com/LTNGlobal-opensource/ltntstools/tree/00a42be5ee9fb55d05c23d8333f7e5ae11722d56) and [libltntstools](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd) through the existing [Rust bindings](https://github.com/LTNGlobal-opensource/libltntstools/tree/c0dbb901915c175ed24d37019e729dbde360cacd/rust) to compare two recordings at the same point in the program. Show which transport events coincide with a picture or sound change.
 
@@ -285,6 +287,8 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 #### Beta 12 · 0.2.0-beta.12
 
 **Picture and audio instruments**
+
+**In progress · Beta 12** · Check field timing, scaling and color range before comparing picture and audio measurements.
 
 **[Working pictures and release checks](PICTURE-QUALITY.md)** · 12.1 Verify per-input deinterlacing, telecine and source field times. 12.2 Set display size, scaling and luma range. 12.3 Keep 10-bit originals for grading and check 10→8→10 loss before conversion. 12.4 Separate rate conversion from gaps. 12.5 Locate added defects. Save the plan in Beta 10, report scene verdicts in 13 and check packaged filters in 15.
 

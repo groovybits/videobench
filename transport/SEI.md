@@ -12,7 +12,7 @@ python3 -IB prove_sei_report.py --save build/sei-demo
 python3 -IB examples/compare.py --json reference.ts candidate.ts > compared.json
 ```
 
-In the development player open **Streams → Open transport report**. Choose a generated report from the table or your own comparison. Open **Picture metadata · SEI**. Select **Next picture with SEI** on either side to move the shared picture selector to that deck’s next message. Step through multiple messages on a single picture with **Next message**. **Check original recordings** verifies both file identities.
+In GroovyVideoBench, open **Streams → Open transport report**. Choose a generated report from the table or your own comparison. Open **Picture metadata · SEI**. Select **Next picture with SEI** on either side to move the shared picture selector to that deck’s next message. Step through multiple messages on a single picture with **Next message**. **Check original recordings** verifies both file identities.
 
 | Report | What to check |
 | --- | --- |

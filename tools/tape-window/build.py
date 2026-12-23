@@ -30,7 +30,7 @@ def render(root):
         f'<link rel="stylesheet" href="assets/{version(style)}">\n<script defer src="assets/{catalog}"></script>\n<script type="module" src="assets/{version(script)}"></script>')
     html = html.replace('<a href="/lab/#framealign">FrameAlign</a>', '<button type="button" id="show-tapes">Tapes</button>')
     assert html.count('id="show-tapes"') == 1
-    html = html.replace('Original files stay on this device.', 'Save tapes only on trusted devices.').replace('>Beta 10</a>','>Beta 10 · Archive preview</a>')
+    html = html.replace('Original files stay on this device.', 'Save tapes only on trusted devices.').replace('>Beta 11</a>','>Beta 11 · Archive preview</a>')
     html = re.sub('<title>.*?</title>','<title>GroovyVideoBench · Tape archive preview</title>',html)
     html = re.sub('<meta name="robots"[^>]*>','<meta name="robots" content="noindex,follow">',html)
     html = html.replace('</body>',(HERE/'shelf.html').read_text()+'</body>')

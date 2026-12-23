@@ -1,7 +1,7 @@
-name: Coordinated Beta 10 prerelease
+name: Coordinated Beta 11 prerelease
 on:
   push:
-    tags: ['suite-v0.2.0-beta.10']
+    tags: ['suite-v0.2.0-beta.11']
 permissions:
   contents: read
 concurrency:
