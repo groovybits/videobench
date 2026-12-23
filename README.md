@@ -1,6 +1,6 @@
 # GroovyVideoBench
 
-[Try matched VMAF in development](NATIVE-VMAF.md) · The public player is on Beta 8.1.
+[Use matched VMAF](NATIVE-VMAF.md) with the paired native tools and open the report in GroovyVideoBench.
 
 [Open the tape shelf](https://ensomnia.net/hls-video-gallery/bench.html#shelf) · [Stream the public tests](https://ensomnia.net/hls-video-gallery/) · [Build the browser preview](tools/tape-window/)
 
@@ -16,9 +16,9 @@ The player has used the GroovyVideoBench name since Beta 7. Beta 6 ships as Vide
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 8.1 prerelease.** See the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8.1) for available artifacts. [FrameAlign 0.3.0-beta.8](https://crates.io/crates/framealign/0.3.0-beta.8) and [FFmpeg PHAlign 0.2.0-beta.8](https://crates.io/crates/ffmpeg-phalign/0.2.0-beta.8) are unchanged in this player update. FrameAlign provides the library and CLI. The FFmpeg filters require a paired FFmpeg build. The Mac preview remains a separate local build. For rollback use the [Beta 8 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8).
+**Beta 9 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.9, FFmpeg PHAlign 0.2.0-beta.9 and HLS Video Gallery 1.5.3. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.9) for available builds. For rollback use the [Beta 8.1 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8.1).
 
-**Ensomnia Labs video tools · Beta 8.1** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Ensomnia Labs video tools · Beta 9** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -32,7 +32,7 @@ Inspect one video, play two unrelated clips independently, or compare matching f
 
 If a short local clip misses picture callbacks, the player can retry that deck once at quarter speed. It retains the first capture unless the complete retry gives more samples. Native decode remains the way to verify a gap.
 
-[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.3.0-beta.8 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
+[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.3.0-beta.9 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
 
 [Broadcast format tests](tests/broadcast/BROADCAST.md) · [Native fidelity, MXF, live inputs and hosting roadmap](RELEASE.md#broadcast-input-and-production-roadmap)
 
@@ -162,7 +162,7 @@ With Playwright's Chromium installed and suitable codec support, omit `CHROME_PA
 | [HTTPS loader](lab/videobench/feed.js) | Bounded worker requests and HLS parsing |
 | [FFmpeg panel](lab/videobench/quality.js) | Filter graph generation and local report validation |
 | [Rust adapter](matcher/web.rs) | Bounded buffers and WebAssembly entry points |
-| [FrameAlign sources](matcher/framealign-0.3.0-beta.8/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/1102fe8d54f566ca561d9726872af10450d6786f) for this build |
+| [FrameAlign sources](matcher/framealign-0.3.0-beta.9/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/4e2121c8ce5e71eccfbe36e872fe5d29d77b09d6) for this build |
 | [Tests](tests/) | Generated media, URL policy, browser controls and native scoring |
 
 The [corresponding source bundle](lab/videobench/engine/source.zip) combines `matcher/` with the two JavaScript files and notices from [engine/](lab/videobench/engine/). Its [build notes](matcher/README.md) explain how to replace the matcher independently. Keep algorithm development in the upstream Rust project so the CLI, FFmpeg and browser can share improvements.

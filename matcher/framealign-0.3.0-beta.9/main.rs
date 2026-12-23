@@ -49,10 +49,15 @@ const HELP: &str =
     "FrameAlign - match pictures in two local files, streams or bounded live captures
 
 Usage: framealign [OPTIONS] REFERENCE CANDIDATE
+       framealign --vmaf [-o quality.json] REFERENCE.mp4 CANDIDATE.mp4
        framealign --scenes [OPTIONS] INPUT
        framealign --audio-fingerprints REFERENCE [CANDIDATE]
        framealign --audio-align REFERENCE CANDIDATE
        framealign --av-align REFERENCE CANDIDATE
+
+  --vmaf              Score matched frames via ffmpeg-phalign and libvmaf.
+                      Two trusted local SDR clips, 1-64 frames per side.
+                      Requires Python 3, ffprobe and VMAF models. See --vmaf --help.
 
   Audio modes require two local files up to 12 seconds. Measure the first audio
   streams as 48 kHz mono. AV mode runs the full video checks independently.
@@ -945,6 +950,32 @@ fn write_report(opts: &Options, data: &[u8], summary: &str) -> Result<(), String
 
 fn run() -> Result<u8, String> {
     let args: Vec<_> = env::args_os().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "--vmaf") {
+        let mut helper = std::process::Command::new("python3");
+        helper
+            .args(["-I", "-B", "-c", include_str!("vmaf_cli.py")])
+            .args(&args[1..]);
+        // Keep the same process ID for interrupt and cancellation handling.
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            return Err(format!(
+                "--vmaf requires Python 3 on PATH: {}",
+                helper.exec()
+            ));
+        }
+        #[cfg(not(unix))]
+        {
+            let status = helper
+                .status()
+                .map_err(|e| format!("--vmaf requires Python 3: {e}"))?;
+            return Ok(if status.code() == Some(2) {
+                2
+            } else {
+                u8::from(!status.success())
+            });
+        }
+    }
     if args
         .first()
         .is_some_and(|arg| arg == "--audio-fingerprints")

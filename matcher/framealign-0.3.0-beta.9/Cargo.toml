@@ -1,6 +1,6 @@
 [package]
 name = "framealign"
-version = "0.3.0-beta.8"
+version = "0.3.0-beta.9"
 edition = "2021"
 rust-version = "1.75"
 description = "Match video frames, trace gaps, compare audio fingerprints and measure relative A/V timing in Rust and on the command line"
@@ -20,6 +20,7 @@ include = [
     "/CRATE.md",
     "/LICENSE",
     "/main.rs",
+    "/vmaf_cli.py",
     "/bridge.rs",
     "/api.rs",
     "/align.rs",

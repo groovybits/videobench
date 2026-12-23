@@ -4,13 +4,19 @@ Christi Kennedy · [Ensomnia Labs](https://ensomnia.net/lab/)
 
 Preliminary Rust library and command-line tool for locating corresponding pictures across video edits. The matcher can withhold ambiguous pictures. A skipped picture alone cannot establish a deletion or a blend. Check coverage before comparing quality scores.
 
+## Beta 9
+
+Pair FrameAlign 0.3.0-beta.9 with ffmpeg-phalign 0.2.0-beta.9. This release adds an optional quality report and keeps Beta 8 picture matching unchanged.
+
+Use `framealign --vmaf -o quality.json reference.mp4 encode.mp4` for the matched native quality profile. This option requires separate local tools including Python 3, FFprobe and the paired FFmpeg build with libvmaf. Use `--vmaf --help` for input limits. It scores only accepted pairs. Check the reference and candidate counts against the pair list. The matching library and its ordinary CLI modes do not require Python.
+
 ## Beta 8
 
-Optional pair limits, gap spans, timeline events and clock runs report what happened without changing the default pair selection. Pair this release with ffmpeg-phalign 0.2.0-beta.8. The matcher is unchanged from [the Beta 6 core](https://github.com/groovybits/framealign/tree/26c4d359c6f228cec0539eafc472d73630e3e8db). The browser capture changes live in VideoBench. See [the fixed benchmark](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/RESULTS.md) for the last released results.
+Optional pair limits, gap spans, timeline events and clock runs report what happened without changing the default pair selection. Beta 8 pairs with ffmpeg-phalign 0.2.0-beta.8. The matcher is unchanged from [the Beta 6 core](https://github.com/groovybits/framealign/tree/26c4d359c6f228cec0539eafc472d73630e3e8db). The browser capture changes live in VideoBench. See [the fixed benchmark](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/RESULTS.md) for the last released results.
 
 ## Regional recovery · bridge.17 research
 
-Build both tools from the matching research branches. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.8) uses this Rust implementation. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
+Use the same suite version for both tools. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.9) uses this Rust implementation. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
 
 ### Same-clock picture changes
 

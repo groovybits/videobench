@@ -1,6 +1,6 @@
 # GroovyVideoBench changes
 
-## Development · Playback and matched quality
+## Beta 9 · Playback and matched quality
 
 * Beta 9 release checks use automated playback, decoder and export tests. Physical device testing is outside the release criteria.
 * [Skip empty edits on the Mac](desktop/macos/README.md#empty-edits-and-real-black-pictures). The comparison now keeps the first recorded timestamp even when AVFoundation draws a black placeholder before the first picture. Recorded black frames stay in the report. Added tests for delayed tracks and [PQ and HLG rejection](NATIVE-VMAF.md#reproduce-the-checks) in the SDR scoring profile.

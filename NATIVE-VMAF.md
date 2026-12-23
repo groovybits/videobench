@@ -1,10 +1,10 @@
 # Inspect matched picture quality
 
-This development preview connects [FrameAlign](https://github.com/groovybits/framealign/tree/21b269d7de37e4efb87c7f5215e46090d5437055) to GroovyVideoBench. Beta 8.1 and the published Beta 8 CLI predate this feature.
+Beta 9 connects [FrameAlign](https://github.com/groovybits/framealign/tree/4e2121c8ce5e71eccfbe36e872fe5d29d77b09d6) to GroovyVideoBench. Beta 8.1 and the published Beta 8 CLI predate this feature.
 
 ## Try it
 
-1. Choose the reference in A and the compressed version in B. Use the file pickers in the [Mac development build](desktop/macos/README.md). Open **VMAF** in the Analysis header and choose **Run VMAF**.
+1. Choose the reference in A and the compressed version in B. Use the file pickers in the [Mac build](desktop/macos/README.md). Open **VMAF** in the Analysis header and choose **Run VMAF**.
 2. In the browser, use **Open quality.json** with a local CLI report instead. Both file hashes must match the selected files in order. With both decks empty you can read a report alone. The panel labels it unverified. The web player does not upload the clips or run native FFmpeg.
 3. Check the counts above the three model scores. Move the cursor through the scored pairs. A dark orange stripe marks an unmatched reference frame. Breaks in the line mark jumps in either input. Use **Worst pair** on a quality metric to inspect an extreme, then save the per-pair CSV or the original JSON. Keep the JSON with the source files for later.
 
@@ -12,7 +12,7 @@ The native report covers both whole files, regardless of the preview starts or l
 
 ## Generate a report
 
-Build the linked CLI with Cargo. Use the [paired FFmpeg](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.8.1) with the Rust-backed framealign filter, libvmaf and the 3H model, plus FFprobe and Python 3. See the [CLI requirements](https://github.com/groovybits/framealign/blob/21b269d7de37e4efb87c7f5215e46090d5437055/README.md). Use a fresh output path.
+Build the linked CLI with Cargo. Use the [paired FFmpeg](https://github.com/groovybits/ffmpeg-phalign/tree/b3ebbab47f0c412bb9d933e02752f2322a950082) with the Rust-backed framealign filter, libvmaf and the 3H model, plus FFprobe and Python 3. See the [CLI requirements](https://github.com/groovybits/framealign/blob/4e2121c8ce5e71eccfbe36e872fe5d29d77b09d6/README.md). Use a fresh output path.
 
 ```sh
 framealign --vmaf -o quality.json reference.mp4 encode.mp4

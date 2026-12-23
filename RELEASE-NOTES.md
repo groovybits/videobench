@@ -1,12 +1,19 @@
-# GroovyVideoBench · Beta 8.1
+# GroovyVideoBench · Beta 9
 
-[Open the player](https://ensomnia.net/lab/videobench/) · [Home installation](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.8.1/HOME.md) · [Previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8)
+Compare a reference with up to six encodes. Return to a completed comparison without repeating it. Save the active sources as a local tape and reopen the comparison with its timing information. The Mac reader now skips empty edits while preserving recorded black frames.
 
-* Graphs reserve room for changing labels. Long encode names stay inside the source decks on narrow desktops.
-* Source playback follows the audible deck. The other decoder can catch up while muted. While reviewing results, picture gaps remain visible without forcing a sound seek for every skipped picture. Demo tone changes use brief fades.
-* Choose up to six local encodes in B. Switch back to a completed comparison to restore its graphs, position and export. The Mac preview remembers comparisons in that window.
-* In a secure browser, **Saved results** can keep individual results including preview images, measurements and personal ratings on the device. Save each result explicitly. Reopen with the same two files and timing settings. The browser may evict this data. Use CSV for a separate record.
+## Compare picture quality
 
-The suite tags the same FrameAlign 0.3.0-beta.8, FFmpeg PHAlign 0.2.0-beta.8 and HLS Video Gallery 1.5.3 sources. Matching and native installs are unchanged. This prerelease covers player behavior. Mac builds remain local previews. Playback tests do not establish audio quality on every device.
+Build [the paired tools](RELEASE.md) with libvmaf and run the [native workflow](NATIVE-VMAF.md) on supported SDR files.
 
-[Player regression tests](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.8.1/tests/ui) · [Storage and privacy](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.8.1/SECURITY.md#saved-results) · [Roadmap](https://ensomnia.net/lab/roadmap/)
+```sh
+framealign --vmaf -o quality.json reference.mp4 encode.mp4
+```
+
+Open the report in GroovyVideoBench. Check how much of each input matched before comparing scores. The CLI scores accepted pairs only. The browser alone does not compute full-resolution VMAF.
+
+## Delivery and limits
+
+The Rust-backed FFmpeg filter distinguishes planned pairs from dispatch. A downstream filter can trim either output independently. Check the final output for the number of pictures saved. The native matcher keeps its previous matching defaults. Browser frame delivery can vary with the decoder.
+
+[Source versions](suite.json) · [Changes and reproducible examples](CHANGELOG.md) · [Previous release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.8.1)
