@@ -150,15 +150,20 @@ if (require.main===module) withShelf(async({context,p,requests,base})=>{
  await p.getByRole('button',{name:'Delete'}).click();
  await p.waitForSelector('#local-tapes article',{state:'detached'});
  await p.setViewportSize({width:390,height:844});
- await p.goto(base+id);await p.waitForSelector('#local-tapes p');
- await p.click('#close-tapes');await p.click('#show-tapes');
+ // The saved link is a fragment relative to the player, not the catalog.
+ const savedUrl=new URL(id,p.url());
+ assert.equal(savedUrl.pathname,'/hls-video-gallery/bench.html');
+ await p.goto(savedUrl.href);
+ await p.reload();
+ await p.waitForSelector('#local-tapes p');
+ await p.click('#close-tapes');await p.click('#quick-tapes');
  assert.equal(await p.locator('#local-tapes article').count(),0);
- assert(await p.evaluate(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth));
+ assert(await p.evaluate(()=>document.querySelector('#tape-window').scrollWidth<=document.querySelector('#tape-window').clientWidth));
  if(process.env.SHOTS)await p.screenshot({path:'mobile.png'});
  await p.click('#close-tapes');
  await p.setInputFiles('#a',path.join(root,'media/orbit/deck-360.mp4'));
  await p.fill('#start-a','1.25');
- await p.click('#show-tapes');
+ await p.click('#quick-tapes');
  await p.fill('#tape-title','Local <test>');
  await p.click('#save-tape');
  await p.waitForSelector('#local-tapes article');

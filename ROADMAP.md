@@ -16,7 +16,7 @@
 | [RC1](#rc1--freeze-and-reproduce) | Freeze one build set and evaluate the held-out material. |
 | [Stable 0.2.0](#stable-020--ship-the-tested-set) | Verify downloads and publish the tested set with limits and recovery instructions. |
 
-### Product release plan
+### MVP · Product release plan
 
 **Start with a master. Finish with a decision you can repeat.** Make or load encodes, compare the same moments, understand a problem and keep the evidence with the tape. Use the same tools to investigate a recording from a live feed.
 
@@ -29,11 +29,13 @@
 
 Groovy Super Intelligence (GSI 🇺🇸) helps choose checks and explain evidence inside the bench. The preview uses local rules, a small optional packet classifier and, where available, an installed language model to prioritize measured observations. The metrics and comparisons work without a model.
 
+**The MVP is stable 0.2.0.** A user should be able to ask why an encode looks worse, review a measured explanation, try a change and save a reproducible comparison. The same project should reopen after an upgrade. Additional matching research belongs on separate branches after MVP.
+
 ### Four coordinated betas remain
 
 | Milestone | What a user can prove before we tag it |
 | --- | --- |
-| **13 · Decide** | Find a repeated shot, reject a false alarm and judge a suggested encode blind. Reproduce the comparison from the command line. |
+| **13 · Decide** | Trace a reported problem to a scene. Approve a suggested experiment, compare blind and reopen the result in TapeDeck. |
 | **14 · Monitor** | Select a live source, identify a timing or packet issue and rehearse a safe handoff. Save a bounded sample and inspect it offline. |
 | **15 · Keep and share** | Recover a tape and its evidence, undo a cut and export a measured rendition. Cancelling publication sends nothing. |
 | **16 · Install** | Install the four tools as one tested set, upgrade and roll back without losing a saved tape, report or working command. |
@@ -155,13 +157,17 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **13.2 · Next up · Scene review** · Verify cuts, repeated shots, possible breaks and gaps against generated controls. Preserve the clocks and evidence for each proposed range. Explore review markers for brief unexpected pictures and known fingerprint sequences. Keep events on the source timeline even when no pair is emitted. Evaluate in-graph frame metadata for downstream filters and a companion event file for saved tapes. No automatic removals.
 
-**13.3 · Encoder decisions** · Compare models on grounded explanations. Check optional recommendations with new encodes, blind ratings and measured tradeoffs. Use available CPU or GPU acceleration. Check support before offering Intel, NVIDIA, Apple and mobile execution paths. Compare the Rust Candle CPU and Metal paths, browser WebGPU and WebAssembly fallback. Treat CUDA and dedicated accelerators as optional until verified. A model may suggest a setting or explain an observation. It cannot substitute a score or change the match map.
+**13.3 · Groovy Super Intelligence (GSI 🇺🇸) reports and experiments** · A small local model drafts part of the report. Separate observations, possible causes and a proposed test. Cite the readings, time ranges and missing coverage. Link to the relevant pictures or packets. If a claim cannot be traced to evidence, show the measurements and leave the cause open.
+
+Turn a question into an editable experiment. Choose a tape, prefill the master and interval, hold the other settings fixed and vary one setting. Show what will run before starting. Save the approved recipe, versions, output, measurements and notes together in TapeDeck. Reopen, rerun or branch the experiment through the GUI or CLI. The model never executes arbitrary commands.
+
+**Encoder decisions** · Compare models on grounded explanations. Check optional recommendations with new encodes, blind ratings and measured tradeoffs. Use available CPU or GPU acceleration. Check support before offering Intel, NVIDIA, Apple and mobile execution paths. Compare the Rust Candle CPU and Metal paths, browser WebGPU and WebAssembly fallback. Treat CUDA and dedicated accelerators as optional until verified. A model may suggest a setting or explain an observation. It cannot substitute a score or change the match map.
 
 Mark and split scenes using perceptual and pixel differences. Index scene fingerprints, repeated shots and possible commercial or break segments. Keep candidate labels distinct from confirmed identifications. Compare runs across scenes and variants by quality, size, speed and coverage. Add randomized blind review, repeat trials, reviewer notes and attributable exports. A single opinion stays an individual score.
 
 Test constrained setting recommendations on independent material. Produce a shortlist under a declared bitrate, quality or time budget. Require a confirming encode and show the cost of each choice. Never reward missing measurements.
 
-**Exit check** · Validate flash versus cut, repeated scenes, false break alarms, blind ordering, reproducible summaries and held-out recommendations.
+**Exit check** · Use a known problem to reproduce a report, review the cited evidence and run its proposed experiment. Check that missing evidence stays unknown. Reopen the tape, compare the results blind and verify a recommended setting against the actual encode. Distinguish cuts from flashes and check repeats and false break alarms.
 
 ## Beta 14 · Live inputs and primary/spare rehearsal
 
@@ -203,4 +209,4 @@ Promote one coordinated set only after checking the actual downloads, registry v
 
 ## After stable
 
-Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
+Keep edge-case recovery research and new matching methods on separate branches after MVP. Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
