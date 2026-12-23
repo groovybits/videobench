@@ -24,7 +24,7 @@ The player has used the GroovyVideoBench name since Beta 7. Beta 6 ships as Vide
 
 Inspect one video, play two unrelated clips independently, or compare matching footage on a common timeline. The browser runs the Rust FrameAlign matcher in WebAssembly. VideoBench is a research preview from [Christi Kennedy at Ensomnia Labs](https://ensomnia.net/lab/about/).
 
-![Two sequences with one missing picture](lab/videobench-v1.jpg)
+[![GroovyVideoBench with the A/B wipe, dual tape decks, waveform and vectorscope](lab/groovyvideobench-preview-v2.jpg)](https://ensomnia.net/lab/videobench/)
 
 [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Run at home](HOME.md) · [Build the Mac app](desktop/macos/README.md) · [Explore the graphs and CAMBI](SIGNALS.md)
 

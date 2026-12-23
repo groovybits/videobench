@@ -6,6 +6,10 @@
 * [Compare B-frame settings](EXPERIMENTS.md#compare-b-frame-settings) for each x264 variant on the Mac and command line. Keep the preset default, disable B-frames or set a limit from 1 to 16. Save the choice with the report and reuse it when repeating a run.
 * [Repeat a saved experiment](EXPERIMENTS.md#repeat-a-saved-experiment) using **File → Repeat Encoding Experiment…** on the Mac or `framealign-lab --from-run` in a shell. Check master files by content, reuse or change settings, and save deltas in a new folder. Record encoder and matcher arguments without local paths. Compare signal changes only for identical pairs and clocks.
 
+## Website · Link previews
+
+* [GroovyVideoBench](https://ensomnia.net/lab/videobench/) now shares a view of the working demo with its A/B wipe, tape decks and video scopes. [Render the card](tools/render-share-card.cjs) from the bundled demo without personal media. Earlier article images remain available.
+
 ## Beta 9 · Playback and matched quality
 
 * Beta 9 release checks use automated playback, decoder and export tests. Physical device testing is outside the release criteria.
