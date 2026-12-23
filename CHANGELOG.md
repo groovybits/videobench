@@ -1,6 +1,6 @@
 # GroovyVideoBench changes
 
-## Beta 13 development · TapeDeck
+## Beta 13 development · TapeDeck and Mac 12.3
 
 * Open **Tapes** to use TapeDeck on the web and Mac. Public HLS links, local tape IDs and stored reports are unchanged.
 * List the four coordinated tools and their pinned sources with `python3 -IB tools/suite.py --list`. Use the tools in the original tag to verify releases older than Beta 8.

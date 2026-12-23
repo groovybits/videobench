@@ -46,7 +46,7 @@ class AssetTests(unittest.TestCase):
         builder = runpy.run_path(str(ROOT / "desktop/macos/build.py"))
         # Direct controls and progress updates retain their respective suite versions.
         beta = version.split("-beta.")[1]
-        expected = {"10": "10.1", "11": "11.5", "12": "12.2"}.get(beta, beta if "." in beta else beta + ".0")
+        expected = {"10": "10.1", "11": "11.5", "12": "12.3"}.get(beta, beta if "." in beta else beta + ".0")
         self.assertEqual(builder["BUILD"], expected)
         self.assertTrue(builder["PREVIEW_ID"].endswith(".b" + builder["BUILD"].replace(".", "-")))
 
