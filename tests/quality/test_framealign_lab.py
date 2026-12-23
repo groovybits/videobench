@@ -120,6 +120,65 @@ class Batch(unittest.TestCase):
         self.assertNotIn(str(self.root), p.stdout + p.stderr)
         return p
 
+    def test_interval_to_end_and_replay(self):
+        settings = dict(CONFIG, start_seconds=1, seconds='end', variants=CONFIG['variants'][:1])
+        self.config.write_text(json.dumps(settings))
+        self.cli(self.movie)
+        prior = self.out
+        self.out = self.root/'interval-repeat'
+        self.repeat(prior, self.movie)
+        expected = [round(n * 1000000 / 12) for n in range(12)]
+        for root in (prior, self.out):
+            results = json.loads((root/'results.json').read_text())
+            self.assertEqual(results['settings'], settings)
+            row = results['results'][0]
+            self.assertEqual((row['start_seconds'], row['seconds']), (1, 'end'))
+            report = json.loads((root/row['report']).read_text())
+            manifest = json.loads((root/row['manifest']).read_text())
+            for side, stream in [('left', manifest['source']), ('right', manifest['variants'][0])]:
+                self.assertEqual(row[side+'_count'], 12)
+                self.assertEqual(stream['window_pictures'], 12)
+                self.assertEqual(stream['window_pts_us'], expected)
+                self.assertEqual(report[side+'_timing']['pts_us'], expected)
+            self.assertTrue(row['same_window_pts'])
+        self.assertEqual(results['comparison']['changes'][0]['status'], 'SAME_POPULATION')
+
+    def test_full_master_and_late_window_keep_fractional_clocks(self):
+        # Go past both the old 30-second ceiling and the 10-second stdin default.
+        # Start between pictures after an edit and retain the missing timestamp.
+        master = self.root / 'fractional.mp4'
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-n', '-f', 'lavfi', '-i',
+                        'testsrc2=size=96x64:rate=24000/1001:duration=34',
+                        '-vf', "select='not(eq(n,31))',setpts=PTS+2/TB", '-fps_mode', 'passthrough',
+                        '-c:v', 'libx264', '-threads', '1', str(master)], check=True, timeout=15)
+        prior = None
+        for start, seconds, end in [(0, 'end', 34), (1, 12, 13)]:
+            settings = dict(CONFIG, start_seconds=start, seconds=seconds, variants=CONFIG['variants'][:1])
+            self.config.write_text(json.dumps(settings))
+            self.cli(master, *(['--from-run', prior] if prior else []))
+            data = json.loads((self.out/'results.json').read_text())
+            report = json.loads((self.out/data['results'][0]['report']).read_text())
+            ticks = [n*1001 for n in range(816) if start*24000 <= n*1001 < end*24000 and n != 31]
+            expected = [((t-ticks[0])*1000000+12000)//24000 for t in ticks]
+            for side in ('left', 'right'):
+                pts = report[side+'_timing']['pts_us']
+                self.assertEqual([p-pts[0] for p in pts], expected)
+            if prior:
+                self.assertEqual(data['comparison']['changes'][0]['status'], 'DIFFERENT_WINDOW')
+            prior = self.out
+            self.out = self.root/'late-window'
+
+    def test_clock_cache_and_frame_ceiling(self):
+        avc = LAB['avc']
+        cache = {}
+        first = avc.measure(self.movie, 1, cache=cache)
+        self.assertIs(first, avc.measure(self.movie, 1, cache=cache))
+        self.assertEqual(avc.measure(self.movie, 1, 1, cache=cache)['window_pictures'], 12)
+        self.assertNotEqual(first['sha256'], avc.measure(self.hold, 1, cache=cache)['sha256'])
+        with mock.patch.object(avc, 'MAX_PICTURES', 12):
+            with self.assertRaisesRegex(argparse.ArgumentTypeError, 'shorter interval'):
+                avc.measure(self.movie, 'end')
+
     def test_reuse_then_change_one_setting(self):
         self.cli(self.movie, self.hold)
         prior = self.out
@@ -127,6 +186,7 @@ class Batch(unittest.TestCase):
         before = json.loads((prior/'results.json').read_text())
         for row in before['results']:
             self.assertIsNone(row.pop('max_b_frames', None))
+            self.assertEqual(row.pop('start_seconds', 0), 0)
         original = json.dumps(before).encode()
         (prior/'results.json').write_bytes(original)
         self.assertEqual(before['align_argv'], ['framealign', '--sadd', '--duration', '1', '--',
@@ -208,6 +268,10 @@ class Batch(unittest.TestCase):
             self.assertEqual(comparison['status'], 'DIFFERENT_POPULATION')
             self.assertIsNone(comparison['delta_mean_abs_y'])
         self.assertEqual(LAB['compare_rows'](old, dict(row, seconds=2))['status'], 'DIFFERENT_WINDOW')
+        shifted = LAB['compare_rows'](old, dict(row, start_seconds=1))
+        self.assertEqual(shifted['status'], 'DIFFERENT_WINDOW')
+        for key in ('delta_bytes', 'delta_matches', 'delta_mean_abs_y', 'delta_mean_abs_cb', 'delta_mean_abs_cr'):
+            self.assertIsNone(shifted[key])
         self.assertEqual(LAB['compare_rows'](old, dict(row, variant_id='VB02'))['status'], 'NEW_SLOT')
         del row['population_sha256']
         self.assertEqual(LAB['compare_rows'](old, row)['status'], 'UNKNOWN_POPULATION')
@@ -225,8 +289,14 @@ class Batch(unittest.TestCase):
                 self.assertFalse(self.out.exists())
 
     def test_config_and_limits(self):
+        for field, values in [('start_seconds', (True, -1, 0.5, '1', None, 2147483648)),
+                              ('seconds', (1.0, '1', 'END', None, 2147483648))]:
+            for value in values:
+                with self.subTest(field=field, value=value), self.assertRaises((LAB['Problem'], argparse.ArgumentTypeError)):
+                    LAB['validate_settings'](dict(CONFIG, **{field: value}))
+            LAB['validate_settings'](dict(CONFIG, **{field: 2147483647}))
         for bad in [dict(CONFIG, source='x.mp4'), dict(CONFIG, command='ignore'),
-                    dict(CONFIG, seconds=True), dict(CONFIG, seconds=31), dict(CONFIG, variants=[]),
+                    dict(CONFIG, seconds=True), dict(CONFIG, seconds=0), dict(CONFIG, variants=[]),
                     dict(CONFIG, variants=CONFIG['variants'] * 4),
                     dict(CONFIG, variants=[dict(crf=True, preset='medium')]),
                     dict(CONFIG, variants=[dict(crf=20, preset='fast:60')]),

@@ -2,6 +2,10 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
+## Select an experiment interval
+
+Choose **File → New Encoding Experiment…** and enter a start and length in whole seconds. Check **To end** to process the rest of each master. Start at zero with **To end** for the whole file. The same interval applies to every encode in the batch. If it exceeds 100,000 frames per master, choose a shorter interval. The runner rejects oversized selections without truncation.
+
 ## Repeat an encoding experiment
 
 Choose **File → Repeat Encoding Experiment…** and select a completed Mac or CLI run folder. Supply the original master or batch and a new destination. The saved settings open in the editor. After changing a setting, open the report to compare encodes by slot. The [shared runner](../../EXPERIMENTS.md#repeat-a-saved-experiment) checks the master files by content and keeps both runs.

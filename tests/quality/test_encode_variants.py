@@ -93,6 +93,22 @@ class Variants(unittest.TestCase):
         self.assertEqual(row['window_pictures'], 23)
         self.assertTrue(row['same_window_pts'])
 
+    def test_encode_to_end_rebases_only_the_selected_interval(self):
+        for start, count in [(0, 23), (1, 12)]:
+            with self.subTest(start=start):
+                out = self.root / f'from-{start}'
+                self.invoke(self.source, out, '--variant', '18:fast', '--start-seconds', str(start),
+                            '--seconds', 'end', success=True)
+                manifest = json.loads((out / 'manifest.json').read_text())
+                self.assertEqual((manifest['start_seconds'], manifest['seconds']), (start, 'end'))
+                row = manifest['variants'][0]
+                expected = [round((n - 12*start) * 1000000 / 12) for n in range(12*start, 24) if n != 3]
+                for stream in (manifest['source'], row):
+                    self.assertEqual(stream['window_pictures'], count)
+                    self.assertEqual(stream['window_pts_us'], expected)
+                self.assertEqual((row['indexed_pictures'], row['first_pts_us']), (count, 0))
+                self.assertTrue(row['same_window_pts'])
+
     def test_refuse_unsafe_input(self):
         alias = self.root / 'alias.mov'
         alias.symlink_to(self.source)
@@ -110,7 +126,8 @@ class Variants(unittest.TestCase):
     def test_input_limits_and_no_overwrite(self):
         out = self.root / 'bounds'
         good = ['--variant', '18:fast']
-        for args in [[], good*7, [*good, '--seconds', '0'], [*good, '--seconds', '31'],
+        for args in [[], good*7, [*good, '--seconds', '0'], [*good, '--seconds', '2147483648'],
+                     *[[*good, '--start-seconds', s] for s in ['-1', '0.5', '2', '2147483648']],
                      *[['--variant',s] for s in ['52:fast', '18:invalid', '18:fast:0', '18:fast:601',
                                                  '18:medium;touch bad', '18:medium:-1', '18:fast::-1',
                                                  '18:fast:6:17', '18:fast::true', '18:fast::2.0',

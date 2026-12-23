@@ -5,6 +5,7 @@
 tools/framealign-lab --config tools/framealign-lab.example.json --out new-run master.mp4 [more.mov ...]
 tools/framealign-lab --from-run saved-run [--config changed.json] --out new-run master.mp4 [more.mov ...]
 Use --dry-run to check the inputs and plan without encoding or writing a folder.
+In settings, start_seconds defaults to zero. Use "seconds": "end" for the remainder.
 Use only trusted self-contained movies and a trusted FrameAlign binary.
 """
 import argparse
@@ -47,11 +48,12 @@ def settings(path):
 
 
 def validate_settings(obj):
-    if (type(obj) is not dict or set(obj) != {'schema', 'seconds', 'variants'} or
-            obj['schema'] != 'videobench.sweep.v1' or type(obj['seconds']) is not int or
-            not 1 <= obj['seconds'] <= 30 or type(obj['variants']) is not list or
+    keys = {'schema', 'seconds', 'variants'}
+    if (type(obj) is not dict or set(obj) - {'start_seconds'} != keys or
+            obj['schema'] != 'videobench.sweep.v1' or type(obj['variants']) is not list or
             not 1 <= len(obj['variants']) <= 6):
-        raise Problem('Expected videobench.sweep.v1, 1–30 seconds and 1–6 variants.')
+        raise Problem('Expected videobench.sweep.v1 with a length and 1–6 variants.')
+    avc.validate_interval(obj.get('start_seconds', 0), obj['seconds'])
     recipes = []
     for v in obj['variants']:
         if (type(v) is not dict or not {'crf', 'preset'} <= v.keys() <=
@@ -83,8 +85,10 @@ def previous_run(directory, sources):
             row = old['results'][i * len(recipes) + j]
             if (type(row) is not dict or row['source_id'] != f'S{i+1:02d}' or
                     row['variant_id'] != f'VB{j+1:02d}' or row['seconds'] != cfg['seconds']
+                    or row.get('start_seconds', 0) != cfg.get('start_seconds', 0)
                     or avc.recipe(row['crf'], row['preset'], row['max_gop'], row.get('max_b_frames')) != recipe):
                 raise Problem('Saved run has inconsistent settings or rows.')
+            avc.validate_interval(row.get('start_seconds', 0), row['seconds'])
             if row['source_sha256'] != digest:
                 raise Problem(f'Master S{i+1:02d} differs from the saved run. Check the files and order.')
             a, b, n = (row[k] for k in ('left_count', 'right_count', 'matched_count'))
@@ -113,7 +117,7 @@ def compare_rows(previous, row):
         return dict(**result, status='NEW_SLOT')
     if row['source_sha256'] != old['source_sha256']:
         raise Problem('Master changed after the saved run was checked.')
-    if old['seconds'] != row['seconds']:
+    if old['seconds'] != row['seconds'] or old.get('start_seconds', 0) != row.get('start_seconds', 0):
         return dict(**result, status='DIFFERENT_WINDOW')
     result.update(delta_bytes=row['variant_bytes']-old['variant_bytes'],
                   delta_matches=row['matched_count']-old['matched_count'])
@@ -207,6 +211,14 @@ def charts(group):
     return ''.join(items) + '</div>'
 
 
+def interval_label(config):
+    start = config.get('start_seconds', 0)
+    length = config['seconds']
+    if length == 'end':
+        return f'from {start} s to end' if start else 'full master'
+    return f'from {start} s for up to {length} s'
+
+
 def render(rows, version, config, comparison=None):
     # All links are local generated names. No scripts or remote resources.
     parts = ["""<!doctype html><html lang="en"><meta charset="utf-8">
@@ -232,7 +244,7 @@ article{padding:16px 13px;border:1px solid #374d56;background:#14242c;border-rad
 .track a{text-decoration:none;color:#d1dcdf}.track a:hover{text-decoration:underline}
 p{max-width:83ch}
 </style><main><header>ENSOMNIA LABS &nbsp; / &nbsp; <b>GroovyVideoBench</b></header><h1>Encoding experiment</h1>""",
-             f'<p>{escape(version)} · x264 · first {config["seconds"]} s or less · video only</p>',
+             f'<p>{escape(version)} · x264 · {interval_label(config)} · video only</p>',
              '<p><a href="settings.json">Reuse settings</a> &nbsp; <a href="results.csv">Results CSV</a> &nbsp; '
              '<a href="results.json">Results JSON</a></p>']
     if comparison:
@@ -261,9 +273,48 @@ Coverage cannot establish accuracy. Click a count for the frame map. Check warni
 A dash means no paired pictures. These measurements describe changes in brightness and color.
 They cannot establish viewer preference. A different set of pairs changes the average.</p>
 <h2>Next run</h2><p>In GroovyVideoBench choose the original as A and the MP4s from one source folder as B.
-Set the same length. Compare and save your ratings in that source folder.
+Set A to the experiment start, B to zero and choose the same length. Compare and save your ratings in that source folder.
 Choose this run’s settings.json for the next experiment. Change one setting and use a new folder.</p></main></html>""")
     return ''.join(parts)
+
+
+def alignment_plan(start, seconds):
+    # Local files can be read directly for a prefix or the entire movie. The
+    # installed matcher has no independent seek for A. Stream a lossless window
+    # into it for offset runs, avoiding a full-resolution temporary master.
+    if not start and (seconds == 'end' or seconds <= 86400):
+        limit = [] if seconds == 'end' else ['--duration', str(seconds)]
+        return None, ['framealign', '--sadd', *limit, '--', '{master}', '{variant}']
+    feeder = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror', *avc.INPUT,
+              '-i', '{master}', '-map', '0:V:0', '-an', '-sn', '-dn',
+              '-vf', avc.window_filter(start, seconds), '-fps_mode', 'passthrough',
+              '-enc_time_base', 'demux', '-c:v', 'ffv1', '-level', '3', '-threads', '2',
+              '-pix_fmt', '+', '-f', 'nut', 'pipe:1']
+    # An explicit bound disables FrameAlign's default 10-second stdin cutoff.
+    return feeder, ['framealign', '--sadd', '--frames', str(avc.MAX_PICTURES),
+                    '--timeout', str(avc.JOB_TIMEOUT), '--', '-', '{variant}']
+
+
+def align(plan, binary, ffmpeg, source, movie):
+    feeder, matcher = plan
+    paths = {'{master}': str(source), '{variant}': str(movie.resolve())}
+    def capture(stream):
+        return subprocess.run([binary, *(paths.get(x, x) for x in matcher[1:])], stdin=stream,
+                              capture_output=True, timeout=avc.JOB_TIMEOUT,
+                              env={**os.environ, 'FRAMEALIGN_FFMPEG': ffmpeg})
+    if not feeder:
+        return capture(subprocess.DEVNULL)
+    with subprocess.Popen([ffmpeg, *(paths.get(x, x) for x in feeder[1:])], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as pipe:
+        try:
+            result = capture(pipe.stdout)
+            pipe.stdout.close()
+            if pipe.wait(timeout=10):
+                raise Problem('Could not deliver the complete reference interval losslessly.')
+            return result
+        finally:
+            if pipe.poll() is None:
+                pipe.kill()
 
 
 def sweep(args):
@@ -278,6 +329,8 @@ def sweep(args):
         raise Problem('Supply --config or --from-run.')
     config, recipes = settings(args.config) if args.config else validate_settings(previous['settings'])
     seconds = config['seconds']
+    start_seconds = config.get('start_seconds', 0)
+    plan = alignment_plan(start_seconds, seconds)
     binary = shutil.which(args.framealign)
     ffmpeg = shutil.which('ffmpeg')
     if not binary or not ffmpeg or not shutil.which('ffprobe'):
@@ -287,12 +340,14 @@ def sweep(args):
         raise Problem('Unexpected FrameAlign version.')
     if room(root.parent) < len(sources) * len(recipes) * 2 * MIB:
         raise Problem('Insufficient space for this batch.')
+    cache, inputs = {}, {}
     for source in sources:
-        probe = avc.run('ffprobe', '-v', 'error', *avc.INPUT, '-select_streams', 'V:0',
-                        '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', str(source))
-        if not probe.stdout.strip():
-            raise Problem('A source lacks a video track.')
-    print(version, len(sources), 'sources,', len(recipes), 'variants each,', seconds, 'seconds')
+        fingerprint = avc.signature(source)
+        measured = avc.measure(source, seconds, start_seconds, cache=cache)
+        if avc.signature(source) != fingerprint:
+            raise Problem('Master changed during interval selection.')
+        inputs[source] = fingerprint, measured
+    print(version, len(sources), 'sources,', len(recipes), 'variants each,', interval_label(config))
     if args.dry_run:
         print('Dry run only. No outputs created.')
         return
@@ -302,8 +357,11 @@ def sweep(args):
     for index, source in enumerate(sources, 1):
         key = f'S{index:02d}'
         directory = root / key
-        fingerprint = avc.signature(source)
-        manifest = avc.encode(source, directory, seconds, recipes, byte_limit=lambda: room(root))
+        fingerprint, measured = inputs[source]
+        if avc.signature(source) != fingerprint:
+            raise Problem('Master changed after interval selection.')
+        manifest = avc.encode(source, directory, seconds, recipes, start_seconds=start_seconds,
+                              measured=measured, byte_limit=lambda: room(root))
         left = manifest['source']
         for v in manifest['variants']:
             room(root)
@@ -311,28 +369,27 @@ def sweep(args):
             if avc.signature(source) != fingerprint or avc.digest(movie) != v['sha256']:
                 raise Problem('Inputs changed during the batch.')
             start = time.monotonic()
-            align_args = ['--sadd', '--duration', str(seconds), '--']
-            proc = subprocess.run([binary, *align_args, str(source), str(movie.resolve())],
-                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=180,
-                                  env={**os.environ, 'FRAMEALIGN_FFMPEG': ffmpeg})
+            proc = align(plan, binary, ffmpeg, source, movie)
             elapsed = round((time.monotonic()-start)*1000)
             if proc.returncode not in (0,2) or avc.signature(source) != fingerprint:
                 raise Problem('FrameAlign failed or source changed. Discard this unfinished batch.')
             report = json.loads(proc.stdout)
             counts = check_pairs(report, proc.returncode, left, v)
+            if report['left_count'] != left['window_pictures'] or report['right_count'] != v['window_pictures']:
+                raise Problem('FrameAlign did not read the full selected interval.')
             path = directory / (v['id']+'-pairs.json')
             save(path, report)
             rows.append(dict(source_id=key, variant_id=v['id'], movie=key+'/'+v['file'], manifest=key+'/manifest.json',
                              report=key+'/'+path.name, source_sha256=left['sha256'], variant_sha256=v['sha256'],
                              source_bytes=left['bytes'], variant_bytes=v['bytes'], crf=v['crf'], preset=v['preset'],
                              max_gop=v['max_gop'], max_b_frames=v['max_b_frames'],
-                             seconds=seconds, encode_ms=v['elapsed_ms'], align_ms=elapsed,
+                             start_seconds=start_seconds, seconds=seconds, encode_ms=v['elapsed_ms'], align_ms=elapsed,
                              source_duration_us=left['duration_us'], variant_duration_us=v['duration_us'],
                              population_sha256=population(report), same_window_pts=v['same_window_pts'],
                              **signal_means(report), **counts))
             print(key, v['id'], counts['matched_count'], 'accepted', counts['warnings'])
     results = dict(schema='videobench.results.v1', framealign=version, sadd=True,
-                   align_argv=['framealign', *align_args, '{master}', '{variant}'],
+                   reference_argv=plan[0], align_argv=plan[1],
                    settings=config, note=NOTICE, results=rows)
     files = {'results.csv': rows}
     if previous:

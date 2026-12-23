@@ -22,6 +22,18 @@ struct Smoke {
         let originalRecipe = try JSONDecoder().decode(SweepForm.Recipe.self, from: Data(example.utf8))
         let originalJSON = try JSONEncoder().encode(originalRecipe)
         precondition(!String(decoding: originalJSON, as: UTF8.self).contains("max_b_frames"))
+        precondition(originalRecipe.seconds == .timed(8) && originalRecipe.start_seconds == nil)
+        precondition(!String(decoding: originalJSON, as: UTF8.self).contains("start_seconds"))
+        let whole = SweepForm.Recipe(schema: originalRecipe.schema, start_seconds: nil, seconds: .end,
+                                     variants: originalRecipe.variants)
+        let fullRun = try JSONDecoder().decode(SweepForm.Recipe.self, from: JSONEncoder().encode(whole))
+        precondition(fullRun.start_seconds == nil && fullRun.seconds == .end)
+        let longest = try JSONDecoder().decode(SweepForm.Recipe.Length.self, from: Data("2147483647".utf8))
+        precondition(longest == .timed(2_147_483_647))
+        for bad in ["0", "-1", "1.5", "2147483648", "true", #""8""#, #""forever""#] {
+            let invalid = try? JSONDecoder().decode(SweepForm.Recipe.Length.self, from: Data(bad.utf8))
+            precondition(invalid == nil)
+        }
         if !CommandLine.arguments.contains("--headless") {
             precondition(example.contains("videobench.sweep.v1"))
             _ = NSApplication.shared
@@ -36,6 +48,21 @@ struct Smoke {
             let explicit = try SweepForm(loaded.encode())
             precondition(explicit.rows[0].4.titleOfSelectedItem == "0 (off)")
             precondition(explicit.rows[1].4.titleOfSelectedItem == "16")
+            precondition(loaded.start.stringValue == "0" && loaded.seconds.isEnabled)
+            loaded.start.stringValue = "1"
+            loaded.toEnd.performClick(nil)
+            precondition(!loaded.seconds.isEnabled)
+            let tail = try SweepForm(loaded.encode())
+            precondition(tail.start.stringValue == "1" && tail.toEnd.state == .on && !tail.seconds.isEnabled)
+            loaded.toEnd.performClick(nil)
+            loaded.start.stringValue = "-1"
+            rejects("Start") { _ = try loaded.encode() }
+            loaded.start.stringValue = "0"
+            loaded.seconds.stringValue = "2147483648"
+            rejects("Length") { _ = try loaded.encode() }
+            loaded.seconds.stringValue = "90"
+            let longer = try SweepForm(loaded.encode())
+            precondition(longer.seconds.stringValue == "90")
             loaded.rows[0].1.stringValue = "52"
             rejects("CRF") { _ = try loaded.encode() }
             loaded.rows[0].0.state = .off
@@ -57,11 +84,14 @@ struct Smoke {
         guard let ffmpeg else { fatalError("Install FFmpeg before running this check.") }
         make.executableURL = URL(fileURLWithPath: ffmpeg)
         make.arguments = ["-v","error","-nostdin","-n","-f","lavfi","-i",
-                          "testsrc2=size=320x180:rate=24:duration=1","-threads","1","-c:v","libx264",movie.path]
+                          "testsrc2=size=320x180:rate=24:duration=2",
+                          // The first second is black. Reading the wrong half cannot pass the 24-pair check.
+                          "-vf", "drawbox=color=black:t=fill:enable='lt(t,1)'",
+                          "-threads","1","-c:v","libx264",movie.path]
         try make.run()
         make.waitUntilExit()
         precondition(make.terminationStatus == 0)
-        let recipe = #"{"schema":"videobench.sweep.v1","seconds":1,"variants":[{"crf":20,"preset":"fast","max_b_frames":0}]}"#
+        let recipe = #"{"schema":"videobench.sweep.v1","start_seconds":1,"seconds":"end","variants":[{"crf":20,"preset":"fast","max_b_frames":0}]}"#
         let formRecipe = try JSONDecoder().decode(SweepForm.Recipe.self, from: Data(recipe.utf8))
         let json = String(decoding: try JSONEncoder().encode(formRecipe), as: UTF8.self)
         precondition(formRecipe.variants[0].max_b_frames == 0)
@@ -113,6 +143,7 @@ struct Smoke {
             let settings = try Data(contentsOf: folder.appendingPathComponent("settings.json"))
             let savedRecipe = try JSONDecoder().decode(SweepForm.Recipe.self, from: settings)
             precondition(savedRecipe.variants[0].max_b_frames == 0)
+            precondition(savedRecipe.start_seconds == 1 && savedRecipe.seconds == .end)
             let manifest = try Data(contentsOf: folder.appendingPathComponent("S01/manifest.json"))
             let info = try JSONSerialization.jsonObject(with: manifest) as? [String: Any]
             guard let encodes = info?["variants"] as? [[String: Any]],
@@ -121,6 +152,7 @@ struct Smoke {
             else { fatalError("The encoder did not receive the zero B-frame limit.") }
         }
         print("PASS old recipes preserve Auto, native and CLI repeats retain -bf 0")
+        print("PASS selected the final 24 of 48 frames with start 1 and To end")
         let cliChanges = try String(contentsOf: cli.appendingPathComponent("comparison.csv"), encoding: .utf8)
         precondition(cliChanges == change)
         let nativePairs = try Data(contentsOf: followup.appendingPathComponent("S01/VB01-pairs.json"))

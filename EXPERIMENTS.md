@@ -1,19 +1,19 @@
 # GroovyVideoBench · Encoding experiments
 
-**Beta 10 development.** Try a controlled change on a short clip. Keep the output folder and reuse its settings for the next question. The Mac menu and the companion command run the same local experiment. The shared player handles review and scoring. The public website does not launch FFmpeg.
+**Beta 10 development.** Try a controlled change on a selected interval or a whole master. Keep the output folder and reuse its settings for the next question. The Mac menu and the companion command run the same local experiment. The shared player handles review and scoring. The public website does not launch FFmpeg.
 
 ## First run on a Mac
 
 1. Load a trusted, self-contained SDR MP4 or MOV with **Choose file** on reference A. Keep the master where it is. For a batch, start with A empty and select up to 12 sources from the experiment menu.
 2. Choose **File → New Encoding Experiment…** and name a new local folder. Start with the two checked rows. Both use x264 medium with a maximum GOP of 48. Only the CRF changes, from 18 to 26.
-3. Choose **Run Experiment**. The batch starts at the beginning of each master and processes up to the selected number of seconds. Deck cue positions apply to player review only. Use **Open Report** for charts or **Show in Finder** for the files.
-4. For review, load that source’s generated MP4s together in B. Set the analysis length to match the run. Each B slot keeps its start time. Choose a slot, then compare. A clean, unchanged reference preview can be reused. B and every pair map are measured again.
+3. Choose **Run Experiment**. Use **Start** and **Length** for a clip, or choose **To end**. Start at zero with **To end** for the full master. The same selection applies to every encode in the batch. Deck cue positions apply to player review only. Use **Open Report** for charts or **Show in Finder** for the files.
+4. For review, load that source’s generated MP4s together in B. Set A to the experiment start and B to zero. Select the same length for review. Player preview limits are separate from the native experiment. Each B slot keeps its start time. Choose a slot, then compare. A clean, unchanged reference preview can be reused. B and every pair map are measured again.
 5. Under **Report → Your ratings**, choose a test and rate the current pair 1–5. Save the ratings CSV in the corresponding source folder before Clear or closing the window. Start a fresh session per source and run. A label such as VB01 only identifies an encode within that folder. These individual observations do not establish a mean opinion score. The experiment encodes are silent. Use the separate [sound controls](tests/ui/PLAYBACK-LAB.md) to review audio.
 6. Choose **File → Repeat Encoding Experiment…** and select the earlier folder containing `results.json`. A single-source repeat uses the local master on A when available. For a batch, select the masters in the original order. Choose a fresh output folder, change one setting and run again. Follow **Changes from the saved run** in the new report.
 
 ## Command line
 
-Install Python 3.11 or later, FFmpeg with libx264, FFprobe and the standalone FrameAlign CLI. Use a trusted local installation. The Mac comparison player works without these tools. The experiment menu needs them. The helper runs the installed Rust command and keeps all FFmpeg options in the local encoder. No new filter options are needed.
+Install Python 3.11 or later, FFmpeg with libx264, FFV1, NUT and `-stats_mux_pre`, FFprobe and the standalone FrameAlign CLI. Use a trusted local installation. The Mac comparison player works without these tools. The experiment menu needs them. The helper runs the installed Rust command and keeps all FFmpeg options in the local encoder. No new filter options are needed.
 
 ```sh
 python3 -IB tools/playback-fixtures.py controls --preset smoke
@@ -24,7 +24,24 @@ tools/framealign-lab --from-run run-01 --out reproduction controls/master.mp4
 
 Use multiple local paths after the options for batch comparisons. Set `--framealign /path/to/framealign` to choose an installed build explicitly. Inspect `results.json` to verify the version. For encoding alone, use `python3 -IB tools/encode-variants.py master.mp4 new-folder --seconds 8 --variant 18:medium:48 --variant 26:medium:48`.
 
-The [settings example](tools/framealign-lab.example.json) accepts 1–30 whole seconds and up to six AVC variants per source. Each has a CRF between 0 and 51, an x264 preset from ultrafast through veryslow and optionally a maximum GOP between 1 and 600. Outputs use 8-bit 4:2:0 without audio or HDR tone mapping. No URL or shell options are accepted in the configuration. Jobs run sequentially. The batch runner checks free space, bounds output growth and declines existing folders. Keep incomplete runs separate. A successful run ends with a new results.json.
+The [settings example](tools/framealign-lab.example.json) accepts up to six AVC variants per source. Each has a CRF between 0 and 51, an x264 preset from ultrafast through veryslow and optionally a maximum GOP between 1 and 600. Outputs use 8-bit 4:2:0 without audio or HDR tone mapping. No URL or shell options are accepted in the configuration. Jobs run sequentially. The batch runner checks free space, bounds output growth and declines existing folders. Keep incomplete runs separate. A successful run ends with a new results.json.
+
+## Select a clip or a full master
+
+Start and length use whole seconds relative to the first displayed video picture. A picture at the end boundary belongs to the next interval. Real timing gaps inside the interval stay in the output. If a start falls between frames, the first selected picture sets the encode clock to zero.
+
+| Selection | Settings in the recipe | Mac controls |
+| --- | --- | --- |
+| First eight seconds | `"seconds": 8` | Start 0, Length 8 |
+| Twelve seconds from 1 minute in | `"start_seconds": 60, "seconds": 12` | Start 60, Length 12 |
+| Last part from 1 minute in | `"start_seconds": 60, "seconds": "end"` | Start 60, To end |
+| Full master | `"seconds": "end"` | Start 0, To end |
+
+Save the chosen fields alongside `schema` and `variants` in a copy of the example recipe. Existing recipes without `start_seconds` start at zero. For encoding alone, the corresponding options are `--start-seconds 60 --seconds end`.
+
+**Scope.** The current standalone matcher accepts up to 100,000 selected pictures per file. A dry run reads the chosen interval and checks that limit before encoding. An empty or oversized selection stops the batch. An interval extending beyond the last frame uses the available pictures. Long decodes, encodes and matches have a one-hour timeout per operation. The separate [VMAF profile](NATIVE-VMAF.md) still applies to whole supported short files.
+
+**What gets measured.** Offset runs send the selected reference pictures to FrameAlign through a lossless FFV1 pipe. This avoids writing a second master. Unsupported lossless formats stop the run. The manifest records the requested start, the first selected offset in microseconds (`source.window_start_us`) and the relative picture timestamps. The batch reuses source clock measurements only when the file digest, interval and decoder options match. Each new run measures afresh. The report records the reference command when used. A change to start or length leaves the comparison deltas blank.
 
 ## Compare B-frame settings
 
@@ -89,7 +106,7 @@ See the [release plan](RELEASE.md#beta-3-to-stable) for quality metrics, blind r
 
 ### Mac and command-line parity
 
-On a Mac with the experiment tools installed, use this focused check from the repository root. It makes a temporary 24-picture clip, compares the Mac job with a separate CLI process and exercises changed files and incomplete runs without opening a picker.
+On a Mac with the experiment tools installed, use this focused check from the repository root. It makes a temporary 48-picture clip, selects the last 24 pictures, compares the Mac job with a separate CLI process and exercises changed files and incomplete runs without opening a picker.
 
 ```sh
 scratch=$(mktemp -d)

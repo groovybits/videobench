@@ -246,7 +246,7 @@ final class ExperimentController {
             let alert = NSAlert()
             alert.messageText = previous == nil ? "Compare encoding settings" : "Repeat encoding experiment"
             let baseline = previous.map { "Compare with \($0.folderName) by encode slot. The original stays unchanged.\n" } ?? ""
-            alert.informativeText = baseline + "\(source) → \(output.lastPathComponent)\n\nTest the first 1–30 seconds. Select up to six x264 encodes. Lower CRF usually preserves more detail. Video only, 8-bit SDR. Requires Python 3, FFmpeg, FFprobe and FrameAlign."
+            alert.informativeText = baseline + "\(source) → \(output.lastPathComponent)\n\nUse start 0 and To end for the full master. The selected interval must fit within 100,000 frames per master. Choose up to six x264 encodes, video only, 8-bit SDR."
             let form = try SweepForm(text)
             alert.accessoryView = form.view
             alert.addButton(withTitle: "Run Experiment")
@@ -307,19 +307,46 @@ final class SweepForm {
             let max_gop: Int?
             let max_b_frames: Int?
         }
+        enum Length: Codable, Equatable {
+            case timed(Int)
+            case end
+
+            init(from decoder: Decoder) throws {
+                let value = try decoder.singleValueContainer()
+                if let seconds = try? value.decode(Int32.self), seconds > 0 {
+                    self = .timed(Int(seconds))
+                } else if (try? value.decode(String.self)) == "end" {
+                    self = .end
+                } else {
+                    throw DecodingError.dataCorruptedError(in: value, debugDescription: "Expected positive seconds or end.")
+                }
+            }
+
+            func encode(to encoder: Encoder) throws {
+                var value = encoder.singleValueContainer()
+                switch self {
+                case .timed(let seconds): try value.encode(seconds)
+                case .end: try value.encode("end")
+                }
+            }
+        }
         let schema: String
-        let seconds: Int
+        let start_seconds: Int32?
+        let seconds: Length
         let variants: [Variant]
     }
     let view = NSView(frame: NSRect(x: 0, y: 0, width: 484, height: 260))
+    let start = NSTextField()
     let seconds = NSTextField()
+    let toEnd = NSButton(checkboxWithTitle: "To end", target: nil, action: nil)
     var rows = [(NSButton, NSTextField, NSPopUpButton, NSTextField, NSPopUpButton)]()
     let presets = ["ultrafast","superfast","veryfast","faster","fast","medium","slow","slower","veryslow"]
 
     init(_ text: String) throws {
         let data = Data(text.utf8)
         guard let cfg = try? JSONDecoder().decode(Recipe.self, from: data),
-              cfg.schema == "videobench.sweep.v1", (1...6).contains(cfg.variants.count),
+              cfg.schema == "videobench.sweep.v1", (cfg.start_seconds ?? 0) >= 0,
+              (1...6).contains(cfg.variants.count),
               let input = try? JSONSerialization.jsonObject(with: data) as? NSDictionary,
               let clean = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(cfg)) as? NSDictionary,
               input == clean, cfg.variants.allSatisfy({
@@ -330,10 +357,22 @@ final class SweepForm {
             v.frame = NSRect(x:x, y:y, width:width, height:24)
             view.addSubview(v)
         }
-        put(NSTextField(labelWithString:"Seconds"),0,230,80)
-        seconds.stringValue = String(cfg.seconds)
-        seconds.setAccessibilityLabel("Analysis seconds")
-        put(seconds,86,234,54)
+        put(NSTextField(labelWithString:"Start · s"),0,230,58)
+        start.stringValue = String(cfg.start_seconds ?? 0)
+        start.setAccessibilityLabel("Start in whole seconds")
+        put(start,60,234,100)
+        put(NSTextField(labelWithString:"Length · s"),174,230,72)
+        seconds.setAccessibilityLabel("Length in whole seconds")
+        switch cfg.seconds {
+        case .timed(let duration): seconds.stringValue = String(duration)
+        case .end: toEnd.state = .on
+        }
+        put(seconds,247,234,100)
+        toEnd.target = self
+        toEnd.action = #selector(updateLength)
+        toEnd.toolTip = "Use the rest of each master, starting at the selected time."
+        put(toEnd,362,233,110)
+        updateLength()
         for (title,x) in [("Include",0),("CRF",86),("Preset",159),("Max GOP",302),("B-frames",394)] {
             put(NSTextField(labelWithString:title),x,202,90)
         }
@@ -365,9 +404,23 @@ final class SweepForm {
             rows.append((use,crf,speed,gop,bFrames))
         }
     }
+
+    @objc private func updateLength() {
+        seconds.isEnabled = toEnd.state != .on
+        seconds.placeholderString = seconds.isEnabled ? "Seconds" : ""
+    }
+
     func encode() throws -> String {
-        guard let time = Int(seconds.stringValue), (1...30).contains(time) else {
-            throw ExperimentError("Use a whole number of seconds from 1 to 30.")
+        guard let offset = Int32(start.stringValue), offset >= 0 else {
+            throw ExperimentError("Start must be a whole number of seconds from 0 to 2,147,483,647.")
+        }
+        let length: Recipe.Length
+        if toEnd.state == .on {
+            length = .end
+        } else if let duration = Int32(seconds.stringValue), duration > 0 {
+            length = .timed(Int(duration))
+        } else {
+            throw ExperimentError("Length must be 1 to 2,147,483,647 whole seconds. Or select To end.")
         }
         var variants = [Recipe.Variant]()
         for (use,quality,speed,gop,bFrames) in rows where use.state == .on {
@@ -381,7 +434,8 @@ final class SweepForm {
                                   max_b_frames:choice == 0 ? nil : choice - 1))
         }
         guard !variants.isEmpty else { throw ExperimentError("Select at least one encode.") }
-        return String(decoding:try JSONEncoder().encode(Recipe(schema:"videobench.sweep.v1",seconds:time,
-                                                               variants:variants)),as:UTF8.self)
+        return String(decoding:try JSONEncoder().encode(Recipe(schema:"videobench.sweep.v1",
+                                                               start_seconds:offset == 0 ? nil : offset,
+                                                               seconds:length, variants:variants)),as:UTF8.self)
     }
 }
