@@ -3,6 +3,8 @@
 """Exercise the Mac field reader through the hidden WebKit player and its pair CSV."""
 import argparse
 import csv
+import json
+import subprocess
 from fractions import Fraction
 from pathlib import Path
 import runpy
@@ -14,7 +16,14 @@ SMOKE = runpy.run_path(str(BACKGROUND / 'run.py'))
 run = SMOKE['run']
 
 
-def verify(report, rate, order, side):
+def clock(path):
+    data = json.loads(subprocess.check_output([
+        'ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+        'stream=time_base:frame=pts', '-of', 'json', path], timeout=20))
+    return Fraction(data['streams'][0]['time_base']), [frame['pts'] for frame in data['frames']]
+
+
+def verify(report, rate, order, side, clocks):
     other = 'b' if side == 'a' else 'a'
     with report.open() as source:
         rows = list(csv.DictReader(source))
@@ -25,12 +34,21 @@ def verify(report, rate, order, side):
         for key in (side, other):
             field = key == side
             index = k//2 if field else k
+            # Fractional field times can lie between 90 kHz ticks. On the
+            # progressive MP4 compare to its actual stored PTS, including
+            # alternating 1502/1501 increments. On the original compare to
+            # the source frame PTS and the exact derived field phase.
+            base, ticks = clocks[key]
+            when = ticks[index] * base
+            if field:
+                if when != index * 2 / rate:
+                    raise ValueError('Unexpected interlaced fixture time')
+                when += (k % 2) / rate
             if (int(row[key+'_sample']) != k+1 or int(row[key+'_source_index']) != index or
                     row[key+'_scan'] != (order+'-field' if field else 'off') or
                     row[key+'_field'] != (parity if field else '') or
-                    int(row[key+'_source_pts']) * Fraction(row[key+'_time_base']) !=
-                    index * (2 if field else 1) / rate or
-                    abs(int(row[key+'_time_us']) - 1_000_000*k/rate) > 1):
+                    int(row[key+'_source_pts']) != ticks[index] or Fraction(row[key+'_time_base']) != base or
+                    abs(int(row[key+'_time_us']) - 1_000_000*when) > Fraction(1, 2)):
                 raise ValueError(f'Unexpected source clock or field on deck {key}, picture {k+1}')
     print(f'PASS {rate} {order} on {side.upper()} · 40 pairs with source PTS and field identity', flush=True)
 
@@ -48,6 +66,9 @@ def exercise(folder, exe, rate, order):
     trigger = "el('compare').click();"
     if original.count(trigger) != 1:
         raise ValueError('Check the background test driver before inserting the field selection')
+    measured = {p: clock(p) for p in (src, copy)}
+    if len(measured[src][1]) != 20 or len(measured[copy][1]) != 40:
+        raise ValueError('Unexpected fixture length')
     for side, a, b in [('a', src, copy), ('b', copy, src)]:
         page, report = folder/(order+side+'.js'), folder/(order+side+'.csv')
         page.write_text(original.replace(trigger, f"""el('tab-cadence').click();
@@ -57,7 +78,7 @@ control.value='{order}-field';
 control.dispatchEvent(new Event('change'));
 {trigger}"""))
         run(exe, a, b, report, page, '0', '0', timeout=60)
-        verify(report, rate, order, side)
+        verify(report, rate, order, side, dict(a=measured[a], b=measured[b]))
 
 
 if __name__ == '__main__':
