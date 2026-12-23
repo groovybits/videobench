@@ -45,7 +45,10 @@ function mountTapes() {
             });
         } finally { db.close(); }
     }
-    const canSave = () => sides.some(k=>files[k]) && sides.every(k=>!fromURL[k]);
+    // Playback can use a MIME-adjusted Blob. Only archive the original
+    // selected Files, including the active B variant and its actual name.
+    const canSave = () => sides.some(k=>files[k]) &&
+        sides.every(k=>!fromURL[k] && (!files[k] || localFiles[k] instanceof File));
     function controls() {
         save.disabled = busy || !canSave();
         open.disabled = !!task;
@@ -78,25 +81,41 @@ function mountTapes() {
             excerpt && 'Selected excerpt on '+excerpt+'.'
         ].filter(Boolean);
     }
-    function restore(media,card) {
+    async function restore(media,card) {
         // A legacy comparison always needs two inputs. New cards also record single-deck saves.
         const expected = card.decks ?? (card.report ? sides.join('') : null);
         const available = sides.filter(k=>media?.[k] != null).join('');
+        const restored = {...media}, recovered = [];
+        // Older cards can contain a nameless MIME-adjusted slice with all
+        // the original bytes. Check its header before touching either deck.
+        if (!card.originalFiles && expected === available && available) {
+            for (const k of sides) {
+                const blob = restored[k];
+                if (!(blob instanceof Blob) || blob instanceof File || !blob.size) continue;
+                const side = k.toUpperCase();
+                const type = await readHeader(blob,side,new AbortController().signal).catch(()=>null);
+                if (!type || type !== blob.type) continue;
+                const ext = type === 'video/webm' ? 'webm' : type === 'video/quicktime' ? 'mov' : 'mp4';
+                restored[k] = new File([blob],'Recovered '+side+'.'+ext,{type});
+                recovered.push(side);
+            }
+        }
         if (task || !available || (expected !== null && expected !== available) ||
-            !sides.every(k=>media[k] == null || (media[k] instanceof File && media[k].size))) {
+            !sides.every(k=>restored[k] == null || (restored[k] instanceof File && restored[k].size))) {
             message('This tape is unavailable. Refresh the shelf and try again.');
             return;
         }
         if ((files.a || files.b || result) && !confirm('Replace the current decks and report? Saved tapes will stay in your archive.')) return;
         clear();
-        for (const k of sides) if (media[k]) {
-            select(k,[media[k]]);
+        for (const k of sides) if (restored[k]) {
+            select(k,[restored[k]]);
             $('start-'+k).value = card[k];
         }
         $('span').value = card.span;
         sync();
         dialog.close();
         const notes = reportNotes(card.report);
+        if (recovered.length) notes.unshift('Original filename unavailable on '+recovered.join(' and ')+'.');
         status('Loaded '+card.title+'. '+(notes.length ? 'Saved preview · '+notes.join(' ')+' ' : '')+
             'Play or run a fresh analysis. Saved measurements stay on the shelf.');
     }
@@ -121,7 +140,7 @@ function mountTapes() {
         const bar = el('div','');
         bar.append(action('Load',()=>work(async()=>{
             const media = await transaction('readonly',(_,blobs)=>blobs.get(card.id));
-            restore(media,card);
+            await restore(media,card);
         })),newWindow('saved-'+card.id));
         if (card.report) bar.append(action('Report ↓',()=>exportReport(card)));
         bar.append(action('Delete',()=>work(async()=>{
@@ -159,7 +178,7 @@ function mountTapes() {
             message('Check the start points and analysis length on the decks first.'); return;
         }
         const created = Date.now(), id = crypto.randomUUID();
-        const media = {a:files.a,b:files.b};
+        const media = {a:localFiles.a,b:localFiles.b};
         const report = result && {
             format:'groovy-preview/1', samples:result.sequences.map(s=>s.length),
             columns:['A','B','A_us','B_us','distance','preview_rgb_mse'],
@@ -177,7 +196,7 @@ function mountTapes() {
             }))
         };
         const summary = sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');
-        const card = {title:label,created,id,summary,decks:sides.filter(k=>media[k]).join(''),a:$('start-a').value,b:$('start-b').value,span:$('span').value,report};
+        const card = {title:label,created,id,summary,originalFiles:true,decks:sides.filter(k=>media[k]).join(''),a:$('start-a').value,b:$('start-b').value,span:$('span').value,report};
         await transaction('readwrite',(cards,blobs)=>{cards.add(card,id);blobs.add(media,id);});
         title.value = '';
         await refresh();
@@ -201,7 +220,7 @@ function mountTapes() {
                     return new File([data.file],item.title+' '+h+'p.mp4',{type:'video/mp4'});
                 }));
                 message('');
-                restore({a:inputs[0],b:inputs[1]},{title:item.title,a:'0',b:'0',span:''});
+                await restore({a:inputs[0],b:inputs[1]},{title:item.title,a:'0',b:'0',span:''});
             } finally { controller.abort(); }
         })),newWindow('tape-'+item.id));
         const link = el('a','Stream & stats ↗');

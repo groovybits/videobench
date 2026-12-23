@@ -45,3 +45,17 @@ The first command generates two 10 fps clips, checks source timestamps with FFpr
 | Playback paused during capture | 6 | 6 | Partial preview |
 
 The second command stalls the page once for 280 ms during the **Current** excerpt, forwarding the browser’s callbacks unchanged. In one desktop Chrome run B retained 28 of the usual 30 samples. The saved warning still identified two missed presentations after reload. The count depends on scheduling. This check requires a loss to exercise the warning path. It measures the preview under load, not the file’s quality.
+
+## Reopen the active files
+
+A browser can label an MP4 as QuickTime or generic binary data. The player reads the container header and may create a playback copy with a corrected media type. That copy has no filename. Older saves of this kind showed `undefined` and the shelf refused to load them.
+
+The development shelf saves the original selected files, including only the active B encode. On older tapes with complete but unnamed video data it checks the header before replacing either deck. It uses names such as **Recovered A.mp4** for playback and leaves the stored tape unchanged. The original filename cannot be reconstructed from that copy. Missing media or an unreadable header in a recovered copy leaves the current decks in place.
+
+Run this check from the same staged setup as above.
+
+```sh
+node reopen.cjs /path/to/staged/hls-video-gallery
+```
+
+The test assigns two different media types to the public **Current** files, picks the second of two encodes and saves a comparison. It verifies both filenames, media types, byte counts and SHA-256 digests, then reloads the page, restores independent start times and runs a fresh comparison. It also exercises playback of an older tape and refuses two incomplete or invalid restores. This is a desktop Chrome page reload. Closing the browser, switching profiles and relaunching the Mac app are separate checks.
