@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=markers132">
-<link rel="stylesheet" href="./console.css?v=trial133">
+<link rel="stylesheet" href="./console.css?v=gap133">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=trial133"></script>
+<script type="module" src="./bench.js?v=gap133"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -191,17 +191,20 @@
           <input title="Drag to compare" aria-label="Percentage of the reference image visible" type="range" id="split" min="0" max="100" value="50">
         </div>
         </div>
+        <span id="gap-badge" hidden></span>
         <div id="empty"><div id="decoding" aria-hidden="true"></div><strong id="placeholder">Starting GroovyVideoBench…</strong><span id="help">Choose a clip to begin.</span><button id="resume-deck" type="button" class="primary key" hidden>Play clip</button></div>
       </div>
       </div>
       <div class="transport">
         <div class="row">
           <div class="identity" id="identity">GroovyVideoBench</div>
+          <label id="gap-option" hidden><input type="checkbox" id="show-gaps"> Show gaps</label>
           <div id="position">Pair —</div>
         </div>
         <div class="scrub">
           <button id="prev" type="button" disabled aria-label="Previous matched pair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5 9 12l9 7z"/></svg></button>
           <input type="range" id="timeline" min="1" max="1" value="1" aria-label="Matched pair" disabled>
+          <input type="range" id="review-timeline" min="1" max="1" value="1" aria-label="Preview including unpaired pictures" hidden>
           <button id="next" type="button" disabled aria-label="Next matched pair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
         </div>
         <button type="button" class="key" id="cue-now" hidden>Set starts here</button>

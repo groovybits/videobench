@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 13 development · Unpaired playback and Mac 12.10
+
+* **Show gaps** plays the available preview pictures between matches and at either end. It starts on for file comparisons with gaps. Turn it off to step through accepted pairs only. The demo starts in pairs-only mode.
+* Select a missing position in **Cadence** or use **Next gap** to inspect it in the monitor. A one-sided picture fills the screen. When both decks have extra pictures, the wipe walks them in order within that gap. Their relative timing is unknown. The amber label marks these views as unpaired.
+* Unpaired views have no difference image or pair score. They do not add matches to CSV, ratings, experiments or VMAF. A capture gap cannot reveal pictures the decoder did not deliver. [Check both deck orders](tests/ui/gap-playback.cjs).
+
 ## Beta 13 development · Two-bitrate experiments and Mac 12.9
 
 * Open **Report → GSI 🇺🇸 → Explain results** to inspect the largest paired preview RGB difference, both timestamps, hash distance and coverage. Capture warnings prevent a proposed test. Unpaired samples remain visible.

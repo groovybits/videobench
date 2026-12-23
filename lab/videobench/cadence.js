@@ -232,10 +232,10 @@ export function readout(el,...parts) {
     }
 }
 
-export function mountCadence(host,{seek,stop,saveRows}) {
-    let follow = null;
+export function mountCadence(host,{seek,stop,saveRows,inspectGap}) {
+    let follow = null, gap = null;
     function clear() {
-        follow = null;
+        follow = gap = null;
         for (const canvas of host.querySelectorAll('canvas')) canvas.width = 0;
         host.replaceChildren();
     }
@@ -303,7 +303,7 @@ export function mountCadence(host,{seek,stop,saveRows}) {
         const details = add(root,'details');
         add(details,'summary','','Reading the map');
         add(details,'p','','Indices count captured samples from 1 within each excerpt. Times use the original deck clocks. Rates use elapsed time between the first and last samples. Red marks flag nonpositive steps or intervals off the median by more than 4% and 1.1 ms.');
-        add(details,'p','',paired ? 'Each column holds a matched pair or a single unpaired sample. Select a gap to inspect it without moving the monitor, then jump to an adjacent pair. Blank slots indicate no verified partner. Columns are equally spaced regardless of time.' :
+        add(details,'p','',paired ? 'Each column holds a matched pair or a single unpaired sample. Select an unpaired picture to see it on the monitor. In a two-sided gap, the wipe shows pictures by order only. Jump to a verified pair with Before or After. Blank slots indicate no verified partner. Columns are equally spaced regardless of time.' :
             'The map follows the active deck. Switch decks on the monitor to inspect the other clock. Independent samples have no cross-deck gap labels.');
         if (paired) add(details,'p','','With A as reference, a sample only in A can indicate a skip in B, and one only in B can indicate an insert. A repeat exactly matches an adjacent scaled image on the same deck. Still scenes, captures and matching errors can mimic these events. Confirm conversions and source frame numbers with a native decode.');
         let active, cells, values;
@@ -367,7 +367,11 @@ export function mountCadence(host,{seek,stop,saveRows}) {
             if (!cells[i]) return;
             if (!paired) seek(i);
             else if (cells[i].pair!=null) seek(cells[i].pair);
-            else stop?.();
+            else if (inspectGap) {
+                const k=cells[i].samples[0]==null?1:0;
+                inspectGap(k,cells[i].samples[k]);
+                return;
+            } else stop?.();
             draw(i);
         }
         function move(direction) {
@@ -385,6 +389,9 @@ export function mountCadence(host,{seek,stop,saveRows}) {
         before.onclick=()=>jump('before');
         after.onclick=()=>jump('after');
         slider.oninput=()=>inspect(Number(slider.value));
+        const sampleColumns=[[],[]];
+        if(paired)columns.forEach((c,i)=>c.samples.forEach((n,k)=>{if(n!=null)sampleColumns[k][n]=i;}));
+        gap=(side,n)=>draw(sampleColumns[side][n]);
         follow = index => {
             if (!paired && active!==result.side && result.side!=null) build();
             draw(paired ? matched[index] : index);
@@ -392,5 +399,5 @@ export function mountCadence(host,{seek,stop,saveRows}) {
         build();
         draw(paired ? matched[0] : 0);
     }
-    return {show,clear,update:index=>follow?.(index)};
+    return {show,clear,update:index=>follow?.(index),gap:(k,n)=>gap?.(k,n)};
 }

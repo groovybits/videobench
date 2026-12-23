@@ -203,7 +203,35 @@ export function playbackFrame(draw) {
     return cancel;
 }
 
-export function transport({getResult,files,seek,wipe,selectDeck}) {
+// Display-only. Align the edges at accepted pairs. Within each hole, walk
+// the two lists independently from the first unused sample. An equal ordinal
+// is just a viewing convenience, never a match or an inferred time offset.
+export function reviewSteps({pairs,sequences}) {
+    const steps=[], matched=[], gaps=[], lookup=[[],[]];
+    let left=0,right=0,elapsed=0;
+    function append(a,b,pair) {
+        const indices=[a,b], prev=steps.at(-1);
+        if(prev) {
+            // Keep A's cadence where possible. A B-only insertion has its
+            // own duration instead of disappearing between two A pictures.
+            const k=a!=null && prev.indices[0]!=null?0:1;
+            const seq=sequences[k];
+            elapsed+=Math.max(1,seq[indices[k]].timeUs-seq[prev.indices[k]].timeUs);
+        }
+        for(const [k,i] of indices.entries()) if(i!=null) lookup[k][i]=steps.length;
+        steps.push({indices,pair,elapsed});
+    }
+    for(let i=0;i<=pairs.length;i++) {
+        const endA=pairs[i]?.reference??sequences[0].length;
+        const endB=pairs[i]?.candidate??sequences[1].length;
+        if(left<endA || right<endB)gaps.push(steps.length);
+        while(left<endA || right<endB)append(left<endA?left++:null,right<endB?right++:null,null);
+        if(i<pairs.length){matched.push(steps.length);append(left++,right++,i)}
+    }
+    return {steps,matched,gaps,lookup};
+}
+
+export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>null}) {
     const el=id=>document.getElementById(id);
     const bank=make('div',null,'keybank');
     const video=make('div',null,'vb-group'), speaker=make('div',null,'vb-group soundkeys');
@@ -235,19 +263,24 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     const lights=(group,active)=>{for(const [id,b] of Object.entries(group))b.setAttribute('aria-pressed',String(id===active))};
     // A solo timeline indexes one deck directly. Never invent a pair for playback.
     let solo=null, source=null;
-    const count=()=>solo===null?getResult()?.pairs.length||0:getResult().sequences[solo].length;
+    const count=()=>solo===null?(getReview()?.steps.length ?? getResult()?.pairs.length ?? 0):getResult().sequences[solo].length;
     const idx=(position=current)=>{
         if(solo!==null)return position;
+        const review=getReview();
+        if(review){
+            const side=sound==='a'?0:1;
+            return review.steps[position].indices[side];
+        }
         const pair=getResult().pairs[position];
         return sound==='a'?pair.reference:pair.candidate;
     };
     const clip=()=>getResult()?.sequences[sound==='a'?0:1];
     // Interpolate within the displayed interval. A skipped index is not
     // necessarily missing audio: A's timeline already includes its hold.
-    const sourceTime=()=> (clip()[idx()].timeUs+elapsed)/1e6;
-    let correctedAt=-Infinity, audioStamp=null, cueOffset=0;
+    const sourceTime=()=>idx()==null?null:(clip()[idx()].timeUs+elapsed)/1e6;
+    let correctedAt=-Infinity, audioStamp=null, cueOffset=0, awaitingSample=false;
     // Only a real change of source mapping should ever re-cue native sound.
-    const mapOffset=(position=current)=>clip()[idx(position)].timeUs-clock(position);
+    const mapOffset=(position=current)=>idx(position)==null?null:clip()[idx(position)].timeUs-clock(position);
     // A one-pair lag can trigger two decoder flushes within 125 ms. Keep B
     // continuous only if both neighbours confirm the current audio offset.
     // The picture map and the timing-jump indicator still show both changes.
@@ -273,7 +306,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     }
     function silence() {
         token++;
-        previous=-1;
+        previous=-1;awaitingSample=false;
         if(audio) {
             audio.onloadedmetadata=audio.onerror=null;
             audio.pause();audio.removeAttribute('src');audio.load();audio=null;
@@ -316,6 +349,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     function startAudio() {
         silence();announce();
         if(sound==='off'||!playing)return;
+        if(idx()==null){awaitingSample=true;return}
         const stamp=token;
         function failed() {if(stamp===token){silence();hint.textContent='Sound unavailable · try another source or codec'}}
         try {
@@ -338,6 +372,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
             a.onloadedmetadata=()=>{
                 if (stamp!==token) return;
                 const target=sourceTime();
+                if (target==null) return;
                 if (Math.abs(a.currentTime-target)>.015) cueAudio(target);
                 else {
                     cueOffset=mapOffset();
@@ -353,6 +388,10 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     function followAudio(from) {
         if(!playing||sound==='off')return;
         const n=idx();
+        // A picture on the opposite deck is not a sound anchor. Keep the
+        // audio decoder running until the next real clock on this deck.
+        if(n==null)return;
+        if(awaitingSample){startAudio();return}
         const shift=previous<0?0:Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(from)));
         const jumped=previous>=0 && (n-previous!==current-from || shift>15000);
         previous=n;
@@ -373,18 +412,20 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     }
     function clock(i){
         const r=getResult(),pos=Math.max(i,0);
+        if(solo===null && getReview())return getReview().steps[pos].elapsed;
         return solo===null?r.sequences[0][r.pairs[pos].reference].timeUs:r.sequences[solo][pos].timeUs;
     }
     function labelControls(){
+        const review=!!getReview();
         const deck=solo===0?'A':'B';
         const labels=source ? [
             [home,'Return to source starts'],
             [repeat,'Loop source playback'],
             [play,playing?'Pause playback':'Play sources']
         ] : [
-            [home,solo===null?'Return to first pair':'Rewind deck '+deck],
-            [repeat,solo===null?'Loop matched pairs':'Loop deck '+deck],
-            [play,playing?'Pause playback':solo===null?'Play matched pairs':'Play deck '+deck]
+            [home,solo===null?(review?'Return to first picture':'Return to first pair'):'Rewind deck '+deck],
+            [repeat,solo===null?(review?'Loop all pictures':'Loop matched pairs'):'Loop deck '+deck],
+            [play,playing?'Pause playback':solo===null?(review?'Play all pictures':'Play matched pairs'):'Play deck '+deck]
         ];
         for(const [button,title] of labels) {
             button.title=title;button.setAttribute('aria-label',title);
@@ -427,7 +468,8 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
             if(loop){
                 seek(0);elapsed=0;
                 // Reuse the decoder or tone buffer across loops.
-                if (toneSource) {previous=idx();cueTone(toneSource.buffer)}
+                if (sound!=='off' && idx()==null) startAudio();
+                else if (toneSource) {previous=idx();cueTone(toneSource.buffer)}
                 else if (audio && audio.readyState>=1) {
                     previous=idx();cueAudio(sourceTime());
                     if(audio.paused)audio.play().catch(()=>{});
@@ -478,6 +520,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     function changeMode(name) {
         if(solo!==null)return selectSolo(name==='a'?0:1);
         setMode(name);
+        if(gapVisible)modeTag.textContent='UNPAIRED';
         wipe();
     }
     for(const [id,title,text] of [['a','Reference picture','A'],['wipe','Wipe comparison','Wipe'],['b','Encoded picture','B'],['delta','Absolute difference, eight times gain','Δ×8']])
@@ -502,13 +545,27 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     if (!macHost) document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
     window.addEventListener('beforeprint',stop);
     const rackDisplay=rack(el('instruments'));
-    function draw(left,right,pair,position) {
+    let gapVisible=false;
+    function draw(left,right,pair,position,unpaired=false) {
         if(solo!==null){solo=null;stop()}
         current=position||0;
-        for(const key of buttons)key.disabled=!pair;
-        if(pair){play.disabled=getResult().pairs.length<2;home.disabled=current===0}
+        for(const key of buttons)key.disabled=!pair&&!unpaired;
+        if(pair||unpaired){
+            play.disabled=count()<2;home.disabled=current===0;
+            views.delta.disabled=unpaired;
+            views.wipe.disabled=!(left&&right);
+            views.a.disabled=!left; views.b.disabled=!right;
+        }
         el('counter-a').textContent=counter(left);el('counter-b').textContent=counter(right);
-        rackDisplay(left,right,pair,position,playing);
+        if(unpaired!==gapVisible){
+            gapVisible=unpaired;
+            if(unpaired)modeTag.textContent='UNPAIRED';
+            else setMode(mode);
+        }
+        if(unpaired) {
+            // No PSNR, difference image or pairing statistics in a gap.
+            rackDisplay(null,null,null,0,false);
+        } else rackDisplay(left,right,pair,position,playing);
     }
     function drawSolo(side,sample,position) {
         const name=side===0?'a':'b';
@@ -549,5 +606,5 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         stop();source=null;labelControls();releaseAudioURLs();sound='off';changes=0;lights(sources,sound);announce();
         draw();changeMode('wipe');
     }
-    return {draw,drawSolo,selectSolo,activateSource,reset,stop,view:()=>mode};
+    return {draw,drawSolo,selectSolo,activateSource,reset,stop,labelControls,changeMode,view:()=>mode};
 }

@@ -3,10 +3,10 @@ import { reviewDraft, savedReview, nativeReview, mountTrial } from './experiment
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
-import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=sound92';
+import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gap133';
 import { mountPreview, prepareActivity } from './preview.js?v=markers132';
 import { mountRatings } from './ratings.js?v=patch81';
-import { mountConsole, readout } from './console.js?v=review13';
+import { mountConsole, readout } from './console.js?v=gap133';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
 import { mountTransport, mountPacketMonitor } from './transport.js?v=pid13';
 import { mountVmaf } from './quality.js?v=encode132';
@@ -88,8 +88,19 @@ for (const side of sides) {
 }
 const ratings=mountRatings($('ratings'),saveRows);
 const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
-const player=transport({getResult:()=>result,files,seek:visit,wipe,selectDeck});
+// The review cursor is separate from the accepted pair map used by scores,
+// exports, ratings, saved evidence and the analyzer graphs.
+let review=null, gapStep=null;
+const player=transport({getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
+    inspectGap: (side,sample) => {
+        if(!result?.pairs.length)return;
+        player.stop();
+        if(!review) setReview(true);
+        reviewVisit(review.lookup[side][sample],side);
+        if(gapStep && (player.view()===sides[1-side] || player.view()==='delta'))
+            player.changeMode(sides[side]);
+    },
     seek: i => { player.stop(); visit(i); }});
 $('print').addEventListener('click',()=>{
     const gaps = $('gap-info'), before = gaps.open;
@@ -160,6 +171,11 @@ function reset(message, help = '') {
     ratings.hide();
     completed = null;
     result = null;
+    review=gapStep=null;
+    show('gap-option',false);
+    show('gap-badge',false);
+    show('review-timeline',false);
+    show('timeline',true);
     trial.clear();
     refreshGuide();
     meter.update(0);
@@ -2114,8 +2130,10 @@ function wipe() {
     $('divider').style.left = ratio + '%';
     const {sequences:[a,b], pairs} = result;
     const pair = pairs[Number($('timeline').value) - 1];
-    const left = a[pair.reference].image, right = b[pair.candidate].image;
-    const view=player.view();
+    const [i,j]=gapStep?.indices ?? [pair.reference,pair.candidate];
+    const left=a[i]?.image,right=b[j]?.image;
+    const selected=player.view();
+    const view=!left?'b':!right?'a':gapStep && selected==='delta'?'wipe':selected;
     show('wipe',view==='wipe');
     if(view!=='wipe'){
         panel.putImageData(view==='delta'?deltaImage(left,right):view==='a'?left:right,0,0);
@@ -2168,13 +2186,13 @@ function scanSummary(m) {
 }
 function updateFieldTrace() {
     if (!desktop || !result || $('bay-cadence').hidden) return;
-    const pair=result.pairs[picturePosition];
-    if (!pair && !result.positions) return;
+    const pair=gapStep?null:result.pairs[picturePosition];
+    if (!pair && !result.positions && !gapStep) return;
     for (const [i,side] of sides.entries()) {
         const m=result.metadata?.[i], key='scan-readout-'+side;
         show(key,!!m?.scan);
         if (!m?.scan) continue;
-        const index=pair ? (i ? pair.candidate : pair.reference) : result.positions[i];
+        const index=gapStep ? gapStep.indices[i] : pair ? (i ? pair.candidate : pair.reference) : result.positions[i];
         const origin=result.sequences[i][index]?.origin;
         const trace=origin ? '\n#'+(origin.sourceIndex+1)+(origin.field ? ' · '+origin.field : '')+' · PTS '+origin.sourcePts+' × '+m.scan.timeBase : '';
         display(key,scanSummary(m)+(m.picture ? '\n'+m.picture.summary : '')+trace);
@@ -2236,14 +2254,62 @@ function visitSolo(index) {
     player.drawSolo(side,sample,pos);
     updateInstruments(pos);
 }
+function setReview(on) {
+    review=on?reviewSteps(result):null;
+    $('show-gaps').checked=on;
+    show('timeline',!on);
+    show('review-timeline',on);
+    $('review-timeline').max=review?.steps.length??1;
+    $('prev').setAttribute('aria-label',on?'Previous picture':'Previous matched pair');
+    $('next').setAttribute('aria-label',on?'Next picture':'Next matched pair');
+    player.labelControls();
+}
+$('show-gaps').onchange=()=>{
+    player.stop();
+    const next=gapStep ? review.matched.findIndex(i=>i>=$('review-timeline').valueAsNumber) : picturePosition;
+    setReview($('show-gaps').checked);
+    visit(next<0?result.pairs.length-1:next);
+};
+function reviewVisit(index,focus) {
+    if(!review)return visit(index);
+    const pos=Math.max(0,Math.min(index,review.steps.length-1));
+    const step=review.steps[pos];
+    if(step.pair!=null)return visit(step.pair);
+    gapStep=step;
+    // Zero has no corresponding pair. A vote here is a clip-only rating.
+    $('timeline').min=0;
+    $('timeline').value=0;
+    $('review-timeline').value=pos+1;
+    $('prev').disabled=pos===0;
+    $('next').disabled=pos===review.steps.length-1;
+    const frames=step.indices.map((n,i)=>n==null?null:result.sequences[i][n]);
+    const who=frames[0]?(frames[1]?'A + B':'A'):'B';
+    display('gap-badge','Unpaired · '+who+(frames.every(Boolean)?' · By order':' only'));
+    show('gap-badge',true);
+    display('position','Unpaired '+who);
+    display('details','Unpaired '+who+' · '+(frames.every(Boolean)?'Shown by order within the gap. No verified timing or score.':'No verified partner or score.'));
+    for(const [i,key] of sides.entries()){
+        const n=step.indices[i];
+        drawStrip(i,n??undefined);
+        display('clock-'+key,key.toUpperCase()+' '+(n==null?'—':(n+1)+' · '+time(frames[i])));
+    }
+    const side=focus??(frames[0]?0:1);
+    updateFieldTrace();
+    desk.gap(side,step.indices[side]);
+    player.draw(...frames,null,pos,true);
+    wipe();
+}
 function visit(index) {
     if (!result) return;
     if (!result.pairs.length) return visitSolo(index);
     const {pairs, sequences:[a,b]} = result;
     const pos = Math.max(0, Math.min(index, pairs.length - 1));
     const p = pairs[pos];
-    $('prev').disabled = !p || pos === 0;
-    $('next').disabled = !p || pos + 1 === pairs.length;
+    if(gapStep){gapStep=null;show('gap-badge',false);$('timeline').min=1}
+    const cursor=review?.matched[pos]??pos;
+    if(review)$('review-timeline').value=cursor+1;
+    $('prev').disabled = cursor === 0;
+    $('next').disabled = cursor + 1 === (review?.steps.length??pairs.length);
     $('timeline').disabled = pairs.length < 2;
     drawStrip(0, p?.reference);
     drawStrip(1, p?.candidate);
@@ -2256,7 +2322,7 @@ function visit(index) {
     readout($('clock-b'),'B ',[p.candidate+1,String(b.length).length],' · ',[time(right),time(b.at(-1)).length]);
     readout($('details'),'Pair ',n,' · B − A = ',[offset(left,right),10],
         ' · Hash distance ',[p.distance,2],' / 64 · Preview PSNR ',[psnr(p.mse),9]);
-    player.draw(left,right,p,pos);
+    player.draw(left,right,p,cursor);
     updateInstruments(pos);
     wipe();
 }
@@ -2346,6 +2412,8 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         return;
     }
     $('timeline').max = Math.max(1,pairs.length);
+    show('gap-option',gaps.length>0);
+    setReview(!demo && gaps.length>0);
     display('identity', demo ? 'Robot demo' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
     display('count', pairs.length);
     display('grid', width + ' × ' + height + ' previews');
@@ -2368,9 +2436,11 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     const afterGap = demo ? pairs.findIndex(p => p.reference >= 10) : 0;
     signals.show(result, i => { player.stop(); visit(i); });
     visit(afterGap);
+    if(review && review.steps[0].pair==null)reviewVisit(0);
     let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Use Loop and Play to repeat the scored sample.'
                     : native ? 'Mac decoder · Drag the divider or step through matched pairs.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
+    if (review) note='Show gaps includes unpaired pictures. Only verified pairs count toward scores. Drag the divider or step through pictures.';
     if (preview) note = preview + ' ' + note;
     if (sampling) note = sampling + ' ' + note;
     if (warning) note += ' ' + warning;
@@ -2776,13 +2846,19 @@ $('cue-now').addEventListener('click', () => {
 function scrub(delta) {
     const pos = Number($('timeline').value);
     if (movie) movie.seek(pos/1000 + delta);
+    else if(review)reviewVisit($('review-timeline').valueAsNumber-1+delta);
     else visit(pos - 1 + delta);
 }
+$('review-timeline').oninput=()=>{player.stop();scrub(0)};
 $('timeline').addEventListener('input', () => scrub(0));
 $('prev').addEventListener('click', () => scrub(-1));
 $('next').addEventListener('click', () => scrub(1));
 $('jump').addEventListener('click', () => {
     if (!result?.pairs.length || !result.gaps.length) return;
+    if(review){
+        const pos=$('review-timeline').valueAsNumber;
+        return reviewVisit(review.gaps.find(i=>i>=pos)??review.gaps[0]);
+    }
     const next = result.gaps.find(g => g.pos >= Number($('timeline').value)) || result.gaps[0];
     visit(next.pos);
     display('details', $('details').textContent + ' · Adjacent gap ' + next.label);

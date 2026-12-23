@@ -1004,3 +1004,14 @@ header nav a{white-space:nowrap}
 #gi-review #gi-recipe-note.problem{color:#ffca95}
 #bay-report:has(#gi-review:not([hidden])) .idle{display:none}
 #encoder-view .encode-done{flex-wrap:wrap}
+
+/* Review unpaired previews without moving the monitor or covering the wipe. */
+#gap-badge{position:absolute;z-index:4;bottom:6px;left:50%;transform:translateX(-50%);pointer-events:none;
+  border:1px solid #ffbb82;color:#ffe1ba;background:#21150bee;border-radius:4px;
+  padding:3px 8px;font:600 12px/1.35 var(--mono);white-space:nowrap}
+#gap-option{cursor:pointer;color:#ffc597;white-space:nowrap;flex:none;padding:4px 0}
+#show-gaps{vertical-align:middle;accent-color:#ffb787;margin:0}
+.transport:has(#gap-option:not([hidden])) .identity{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.transport:has(#gap-option:not([hidden])) #position{white-space:nowrap;flex:none}
+#review-timeline{flex:1;min-width:0;width:100%;height:34px;accent-color:#ffb787;margin:0}
+@media(max-width:480px){.transport:has(#gap-option:not([hidden])) .identity{display:none}}

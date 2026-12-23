@@ -1,5 +1,5 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
-import {mountCadence,readout} from './cadence.js?v=quality91';
+import {mountCadence,readout} from './cadence.js?v=gap133';
 export {readout};
 import {analyzeAudio,createMeter} from './audio-meter.js?v=groovy8';
 import {videoOffsets,estimateDrift} from './sync.js?v=beta10';
@@ -307,17 +307,17 @@ function soundCard(host, track, index, saveRows) {
     key(host,'Save '+letter(index)+' levels ↓',()=>saveRows(csv,'videobench-audio-'+sides[index]+'.csv'));
 }
 
-export function mountConsole({files,seek,stop,saveRows}) {
-    const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows});
+export function mountConsole({files,seek,stop,saveRows,inspectGap}) {
+    const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap});
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
     const idle=document.querySelectorAll('.bay .idle');
     const driftByTracks = new WeakMap();
-    let task,tracks=[],buttons=[],scans=[],cursor,result,position=0;
+    let task,tracks=[],buttons=[],scans=[],cursor,result,position=0,gapSample=null;
     function clear() {
         task?.abort(); task=null;
         get('instruments').hidden=true;
-        tracks=[]; buttons=[]; scans=[]; cursor=null; result=null; position=0;
+        tracks=[]; buttons=[]; scans=[]; cursor=null; result=null; position=0; gapSample=null;
         for (const el of idle) el.hidden=false;
         for (const el of [sources,sound,sync]) emptyPanel(el);
         cadence.clear();
@@ -466,9 +466,9 @@ export function mountConsole({files,seek,stop,saveRows}) {
         showSync();
     }
     const cadenceBay=get('bay-cadence'), syncBay=get('bay-sync');
-    cadenceBay.addEventListener('benchactive',()=>{if(result)cadence.update(position);});
+    cadenceBay.addEventListener('benchactive',()=>{if(gapSample)cadence.gap(...gapSample);else if(result)cadence.update(position);});
     syncBay.addEventListener('benchactive',()=>cursor?.(position));
-    return {show,clear,cancelAudio(){task?.abort();},async measureAll(current,progress) {
+    return {show,clear,gap(side,n){gapSample=[side,n];if(!cadenceBay.hidden)cadence.gap(side,n)},cancelAudio(){task?.abort();},async measureAll(current,progress) {
         const inputs=scans;
         for (const [i,scan] of inputs.entries()) {
             if (!current() || scans!==inputs || task) return false;
@@ -481,7 +481,7 @@ export function mountConsole({files,seek,stop,saveRows}) {
         // Repaint the selected instrument after a recall without changing tabs or focus.
         document.querySelector('.bay:not([hidden])')?.dispatchEvent(new Event('benchactive'));
     },update(i,all=false){
-        position=i;
+        position=i;gapSample=null;
         if (all || !cadenceBay.hidden) cadence.update(i);
         if (all || !syncBay.hidden) cursor?.(i);
     }};
