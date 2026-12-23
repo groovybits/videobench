@@ -1,4 +1,4 @@
-import {nativeCadence} from './cadence.js?v=console1';
+import {nativeCadence} from './cadence.js?v=quality91';
 // Keep the command independent of filenames, URLs and imported reports.
 const controls = [
   ['VMAF', 'NEG · v1 · legacy'],
@@ -522,4 +522,236 @@ export function mountQuality(panel) {
     }
   });
   return {clear() { quality.clear(); signalReport?.clear(); }};
+}
+
+// A native report uses source indices. Never equate a preview sample index
+// with the same index in the decoded file, especially across cuts or gaps.
+const nativeModels = {neg:'vmaf_v0.6.1neg',v1:'vmaf_v1.0.16_3d0h',legacy:'vmaf_v0.6.1'};
+const diagnostics = [
+  ['integer_adm2','ADM2 · detail',4], ['integer_aim','AIM · artifacts',4],
+  ...[0,1,2,3].map(n=>['integer_vif_scale'+n,'VIF · scale '+n,4]),
+  ['integer_motion2','Motion 2',3], ['integer_motion3','Motion 3',3],
+];
+
+export function nativeQuality(text) {
+  const report=parseQualityReport(text);
+  const {alignment:map,source_sha256:hashes,models,frames,vmaf_alias:alias}=JSON.parse(text);
+  const fail=()=>{throw new Error('Expected a complete FrameAlign VMAF report with both file digests.');};
+  const count=n=>Number.isInteger(n) && n>=1 && n<=64;
+  if (!map || !count(map.reference_count) || !count(map.candidate_count) ||
+      !Array.isArray(map.pairs) || map.pairs.length!==report.count ||
+      !Array.isArray(hashes) || hashes.length!==2 ||
+      !hashes.every(h=>typeof h==='string' && /^[a-f0-9]{64}$/.test(h)) ||
+      alias!=='neg' || !Object.entries(nativeModels).every(([k,v])=>models?.[k]===v) ||
+      !fields.every(([k])=>k==='vmaf' || report.series.some(r=>r.key===k))) fail();
+  let a=-1,b=-1;
+  for (const row of map.pairs) {
+    if (!Array.isArray(row) || row.length!==3 || !row.every(Number.isInteger) ||
+        row[0]<=a || row[0]>=map.reference_count || row[1]<=b ||
+        row[1]>=map.candidate_count || row[2]<0 || row[2]>64) fail();
+    [a,b]=row;
+  }
+  for (const field of diagnostics) {
+    const values=frames.map(f=>f.metrics[field[0]]);
+    if (values.every(v=>Number.isFinite(v) && Math.abs(v)<=10000)) {
+      report.series.push({...summarize(field,values),diagnostic:true});
+    }
+  }
+  return {...report,map,hashes};
+}
+
+export function nativeCSV({map,series}) {
+  const columns=['pair','reference_frame','encode_frame','distance',...series.map(r=>r.key)];
+  return [columns.join(','),...map.pairs.map((pair,i)=>[i,...pair,...series.map(s=>s.values[i])].join(','))];
+}
+
+function drawQuality(container, data) {
+  container.replaceChildren();
+  const {map,series,count}=data;
+  const coverage=add(container,'div','vm-coverage');
+  for (const [label,n] of [['A',map.reference_count],['B',map.candidate_count]]) {
+    add(coverage,'span','',label+' · '+count+'/'+n+' scored · '+(n-count)+' unpaired');
+  }
+  const buttons=add(container,'div','vm-models');
+  const tabs=series.slice(0,3).map((r,k)=>{
+    const btn=add(buttons,'button','console-key');
+    add(btn,'span','',r.label.replace(/^VMAF /, ''));
+    btn.title=r.label;
+    add(btn,'b','',r.mean.toFixed(2));
+    btn.onclick=()=>choose(k);
+    return btn;
+  });
+  const row=add(container,'div','vm-actions');
+  const metric=add(row,'select','');
+  metric.setAttribute('aria-label','Quality metric');
+  series.forEach((r,i)=>add(metric,'option','',r.label).value=String(i));
+  const worst=add(row,'button','console-key','Worst pair');
+  const stats=add(container,'div','vm-stats');
+  const plot=add(container,'canvas','vm-trace');
+  plot.width=1000;
+  plot.height=220;
+  const slider=add(container,'input','vm-position');
+  slider.type='range';slider.min='0';slider.max=String(count-1);slider.value='0';
+  slider.setAttribute('aria-label','Scored pair');
+  const readout=add(container,'div','vm-readout');
+  const cells=['Pair','A frame','B frame','Value'].map(name=>{
+    const part=add(readout,'span','');
+    add(part,'small','',name);
+    return add(part,'b','');
+  });
+  add(container,'p','', 'Frame indices start at 0. Dark orange columns mark unpaired reference frames. Breaks in the trace indicate a gap in either file. Means cover scored pairs only.');
+  add(container,'p','', 'NEG limits credit for enhancement. V1 uses a three-picture-height viewing distance. Compare runs with the same model. Lower CAMBI means less banding. ADM, AIM, VIF and motion are model inputs, not quality grades.');
+  function render(i) {
+    const r=series[Number(metric.value)], [a,b]=map.pairs[i];
+    slider.value=String(i);
+    [i,a,b,r.values[i].toFixed(r.precision)].forEach((v,k)=>cells[k].textContent=v);
+    slider.setAttribute('aria-valuetext','Pair '+i+', A '+a+', B '+b+', '+r.label+' '+cells[3].textContent);
+    const ctx=plot.getContext('2d'), w=plot.width, h=plot.height;
+    const y=v=>r.low===r.high ? h/2 : 17+(h-34)*(r.high-v)/(r.high-r.low);
+    const dx=w/map.reference_count, x=v=>(v+.5)*dx;
+    ctx.clearRect(0,0,w,h);
+    ctx.fillStyle='#213938';
+    for(let j=1;j<5;j++) ctx.fillRect(0,h*j/5,w,1);
+    ctx.fillStyle='#613728';
+    for(let j=0;j<map.reference_count;j++) if(!map.pairs.some(p=>p[0]===j)) ctx.fillRect(j*dx,0,dx,h);
+    ctx.strokeStyle='#77eacc';ctx.lineWidth=3;ctx.beginPath();
+    map.pairs.forEach(([left,right],j)=>{
+      const prev=map.pairs[j-1], px=x(left), py=y(r.values[j]);
+      if(prev && left===prev[0]+1 && right===prev[1]+1)ctx.lineTo(px,py);
+      else ctx.moveTo(px,py);
+      ctx.fillStyle='#77eacc';ctx.fillRect(px-3,py-3,6,6);
+    });
+    ctx.stroke();
+    ctx.fillStyle='#ffc197';ctx.fillRect(x(a)-1,0,2,h);
+    ctx.beginPath();ctx.arc(x(a),y(r.values[i]),7,0,2*Math.PI);ctx.fill();
+  }
+  function choose(k) {
+    const r=series[k], fmt=v=>v.toFixed(r.precision);
+    metric.value=String(k);
+    tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===k)));
+    worst.hidden=!!r.diagnostic;
+    const sorted=[...r.values].sort((a,b)=>a-b);
+    const pct=r.key.startsWith('cambi') ? 95 : 5;
+    const tail=sorted[Math.ceil(count*pct/100)-1];
+    stats.textContent='Mean '+fmt(r.mean)+' · P'+pct+' '+fmt(tail)+' · Range '+fmt(r.low)+' to '+fmt(r.high);
+    render(Number(slider.value));
+  }
+  metric.onchange=()=>choose(Number(metric.value));
+  worst.onclick=()=>render(series[Number(metric.value)].worst);
+  slider.oninput=()=>render(Number(slider.value));
+  plot.onclick=e=>{
+    const rect=plot.getBoundingClientRect(), frame=(e.clientX-rect.left)/rect.width*map.reference_count-.5;
+    const best=map.pairs.reduce((b,p,i)=>Math.abs(p[0]-frame)<Math.abs(map.pairs[b][0]-frame)?i:b,0);
+    render(best);
+  };
+  choose(0);
+}
+
+export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
+  const el=name=>document.getElementById('vmaf-'+name);
+  const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
+  const cache=new WeakMap();
+  let report=null, operation=null;
+  const note=msg=>el('state').textContent=msg;
+  function present(entry) {
+    report=entry;
+    readings.hidden=el('csv').hidden=el('json').hidden=!entry;
+    el('help').open=!entry && !desktop;
+    readings.replaceChildren();
+    if (entry) drawQuality(readings,entry.data);
+  }
+  const complete=()=>!!(localFiles.a && localFiles.b);
+  function sync() {
+    run.hidden=!desktop;
+    run.disabled=!!operation || !complete() || !ready();
+    el('choose').disabled=!!operation;
+    el('stop').hidden=!operation;
+  }
+  function cancel() {
+    if (!operation) return;
+    if (operation.native) desktop.postMessage({op:'cancelVmaf'}).catch(()=>{});
+    operation=null;
+    sync();
+    note('Cancelled. No new score saved.');
+  }
+  function changed() {
+    cancel();
+    present(null);
+    if(view.open) view.close();
+  }
+  async function evaluate(input) {
+    if (operation || !view.open) return;
+    const job={native:!input}, pair=[localFiles.a,localFiles.b];
+    const current=()=>operation===job && view.open && localFiles.a===pair[0] && localFiles.b===pair[1];
+    operation=job;
+    sync();
+    const problem=message=>{throw new Error(message);};
+    try {
+      if (!ready() || !!pair[0]!==!!pair[1]) problem('Select both local files, or clear both decks to read a report separately.');
+      let text;
+      if(input) {
+        note('Checking the local report…');
+        if (input.size>maxBytes) problem('Choose a report under 4 MiB.');
+        text=await input.text();
+      } else {
+        if (!desktop || !complete() || !(await Promise.all([selected.a,selected.b])).every(Boolean))
+          problem('Use Choose file on both decks for a native run.');
+        if (!current()) return;
+        note('Matching and scoring the full files on this Mac…');
+        const reply=await desktop.postMessage({op:'vmaf'});
+        text=reply?.json;
+      }
+      if (!current()) return;
+      const data=nativeQuality(text);
+      if (complete()) {
+        note('Checking both local files against the report…');
+        if (!globalThis.crypto?.subtle) problem('Use HTTPS or localhost for file verification.');
+        for (const [i,f] of pair.entries()) {
+          if (f.size>256*1024**2) problem('The native VMAF profile accepts up to 256 MiB per file.');
+          const digest=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
+          if (!current()) return;
+          const hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+          if (data.hashes[i]!==hex) problem('Report does not match deck '+(i?'B':'A')+'. Check the files and their order.');
+        }
+      }
+      if (!current()) return;
+      const entry={data,text};
+      if (complete()) {
+        if (!cache.has(pair[0])) cache.set(pair[0],new WeakMap());
+        cache.get(pair[0]).set(pair[1],entry);
+      }
+      present(entry);
+      note(complete()?'Both file digests match · Full clips':'Report only · No source files verified');
+    } catch (err) {
+      if (current()) note((String(err?.message||err).slice(0,195) || 'VMAF failed.')+
+        (report?' Previous result still shown.':''));
+    } finally {if (operation===job) {operation=null;sync();}}
+  }
+  el('open').onclick=()=>{
+    pause();
+    const entry=cache.get(localFiles.a)?.get(localFiles.b) || (!localFiles.a && !localFiles.b ? report:null);
+    present(entry);
+    note(entry ? (complete()?'Both file digests match · Full clips':'Report only · No source files verified') :
+      desktop?'Choose two local MP4 files to run the native tools, or open a report.':'Open a local FrameAlign report. Scoring runs in the native tools.');
+    sync();
+    view.showModal();
+  };
+  el('close').onclick=()=>{cancel();view.close();};
+  el('stop').onclick=cancel;
+  view.oncancel=cancel;
+  view.addEventListener('close',()=>{if (!view.open) cancel();});
+  window.addEventListener('pagehide',changed);
+  run.onclick=()=>evaluate(null);
+  el('choose').onclick=()=>file.click();
+  file.onchange=()=>{const input=file.files[0];file.value='';if (input) evaluate(input);};
+  el('csv').onclick=()=>{if(report)saveRows(nativeCSV(report.data),'framealign-vmaf.csv');};
+  el('json').onclick=()=>{
+    if(!report)return;
+    const a=document.createElement('a');
+    a.download='quality.json';
+    a.href=URL.createObjectURL(new Blob([report.text],{type:'application/json'}));
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  };
+  return {changed};
 }

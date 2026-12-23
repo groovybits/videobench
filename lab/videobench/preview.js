@@ -1,3 +1,4 @@
+import {readout} from './cadence.js?v=quality91';
 import {activityHashes} from './engine/framealign.js?v=beta8';
 
 // Thumbnails are never copied into the report. A weak key lets Clear release the
@@ -256,6 +257,7 @@ function trace(grid, card, columns, seek, inspect) {
     const display = add(el, 'div', 'pv-values');
     const counters = card.lines.map(line => {
         const counter = add(display, 'span');
+        const digits = columns.reduce((w,c)=>Math.max(w,labelFor(line.read(c),line.decimals).length),1);
         counter.style.color = line.color;
         ctx.lineWidth = 5; ctx.strokeStyle = line.color; ctx.fillStyle = line.color;
         ctx.setLineDash(line.dashed ? [18,16] : []);
@@ -279,7 +281,7 @@ function trace(grid, card, columns, seek, inspect) {
         const point = dot(chart,line.color);
         return (column) => {
             const value = line.read(column);
-            counter.textContent = (line.label ? line.label + ' ' : '') + labelFor(value,line.decimals);
+            readout(counter,line.label ? line.label+' ' : '',[labelFor(value,line.decimals),digits]);
             counter.classList.toggle('pv-warn', !!line.warn?.(column));
             point(valid(value) ? y(value)/h : null);
         };
@@ -342,6 +344,8 @@ function activityPlots(panel, columns, seek, settings, save, inspect) {
         const el = add(plots,'div','pv-channel pa-deck');
         const title = add(el,'div','pv-title','Deck '+key.toUpperCase());
         const clock = add(title,'span');
+        const stampWidth = Math.max(8, seconds(end).length);
+        const deltaWidth = rows.reduce((width,row)=>Math.max(width,row.step?.toFixed(1).length || 0),0);
         const chart = add(el,'div','pa-chart');
         const plot = add(chart,'div','pa-surface');
         // The ruler uses the actual endpoints of each source clock. The
@@ -357,9 +361,14 @@ function activityPlots(panel, columns, seek, settings, save, inspect) {
         const scale = add(chart,'span','pv-scale');
         const wholeDot = dot(plot,mint), peakDot = dot(plot,amber);
         const height = v => 0.92 - 0.80*Math.min(1,v/(settings.detail ? 8 : 64));
-        const readout = add(el,'div','pv-values');
-        const whole = add(readout,'span','pa-whole');
-        const region = add(readout,'span','pa-peak');
+        const readings = add(el,'div','pv-values');
+        const whole = add(readings,'span','pa-whole');
+        const region = add(readings,'span','pa-peak');
+        function bits(el,label,value) {
+            const known=value!=null;
+            readout(el,label,[known?value:'—',2],[known?(value===1?' bit':' bits'):'',5],
+                [known?' · ':'',3],[known?percent(value).toFixed(2)+'%':'',7]);
+        }
         const detail = add(el,'div','pa-note');
         function paint() {
             const limit = settings.detail ? 8 : 64;
@@ -421,13 +430,14 @@ function activityPlots(panel, columns, seek, settings, save, inspect) {
             const row = c[key];
             chart.classList.toggle('pa-no-cursor',!row);
             if (row) chart.style.setProperty('--playhead',position(row)*100+'%');
-            clock.textContent = row ? seconds(row.timeUs)+(row.step ? ' · '+row.step.toFixed(1)+' ms' : '') : 'Unpaired';
+            readout(clock,[row ? seconds(row.timeUs) : 'Unpaired',stampWidth],
+                [row?.step?' · ':'',3],[row?.step?row.step.toFixed(1)+' ms':'',deltaWidth+3]);
             wholeDot(ctx && settings.whole && row?.bits != null ? height(row.bits) : null);
             peakDot(ctx && settings.peak && row?.peak != null ? height(row.peak) : null);
             whole.hidden = !settings.whole;
             region.hidden = !settings.peak;
-            whole.textContent = 'Whole '+readActivity(row?.bits);
-            region.textContent = 'Peak '+readActivity(row?.peak);
+            bits(whole,'Whole ',row?.bits);
+            bits(region,'Peak ',row?.peak);
             detail.textContent = row ? [missing[row.gap],
                 settings.peak && row.region ? 'Region '+row.region+' of 9' : '',
                 settings.peak && row.gap === 'partial_grid' ? row.tiles+' valid' : '',
@@ -477,6 +487,7 @@ export function mountPreview(panel, save) {
         const picture = add(modes, 'button', 'pv-picture', 'Picture levels');
         main.type = picture.type = 'button';
         const cursor = add(top, 'span', 'pv-index');
+        const digits = String(columns.length).length;
         const grid = add(panel, 'div', 'pv-grid');
         const scrubber = add(panel, 'input', 'pv-scrub');
         scrubber.type = 'range';
@@ -509,8 +520,13 @@ export function mountPreview(panel, save) {
             panel.classList.toggle('pv-inspecting', hovering);
             activity(c);
             grid.style.setProperty('--playhead', ((i+.5)*100/columns.length) + '%');
-            cursor.textContent = single ? 'Sample '+(i+1)+' · '+(c[side].timeUs/1e6).toFixed(3)+' s' : (c.pair === undefined ? 'Unpaired' : 'Pair ' + (c.pair+1)) +
-                ' · A ' + (c.a?.number ?? '—') + ' / B ' + (c.b?.number ?? '—');
+            if (single) readout(cursor,'Sample ',[i+1,digits],' · ',
+                [seconds(c[side].timeUs),seconds(columns.at(-1)[side].timeUs).length]);
+            else {
+                const width=Math.max(8,5+digits);
+                const heading=c.pair===undefined ? [['Unpaired',width]] : ['Pair ',[c.pair+1,width-5]];
+                readout(cursor,...heading,' · A ',[c.a?.number ?? '—',digits],' / B ',[c.b?.number ?? '—',digits]);
+            }
             if (!hovering) {
                 scrubber.value = String(i+1);
                 scrubber.setAttribute('aria-valuetext',cursor.textContent+' · '+

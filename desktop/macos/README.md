@@ -2,6 +2,22 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
+## Development preview · Matched VMAF
+
+The player can request a local measurement for two MP4s chosen in its own file pickers. This requires a Homebrew FrameAlign build with `--vmaf`, the matching FFmpeg filters, FFprobe, Homebrew Python 3 and libvmaf with the 3H model. Beta 8.1 ships without the new command. You can also open a quality JSON file without changing the selected decks.
+
+Use self-contained files of up to 256 MiB each, with 1–64 progressive 1920×1080 frames per file at up to 30 fps, tagged limited-range BT.709 SDR in 8-bit 4:2:0. This command scores the whole file. For an excerpt, prepare separate files first. The app allows one native VMAF run across all windows. Changing a deck or closing the window cancels it. The bridge ignores shell settings and rejects paths supplied by the page. Work files are temporary. The native command has a five-minute deadline and the app accepts at most 4 MiB of validated JSON.
+
+To check a development binary from this directory, use generated MP4s that meet the requirements above. The test runner takes an explicit trusted binary for testing only. Ordinary builds always use the fixed Homebrew installation.
+
+A separate Apple silicon test target built with `VMAF_DEVELOPMENT` uses a development-only app identifier and title. It requires the CLI in `Contents/Helpers/framealign` to match the digest in the signed app metadata. That helper is outside the WebKit server. This test target still needs the local FFmpeg, Python and model dependencies. The ordinary build and its `--preview` option never enable it.
+
+```sh
+scratch=$(mktemp -d) || exit 1
+xcrun swiftc -target "$(uname -m)-apple-macos14.0" Sources/VMAFJob.swift tests/vmaf/main.swift -o "$scratch/test"
+"$scratch/test" /path/to/framealign reference.mp4 encode.mp4
+```
+
 ## Beta 8.1 · Mac build 8.1
 
 The Mac app bundles the same player files as suite `0.2.0-beta.8.1`. The picture monitor stays in place as the chart values change. The app retains its existing bundle identifier. Finder shows `0.2.0` with build `8.1`.

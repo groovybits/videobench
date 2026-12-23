@@ -109,7 +109,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         guard frame.isMainFrame, let url = frame.request.url, server.contains(url), let window else { completionHandler(nil); return }
         let panel = NSOpenPanel()
-        panel.title = "Choose a video clip"
+        panel.title = parameters.allowsMultipleSelection ? "Choose video clips" : "Choose a video clip or JSON report"
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
@@ -221,7 +221,11 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         if !flag { _ = makeWindow() }; return true
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ notification: Notification) { windows.forEach { $0.capture.reset(); $0.cancelDownloads() }; server?.stop() }
+    func applicationWillTerminate(_ notification: Notification) {
+        windows.forEach { $0.capture.reset(); $0.cancelDownloads() }
+        server?.stop()
+        VMAFJob.drainOnQuit()
+    }
     @MainActor private lazy var experiments = ExperimentController()
     @MainActor @objc func runExperiment() {
         guard let active = current, let window = active.window else { return }

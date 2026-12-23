@@ -35,7 +35,7 @@ run(async ({p,fixture,click,done,text,requests})=>{
     p.on('console',entry=>{if(entry.text().startsWith('clock-direct ')) reports.push(entry.text());});
   } else {
     const js = readFileSync(join(__dirname,'../../lab/videobench/bench.js'),'utf8');
-    const anchor = 'result = {...summarize(sequences, pairs),reason,starts,metadata};';
+    const anchor = 'const data = {...summarize(sequences, pairs),reason,starts,metadata};';
     assert.equal(js.split(anchor).length,2);
     await p.route(new URL('bench.js',p.url()).href+'?*',r=>r.fulfill({
       contentType:'text/javascript',body:js.replace(anchor,()=>anchor+'\n('+observe.toString()+')(sequences);')

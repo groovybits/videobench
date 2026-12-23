@@ -53,13 +53,28 @@ run(async ({p,click,text,done,fixture,requests}) => {
   if (process.env.VIDEOBENCH_FULL_PLAYBACK === '1') {
     await click('rewind');
     await el('speed').selectOption('2');
-    await click('play');
+    await click('sound-b');
     const then = Date.now();
-    await p.waitForFunction(()=>document.querySelector('#timeline').value==='125000',null,{timeout:90000});
+    await click('play');
+    // Count decoder jumps only during continuous playback. Ignore the
+    // initial rewind, the user handoff and the explicit final frame cue.
+    await p.waitForFunction(()=>Number(document.querySelector('#timeline').value)>1000);
+    await videos.evaluateAll(vs=>vs.forEach((v,i)=>{
+      v.midPlaySeeks=[];
+      v.addEventListener('seeking',()=>{
+        if (!v.muted && !v.paused && v.currentTime < v.duration-.1) v.midPlaySeeks.push([i,v.currentTime]);
+      });
+    }));
+    await p.waitForFunction(()=>Number(document.querySelector('#timeline').value)>61000,null,{timeout:52000});
+    await click('sound-a');
+    assert.deepEqual((await state()).map(v=>v.muted),[false,true]);
+    await p.waitForFunction(()=>document.querySelector('#timeline').value==='125000',null,{timeout:55000});
+    assert.deepEqual(await videos.evaluateAll(vs=>vs.flatMap(v=>v.midPlaySeeks)),[]);
     const pair = await state();
     assert(Date.now()-then>=61000);
     assert(pair.every((v,i)=>v.paused && Math.abs(v.time-[126,126][i])<.1),JSON.stringify(pair));
-    console.log('PASS full 125 seconds at 2× with no manual seeks.');
+    await click('sound-off');
+    console.log('PASS full 125 seconds at 2× with a speaker handoff and zero mid-play seeks on either audible deck.');
   }
   await seek(72625);
   const pair = await state();

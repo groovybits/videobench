@@ -1,5 +1,6 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
-import {mountCadence} from './cadence.js?v=console1';
+import {mountCadence,readout} from './cadence.js?v=quality91';
+export {readout};
 import {analyzeAudio,createMeter} from './audio-meter.js?v=groovy8';
 import {videoOffsets,estimateDrift} from './sync.js?v=beta8';
 
@@ -229,6 +230,8 @@ function trace(host, label, color, rows, limits, axes, clock, jump) {
     chart.addEventListener('pointercancel',leave);
     chart.addEventListener('pointerleave',leave);
     if (!jump) return;
+    const widthFor = key => rows.reduce((w,row)=>Math.max(w,row[key].length),0);
+    const timeWidth=widthFor('timeLabel'), offsetWidth=widthFor('offsetLabel');
     const slider=add(box,'input');
     slider.type='range'; slider.min=0; slider.max=rows.length-1;
     slider.setAttribute('aria-label',label+' sample');
@@ -238,9 +241,9 @@ function trace(host, label, color, rows, limits, axes, clock, jump) {
         const point=rows[index];
         if (!point) return;
         selected=point;
-        current.textContent=point.label;
+        readout(current,'A ',[point.timeLabel,timeWidth],' · ',[point.offsetLabel,offsetWidth]);
         slider.value=index;
-        slider.setAttribute('aria-valuetext',point.label);
+        slider.setAttribute('aria-valuetext',current.textContent);
         paint();
     };
 }
@@ -337,7 +340,7 @@ export function mountConsole({files,seek,stop,saveRows}) {
             }
             const pad=Math.max(5,(top-bottom)*.12);
             return trace(panel,title,color,rows.map(p=>({x:p.time/span,y:p[k],gap:p.gap,pair:p.pair,
-                label:'A '+sec(p.time+result.starts.a/1000)+' · '+ms(p[k])})),[bottom-pad,top+pad],
+                timeLabel:sec(p.time+result.starts.a/1000),offsetLabel:ms(p[k])})),[bottom-pad,top+pad],
                 ['A '+sec(result.starts.a/1000),ms(bottom)+' to '+ms(top),sec(result.starts.a/1000+span)],
                 fraction=>result.starts.a/1000+fraction*span,k==='video'?seek:null);
         }
@@ -462,7 +465,10 @@ export function mountConsole({files,seek,stop,saveRows}) {
     const cadenceBay=get('bay-cadence'), syncBay=get('bay-sync');
     cadenceBay.addEventListener('benchactive',()=>{if(result)cadence.update(position);});
     syncBay.addEventListener('benchactive',()=>cursor?.(position));
-    return {show,clear,update(i,all=false){
+    return {show,clear,refresh(){
+        // Repaint the selected instrument after a recall without changing tabs or focus.
+        document.querySelector('.bay:not([hidden])')?.dispatchEvent(new Event('benchactive'));
+    },update(i,all=false){
         position=i;
         if (all || !cadenceBay.hidden) cadence.update(i);
         if (all || !syncBay.hidden) cursor?.(i);

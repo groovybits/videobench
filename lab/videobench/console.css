@@ -530,3 +530,39 @@ header .gvb span{color:#92edd4}
  .rack .cue button:last-child{padding-inline:4px}
  .rack #analysis-range{padding-inline:5px;gap:4px}
 }
+
+/* Native quality stays separate from the preview clock and tab geometry. */
+#vmaf-open{display:inline-flex;align-items:center;justify-content:center;min-height:24px;flex:none;padding:2px 9px;border:1px solid #74918b;border-radius:4px;background:#172b2e;color:var(--aqua);font:700 .75rem/1.2 var(--mono);letter-spacing:.04em}
+#vmaf-open:hover{background:#30524e}
+#vmaf-view{box-sizing:border-box;width:min(94vw,47rem);max-height:92dvh;padding:clamp(12px,3vw,24px);margin:auto;border:1px solid #6f818a;border-radius:10px;background:linear-gradient(155deg,#27353e,#122029 62%);color:#eff7f7;box-shadow:inset 0 1px #8e9c9f,0 14px 60px #000b;overflow:auto;scrollbar-gutter:stable;font:normal .88rem/1.48 system-ui,sans-serif}
+#vmaf-view::backdrop{background:#030a10c9}
+#vmaf-view h2{margin:0 auto 0 0;font:750 1.23rem var(--mono);letter-spacing:.04em}
+#vmaf-view h2 small{font:500 .8rem var(--mono);color:var(--aqua);letter-spacing:0}
+#vmaf-view p{margin:.6rem 0;color:#c7d6df;overflow-wrap:anywhere}
+#vmaf-view .console-key,#vmaf-view select{min-height:36px;padding:6px 11px;font:650 .81rem/1.3 system-ui,sans-serif;max-width:100%}
+#vmaf-view .vm-actions,#vmaf-view .vm-coverage{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#vmaf-view .vm-coverage{justify-content:space-between;font:600 .83rem/1.4 var(--mono);color:#ffc096}
+#vmaf-view #vmaf-state{color:var(--aqua);font-weight:600}
+#vmaf-help{margin:.6rem 0 1rem}
+#vmaf-help summary{cursor:pointer;color:#eaf5f7}
+#vmaf-help code{display:block;color:#96ecd8;font:normal .86rem/1.6 var(--mono);overflow-wrap:anywhere;user-select:all}
+#vmaf-view .vm-models,#vmaf-view .vm-readout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:.7rem 0}
+#vmaf-view .vm-models button{display:grid;white-space:normal;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto;gap:5px;align-items:center;min-width:0;text-align:left;font-size:.76rem;padding:8px}
+#vmaf-view .vm-models button[aria-pressed=true],#vmaf-view #vmaf-run:enabled{color:#102627;background:linear-gradient(#adf4dd,#7fd6c3)}
+#vmaf-view .vm-models b{font:700 1.35rem var(--mono)}
+#vmaf-view .vm-readout{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.55fr);gap:3px}
+#vmaf-view .vm-readout span{display:grid;text-align:center;border:1px solid #40545d;background:#101c22;border-radius:4px;padding:5px 1px;min-width:0}
+#vmaf-view .vm-readout small{color:#acbdc3;font-size:.73rem}
+#vmaf-view .vm-readout b{color:var(--aqua);font:650 clamp(.76rem,2.7vw,1rem)/1.5 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:auto}
+#vmaf-view .vm-stats{margin:.7rem 0;color:#d7e7e8;font:normal .78rem/1.45 var(--mono);font-variant-numeric:tabular-nums}
+#vmaf-view .vm-trace{display:block;width:100%;height:clamp(94px,18vh,154px);box-sizing:border-box;background:#071614;border:1px solid #516a69;border-radius:5px;cursor:crosshair}
+#vmaf-view .vm-position{width:100%;margin:6px 0 0;accent-color:var(--aqua)}
+#vmaf-view [hidden]{display:none!important}
+@media(max-width:440px){#vmaf-view .vm-models button{font-size:.67rem;padding:6px 4px}#vmaf-view .vm-models b{font-size:1rem}#vmaf-view .vm-readout small{font-size:.63rem}#vmaf-view h2 small{display:none}}
+
+/* Per-frame values keep their columns as signs and digit counts change. */
+.bench-digits{display:inline-block;white-space:pre;letter-spacing:0;font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.bay .pa-deck .pv-title span,.bay .pv-index,.bay .cd-time,.bay .cd-index,
+.bay .trace:has(input) figcaption span,#details,.transport .clocks,#position{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.bay .pa-deck .pv-title span{letter-spacing:0}
+.bench-digits:empty::before{content:"\00a0"}

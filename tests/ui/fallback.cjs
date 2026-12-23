@@ -82,7 +82,7 @@ async function install(p) {
   }
   // Record the selected capture separately from the accepted pair list.
   // Identical inputs can still have unmatched pictures in the aligner.
-  const summary = 'result = {...summarize(sequences, pairs),reason,starts,metadata};';
+  const summary = 'const data = {...summarize(sequences, pairs),reason,starts,metadata};';
   // Capture both the pixels seen immediately at a premature callback and
   // the committed preview. Never inform the player which image was expected.
   if (process.env.VIDEOBENCH_OBSERVE_EARLY==='1') {

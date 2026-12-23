@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {nativeQuality,nativeCSV} from '../../lab/videobench/quality.js';
+const metrics={neg:81,vmaf:81,v1:80,legacy:83,cambi:1,cambi_source:.5,cambi_full_reference:.5,psnr_y:49,psnr_cb:48,psnr_cr:47,float_ssim:.97};
+const fixture={
+    source_sha256:['a'.repeat(64),'b'.repeat(64)],
+    alignment:{reference_count:3,candidate_count:2,pairs:[[0,0,0],[2,1,1]]},
+    models:{neg:'vmaf_v0.6.1neg',v1:'vmaf_v1.0.16_3d0h',legacy:'vmaf_v0.6.1'},
+    frames:[{frameNum:0,metrics},{frameNum:1,metrics:{...metrics,neg:79,vmaf:79}}],
+    vmaf_alias:'neg',pooled_metrics:{neg:{mean:777}}
+};
+const parsed=nativeQuality(JSON.stringify(fixture));
+assert.equal(parsed.series[0].mean,80);
+assert.equal(parsed.series[0].worst,1);
+assert.equal(parsed.series.length,10);
+assert(nativeCSV(parsed)[2].startsWith('1,2,1,1,79,80,83,'));
+for(const breakReport of [
+    t=>t.alignment.pairs.pop(),t=>t.alignment.pairs[1][0]=0,t=>t.alignment.pairs[0][1]=-1,
+    t=>t.frames.splice(0,1),t=>t.alignment.reference_count=2,t=>t.alignment.candidate_count=65,
+    t=>t.source_sha256[1]='0',t=>t.models.v1='wrong',t=>t.frames[1].metrics.vmaf=82,
+    t=>delete t.frames[1].metrics.cambi,t=>t.frames[0].metrics.psnr_y='100'
+]) {
+    const t=structuredClone(fixture);breakReport(t);
+    assert.throws(()=>nativeQuality(JSON.stringify(t)));
+}
+console.log('PASS native report, coverage, computed mean, gap indices, 11 malformed cases');

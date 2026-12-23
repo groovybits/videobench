@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build a local VideoBench app from this checkout using Apple's command-line tools."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import os
@@ -29,7 +30,11 @@ def strip_metadata(app):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def make_app(staging, architectures, preview):
+def make_app(staging, architectures, preview, *, development_helper=None):
+    # The normal build and --preview CLI never take a helper path. Separate
+    # local development tooling can opt in while testing an unreleased CLI.
+    if development_helper is not None and (not preview or architectures != ["arm64"]):
+        raise ValueError("The VMAF development bundle is a separate arm64 preview")
     app = staging / "VideoBench.app"
     contents = app / "Contents"
     resources = contents / "Resources"
@@ -67,11 +72,28 @@ def make_app(staging, architectures, preview):
         "NSHumanReadableCopyright": "GroovyVideoBench by Christi Kennedy / Ensomnia Labs. "
                                     "FrameAlign LGPL-2.1-or-later. See bundled notices and source.",
     }
+    flags = []
+    if development_helper is not None:
+        if (development_helper.is_symlink() or not development_helper.is_file()
+                or not 0 < development_helper.stat().st_size <= 32 * 1024 * 1024):
+            raise ValueError("Expected the trusted development FrameAlign executable")
+        helper = contents / "Helpers/framealign"
+        helper.parent.mkdir()
+        shutil.copyfile(development_helper, helper)
+        helper.chmod(0o755)
+        run("lipo", helper, "-verify_arch", "arm64")
+        run("codesign", "--verify", "--strict", helper)
+        name = "GroovyVideoBench VMAF Development"
+        info.update(CFBundleName=name, CFBundleDisplayName=name,
+                    CFBundleIdentifier=IDENTIFIER + ".preview.vmaf",
+                    CFBundleVersion="1", CFBundleShortVersionString="0.0.1",
+                    VideoBenchDevelopmentHelperSHA256=hashlib.sha256(helper.read_bytes()).hexdigest())
+        flags = ["-D", "VMAF_DEVELOPMENT"]
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     slices = []
     for arch in architectures:
         target = staging / ("VideoBench-" + arch)
-        run("xcrun", "swiftc", "-O", "-target", arch + "-apple-macos" + MINIMUM,
+        run("xcrun", "swiftc", "-O", *flags, "-target", arch + "-apple-macos" + MINIMUM,
             "-module-cache-path", os.environ.get("SWIFT_MODULE_CACHE_PATH", staging / "ModuleCache"), *sorted((ROOT / "Sources").glob("*.swift")),
             "-framework", "AppKit", "-framework", "WebKit",
             "-o", target)
@@ -86,7 +108,7 @@ def make_app(staging, architectures, preview):
     run("codesign", "--force", "--sign", "-", "--timestamp=none", app)
     run("codesign", "--verify", "--deep", "--strict", app)
     run(sys.executable, ASSETS, "--check", resources)
-    print("Mac build", BUILD, *architectures, manifest["upstreamRevision"])
+    print("Mac build", BUILD if development_helper is None else "VMAF development", *architectures, manifest["upstreamRevision"])
     return app
 
 

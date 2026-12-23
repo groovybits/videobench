@@ -22,10 +22,20 @@ run(async ({p}) => {
         const targets = [at('#screen'),at('#play'),at('.review'),bay,
           ...bay.querySelectorAll('canvas, input, button, summary')].filter(el=>el.offsetHeight);
         const labels = [...bay.querySelectorAll('.pa-note,.pv-values,.cd-time,.trace figcaption span')];
+        // Compare the left and right edges of the actual changing fields.
+        // A fixed card alone can hide a wandering clock or a shifting unit.
+        const fields = [...document.querySelectorAll('.bench-digits')].filter(el=>el.offsetWidth);
+        if (!fields.length) changed.add(name+' missing readout fields');
+        const anchors = fields.map(el=>el.getBoundingClientRect());
         const readings = new Set();
         const check = () => {
           const boxes = targets.map(el => el.getBoundingClientRect());
           const panel = boxes[3];
+          for (const [i,el] of fields.entries()) {
+            const rect=el.getBoundingClientRect();
+            if (!el.isConnected || ['left','top','right'].some(k=>Math.abs(rect[k]-anchors[i][k])>.5))
+              changed.add(name+' moving field '+el.parentElement?.className+' '+i);
+          }
           if (document.documentElement.scrollWidth>innerWidth+1 || bay.scrollWidth>bay.clientWidth+1 ||
               bay.scrollHeight>bay.clientHeight+1) changed.add(name+' overflow');
           for (const el of labels) {

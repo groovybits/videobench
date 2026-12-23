@@ -71,6 +71,48 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var variants = [Pick?]()
     private var decks = [String: Pick]()
     private var job: DecodeJob?
+    private var quality: VMAFJob?
+
+    private func cancelVMAF() {
+        quality?.cancel()
+        quality = nil
+    }
+
+    private func scoreSelected(_ reply: @escaping (Any?, String?) -> Void) {
+        guard !isActive, quality == nil else { reply(nil, "Another analysis is running."); return }
+        guard let a = decks["a"], let b = decks["b"],
+              [a,b].allSatisfy({ $0.size <= 256 * 1024 * 1024 && $0.url.pathExtension.lowercased() == "mp4" })
+        else { reply(nil, "Choose a local MP4 up to 256 MiB on each deck."); return }
+        let task = VMAFJob()
+        quality = task
+        let started = task.start {
+            let result: Result<String, VMAFJob.Failure>
+            let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
+                reason: "Measure matched video quality in GroovyVideoBench")
+            defer { ProcessInfo.processInfo.endActivity(activity) }
+            do {
+                guard a.current, b.current else { throw VMAFJob.Failure.invalid }
+                let json = try task.score(a.url, b.url, tools: .installed())
+                guard a.current, b.current else { throw VMAFJob.Failure.invalid }
+                result = .success(json)
+            } catch {
+                result = .failure(error as? VMAFJob.Failure ?? .invalid)
+            }
+            DispatchQueue.main.async {
+                guard self.quality === task else { reply(nil, VMAFJob.Failure.cancelled.message); return }
+                self.quality = nil
+                switch result {
+                case let .success(json): reply(["json": json], nil)
+                case let .failure(error): reply(nil, error.message)
+                }
+            }
+        }
+        if !started {
+            quality = nil
+            reply(nil, "Another VMAF measurement is running.")
+        }
+    }
+
     private var activity: NSObjectProtocol?
     private var busy = false
     var isActive: Bool { activity != nil }
@@ -86,6 +128,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
     func authorizePanel(_ urls: [URL]) {
+        // A report is read through the web file input only. It never becomes
+        // a native video grant or supersedes a selected deck or variant.
+        if urls.count == 1 && urls[0].pathExtension.lowercased() == "json" { return }
+        cancelVMAF()
         pending.removeAll()
         if urls.count == 1 { authorize(urls[0]) }
         if (2...6).contains(urls.count) { variants = urls.map { Pick($0) } }
@@ -98,6 +144,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         activity = nil
     }
     func reset() {
+        cancelVMAF()
         stop()
         pending.removeAll()
         variants.removeAll()
@@ -116,8 +163,14 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let side = data["side"] as? String ?? ""
         switch op {
+        case "vmaf", "cancelVmaf":
+            guard data.count == 1 else { reply(nil, "Unavailable"); return }
+            if op == "vmaf" { scoreSelected(reply) }
+            else { cancelVMAF(); reply(true, nil) }
+            return
         case "select":
             guard !isActive, side == "a" || side == "b" else { reply(false,nil); return }
+            cancelVMAF()
             decks[side] = nil
             if side == "b" {
                 if let index = data["slot"] as? Int {
@@ -153,7 +206,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             return
         case "begin":
-            guard !isActive else { reply(nil,"Already comparing"); return }
+            guard !isActive, quality == nil else { reply(nil,"Already comparing"); return }
             job = DecodeJob()
             activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                 reason: "Compare local video clips in GroovyVideoBench")

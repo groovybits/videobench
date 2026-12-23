@@ -245,7 +245,15 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     // Interpolate within the displayed interval. A skipped index is not
     // necessarily missing audio: A's timeline already includes its hold.
     const sourceTime=()=> (clip()[idx()].timeUs+elapsed)/1e6;
-    let correctedAt=-Infinity;
+    let correctedAt=-Infinity, audioStamp=null, cueOffset=0;
+    // Only a real change of source mapping should ever re-cue native sound.
+    const mapOffset=()=>clip()[idx()].timeUs-clock(current);
+    function cueAudio(target) {
+        correctedAt=performance.now();
+        cueOffset=mapOffset();
+        audio.currentTime=target;
+        audioStamp=Math.round(target*1e6);
+    }
     // WebKit can still have range requests in flight after pause or mute.
     // Keep at most one URL per deck for the current result. Eject, clear,
     // replacing a file or changing an in-point all reset the result.
@@ -267,7 +275,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
             ctx=null;
             setTimeout(()=>closing.close().catch(()=>{}),30);
         }
-        correctedAt=-Infinity;
+        correctedAt=-Infinity;audioStamp=null;
     }
     function announce(){
         hint.textContent=sound==='off'?'Muted': (files[sound]?'Source '+sound.toUpperCase()+' · native audio if present':'Demo tone '+sound.toUpperCase())+
@@ -321,9 +329,13 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
             a.onloadedmetadata=()=>{
                 if (stamp!==token) return;
                 const target=sourceTime();
-                if (Math.abs(a.currentTime-target)>.015) a.currentTime=target;
-                a.playbackRate=rate;
-                correctedAt=performance.now();
+                if (Math.abs(a.currentTime-target)>.015) cueAudio(target);
+                else {
+                    cueOffset=mapOffset();
+                    audioStamp=Math.round(a.currentTime*1e6);
+                    correctedAt=performance.now();
+                }
+                if(a.playbackRate!==rate)a.playbackRate=rate;
             };
             previous=idx();
             a.play().catch(failed);
@@ -341,11 +353,10 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
         }
         // Keep reporting every map jump, but don't flush the audio decoder
         // for cadence jitter or while a previous correction is still settling.
-        if(!audio || audio.readyState<1 || audio.seeking)return;
+        if(!audio || audio.readyState<1 || audio.seeking || Math.abs(mapOffset()-cueOffset)<=105000)return;
         const target=sourceTime(), now=performance.now();
         if (Math.abs(audio.currentTime-target)>.105 && (shift>105000 || now-correctedAt>=350)) {
-            correctedAt=now;
-            audio.currentTime=target;
+            cueAudio(target);
             if(audio.paused&&playing)audio.play().catch(()=>{});
         }
     }
@@ -377,7 +388,18 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     }
     function step(t){
         if(!playing)return;
-        elapsed+=Math.max(0,t-last)*1000*rate;last=t;
+        let advance=Math.max(0,t-last)*1000*rate;
+        last=t;
+        // With native sound, follow decoded media time. During buffering the
+        // picture holds instead of forcing the speaker to skip ahead. The
+        // media clock already reflects the playback rate. Re-anchor after a
+        // seek, and let the picture finish if the track ends early.
+        if(audio && !audio.paused && !audio.ended && !audio.seeking && audio.readyState>=1) {
+            const stamp=Math.round(audio.currentTime*1e6);
+            if(audioStamp!==null && stamp>=audioStamp)advance=stamp-audioStamp;
+            audioStamp=stamp;
+        } else audioStamp=null;
+        elapsed+=advance;
         const n=count();
         // Consume all due PTS intervals, drawing only the latest picture.
         // A slow refresh must not slow the media clock or change the map.
@@ -396,8 +418,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
                 // Reuse the decoder or tone buffer across loops.
                 if (toneSource) {previous=idx();cueTone(toneSource.buffer)}
                 else if (audio && audio.readyState>=1) {
-                    previous=idx();correctedAt=performance.now();
-                    audio.currentTime=sourceTime();
+                    previous=idx();cueAudio(sourceTime());
                     if(audio.paused)audio.play().catch(()=>{});
                 } else startAudio();
             }
@@ -456,6 +477,7 @@ export function transport({getResult,files,seek,wipe,selectDeck}) {
     });
     const sources={};speaker.append(label);
     function listen(id){
+        if(id===sound && (audio || toneSource || source))return;
         sound=id;lights(sources,sound);changes=0;
         if(source){source.listen(sound,level());announce();return}
         if(solo!==null&&id!=='off'&&id!==mode)return selectSolo(id==='a'?0:1);

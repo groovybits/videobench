@@ -16,7 +16,7 @@ module.exports = async function installFixtureReader(page, url, observe) {
     js = js.replace(before,after);
   }
   if (observe) {
-    const summary = 'result = {...summarize(sequences, pairs),reason,starts,metadata};';
+    const summary = 'const data = {...summarize(sequences, pairs),reason,starts,metadata};';
     once(summary, summary+'\n('+observe.toString()+')(sequences);');
   }
   const playback = '                try {\n                    if (startUs) video.currentTime';

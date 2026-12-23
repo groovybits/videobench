@@ -71,7 +71,7 @@ run(async ({p,click,text,fixture,done,requests})=>{
                            mismatch:e.samples.flatMap((s,i)=>samePixels(s.image,fresh.samples[i]?.image??s.image)?[]:[i])});
                        if (!improvesCapture(e, fresh)) throw e;`);
   }
-  const anchor = 'result = {...summarize(sequences, pairs),reason,starts,metadata};';
+  const anchor = 'const data = {...summarize(sequences, pairs),reason,starts,metadata};';
   assert.equal(source.split(anchor).length,2,'review sample observation hook');
   await p.route(new URL('bench.js',p.url()).href+'?*',r=>r.fulfill({
     contentType:'text/javascript',body:source.replace(anchor,()=>anchor+'\n('+observe.toString()+')(sequences);'),

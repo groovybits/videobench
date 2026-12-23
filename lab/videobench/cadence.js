@@ -208,6 +208,30 @@ function clockReadout(parent,clock,k) {
         fixed(clock.median/1000,3)+' ms median · '+clock.outliers+' irregular' : 'No positive intervals'));
 }
 
+// Text stays copyable. Fixed-width fields keep decimals, units and following
+// labels on the same columns. Reuse the nodes during playback.
+export function readout(el,...parts) {
+    if (!el.childNodes) { // Plain-text renderer, including non-browser consumers.
+        el.textContent=parts.map(p=>Array.isArray(p)?p[0]:p).join('');
+        return;
+    }
+    if (el.childNodes.length!==parts.length) el.replaceChildren();
+    for (const [index,part] of parts.entries()) {
+        const field=Array.isArray(part);
+        let node=el.childNodes[index];
+        if (!node || (node.nodeType===1)!==field) {
+            const next=field ? document.createElement('i') : document.createTextNode('');
+            if (field) next.className='bench-digits';
+            if (node) node.replaceWith(next);
+            else el.append(next);
+            node=next;
+        }
+        const value=String(field ? part[0] : part);
+        if (node.textContent!==value) node.textContent=value;
+        if (field && node.style.minWidth!==part[1]+'ch') node.style.minWidth=part[1]+'ch';
+    }
+}
+
 export function mountCadence(host,{seek,stop,saveRows}) {
     let follow = null;
     function clear() {
@@ -298,19 +322,26 @@ export function mountCadence(host,{seek,stop,saveRows}) {
             const gap = col.range;
             slider.value = String(i);
             map.style.setProperty('--cd-position',100*(i+.5)/cells.length+'%');
-            for (const [k,readout] of values.entries()) {
-                if (!readout) continue;
+            for (const [k,clockLabel] of values.entries()) {
+                if (!clockLabel) continue;
                 const n = col.samples[k], c = clocks[k];
-                readout.textContent = n==null ? ids[k]+' · — No paired sample' :
-                    ids[k]+' #'+(n+1)+' · '+fixed(c.times[n]/1e6,6)+' s'+
-                    (c.steps[n] == null ? '' : ' · Δ '+fixed(c.steps[n]/1000,3)+' ms');
+                if (n==null) clockLabel.textContent=ids[k]+' · — No paired sample';
+                else readout(clockLabel,ids[k]+' #',[n+1,String(c.times.length).length],' · ',
+                    [fixed(c.times[n]/1e6,6),fixed(c.times.at(-1)/1e6,6).length],' s',
+                    [c.steps[n]==null?'':' · Δ ',6],[c.steps[n]==null?'':fixed(c.steps[n]/1000,3)+' ms',10]);
             }
             const detail = gap ? 'Gap '+(gap.index+1)+'/'+ranges.length+' · '+stateLabel[col.state]+
                 (col.neighbor!=null ? ' of '+ids[col.samples[0]==null ? 1 : 0]+' #'+one(col.neighbor) : '')+
                 (gap.reason ? ' · '+reasons[gap.reason] : '') :
                 paired ? 'Pair '+one(col.pair)+'/'+matched.length+' · '+ranges.length+(ranges.length===1?' gap range':' gap ranges') :
                 'Deck '+ids[active]+' · Sample '+(i+1)+'/'+cells.length;
-            note.textContent = detail;
+            if (gap) note.textContent=detail;
+            else {
+                const total=paired?matched.length:cells.length;
+                const n=paired?one(col.pair):i+1;
+                readout(note,paired?'Pair ':'Deck '+ids[active]+' · Sample ',[n,String(total).length],
+                    '/'+total+(paired?' · '+ranges.length+(ranges.length===1?' gap range':' gap ranges'):''));
+            }
             slider.setAttribute('aria-valuetext',[detail,...values.filter(Boolean).map(n=>n.textContent)].join(' · '));
             before.hidden = gap?.before == null;
             after.hidden = gap?.after == null;

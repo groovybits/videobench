@@ -25,13 +25,15 @@ async function compare(p,fixture) {
         const [download] = await Promise.all([p.waitForEvent('download'),button.click()]);
         return readFileSync(await download.path(),'utf8');
     };
-    const inspect = async () => {
+    const inspect = async (openTabs=true) => {
         // These instruments defer cursor updates until their tab opens.
-        for (const tab of ['picture','sync','cadence','report']) await click('tab-'+tab);
+        if (openTabs) for (const tab of ['picture','sync','cadence','report']) await click('tab-'+tab);
         return p.evaluate(() => {
         const get=id=>document.getElementById(id);
         return {
             cursor:get('timeline').value, cue:get('start-b').value, split:get('split').value,
+            encode:get('name-b').textContent, slot:get('variant-count').textContent,
+            status:get('status').textContent,
             ...Object.fromEntries(['clock-a','clock-b','count','quality','details','sampling-note','activity-summary',
                 'coverage-a','coverage-b','gaps','position','streams-panel','sync-panel','cadence-panel','preview-panel']
                 .map(id=>[id,get(id).textContent])),
@@ -86,14 +88,32 @@ async function compare(p,fixture) {
         };
     });
     for (const slot of [2,0,4,1,5,3,0]) {
-        await select(slot);
+        // A picker may send input before change. Returning to tape one must
+        // repaint the active tab before focus changes or the user clicks again.
+        if (slot===0) {
+            await input('variant',0);
+            await done();
+        } else await select(slot);
         const {ui,button,report}=records[slot];
         assert.equal(await el('sync-panel').textContent(),ui['sync-panel'],'sync cursor before opening the tab');
-        const after=await inspect();
+        assert(await el('results').isVisible(),'report should already be visible');
+        const after=await inspect(false);
         for (const key of Object.keys(ui)) assert.deepEqual(after[key],ui[key],'slot '+slot+' '+key);
         assert.equal(await csv(el(button)),report);
         assert.equal(await measured(),6);
     }
+    for (const [tab,region] of [['picture','preview-panel'],['sync','sync-panel'],['cadence','cadence-panel']]) {
+        await select(1);
+        await click('tab-'+tab);
+        await input('variant',0);
+        await done();
+        assert(await el(region).isVisible(),tab+' stays selected');
+        assert.equal(await el(region).textContent(),records[0].ui[region],tab+' before another click');
+        assert.equal(await text('variant-count'),'B 1 / 6');
+        await el('variant').dispatchEvent('change');
+        assert.equal(await text('position'),records[0].ui.position);
+    }
+    await click('tab-report');
     assert.equal(await p.evaluate(()=>window.decoderCount),0);
     await p.locator('#ratings summary').first().click();
     assert.equal(await csv(p.getByRole('button',{name:'Save ratings CSV'})),firstVote);

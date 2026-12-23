@@ -1,5 +1,7 @@
 # GroovyVideoBench
 
+[Try matched VMAF in development](NATIVE-VMAF.md) · The public player is on Beta 8.1.
+
 [Open the tape shelf](https://ensomnia.net/hls-video-gallery/bench.html#shelf) · [Stream the public tests](https://ensomnia.net/hls-video-gallery/) · [Build the browser preview](tools/tape-window/)
 
 Load a master in A and compare up to six encodes in B. Follow the picture and audio traces to a moment worth inspecting, then rate the result and export your observations.

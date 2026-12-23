@@ -1,5 +1,12 @@
 # GroovyVideoBench changes
 
+## Development · Playback and matched quality
+
+* Restore the selected comparison on both input and change events. Hold numeric fields steady as the graph cursor moves. Verify with [tape recall](tests/ui/variant-recall.cjs) and [layout checks](tests/ui/steady.cjs).
+* Follow the audible decoder during continuous playback. Avoid redundant speaker restarts and repeated follower seeks. See the [delayed decoder test](tests/ui/stutter.cjs).
+* [Wait for queue and decoder completion](tests/ui/commit-comparison.cjs) before saving results. Preserve partial-preview warnings and exclude partial results from automatic recall.
+* Added [matched VMAF](NATIVE-VMAF.md), full-file checks, model plots, gaps and CSV and JSON exports. Browser scoring requires a native report.
+
 ## Development · Working pictures
 
 * Added [generated format checks](tests/broadcast/working_picture.py) and [acceptance criteria](PICTURE-QUALITY.md) for scan, size, range, precision and scoring. The shipped Beta 8.1 player and native binaries are unchanged.

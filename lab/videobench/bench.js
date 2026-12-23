@@ -2,11 +2,12 @@
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta8';
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
-import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=patch81';
-import { mountPreview, prepareActivity } from './preview.js?v=groovy8';
+import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=quality91';
+import { mountPreview, prepareActivity } from './preview.js?v=quality91';
 import { mountRatings } from './ratings.js?v=patch81';
-import { mountConsole } from './console.js?v=patch81';
+import { mountConsole, readout } from './console.js?v=quality91';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons } from './result-store.js';
+import { mountVmaf } from './quality.js?v=quality91';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -106,6 +107,7 @@ setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expande
 function sync() {
     $('variant').disabled = !!task;
     $('saved-results').disabled = !!task;
+    $('vmaf-open').disabled = !!task;
     for (const side of sides) {
         $(side).disabled = !!task;
         $('eject-'+side).disabled=!!task||!$('pick-'+side).classList.contains('picked');
@@ -296,6 +298,7 @@ function showComparison(snapshot) {
     signals.update(picturePosition);
     markComplete(comparisonSettings(),snapshot.ratings);
     sync();
+    desk.refresh();
     return true;
 }
 // Six slots at most. A parked comparison keeps up to 16 MiB of decoded
@@ -386,7 +389,10 @@ async function switchVariant(index) {
     sync();
     status(files.a ? 'Reference A stays loaded. Compare to measure this encode.' : 'Load a reference or inspect this encode.');
 }
-$('variant').addEventListener('change',e=>switchVariant(Number(e.target.value)));
+// Some native pickers update the visible option before committing change on blur.
+// switchVariant ignores a repeated index, including the subsequent change event.
+for (const event of ['input','change'])
+    $('variant').addEventListener(event,e=>switchVariant(Number(e.target.value)));
 function select(side, list, remote = false, dropped = false) {
     if (task || !list.length) return;
     if (side === 'b') {
@@ -1081,7 +1087,11 @@ function sparse(samples, startUs, duration) {
 // path-based read API. Browser jobs retain the presentation-clock safeguards.
 const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
 const selected = {a:null,b:null};
+const vmaf = mountVmaf({desktop, selected, localFiles, saveRows,
+    ready: () => !task && !fromURL.a && !fromURL.b,
+    pause: () => player.stop()});
 function selectLocal(side, file) {
+    vmaf.changed();
     localFiles[side]=file instanceof File ? file : null;
     if (side==='a') invalidateComparisons();
     if (!desktop) return;
@@ -1613,11 +1623,14 @@ function visitSolo(index) {
     show('empty',false);
     for (const [i,key] of sides.entries()) {
         const current = sequences[i][positions[i]];
-        display('clock-'+key, key.toUpperCase()+' '+(current ? time(current) : '—'));
+        readout($('clock-'+key), key.toUpperCase()+' ',
+            [current ? time(current) : '—',current ? time(sequences[i].at(-1)).length : 1]);
         drawStrip(i, i===side ? pos : undefined);
     }
-    display('position',name+' · '+(pos+1)+' / '+seq.length);
-    display('details','Deck '+name+' · Sample '+(pos+1)+' · '+time(sample)+' · No comparative score.');
+    const n=[pos+1,String(seq.length).length];
+    readout($('position'),name+' · ',n,' / '+seq.length);
+    readout($('details'),'Deck '+name+' · Sample ',n,' · ',[time(sample),time(seq.at(-1)).length],
+        ' · No comparative score.');
     panel.putImageData(sample.image,0,0);
     player.drawSolo(side,sample,pos);
     updateInstruments(pos);
@@ -1636,11 +1649,12 @@ function visit(index) {
     show('empty', !p);
     const left = a[p.reference], right = b[p.candidate];
     $('timeline').value = pos + 1;
-    display('position', 'Pair ' + (pos+1) + ' / ' + pairs.length);
-    display('clock-a', 'A ' + (p.reference+1) + ' · ' + time(left));
-    display('clock-b', 'B ' + (p.candidate+1) + ' · ' + time(right));
-    display('details', 'Pair ' + (pos+1) + ' · B − A = ' + offset(left, right) +
-        ' · Hash distance ' + p.distance + ' / 64 · Preview PSNR ' + psnr(p.mse));
+    const n=[pos+1,String(pairs.length).length];
+    readout($('position'),'Pair ',n,' / '+pairs.length);
+    readout($('clock-a'),'A ',[p.reference+1,String(a.length).length],' · ',[time(left),time(a.at(-1)).length]);
+    readout($('clock-b'),'B ',[p.candidate+1,String(b.length).length],' · ',[time(right),time(b.at(-1)).length]);
+    readout($('details'),'Pair ',n,' · B − A = ',[offset(left,right),10],
+        ' · Hash distance ',[p.distance,2],' / 64 · Preview PSNR ',[psnr(p.mse),9]);
     player.draw(left,right,p,pos);
     updateInstruments(pos);
     wipe();
@@ -1807,13 +1821,14 @@ function sourceSession(clips) {
     function listen(sound, level) {
         for (const c of clips) {
             if(c.side===sound && c.video.playbackRate!==targetRate) c.video.playbackRate=targetRate;
-            c.video.volume = level;
-            c.video.muted = c.side !== sound;
+            if (c.video.volume !== level) c.video.volume = level;
+            const muted = c.side !== sound;
+            if (c.video.muted !== muted) c.video.muted = muted;
         }
     }
     function speed(rate) {
         targetRate = rate;
-        for (const c of clips) c.video.playbackRate = rate;
+        for (const c of clips) if (c.video.playbackRate !== rate) c.video.playbackRate = rate;
     }
     function pause() {
         generation++;
@@ -1825,7 +1840,7 @@ function sourceSession(clips) {
         if (current >= duration) seek(0);
         const version = ++generation;
         speed(rate);
-        let covered = false, mark = performance.now(), rejoinUntil = 0;
+        let covered = false, mark = performance.now(), rejoinUntil = 0, correcting = null;
         function failed() {
             if (version !== generation) return;
             player.stop();
@@ -1863,9 +1878,15 @@ function sourceSession(clips) {
             mark = now;
             if (elapsed >= duration) {
                 pause();
-                seek(duration);
-                if (loop()) play(targetRate, loop);
-                else player.stop();
+                // Cue directly to the in-points. Seeking the end first
+                // flushes both decoders twice at every loop boundary.
+                if (loop()) {
+                    seek(0);
+                    play(targetRate, loop);
+                } else {
+                    seek(duration);
+                    player.stop();
+                }
                 return;
             }
             if (hidden) {
@@ -1889,7 +1910,14 @@ function sourceSession(clips) {
                     const trim=!hard && drift>.04 ? Math.sign(skew)*.04 : 0;
                     const corrected=Math.max(.25,targetRate*(1-trim));
                     if (Math.abs(c.video.playbackRate-corrected)>.001) c.video.playbackRate=corrected;
-                    if (hard) c.video.currentTime=c.start+elapsed;
+                    // A slow muted decoder may look ready before catching up.
+                    // Retry sustained skew at most once per second. Normal
+                    // pacing or a new follower re-arms immediate correction.
+                    if (!hard) correcting = null;
+                    else if (correcting?.clip !== c || now-correcting.at >= 1000) {
+                        c.video.currentTime=c.start+elapsed;
+                        correcting = {clip:c, at:now};
+                    }
                     lastCorrection=now;
                 }
             }
@@ -2039,7 +2067,8 @@ async function run(demo, inspect = false) {
     status('Preparing local previews…');
     sync();
     try {
-        await schedule(controller, position => {
+        let endFailed = false;
+        const staged = await schedule(controller, position => {
             const message = position ? 'Queued · position ' + position : 'Queued for comparison';
             display('placeholder', message);
             display('help', 'Starts automatically when a slot opens.');
@@ -2062,13 +2091,24 @@ async function run(demo, inspect = false) {
             display('placeholder','Measuring picture activity…');
             await prepareActivity(sequences, signal);
             check(signal);
-            result = {...summarize(sequences, pairs),reason,starts,metadata};
-            if (demo) result.tones = demoTones(sequences);
-            present(demo, skipped, truncated, seek, identical, partial);
-            task.commitReference?.();
+            const data = {...summarize(sequences, pairs),reason,starts,metadata};
+            if (demo) data.tones = demoTones(sequences);
+            return {data, skipped, truncated, seek, identical, partial};
+        }).finally(async () => {
+            // Release the decoder even after cancellation. Give cleanup its
+            // own bounded request so a late Stop cannot skip the end message.
+            if (!task.nativeJob) return;
+            try { await nativeRequest(new AbortController().signal,{op:'end'}); }
+            catch { endFailed = true; }
         });
+        // A queued job can still be cancelled during release or Mac cleanup.
+        // Publish the report, exports and caches together after that last await.
         check(signal);
+        if (endFailed) throw new ClipError('The Mac decoder could not finish. No comparison was saved.');
+        result = staged.data;
+        present(demo, staged.skipped, staged.truncated, staged.seek, staged.identical, staged.partial);
         if (settings) markComplete(settings);
+        task.commitReference?.();
     } catch (e) {
         const reason = signal.aborted ? signal.reason : e;
         const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message : signal.aborted ? 'Comparison cancelled.'
@@ -2076,7 +2116,6 @@ async function run(demo, inspect = false) {
         reset('Comparison stopped', message);
         status(message, true);
     } finally {
-        if (task.nativeJob) await desktop.postMessage({op:'end'}).catch(()=>{});
         task = null;
         sync();
         if (completed && !signal.aborted) document.dispatchEvent(new Event('benchmeasured'));

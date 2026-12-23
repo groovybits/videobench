@@ -14,7 +14,9 @@ const code=[
   'const trustedPreview = false;',
   section('class ClipError','\n\n'),
   section('function check(signal)','function canvas('),
-  section('function validSize(video','// A canvas may ignore'),
+  // Skip the separate VMAF controls and shell bridge in this browser-only VM.
+  section('function validSize(video','const vmaf = mountVmaf('),
+  section('let referenceSelection','// A canvas may ignore'),
   'localClips'
 ].join('\n');
 
