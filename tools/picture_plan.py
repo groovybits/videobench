@@ -19,12 +19,14 @@ def even(value):
 HLG = dict(color_range='tv', color_space='bt2020nc', color_primaries='bt2020', color_transfer='arib-std-b67')
 
 
-def plan(probe, options, *, allow_12bit=False, hlg_codes=False):
+def plan(probe, options, *, allow_12bit=False, hlg_codes=False, clockwise=0):
     """Build a filter from validated measurements, never from raw filter text."""
     frames = probe['frames']
     require(len(probe['streams']) == 1 and frames, 'Choose one video track with pictures.')
     stream = probe['streams'][0]
-    require(not any(item.get('rotation') for item in stream.get('side_data_list', [])),
+    require(clockwise in (0, 90, 180, 270) and
+            all(-item.get('rotation', 0) % 360 == clockwise for item in stream.get('side_data_list', [])
+                if 'rotation' in item),
             'Prepare rotated video separately.')
     require(options['scan'] in ('off', 'tff-frame', 'bff-frame', 'tff-field', 'bff-field'),
             'Select a field order or Off.')
@@ -92,11 +94,13 @@ def plan(probe, options, *, allow_12bit=False, hlg_codes=False):
     w, h = width-left-right, height-top-bottom
     require(min(w, h) >= 2, 'Crop removes the entire picture.')
     require(isinstance(target, list) and len(target) in (0, 2), 'Select reference or an explicit size.')
-    tw, th = target or [even(w*sar), h]
+    display = [even(w*sar), h]
+    quarter = clockwise in (90, 270)
+    tw, th = target or (display[::-1] if quarter else display)
     require(all(type(v) is int and 32 <= v <= 4096 and v % 2 == 0 for v in (tw, th))
             and tw*th <= 8294400 and max(tw, th) <= 4*min(tw, th),
             'Use even target sides of 32–4096, up to 8,294,400 pixels and 4:1 in either direction.')
-    dar = w*sar/h
+    dar = h/(w*sar) if quarter else w*sar/h
     cw, ch = (tw, even(tw/dar)) if dar >= Fraction(tw, th) else (even(th*dar), th)
     require(min(cw, ch) >= 2, 'Picture is too narrow for this target.')
     x, y = (tw-cw)//4*2, (th-ch)//4*2
@@ -115,13 +119,24 @@ def plan(probe, options, *, allow_12bit=False, hlg_codes=False):
         luma = f"'round(val*{219*unit}/{peak}+{16*unit})'"
         chroma = f"'round(val*{224*unit}/{peak}+{16*unit})'"
         filters.append(f'lutyuv=y={luma}:u={chroma}:v={chroma}')
-    filters.extend(['setparams=range=limited',
-                    f'scale={cw}:{ch}:flags={kernel}+accurate_rnd:in_range=tv:out_range=tv',
+    filters.append('setparams=range=limited')
+    if quarter:
+        # 4:2:2 is not symmetric on the two axes. Expand its chroma before
+        # transposing, then sample the requested output format in the final scale.
+        if '422' in fmt:
+            filters.extend([f'scale=iw:ih:flags={kernel}+accurate_rnd:in_range=tv:out_range=tv',
+                            'format=yuv444p' + (f'{depth}le' if depth > 8 else '')])
+        filters.append('transpose=clock' if clockwise == 90 else 'transpose=cclock')
+    elif clockwise == 180:
+        filters.extend(['hflip', 'vflip'])
+    filters.extend([f'scale={cw}:{ch}:flags={kernel}+accurate_rnd:in_range=tv:out_range=tv',
                     'setsar=1'])
     if any(pad):
         filters.append(f'pad={tw}:{th}:{x}:{y}:color=black')
     summary = (f'{tw}×{th} · {kernel} · {depth}-bit {nominal} → limited · SAR {sar_tag or "1:1"}'
                f' · crop {",".join(map(str, crop))} · borders {",".join(map(str, pad))}')
+    if clockwise:
+        summary += f' · {clockwise}° clockwise'
     if warnings:
         summary += ' · ' + ', '.join(warnings)
     return dict(target=[tw, th], content=[cw, ch], crop=crop, pad=pad, kernel=kernel,

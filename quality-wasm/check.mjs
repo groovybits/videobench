@@ -10,7 +10,9 @@ const bytes=1920*1080*3/2;
 const newScorer=()=>createScorer(wasm,1920,1080);
 const raw=(await WebAssembly.instantiate(wasm)).instance.exports;
 raw._initialize();
-for (const [w,h] of [[318,180],[320,178],[1922,1080],[1920,1082],[641,360],[640,361],[0,0],[-2,720]]) {
+const invalid=[[318,180],[320,178],[1922,1080],[1920,1082],[318,318],[1082,1082],
+    [641,360],[640,361],[0,0],[-2,720]];
+for (const [w,h] of [...invalid,...invalid.map(([w,h])=>[h,w])]) {
     await assert.rejects(()=>createScorer(wasm,w,h));
     assert.ok(raw.start(w,h)<0);
 }
@@ -29,7 +31,8 @@ if (process.argv.length===2) {
     assert.throws(()=>first.finish());
     assert.throws(()=>first.add(a,b));
     console.log('PASS no imports, geometry, truncation, single pair, empty and closed state');
-    for (const [w,h,n] of [[320,180,1],[322,182,2],[640,360,65],[1280,720,1]]) {
+    for (const [w,h,n] of [[320,180,1],[322,182,2],[640,360,65],[1280,720,1],
+                        [180,320,1],[320,320,1],[360,640,2],[1080,1920,1]]) {
         const input=new Uint8Array(w*h*3/2).fill(128);
         const scorer=await createScorer(wasm,w,h);
         for (let i=0;i<n;i++) scorer.add(input,input);
@@ -38,7 +41,7 @@ if (process.argv.length===2) {
         assert.ok(rows.every((row,i)=>row.frameNum===i && row.metrics.vmaf===row.metrics.neg &&
             Object.values(row.metrics).every(Number.isFinite)));
     }
-    console.log('PASS varied even grids and continuous scoring across pair 64');
+    console.log('PASS landscape, square and portrait grids and continuous scoring across pair 64');
     if (process.env.LONG_RUN==='1') {
         const w=640,h=360,n=w*h,count=3261;
         const ref=new Uint8Array(n*3/2).fill(128), dist=ref.slice();
@@ -74,17 +77,21 @@ if (process.argv.length===2) {
     }
 } else {
     const scaled=process.argv[2]==='--scaled';
-    const [report,ref,dist,map]=process.argv.slice(scaled?3:2);
+    const portrait=process.argv[2]==='--portrait';
+    if (portrait) assert.match(process.argv[3],/^(360x640|1080x1920)$/);
+    const [width,height]=portrait ? process.argv[3].split('x').map(Number) : scaled ? [640,360] : [1920,1080];
+    const [report,ref,dist,map]=process.argv.slice(portrait?4:scaled?3:2);
     const doc=JSON.parse(read(report));
-    const pairs=scaled ? Array.from({length:192},(_,i)=>[i,i]) : doc.alignment.pairs.map(([a,b])=>[a,b]);
-    if (!scaled) assert.deepEqual(pairs,Array.from({length:15},(_,i)=>[i+(i>=7),i]));
+    const full=portrait||scaled;
+    const pairs=full ? Array.from({length:portrait?4:192},(_,i)=>[i,i]) : doc.alignment.pairs.map(([a,b])=>[a,b]);
+    if (!full) assert.deepEqual(pairs,Array.from({length:15},(_,i)=>[i+(i>=7),i]));
     if (map) assert.deepEqual(pairs,JSON.parse(read(map)).pairs);
     assert.equal(doc.frames.length,pairs.length);
     const a=read(ref), b=read(dist);
-    const size=scaled ? 640*360*3/2 : bytes;
-    assert.equal(a.length,size*(scaled?192:16));
-    assert.equal(b.length,size*(scaled?192:15));
-    const scorer=scaled ? await createScorer(wasm,640,360) : await newScorer();
+    const size=width*height*3/2;
+    assert.equal(a.length,size*(full?pairs.length:16));
+    assert.equal(b.length,size*pairs.length);
+    const scorer=await createScorer(wasm,width,height);
     for (const [i,j] of pairs) scorer.add(a.subarray(i*size,(i+1)*size),b.subarray(j*size,(j+1)*size));
     const result=scorer.finish();
     assert.equal(result.length,pairs.length);
@@ -94,7 +101,7 @@ if (process.argv.length===2) {
         assert.equal(metrics.vmaf,metrics.neg);
         for (const key of ['neg','v1','legacy','psnr_y','psnr_cb','psnr_cr','float_ssim','cambi','cambi_source','cambi_full_reference']) {
             const diff=Math.abs(metrics[key]-doc.frames[i].metrics[key]);
-            const tolerance=scaled && key==='v1' ? 0.00025 :
+            const tolerance=full && Math.max(width,height)===640 && key==='v1' ? 0.00025 :
                 ['neg','v1','legacy'].includes(key) ? 0.00002 : 0.000002;
             assert.ok(diff <= tolerance,key+' pair '+i+' difference '+diff);
             maxAbs[key]=Math.max(maxAbs[key]??0,diff);

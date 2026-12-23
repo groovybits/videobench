@@ -2,6 +2,38 @@
 import Foundation
 
 let tools = try VMAFJob.Tools.installed()
+if CommandLine.arguments[1] == "--phone" {
+    let folder = URL(fileURLWithPath: CommandLine.arguments[2])
+    func read(_ name: String) throws -> [String: Any] {
+        let raw = try VMAFJob().score(folder.appendingPathComponent(name), folder.appendingPathComponent("upright.mp4"),
+                                      tools: tools, settings: Data("{}".utf8))
+        return try JSONSerialization.jsonObject(with: Data(raw.utf8)) as! [String: Any]
+    }
+    var report = try read("phone.mov")
+    let plan = report["working"] as! [String:Any]
+    let pairs = (report["alignment"] as! [String:Any])["pairs"] as! [[Int]]
+    precondition(plan["sources"] as? [[Int]] == [[3840,2160],[1080,1920]])
+    precondition(plan["target"] as? [Int] == [1080,1920] && plan["rotation"] as? [Int] == [90,0])
+    precondition(plan["fit_hd"] as? Bool == true && plan["scaled_for_budget"] as? Bool == false)
+    precondition(plan["diagnostic"] as? String == "hlg-code-values" && plan["scoring_format"] as? String == "yuv420p10le")
+    precondition(!pairs.isEmpty && pairs.allSatisfy { $0[0] == $0[1] && $0[2] == 0 })
+    print("PASS UHD HEVC MOV to portrait AVC · 10-bit HLG code values ·", pairs.count, "/ 8 exact pairs")
+    for key in ["rotation","target"] {
+        var altered = plan
+        altered[key] = key == "target" ? [2160,3840] : [45,0]
+        report["working"] = altered
+        let bytes = try JSONSerialization.data(withJSONObject: report)
+        precondition((try? VMAFJob.checkedReport(bytes)) == nil)
+    }
+    for file in ["tilted.mov","reflected.mov"] {
+        do {
+            _ = try read(file)
+            fatalError("Invalid display transform accepted")
+        } catch VMAFJob.Failure.rotation(.reference) {}
+    }
+    print("PASS rejected mirrored, 45-degree and out-of-bounds geometry")
+    exit(0)
+}
 if CommandLine.arguments[1] == "--formats" {
     let folder = URL(fileURLWithPath: CommandLine.arguments[2])
     let consent = Data(#"{"assume709":true}"#.utf8)

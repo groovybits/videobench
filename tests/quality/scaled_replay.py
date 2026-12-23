@@ -51,7 +51,9 @@ def main():
         report = API['score']([args.reference, args.candidate], dict(assume709=args.assume709),
                               programs(), Path(folder), replay)
         working = json.loads(report)['working']
-        if any(working[key] != replay['working'][key] for key in ('sources', 'target', 'kernel', 'pad', 'assumed709')):
+        browser = replay['working']
+        if (working.get('rotation', [0, 0]) != browser.get('rotation', [0, 0]) or
+                any(working[key] != browser[key] for key in ('sources', 'target', 'kernel', 'pad', 'assumed709'))):
             parser.error('Browser and native preparation plans differ.')
         print(report)
 

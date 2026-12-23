@@ -41,6 +41,36 @@ plutil -insert CFBundleExecutable -string check "$contents/Info.plist"
 plutil -insert CFBundlePackageType -string APPL "$contents/Info.plist"
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     Sources/VMAFJob.swift tests/scaled/main.swift -o "$contents/MacOS/check"
+if [ "${1:-}" = "--phone" ]; then
+    python3 -IB - <<'PYTHON'
+import runpy
+v = runpy.run_path('../../tools/scaled_vmaf.py')
+assert v['fit_hd']([2160,3840]) == [1080,1920]
+assert v['fit_hd']([3840,2160]) == [1920,1080]
+assert v['fit_hd']([2160,2160]) == [1080,1080]
+assert v['fit_duration']([1080,1920], [8,8]) == [1080,1920]
+assert v['fit_duration']([1080,1920], [8,1440]) == [360,640]
+assert v['fit_duration']([1920,1080], [4096,4096]) == [640,360]
+assert '--regional-recovery' in v['match_options']([582,582],[360,640])
+assert '--regional-recovery' not in v['match_options']([582,583],[360,640])
+assert '--regional-recovery' not in v['match_options']([65,64],[1920,1080])
+assert v['dimensions'](2160,3840,True)
+assert not any(v['dimensions'](*size,True) for size in [(2160,3842),(359,640),(180,800),(178,320)])
+print("PASS portrait/landscape grid, duration budget and geometry limits")
+PYTHON
+    ffmpeg -nostdin -n -v error -f lavfi \
+        -i "testsrc2=s=3840x2160:r=60,format=yuv420p10le,setparams=range=limited:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc" \
+        -frames:v 8 -threads 2 -color_range tv -colorspace bt2020nc -color_trc arib-std-b67 -color_primaries bt2020 \
+        -c:v libx265 -preset ultrafast -tag:v hvc1 -x265-params log-level=error:pools=1:frame-threads=1 "$tmp/coded.mov"
+    ffmpeg -nostdin -n -v error -display_rotation -90 -i "$tmp/coded.mov" -c copy "$tmp/phone.mov"
+    ffmpeg -nostdin -n -v error -i "$tmp/phone.mov" -vf 'scale=1080:1920:flags=bicubic+accurate_rnd' \
+        -color_range tv -colorspace bt2020nc -color_trc arib-std-b67 -color_primaries bt2020 \
+        -threads 2 -c:v libx264 -crf 0 -preset ultrafast "$tmp/upright.mp4"
+    ffmpeg -nostdin -n -v error -display_rotation 45 -i "$tmp/coded.mov" -c copy "$tmp/tilted.mov"
+    ffmpeg -nostdin -n -v error -display_hflip -i "$tmp/coded.mov" -c copy "$tmp/reflected.mov"
+    "$contents/MacOS/check" --phone "$tmp"
+    exit 0
+fi
 if [ "${1:-}" = "--formats" ]; then
     ffmpeg -nostdin -n -v error -f lavfi -i testsrc2=s=640x360:r=24 -frames:v 8 \
         -threads 1 -c:v libx264 -crf 14 -color_range tv -colorspace bt709 -color_trc bt709 \

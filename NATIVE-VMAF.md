@@ -10,6 +10,16 @@ VMAF is an on-demand check for completed files only. Live playback, monitoring a
 
 If a run stops, look beside **Retry VMAF** for the reason. Check the deck named in the message, then replace that file or retry. A copy that plays successfully can still exceed the scoring limits. Encoding a MOV into B leaves the original MOV in A. A temporary converted TS preview cannot stand in for a scoring input. If a previous score is still displayed, the player labels it explicitly.
 
+## Phone recordings
+
+In the development preview, choose the original MOV in A and the encode in B. A phone can store a portrait picture sideways and tell the player how to turn it. The browser and Mac apply standard 90°, 180° and 270° display rotations before matching and scoring. Reflections, arbitrary angles and changing transforms need an upright export.
+
+The report shows each stored size, clockwise rotation where present, and the grid actually measured. A 3840 × 2160 recording turned 90° normally scores at 1080 × 1920. A longer portrait run may score at 360 × 640. Use the same grid when comparing results. An HLG signal check does not predict HDR viewing quality.
+
+Selecting the same recording twice is a useful pipeline check. The browser can share decoding after verifying both file digests. It still runs matching and measures each accepted pair. A matching filename alone is insufficient. To reproduce the [generated browser cases](tests/ui/phone-vmaf.cjs), run `VIDEOBENCH_LONG_PHONE=1 node tests/ui/phone-vmaf.cjs` with FFmpeg, Playwright and Chrome.
+
+The generated 24-second browser self-comparison scored 576 of 576 pictures at 24 fps. A separate native run compared a rotated 25 fps MOV with an upright encode and scored 600 of 600 matching positions. Both used a 360 × 640 grid. The [native phone check](desktop/macos/tests/scaled/check.sh) also exercises the boundary between the regional and long-file paths. Run it with `--phone`. The duration and pixel limits can switch off the extra regional pass. Check the actual coverage on each recording.
+
 ## Which clips work?
 
 In Beta 12, try **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **Run VMAF**. Both the browser and Mac build 12.0 fit B to A’s display size, 640 × 360 in this example. The default bicubic resize preserves the picture shape and adds black borders if needed. Keep the reference in A across runs. Swapping decks changes the scoring size and the meaning of the score.
@@ -17,13 +27,13 @@ In Beta 12, try **Alpine light 360p** in A and **Alpine light 180p** in B. Choos
 Use complete local files with one progressive video track. Preview start times and analysis length do not trim the files. Changing a filename cannot change the video codec. If a clip plays but cannot be scored, read the deck-specific reason beside **Retry VMAF**.
 
 * **MOV and MP4** can contain AVC, HEVC or a production codec such as ProRes. WebM, Matroska, MXF, AVI and single-video MPEG transport streams can also work. Actual support depends on the decoder, pixel layout, presentation times and color tags. Preview playback and the quick encoder have separate requirements.
-* **Size and duration** · Up to 256 MiB and 4,096 pictures per file. Use even dimensions from 320 × 180 to 1920 × 1080 with aspect ratio at most 4:1 in either direction. A long comparison switches the default target to 640 × 360 if the reference grid times the larger picture count exceeds 943,718,400 pixels. The report shows the scoring size. All frame positions go through matching. Only accepted pairs enter the measurements.
+* **Size and duration** · Up to 256 MiB and 4,096 pictures per file. Use even dimensions from 320 × 180 to 3840 × 2160 in either orientation with aspect ratio at most 4:1. The default target fits within 1920 × 1080 or 1080 × 1920. If the target times the larger picture count exceeds 943,718,400 pixels, the default changes to 640 × 360 or 360 × 640. The report shows the scoring size. All frame positions go through matching. Only accepted pairs enter the measurements.
 * **Color** · Use two BT.709 SDR sources, or two explicitly tagged limited-range 10-bit BT.2020 nonconstant-luminance HLG sources. For missing SDR tags, use **Size limits & missing color tags** only if you know the source. The player recognizes the published demo files by their exact hashes. An assumption cannot override conflicting tags.
 * **HLG diagnostic** · The measurement uses HLG code values from the base layer. It ignores dynamic display metadata. It does not predict HDR viewing quality. Mixed SDR and HLG, PQ, interlaced pictures and unsupported color signals require separate preparation. Review the working format and coverage before comparing results.
 
 **Browser** · Use HTTPS or localhost with WebAssembly. The player uses WebCodecs for compatible AVC and loads a [local FFmpeg decoder](decoder-wasm/README.md) on demand for other supported inputs. No clip is uploaded. The worker reopens each file for matched YUV pictures, using an 8-bit 4:2:0 working representation. When reducing a long 1080p input it can average 3 × 3 blocks directly. Bicubic fitting handles any remaining size difference. The worker allows up to 20 minutes, and **Cancel** stops it. The [generated browser test](tests/ui/multiformat.cjs) exercises MOV, MP4 and WebM.
 
-**Mac 12.1** · The [Mac app](desktop/macos/README.md#matched-vmaf) uses native FFmpeg and FrameAlign. It keeps higher precision for supported planar YUV. The matcher uses small 8-bit signatures. Read the working format in each report before comparing it with a browser score. **Cadence → Size & luma** can change the target, crop and scaling kernel. Leave deinterlacing off and supply progressive files. See [picture preparation](PICTURE-QUALITY.md).
+**Mac 12.6 development** · The [Mac app](desktop/macos/README.md#matched-vmaf) uses native FFmpeg and FrameAlign. It keeps higher precision for supported planar YUV. The matcher uses small 8-bit signatures. Read the working format in each report before comparing it with a browser score. **Cadence → Size & luma** can change the target, crop and scaling kernel. Leave deinterlacing off and supply progressive files. See [picture preparation](PICTURE-QUALITY.md).
 
 **Standalone.** The `framealign --vmaf` command below retains its narrower profile. Use two tagged 1920 × 1080 originals, each with 1–64 progressive frames, 8-bit 4:2:0 limited-range BT.709 SDR, up to 30 fps and 256 MiB. The Mac app can use this path directly when no preparation is needed.
 

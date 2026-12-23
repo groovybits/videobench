@@ -8,7 +8,7 @@ import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=review13';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
 import { mountTransport, mountPacketMonitor } from './transport.js?v=pid13';
-import { mountVmaf } from './quality.js?v=review13';
+import { mountVmaf } from './quality.js?v=phone132';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);

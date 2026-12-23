@@ -49,10 +49,12 @@ def inputs(path, avc):
     return ['-f', fmt, '-protocol_whitelist', 'file', '-max_pixels', str(3840*2160), '-threads', '1']
 
 
-def probe(path, avc):
+def probe(path, avc, *, display_matrix=False):
     color = ',sample_aspect_ratio,color_range,color_space,color_transfer,color_primaries'
     fields = ('stream=time_base,avg_frame_rate,width,height,pix_fmt' + color + ':stream_side_data=rotation:'
               'frame=pts,duration,interlaced_frame,top_field_first,repeat_pict,width,height,pix_fmt' + color + ':frame_side_data=')
+    if display_matrix:
+        fields += 'side_data_type,displaymatrix,rotation'
     data = json.loads(avc.run('ffprobe', '-v', 'error', *inputs(path, avc),
                               '-read_intervals', f'%+#{avc.MAX_PICTURES+1}', '-select_streams', 'v',
                               '-show_entries', fields, '-of', 'json', str(path), timeout=avc.JOB_TIMEOUT).stdout)
@@ -120,8 +122,11 @@ def prepare(path, target, recipe, avc, available):
             p['output_pts'] = p['source_pts']
         return path
     # Avoid millisecond rounding of 1001/60000 s. Never allow implicit depth changes.
+    # The offline scorer applies its checked matrix explicitly in the filter
+    # graph. Clear the source display flag so it cannot be applied a second time.
+    display = ['-noautorotate', '-display_rotation:v:0', '0'] if recipe.get('manual_rotation') else []
     argv = ['ffmpeg', '-nostdin', '-n', '-v', 'error', '-xerror', '-filter_threads', '1',
-            '-copyts', *inputs(path, avc), '-i', '{source}', '-map', '0:v:0', '-an', '-sn', '-dn',
+            '-copyts', *inputs(path, avc), *display, '-i', '{source}', '-map', '0:v:0', '-an', '-sn', '-dn',
             '-vf', vf, '-fps_mode', 'passthrough', '-enc_time_base:v', 'filter',
             '-c:v', 'ffv1', '-level', '3', '-threads:v', '1', '-pix_fmt', '+',
             '-frames:v', str(avc.MAX_PICTURES+1), '-avoid_negative_ts', 'disabled',

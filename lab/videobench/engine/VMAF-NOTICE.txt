@@ -7,8 +7,10 @@ https://github.com/Netflix/vmaf/tree/v3.2.1
 The build uses the sequential path, CPU-independent C features, three embedded
 models and closed WASI entry points. The internal model parser traps on invalid
 embedded constants in place of C++ exceptions. Raw picture pairs stay local.
-This component accepts paired 8-bit I420 pictures on one even grid, from
-320x180 through 1920x1080. The caller prepares both inputs before scoring.
+This component accepts paired 8-bit I420 pictures on one even grid.
+The long side must be 320 to 1920 pixels and the short side 180 to 1080.
+The caller prepares both inputs before scoring. The scorer keeps the
+original orientation of the prepared pictures.
 Each scoring session allows up to 4,096 pairs and 943,718,400 working
 pixels per deck. Its WebAssembly memory remains capped at 384 MiB.
 

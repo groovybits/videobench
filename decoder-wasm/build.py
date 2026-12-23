@@ -42,7 +42,7 @@ def build(directory, sdk, source, jobs):
     subprocess.run([
         "clang", "--sysroot=../sdk/share/wasi-sysroot", "-O3", "-ffunction-sections",
         "-fdata-sections", "-mexec-model=reactor",
-        "-Wl,--strip-all,-z,stack-size=4194304,--max-memory=201326592",
+        "-Wl,--strip-all,-z,stack-size=4194304,--max-memory=402653184",
         "-I.", "-Icompat/stdbit", str(ROOT / "adapter.c"), str(ROOT / "no-host.c"),
         *LIBS, "-lwasi-emulated-signal", "-lwasi-emulated-process-clocks", "-lm",
         "-o", "../decoder.wasm",

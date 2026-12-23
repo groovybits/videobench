@@ -10,7 +10,7 @@ if (process.argv.includes("--imports-only")) process.exit(0);
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), "decoder-tests-"));
 function run(cmd, args) {
-  return execFileSync(cmd, ["-v", "error", ...args], {cwd:directory, maxBuffer:16 * 1024 * 1024});
+  return execFileSync(cmd, ["-v", "error", ...args], {cwd:directory, maxBuffer:32 * 1024 * 1024});
 }
 function generate(file, options, high = false) {
   const size = high ? "1920x1080:rate=60" : "640x360:rate=25";
@@ -31,7 +31,8 @@ function read(file, {scale=1, assumed=1, short=false}={}) {
   try {
     let result = e.video_open(data.length, assumed);
     if (result < 0) return {result};
-    assert.equal(e.video_output_scale(scale), 0);
+    result = e.video_output_scale(scale);
+    if (result < 0) return {result};
     const width = e.video_width() / scale, height = e.video_height() / scale;
     const hint = e.video_count_hint();
     let first;
@@ -46,7 +47,8 @@ function read(file, {scale=1, assumed=1, short=false}={}) {
     const probe = JSON.parse(run("ffprobe", ["-select_streams", "v:0", "-show_entries",
       "frame=best_effort_timestamp_time", "-of", "json", file]));
     assert.deepEqual(times, probe.frames.map(f => Math.round(Number(f.best_effort_timestamp_time) * 1e6)));
-    return {result, first, times, hint, hlg:e.video_hlg(), assumed:e.video_assumed(),
+    return {result, first, times, hint, width, height, rotation:e.video_rotation(),
+      hlg:e.video_hlg(), assumed:e.video_assumed(),
       depth:e.video_depth(), chroma:e.video_chroma()};
   } finally {
     e.video_close();
@@ -55,19 +57,31 @@ function read(file, {scale=1, assumed=1, short=false}={}) {
 function original(file) {
   return run("ffmpeg", ["-i", file, "-frames:v", "1", "-f", "rawvideo", "-"]);
 }
-// Independent check of every sample on the first reduced 10-bit I420 picture.
-function reduced(raw) {
-  assert.equal(raw.length, 1920 * 1080 * 3);
-  const pixels = Buffer.alloc(640 * 360 * 3 / 2);
+// Write the fixed-point tkhd matrix of a generated, single-track movie.
+function matrix(file, values) {
+  const data = fs.readFileSync(path.join(directory, file));
+  const start = data.indexOf("tkhd");
+  assert(start>0 && data[start+4]===0);
+  const at = start + 44;
+  assert.equal(data.readInt32BE(at), 65536);
+  assert.equal(data.readInt32BE(at+32), 1<<30);
+  values.forEach((value,i) => data.writeInt32BE(value*(i%3===2 ? 1<<30 : 65536), at+i*4));
+  fs.writeFileSync(path.join(directory, "matrix.mov"), data);
+  return "matrix.mov";
+}
+// Independent check of every sample on a reduced, auto-oriented 10-bit I420 picture.
+function reduced(raw, w=1920, h=1080, factor=3) {
+  assert.equal(raw.length, w * h * 3);
+  const pixels = Buffer.alloc(w * h * 3 / (2*factor*factor));
   let dst=0, src=0;
-  for (const width of [1920,960,960]) {
-    const height = width * 9/16;
-    for (let y=0; y<height; y+=3) {
-      for (let x=0; x<width; x+=3) {
+  for (const sub of [1,2,2]) {
+    const width=w/sub, height=h/sub;
+    for (let y=0; y<height; y+=factor) {
+      for (let x=0; x<width; x+=factor) {
         let sum=0;
-        for (let i=0; i<9; ++i)
-          sum += raw.readUInt16LE(src + 2 * ((y + Math.floor(i/3)) * width + x + i%3));
-        pixels[dst++] = Math.min(255, Math.round(sum / 36));
+        for (let i=0; i<factor*factor; ++i)
+          sum += raw.readUInt16LE(src + 2 * ((y + Math.floor(i/factor)) * width + x + i%factor));
+        pixels[dst++] = Math.min(255, Math.round(sum / (factor*factor*4)));
       }
     }
     src += 2 * width * height;
@@ -84,6 +98,31 @@ try {
   assert.equal(sdr.assumed, 0);
   assert.equal(sdr.times.length, 6);
   assert(sdr.first.equals(original("sdr.mp4")));
+  assert.equal(read("sdr.mp4", {scale:3}).result, -5);
+  assert.equal(read("sdr.mp4", {scale:0}).result, -5);
+  for (const [cw, values] of [
+    [90, [0,1,0,-1,0,0,360,0,1]],
+    [180, [-1,0,0,0,-1,0,640,360,1]],
+    [270, [0,-1,0,1,0,0,0,640,1]],
+    [90, [0,1,0,-1,0,0,0,0,1]],
+  ]) {
+    const rotated=matrix("sdr.mp4",values), got=read(rotated);
+    assert.equal(got.result,0);
+    assert.equal(got.rotation,cw);
+    assert.deepEqual([got.width,got.height],cw===180 ? [640,360] : [360,640]);
+    assert(got.first.equals(original(rotated)), "FFmpeg orientation "+cw);
+  }
+  for (const values of [
+    [-1,0,0,0,1,0,640,0,1], [1,0,0,0.5,1,0,0,0,1],
+    [0,1,0,-1,0,0,359,0,1], [1,0,0,0,1,0,1,0,1],
+    [1,0,0.25,0,1,0,0,0,1],
+  ]) assert.equal(read(matrix("sdr.mp4",values)).result,-13);
+  generate("sar.mov", ["-vf","setsar=4/3",...avc]);
+  assert.equal(read("sar.mov").result,-14);
+  generate("portrait.mov", ["-vf","transpose=clock",...avc]);
+  const portrait = read("portrait.mov");
+  assert.deepEqual([portrait.result,portrait.rotation,portrait.width,portrait.height],[0,0,360,640]);
+  assert(portrait.first.equals(original("portrait.mov")));
   assert.equal(read("sdr.mp4", {short:true}).result, -12);
   generate("missing.mp4", avc);
   assert.equal(read("missing.mp4", {assumed:0}).result, -8);
@@ -124,7 +163,19 @@ try {
     assert.equal(got.times.length, 24);
     assert(got.first.equals(reduced(original(file))), file);
   }
-  console.log("Decoder checks passed. SDR, HLG VFR, source times, I420 pixels, formats and refusals.");
+  run("ffmpeg", ["-nostdin", "-filter_threads", "1", "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=30",
+    "-frames:v","6","-vf","format=yuv420p10le,setparams=range=tv:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
+    "-c:v","libx265","-preset","ultrafast","-tag:v","hvc1","-x265-params","pools=2:frame-threads=1:log-level=error","uhd.mov"]);
+  const phone=matrix("uhd.mov",[0,1,0,-1,0,0,2160,0,1]);
+  const upright=original(phone);
+  for (const scale of [2,6]) {
+    const got=read(phone,{scale,assumed:0});
+    assert.equal(got.result,0);
+    assert.equal(got.times.length,6);
+    assert.deepEqual([got.hlg,got.depth,got.rotation,got.width,got.height],[1,10,90,2160/scale,3840/scale]);
+    assert(got.first.equals(reduced(upright,2160,3840,scale)), "UHD oriented scale "+scale);
+  }
+  console.log("Decoder checks passed. Portrait, rotation, UHD reduction, SDR, HLG VFR, source times, I420 pixels, formats and refusals.");
 } finally {
   fs.rmSync(directory, {recursive:true, force:true});
 }

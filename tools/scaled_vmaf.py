@@ -17,9 +17,9 @@ import sys
 LIMIT = 256 * 1024**2
 MAX_PICTURES = 4096
 PIXELS = MAX_PICTURES * 640 * 360
-SOURCE_PIXELS = MAX_PICTURES * 1920 * 1080
+SOURCE_PIXELS = MAX_PICTURES * 3840 * 2160
 JOB_TIMEOUT = 240
-INPUT = ['-threads', '2', '-protocol_whitelist', 'file', '-max_pixels', '2073600']
+INPUT = ['-threads', '2', '-protocol_whitelist', 'file', '-max_pixels', '8294400']
 MOV = {'.mp4', '.m4v', '.mov', '.qt'}
 TYPES = MOV | {'.mkv', '.webm', '.mxf', '.nut', '.avi', '.ts'}
 CODECS = {'h264', 'hevc', 'prores', 'dnxhd', 'mpeg2video', 'mpeg4', 'ffv1', 'v210',
@@ -108,6 +108,48 @@ def snapshot(path, folder, side):
     return dest, digest.hexdigest()
 
 
+def dimensions(w, h, source=False):
+    short, long = sorted((w, h))
+    return (180 <= short <= (2160 if source else 1080) and
+            320 <= long <= (3840 if source else 1920) and
+            not (w % 2 or h % 2) and long <= 4 * short)
+
+
+def display_rotation(entry, width, height, side):
+    # ffprobe rounds angles, so a right-angle number alone is insufficient.
+    # The last row may translate the rotated rectangle to a positive origin.
+    code = 'rotation-' + side
+    matrices = [d for d in entry.get('side_data_list', [])
+                if 'displaymatrix' in d or 'rotation' in d or
+                'displaymatrix' in d.get('side_data_type', '').lower().replace(' ', '')]
+    if not matrices:
+        return None
+    require(len(matrices) == 1, code)
+    matrix = matrices[0]
+    rows = matrix.get('displaymatrix', '').strip().splitlines()
+    require(len(rows) == 3 and all(re.fullmatch(r'[0-9a-fA-F]{8}:(?:\s+-?\d{1,11}){3}\s*', r)
+                                   for r in rows), code)
+    a, b, u, c, d, v, x, y, z = [int(n) for r in rows for n in r[9:].split()]
+    one = 1 << 16
+    rotation = {(one, 0, 0, one): 0, (0, one, -one, 0): 90,
+                (-one, 0, 0, -one): 180, (0, -one, one, 0): 270}.get((a, b, c, d))
+    require(rotation is not None and u == v == 0 and z == 1 << 30 and
+            (x, y) in ((0, 0), (max(0, -a*width, -c*height), max(0, -b*width, -d*height))) and
+            type(matrix.get('rotation')) is int and -matrix['rotation'] % 360 == rotation, code)
+    return rotation
+
+
+def fit_hd(target):
+    scale = min(1, Fraction(1920, max(target)), Fraction(1080, min(target)))
+    return [picture.even(n * scale) for n in target]
+
+
+def fit_duration(target, counts):
+    if target[0] * target[1] * max(counts) <= PIXELS:
+        return target
+    return [360, 640] if target[1] > target[0] else [640, 360]
+
+
 def inspect(media, path, settings, assume, side):
     profile = 'profile-' + side
     try:
@@ -118,7 +160,7 @@ def inspect(media, path, settings, assume, side):
     # before decoding and require exactly one decoded picture per packet.
     info = json.loads(media.run('ffprobe', '-v', 'error', *args, '-select_streams', 'v',
                                '-read_intervals', f'%+#{MAX_PICTURES+1}', '-count_packets',
-                               '-show_entries', 'stream=width,height,nb_frames,nb_read_packets,codec_name,avg_frame_rate:stream_side_data=side_data_type,dv_profile,dv_bl_signal_compatibility_id',
+                               '-show_entries', 'stream=width,height,nb_frames,nb_read_packets,codec_name,avg_frame_rate:stream_side_data=side_data_type,dv_profile,dv_bl_signal_compatibility_id,displaymatrix,rotation',
                                '-of', 'json', str(path)).stdout)
     require(len(info.get('streams', [])) == 1, 'track-' + side)
     header = info['streams'][0]
@@ -126,9 +168,10 @@ def inspect(media, path, settings, assume, side):
     n = int(header.get('nb_read_packets', '0'))
     w, h = header.get('width', 0), header.get('height', 0)
     require(1 <= n <= MAX_PICTURES and int(header.get('nb_frames', n)) == n and
-            320 <= w <= 1920 and 180 <= h <= 1080 and
-            max(w,h) <= 4*min(w,h) and n*w*h <= SOURCE_PIXELS, profile)
-    stream, frames = scan.probe(path, media)
+            dimensions(w, h, source=True) and n*w*h <= SOURCE_PIXELS, profile)
+    rotation = display_rotation(header, w, h, side) or 0
+    stream, frames = scan.probe(path, media, display_matrix=True)
+    require(all(display_rotation(f, w, h, side) in (None, rotation) for f in frames), 'rotation-' + side)
     require(n == len(frames) and all((f['width'], f['height']) == (w, h)
             and f.get('interlaced_frame') == 0 and f.get('repeat_pict') == 0 for f in frames), profile)
     require(all(re.fullmatch(r'yuv(?:j?4(?:20|22|44)p|4(?:20|22|44)p1[02]le)',
@@ -170,14 +213,18 @@ def inspect(media, path, settings, assume, side):
     def layout(target):
         try:
             working = picture.plan(dict(streams=[stream], frames=frames), dict(settings, scan='off', target=target),
-                                   allow_12bit=True, hlg_codes=hlg)
+                                   allow_12bit=True, hlg_codes=hlg, clockwise=rotation)
         except ValueError:
             raise Failure(profile) from None
         require(working['tagged_range'] in (None, working['range']), 'color-' + side)
         tw, th = working['target']
-        require(320 <= tw <= 1920 and 180 <= th <= 1080, profile)
-        working.update(codec=header['codec_name'], container=path.suffix[1:], dolby_vision_base=dolby)
-        recipe.update(working=working, filter=working['filter'])
+        if not target and fit_hd([tw, th]) != [tw, th]:
+            recipe['fit_hd'] = True
+            return layout(fit_hd([tw, th]))
+        require(dimensions(tw, th), profile)
+        working.update(codec=header['codec_name'], container=path.suffix[1:], dolby_vision_base=dolby,
+                       rotation=rotation)
+        recipe.update(working=working, filter=working['filter'], manual_rotation=bool(rotation))
     layout(settings['target'])
     recipe.update(assumed=missing, hlg=hlg, rate=rate, layout=layout)
     return recipe
@@ -193,11 +240,12 @@ def ordered(pairs, counts):
     return pairs
 
 
-def match_options(counts):
-    if max(counts) <= 2048:
+def match_options(counts, target=None):
+    # regional_decode.rs bounds each input by picture count AND decoded pixels.
+    if max(counts) <= 2048 and (target is None or math.prod(target)*max(counts) <= 128*1024**2):
         return scan.SCALED_VMAF_MATCH
     # The CLI's regional flag also enables enhanced tracking. Above its
-    # 2,048-picture cap, omit only the regional pass. Keep the same thumbnail
+    # picture or pixel cap, omit only the regional pass. Keep the same thumbnail
     # profile as the short-file path and the browser's Options::enhanced().
     base = tuple(flag for flag in scan.SCALED_VMAF_MATCH if flag != '--regional-recovery')
     return (*base, '--temporal', '--check-mixes', '--recover-overlays', '--texture',
@@ -205,7 +253,7 @@ def match_options(counts):
 
 
 def match(media, prepared, recipes, counts):
-    options = match_options(counts)
+    options = match_options(counts, recipes[0].get('working', {}).get('target'))
     proc = subprocess.run([media.tools['framealign'], *options,
                            '--', *prepared], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, env={**os.environ, 'FRAMEALIGN_FFMPEG': str(media.tools['ffmpeg'])},
@@ -308,12 +356,13 @@ def score(files, settings, tools, folder, replay=None, *, phase=lambda name: Non
         target = recipe['working']['target']
         counts.append(len(recipe['pictures']))
     require(recipes[0]['hlg'] == recipes[1]['hlg'], 'color-B')
-    scaled_for_budget = target[0] * target[1] * max(counts) > PIXELS
+    bounded = fit_duration(target, counts)
+    scaled_for_budget = bounded != target
     if scaled_for_budget:
         # Fit the full presentation into a fixed, bounded grid. Never ignore
         # an explicit target, trim input or discard pictures to make it fit.
         require(not any(o['target'] for o in options), 'profile-' + 'AB'[counts.index(max(counts))])
-        target = [640, 360]
+        target = bounded
         for recipe in recipes:
             recipe['layout'](target)
     for recipe in recipes:
@@ -327,7 +376,7 @@ def score(files, settings, tools, folder, replay=None, *, phase=lambda name: Non
     if (replay is None and 'picture' not in settings and max(counts) <= 64 and all(r['rate'] <= 30 for r in recipes) and
             all(w['container']=='mp4' and w['codec'] in ('h264','hevc') and w['format']=='yuv420p'
                 for w in prepared) and
-            all(w['source'] == [1920, 1080] and w['sar'] == '1' and w['range'] == 'limited'
+            all(w['source'] == [1920, 1080] and not w['rotation'] and w['sar'] == '1' and w['range'] == 'limited'
                 for w in prepared) and not any(r['assumed'] for r in recipes)):
         try:
             phase('scoring')
@@ -372,7 +421,9 @@ def score(files, settings, tools, folder, replay=None, *, phase=lambda name: Non
                   alignment=dict(reference_count=counts[0], candidate_count=counts[1], pairs=pairs),
                   working=dict(target=target, kernel=prepared[0]['kernel'], matching_format=matching_format,
                                scoring_format=scoring_format, scaled_for_budget=scaled_for_budget,
-                               regional_recovery=None if replay is not None else max(counts) <= 2048,
+                               rotation=[p['rotation'] for p in prepared], fit_hd=recipes[0].get('fit_hd', False),
+                               regional_recovery=None if replay is not None else
+                               '--regional-recovery' in match_options(counts, target),
                                assumed709=[r['assumed'] for r in recipes],
                                sources=[p['source'] for p in prepared], pad=[p['pad'] for p in prepared], decks=prepared))
     if recipes[0]['hlg']:

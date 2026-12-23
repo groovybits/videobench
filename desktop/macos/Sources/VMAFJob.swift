@@ -13,7 +13,7 @@ final class VMAFJob: @unchecked Sendable {
     enum Failure: Error {
         case missing, unsupported, cancelled, timeout, invalid
         case format(Deck), size(Deck), decode(Deck), profile(Deck), changed(Deck)
-        case track(Deck), codec(Deck), pixels(Deck)
+        case track(Deck), codec(Deck), pixels(Deck), rotation(Deck)
         case unmatched, model, scoring, space, color(Deck), untagged(Deck)
         var message: String {
             switch self {
@@ -24,7 +24,8 @@ final class VMAFJob: @unchecked Sendable {
             case .track(let side): return "Deck \(side.rawValue) needs exactly one video track. Select a service or extract the required video first."
             case .codec(let side): return "The codec on deck \(side.rawValue) is outside this VMAF profile. Try AVC, HEVC, ProRes, DNx, VP9, AV1, MPEG-2 or FFV1."
             case .pixels(let side): return "Deck \(side.rawValue) needs planar 8, 10 or 12-bit YUV 4:2:0, 4:2:2 or 4:4:4. RGB and alpha need separate preparation."
-            case .profile(let side): return "Deck \(side.rawValue) needs progressive pictures, even dimensions from 320×180 to 1920×1080, up to 60 fps and 4,096 frames. Use automatic sizing for long files. Deck trims do not shorten the file."
+            case .profile(let side): return "Deck \(side.rawValue) needs progressive pictures from 320×180 to 3840×2160 in either orientation, with even sides, up to 4:1, 60 fps and 4,096 frames. Use automatic sizing for UHD or long clips. Deck trims do not shorten the file."
+            case .rotation(let side): return "Deck \(side.rawValue) has an unsupported display transform. Use one fixed right-angle rotation without mirroring, stretching or shifting the picture."
             case .space: return "Free space for temporary pictures and both original files. Allow up to 7 GiB plus the two file sizes for high-depth clips."
             case .untagged(let side): return "Deck \(side.rawValue) is missing color tags. Confirm limited-range BT.709 SDR only if you know the source levels."
             case .color(let side): return "Deck \(side.rawValue) needs compatible color tags. Use two BT.709 SDR files or two tagged, limited 10-bit BT.2020 HLG files for a code-value diagnostic. PQ and mixed transfers are unsupported."
@@ -54,6 +55,7 @@ final class VMAFJob: @unchecked Sendable {
                 case "scaled-codec-\(side.rawValue)": return .codec(side)
                 case "scaled-pixels-\(side.rawValue)": return .pixels(side)
                 case "scaled-profile-\(side.rawValue)": return .profile(side)
+                case "scaled-rotation-\(side.rawValue)": return .rotation(side)
                 case "scaled-color-\(side.rawValue)": return .color(side)
                 case "scaled-untagged-\(side.rawValue)": return .untagged(side)
                 case "scaled-decode-\(side.rawValue)": return .decode(side)
@@ -242,6 +244,7 @@ final class VMAFJob: @unchecked Sendable {
             struct Working: Decodable {
                 let target: [Int]
                 let sources: [[Int]]
+                let rotation: [Int]?
                 let assumed709: [Bool]
                 let kernel: String
             }
@@ -259,11 +262,17 @@ final class VMAFJob: @unchecked Sendable {
             guard plan.sources.count == 2, plan.assumed709.count == 2,
                   ["bilinear", "bicubic", "lanczos"].contains(plan.kernel),
                   counts.allSatisfy({ (1...4096).contains($0) }) else { throw Failure.invalid }
+            if let degrees = plan.rotation {
+                guard degrees.count == 2, degrees.allSatisfy({ [0, 90, 180, 270].contains($0) })
+                else { throw Failure.invalid }
+            }
             for (k, source) in plan.sources.enumerated() {
                 for (index, size) in [source, plan.target].enumerated() {
-                    guard size.count == 2, (320...1920).contains(size[0]), (180...1080).contains(size[1]),
+                    guard size.count == 2,
+                          (320...(index == 0 ? 3840 : 1920)).contains(max(size[0],size[1])),
+                          (180...(index == 0 ? 2160 : 1080)).contains(min(size[0],size[1])),
                           size.allSatisfy({ $0.isMultiple(of: 2) }),
-                          size[0]*size[1]*counts[k] <= (index == 0 ? 8_493_465_600 : 943_718_400),
+                          size[0]*size[1]*counts[k] <= (index == 0 ? 4096*3840*2160 : 943_718_400),
                           max(size[0],size[1]) <= 4*min(size[0],size[1]) else { throw Failure.invalid }
                 }
             }

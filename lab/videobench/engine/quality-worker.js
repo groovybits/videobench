@@ -2,7 +2,7 @@
 // This worker handles one pair of completed local files. No video is sent out.
 import {readTrack} from './avc-clock.js?v=beta10';
 import {checkScoringFile} from '../quick-encode.js?v=scale123';
-import {createScorer} from './vmaf-wasm.js?v=inputs12';
+import {createScorer} from './vmaf-wasm.js?v=phone132';
 
 const budget=134217728;
 const limit=(width,height)=>Math.min(2048,Math.floor(budget/(width*height)));
@@ -10,24 +10,26 @@ const hex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'
 const digest=async bytes=>hex(await crypto.subtle.digest('SHA-256',bytes));
 const status=message=>self.postMessage({status:message});
 const check=(yes,msg)=>{if(!yes)throw Error(msg);};
-const moduleHash='3c62336d8d40aa12218dedcad3641a876100a897c0f7bc35961d9352291be8ae';
+const moduleHash='81af0770a0f9e526354249b21a239f6566cef29e141dd153996f19ce02604071';
 
 // Decode only a user-selected File, in the disposable scoring worker. The
 // module can request byte ranges of this file and has no host filesystem.
-const decoderHash='0520480fc6cd96c7cadd1833d01a71f2e86965396caf4f5a08e65781ec6a4c51';
+const decoderHash='df3027ccdef025bacd05490a4da3a97a2ccfa393110741936f194199922b6753';
 const reasons=[
     '', 'Choose a nonempty recording up to 256 MiB.',
     'Unrecognized container. Choose a self-contained movie or recording.',
     'Choose one video track. Extract the desired program first for a multiplex.',
     'The local decoder does not support this codec or pixel format.',
-    'Use even dimensions from 320 × 180 to 1920 × 1080, square pixels and no rotation.',
+    'Use even dimensions from 320 × 180 to 3840 × 2160 in either orientation, up to a 4:1 aspect ratio.',
     'Deinterlace fields before measuring picture quality.',
     'The color profile is unsupported. Use BT.709 SDR or two limited-range BT.2020 HLG clips.',
     'Missing color tags. Confirm limited BT.709 SDR only if known, then retry.',
     'The video needs distinct, increasing presentation times up to 120 fps.',
     'The decoder could not read a complete video sequence.',
     'The decoder reached its memory or picture limit.',
-    'The local file could not be read. Select it again.'
+    'The local file could not be read. Select it again.',
+    'Unsupported display transform. Export an upright copy without mirroring or a custom transform.',
+    'This recording uses non-square pixels. Export with square pixels before scoring.'
 ];
 let decoderModule;
 function checked(code) {
@@ -36,7 +38,7 @@ function checked(code) {
 }
 async function openLocal(file,assume709) {
     if(!decoderModule) {
-        const response=await fetch(new URL('./decoder.wasm?v=inputs12',import.meta.url),{
+        const response=await fetch(new URL('./decoder.wasm?v=phone132',import.meta.url),{
             mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'
         });
         check(response.ok,'The extended decoder is unavailable. Refresh the player.');
@@ -70,16 +72,30 @@ function codecName(e) {
 }
 function planeData(e,pos,deck) {
     check(e.video_width()===deck.original[0] && e.video_height()===deck.original[1] &&
-        !!e.video_hlg()===deck.hlg && e.video_depth()===deck.depth && e.video_chroma()===deck.chroma,
+        e.video_rotation()===deck.rotation && !!e.video_hlg()===deck.hlg && e.video_depth()===deck.depth && e.video_chroma()===deck.chroma,
         'The picture size, color or pixel format changed within this recording.');
     return new Uint8Array(e.memory.buffer,pos,deck.width*deck.height*3/2);
+}
+// The decoder supplies upright I420. Limit the scoring surface independently
+// from the input resolution and retain the orientation for long comparisons.
+function scoringGrid([w,h],count) {
+    const factor=Math.min(1,1920/Math.max(w,h),1080/Math.min(w,h));
+    const hd=[w,h].map(n=>2*Math.round(n*factor/2));
+    const reduced=count*hd[0]*hd[1]>943718400;
+    return {target:reduced ? (h>w ? [360,640]:[640,360]) : hd, reduced, fitHD:factor<1};
+}
+function inputScale(w,h,count) {
+    // Don't average away detail on a lower-resolution B. Only use an
+    // integer box reduction if both planes land on an even scoring grid.
+    const {target}=scoringGrid([w,h],count);
+    return [6,3,2].find(n=>w===target[0]*n && h===target[1]*n) ?? 1;
 }
 async function decodeLocal(file,assume709,side) {
     const e=await openLocal(file,assume709);
     try {
         const w=e.video_width(), h=e.video_height(), hint=e.video_count_hint();
         check(hint<=4096,'Choose a clip with up to 4,096 frames.');
-        const scale=w===1920 && h===1080 && hint*w*h>943718400 ? 3:1;
+        const scale=inputScale(w,h,hint);
         if(scale!==1) checked(e.video_output_scale(scale));
         const times=[], samples=[];
         let sample, deck;
@@ -91,10 +107,13 @@ async function decodeLocal(file,assume709,side) {
             if(!deck) {
                 const original=[e.video_width(),e.video_height()];
                 const [width,height]=original.map(n=>n/scale);
-                check(original.every(n=>n>0 && !(n%2)) && width>=320 && height>=180 &&
-                    original[0]<=1920 && original[1]<=1080,'Unsupported video dimensions.');
+                const rotation=e.video_rotation();
+                check([0,90,180,270].includes(rotation),reasons[13]);
+                check(original.every(n=>n>0 && n%(scale*2)===0) &&
+                    Math.min(width,height)>=180 && Math.max(width,height)>=320 &&
+                    Math.max(...original)<=3840 && Math.min(...original)<=2160,reasons[5]);
                 sample=signature(width,height);
-                deck={file,times,samples,width,height,original,scale,assume709,
+                deck={file,times,samples,width,height,original,scale,rotation,assume709,
                     ffmpeg:true,origin:time,depth:e.video_depth(),chroma:e.video_chroma(),
                     codec:codecName(e),hlg:!!e.video_hlg(),assumed:false};
             }
@@ -130,7 +149,7 @@ async function* replayLocal(deck,ids) {
 }
 
 async function loadScorer(width,height) {
-    const response=await fetch(new URL('./vmaf.wasm?v=inputs12',import.meta.url),{
+    const response=await fetch(new URL('./vmaf.wasm?v=phone132',import.meta.url),{
         mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-cache'
     });
     check(response.ok,'The local scoring engine is unavailable.');
@@ -345,33 +364,38 @@ async function score(decks,pairs) {
     check(pairs.length && pairs.length<=Math.min(...counts) && pairs.every((p,i)=>p.length===3 &&
         p.every(Number.isInteger) && p[2]>=0 && p[2]<=64 && counts.every((n,s)=>p[s]>=0 && p[s]<n &&
         (!i || p[s]>pairs[i-1][s]))),'The pair list is invalid.');
-    const hashes=[];
-    for(const deck of decks) hashes.push(await digest(await deck.file.arrayBuffer()));
-    status('Starting local VMAF…');
-    const [sw,sh]=decks[0].original??[decks[0].width,decks[0].height];
-    const reduced=Math.max(...counts)*sw*sh>943718400;
-    const width=reduced?640:sw, height=reduced?360:sh;
-    const transforms=decks.map(d=>fit(d,{width,height}));
+    const hashes=decks.map(d=>d.hash);
+    const display=decks.map(d=>d.original??[d.width,d.height]);
+    const rotation=decks.map(d=>d.rotation??0);
+    const sources=display.map(([w,h],i)=>rotation[i]%180 ? [h,w]:[w,h]);
+    const {target:[width,height],reduced,fitHD}=scoringGrid(display[0],Math.max(...counts));
+    status('Starting local VMAF · '+width+'×'+height+'…');
+    // Byte-identical uploads can share a decoder only when the normal
+    // alignment actually requested the same picture on both sides.
+    const shared=decks[0]===decks[1] && pairs.every(([a,b])=>a===b);
+    const active=shared ? [decks[0]] : decks;
+    const transforms=active.map(d=>fit(d,{width,height}));
     const scorer=await loadScorer(width,height);
-    const streams=decks.map((d,i)=>(d.ffmpeg?replayLocal:pictures)(d,pairs.map(p=>p[i])));
+    const streams=active.map((d,i)=>(d.ffmpeg?replayLocal:pictures)(d,pairs.map(p=>p[i])));
     try {
         for(let i=0;i<pairs.length;i++) {
             status('Scoring pair '+(i+1)+' of '+pairs.length+'…');
             const [a,b]=await Promise.all(streams.map(s=>s.next()));
-            check(!a.done && !b.done,'An input ended before its last match.');
-            scorer.add(transforms[0].apply(a.value),transforms[1].apply(b.value));
+            check(!a.done && (shared || !b.done),'An input ended before its last match.');
+            const reference=transforms[0].apply(a.value);
+            scorer.add(reference,shared ? reference : transforms[1].apply(b.value));
         }
         check((await Promise.all(streams.map(s=>s.next()))).every(step=>step.done),'Unexpected extra output.');
     } finally {await Promise.all(streams.map(s=>s.return()));}
     const frames=scorer.finish();
     check(frames.length===pairs.length,'Incomplete VMAF result.');
     return {version:'3.2.1',engine:'videobench-web-vmaf/2',frames,source_sha256:hashes,
-        working:{target:[width,height],sources:decks.map(d=>d.original??[d.width,d.height]),kernel:'bicubic',
+        working:{target:[width,height],sources,rotation,fit_hd:fitHD,kernel:'bicubic',
             scoring_format:'yuv420p',scaled_for_budget:reduced,
             diagnostic:decks[0].hlg?'hlg-code-values':undefined,
             decks:decks.map(d=>({codec:d.codec??'h264',depth:d.depth??8,chroma:d.chroma??420,
-                origin_us:d.origin??0,box_reduction:d.scale??1})),
-            pad:transforms.map(t=>t.pad),assumed709:decks.map(d=>d.assumed)},
+                origin_us:d.origin??0,box_reduction:d.scale??1,rotation:d.rotation??0})),
+            pad:decks.map((_,i)=>transforms[shared?0:i].pad),assumed709:decks.map(d=>d.assumed)},
         models:{neg:'vmaf_v0.6.1neg',v1:'vmaf_v1.0.16_3d0h',legacy:'vmaf_v0.6.1'},vmaf_alias:'neg',
         alignment:{reference_count:counts[0],candidate_count:counts[1],pairs}};
 }
@@ -385,6 +409,12 @@ self.onmessage=async ({data})=>{
             for(const [i,file] of data.files.entries()) {
                 status('Checking deck '+'AB'[i]+'…');
                 try {
+                    const hash=await digest(await file.arrayBuffer());
+                    if(i===1 && file.size===inputs[0].file.size && hash===inputs[0].hash) {
+                        status('Identical recordings · Reusing the verified picture sequence…');
+                        inputs.push(inputs[0]);
+                        continue;
+                    }
                     const assume=data.assume709===true;
                     let deck;
                     if(self.VideoDecoder) {
@@ -392,6 +422,7 @@ self.onmessage=async ({data})=>{
                         catch { /* A different container, codec or profile may be readable by FFmpeg. */ }
                     }
                     if(!deck) deck=await decodeLocal(file,assume,'AB'[i]);
+                    deck.hash=hash;
                     inputs.push(deck);
                 }
                 catch(e) {throw Error('Deck '+'AB'[i]+' · '+e.message);}

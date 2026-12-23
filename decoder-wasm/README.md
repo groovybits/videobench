@@ -41,10 +41,14 @@ decoder-source.zip and DECODER-NOTICE.txt beside the module when distributing it
   array views after memory grows. Call _initialize() once.
 * video_open(fileSize, assume709) returns zero on success. Pass 1 only when
   the caller explicitly declares missing SDR tags as limited BT.709.
-  video_width() and video_height() are source dimensions.
+  video_width() and video_height() are full upright display dimensions.
+  video_rotation() gives the applied clockwise angle in degrees.
   video_count_hint() is the stream frame count or zero if unknown.
-  Before reading any pictures, video_output_scale(3) optionally reduces
-  1920×1080 to 640×360. Default divisor 1 leaves luma size unchanged.
+  Before reading any pictures, video_output_scale(divisor) accepts 1
+  (default), 2, 3 or 6 when both edges divide to even integer sizes.
+  Divide the reported width and height by the divisor for the I420 grid.
+  For example, a 3840×2160 movie rotated 90° returns 2160×3840 and
+  divisor 6 gives upright 360×640 output.
 * video_next() returns a byte offset valid until the next call, zero at
   end, or a negative error. At output width W and height H, read W×H luma
   bytes and W×H/4 bytes each of Cb and Cr. Copy any data needed later.
@@ -55,18 +59,25 @@ decoder-source.zip and DECODER-NOTICE.txt beside the module when distributing it
 * Errors are −1 size/state, −2 container, −3 video track, −4 codec or pixel
   format, −5 geometry or scale, −6 fields/repeated picture, −7 color,
   −8 missing declaration, −9 timestamp, −10 decode, −11 resource limit,
-  −12 file read.
+  −12 file read, −13 unsupported or changing display matrix, −14 non-square
+  pixel aspect ratio.
 
 ## Scope
 
 MOV/MP4, Matroska/WebM, MPEG-TS, MXF and AVI demuxers are built in.
 See build.py for the decoder list. Container, codec, timestamps, geometry
 and color must all qualify. Only one non-cover video track is allowed.
-Frames must be progressive, unrotated, square-pixel, even 320×180 through
-1920×1080, at most 4:1 in either direction. The decoder limits each source
+Frames must be progressive, square-pixel and even in both dimensions.
+The short side must be 180–2160 pixels and the long side 320–3840, at
+most 4:1 in either direction. Native portrait and landscape work. A fixed
+display matrix may specify 0°, 90°, 180° or 270° with no translation or
+the exact offset that moves the rotated picture into its visible bounds.
+Mirrors, scaling, shear, arbitrary translations and conflicting packet or
+frame matrices are rejected. The decoder limits each source
 to 256 MiB, 4,096 pictures and approximately 120 fps with strictly increasing
-timestamps. Memory is capped at 192 MiB per instance. The player may apply
-additional limits.
+timestamps. Memory grows on demand up to 384 MiB per instance. Large
+reference buffers can still exceed this cap. The player may apply additional
+limits.
 
 Supported input planes are equal-depth 8–16-bit planar YUV 4:2:0, 4:2:2 or
 4:4:4. Conversion uses an integer box average over each output sample's

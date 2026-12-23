@@ -1,5 +1,10 @@
 # GroovyVideoBench changes
 
+## Beta 13 development · Phone VMAF and Mac 12.6
+
+* [Score portrait video and quarter-turn MOV recordings](NATIVE-VMAF.md#phone-recordings) using the displayed picture orientation. The automatic scoring grid fits up to HD and keeps portrait clips upright when reducing long comparisons. Input sizes now include UHD.
+* View the applied rotation and scoring grid. Identical files can share a browser decoder when the matched indices agree. Scores still come from the matched pictures. [Generated checks](tests/ui/phone-vmaf.cjs) cover same-file scoring, an upright encode, a refused 45° transform and a rotated 10-bit HEVC HLG recording.
+
 ## Beta 13 development · Scene review and Mac 12.5
 
 * Open [Picture → Review markers](ANALYZERS.md#review-markers) to jump between short repeats, inspect possible breaks or review a brief change. Unpaired pictures stay visible on their own clock. Export the evidence and available partner times as CSV.

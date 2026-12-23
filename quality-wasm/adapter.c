@@ -19,7 +19,9 @@ static unsigned width,height,count,max_pairs;
 static uint8_t *data;
 static int closed;
 PUBLIC("start") int start(unsigned w,unsigned h) {
-    if(w<320 || h<180 || w>1920 || h>1080 || (w|h)&1 || ctx || closed) return -1;
+    const unsigned longer=w>h?w:h, shorter=w<h?w:h;
+    if(longer<320 || longer>1920 || shorter<180 || shorter>1080 ||
+       ((w|h)&1) || ctx || closed) return -1;
     max_pairs=943718400u/(w*h);
     if(max_pairs>4096) max_pairs=4096;
     width=w; height=h;

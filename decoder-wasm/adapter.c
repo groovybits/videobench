@@ -25,6 +25,9 @@ static AVStream *track;
 static uint8_t *pixels;
 static int bytes, pos, reads, failure, video, draining, frames, assume, assumed;
 static int w, h, chroma, depth, hlg, scale, source_fmt, packets;
+static int rotation;
+static const int32_t identity[] = {65536,0,0,0,65536,0,0,0,1073741824};
+static int32_t transform[9];
 static int64_t time_us;
 
 static int read_cb(void *opaque, uint8_t *out, int n) {
@@ -65,10 +68,11 @@ EXPORT(video_close) void video_close(void) {
     avio_context_free(&io);
     av_freep(&pixels);
     track = NULL;
-    bytes = w = h = depth = chroma = hlg = assumed = 0;
+    bytes = w = h = depth = chroma = hlg = assumed = rotation = 0;
 }
-EXPORT(video_width) int video_width(void) {return w;}
-EXPORT(video_height) int video_height(void) {return h;}
+EXPORT(video_width) int video_width(void) {return rotation % 180 ? h : w;}
+EXPORT(video_height) int video_height(void) {return rotation % 180 ? w : h;}
+EXPORT(video_rotation) int video_rotation(void) {return rotation;}
 EXPORT(video_depth) int video_depth(void) {return depth;}
 EXPORT(video_chroma) int video_chroma(void) {return chroma;}
 EXPORT(video_hlg) int video_hlg(void) {return hlg;}
@@ -79,21 +83,40 @@ EXPORT(video_count_hint) int video_count_hint(void) {
     return track && track->nb_frames > 0 ? (int)FFMIN(INT32_MAX,track->nb_frames) : 0;
 }
 EXPORT(video_output_scale) int video_output_scale(int divisor) {
-    if (!track || frames || (divisor != 1 && !(divisor == 3 && w == 1920 && h == 1080)))
+    if (!track || frames || (divisor != 1 && divisor != 2 && divisor != 3 && divisor != 6) ||
+        w % (2 * divisor) || h % (2 * divisor))
         return -5;
     scale = divisor;
     return 0;
 }
-static int bad_matrix(const uint8_t *data, size_t length) {
-    static const int32_t identity[] = {65536,0,0,0,65536,0,0,0,1073741824};
-    return length != sizeof(identity) || memcmp(data,identity,sizeof(identity)) != 0;
+// ISO display matrices use row vectors. Accept only an exact quarter turn
+// about the origin or the same turn translated to the upright picture bounds.
+static int orientation(const AVPacketSideData *matrix) {
+    if (matrix && matrix->size != sizeof(transform)) return -13;
+    if (matrix) memcpy(transform, matrix->data, sizeof(transform));
+    else memcpy(transform, identity, sizeof(transform));
+    const int32_t *m = transform;
+    if (m[2] || m[5] || m[8] != (1 << 30)) return -13;
+    const int one = 1 << 16;
+    if (m[0] == one && !m[1] && !m[3] && m[4] == one) rotation = 0;
+    else if (!m[0] && m[1] == one && m[3] == -one && !m[4]) rotation = 90;
+    else if (m[0] == -one && !m[1] && !m[3] && m[4] == -one) rotation = 180;
+    else if (!m[0] && m[1] == -one && m[3] == one && !m[4]) rotation = 270;
+    else return -13;
+    int x = rotation == 90 ? h : rotation == 180 ? w : 0;
+    int y = rotation == 270 ? w : rotation == 180 ? h : 0;
+    if ((m[6] || m[7]) && (m[6] != x * one || m[7] != y * one)) return -13;
+    return 0;
+}
+static int changed_matrix(const uint8_t *data, size_t length) {
+    return length != sizeof(transform) || memcmp(data,transform,sizeof(transform)) != 0;
 }
 static int nonsquare(AVRational ratio) {
     return ratio.num && ratio.num != ratio.den;
 }
 static int start(void) {
     av_log_set_level(AV_LOG_QUIET);
-    av_max_alloc(32*1024*1024);
+    av_max_alloc(64*1024*1024);
     fmt = avformat_alloc_context();
     if (!fmt) return -11;
     uint8_t *buffer = av_malloc(CHUNK);
@@ -125,9 +148,10 @@ static int start(void) {
     h=params->height;
     const AVPacketSideData *matrix = av_packet_side_data_get(params->coded_side_data,params->nb_coded_side_data,
                                                                AV_PKT_DATA_DISPLAYMATRIX);
-    if (w<320 || h<180 || w>1920 || h>1080 || (w|h)&1 || w>4*h || h>4*w ||
-        nonsquare(track->sample_aspect_ratio) || nonsquare(params->sample_aspect_ratio) ||
-        (matrix && bad_matrix(matrix->data,matrix->size))) return -5;
+    int small=FFMIN(w,h), large=FFMAX(w,h);
+    if (small<180 || large<320 || small>2160 || large>3840 || (w|h)&1 || large>4*small) return -5;
+    if (orientation(matrix)<0) return -13;
+    if (nonsquare(track->sample_aspect_ratio) || nonsquare(params->sample_aspect_ratio)) return -14;
     if (params->field_order != AV_FIELD_UNKNOWN && params->field_order != AV_FIELD_PROGRESSIVE) return -6;
     if (track->time_base.num<=0 || track->time_base.den<=0) return -9;
     codec = avcodec_alloc_context3(decoder);
@@ -135,7 +159,7 @@ static int start(void) {
     packet = av_packet_alloc();
     if (!codec || !frame || !packet || avcodec_parameters_to_context(codec,params)<0) return -11;
     codec->thread_count = 1;
-    codec->max_pixels = 2048*1152; // allow codec padding, check visible size on every frame
+    codec->max_pixels = 4096*2304; // allow codec padding, check visible size on every frame
     codec->pkt_timebase = track->time_base;
     codec->err_recognition |= AV_EF_EXPLODE;
     if (avcodec_open2(codec,decoder,NULL)<0) return -4;
@@ -162,8 +186,9 @@ static int combine(int frame_value, int source_value, int unknown) {
 static int metadata(void) {
     const AVCodecParameters *par = track->codecpar;
     AVFrameSideData *matrix = av_frame_get_side_data(frame,AV_FRAME_DATA_DISPLAYMATRIX);
-    if (frame->width!=w || frame->height!=h || nonsquare(frame->sample_aspect_ratio) ||
-        (matrix && bad_matrix(matrix->data,matrix->size))) return -5;
+    if (frame->width!=w || frame->height!=h) return -5;
+    if (matrix && changed_matrix(matrix->data,matrix->size)) return -13;
+    if (nonsquare(frame->sample_aspect_ratio)) return -14;
     if ((frame->flags & AV_FRAME_FLAG_INTERLACED) || frame->repeat_pict) return -6;
     int r=combine(frame->color_range,par->color_range,AVCOL_RANGE_UNSPECIFIED);
     int m=combine(frame->colorspace,par->color_space,AVCOL_SPC_UNSPECIFIED);
@@ -206,11 +231,18 @@ static int metadata(void) {
 }
 static void plane(uint8_t *dest, const uint8_t *src, int stride, int dw, int dh, int sx, int sy) {
     int step=depth>8?2:1, divisor=sx*sy*(1<<(depth-8));
+    // Walk source rows once. Write each box average directly to its upright
+    // position, including chroma, without allocating another full-size plane.
+    int start=0, dx=1, dy=dw;
+    if (rotation==90) { start=dh-1; dx=dh; dy=-1; }
+    if (rotation==180) { start=dw*dh-1; dx=-1; dy=-dw; }
+    if (rotation==270) { start=(dw-1)*dh; dx=-dh; dy=1; }
     for (int y=0; y<dh; ++y) {
         const uint8_t *row=src+y*sy*stride;
+        int at=start+y*dy;
         if (sx==1 && sy==1 && step==1) {
-            memcpy(dest,row,dw);
-            dest+=dw;
+            if (!rotation) memcpy(dest+at,row,dw);
+            else for (int x=0; x<dw; ++x) dest[at+x*dx]=row[x];
             continue;
         }
         for (int x=0; x<dw; ++x) {
@@ -223,7 +255,7 @@ static void plane(uint8_t *dest, const uint8_t *src, int stride, int dw, int dh,
                     for (int i=0; i<sx; ++i) sum+=p[2*i]+256*p[2*i+1];
                 }
             }
-            *dest++=(uint8_t)FFMIN(255,(sum+divisor/2)/divisor);
+            dest[at+x*dx]=(uint8_t)FFMIN(255,(sum+divisor/2)/divisor);
         }
     }
 }
@@ -262,6 +294,11 @@ EXPORT(video_next) int video_next(void) {
         } while (result>=0 && packet->stream_index!=video);
         if (result==AVERROR_EOF) draining=1;
         else if (result<0 || (packet->flags&AV_PKT_FLAG_CORRUPT)) return failure=-10;
+        if (!draining) {
+            size_t length;
+            const uint8_t *matrix=av_packet_get_side_data(packet,AV_PKT_DATA_DISPLAYMATRIX,&length);
+            if (matrix && changed_matrix(matrix,length)) return failure=-13;
+        }
         result=avcodec_send_packet(codec,draining?NULL:packet);
         av_packet_unref(packet);
         if (result<0) return failure=-10;

@@ -7,6 +7,9 @@ configuration. The binary uses the original source with selected demuxers,
 parsers and decoders linked to a custom in-memory I/O adapter.
 https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz
 
+The adapter applies supported quarter-turn display matrices and optional
+integer reduction to all three I420 planes. See README.md for input limits.
+
 Get decoder-source.zip alongside this notice. It includes the corresponding
 source, FFmpeg source archive with individual copyrights and licensing details,
 and README.md with instructions to build, modify, relink and replace the decoder.

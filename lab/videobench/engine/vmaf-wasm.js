@@ -3,8 +3,9 @@
 const fields=['neg','v1','legacy','psnr_y','psnr_cb','psnr_cr','float_ssim','cambi','cambi_source','cambi_full_reference'];
 export async function createScorer(wasmBytes,width,height) {
     if (![width,height].every(n=>Number.isInteger(n) && n%2===0) ||
-        width<320 || width>1920 || height<180 || height>1080)
-        throw new RangeError('Use even I420 dimensions from 320×180 to 1920×1080.');
+        Math.max(width,height)<320 || Math.max(width,height)>1920 ||
+        Math.min(width,height)<180 || Math.min(width,height)>1080)
+        throw new RangeError('Use an even scoring grid from 320×180 to 1920×1080 in either orientation.');
     const limit=Math.min(4096,Math.floor(943718400/(width*height)));
     const {instance}=await WebAssembly.instantiate(wasmBytes);
     let e=instance.exports;

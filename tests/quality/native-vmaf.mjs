@@ -50,3 +50,14 @@ long.working.scoring_format='yuv420p10le';
 assert(nativeCSV(nativeQuality(JSON.stringify(long)))[1].endsWith(',hlg-base-layer-signal-only,640,360,yuv420p10le'));
 assert(!nativeCSV(parsed)[0].includes('diagnostic'));
 console.log('PASS longer source and bounded working picture');
+
+const portrait=structuredClone(scaled);
+Object.assign(portrait.working,{sources:[[3840,2160],[1080,1920]],rotation:[90,0],fit_hd:true,target:[1080,1920]});
+assert.deepEqual(nativeQuality(JSON.stringify(portrait)).working.rotation,[90,0]);
+for(const bad of [{sources:[[3842,2160],[1080,1920]]},{target:[2160,3840]},{rotation:[10,0]},
+                   {rotation:[0]},{rotation:[90,'0']},{fit_hd:'yes'}]) {
+  const damaged=structuredClone(portrait);
+  Object.assign(damaged.working,bad);
+  assert.throws(()=>nativeQuality(JSON.stringify(damaged)));
+}
+console.log('PASS portrait UHD report, rotation and scoring limits');

@@ -538,16 +538,20 @@ export function nativeQuality(text) {
   const report=parseQualityReport(text);
   const {alignment:map,source_sha256:hashes,models,frames,vmaf_alias:alias,working}=JSON.parse(text);
   const fail=()=>{throw new Error('Expected a complete FrameAlign VMAF report with both file digests.');};
-  const size=(s,w,h)=>Array.isArray(s) && s.length===2 && s.every(n=>Number.isInteger(n) && !(n%2)) &&
-    s[0]>=w && s[0]<=1920 && s[1]>=h && s[1]<=1080;
-  if (working!==undefined && (!working || !size(working.target,320,180) ||
-      !Array.isArray(working.sources) || working.sources.length!==2 || !working.sources.every(s=>size(s,2,2)) ||
+  const size=(s,source=false)=>Array.isArray(s) && s.length===2 && s.every(n=>Number.isInteger(n) && !(n%2)) &&
+    Math.max(...s)>=(source?2:320) && Math.max(...s)<=(source?3840:1920) &&
+    Math.min(...s)>=(source?2:180) && Math.min(...s)<=(source?2160:1080);
+  if (working!==undefined && (!working || !size(working.target) ||
+      !Array.isArray(working.sources) || working.sources.length!==2 || !working.sources.every(s=>size(s,true)) ||
+      (working.rotation!==undefined && (!Array.isArray(working.rotation) || working.rotation.length!==2 ||
+        !working.rotation.every(n=>[0,90,180,270].includes(n)))) ||
+      (working.fit_hd!==undefined && typeof working.fit_hd!=='boolean') ||
       !['bicubic','bilinear','lanczos'].includes(working.kernel) ||
       !Array.isArray(working.assumed709) || working.assumed709.length!==2 ||
       !working.assumed709.every(v=>typeof v==='boolean'))) fail();
   const count=(n,i)=>Number.isInteger(n) && n>=1 && (working ?
     n<=4096 && n*working.target[0]*working.target[1]<=943718400 &&
-    n*working.sources[i][0]*working.sources[i][1]<=4096*1920*1080 : n<=64);
+    n*working.sources[i][0]*working.sources[i][1]<=4096*3840*2160 : n<=64);
   if (!map || !count(map.reference_count,0) || !count(map.candidate_count,1) ||
       !Array.isArray(map.pairs) || map.pairs.length!==report.count ||
       !Array.isArray(hashes) || hashes.length!==2 ||
@@ -586,12 +590,13 @@ function drawQuality(container, data) {
   if (data.working) {
     const {sources,target,kernel,assumed709}=data.working;
     const assumed=assumed709.map((v,i)=>v?'AB'[i]:'').filter(Boolean).join(' and ');
-    add(container,'p','vm-working','A '+sources[0].join('×')+' · B '+sources[1].join('×')+
+    const source=i=>sources[i].join('×')+(data.working.rotation?.[i]?' ↻ '+data.working.rotation[i]+'°':'');
+    add(container,'p','vm-working','A '+source(0)+' · B '+source(1)+
       ' → '+target.join('×')+' · '+kernel+(assumed?' · Limited BT.709 assumed for '+assumed:''));
   }
   if (data.working?.diagnostic==='hlg-code-values')
     add(container,'p','vm-working','HLG signal comparison · Only the base layer is measured. VMAF is not calibrated here for HDR viewing quality.');
-  if (data.working?.scaled_for_budget)
+  if (data.working?.scaled_for_budget || data.working?.fit_hd)
     add(container,'p','vm-working','Reduced working resolution · All frames were considered. Scores describe the displayed grid.');
   if (/^yuv(420|422|444)p(10le|12le)?$/.test(String(data.working?.scoring_format)))
     add(container,'p','vm-working','Scoring format · '+data.working.scoring_format);
@@ -720,7 +725,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     const referenceCount=map.reference_count, candidateCount=map.candidate_count;
     const hlg=working?.diagnostic==='hlg-code-values';
     const target=working?.target.slice() ?? [1920,1080];
-    const scaled=!!working?.scaled_for_budget;
+    const scaled=!!(working?.scaled_for_budget || working?.fit_hd);
     const means=Object.fromEntries(series.slice(0,3).map(r=>[r.key,r.mean]));
     const text=(hlg?'HLG signal only · No HDR viewing prediction. ':'')+
       'VMAF · A '+count+'/'+referenceCount+' · B '+count+'/'+candidateCount+' scored'+
@@ -761,7 +766,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     }
     const {map,count,series,working}=saved.data;
     if(working?.diagnostic==='hlg-code-values') add(box,'p','','HLG signal only · No HDR viewing prediction.');
-    if(working?.scaled_for_budget) add(box,'p','','Scored at '+working.target.join(' × ')+'.');
+    if(working?.scaled_for_budget || working?.fit_hd) add(box,'p','','Scored at '+working.target.join(' × ')+'.');
     add(box,'p','',(!complete()?'Report only · ':'')+count+' scored pairs · Unpaired A '+(map.reference_count-count)+' / B '+(map.candidate_count-count));
     const metrics=add(box,'div','instrument-models');
     for (const r of series.slice(0,3)) {
@@ -793,7 +798,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     el('options').hidden=!!entry;
     const setup=picture()?.[0];
     el('profile').textContent=(setup?'Using Size & luma · '+(setup.target.length?setup.target.join('×'):'Reference A')+' · '+setup.kernel+'. ':
-      'B fits the size of A before scoring. ')+'Only matched frames count. Choose two progressive BT.709 clips or two BT.2020 HLG clips. Both files are read to the end, regardless of deck start and length.';
+      'Phone rotation is applied before B fits A. ')+'Only matched frames count. Choose two progressive BT.709 clips or two BT.2020 HLG clips. Both files are read to the end, regardless of deck start and length.';
     readings.hidden=el('csv').hidden=el('json').hidden=!entry;
     el('help').open=false;
     readings.replaceChildren();
@@ -856,7 +861,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
         const assume709=assume.checked || await demoPair(pair);
         if (!current()) return;
         if(!desktop) {
-          const {scoreBrowser}=await import('./quick-score.js?v=inputs12');
+          const {scoreBrowser}=await import('./quick-score.js?v=phone132');
           if (!current()) return;
           text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);},{assume709,match});
         } else {
