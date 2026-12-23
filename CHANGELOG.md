@@ -2,6 +2,7 @@
 
 ## Development · Playback and matched quality
 
+* Keep [capture warnings and source times](tools/tape-window/README.md#saved-capture-warnings) when saving, reopening and exporting a tape. Distinguish a missed browser callback from a gap in the source.
 * Keep B audio running through a [brief one-pair lag](tests/ui/PLAYBACK-LAB.md#one-short-change-in-timing) at normal or double speed when both neighbors agree. Show both timing changes and preserve real edit cues. Added a [muted audio test](tests/ui/rendered-audio.cjs) that checks the rendered tones and silences.
 * Restore the selected comparison on both input and change events. Hold numeric fields steady as the graph cursor moves. Verify with [tape recall](tests/ui/variant-recall.cjs) and [layout checks](tests/ui/steady.cjs).
 * Follow the audible decoder during continuous playback. Avoid redundant speaker restarts and repeated follower seeks. See the [delayed decoder test](tests/ui/stutter.cjs).

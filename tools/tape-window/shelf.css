@@ -19,4 +19,5 @@
 #tape-window article div{justify-content:flex-start;margin-top:10px}
 #tape-window a{color:#a2ebdd;font:600 .83rem system-ui;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
 #local-tapes article{margin-bottom:9px}
+#local-tapes article .capture-warning{color:#ffd29e;border-left:3px solid #fbba7a;padding-left:9px;margin:8px 0}
 @media(max-width:700px){#public-tapes{grid-template-columns:1fr}#public-tapes img{display:none}#show-tapes{font-size:.8rem;padding:5px 8px}header nav .tools-link{display:none}#tape-window h2{font-size:1.1rem}}

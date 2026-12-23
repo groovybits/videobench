@@ -21,3 +21,27 @@ node check.cjs /path/to/staged/hls-video-gallery
 The builder reads the normal player markup and module, adjusts asset paths, and appends the optional tape controls. It leaves the ordinary player, its storage policy and the Mac bundle untouched. The test intercepts all requests. It checks that files are requested only after selection and that restoring a tape needs no new media request. It simulates a quota failure while writing the media and checks that no metadata survives the failed save. It retries the save, opens both decks in another window and tests that an incomplete tape cannot load as a single deck. Earlier single-deck saves remain readable.
 
 This is a browser preview. The desktop app still needs persistence and lifecycle checks before integrating this extension.
+
+## Saved capture warnings
+
+Two previews can both show 11 pictures for B and mean different things. Check the warning alongside the times. If the browser missed a presentation, verify the source with a native decoder before calling it an edit. A clean preview alone cannot prove that the file is intact.
+
+In development, the shelf, load message and downloaded JSON keep the preview warnings. New reports also include both decks’ sample times in microseconds, including unpaired pictures, and selected browser capture counters. Older reports keep their original flags. Loading a tape leaves the old measurements on the shelf so they stay separate from a new comparison.
+
+After building as above, use an H.264-capable Chromium browser. Set `CHROME` to the browser executable if needed. The generated tests require FFmpeg with libx264 and FFprobe on PATH.
+
+```sh
+node warnings.cjs /path/to/staged/hls-video-gallery
+VIDEOBENCH_DELAY_PAINT=1 node check.cjs /path/to/staged/hls-video-gallery
+```
+
+The first command generates two 10 fps clips, checks source timestamps with FFprobe and compares saved results with the live CSV. Deck A has 12 pictures. The test changes only B at 0.5 seconds.
+
+| Condition on B | Retained B pictures | Pairs | Saved notice |
+| --- | ---: | ---: | --- |
+| Browser callback withheld on both attempts | 11 | 11 | Possible missed presentation |
+| Callback withheld once, then delivered on retry | 12 | 12 | No capture warning |
+| Source genuinely lacks the picture | 11 | 11 | No capture warning |
+| Playback paused during capture | 6 | 6 | Partial preview |
+
+The second command stalls the page once for 280 ms during the **Current** excerpt, forwarding the browser’s callbacks unchanged. In one desktop Chrome run B retained 28 of the usual 30 samples. The saved warning still identified two missed presentations after reload. The count depends on scheduling. This check requires a loss to exercise the warning path. It measures the preview under load, not the file’s quality.

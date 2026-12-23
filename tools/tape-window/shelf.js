@@ -61,6 +61,23 @@ function mountTapes() {
                 'Could not complete the operation. Check browser storage or the test clip connection.');
         } finally { busy = false; controls(); }
     }
+    // Derive notices from the report, including older saves which only
+    // have the original flags. A gap in the source clock is not evidence
+    // that the browser missed a picture.
+    function reportNotes(report) {
+        if (!report) return [];
+        const sidesWith = flags => ['A','B'].filter((_,i)=>flags?.[i]).join(' and ');
+        const partial = sidesWith(report.partial), excerpt = sidesWith(report.truncated);
+        const capture = Array.isArray(report.capture) ? report.capture : [];
+        const {warning,counts} = captureNotes(capture,report.skipped ?? [],report.identical);
+        return [
+            partial && 'Partial preview · Capture stopped early on '+partial+'.',
+            warning, counts,
+            report.seek && 'Seek preview · Timing is approximate.',
+            capture.some(m=>m?.overview) && 'Overview · Time sampling covers the selected range.',
+            excerpt && 'Selected excerpt on '+excerpt+'.'
+        ].filter(Boolean);
+    }
     function restore(media,card) {
         // A legacy comparison always needs two inputs. New cards also record single-deck saves.
         const expected = card.decks ?? (card.report ? sides.join('') : null);
@@ -79,11 +96,14 @@ function mountTapes() {
         $('span').value = card.span;
         sync();
         dialog.close();
-        status('Loaded '+card.title+'. Play or run a fresh analysis. Saved measurements stay on the shelf.');
+        const notes = reportNotes(card.report);
+        status('Loaded '+card.title+'. '+(notes.length ? 'Saved preview · '+notes.join(' ')+' ' : '')+
+            'Play or run a fresh analysis. Saved measurements stay on the shelf.');
     }
     function exportReport(card) {
         const link = el('a','');
-        link.href = URL.createObjectURL(new Blob([JSON.stringify(card.report,null,2)],{type:'application/json'}));
+        const data = {...card.report,notes:reportNotes(card.report)};
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
         link.download = 'tape-measurements.json';
         link.click();
         setTimeout(()=>URL.revokeObjectURL(link.href),2000);
@@ -92,6 +112,12 @@ function mountTapes() {
         const row = el('article','');
         row.append(el('strong',card.title), el('small',card.summary));
         if (card.report) row.append(el('small',card.report.pairs.length+' pairs · '+card.report.samples.join(' / ')+' samples · saved preview'));
+        const notes = reportNotes(card.report);
+        if (notes.length) {
+            const detail = el('small',notes.join(' '));
+            if (card.report.partial?.some(Boolean) || card.report.skipped?.some(Boolean)) detail.className='capture-warning';
+            row.append(detail);
+        }
         const bar = el('div','');
         bar.append(action('Load',()=>work(async()=>{
             const media = await transaction('readonly',(_,blobs)=>blobs.get(card.id));
@@ -139,14 +165,23 @@ function mountTapes() {
             columns:['A','B','A_us','B_us','distance','preview_rgb_mse'],
             pairs:result.pairs.map(p=>[p.reference,p.candidate,result.sequences[0][p.reference].timeUs,
                 result.sequences[1][p.candidate].timeUs,p.distance,p.mse]),
-            skipped:result.skipped, partial:result.partial, truncated:result.truncated, seek:result.seek
+            skipped:result.skipped, partial:result.partial, truncated:result.truncated, seek:result.seek,
+            // Preserve unpaired clocks too. Include only capture diagnostics,
+            // never labels, URLs, file paths, images or audio in the export.
+            sampleTimesUs:result.sequences.map(seq=>seq.map(s=>s.timeUs)),
+            identical:result.identical,
+            capture:result.metadata?.map(m=>m && ({
+                retained:m.retained,presented:m.presented,dropped:m.dropped,callbackMisses:m.callbackMisses,
+                clockCorrections:m.clockCorrections,clockRestart:m.clockRestart,countMismatch:m.countMismatch,
+                uncertainTail:m.uncertainTail,overview:m.overview,seek:m.seek
+            }))
         };
         const summary = sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');
         const card = {title:label,created,id,summary,decks:sides.filter(k=>media[k]).join(''),a:$('start-a').value,b:$('start-b').value,span:$('span').value,report};
         await transaction('readwrite',(cards,blobs)=>{cards.add(card,id);blobs.add(media,id);});
         title.value = '';
         await refresh();
-        message('Saved “'+label+'” in this browser.');
+        message(['Saved “'+label+'” in this browser.',...reportNotes(report)].join(' '));
     });
     for (const item of catalog) {
         if (!['alpine','current','orbit'].includes(item.id)) continue;

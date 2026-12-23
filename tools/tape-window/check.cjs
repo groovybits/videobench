@@ -5,10 +5,10 @@ const fs=require('node:fs'),path=require('node:path');
 const bench=path.resolve(__dirname,'../../lab');
 const root=path.resolve(process.argv[2]);
 const base='https://ensomnia.net/hls-video-gallery/';
-(async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME});
+async function withShelf(test) {
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME,args:['--mute-audio']});
  try {
- const context=await browser.newContext({viewport:{width:1440,height:900}}),requests=[],errors=[];
+ const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1440,height:900}}),requests=[],errors=[];
  await context.route('**/*',route=>{
    const req=route.request(), u=new URL(req.url());
    const match=u.pathname.match(/^\/(lab|hls-video-gallery)\/(.*)$/);
@@ -21,6 +21,12 @@ const base='https://ensomnia.net/hls-video-gallery/';
  const p=await context.newPage();
  p.setDefaultTimeout(7000);p.on('dialog',d=>d.accept());
  p.on('pageerror',e=>{console.log(e.message);errors.push(e.message)});
+ await test({context,p,requests,base});
+ assert.deepEqual(errors,[]);
+ } finally {await browser.close()}
+}
+module.exports=withShelf;
+if (require.main===module) withShelf(async({context,p,requests,base})=>{
  await p.goto(base);
  assert.equal(await p.locator('.sleeve').count(),3);
  await p.goto(base+'?video=alpine');
@@ -35,8 +41,26 @@ const base='https://ensomnia.net/hls-video-gallery/';
  assert.match(await p.textContent('#name-a'),/Current 360p/);
  assert.match(await p.textContent('#name-b'),/Current 180p/);
  await p.fill('#start-a','0.5');await p.fill('#start-b','0.5');await p.fill('#span','1.25');
+ const delayPaint=process.env.VIDEOBENCH_DELAY_PAINT==='1';
+ if(delayPaint) await p.evaluate(()=>{
+   // One bounded main-thread stall. Forward every browser notification
+   // with its original presentation number and media time.
+   const proto=HTMLVideoElement.prototype,request=proto.requestVideoFrameCallback;
+   window.delayed=false;
+   proto.requestVideoFrameCallback=function(fn) {
+     return request.call(this,(now,meta)=>{
+       fn(now,meta);
+       if (!window.delayed && this.videoWidth===320 && meta.mediaTime>=1) {
+         window.delayed=true;
+         const deadline=performance.now()+280;
+         while(performance.now()<deadline) { /* simulate an expensive paint */ }
+       }
+     });
+   };
+ });
  await p.click('#compare');
  await p.waitForSelector('#download:enabled',{timeout:30000});
+ if(delayPaint) assert(await p.evaluate(()=>window.delayed));
  await p.click('#show-tapes');
  await p.fill('#tape-title','My <test> & tape');
  // Simulate a full disk after the metadata write. A retry must save exactly one complete tape.
@@ -89,6 +113,21 @@ const base='https://ensomnia.net/hls-video-gallery/';
  await p.getByRole('button',{name:'Report ↓'}).click();
  const report=JSON.parse(fs.readFileSync(await (await capture).path()));
  assert(report.pairs.length>0);
+ assert.deepEqual(report.truncated,[true,true]);
+ assert(report.notes.includes('Selected excerpt on A and B.'));
+ if(delayPaint) {
+   console.log('Delayed paint',JSON.stringify({samples:report.samples,flags:report.skipped,notes:report.notes}));
+   assert(report.samples[1]<30,'Load control did not reproduce a missing B picture');
+   assert(report.skipped[1],'missing B picture without a capture warning');
+   assert.match(await p.innerText('#local-tapes .capture-warning'),/uncaptured pictures on .*B/);
+   assert(report.notes.some(s=>/uncaptured pictures on .*B/.test(s)));
+ }
+ assert.deepEqual(report.sampleTimesUs.map(seq=>seq.length),report.samples);
+ for(const times of report.sampleTimesUs) assert(times.every(t=>t>=500000 && t<1750000));
+ for(const [a,b,ta,tb] of report.pairs) {
+   assert.equal(ta,report.sampleTimesUs[0][a]);
+   assert.equal(tb,report.sampleTimesUs[1][b]);
+ }
  // A second tab can lose access to media. Never replace working decks with half a comparison.
  await p.evaluate(()=>new Promise((resolve,reject)=>{
    const req=indexedDB.open('groovy-video-tapes');
@@ -129,7 +168,5 @@ const base='https://ensomnia.net/hls-video-gallery/';
  await p.click('#watch');
  await p.waitForFunction(()=>document.querySelector('#timeline').value>0);
  assert.equal(requests.filter(v=>v.endsWith('.mp4')).length,count);
- assert.deepEqual(errors,[]);
  console.log('Gallery report, explicit public load, compare, quota rollback, retry, reload, second window, playback, export, incomplete tape, delete and 390px layout passed.',report.pairs.length,'preview pairs.');
- } finally {await browser.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
+}).catch(e=>{console.error(e);process.exitCode=1});
