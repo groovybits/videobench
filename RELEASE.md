@@ -202,37 +202,47 @@ Picture-change misses fell from 1,369 to 474. Compression misses fell from 1,183
 
 #### Beta 7 · 0.2.0-beta.7
 
-Verify numbered frames against their presentation timestamps, including browser decoder fallback. Test capture, independent starts, scrubbing, the wipe, sound switching and exports on physical iPhone Safari and high-rate Firefox. Check HDR playback and compare graphs with native reports.
+**Play and inspect.** Keep the same player in the browser and the Mac app. Reuse a checked master, switch up to six local encodes, and inspect synchronized picture and audio graphs. Preserve each cue point and export individual ratings separately from measured results. Keep the experiment runner in preview.
 
 **Release check**
 
-Replay the 24 and 25 second phone workflow. Both decks must play independently, skipped captures must be visible, and missing pairs must never produce a quality score. Check retry and cancellation.
+1. Use the real file-input callback. Check background processing, cancel and restart, changing B, stale files and both CSVs. Test a human Space swipe separately from a hidden window.
+2. Show actual gaps and missed callbacks on all seven panels. Verify 32/32 fallback and true-cut controls on WebKit and Firefox. Check phone and laptop layouts, including scrolling, selection and playback.
+3. Replay the 24 and 25 second workflow on physical iPhone Safari. Verify independent starts, scrubbing, wipe, audio switching, retries and exports. Compare native clocks and HDR behavior. Withhold unsupported precision and quality claims.
 
 #### Beta 8 · 0.2.0-beta.8
 
-Build the five projects together. Exercise the published container on ARM64 and AMD64 with Docker, Compose and Podman. Check the queue, concurrency settings and resource limits.
+**Run and keep an encoding experiment.** [Load the master, vary settings and run again](EXPERIMENTS.md). Use a shared settings schema on macOS and the command line. Preserve the actual encodes, exact frame maps, timing, sizes, measurements and warnings in a fresh folder.
 
 **Release check**
 
-Install from scratch, run the demos and verify frame maps, VMAF, CAMBI, PSNR and SSIM. Measure memory and startup time. Test malformed inputs, timeouts, cancellation, upgrades and rollback.
+1. Reproduce a controlled sweep from saved settings. Match the Mac and standalone outputs by input digest and settings. Separate wall time from reproducibility checks.
+2. Run a multisource batch and verify each variant, including no matches, partial coverage and an altered clock. Check low disk, interruption, invalid settings, missing dependencies and no overwrite.
+3. Open results and source files after relaunch. Use the prior settings for a second run. Verify the ratings export remains attributable to a source and variant. Keep the original intact.
+
+#### Beta 9 · 0.2.0-beta.9
+
+**Install and recover.** This is the installation work previously scheduled for Beta 8. Build all five projects together and verify the release image on ARM64 and AMD64 with Docker, Compose and Podman.
+
+**Release check**
+
+1. Install on clean systems. Check the browser and desktop manifests against the shared player. Verify Homebrew, Cargo, CLI builds, filters and demos.
+2. Compare frame maps and VMAF, CAMBI, PSNR and SSIM reports from eligible controls. Exercise queue limits and configurable concurrency. Measure startup time and peak memory.
+3. Test malformed inputs, timeouts, cancellation, upgrades and rollback. Repeat the saved experiment after reinstalling. Check public downloads against the approved artifacts.
 
 #### RC1 · 0.2.0-rc.1
 
-Freeze the five revisions, browser matcher, command options, filter graphs, report formats and scoring rules. Then open the two untouched sources and run the independent review.
+Freeze all five revisions, browser matcher, settings, command options, filter graphs, report formats and scoring rules. Only then open the two reserved sources for independent review.
 
 **Release check**
 
-Rebuild on clean machines. Publish results, limits and supported formats. Resolve security blockers and investigate any lost pair or incorrect acceptance before promotion. A code change needs a new candidate.
+Rebuild on clean machines. Publish results, limits and supported formats. Investigate any lost or incorrect pair. Resolve release blockers before promotion. A code change requires a new candidate.
 
 #### Stable · 0.2.0
 
-Support short clips with a versioned image, installation instructions and reproducible examples. Document where the tools abstain.
+Ship one verified set for short clips. Publish supported workflows, reproducible examples, performance bounds, abstentions, installation and rollback instructions. Verify all five release tags, packages, downloads and the live player.
 
-**Release check**
-
-Install the exact approved set on a clean system and reproduce the documented frame maps and quality reports. Verify all five tags and publish one release with its evidence and known limits.
-
-Continuous live tracking, automatic feed switching and commercial-break detection remain separate research. The first stable scope is short clips.
+**After stable** · Add matched full-reference quality reports to saved runs, cross-run comparisons, blind randomized review and wider playback profiles. Test constrained encoder recommendations on independent content after those steps. Keep size, quality, encoding time and coverage visible. Never rank missing data as a win. Continuous live matching, automatic feed switching, commercial-break detection and CDN deployment remain separate projects.
 
 ### Broadcast input and production roadmap
 

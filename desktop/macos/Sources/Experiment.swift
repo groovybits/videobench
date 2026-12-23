@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+import AppKit
+import UniformTypeIdentifiers
+
+private struct ExperimentError: LocalizedError {
+    let errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
+// Only the native picker supplies paths. The settings remain data, passed to
+// the same strict validator used on the command line.
+struct ExperimentJob: Sendable {
+    let directory: URL
+    let movies: [URL]
+    let output: URL
+    let settings: String
+
+    static func readSettings(_ url: URL) throws -> String {
+        guard try regularLocalFile(url) else {
+            throw ExperimentError("Choose a regular local JSON file.")
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        guard let data = try handle.read(upToCount: 8193), data.count <= 8192,
+              let text = String(data: data, encoding: .utf8) else {
+            throw ExperimentError("Use a nonempty UTF-8 settings file up to 8 KiB.")
+        }
+        return text
+    }
+
+    fileprivate static func regularLocalFile(_ url: URL) throws -> Bool {
+        guard url.isFileURL else { return false }
+        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .volumeIsLocalKey])
+        return info.isRegularFile == true && info.isSymbolicLink != true && info.volumeIsLocal == true
+    }
+
+    private struct Results: Decodable {
+        struct Row: Decodable {
+            let matched_count: Int
+            let warnings: String
+        }
+        let schema: String
+        let results: [Row]
+    }
+
+    func run() throws -> String {
+        let fm = FileManager.default
+        guard (1...12).contains(movies.count), Set(movies).count == movies.count else {
+            throw ExperimentError("Choose 1–12 different movies.")
+        }
+        for movie in movies {
+            guard ["mp4", "mov"].contains(movie.pathExtension.lowercased()),
+                  try Self.regularLocalFile(movie) else {
+                throw ExperimentError("Use trusted, self-contained local MP4 or MOV files.")
+            }
+        }
+        guard output.isFileURL, !fm.fileExists(atPath: output.path),
+              try output.deletingLastPathComponent().resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true else {
+            throw ExperimentError("Choose a new folder name on a local disk.")
+        }
+        guard (1...8192).contains(settings.utf8.count) else {
+            throw ExperimentError("Use 1–8,192 bytes of JSON settings.")
+        }
+        let script = directory.appendingPathComponent("framealign-lab")
+        guard try Self.regularLocalFile(script),
+              try Self.regularLocalFile(directory.appendingPathComponent("encode-variants.py")) else {
+            throw ExperimentError("The bundled experiment tools are missing.")
+        }
+        let paths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+        let home = fm.homeDirectoryForCurrentUser.path
+        func tool(_ name: String) throws -> String {
+            let roots = name == "framealign" ? paths + [home + "/bin"] : paths
+            for path in roots {
+                let candidate = path + "/" + name
+                if fm.isExecutableFile(atPath: candidate) { return candidate }
+            }
+            throw ExperimentError("Missing \(name). Install Python 3, FrameAlign and FFmpeg with FFprobe before running.")
+        }
+        let python = try tool("python3")
+        let matcher = try tool("framealign")
+        _ = try tool("ffmpeg")
+        _ = try tool("ffprobe")
+
+        let temp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: false,
+                               attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: temp) }
+        let config = temp.appendingPathComponent("settings.json")
+        try Data(settings.utf8).write(to: config, options: .withoutOverwriting)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: python)
+        process.arguments = ["-I", "-B", script.path, "--config", config.path, "--out", output.path,
+                             "--framealign", matcher, "--"] + movies.map(\.path)
+        process.environment = ["PATH": paths.joined(separator: ":"), "HOME": home, "TMPDIR": temp.path]
+        process.currentDirectoryURL = temp
+        process.standardInput = FileHandle.nullDevice
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        try process.run()
+        // Drain the pipe before waiting. Keep just the tail for diagnosis.
+        var log = Data()
+        while let chunk = try pipe.fileHandleForReading.read(upToCount: 4096), !chunk.isEmpty {
+            log.append(chunk)
+            if log.count > 4096 { log.removeFirst(log.count - 4096) }
+        }
+        process.waitUntilExit()
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+            let message = String(decoding: log, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw ExperimentError(message.isEmpty ? "Experiment stopped (exit \(process.terminationStatus))." :
+                String(message.suffix(800)))
+        }
+        let json = output.appendingPathComponent("results.json")
+        guard try Self.regularLocalFile(json), try Self.regularLocalFile(output.appendingPathComponent("results.csv")) else {
+            throw ExperimentError("The run did not produce both reports.")
+        }
+        let report = try JSONDecoder().decode(Results.self, from: Data(contentsOf: json))
+        guard report.schema == "videobench.results.v1", (1...72).contains(report.results.count) else {
+            throw ExperimentError("Unexpected experiment results.")
+        }
+        let warnings = report.results.filter { !$0.warnings.isEmpty }.count
+        let pairs = report.results.reduce(0) { $0 + $1.matched_count }
+        return "Encodes · \(report.results.count)     Warnings · \(warnings)\n\(pairs) accepted pairs.\n\nCheck results.csv for coverage and timing. Pair counts alone cannot establish accuracy."
+    }
+}
+
+@MainActor
+final class ExperimentController {
+    private var busy = false
+
+    func start(window: NSWindow, reference: URL? = nil) {
+        guard !busy, window.attachedSheet == nil else { NSSound.beep(); return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do { try await configure(window, reference: reference) }
+            catch {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "Experiment could not finish"
+                alert.informativeText = error.localizedDescription
+                _ = await alert.beginSheetModal(for: window)
+            }
+        }
+    }
+
+    private func configure(_ window: NSWindow, reference: URL?) async throws {
+        guard let resources = Bundle.main.resourceURL else { throw ExperimentError("Missing app resources.") }
+        let directory = resources.appendingPathComponent("Experiment", isDirectory: true)
+        let inputs: [URL]
+        if let reference {
+            inputs = [reference]
+        } else {
+            let movies = NSOpenPanel()
+            movies.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie]
+            movies.allowsMultipleSelection = true
+            movies.canChooseDirectories = false
+            movies.message = "Choose 1–12 trusted local MP4 or MOV files. Only self-contained movies are supported."
+            guard await movies.beginSheetModal(for: window) == .OK else { return }
+            inputs = movies.urls
+            guard (1...12).contains(inputs.count) else { throw ExperimentError("Choose 1–12 different movies.") }
+        }
+        let source = reference.map { "Deck A · " + $0.lastPathComponent } ?? "Local movies · \(inputs.count)"
+
+        let save = NSSavePanel()
+        save.message = "Name a new folder for the local encodes, settings and reports."
+        save.nameFieldLabel = "Folder name"
+        save.nameFieldStringValue = "GroovyVideoBench Experiment"
+        save.prompt = "Choose"
+        guard await save.beginSheetModal(for: window) == .OK, let output = save.url else { return }
+
+        var text = try ExperimentJob.readSettings(directory.appendingPathComponent("framealign-lab.example.json"))
+        while true {
+            let alert = NSAlert()
+            alert.messageText = "Compare encoding settings"
+            alert.informativeText = "\(source) → \(output.lastPathComponent)\n\nTest the first 1–30 seconds. Select up to six x264 encodes. Lower CRF usually preserves more detail. Video only, 8-bit SDR. Requires Python 3, FFmpeg, FFprobe and FrameAlign."
+            let form = try SweepForm(text)
+            alert.accessoryView = form.view
+            alert.addButton(withTitle: "Run Experiment")
+            alert.addButton(withTitle: "Reuse Settings…")
+            alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+            let choice = await alert.beginSheetModal(for: window)
+            if choice == .alertFirstButtonReturn {
+                do { text = try form.encode(); break }
+                catch {
+                    let help = NSAlert()
+                    help.messageText = "Review your settings"
+                    help.informativeText = error.localizedDescription
+                    _ = await help.beginSheetModal(for: window)
+                    continue
+                }
+            }
+            guard choice == .alertSecondButtonReturn else { return }
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.json]
+            if await panel.beginSheetModal(for: window) == .OK, let file = panel.url {
+                text = try ExperimentJob.readSettings(file)
+            }
+        }
+
+        let job = ExperimentJob(directory: directory, movies: inputs, output: output, settings: text)
+        let subtitle = window.subtitle
+        window.subtitle = "Running local experiment…"
+        defer { window.subtitle = subtitle }
+        let summary = try await Task.detached(priority: .utility) { try job.run() }.value
+        let result = NSAlert()
+        result.messageText = "Experiment complete"
+        result.informativeText = summary
+        let html = output.appendingPathComponent("results.html")
+        let available = (try? ExperimentJob.regularLocalFile(html)) == true
+        if available { result.addButton(withTitle: "Open Report") }
+        result.addButton(withTitle: "Show in Finder")
+        result.addButton(withTitle: "Done").keyEquivalent = "\u{1b}"
+        let reply = await result.beginSheetModal(for: window)
+        if available && reply == .alertFirstButtonReturn {
+            // A local file generated by the bundled CLI. Never open a URL supplied in settings.
+            let report = output.appendingPathComponent("results.html")
+            guard try ExperimentJob.regularLocalFile(report), NSWorkspace.shared.open(report) else {
+                throw ExperimentError("Could not open the local results.html report.")
+            }
+        } else if reply == (available ? .alertSecondButtonReturn : .alertFirstButtonReturn) {
+            NSWorkspace.shared.activateFileViewerSelecting([output.appendingPathComponent("results.csv")])
+        }
+    }
+}
+
+// A small native editor for the same versioned recipe the CLI understands.
+@MainActor
+final class SweepForm {
+    struct Recipe: Codable {
+        struct Variant: Codable {
+            let crf: Int
+            let preset: String
+            let max_gop: Int?
+        }
+        let schema: String
+        let seconds: Int
+        let variants: [Variant]
+    }
+    let view = NSView(frame: NSRect(x: 0, y: 0, width: 404, height: 260))
+    let seconds = NSTextField()
+    var rows = [(NSButton, NSTextField, NSPopUpButton, NSTextField)]()
+    let presets = ["ultrafast","superfast","veryfast","faster","fast","medium","slow","slower","veryslow"]
+
+    init(_ text: String) throws {
+        let data = Data(text.utf8)
+        guard let cfg = try? JSONDecoder().decode(Recipe.self, from: data),
+              cfg.schema == "videobench.sweep.v1", (1...6).contains(cfg.variants.count),
+              let input = try? JSONSerialization.jsonObject(with: data) as? NSDictionary,
+              let clean = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(cfg)) as? NSDictionary,
+              input == clean, cfg.variants.allSatisfy({ presets.contains($0.preset) })
+        else { throw ExperimentError("Choose settings.json from a compatible experiment.") }
+        func put(_ v: NSView, _ x: Int, _ y: Int, _ width: Int) {
+            v.frame = NSRect(x:x, y:y, width:width, height:24)
+            view.addSubview(v)
+        }
+        put(NSTextField(labelWithString:"Seconds"),0,230,80)
+        seconds.stringValue = String(cfg.seconds)
+        seconds.setAccessibilityLabel("Analysis seconds")
+        put(seconds,86,234,54)
+        for (title,x) in [("Include",0),("CRF",86),("Preset",159),("Max GOP",302)] {
+            put(NSTextField(labelWithString:title),x,202,90)
+        }
+        for i in 0..<6 {
+            let y = 176 - 32*i
+            let title = String(format:"Row %d",i+1)
+            let row = i < cfg.variants.count ? cfg.variants[i] : nil
+            let use = NSButton(checkboxWithTitle:title,target:nil,action:nil)
+            use.state = row == nil ? .off : .on
+            let crf = NSTextField(string:String(row?.crf ?? (18+i*3)))
+            crf.setAccessibilityLabel(title+" CRF")
+            let speed = NSPopUpButton()
+            speed.addItems(withTitles:presets)
+            speed.selectItem(withTitle:row?.preset ?? "medium")
+            speed.setAccessibilityLabel(title+" speed preset")
+            let gop = NSTextField(string:row?.max_gop.map(String.init) ?? "")
+            gop.placeholderString = "Auto"
+            gop.setAccessibilityLabel(title+" maximum GOP")
+            put(use,0,y,85)
+            put(crf,86,y,54)
+            put(speed,154,y,136)
+            put(gop,302,y,90)
+            rows.append((use,crf,speed,gop))
+        }
+    }
+    func encode() throws -> String {
+        guard let time = Int(seconds.stringValue), (1...30).contains(time) else {
+            throw ExperimentError("Use a whole number of seconds from 1 to 30.")
+        }
+        var variants = [Recipe.Variant]()
+        for (use,quality,speed,gop) in rows where use.state == .on {
+            guard let crf = Int(quality.stringValue), (0...51).contains(crf),
+                  let preset = speed.titleOfSelectedItem,
+                  gop.stringValue.isEmpty || (1...600).contains(Int(gop.stringValue) ?? 0)
+            else { throw ExperimentError("Use CRF 0–51. Use a maximum GOP from 1 to 600 or leave it blank.") }
+            variants.append(.init(crf:crf,preset:preset,max_gop:Int(gop.stringValue)))
+        }
+        guard !variants.isEmpty else { throw ExperimentError("Select at least one encode.") }
+        return String(decoding:try JSONEncoder().encode(Recipe(schema:"videobench.sweep.v1",seconds:time,
+                                                               variants:variants)),as:UTF8.self)
+    }
+}

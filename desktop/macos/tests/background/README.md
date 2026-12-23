@@ -1,5 +1,7 @@
 # macOS background comparison check
 
+The test supplies generated disk files through the WebKit file-input callback in place of the system dialog. It checks hidden completion, cancellation, CSV, resumed clocks and a second B using cached A. Hiding a window does not reproduce every macOS Spaces transition. Also verify a physical swipe during comparison with **Choose file** on each deck.
+
 Build VideoBench from this checkout, then run the following from the repository root in a logged-in macOS desktop session with FFmpeg and FFprobe on PATH.
 
 ```sh

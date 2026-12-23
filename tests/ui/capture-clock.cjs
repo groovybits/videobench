@@ -42,7 +42,7 @@ function probe(file) {
 }
 
 const notes = runInNewContext(section('function captureNotes(', 'function present(')+'captureNotes');
-async function replay({file,frames,duration},vfr,leap,loss,extra=0) {
+async function replay({file,frames,duration},vfr,leap,loss,extra=0,total=frames.length+extra) {
   const omitted = loss==='end' ? frames.length-1 : loss ? 8 : -1;
   const interior = omitted===8;
   const noop = () => {};
@@ -50,7 +50,7 @@ async function replay({file,frames,duration},vfr,leap,loss,extra=0) {
   const video = {
     duration,videoWidth:160,videoHeight:90,paused:false,
     requestVideoFrameCallback(fn) {callback = fn; return 1;},
-    getVideoPlaybackQuality:() => ({totalVideoFrames:frames.length+extra,droppedVideoFrames:0}),
+    getVideoPlaybackQuality:() => ({totalVideoFrames:total,droppedVideoFrames:0}),
     play:async () => {}, pause:noop, remove:noop, removeAttribute:noop, load:noop
   };
   const capture = runInNewContext(code,{
@@ -86,10 +86,13 @@ async function replay({file,frames,duration},vfr,leap,loss,extra=0) {
   assert.equal(metadata.callbackMisses,(leap ? 2 : 0) + Number(interior));
   assert.equal(metadata.clockCorrections,Number(leap && !warning));
   assert.equal(samples.length,expected.length);
-  assert.equal(metadata.countMismatch,!!loss || !!extra);
+  const tail = loss==='end' && total<=expected.length;
+  assert.equal(metadata.uncertainTail,tail);
+  assert.equal(metadata.countMismatch,total>expected.length);
   const text=notes([metadata,null],[skipped,false],false);
   assert.equal(text.warning.includes('on A.'),warning);
-  assert.equal(text.counts.includes('browser counted ' + (frames.length+extra) + ' frames'),!!loss || !!extra);
+  assert.equal(text.counts.includes('browser counted ' + total + ' frames'),total>expected.length);
+  assert.equal(text.counts.includes('the final callback may be missing'),tail);
   if (loss || extra) assert(text.counts.includes(expected.length + ' samples retained'));
   if (loss==='end' || extra) {
     assert.equal(metadata.callbackMisses,0);
@@ -132,7 +135,15 @@ async function test(dir) {
     await replay(fixture,fixture === gap,false,'end');
     await replay(fixture,fixture === gap,false,false,1);
   }
-  console.log('PASS 12 captures. Preserved 15 VFR packet times and 16 CFR times including the hold. All 6 callback losses and 2 inflated totals flagged.');
+  for (const fixture of [gap,hold]) {
+    // Zero or stale quality totals at EOF cannot be trusted to expose the
+    // last callback loss. A clean capture with the same total is still clean.
+    for (const total of [0,fixture.frames.length-1]) {
+      await replay(fixture,fixture===gap,false,'end',0,total);
+      await replay(fixture,fixture===gap,false,false,0,total);
+    }
+  }
+  console.log('PASS 20 captures. Preserved 15 VFR packet times and 16 CFR times including the hold. All 10 callback losses and 2 inflated totals flagged.');
 }
 
 const dir = mkdtempSync(join(tmpdir(),'videobench-clock-'));

@@ -24,7 +24,12 @@ private struct Pick {
     func matches(_ data: [String: Any]) -> Bool {
         guard let name = data["name"] as? String, name == url.lastPathComponent,
               data["size"] as? Int == size, let ms = data["modified"] as? Double else { return false }
-        return abs(ms - modified.timeIntervalSince1970 * 1000) < 2
+        // macOS WebKit may expose only the whole Unix second for an
+        // input selected through WKOpenPanel. Accept that exact projection,
+        // never an arbitrary time within a one-second tolerance. The grant
+        // still checks the native identifier and full timestamp on each read.
+        let seconds = modified.timeIntervalSince1970
+        return abs(ms - seconds * 1000) < 2 || ms == floor(seconds) * 1000
     }
     var current: Bool {
         guard let now = Pick(url) else { return false }
@@ -63,16 +68,27 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var owner: BenchWindow?
     private let queue = DispatchQueue(label: "net.ensomnia.videobench.decode", qos: .userInitiated)
     private var pending = [Pick]()
+    private var variants = [Pick?]()
     private var decks = [String: Pick]()
     private var job: DecodeJob?
     private var activity: NSObjectProtocol?
     private var busy = false
     var isActive: Bool { activity != nil }
+    // Available only to an explicit File menu command in this window.
+    var experimentMaster: URL? {
+        guard let master = decks["a"], master.current else { return nil }
+        return master.url
+    }
 
     func authorize(_ url: URL) {
         if let grant = Pick(url) {
             pending = Array(pending.suffix(1)) + [grant]
         }
+    }
+    func authorizePanel(_ urls: [URL]) {
+        pending.removeAll()
+        if urls.count == 1 { authorize(urls[0]) }
+        if (2...6).contains(urls.count) { variants = urls.map { Pick($0) } }
     }
     func stop() {
         if let old = job { queue.async { old.close() } }
@@ -84,6 +100,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     func reset() {
         stop()
         pending.removeAll()
+        variants.removeAll()
         decks.removeAll()
     }
 
@@ -102,16 +119,44 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "select":
             guard !isActive, side == "a" || side == "b" else { reply(false,nil); return }
             decks[side] = nil
+            if side == "b" {
+                if let index = data["slot"] as? Int {
+                    guard variants.indices.contains(index), let pick = variants[index],
+                          pick.matches(data),
+                          variants.compactMap({ $0 }).filter({ $0.matches(data) }).count == 1
+                    else { reply(false,nil); return }
+                    decks[side] = pick
+                    reply(true,nil)
+                    return
+                }
+                variants.removeAll()
+            }
             let matching = pending.indices.filter { pending[$0].matches(data) }
             guard matching.count == 1, let index = matching.first else { reply(false,nil); return }
             decks[side] = pending.remove(at: index)
             reply(true,nil)
             return
+        case "current":
+            // A cached preview is useful only while the original grant is live.
+            guard isActive, !busy, side == "a", let pick = decks[side], let job else {
+                reply(false,nil)
+                return
+            }
+            busy = true
+            queue.async {
+                let current = pick.current
+                DispatchQueue.main.async {
+                    guard self.job === job else { reply(false,nil); return }
+                    self.busy = false
+                    reply(current,nil)
+                }
+            }
+            return
         case "begin":
             guard !isActive else { reply(nil,"Already comparing"); return }
             job = DecodeJob()
             activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
-                reason: "Compare local video clips in VideoBench")
+                reason: "Compare local video clips in GroovyVideoBench")
             reply(true,nil)
             return
         case "end":

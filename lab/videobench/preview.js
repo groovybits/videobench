@@ -150,7 +150,7 @@ export function previewSeries({sequences, pairs}) {
 
 const mint = '#90fbd5', amber = '#ffb57a';
 const lanes = (key, decimals, alert) => ['a', 'b'].map((id,n) => ({
-    label:id.toUpperCase(), color:n ? amber : mint, dashed:!!n,
+    deck:id, label:id.toUpperCase(), color:n ? amber : mint, dashed:!!n,
     read:c => c[id]?.[key], warn:c => c[id] && alert?.(c[id]), decimals,
 }));
 const cards = [
@@ -185,7 +185,40 @@ const valid = v => Number.isFinite(v) || v === Infinity;
 const labelFor = (v, digits) => v === Infinity ? '∞' : valid(v) ? v.toFixed(digits) : '—';
 
 // Draw once per comparison. During playback only the cursor and numerical values move.
-function trace(grid, card, columns, seek) {
+const unpaired = c => c.pair === undefined && !c.independent;
+const interrupted = row => row?.gap === 'clock' || row?.gap === 'capture';
+
+// A hover is a temporary probe. Only a deliberate press, drag or keyboard
+// change moves the monitor. Touch users can still pan the page vertically.
+function probe(chart, locate, seek, inspect) {
+    function index(e) {
+        const box = chart.getBoundingClientRect();
+        return locate(Math.min(1,Math.max(0,(e.clientX-box.left)/box.width)));
+    }
+    chart.onpointerdown = e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        chart.setPointerCapture(e.pointerId);
+        seek(index(e));
+    };
+    chart.onpointermove = e => {
+        if (!e.isPrimary) return;
+        if (chart.hasPointerCapture(e.pointerId)) seek(index(e));
+        else if (!e.buttons && e.pointerType === 'mouse') inspect(index(e));
+    };
+    chart.onpointerleave = chart.onpointercancel = () => inspect(null);
+}
+
+function dot(chart,color) {
+    const marker = add(chart,'i','pv-dot');
+    marker.style.color = color;
+    marker.setAttribute('aria-hidden','true');
+    return fraction => {
+        marker.hidden = fraction == null;
+        if (!marker.hidden) marker.style.top = fraction*100+'%';
+    };
+}
+
+function trace(grid, card, columns, seek, inspect) {
     const el = add(grid, 'div', 'pv-channel');
     const heading = add(el, 'div', 'pv-title', card.title);
     add(heading, 'span', '', card.unit);
@@ -205,58 +238,56 @@ function trace(grid, card, columns, seek) {
     }
     const step = w/columns.length;
     columns.forEach((c,i) => {
-        if (c.pair === undefined && !c.independent) {
-            ctx.fillStyle = '#ffba7630';
-            ctx.fillRect(i*step,0,step,h);
+        if (unpaired(c) || interrupted(c.a) || interrupted(c.b)) {
+            ctx.fillStyle = unpaired(c) ? '#ffba7638' : '#ff82762e';
+            ctx.fillRect(i*step,0,Math.max(step,2),h);
         }
     });
-    const values = card.lines.flatMap(line => columns.map(line.read)).filter(Number.isFinite);
-    const hi = card.symmetric ? Math.max(1, ...values.map(Math.abs)) : Math.max(card.ceiling, ...values);
+    let hi = card.symmetric ? 1 : card.ceiling;
+    for (const line of card.lines) for (const column of columns) {
+        const value = line.read(column);
+        if (Number.isFinite(value)) hi = Math.max(hi, Math.abs(value));
+    }
     const lo = card.symmetric ? -hi : card.floor;
     const y = v => 11 + (h-22)*(hi-Math.min(v,hi))/(hi-lo);
-    ctx.strokeStyle = '#7ebaa780'; ctx.lineWidth = 2;
+    ctx.strokeStyle = '#91b9cd88'; ctx.lineWidth = 2;
+    ctx.lineJoin = ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(0,y(0)); ctx.lineTo(w,y(0)); ctx.stroke();
     const display = add(el, 'div', 'pv-values');
     const counters = card.lines.map(line => {
         const counter = add(display, 'span');
         counter.style.color = line.color;
-        ctx.lineWidth = 4; ctx.strokeStyle = line.color; ctx.fillStyle = line.color;
-        ctx.setLineDash(line.dashed ? [10,7] : []);
+        ctx.lineWidth = 5; ctx.strokeStyle = line.color; ctx.fillStyle = line.color;
+        ctx.setLineDash(line.dashed ? [18,16] : []);
         let linked = false;
         ctx.beginPath();
         columns.forEach((column,i) => {
             const value = line.read(column);
             if (!valid(value)) { linked = false; return; }
             const x = (i+.5)*step;
-            if (linked) ctx.lineTo(x,y(value));
+            const gap = line.deck ? interrupted(column[line.deck]) : interrupted(column.a) || interrupted(column.b);
+            // Keep observations in unpaired columns visible as isolated points.
+            // Never imply a transition to or from an unmatched sample.
+            const join = linked && !unpaired(column) && !gap && value !== Infinity;
+            if (join) ctx.lineTo(x,y(value));
             else ctx.moveTo(x,y(value));
-            if (!linked || line.warn?.(column)) ctx.fillRect(x-3,y(value)-3,6,6);
-            if (line.warn?.(column)) ctx.fillRect(i*step, h-6, step, 6);
-            linked = true;
+            if (!join || line.warn?.(column)) ctx.fillRect(x-6,y(value)-4,12,8);
+            if (line.warn?.(column)) ctx.fillRect(i*step, h-6, Math.max(2,step), 6);
+            linked = !unpaired(column) && value !== Infinity;
         });
         ctx.stroke();
-        return counter;
+        const point = dot(chart,line.color);
+        return (column) => {
+            const value = line.read(column);
+            counter.textContent = (line.label ? line.label + ' ' : '') + labelFor(value,line.decimals);
+            counter.classList.toggle('pv-warn', !!line.warn?.(column));
+            point(valid(value) ? y(value)/h : null);
+        };
     });
     const scale = add(chart, 'span', 'pv-scale');
     scale.textContent = labelFor(hi, hi < 10 ? 1 : 0);
-    function scrub(e) {
-        const bounds = chart.getBoundingClientRect();
-        const i = Math.floor((e.clientX-bounds.left) * columns.length / bounds.width);
-        seek(Math.max(0, Math.min(i,columns.length-1)));
-    }
-    chart.onpointerdown = e => {
-        if (!e.isPrimary || e.button !== 0) return;
-        chart.setPointerCapture(e.pointerId);
-        scrub(e);
-    };
-    chart.onpointermove = e => {
-        if (chart.hasPointerCapture(e.pointerId)) scrub(e);
-    };
-    return column => card.lines.forEach((line,i) => {
-        const value = line.read(column);
-        counters[i].textContent = (line.label ? line.label + ' ' : '') + labelFor(value,line.decimals);
-        counters[i].classList.toggle('pv-warn', !!line.warn?.(column));
-    });
+    probe(chart, f => Math.min(columns.length-1,Math.floor(f*columns.length)),seek,inspect);
+    return column => counters.forEach(update => update(column));
 }
 
 const readActivity = bits => bits == null ? '—' :
@@ -277,7 +308,7 @@ function activitySummary(key, samples) {
 
 // Each trace has its own PTS axis. A pointer seeks the same column used by
 // the other instruments, including when the selected sample was unpaired.
-function activityPlots(panel, columns, seek, settings, save) {
+function activityPlots(panel, columns, seek, settings, save, inspect) {
     const root = add(panel,'section','pa');
     root.setAttribute('aria-label','Perceptual activity');
     const top = add(root,'div','pv-head');
@@ -312,11 +343,20 @@ function activityPlots(panel, columns, seek, settings, save) {
         const title = add(el,'div','pv-title','Deck '+key.toUpperCase());
         const clock = add(title,'span');
         const chart = add(el,'div','pa-chart');
-        const canvas = add(chart,'canvas');
+        const plot = add(chart,'div','pa-surface');
+        // The ruler uses the actual endpoints of each source clock. The
+        // individual metric cards below use ordered comparison columns.
+        const axis = add(chart,'div','pa-axis');
+        axis.setAttribute('aria-hidden','true');
+        const places = end-start < 1000000 ? 3 : 2;
+        for (const us of [start,end]) add(axis,'span','',(us/1e6).toFixed(places)+'s');
+        const canvas = add(plot,'canvas');
         canvas.setAttribute('aria-hidden','true');
         const w = canvas.width = 960, h = canvas.height = 185;
         const ctx = canvas.getContext('2d');
         const scale = add(chart,'span','pv-scale');
+        const wholeDot = dot(plot,mint), peakDot = dot(plot,amber);
+        const height = v => 0.92 - 0.80*Math.min(1,v/(settings.detail ? 8 : 64));
         const readout = add(el,'div','pv-values');
         const whole = add(readout,'span','pa-whole');
         const region = add(readout,'span','pa-peak');
@@ -327,45 +367,63 @@ function activityPlots(panel, columns, seek, settings, save) {
                 !ctx ? 'Readout only' : limit+' bits · '+percent(limit)+'%'+(settings.detail ? ' cap' : '');
             if (!ctx) return;
             ctx.clearRect(0,0,w,h);
+            ctx.lineJoin = ctx.lineCap = 'round';
+            rows.forEach((row,k) => {
+                const x = w*position(row);
+                if (interrupted(row) && k > 0) {
+                    const prev = w*position(rows[k-1]);
+                    ctx.fillStyle = '#ff827639';
+                    ctx.fillRect(prev,0,Math.max(x-prev,2),h);
+                }
+                if (unpaired(columns[indices[k]])) {
+                    const left = k ? (x+w*position(rows[k-1]))/2 : 0;
+                    const right = k+1<rows.length ? (x+w*position(rows[k+1]))/2 : w;
+                    ctx.fillStyle = '#ffba7638';
+                    ctx.fillRect(left,0,Math.max(right-left,2),h);
+                }
+            });
             for (const [toggle,field,color] of [['peak','peak',amber],['whole','bits',mint]]) {
                 if (!settings[toggle]) continue;
-                ctx.setLineDash(toggle==='peak' ? [12,6] : []);
+                ctx.setLineDash(toggle==='peak' ? [15,12] : []);
                 ctx.strokeStyle = ctx.fillStyle = color;
-                ctx.lineWidth = 4;
+                ctx.lineWidth = 4.5;
                 let connected = false;
                 ctx.beginPath();
-                for (const row of rows) {
+                for (const [k,row] of rows.entries()) {
                     const v = row[field];
                     if (v == null) { connected = false; continue; }
-                    const x = w*position(row), y = h-10-(h-20)*Math.min(1,v/limit);
-                    if (connected) ctx.lineTo(x,y);
+                    const x = w*position(row), y = h*height(v);
+                    const paired = !unpaired(columns[indices[k]]);
+                    const join = connected && paired && indices[k] === indices[k-1]+1;
+                    if (join) ctx.lineTo(x,y);
                     else ctx.moveTo(x,y);
-                    if (!connected || v > limit) ctx.fillRect(x-4,y-4,8,8);
-                    connected = true;
+                    if (!join || v > limit) ctx.fillRect(x-5,y-4,10,8);
+                    connected = paired;
                 }
                 ctx.stroke();
             }
         }
         painters.push(paint);
         paint();
-        function scrub(e) {
-            const box = chart.getBoundingClientRect();
-            const t = start + (end-start)*(e.clientX-box.left)/box.width;
-            const nearest = rows.reduce((best,r,i) =>
-                Math.abs(r.timeUs-t) < Math.abs(rows[best].timeUs-t) ? i : best, 0);
-            seek(indices[nearest]);
-        }
-        chart.onpointerdown = e => {
-            if (!e.isPrimary || e.button!==0) return;
-            chart.setPointerCapture(e.pointerId);
-            scrub(e);
-        };
-        chart.onpointermove = e => { if (chart.hasPointerCapture(e.pointerId)) scrub(e); };
+        probe(chart, fraction => {
+            const time = start + fraction*(end-start);
+            // Nearest retained timestamp, including uneven spacing and holes.
+            let left = 0, right = rows.length-1;
+            while (left < right) {
+                const mid = (left+right) >>> 1;
+                if (rows[mid].timeUs < time) left = mid+1;
+                else right = mid;
+            }
+            if (left && time-rows[left-1].timeUs <= rows[left].timeUs-time) left--;
+            return indices[left];
+        },seek,inspect);
         updates.push(c => {
             const row = c[key];
             chart.classList.toggle('pa-no-cursor',!row);
             if (row) chart.style.setProperty('--playhead',position(row)*100+'%');
             clock.textContent = row ? seconds(row.timeUs)+(row.step ? ' · '+row.step.toFixed(1)+' ms' : '') : 'Unpaired';
+            wholeDot(ctx && settings.whole && row?.bits != null ? height(row.bits) : null);
+            peakDot(ctx && settings.peak && row?.peak != null ? height(row.peak) : null);
             whole.hidden = !settings.whole;
             region.hidden = !settings.peak;
             whole.textContent = 'Whole '+readActivity(row?.bits);
@@ -376,7 +434,7 @@ function activityPlots(panel, columns, seek, settings, save) {
                 row.quiet >= .25 ? 'Quiet '+row.quiet.toFixed(2)+' s' : ''].filter(Boolean).join(' · ') : '';
         });
     }
-    add(root,'p','','Each deck has its own clock. Mint tracks the full frame, dashed orange the busiest region. Detail caps only the graph at 8 bits.');
+    add(root,'p','','Source time · Mint shows the full frame, dashed orange the busiest region. Detail caps the plot at 8 bits.');
     return column => { current = column; updates.forEach(update => update(column)); };
 }
 
@@ -409,7 +467,7 @@ export function mountPreview(panel, save) {
             ...perDeck(cards.slice(3))
         ] : cards;
         if (!columns.length) return;
-        const activity = activityPlots(panel, columns, seek, settings, single ? null : save);
+        const activity = activityPlots(panel, columns, seek, settings, single ? null : save, inspect);
         const top = add(panel, 'div', 'pv-head');
         add(top, 'h2', '', single ? 'Deck '+name+' signals' : 'Preview signals');
         const modes = add(top, 'div', 'pa-controls pv-modes');
@@ -438,26 +496,33 @@ export function mountPreview(panel, save) {
             picture.setAttribute('aria-pressed', String(showPicture));
             empty(grid);
             const channels = showPicture ? perDeck(pictureCards) : overview;
-            traces = channels.map(card => trace(grid, card, columns, seek));
+            traces = channels.map(card => trace(grid, card, columns, seek, inspect));
             draw(index);
         }
         main.onclick = () => { if (settings.picture) choose(false, Number(scrubber.value)-1); };
         picture.onclick = () => { if (!settings.picture) choose(true, Number(scrubber.value)-1); };
-        function draw(i) {
+        function inspect(i) {
+            draw(i ?? Number(scrubber.value)-1, i !== null);
+        }
+        function draw(i, hovering = false) {
             const c = columns[i];
+            panel.classList.toggle('pv-inspecting', hovering);
             activity(c);
             grid.style.setProperty('--playhead', ((i+.5)*100/columns.length) + '%');
             cursor.textContent = single ? 'Sample '+(i+1)+' · '+(c[side].timeUs/1e6).toFixed(3)+' s' : (c.pair === undefined ? 'Unpaired' : 'Pair ' + (c.pair+1)) +
                 ' · A ' + (c.a?.number ?? '—') + ' / B ' + (c.b?.number ?? '—');
-            scrubber.value = String(i+1);
-            scrubber.setAttribute('aria-valuetext', cursor.textContent);
+            if (!hovering) {
+                scrubber.value = String(i+1);
+                scrubber.setAttribute('aria-valuetext',cursor.textContent+' · '+
+                    ['a','b'].filter(k=>c[k]).map(k=>k.toUpperCase()+' '+seconds(c[k].timeUs)).join(' · '));
+            }
             for (const write of traces) write(c);
         }
         const approximate = result.seek ? 'Approximate seek timing. ' : '';
-        add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag to a pair to move the monitor. Shading marks gaps. A is solid, B dashed.'));
+        add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag to seek · A solid / B dashed · Gold unpaired / red gaps.'));
         const notes = add(panel, 'details');
         add(notes, 'summary', '', 'How to read these signals');
-        add(notes,'p','','Activity compares each picture to the previous sample on that deck. One changed hash bit is 1.5625% of 64. Region numbers run left to right from the top. Missing steps and low-contrast hashes leave gaps. A partial grid uses only valid regions. A quiet run needs 250 ms with no hash changes across the full grid and little RGB change. Small movements can still escape detection.');
+        add(notes,'p','','Hover to inspect or use the slider arrow keys. Activity follows each deck’s clock. The lower plots follow sample order, with a gold column for each unpaired sample. Red marks clock jumps or capture interruptions. Activity compares each picture to the previous sample on that deck. One changed hash bit is 1.5625% of 64. Region numbers run left to right from the top. Missing steps and low-contrast hashes leave gaps. A partial grid uses only valid regions. A quiet run needs 250 ms with no hash changes across the full grid and little RGB change. Small movements can still escape detection.');
         if (single) add(notes, 'p', '', 'Mean RGB shows average red, green and blue levels in each scaled browser image.');
         else add(notes, 'p', '', 'These graphs use scaled browser pictures. Vertical scales start at zero for unsigned values. For signed differences the center line is zero. Identical pictures show infinite PSNR at the top. Color shift is the change in each mean RGB code from A to B.');
         add(notes, 'p', '', 'Near black counts pixels where every RGB channel is 16 or below. A mark appears at 98%. Still runs use adjacent pictures with a mean absolute change of at most one code per channel. The marker starts at 0.5 seconds. A static scene can trigger it.');

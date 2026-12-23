@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import os
 import plistlib
 import shutil
 import subprocess
@@ -12,7 +13,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "7.1"
+BUILD = "7.3"
+PREVIEW_ID = IDENTIFIER + ".preview.b" + BUILD.replace(".", "-")
 MINIMUM = "14.0"
 
 
@@ -34,13 +36,21 @@ def make_app(staging, architectures, preview):
     binary = contents / "MacOS/VideoBench"
     binary.parent.mkdir(parents=True)
     run(sys.executable, ASSETS, resources)
+    # Native menu only. No executable or settings are served through WebKit.
+    experiment = resources / "Experiment"
+    experiment.mkdir()
+    for filename in ("framealign-lab", "framealign-lab.example.json", "encode-variants.py"):
+        source = ROOT.parents[1] / "tools" / filename
+        if source.is_symlink() or not source.is_file():
+            raise SystemExit(f"Missing experiment tool {filename}")
+        shutil.copyfile(source, experiment / filename)
     manifest = json.loads((resources / "release-manifest.json").read_bytes())
     version = manifest["upstreamUIVersion"].split("-")[0]
     run("iconutil", "-c", "icns", ROOT / "Artwork/VideoBench.iconset",
         "-o", resources / "VideoBench.icns")
-    name = "VideoBench Preview" if preview else "VideoBench"
+    name = "GroovyVideoBench Preview " + BUILD if preview else "GroovyVideoBench"
     info = {
-        "CFBundleIdentifier": IDENTIFIER + (".preview" if preview else ""),
+        "CFBundleIdentifier": PREVIEW_ID if preview else IDENTIFIER,
         "CFBundleName": name,
         "CFBundleDisplayName": name,
         "CFBundleExecutable": "VideoBench",
@@ -54,7 +64,7 @@ def make_app(staging, architectures, preview):
         "NSPrincipalClass": "NSApplication",
         "NSSupportsAutomaticGraphicsSwitching": True,
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
-        "NSHumanReadableCopyright": "VideoBench by Christi Kennedy / Ensomnia Labs. "
+        "NSHumanReadableCopyright": "GroovyVideoBench by Christi Kennedy / Ensomnia Labs. "
                                     "FrameAlign LGPL-2.1-or-later. See bundled notices and source.",
     }
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
@@ -62,7 +72,7 @@ def make_app(staging, architectures, preview):
     for arch in architectures:
         target = staging / ("VideoBench-" + arch)
         run("xcrun", "swiftc", "-O", "-target", arch + "-apple-macos" + MINIMUM,
-            "-module-cache-path", staging / "ModuleCache", *sorted((ROOT / "Sources").glob("*.swift")),
+            "-module-cache-path", os.environ.get("SWIFT_MODULE_CACHE_PATH", staging / "ModuleCache"), *sorted((ROOT / "Sources").glob("*.swift")),
             "-framework", "AppKit", "-framework", "WebKit",
             "-o", target)
         slices.append(target)
@@ -94,7 +104,7 @@ def main():
     dest.mkdir(exist_ok=True)
     if app.exists():
         previous = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-        if previous.get("CFBundleIdentifier") != IDENTIFIER + (".preview" if args.preview else ""):
+        if previous.get("CFBundleIdentifier") != (PREVIEW_ID if args.preview else IDENTIFIER):
             raise SystemExit("Another application occupies the output directory")
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         staged = make_app(Path(tmp), arches, args.preview)

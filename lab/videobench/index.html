@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0c1217">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<title>VideoBench · Compare matched video frames with FrameAlign · Ensomnia Labs</title>
+<title>GroovyVideoBench · Compare matched video frames with FrameAlign · Ensomnia Labs</title>
 <meta name="description" content="Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.">
 <meta name="author" content="Christi Kennedy">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
@@ -20,33 +20,33 @@
 <meta property="og:site_name" content="Ensomnia Labs">
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://ensomnia.net/lab/videobench/">
-<meta property="og:title" content="VideoBench · Compare matched video frames with FrameAlign · Ensomnia Labs">
+<meta property="og:title" content="GroovyVideoBench · Compare matched video frames with FrameAlign · Ensomnia Labs">
 <meta property="og:description" content="Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.">
 <meta property="og:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta property="og:image:secure_url" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="2400">
 <meta property="og:image:height" content="1260">
-<meta property="og:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
+<meta property="og:image:alt" content="GroovyVideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="VideoBench · Compare matched video frames with FrameAlign · Ensomnia Labs">
+<meta name="twitter:title" content="GroovyVideoBench · Compare matched video frames with FrameAlign · Ensomnia Labs">
 <meta name="twitter:description" content="Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
-<meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.7","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
+<meta name="twitter:image:alt" content="GroovyVideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench","description":"Choose a start time for each video. Play and inspect each clip independently or compare matched frames with a wipe, signal graphs and preview PSNR.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.7","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Video clips require requestVideoFrameCallback.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260}}</script>
 <link rel="stylesheet" href="./bench.css?v=beta7">
 <link rel="stylesheet" href="./panels.css">
-<link rel="stylesheet" href="./preview.css?v=console1">
-<link rel="stylesheet" href="./console.css?v=shelf1">
+<link rel="stylesheet" href="./preview.css?v=groovy1">
+<link rel="stylesheet" href="./console.css?v=groovy1">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=beta7"></script>
+<script type="module" src="./bench.js?v=groovy1"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7" title="Beta 7 preview">Beta 7</a></div><h1>Video<span>Bench</span></h1></div>
+    <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.7" title="Beta 7 preview">Beta 7</a></div><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a class="tools-link" href="./tools.html" target="_blank" rel="noopener">Tools &amp; setup ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
@@ -110,15 +110,19 @@
                   <span class="ridges" aria-hidden="true"></span>
                 </div>
               </div>
-              <input id="b" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Choose an encoded clip" aria-describedby="limits name-b">
+              <input id="b" type="file" multiple accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Choose one to six local encodes" aria-describedby="limits name-b">
             </div>
             <div class="feed" id="feed-b"></div>
-            <label class="select-file" for="b">Choose<span> file</span> ↑</label>
+            <label class="select-file" for="b" title="Choose up to six encodes">Choose<span> files</span> ↑</label>
             <button type="button" class="eject key" id="eject-b" disabled aria-label="Eject Encode tape">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 12h14L10 4Z M3 15h14v2H3Z"/></svg>
               Eject
             </button>
           </div>
+          <label id="variant-switch" hidden>
+            <span id="variant-count">B</span>
+            <select id="variant" aria-label="Active encode on B"></select>
+          </label>
           <div class="cue" id="cue-b" hidden>
             <label for="start-b">Start <b>B</b> · s</label>
             <button type="button" id="back-b" aria-label="B back one second">−</button>
@@ -158,12 +162,12 @@
           <input title="Drag to compare" aria-label="Percentage of the reference image visible" type="range" id="split" min="0" max="100" value="50">
         </div>
         </div>
-        <div id="empty"><div id="decoding" aria-hidden="true"></div><strong id="placeholder">Starting VideoBench…</strong><span id="help">Choose a clip to begin.</span><button id="resume-deck" type="button" class="primary key" hidden>Play clip</button></div>
+        <div id="empty"><div id="decoding" aria-hidden="true"></div><strong id="placeholder">Starting GroovyVideoBench…</strong><span id="help">Choose a clip to begin.</span><button id="resume-deck" type="button" class="primary key" hidden>Play clip</button></div>
       </div>
       </div>
       <div class="transport">
         <div class="row">
-          <div class="identity" id="identity">VideoBench</div>
+          <div class="identity" id="identity">GroovyVideoBench</div>
           <div id="position">Pair —</div>
         </div>
         <div class="scrub">
@@ -194,6 +198,7 @@
       <div class="paper-tracks" aria-hidden="true"><span>A</span><span>B</span></div>
       <p>Inspect a deck or compare two clips to see your report here.</p>
     </div>
+    <div id="ratings" hidden></div>
     <section id="results" hidden aria-label="Analysis results">
     <div class="paper-head row"><div><div class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</div><h2 id="report-name">Alignment report</h2></div>
       <div class="paper-controls"><button type="button" id="download" disabled>Save CSV ↓</button><button id="save-signals" type="button" hidden>Save signals ↓</button><button type="button" id="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 13h12v8H6zM17 11h1"/></svg>Print</button></div>
@@ -213,7 +218,7 @@
     <p id="sampling-note" hidden></p>
     <p id="details"></p>
     <details id="gap-info"><summary id="gap-label">Unpaired samples</summary><ol id="gaps"></ol></details>
-    <p class="paper-foot">VideoBench &nbsp;·&nbsp; Browser samples &nbsp;·&nbsp; Preview resolution</p>
+    <p class="paper-foot">GroovyVideoBench &nbsp;·&nbsp; Browser samples &nbsp;·&nbsp; Preview resolution</p>
   </section>
   </div>
   <div class="bay" id="bay-scopes" role="tabpanel" aria-labelledby="tab-scopes" tabindex="0" hidden>

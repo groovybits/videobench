@@ -1,8 +1,14 @@
-# VideoBench and the alignment tools · Beta 7 preview
+# GroovyVideoBench and the alignment tools · Beta 7 preview
 
 This branch is a test build. The [last coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.6) remains available. The five projects and two Rust packages are pinned in [suite.json](suite.json). Do not promote individual components from this branch.
 
 ## What changed
+
+* Reuse a verified reference when switching B. Keep per-encode cue points and export individual ratings separately.
+* Inspect picture and audio readings at their timestamps. Gaps in a series stay visible.
+* Fix native picker recognition when WebKit rounds modification times. Retry interrupted browser capture when the window returns.
+* Try [saved local experiments](EXPERIMENTS.md) from the Mac menu or CLI companion. Keep each run in its own folder. This feature is under review for Beta 8.
+* Move installation and rollback checks to Beta 9. The [release plan](RELEASE.md#beta-3-to-stable) retains the fixed benchmark and five-project release.
 
 * VideoBench keeps provisional clock corrections separate from dropped pictures. A cancelled comparison clears the report and disables CSV export. A short local comparison can repeat a failed capture from the beginning without combining partial attempts.
 * A separate opt-in AVC experiment uses one short-lived worker per deck. It can read individual presentation timestamps independently of display refresh. See [the preview procedure](tests/ui/PREVIEW.md) for its narrow scope and the difference between this experiment and ordinary capture.

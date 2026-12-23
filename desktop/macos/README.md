@@ -1,8 +1,14 @@
-# VideoBench Desktop for macOS
+# GroovyVideoBench Desktop for macOS
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
-## Preview 7.1
+## Preview 7.3
+
+Choose **File → New Encoding Experiment…** to [run a local sweep](../../EXPERIMENTS.md). The experiment uses installed tools. The comparison player is bundled. Keep the app open and the Mac awake. For background comparison use the native picker on both decks.
+
+The native picker now recognizes WebKit’s rounded file timestamps while checking the original file identity. A hidden-window test with real local files retained 32/32 pairs, then 32/32 with a different encode and the same reference. Both directions retained 240/240 on a high-rate control and 228/228 after a 12-picture cut. A physical Spaces swipe still needs a separate check. This preview includes 37 shared player assets and uses a separate app identity.
+
+## Earlier preview 7.1
 
 The universal local preview includes the shared Beta 7 player. The package and loopback checks verified all 36 assets, both executable architectures, byte ranges and idle timeout. This ad hoc test build has its own app identity. Physical Intel operation and public distribution are unverified. Use the native picker for local media. The [optional browser experiment](../../tests/ui/PREVIEW.md) is separate.
 

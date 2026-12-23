@@ -1,4 +1,10 @@
-# VideoBench
+# GroovyVideoBench
+
+Load a master in A and compare up to six encodes in B. Follow the picture and audio traces to a moment worth inspecting, then rate the result and export your observations.
+
+[Run an encoding experiment](EXPERIMENTS.md) · [Try generated clips](tests/ui/PLAYBACK-LAB.md) · [Mac preview](desktop/macos/README.md) · [Release checks](RELEASE.md#beta-3-to-stable)
+
+The development player uses the new name. Beta 6 ships as VideoBench. Existing URLs, repository, image names and command names stay compatible.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 

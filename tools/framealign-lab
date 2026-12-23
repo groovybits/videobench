@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Run local GroovyVideoBench encoding and FrameAlign SADD experiments, one at a time.
+
+tools/framealign-lab --config tools/framealign-lab.example.json --out new-run master.mp4 [more.mov ...]
+Use --dry-run to check the inputs and plan without encoding or writing a folder.
+Use only trusted self-contained movies and a trusted FrameAlign binary.
+"""
+import argparse
+import csv
+from html import escape
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location('variants', Path(__file__).resolve().with_name('encode-variants.py'))
+avc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(avc)
+MIB = 1024 ** 2
+FLOOR = (16 * 1024 + 256) * MIB
+NOTICE = 'Coverage counts accepted pairs in the selected window. It does not establish accuracy.'
+
+
+class Problem(Exception):
+    pass
+
+
+def unique(items):
+    if len(dict(items)) != len(items):
+        raise Problem('Duplicate JSON key.')
+    return dict(items)
+
+
+def settings(path):
+    if not path.is_file() or path.is_symlink() or path.stat().st_size > 8192:
+        raise Problem('Expected a regular settings file up to 8 KiB.')
+    obj = json.loads(path.read_text('utf-8'), object_pairs_hook=unique)
+    if (type(obj) is not dict or set(obj) != {'schema', 'seconds', 'variants'} or
+            obj['schema'] != 'videobench.sweep.v1' or type(obj['seconds']) is not int or
+            not 1 <= obj['seconds'] <= 30 or type(obj['variants']) is not list or
+            not 1 <= len(obj['variants']) <= 6):
+        raise Problem('Expected videobench.sweep.v1, 1–30 seconds and 1–6 variants.')
+    recipes = []
+    for v in obj['variants']:
+        if (type(v) is not dict or set(v) not in ({'crf','preset'}, {'crf','preset','max_gop'}) or
+                type(v['crf']) is not int or type(v['preset']) is not str or v['preset'] not in avc.PRESETS or
+                type(v.get('max_gop', 1)) is not int):
+            raise Problem('Only integer crf, string preset and optional integer max_gop are allowed.')
+        recipes.append(avc.variant(f"{v['crf']}:{v['preset']}" + (f":{v['max_gop']}" if 'max_gop' in v else '')))
+    return obj, recipes
+
+
+def room(path):
+    # Keep another 32 MiB for muxer completion and small reports.
+    available = shutil.disk_usage(path).free - FLOOR - 32 * MIB
+    if available < 2 * MIB:
+        raise Problem('Insufficient free space above the 16 GiB floor and reserve.')
+    return available
+
+
+def save(path, obj):
+    with path.open('x', encoding='utf-8') as out:
+        json.dump(obj, out, allow_nan=False, indent=2)
+        out.write('\n')
+
+
+def check_pairs(report, exit_code, left, right):
+    if report['format'] != 'framealign/1':
+        raise Problem('Unexpected report format.')
+    a, b, n = (report[k] for k in ('left_count','right_count','matched_count'))
+    if (not all(type(v) is int for v in (a,b,n)) or min(a,b) <= 0 or not 0 <= n <= min(a,b)
+            or n != len(report['pairs']) or exit_code != (0 if n else 2)):
+        raise Problem('Inconsistent pair counts or FrameAlign exit status.')
+    status = 'unresolved' if not n else 'complete' if n == a == b else 'partial'
+    if report['status'] != status:
+        raise Problem('Inconsistent coverage status.')
+    i = j = -1
+    for x, y, d in report['pairs']:
+        if not (i < x < a and j < y < b and 0 <= d <= 64):
+            raise Problem('Invalid or out-of-order pair.')
+        i, j = x, y
+    warnings = []
+    if not n:
+        warnings.append('ZERO_MATCHES')
+    if n < a or n < b:
+        warnings.append('PARTIAL_COVERAGE')
+    for side, count, meta in [('left', a, left), ('right', b, right)]:
+        pts = report[side+'_timing']['pts_us']
+        if len(pts) != count or [t-pts[0] for t in pts] != meta['window_pts_us']:
+            warnings.append(side.upper() + '_CLOCK_OR_COUNT_DIFFERS')
+    if not right['same_window_pts']:
+        warnings.append('ENCODE_TIMING_CHANGED')
+    return dict(status=status, matched_count=n, left_count=a, right_count=b,
+                left_coverage=n/a, right_coverage=n/b, warnings='|'.join(warnings))
+
+
+def signal_means(report):
+    # Average absolute per-cell deltas on the accepted 8x8 thumbnails only.
+    measurement = report['sadd']
+    data = measurement['pairs']
+    if (measurement['cells'] != 64 or len(data) != report['matched_count'] or
+            measurement['fields'][:3] != ['abs_y','abs_cb','abs_cr'] or
+            any(len(r) != 6 or any(type(n) is not int or not 0 <= n <= 64*255 for n in r[:3]) for r in data)):
+        raise Problem('Unexpected thumbnail measurement.')
+    return {f'mean_abs_{k}':round(sum(r[i] for r in data)/(64*len(data)), 5) if data else None
+            for i,k in enumerate(('y','cb','cr'))}
+
+
+def charts(group):
+    # Direct labels and a zero origin per metric. Coverage bars share a
+    # fixed denominator. An unavailable value never becomes a green zero.
+    items = ['<div class="charts">']
+    for metric,label,unit,scale,color in [
+            ('variant_bytes','File size','KiB',1/1024,'#79e6c8'),
+            ('encode_ms','Encode time','ms',1,'#eeba84'),
+            ('left_coverage','Reference paired','%',100,'#90c9ff'),
+            ('mean_abs_y','Luma change','levels',1,'#deaff9')]:
+        values = [None if row[metric] is None else row[metric]*scale for row in group]
+        ceiling = 100 if metric == 'left_coverage' else max([v or 0 for v in values]) or 1
+        items.append(f'<article><small>{label} · {unit}</small>')
+        for row, value in zip(group,values):
+            val = '—' if value is None else f'{value:.3f}' if metric=='mean_abs_y' else f'{value:,.1f}'
+            width = 0 if value is None else value*100/ceiling
+            marker = ' class="missing"' if value is None else ''
+            items.append(f'<div class="track"><a href="{row["report"]}">{row["variant_id"]}</a>'
+                         f'<i{marker}><span style="background:{color};width:{width:.3f}%"></span></i>'
+                         f'<b>{val}</b></div>')
+        items.append('</article>')
+    return ''.join(items) + '</div>'
+
+
+def render(rows, version, config):
+    # All links are local generated names. No scripts or remote resources.
+    parts = ["""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none'">
+<title>Encoding experiment · Ensomnia Labs</title>
+<style>
+body{margin:0;background:#10191e;color:#ddede7;font:16px/1.5 system-ui}
+main{max-width:1140px;margin:auto;padding:4vw}
+h1{font-size:clamp(30px,5vw,54px);letter-spacing:-.04em;line-height:1.1;margin:.3em 0}
+h2{font:600 18px ui-monospace,monospace;letter-spacing:.04em;margin:2em 0 .5em}
+a,b,header{color:#84e6cc}a{text-underline-offset:3px}em{color:#ffc194;font-style:normal}
+section{overflow:auto;border-radius:8px;background:#18252d}
+table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+th,td{padding:12px;border-bottom:1px solid #33454f;white-space:nowrap}
+th,small{font:13px ui-monospace,monospace;color:#afc5ca}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,236px),1fr));gap:9px;margin:14px 0}
+article{padding:16px 13px;border:1px solid #374d56;background:#14242c;border-radius:8px}
+.track{display:grid;grid-template-columns:40px 1fr auto;align-items:center;font:13px ui-monospace,monospace;gap:8px;margin-top:13px}
+.track b{color:#e1ebeb;font-weight:500;min-width:5ch;text-align:right}
+.track i,.track span{display:block;height:9px;border-radius:2px;background:#2c4048}
+.track .missing{background:repeating-linear-gradient(120deg,#3e4a54 0 2px,transparent 2px 6px)}
+.track a{text-decoration:none;color:#d1dcdf}.track a:hover{text-decoration:underline}
+p{max-width:83ch}
+</style><main><header>ENSOMNIA LABS &nbsp; / &nbsp; <b>GroovyVideoBench</b></header><h1>Encoding experiment</h1>""",
+             f'<p>{escape(version)} · x264 · first {config["seconds"]} s or less · video only</p>',
+             '<p><a href="settings.json">Reuse settings</a> &nbsp; <a href="results.csv">Results CSV</a> &nbsp; '
+             '<a href="results.json">Results JSON</a></p>']
+    for source in dict.fromkeys(r['source_id'] for r in rows):
+        group = [r for r in rows if r['source_id']==source]
+        parts.append(f'<h2>{source} · <a href="{source}/manifest.json">Source and clocks</a></h2>' + charts(group) +
+                     '<section><table><tr><th>Encode</th><th>CRF / preset / max GOP</th><th>Size</th><th>Encode</th>'
+                     '<th>Paired / A / B</th><th>Δ Y · Cb · Cr</th><th>Checks</th></tr>')
+        for row in group:
+            d = ' · '.join('—' if row['mean_abs_'+k] is None else f"{row['mean_abs_'+k]:.3f}" for k in ('y','cb','cr'))
+            warnings = '<br>'.join(escape(v.replace('_',' ').lower()) for v in row['warnings'].split('|'))
+            checks = '<em>'+warnings+'</em>' if warnings else 'Complete'
+            parts.append(f"""<tr><td><a href="{escape(row['movie'])}">{row['variant_id']}</a></td>
+<td>{row['crf']} / {escape(row['preset'])} / {row['max_gop'] or 'auto'}</td>
+<td>{row['variant_bytes']/1024:,.1f} KiB</td>
+<td>{row['encode_ms']:,} ms</td>
+<td><a href="{row['report']}">{row['matched_count']} / {row['left_count']} / {row['right_count']}</a></td>
+<td>{d}</td><td>{checks}</td></tr>""")
+        parts.append('</table></section>')
+    parts.append("""<h2>Read the experiment</h2><p>Paired counts show accepted matches and the picture count on each deck.
+Coverage cannot establish accuracy. Click a count for the frame map. Check warnings before comparing runs.</p>
+<p>Δ Y, Cb and Cr are mean absolute differences per cell on 8×8 thumbnails of paired pictures.
+A dash means no paired pictures. These measurements describe changes in brightness and color.
+They cannot establish viewer preference. A different set of pairs changes the average.</p>
+<h2>Next run</h2><p>In GroovyVideoBench choose the original as A and the MP4s from one source folder as B.
+Set the same length. Compare and save your ratings in that source folder.
+Choose this run’s settings.json for the next experiment. Change one setting and use a new folder.</p></main></html>""")
+    return ''.join(parts)
+
+
+def sweep(args):
+    config, recipes = settings(args.config)
+    seconds = config['seconds']
+    root = args.out
+    if not 1 <= len(args.sources) <= 12 or root.exists() or root.is_symlink() or not root.parent.is_dir():
+        raise Problem('Use 1–12 trusted sources and a new folder under an existing directory.')
+    sources = [avc.local_movie(p) for p in args.sources]
+    if len(set(sources)) != len(sources):
+        raise Problem('Repeated source path.')
+    binary = shutil.which(args.framealign)
+    ffmpeg = shutil.which('ffmpeg')
+    if not binary or not ffmpeg or not shutil.which('ffprobe'):
+        raise Problem('Requires FrameAlign, FFmpeg and FFprobe.')
+    version = avc.run(binary, '--version').stdout.decode().strip()
+    if not re.fullmatch(r'framealign [0-9][A-Za-z0-9.+-]*', version):
+        raise Problem('Unexpected FrameAlign version.')
+    if room(root.parent) < len(sources) * len(recipes) * 2 * MIB:
+        raise Problem('Insufficient space for this batch.')
+    for source in sources:
+        probe = avc.run('ffprobe', '-v', 'error', *avc.INPUT, '-select_streams', 'V:0',
+                        '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', str(source))
+        if not probe.stdout.strip():
+            raise Problem('A source lacks a video track.')
+    print(version, len(sources), 'sources,', len(recipes), 'variants each,', seconds, 'seconds')
+    if args.dry_run:
+        print('Dry run only. No outputs created.')
+        return
+    root.mkdir(mode=0o700)
+    save(root/'settings.json', config)
+    rows = []
+    for index, source in enumerate(sources, 1):
+        key = f'S{index:02d}'
+        directory = root / key
+        fingerprint = avc.signature(source)
+        manifest = avc.encode(source, directory, seconds, recipes, byte_limit=lambda: room(root))
+        left = manifest['source']
+        for v in manifest['variants']:
+            room(root)
+            movie = directory / v['file']
+            if avc.signature(source) != fingerprint or avc.digest(movie) != v['sha256']:
+                raise Problem('Inputs changed during the batch.')
+            start = time.monotonic()
+            proc = subprocess.run([binary, '--sadd', '--duration', str(seconds), '--', str(source), str(movie.resolve())],
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=180,
+                                  env={**os.environ, 'FRAMEALIGN_FFMPEG': ffmpeg})
+            elapsed = round((time.monotonic()-start)*1000)
+            if proc.returncode not in (0,2) or avc.signature(source) != fingerprint:
+                raise Problem('FrameAlign failed or source changed. Discard this unfinished batch.')
+            report = json.loads(proc.stdout)
+            counts = check_pairs(report, proc.returncode, left, v)
+            path = directory / (v['id']+'-pairs.json')
+            save(path, report)
+            rows.append(dict(source_id=key, variant_id=v['id'], movie=key+'/'+v['file'], manifest=key+'/manifest.json',
+                             report=key+'/'+path.name, source_sha256=left['sha256'], variant_sha256=v['sha256'],
+                             source_bytes=left['bytes'], variant_bytes=v['bytes'], crf=v['crf'], preset=v['preset'],
+                             max_gop=v['max_gop'], seconds=seconds, encode_ms=v['elapsed_ms'], align_ms=elapsed,
+                             source_duration_us=left['duration_us'], variant_duration_us=v['duration_us'],
+                             same_window_pts=v['same_window_pts'], **signal_means(report), **counts))
+            print(key, v['id'], counts['matched_count'], 'accepted', counts['warnings'])
+    with (root/'results.csv').open('x', encoding='utf-8', newline='') as out:
+        writer = csv.DictWriter(out, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    with (root/'results.html').open('x', encoding='utf-8') as page:
+        page.write(render(rows, version, config))
+    save(root/'results.json', dict(schema='videobench.results.v1', framealign=version, sadd=True,
+                                   settings=config, note=NOTICE, results=rows))
+    print(NOTICE)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--config', type=avc.local_path, required=True)
+    parser.add_argument('--out', type=avc.local_path, required=True)
+    parser.add_argument('--framealign', default='framealign', help='Trusted local FrameAlign executable')
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('sources', nargs='+', type=avc.local_path)
+    try:
+        sweep(parser.parse_args())
+    except (Problem, argparse.ArgumentTypeError) as exc:
+        parser.error(str(exc))
+    except (OSError, ValueError, TypeError, ArithmeticError, IndexError, KeyError, subprocess.SubprocessError,
+            RecursionError):
+        parser.error('Batch failed. Check the settings and local media. Discard any incomplete folder.')

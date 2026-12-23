@@ -1,6 +1,12 @@
-# VideoBench changes
+# GroovyVideoBench changes
 
 ## Beta 7 preview · unreleased
+
+* Reuse a verified reference when switching B. Keep per-encode cue points and export individual ratings separately.
+* Inspect picture and audio readings at their timestamps. Gaps in a series stay visible.
+* Fix native picker recognition when WebKit rounds modification times. Retry interrupted browser capture when the window returns.
+* Try [saved local experiments](EXPERIMENTS.md) from the Mac menu or CLI companion. Keep each run in its own folder. This feature is under review for Beta 8.
+* Move installation and rollback checks to Beta 9. The [release plan](RELEASE.md#beta-3-to-stable) retains the fixed benchmark and five-project release.
 
 * Add the [local AVC control](tests/ui/PREVIEW.md), isolate direct reads in a worker, discard failed batches and label playback fallback.
 * Clear the download state on cancellation. Check real picture and sound CSVs with [the phone kit](tests/ui/IPHONE.md).

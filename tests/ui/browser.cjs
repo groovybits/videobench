@@ -10,7 +10,7 @@ const lab = path.resolve(__dirname, '../../lab');
 const media = 'https://clips.example.org/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
-  'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'filters.js', 'sync.js', 'example-reports.js',
+  'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js',
   'demo.js', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js',
   'engine/framealign.wasm',
 ];
@@ -53,7 +53,7 @@ async function run(test, options = {}) {
       if (req.method() === 'GET' && !req.postData()) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
-        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:beta7|beta6|desk1|shelf1|counts1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
+        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^((?:bench|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|ratings|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:groovy1|beta7|beta6|desk1|shelf1|counts1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
         if (file === 'index.html' && options.playbackLimit !== undefined) {

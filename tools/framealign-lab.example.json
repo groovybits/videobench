@@ -1,0 +1,8 @@
+{
+  "schema": "videobench.sweep.v1",
+  "seconds": 8,
+  "variants": [
+    {"crf": 18, "preset": "medium", "max_gop": 48},
+    {"crf": 26, "preset": "medium", "max_gop": 48}
+  ]
+}

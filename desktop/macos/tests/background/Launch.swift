@@ -1,8 +1,9 @@
 // The test runner appends this in place of the production entry point.
 @MainActor
-final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
+final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKUIDelegate {
     private let owner = BenchApp()
     private var controller: BenchWindow!
+    private var requestedSide: String?
     private var phase = CommandLine.arguments.count > 5 ? "excerpt" : "cancel"
     private var orderedOut = false
     private var activeBeforeHide = false
@@ -19,6 +20,7 @@ final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHan
             owner.server = try StaticServer(root: assets)
             try owner.server.start()
             controller = BenchWindow(server: owner.server, owner: owner)
+            controller.web.uiDelegate = self
             owner.windows.append(controller)
             controller.web.configuration.userContentController.add(self, name: "backgroundSmoke")
             DispatchQueue.main.asyncAfter(deadline: .now() + 55) {
@@ -55,10 +57,7 @@ final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHan
             var clips = [[String: Any]]()
             for (index, path) in args[1...2].enumerated() {
                 let url = URL(fileURLWithPath: path)
-                let date = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate!
-                controller.capture.authorize(url)
-                clips.append(["start":phase == "excerpt" ? args[5+index] : "0", "name":url.lastPathComponent, "modified":Int64(date.timeIntervalSince1970 * 1000),
-                              "encoded":try Data(contentsOf: url).base64EncodedString()])
+                clips.append(["start":phase == "excerpt" ? args[5+index] : "0", "name":url.lastPathComponent])
             }
             let script = try String(contentsOfFile: args[4], encoding: .utf8)
             controller.web.callAsyncJavaScript(script, arguments: ["clips": clips, "phase": phase],
@@ -80,10 +79,30 @@ final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHan
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(2)) { self.waitForActivity() }
     }
 
+    // Substitute only the dialog. WebKit must construct an actual
+    // disk-backed File, including its own modification-time precision.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard frame.isMainFrame, let side = requestedSide, webView === controller.web,
+              parameters.allowsMultipleSelection == (side == "b") else { fail("Unexpected input") }
+        requestedSide = nil
+        var urls = [URL(fileURLWithPath: args[side == "a" ? 1 : 2])]
+        if side == "b" && phase == "compare" {
+            urls.append(urls[0].deletingLastPathComponent().appendingPathComponent("variant.mp4"))
+        }
+        controller.capture.authorizePanel(urls)
+        completionHandler(urls)
+    }
+
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let url = message.frameInfo.request.url,
               owner.server.contains(url), let payload = message.body as? [String: Any]
         else { fail("Unexpected page message") }
+        if let side = payload["pick"] as? String, ["a","b"].contains(side) {
+            requestedSide = side
+            controller.web.evaluateJavaScript("document.getElementById('\(side)').click()")
+            return
+        }
         if let error = payload["error"] as? String { fail(error) }
         if phase == "source", payload["started"] as? Bool == true, !orderedOut {
             activeBeforeHide = NSApp.isActive
@@ -124,7 +143,8 @@ final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHan
             return
         }
         guard let csv = payload["csv"] as? String else { fail("Missing CSV") }
-        do { try csv.write(toFile: args[3], atomically: true, encoding: .utf8) }
+        let report = phase == "warm" ? args[3] + ".warm" : args[3]
+        do { try csv.write(toFile: report, atomically: true, encoding: .utf8) }
         catch { fail(error.localizedDescription) }
         if phase == "excerpt" {
             print("PASS: hidden native excerpts, activity released")
@@ -134,7 +154,8 @@ final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHan
         }
         print("PASS: full comparison and CSV while hidden, 32 pairs, activity released")
         print("PASS: matched playback progressed while hidden")
-        phase = "source"
+        if phase == "warm" { print("PASS: A reused, new B from native multi-selection") }
+        phase = phase == "compare" ? "warm" : "source"
         showForComparison()
     }
 }

@@ -30,6 +30,13 @@ def copy_bundle(app, clean):
 
 
 def verify(app):
+    directory = app / "Contents/Resources/Experiment"
+    expected = {"framealign-lab","framealign-lab.example.json","encode-variants.py"}
+    if directory.is_symlink() or {p.name for p in directory.iterdir()} != expected:
+        raise SystemExit("Check native experiment resources")
+    for name in expected:
+        if (directory / name).read_bytes() != (ROOT.parents[1] / "tools" / name).read_bytes():
+            raise SystemExit(f"Stale experiment tool {name}")
     if not (app / "Contents/MacOS/VideoBench").stat().st_mode & stat.S_IXUSR:
         raise SystemExit("Missing executable permission on VideoBench")
     subprocess.run([sys.executable, ROOT / "scripts/stage-assets.py", "--check",

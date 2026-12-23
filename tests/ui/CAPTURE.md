@@ -2,6 +2,14 @@
 
 These checks run against generated files on the research branch. They do not measure the accuracy of automatic alignment. The source pictures, presentation callbacks, retained samples and accepted pairs count different things.
 
+## Reuse a local reference when changing B
+
+Choose a short local A and B, compare, then change only B and compare again. **Reused local A preview** means the first decode supplied A's original pictures and timestamps. VideoBench reads both headers again, checks for byte equality when eligible, and recomputes the comparison. Any resize for B works on separate sample records. Changing A, clearing the decks, starting the demo or leaving the page releases the selection.
+
+The page retains one clean A capture in memory, limited to 64 MiB of pixel buffers and 16,000 samples. The limit affects reuse only. A new selection, different A start, analysis length, inspection mode or capture method requires a new decode. A selected excerpt can qualify. URL jobs, experimental AVC, overview, seek, partial and suspect A captures bypass reuse. A failed or cancelled comparison cannot populate the slot. The Mac native reader also has to confirm the same picker grant is still current before every hit. No pictures go to persistent storage.
+
+Run `node tests/ui/reference-cache.cjs` for deterministic checks including a simulated Mac grant and cancellation. Run `VIDEOBENCH_WEBKIT=1 node tests/ui/identical.cjs` for real desktop WebKit playback. The second B differs only in the last byte of a padding box. Expect one new decode for B, all 32 pairs and no byte-equality shortcut. The longer phone-shaped MOV controls start with fresh A selections so both cold decode counts remain independently tested.
+
 ## Check a picture number against its timestamp
 
 Use the same local FFmpeg, FFprobe and Playwright setup as the other browser checks. The generated AVC MOV has 720 numbered pictures at 30 fps. Ten bars in each picture encode its position. Compare the number read from the pixels with the timestamp of that picture, including at fractional times and across B-frame reordering. The independent packet list comes from FFprobe, for the fixture only.

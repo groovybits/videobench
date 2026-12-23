@@ -97,16 +97,22 @@ def main():
         folder = Path(tmp).resolve()
         exe = build(args.app, folder)
         clips = [folder / name for name in ("master.mp4", "copy.mp4")]
-        for clip, quality in zip(clips, (14, 22)):
+        for clip, quality in zip([*clips, folder / "variant.mp4"], (14, 22, 19)):
             run("ffmpeg", "-nostdin", "-v", "error", "-n", "-f", "lavfi", "-i",
                 "testsrc2=size=320x180:rate=16:duration=2", "-c:v", "libx264", "-g", "16",
                 "-bf", "2", "-threads", "1", "-pix_fmt", "yuv420p", "-crf", str(quality),
                 "-movflags", "+faststart", clip)
+            # A whole-second WebKit File.lastModified must still match this
+            # grant, but the full native timestamp remains authoritative.
+            ns = clip.stat().st_mtime_ns
+            os.utime(clip, ns=(ns, ns // 10**9 * 10**9 + 723000000))
         for attempt in range(args.runs):
             report = folder / f"pairs-{attempt}.csv"
             print(f"Background run {attempt+1} of {args.runs}", flush=True)
             run(exe, *clips, report, HERE / "page.js", timeout=70)
             run(sys.executable, HERE.parent / "check-export.py", report, *clips, "--require-clean")
+            run(sys.executable, HERE.parent / "check-export.py", str(report)+".warm", clips[0],
+                folder / "variant.mp4", "--require-clean")
         if args.phone:
             excerpts(exe, folder)
 

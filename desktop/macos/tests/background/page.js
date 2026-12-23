@@ -6,13 +6,19 @@ const fail = e => send({error: String(e)});
 const cancelled = phase === 'cancel';
 const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
 if (document.hidden || !el('demo') || el('demo').disabled) throw Error('Window is not ready');
-for (const [i, side] of ['a', 'b'].entries()) {
-    const {name, encoded, modified} = clips[i];
-    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([bytes], name, {type:'video/mp4', lastModified:modified}));
-    el(side).files = transfer.files;
-    el(side).dispatchEvent(new Event('change', {bubbles:true}));
+if (phase === 'warm') {
+    if (el('variant').options.length !== 2) throw Error('Native file list missing');
+    el('variant').value = '1';
+    el('variant').dispatchEvent(new Event('change'));
+    if (el('name-b').textContent !== 'variant.mp4' || !el('download').disabled)
+        throw Error('Changed B retained a stale result');
+} else for (const [i, side] of ['a','b'].entries()) {
+    await new Promise((resolve,reject)=>{
+        const timer = setTimeout(()=>reject(Error('Picker timeout '+side)),5000);
+        el(side).addEventListener('change',()=>{clearTimeout(timer);resolve();},{once:true});
+        send({pick:side});
+    });
+    if (el('name-'+side).textContent !== clips[i].name) throw Error('Wrong clip for '+side);
 }
 if (phase==='excerpt') {
     for(const [i,side] of ['a','b'].entries()) el('start-'+side).value=clips[i].start;
@@ -89,6 +95,8 @@ const observer = new MutationObserver(async () => {
                 throw Error('Missing pairs: ' + status + ' / ' + el('count').textContent);
             if (!el('activity-summary').textContent.includes('decoded samples'))
                 throw Error('Both decks must use native decoding');
+            if (phase === 'warm' && !el('sampling-note').textContent.includes('Reused local A'))
+                throw Error('Reference decoded twice');
             const rows=await csv();
             if (phase==='excerpt') {
                 send({phase,hidden:document.hidden,csv:rows});

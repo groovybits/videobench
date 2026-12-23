@@ -1,4 +1,4 @@
-// VideoBench · opt-in import of one bounded HTTPS clip. This module runs only
+// GroovyVideoBench · opt-in import of one bounded HTTPS clip. This module runs only
 // URL checks on the page. A new dedicated worker performs the selected GETs.
 // The worker receives one URL, never a file, a preview or the other clip.
 const MEDIA_LIMIT = 20 * 1024 * 1024;

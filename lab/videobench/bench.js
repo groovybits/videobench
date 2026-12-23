@@ -1,10 +1,11 @@
-// VideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
+// GroovyVideoBench · client-side FrameAlign comparison. No uploads or persistent storage.
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta7';
-import { schedule, QueueError } from './queue.js?v=beta7';
+import { schedule, QueueError } from './queue.js?v=groovy1';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame } from './scopes.js?v=beta7';
-import { mountPreview, prepareActivity } from './preview.js?v=shelf1';
-import { mountConsole } from './console.js?v=beta7';
+import { mountPreview, prepareActivity } from './preview.js?v=groovy1';
+import { mountRatings } from './ratings.js?v=groovy1';
+import { mountConsole } from './console.js?v=groovy1';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -75,10 +76,12 @@ for (const side of sides) {
     $('eject-'+side).addEventListener('click',()=>{
         if(task)return;
         if(!files[side])return clear();
+        if (side === 'b') clearVariants();
         choose(side,null);reset('Deck '+side.toUpperCase()+' empty','Choose another sample to compare.');
         sync();status('Deck '+side.toUpperCase()+' ejected.');
     });
 }
+const ratings=mountRatings($('ratings'),saveRows);
 const signals=mountPreview($('preview-panel'), saveSignals);
 const player=transport({getResult:()=>result,files,seek:visit,wipe,selectDeck});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
@@ -100,6 +103,7 @@ function showSetup(open) {
 setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expanded') !== 'true'));
 
 function sync() {
+    $('variant').disabled = !!task;
     for (const side of sides) {
         $(side).disabled = !!task;
         $('eject-'+side).disabled=!!task||!$('pick-'+side).classList.contains('picked');
@@ -129,6 +133,7 @@ function sync() {
     showSetup(!fold);
 }
 function reset(message, help = '') {
+    ratings.hide();
     result = null;
     $('image').setAttribute('aria-label','Swipe between reference on the left and encode on the right');
     $('timeline').setAttribute('aria-label','Matched pair');
@@ -172,10 +177,12 @@ function reset(message, help = '') {
     $('split').value = 50;
     display('placeholder', message);
     display('help', help);
-    display('identity', 'VideoBench');
+    display('identity', 'GroovyVideoBench');
     display('position', 'Pair —');
 }
 function choose(side, file, remote = false) {
+    // A fresh selection invalidates even a same-name, same-size replacement.
+    if (side === 'a') referenceSelection = !remote && file instanceof File ? {file} : null;
     selectLocal(side,remote ? null : file);
     $('start-'+side).value = '0';
     fromURL[side] = !!file && remote;
@@ -198,19 +205,70 @@ $('full').addEventListener('click', () => {
     status('Analysis will run from each start to the end.');
 });
 function clear() {
+    clearVariants();
+    ratings.clear();
     $('span').value = '';
     for (const side of sides) choose(side, null);
     reset('Ready for a clip', 'Load deck A or B to begin.');
     sync();
     status('Inspect one deck or load both to compare.');
 }
-function select(side, list, remote = false) {
+// Keep File handles and per-encode cue points only. One active B, one
+// comparison at a time. Session IDs survive a switch, never a replacement.
+let variants = [], activeVariant = -1, selectionId = 0;
+const deckId = {a:0,b:0};
+let droppedB = false;
+function clearVariants() {
+    variants = [];
+    activeVariant = -1;
+    droppedB = false;
+    $('variant').replaceChildren();
+    show('variant-switch',false);
+}
+function switchVariant(index) {
+    if (task || !variants[index] || index === activeVariant) return;
+    if (activeVariant >= 0) variants[activeVariant].cue = $('start-b').value;
+    const item = variants[index];
+    activeVariant = index;
+    deckId.b = item.id;
+    choose('b',item.file);
+    $('start-b').value = item.cue;
+    $('variant').value = String(index);
+    display('variant-count','B '+(index+1)+' / '+variants.length);
+    reset('Encode '+(index+1)+' selected','Check the start times, then play or compare.');
+    sync();
+    status(files.a ? 'Reference A stays loaded. Compare to measure this encode.' : 'Load a reference or inspect this encode.');
+}
+$('variant').addEventListener('change',e=>switchVariant(Number(e.target.value)));
+function select(side, list, remote = false, dropped = false) {
     if (task || !list.length) return;
+    if (side === 'b') {
+        if (!remote && list.length>1) {
+            if (list.length>6 || Array.from(list).some(file=>!file.size)) {
+                $('b').value = '';
+                status('Choose up to six nonempty encodes for B.', true);
+                return;
+            }
+            clearVariants();
+            droppedB = dropped;
+            variants = Array.from(list,(file,i)=>{
+                const name = file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128);
+                $('variant').add(new Option((i+1)+' · '+name, String(i)));
+                return {file,cue:'0',id:++selectionId};
+            });
+            show('variant-switch',true);
+            switchVariant(0);
+            return;
+        }
+        clearVariants();
+        droppedB = dropped;
+    }
+    deckId[side] = ++selectionId;
     const file = list[0];
     if (!files.a && !files.b) $('span').value = '';
     const limit = remote ? URL_MIB : Infinity;
     const valid = list.length === 1 && file && file.size > 0 && file.size <= limit * 1024 * 1024;
-    for(const id of sides)if(!files[id])choose(id,null);
+    for(const id of sides)if(id!==side && !files[id])choose(id,null);
     choose(side, valid ? file : null, remote);
     const ready = files.a && files.b;
     const local = !fromURL.a && !fromURL.b;
@@ -247,7 +305,7 @@ for (const side of sides) {
     zone.addEventListener('drop', e => {
         e.preventDefault();
         zone.classList.remove('over');
-        select(side, e.dataTransfer.files);
+        select(side, e.dataTransfer.files,false,true);
     });
 }
 // Prevent dropping a file outside a picker from navigating away.
@@ -412,7 +470,11 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
         video.playsInline = true;
         video.disableRemotePlayback = true;
         video.disablePictureInPicture = true;
-        video.preload = seek ? 'auto' : 'metadata';
+        // Ask for local picture data before the first paused presentation.
+        // Keep remote and windowed loads on their normal metadata path.
+        const preloadLocal = !remote && !startUs && file.size <= 256 * 1024 * 1024 &&
+            (!preview || preview.attempted);
+        video.preload = seek || preloadLocal ? 'auto' : 'metadata';
         const url = URL.createObjectURL(file.slice(0, file.size, mime));
         const samples = [];
         const segment = remote && !seek && hlsSegments.has(file);
@@ -542,7 +604,19 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
             // A browser total can exceed the saved samples even when all source
             // pictures arrived. A lost final callback can look identical.
             metadata.countMismatch = !bucketUs && !truncated && (quality?.totalVideoFrames ?? 0) > samples.length;
-            const missed = skipped || metadata.countMismatch;
+            // WebKit can report a zero or stale total even at EOF. A missing
+            // final callback has no later callback to expose a counter jump.
+            // Report a possible long hold only after four steady intervals.
+            // Do not infer a missing frame count or change the sample list.
+            metadata.uncertainTail = false;
+            if (!err && quality && !remote && !bucketUs && !truncated && !partial &&
+                quality.totalVideoFrames <= samples.length && samples.length >= 5) {
+                const tail = samples.slice(-5);
+                const step = (tail[4].timeUs - tail[0].timeUs) / 4;
+                metadata.uncertainTail = step > 0 && durationUs - tail[4].timeUs >= 1.75 * step &&
+                    tail.every((s,i) => Math.abs(s.timeUs - tail[0].timeUs - i * step) <= 1000);
+            }
+            const missed = skipped || metadata.countMismatch || metadata.uncertainTail;
             skipped = missed || !!quality?.droppedVideoFrames;
             video.onloadedmetadata = video.onended = video.onerror = video.onresize = null;
             video.onloadeddata = video.onseeked = video.oncanplay = null;
@@ -733,7 +807,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                 const replay = primedZero && !video.paused && !timeUs && samples.length === 1;
                 primedZero = startTimer !== undefined && !timeUs && !samples.length;
                 if (startTimer !== undefined && paintTimer === undefined)
-                    paintTimer = setTimeout(playDeck, 16);
+                    paintTimer = setTimeout(playDeck, 64);
                 if (samples.length && timeUs === samples.at(-1).timeUs) {
                     if (replay) ctx.drawImage(video, 0, 0, width, height);
                     if (!replay || !samePixels(samples[0].image, ctx.getImageData(0, 0, width, height)))
@@ -860,7 +934,9 @@ const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
 const selected = {a:null,b:null};
 function selectLocal(side, file) {
     if (!desktop) return;
+    if (side==='b' && droppedB) file = null;
     const details = file ? {name:file.name, size:file.size, modified:file.lastModified} : {};
+    if (file && side==='b' && activeVariant>=0) details.slot=activeVariant;
     selected[side] = desktop.postMessage({op:'select',side,...details}).catch(()=>false);
 }
 async function nativeRequest(signal, data) {
@@ -951,8 +1027,102 @@ async function macClip(side, file, mime, startUs, expected, signal) {
     return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
 }
 
+// One local reference, held only while A stays selected. Keep the File identity
+// as well as its possibly MIME-corrected Blob. Never memoize a comparison.
+let referenceSelection = null;
+const REFERENCE_BYTES = 64 * 1024 * 1024;
+function referenceKey(start, inspect, mime, job) {
+    if (!referenceSelection || fromURL.a || fromURL.b || job.demo ||
+        (trustedPreview && $('avc-control').checked) || (desktop && !job.nativeJob)) return null;
+    const span = $('span').valueAsNumber;
+    return {file:referenceSelection.file, blob:files.a, start, inspect, mime,
+        span:Number.isFinite(span) ? Math.round(span * 1e6) : null, native:!!job.nativeJob};
+}
+async function takeReference(key, signal) {
+    const saved = referenceSelection?.saved;
+    // Return ownership to the current job. A miss or failed job drops the slot.
+    if (referenceSelection) referenceSelection.saved = null;
+    if (!saved || !key || !Object.keys(key).every(k => saved.key[k] === key[k])) return null;
+    if (key.native) {
+        let current;
+        try { current = await nativeRequest(signal,{op:'current',side:'a'}); }
+        catch { check(signal); return null; }
+        check(signal);
+        if (current !== true) return null;
+    }
+    saved.clip.metadata.reused = true;
+    return saved.clip;
+}
+function retainReference(key, clip, signal, job) {
+    if (!key || !clip || clip.partial || clip.skipped || clip.missed || clip.seek ||
+        clip.samples.length < 3 || clip.samples.length > OVERVIEW_LIMIT) return;
+    const m = clip.metadata;
+    if (m.remote || m.overview || m.avc || m.avcFallback || m.countMismatch || m.uncertainTail ||
+        m.callbackMisses || m.dropped || m.clockCorrections || m.clockRestart ||
+        (key.native && m.decoded !== clip.samples.length)) return;
+    let bytes = 0;
+    for (const {image,interrupted} of clip.samples) {
+        if (interrupted || !image.data.byteLength || (bytes += image.data.buffer.byteLength) > REFERENCE_BYTES) return;
+    }
+    // The B-dependent resize replaces sample.image. Share read-only pixels,
+    // but store independent sample wrappers before any thinning or resizing.
+    const snapshot = {...clip, metadata:{...m}, samples:clip.samples.map(s => ({...s}))};
+    const selection = referenceSelection;
+    job.commitReference = () => {
+        if (!signal.aborted && selection && selection === referenceSelection && files.a === key.blob)
+            selection.saved = {key, clip:snapshot};
+    };
+}
+
+// WebKit may stop presenting video while this Space is offscreen. A Mac
+// playback fallback gets an independent signal per attempt. Discard that
+// attempt, keep any completed deck, and wait without a decoder or timer.
+// A native read, the matcher and an ordinary browser tab keep their own rules.
+async function captureVisible(signal, id, read) {
+    if (!desktop) return read(signal);
+    for (;;) {
+        check(signal);
+        if (document.hidden) {
+            display('placeholder', 'Waiting for the window · ' + id);
+            display('help', 'This deck needs visible playback. It will restart automatically.');
+            status('Waiting for GroovyVideoBench to return. Cancel stops this comparison.');
+            await new Promise((resolve,reject) => {
+                function change() {
+                    if (document.hidden && !signal.aborted) return;
+                    document.removeEventListener('visibilitychange',change);
+                    signal.removeEventListener('abort',change);
+                    if (signal.aborted) reject(signal.reason);
+                    else resolve();
+                }
+                document.addEventListener('visibilitychange',change);
+                signal.addEventListener('abort',change);
+                change();
+            });
+            continue;
+        }
+        const attempt = new AbortController();
+        const hidden = new Error('Playback left the visible Space');
+        function hide() { if (document.hidden) attempt.abort(hidden); }
+        function stop() { attempt.abort(signal.reason); }
+        signal.addEventListener('abort',stop);
+        document.addEventListener('visibilitychange',hide);
+        try {
+            const clip = await read(attempt.signal);
+            check(attempt.signal);
+            return clip;
+        } catch (error) {
+            check(signal);
+            if (error !== hidden) throw error;
+        } finally {
+            signal.removeEventListener('abort',stop);
+            document.removeEventListener('visibilitychange',hide);
+        }
+    }
+}
+
 async function localClips(signal, starts, inspect, job = {}) {
     const clips = [];
+    let key;
     let identical = false;
     for (const side of sides) {
         const id = side.toUpperCase();
@@ -964,6 +1134,15 @@ async function localClips(signal, starts, inspect, job = {}) {
         const mime = await readHeader(file, id, signal);
         check(signal);
         if (file.type !== mime) files[side] = file.slice(0, file.size, mime);
+        if (side === 'a' && referenceSelection) {
+            key = referenceKey(starts.a, inspect, mime, job);
+            const cached = await takeReference(key, signal);
+            check(signal);
+            if (cached) {
+                clips.push(cached);
+                continue;
+            }
+        }
         if (side === 'b' && starts.a === starts.b && files.a && files.a.size <= EQUALITY_BYTES && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
             display('placeholder', 'Checking for identical files…');
             identical = await sameBytes(files.a, files.b, signal);
@@ -973,16 +1152,14 @@ async function localClips(signal, starts, inspect, job = {}) {
                 break;
             }
         }
-        if (job.background) {
+        if (job.nativeJob && !fromURL[side]) {
             const clip = await macClip(side,file,mime,starts[side],inspect ? undefined : clips[0]?.aspect,signal);
             check(signal);
             if (clip) {
                 clips.push(clip);
                 continue;
             }
-            job.background = false;
-            if (document.hidden) throw new ClipError(id+' · This clip needs visible playback. Return to VideoBench and retry.');
-            display('help', 'Playback fallback · Keep the window visible');
+            display('help', id+' · Playback decoder. If hidden, this deck restarts when you return.');
         }
         // Keep the preview request attached to this deck through slow retries
         // and seek fallback. No sample or clock is carried across attempts.
@@ -995,13 +1172,14 @@ async function localClips(signal, starts, inspect, job = {}) {
                 display('help', 'Approximate timing · up to 10 samples/s');
             }
             try {
-                const onePass = rate => capture(file, mime, id, fromURL[side], signal, inspect ? undefined : clips[0]?.aspect, seek,
+                const onePass = rate => captureVisible(signal, id, attemptSignal =>
+                    capture(file, mime, id, fromURL[side], attemptSignal, inspect ? undefined : clips[0]?.aspect, seek,
                     (time, duration, count, trimmed) => {
                         display('placeholder', (seek ? 'Sampling ' : 'Reading ') + id + ' · ' +
                             Math.floor(time * 100 / duration) + '%');
                         display('help', (trimmed ? 'Excerpt · ' : '') + time.toFixed(1) + ' / ' +
-                            duration.toFixed(1) + ' s · ' + count + ' samples · keep this tab visible');
-                    }, starts[side], rate, preview);
+                            duration.toFixed(1) + ' s · ' + count + (desktop ? ' samples · visible playback' : ' samples · keep this tab visible'));
+                    }, starts[side], rate, preview));
                 async function attempt(rate) {
                     try { return await onePass(rate); }
                     catch (e) {
@@ -1045,6 +1223,7 @@ async function localClips(signal, starts, inspect, job = {}) {
             }
         }
     }
+    if (!clips.some(c => c?.partial)) retainReference(key, clips[0], signal, job);
     const seek = clips.some(clip => clip?.seek);
     const mismatch = clips.every(Boolean) && Math.abs(clips[1].aspect / clips[0].aspect - 1) > .015;
     const sequences = clips.map(clip => !clip ? [] : seek && !clip.seek && !inspect && !mismatch
@@ -1327,6 +1506,7 @@ function captureNotes(metadata, skipped, identical) {
             ' browser frames retained. See Streams for callback counts.';
         const details = [];
         if (m.countMismatch) details.push('browser counted ' + m.presented + ' frames');
+        if (m.uncertainTail) details.push('the last picture may be held or the final callback may be missing');
         if (m.callbackMisses) details.push(m.callbackMisses +
             (m.callbackMisses === 1 ? ' presentation' : ' presentations') + ' missing from callbacks');
         if (m.dropped) details.push(m.dropped + (m.dropped === 1 ? ' browser drop' : ' browser drops'));
@@ -1348,6 +1528,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
+        result.metadata?.[0]?.reused ? 'Reused local A preview.' : '',
         ...sides.map((side,i)=>result.metadata?.[i]?.avc ? side.toUpperCase()+' · AVC decoder preview.' :
             result.metadata?.[i]?.avcFallback ? side.toUpperCase()+' · AVC preview unavailable. Used playback.' : ''),
         result.metadata?.some(m => m?.clockRestart) ? 'Rechecked from the start after a playback clock jump.' : '',
@@ -1690,6 +1871,7 @@ async function run(demo, inspect = false) {
     }
     const starts = readStarts(demo);
     if (!starts) return;
+    if (demo) clearVariants();
     if (demo) for (const side of sides) {
         choose(side,null);
         $('pick-'+side).classList.add('picked');
@@ -1697,7 +1879,7 @@ async function run(demo, inspect = false) {
     }
     if(!demo)for(const side of sides){feedState[side].input.value='';feedState[side].box.open=false}
     const controller = new AbortController();
-    task = {demo, controller, background: !!desktop && !demo && !fromURL.a && !fromURL.b};
+    task = {demo, controller, background: !!desktop && !demo};
     const {signal} = controller;
     reset(demo ? 'Preparing the robot demo…' : 'Checking clips…');
     status('Preparing local previews…');
@@ -1712,7 +1894,7 @@ async function run(demo, inspect = false) {
             check(signal);
             display('placeholder', demo ? 'Preparing the robot demo…' : 'Checking clips…');
             status('Preparing local previews…');
-            if (task.background) {
+            if (task.background && sides.some(side=>files[side] && !fromURL[side])) {
                 task.nativeJob = true;
                 await nativeRequest(signal,{op:'begin'});
             }
@@ -1729,6 +1911,14 @@ async function run(demo, inspect = false) {
             result = {...summarize(sequences, pairs),reason,starts,metadata};
             if (demo) result.tones = demoTones(sequences);
             present(demo, skipped, truncated, seek, identical, partial);
+            if (!demo && !inspect && !fromURL.a && !fromURL.b && result.pairs.length) {
+                const span = $('span').valueAsNumber;
+                const label = variants[activeVariant]?.file.name || $('name-b').textContent;
+                ratings.show(result,{reference:deckId.a,encode:deckId.b,slot:Math.max(1,activeVariant+1),
+                    count:variants.length||1, span:Number.isFinite(span)?span:null,
+                    variant:label.match(/^VB0[1-6](?=-)/)?.[0] || ''});
+            }
+            task.commitReference?.();
         });
     } catch (e) {
         const reason = signal.aborted ? signal.reason : e;
@@ -1796,7 +1986,7 @@ $('compare').addEventListener('click', () => run(false));
 $('demo').addEventListener('click', () => run(true));
 $('stop').addEventListener('click', () => task?.controller.abort());
 document.addEventListener('visibilitychange', () => {
-    if (document.hidden && task && !task.demo && !task.background)
+    if (!desktop && document.hidden && task && !task.demo && !task.background)
         task.controller.abort(new ClipError('Comparison stopped while the tab was hidden. Keep the tab visible and retry.'));
 });
 window.addEventListener('pagehide', () => {

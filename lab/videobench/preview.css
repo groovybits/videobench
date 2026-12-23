@@ -60,3 +60,70 @@
 .pa-note{font:.76rem/1.5 var(--mono);min-height:1.5em;color:#cbdcdf}
 #activity-summary{font:600 .8rem/1.6 var(--mono);white-space:pre-line;overflow-wrap:anywhere;break-inside:avoid}
 @media(max-width:540px){.pa-controls button{min-height:42px}.pa .pv-values{flex-direction:column;align-items:start}}
+/* The two clock rulers use actual source times. Lower graticules are indexed
+   by comparison column, so missing source times never acquire fake labels. */
+#preview-panel {
+  --probe:#f3ffff; --grid-rule:#87cdd51d;
+  background:linear-gradient(155deg,#20343d,#0f1c24 58%,#142832);
+  border-color:#45616a; box-shadow:inset 0 1px #9fc8cd35,0 4px 8px #05111844;
+}
+#preview-panel.pv-inspecting{--probe:#ffdc83}
+#preview-panel.pv-inspecting .pv-index{color:var(--probe)}
+#preview-panel .pv-channel{
+  min-width:0;background:linear-gradient(140deg,#10242a,#0b171f);
+  border:1px solid #40575e;border-radius:6px;box-shadow:inset 0 1px #80cec617;
+}
+#preview-panel .pv-title{color:#effaf9;letter-spacing:.01em}
+#preview-panel .pv-title span{color:#a2c0c9;letter-spacing:0}
+#preview-panel :is(.pv-chart,.pa-chart){
+  background:linear-gradient(90deg,var(--grid-rule) 1px,transparent 1px) 0 0/10% 100%,
+    linear-gradient(var(--grid-rule) 1px,transparent 1px) 0 0/100% 25%,
+    linear-gradient(165deg,#0a2028,#061116);
+  box-shadow:inset 0 0 0 1px #739da629;isolation:isolate;user-select:none;
+}
+#preview-panel :is(.pv-chart,.pa-chart):after{
+  left:clamp(0px,var(--playhead),calc(100% - 1px));width:1px;
+  background:var(--probe);box-shadow:0 0 4px #d8ffff7d;opacity:.92;
+}
+#preview-panel .pa-no-cursor:after{content:none}
+#preview-panel .pv-dot{
+  display:block;position:absolute;z-index:2;pointer-events:none;
+  width:7px;height:7px;border:2px solid currentColor;border-radius:50%;
+  transform:translate(-50%,-50%);left:clamp(4px,var(--playhead),calc(100% - 4px));
+  background:#051519;box-shadow:0 0 3px #000;
+}
+#preview-panel .pv-scale,.pa-axis{
+  font:500 .67rem/1.12 var(--mono);font-variant-numeric:tabular-nums;color:#b3ced4;
+  background:#06161beb;letter-spacing:0;
+}
+#preview-panel .pv-scale{padding:1px 3px;border-bottom-left-radius:3px}
+#preview-panel .pa-surface{position:relative}
+#preview-panel .pa-chart{padding-bottom:13px}
+#preview-panel .pa-chart:after{bottom:13px}
+#preview-panel .pa-axis{position:absolute;inset:auto 0 0;height:13px;display:flex;
+  justify-content:space-between;align-items:end;padding:0 3px;pointer-events:none;
+  background:linear-gradient(90deg,#8ddfe94a 1px,transparent 1px) center top/25% 4px repeat-x,#08181f;
+}
+#preview-panel .pa-axis span{background:#08181f}
+#preview-panel .pa-note{color:#abced2}
+#preview-panel .pv-values{font-variant-numeric:tabular-nums}
+#preview-panel .pv-warn{color:#ffd080!important;text-decoration-color:#fba54f}
+#preview-panel .pa-controls button{border-radius:5px}
+#preview-panel .pa-controls button[aria-pressed=true]{background:#183835;box-shadow:inset 0 -2px currentColor}
+#preview-panel .pa-controls button.pa-peak[aria-pressed=true]{background:#392721}
+#preview-panel .pa-controls button:focus-visible,#preview-panel .pv-scrub:focus-visible{
+  outline:2px solid var(--aqua);outline-offset:1px;
+}
+#preview-panel .pa-deck{container-type:inline-size}
+@container (max-width: 205px){
+  #preview-panel .pa-axis{font-size:.6rem}
+  #preview-panel .pa-chart .pv-scale{font-size:.6rem}
+}
+@media(max-width:760px){
+  #preview-panel .pa{margin-bottom:10px;padding-bottom:7px}
+  #preview-panel .pv-head{margin-bottom:7px}
+  #preview-panel .pa-controls{gap:4px}
+  #preview-panel .pa-controls button{padding:4px 7px;font-size:.74rem}
+  #preview-panel .pa .pv-values{margin-top:4px;gap:1px 5px}
+  #preview-panel .pa-chart canvas{height:60px}
+}

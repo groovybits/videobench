@@ -6,7 +6,24 @@ require('./browser.cjs')(async({p,click,text,requests})=>{
   assert.equal(await charts.count(),2);
   assert.match(await text('activity-summary'), /Deck A .*23\/23.*\nDeck B .*22\/22/);
   const cursor=p.locator('.pv-scrub');
+  assert.equal(await panel.locator('.pa-axis').count(),2);
+  const metric=p.locator('.pv-chart').first();
+  if (!await p.evaluate(()=>navigator.maxTouchPoints)) {
+    const selected=await cursor.inputValue(), monitor=await text('position');
+    const box=await metric.boundingBox();
+    // Demo sample 10 is unpaired. Probing it must leave the monitor alone.
+    await metric.hover({position:{x:box.width*9.5/24,y:12}});
+    assert.match(await p.locator('.pv-index').innerText(),/Unpaired/);
+    assert.equal(await metric.locator('.pv-dot:visible').count(),0);
+    assert.equal(await panel.locator('.pa-no-cursor').count(),1);
+    assert.equal(await cursor.inputValue(),selected);
+    assert.equal(await text('position'),monitor);
+    await p.mouse.move(1,1);
+    assert.equal(await metric.locator('.pv-dot:visible').count(),1);
+    assert.equal(await panel.locator('.pa-no-cursor').count(),0);
+  }
   await cursor.press('Home');
+  assert.match(await cursor.getAttribute('aria-valuetext'),/A 0\.000 s · B 0\.000 s/);
   assert.equal(await panel.getByText('First sample').count(),2);
   await cursor.press('End');
   for (const selector of ['.pa-whole','.pa-peak','.pa-detail']) {
