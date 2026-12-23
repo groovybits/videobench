@@ -69,6 +69,13 @@ run(async (p,fixture) => {
                 case 'scanOpen':
                     state.opens.push([m.side,m.scan]);
                     if (state.mode==='mixed') throw Error('Separate mixed scan intervals.');
+                    if (m.picture) {
+                        (state.pictures ??= []).push([m.side,m.picture]);
+                        const target=m.picture.target.length ? m.picture.target : [640,360];
+                        prepare({...m,width:160,height:90});
+                        return {active:false,timeBase:'1/90000',override:false,
+                            picture:{preview:[160,90],target,summary:target.join('×')+' · '+m.picture.range}};
+                    }
                     prepare(m);
                     return {active:state.mode!=='progressive' && m.scan!=='off',timeBase:'1/90000',override:m.side==='b'};
                 case 'open':
@@ -180,6 +187,59 @@ run(async (p,fixture) => {
     await done();
     assert.equal(await el('scan-b').inputValue(),'tff-frame');
     assert.deepEqual(await csv(),parked);
+    // A keeps its reference target across B variants. A changed declaration
+    // must invalidate the cached reference even with byte-identical inputs.
+    await el('a').setInputFiles(fixture('a.mp4'));
+    await el('b').setInputFiles([fixture('a.mp4'),fixture('b.mp4')]);
+    await mode('progressive');
+    await cadence();
+    await el('picture-settings').locator('summary').click();
+    await el('picture-on').check();
+    await el('range-a').selectOption('limited');
+    await el('range-b').selectOption('full');
+    await el('crop-b').fill('0,4,0,4');
+    await el('picture-kernel').selectOption('lanczos');
+    for (const width of [390,1280]) {
+        await p.setViewportSize({width,height:844});
+        assert(await el('picture-options').evaluate(n=>n.clientWidth>0 && n.scrollWidth<=n.clientWidth+1));
+    }
+    await compare();
+    assert.deepEqual(await p.evaluate(()=>window.scanTest.pictures),[
+        ['a',{range:'limited',crop:[0,0,0,0],target:[],kernel:'lanczos'}],
+        ['b',{range:'full',crop:[0,4,0,4],target:[640,360],kernel:'lanczos'}]]);
+    await cadence();
+    assert.match(await el('scan-readout-b').innerText(),/640×360 · full/);
+    await el('tab-vmaf').click();
+    await el('vmaf-inspect').click();
+    assert(await el('vmaf-run').isDisabled());
+    assert.match(await el('vmaf-state').textContent(),/Size & luma/);
+    await el('vmaf-close').click();
+    const fitted=await csv();
+    assert.equal(fitted.length,6);
+    assert(fitted.every(r=>r.a_picture==='640×360 · limited' && r.b_picture==='640×360 · full'));
+    await el('variant').selectOption('1');
+    await done();
+    assert.equal(await el('range-b').inputValue(),'auto');
+    await el('variant').selectOption('0');
+    await done();
+    assert.equal(await el('crop-b').inputValue(),'0,4,0,4');
+    assert.equal(await el('range-b').inputValue(),'full');
+    assert.deepEqual(await csv(),fitted);
+    await cadence();
+    await el('range-a').selectOption('full');
+    assert(await el('download').isDisabled());
+    await mode('progressive');
+    await compare();
+    assert.deepEqual(await opens(),[['a','off'],['b','off']]);
+    await cadence();
+    await el('picture-target').selectOption('custom');
+    await el('picture-width').fill('960');
+    await el('picture-height').fill('540');
+    await compare();
+    await cadence();
+    assert.match(await el('scan-readout-b').innerText(),/960×540/);
+    await el('clear').click();
+    assert(!await el('picture-on').isChecked());
     assert.deepEqual(await p.evaluate(()=>window.scanTest.unexpected),[]);
     process.exitCode=0;
     console.log('PASS independent Mac scan choices, original field PTS in CSV, cache invalidation, mixed rejection and progressive bypass.');

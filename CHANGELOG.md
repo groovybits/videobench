@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 12.2 development · Picture preparation on Mac 11.4 and the CLI
+
+* Fit both inputs to the reference display or an explicit target in [Size & luma](PICTURE-QUALITY.md#compare-different-picture-sizes). Record the crop, scaling kernel, aspect ratio and added borders.
+* Choose the range per deck. Preserve the original Y extrema and counts outside the declared range in CLI reports. Flag missing tags and stop unsupported HDR conversions.
+* Inspect the preparation in Cadence and the pair CSV. Keep each B slot’s crop and range. The VMAF dialog directs users comparing the differently sized demo videos to **Compare clips**.
+
 ## Beta 12.1 development · Field preparation on Mac 11.3 and the CLI
 
 * Choose the field order independently on A and B. Keep one picture per frame or inspect both fields in sequence. Follow the source time and retained field in Cadence and the pair CSV.

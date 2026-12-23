@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=fields121">
+<link rel="stylesheet" href="./console.css?v=picture122">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=fields121"></script>
+<script type="module" src="./bench.js?v=picture122"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -309,6 +309,33 @@
       <details><summary>Frame or field?</summary>
         <p>Choose which field comes first. One picture per frame keeps the original rate. One per field shows both moments, turning 25 interlaced frames per second into 50 progressive pictures.</p>
         <p>Use Off for telecine or mixed footage. BWDIF runs before matching. Play uses the original. The VMAF profile accepts original progressive files only.</p>
+      </details>
+      <details id="picture-settings">
+        <summary>Size &amp; luma <span id="picture-state">· Off</span></summary>
+        <label class="picture-toggle"><input type="checkbox" id="picture-on" autocomplete="off"> Fit pictures for comparison</label>
+        <div id="picture-options" hidden>
+          <label>Target <select id="picture-target"><option value="reference">Reference A</option><option value="custom">Custom size</option></select></label>
+          <div id="picture-size" hidden>
+            <input id="picture-width" type="number" step="2" min="32" max="4096" value="1920" aria-label="Target width">
+            ×
+            <input id="picture-height" type="number" step="2" min="32" max="4096" value="1080" aria-label="Target height">
+          </div>
+          <label>Resize <select id="picture-kernel"><option value="bicubic">Bicubic</option><option value="bilinear">Bilinear</option><option value="lanczos">Lanczos</option></select></label>
+          <p id="crop-order">Crop in even pixels, left, top, right, bottom. Black borders preserve the picture shape.</p>
+          <div class="picture-deck">
+            <label for="range-a">A range</label>
+            <select id="range-a"><option value="auto">Read tags</option><option value="limited">Limited</option><option value="full">Full</option></select>
+            <label for="crop-a">A crop</label>
+            <input id="crop-a" type="text" value="0,0,0,0" maxlength="23" aria-describedby="crop-order" spellcheck="false">
+          </div>
+          <div class="picture-deck">
+            <label for="range-b">B range</label>
+            <select id="range-b"><option value="auto">Read tags</option><option value="limited">Limited</option><option value="full">Full</option></select>
+            <label for="crop-b">B crop</label>
+            <input id="crop-b" type="text" value="0,0,0,0" maxlength="23" aria-describedby="crop-order" spellcheck="false">
+          </div>
+          <p>Use local SDR files. Both pictures use limited range for comparison. Choose a range only if you know the source levels. Play and VMAF use the originals.</p>
+        </div>
       </details>
     </section>
     <p class="idle">Compare frame rates and locate gaps after you inspect or compare clips.</p>

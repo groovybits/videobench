@@ -8,7 +8,7 @@ import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=beta10';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
 import { mountTransport, mountPacketMonitor } from './transport.js?v=mpts11';
-import { mountVmaf } from './quality.js?v=fields121';
+import { mountVmaf } from './quality.js?v=picture122';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -109,6 +109,12 @@ setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expande
 function sync() {
     $('encoder-quick').disabled = $('encoder-open').disabled = !!task;
     $('variant').disabled = !!task;
+    if (desktop) {
+        for (const control of $('picture-settings').querySelectorAll('select,input')) control.disabled=!!task;
+        show('picture-options',pictureEnabled());
+        show('picture-size',$('picture-target').value==='custom');
+        display('picture-state',pictureEnabled()?'· On':'· Off');
+    }
     $('saved-results').disabled = !!task;
     $('ts-inspect').disabled = $('ts-open').disabled = !!task;
     $('vmaf-inspect').disabled = $('ts-pick-a').disabled = $('ts-pick-b').disabled = !!task;
@@ -195,6 +201,7 @@ function reset(message, help = '') {
 function choose(side, file, remote = false) {
     // A fresh selection invalidates even a same-name, same-size replacement.
     if (side === 'a') referenceSelection = !remote && file instanceof File ? {file} : null;
+    if (desktop && remote) $('picture-on').checked=false;
     selectLocal(side,remote ? null : file);
     packetOnly[side]=false;
     meter.reset(side);
@@ -257,11 +264,11 @@ function comparisonSettings() {
     const starts = Object.fromEntries(sides.map(side => [side,Math.round($('start-'+side).valueAsNumber*1e6)]));
     if (!sides.every(side => Number.isSafeInteger(starts[side]) && starts[side]>=0)) return null;
     const span = $('span').valueAsNumber;
-    return {starts,scan:sides.map(scanMode),span:Number.isFinite(span) ? span : null,avc:trustedPreview && $('avc-control').checked};
+    return {starts,scan:sides.map(scanMode),picture:pictureKey(),span:Number.isFinite(span) ? span : null,avc:trustedPreview && $('avc-control').checked};
 }
 function sameComparison(data, settings) {
     const current = comparisonSettings();
-    return current && settings.avc === current.avc && settings.span === current.span &&
+    return current && (settings.picture ?? null)===current.picture && settings.avc === current.avc && settings.span === current.span &&
         sides.every((side,i) => data.starts[side] === current.starts[side] &&
             (settings.scan?.[i] ?? 'off') === current.scan[i]);
 }
@@ -270,7 +277,7 @@ function comparisonSnapshot() {
         sides.some(side => completed.files[side] !== localFiles[side])) return null;
     return {result, position:picturePosition, split:$('split').valueAsNumber,
         side:result.side ?? 0, positions:result.positions?.slice() || [0,0],
-        span:completed.span, avc:completed.avc, scan:completed.scan, ratings:ratings.snapshot()};
+        span:completed.span, avc:completed.avc, scan:completed.scan, picture:completed.picture, ratings:ratings.snapshot()};
 }
 function showRatings(votes) {
     const label = variants[activeVariant]?.file.name || $('name-b').textContent;
@@ -371,12 +378,14 @@ async function switchVariant(index) {
     if (activeVariant >= 0) {
         variants[activeVariant].cue = $('start-b').value;
         variants[activeVariant].scan = scanMode('b');
+        if (desktop) variants[activeVariant].levels = [$('range-b').value,$('crop-b').value];
     }
     const item = variants[index];
     activeVariant = index;
     deckId.b = item.id;
     choose('b',item.file);
     $('start-b').value = item.cue;
+    if (desktop && item.levels) [$('range-b').value,$('crop-b').value]=item.levels;
     if (desktop && item.scan && item.scan!=='off') {
         $('scan-b').value=item.scan;
         vmaf.changed();
@@ -1135,6 +1144,14 @@ if (desktop) {
             status('Deck '+side.toUpperCase()+' · '+control.selectedOptions[0].text+'. Choose Inspect or Compare.');
         };
     }
+    $('picture-settings').addEventListener('input', event=>{
+        if (task) return;
+        invalidateComparisons(event.target.id.endsWith('-b')?'b':'a');
+        vmaf.changed();
+        reset('Picture settings changed','Inspect or compare to apply these settings.');
+        sync();
+        status('Cadence · Picture settings changed. Choose Inspect or Compare.');
+    });
     show('scan-controls',true);
 }
 for (const side of sides) $(side).accept+=',.ts,video/mp2t';
@@ -1146,7 +1163,7 @@ if (desktop) {
         if (input instanceof HTMLInputElement && input.type==='file')
             window.groovyDeckPicker=sides.includes(input.id)?input.id:'';
     },true);
-    $('limits').querySelector('span').textContent='Choose file opens compatible TS programs. Deinterlace in Cadence.';
+    $('limits').querySelector('span').textContent='Choose file opens compatible TS programs. Set fields, size and range in Cadence.';
 }
 function isTransportPreview(file) {
     return !!desktop && !!file?.name?.endsWith(' (TS preview).mp4');
@@ -1154,7 +1171,7 @@ function isTransportPreview(file) {
 const selected = {a:null,b:null};
 const tsReport = mountTransport(() => player.stop());
 const vmaf = mountVmaf({desktop, selected, localFiles, saveRows,
-    hasScan: () => sides.some(side => scanMode(side)!=='off'),
+    hasScan: () => pictureEnabled() || sides.some(side => scanMode(side)!=='off'),
     ready: () => !task && !fromURL.a && !fromURL.b,
     pause: () => player.stop()});
 function showTransportSummary() {
@@ -1204,7 +1221,12 @@ $('bay-ts').addEventListener('benchactive',showTransportSummary);
 $('ts-view').addEventListener('close',()=>{showTransportSummary();sync();});
 $('vmaf-view').addEventListener('close',sync);
 function selectLocal(side, file) {
-    if (desktop) $('scan-'+side).value = 'off';
+    if (desktop) {
+        $('scan-'+side).value = 'off';
+        $('range-'+side).value = 'auto';
+        $('crop-'+side).value = '0,0,0,0';
+        if (side==='a' || isTransportPreview(file)) $('picture-on').checked=false;
+    }
     localFiles[side]=file instanceof File ? file : null;
     vmaf.changed();
     if (side==='a') invalidateComparisons();
@@ -1231,9 +1253,9 @@ async function nativeRequest(signal, data) {
 
 // Read in batches under backpressure. The caller receives a complete deck or
 // nothing. Use the existing preview and overview limits even for long clips.
-async function macClip(side, file, mime, startUs, expected, signal, pairedScan) {
+async function macClip(side, file, mime, startUs, expected, signal, pairedScan, picture) {
     const id = side.toUpperCase(), scan = scanMode(side);
-    const requested = pairedScan || scan !== 'off';
+    const requested = !!picture || pairedScan || scan !== 'off';
     if (!await selected[side] || mime==='video/webm') {
         if (requested) throw new ClipError(id+' · Use Choose file with a local MOV, MP4 or a supported TS program for field processing.');
         return null;
@@ -1252,12 +1274,12 @@ async function macClip(side, file, mime, startUs, expected, signal, pairedScan) 
     const span = $('span').valueAsNumber;
     const endUs = Number.isFinite(span) ? Math.min(durationUs,startUs+Math.round(span*1e6)) : durationUs;
     if (!Number.isSafeInteger(endUs) || endUs<=startUs) throw new ClipError(id+' · Choose a longer analysis range.');
-    const aspect = width/height;
+    let aspect = width/height;
     const shape = expected && Math.abs(aspect/expected-1)<=.015 ? expected : aspect;
     const estimate = Math.ceil((endUs-startUs)*60/1e6);
-    const [w,h] = grid(shape, Math.max(1024*Math.max(shape,1/shape),
+    let [w,h] = grid(shape, Math.max(1024*Math.max(shape,1/shape),
         Math.min(PREVIEW_PIXELS, DECK_PIXELS / Math.max(1,estimate))));
-    const capacity = Math.min(OVERVIEW_LIMIT, Math.floor(DECK_PIXELS/(w*h)));
+    let capacity = Math.min(OVERVIEW_LIMIT, Math.floor(DECK_PIXELS/(w*h)));
     const samples = [];
     const truncated = startUs>0 || endUs<durationUs;
     let bucketUs=0, previous=-1, decoded=0;
@@ -1266,10 +1288,22 @@ async function macClip(side, file, mime, startUs, expected, signal, pairedScan) 
     const options = {startUs,endUs,width:w,height:h};
     let prepared;
     if (requested) {
-        display('placeholder','Preparing fields on '+id+'…');
+        display('placeholder',(picture?'Preparing pictures on ':'Preparing fields on ')+id+'…');
         display('help','Checking scan flags and timestamps on this Mac.');
         try {
+            if (picture) options.picture=picture;
             prepared = await ask('scanOpen',{...options,scan});
+            if (picture) {
+                const {target,preview,summary}=prepared?.picture || {};
+                const valid=(v,limit)=>Array.isArray(v) && v.length===2 &&
+                    v.every(n=>Number.isInteger(n) && n>=32 && n<=limit);
+                if (!valid(target,4096) || !valid(preview,480) || preview[0]*preview[1]>PREVIEW_PIXELS ||
+                    (picture.target.length && picture.target.some((n,i)=>n!==target[i])) || typeof summary!=='string')
+                    throw Error('Could not verify the prepared picture size.');
+                [w,h]=preview;
+                aspect=target[0]/target[1];
+                capacity=Math.min(OVERVIEW_LIMIT,Math.floor(DECK_PIXELS/(w*h)));
+            }
             if (typeof prepared?.active!=='boolean' || (scan==='off' && prepared.active) ||
                 !/^[1-9]\d*\/[1-9]\d*$/.test(prepared.timeBase) || typeof prepared.override!=='boolean')
                 throw Error('The decoder did not return a verified field clock.');
@@ -1325,6 +1359,7 @@ async function macClip(side, file, mime, startUs, expected, signal, pairedScan) 
     if (samples.length<3) throw new ClipError(id+' · Fewer than three pictures in this range. Choose a longer excerpt.');
     const metadata = {width,height,duration:durationUs/1e6,analysisDuration:(endUs-startUs)/1e6,
         overview:!!bucketUs,mime,bytes:file.size,remote:false,seek:false,decoded,retained:samples.length};
+    if (picture) metadata.picture = prepared.picture;
     if (requested) metadata.scan = {mode:scan,active:prepared.active,timeBase:prepared.timeBase,override:prepared.override};
     return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
 }
@@ -1336,12 +1371,25 @@ let referenceSelection = null;
 function scanMode(side) {
     return desktop && !fromURL[side] ? $('scan-'+side).value || 'off' : 'off';
 }
+function pictureEnabled() {
+    return !!desktop && !!$('picture-on')?.checked;
+}
+function pictureOptions(side, reference) {
+    const target=$('picture-target').value==='custom' ?
+        [$('picture-width').valueAsNumber,$('picture-height').valueAsNumber] : reference || [];
+    return {target,range:$('range-'+side).value,kernel:$('picture-kernel').value,
+        crop:$('crop-'+side).value.split(',').map(v=>/^\d{1,4}$/.test(v.trim())?Number(v):null)};
+}
+function pictureKey() {
+    return pictureEnabled() ? JSON.stringify(sides.map(side=>pictureOptions(side))) : null;
+}
 const REFERENCE_BYTES = 64 * 1024 * 1024;
 function referenceKey(start, inspect, mime, job, pairedScan) {
     if (!referenceSelection || fromURL.a || fromURL.b || job.demo ||
         (trustedPreview && $('avc-control').checked) || (desktop && !job.nativeJob)) return null;
     const span = $('span').valueAsNumber;
     return {file:referenceSelection.file, blob:files.a, start, inspect, mime, pairedScan, scan:scanMode('a'),
+        picture:pictureEnabled() ? JSON.stringify(pictureOptions('a')) : null,
         span:Number.isFinite(span) ? Math.round(span * 1e6) : null, native:!!job.nativeJob};
 }
 async function takeReference(key, signal) {
@@ -1430,6 +1478,9 @@ async function localClips(signal, starts, inspect, job = {}) {
     const clips = [];
     let key;
     let identical = false;
+    const fit=pictureEnabled();
+    if (fit && (!job.nativeJob || sides.some(s=>fromURL[s] || isTransportPreview(files[s]))))
+        throw new ClipError('Use Choose file with local original videos for Size & luma.');
     const pairedScan=!!job.nativeJob && !inspect && sides.some(side=>scanMode(side)!=='off');
     if (pairedScan && sides.some(side=>fromURL[side]))
         throw new ClipError('Choose local files on both decks to compare fields, or inspect the decks separately.');
@@ -1452,7 +1503,7 @@ async function localClips(signal, starts, inspect, job = {}) {
                 continue;
             }
         }
-        if (side === 'b' && scanMode('a') === scanMode('b') && starts.a === starts.b && files.a && files.a.size <= EQUALITY_BYTES && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
+        if (!fit && side === 'b' && scanMode('a') === scanMode('b') && starts.a === starts.b && files.a && files.a.size <= EQUALITY_BYTES && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
             display('placeholder', 'Checking for identical files…');
             identical = await sameBytes(files.a, files.b, signal);
             check(signal);
@@ -1462,7 +1513,12 @@ async function localClips(signal, starts, inspect, job = {}) {
             }
         }
         if (job.nativeJob && !fromURL[side]) {
-            const clip = await macClip(side,file,mime,starts[side],inspect ? undefined : clips[0]?.aspect,signal,pairedScan);
+            const picture=fit ? pictureOptions(side,clips[0]?.metadata.picture?.target) : null;
+            if (picture && (picture.crop.length!==4 || picture.crop.some(n=>!Number.isInteger(n) || n%2)))
+                throw new ClipError(id+' · Enter four even crop margins, such as 0,0,0,0.');
+            if (picture?.target.some(n=>!Number.isInteger(n) || n%2 || n<32 || n>4096))
+                throw new ClipError('Choose even target dimensions between 32 and 4096 pixels in Cadence.');
+            const clip = await macClip(side,file,mime,starts[side],inspect ? undefined : clips[0]?.aspect,signal,pairedScan,picture);
             check(signal);
             if (clip) {
                 clips.push(clip);
@@ -1734,6 +1790,7 @@ $('bay-picture').addEventListener('benchactive',()=>{
 function scanSummary(m) {
     const scan=m?.scan;
     if (!scan) return '';
+    if (!scan.active && m.picture) return 'No deinterlacing · original timing';
     if (!scan.active) return scan.mode==='off' ? 'Off · original timing' : 'Progressive · unchanged';
     return scan.mode.slice(0,3).toUpperCase()+' · one per '+scan.mode.slice(4) + (scan.override ? ' · order overridden' : '');
 }
@@ -1748,7 +1805,7 @@ function updateFieldTrace() {
         const index=pair ? (i ? pair.candidate : pair.reference) : result.positions[i];
         const origin=result.sequences[i][index]?.origin;
         const trace=origin ? '\n#'+(origin.sourceIndex+1)+(origin.field ? ' · '+origin.field : '')+' · PTS '+origin.sourcePts+' × '+m.scan.timeBase : '';
-        display(key,scanSummary(m)+trace);
+        display(key,scanSummary(m)+(m.picture ? '\n'+m.picture.summary : '')+trace);
     }
 }
 $('bay-cadence').addEventListener('benchactive',updateFieldTrace);
@@ -2300,6 +2357,9 @@ function download() {
     const trace=result.metadata?.some(m=>m?.scan);
     if (trace) for (const side of sides)
         rows[0]+=','+['scan','source_index','source_pts','time_base','field'].map(k=>side+'_'+k).join(',');
+    const fitted=result.metadata?.some(m=>m?.picture);
+    if (fitted) rows[0]+=',a_picture,b_picture';
+    const preparation=fitted ? result.metadata.map(m=>m.picture?.summary.replace(/,/g,'/')) : [];
     const fields=(s,i)=>{
         const scan=result.metadata[i].scan;
         return [scan?.mode ?? 'off',s.origin?.sourceIndex,s.origin?.sourcePts,scan?.timeBase,
@@ -2311,7 +2371,7 @@ function download() {
             p.mse.toFixed(6),p.mse === 0 ? 'Inf' : (10*Math.log10(255*255/p.mse)).toFixed(4),
             ...result.skipped.map(Number),...result.truncated.map(Number),Number(result.seek),
             Number(result.identical),...result.partial.map(Number),
-            ...(trace ? [...fields(left,0),...fields(right,1)] : [])].join(','));
+            ...(trace ? [...fields(left,0),...fields(right,1)] : []),...preparation].join(','));
     }
     saveRows(rows,'videobench-pairs.csv');
 }

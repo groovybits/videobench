@@ -14,7 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "11.3"
+BUILD = "11.4"
 PREVIEW_ID = IDENTIFIER + ".preview.b" + BUILD.replace(".", "-")
 MINIMUM = "14.0"
 
@@ -44,7 +44,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
     # Local experiment tools stay outside the assets served through WebKit.
     experiment = resources / "Experiment"
     experiment.mkdir()
-    for filename in ("framealign-lab", "framealign-lab.example.json", "encode-variants.py", "scan_prepare.py"):
+    for filename in ("framealign-lab", "framealign-lab.example.json", "encode-variants.py", "scan_prepare.py", "luma_evidence.py", "picture_plan.py"):
         source = ROOT.parents[1] / "tools" / filename
         if source.is_symlink() or not source.is_file():
             raise SystemExit(f"Missing experiment tool {filename}")

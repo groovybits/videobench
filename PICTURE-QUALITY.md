@@ -2,11 +2,53 @@
 
 A 1080i broadcast and a 720p stream can show the same event. First identify the same moment in both. Then decide how a viewer would see it. A thumbnail can answer the first question. A quality score needs the second decision recorded as well.
 
+## Compare different picture sizes
+
+For the 640 × 360 and 320 × 180 demo pair, choose **Compare clips** to find matching moments. **Run VMAF** checks both complete original files. The current [scoring profile](NATIVE-VMAF.md) requires two progressive 1920 × 1080 inputs with up to 64 frames each. Changing the deck interval or fitting the previews leaves that requirement in place.
+
+### Mac development build 11.4
+
+1. Use **Choose file** on both decks. Open **Cadence → Size & luma** and enable **Fit pictures for comparison**. This option needs Homebrew FFmpeg, FFprobe and Python 3.
+2. Leave **Reference A** selected to use the cropped reference's display size, or enter an even width and height. Choose Bicubic, Bilinear or Lanczos. For interlaced sources select the field order first.
+3. Leave **Read tags** selected for each deck unless you know the source range. If the tag is missing, choose **Full** or **Limited** explicitly. For example, a 10-bit source can use either range.
+4. Enter any crop in source pixels, left, top, right, bottom. Choose **Compare clips**. Cadence shows each preparation, including the borders added to keep the shape. The pair CSV includes the same settings. Changing them invalidates affected results. Each B slot remembers its own crop and range for this session.
+
+The Mac matches reduced previews. **Play** uses the original files. The browser has no native picture controls. The picture controls leave the original media unchanged. They do not enable VMAF on resized or deinterlaced files.
+
+### Command line
+
+Use a new directory for each run. For example, to fit an anamorphic master and a square-pixel encode to the same display grid, run this from the project root.
+
+```sh
+tools/framealign-lab --compare --picture reference --kernel lanczos --out run-02 master.mp4 delivery.mp4
+```
+
+To specify a target instead, use `--picture 1280x720`. Each deck has independent `--crop-a` or `--crop-b` margins such as `8,0,8,0` and `--range-a` or `--range-b` set to `auto`, `limited` or `full`. Combine with `--scan-a` or `--scan-b` if needed. Use `--dry-run` to inspect the plan without rendering or measuring levels.
+
+The CLI counts the original Y samples before cropping, field processing or scaling. Look in `results.json` under `scan.a.working` and `scan.b.working` for the settings, warnings, rounding, filter and `source_luma` extrema and counts above or below the declared range. The CLI uses temporary lossless FFV1 pictures, checks their dimensions, depth and timestamps and retains the source map. It reports alignment only.
+
+### How the picture is prepared
+
+* Apply any field processing first. Crop with even margins in coded pixels. Multiply the remaining width by the sample aspect ratio to obtain the reference display width. Missing aspect information is flagged and treated as square pixels. Fit each image inside the target, rounding to the nearest even size with ties up. Center with even offsets for chroma. Put any extra border on the right or bottom. Target sides must be even and between 32 and 4096 pixels, with at most 8,294,400 pixels and a maximum aspect ratio of 4:1 in either direction.
+* Map full-range Y once from 0–255 to 16–235 or from 0–1023 to 64–940, rounding to the nearest code. Keep limited-range codes unchanged before scaling. Resampling can change individual values. Never stretch a picture according to its observed minimum or maximum.
+* Keep the source depth and chroma layout in the working file. Read matrix, primaries and transfer separately. Unknown tags carry warnings. Decline known non-BT.709 values, including PQ and HLG, until a suitable conversion has been specified. A range change alone cannot convert HDR to SDR.
+
+The generated [pixel checks](tests/broadcast/picture_pixels.py) cover 12 combinations of bit depth, range and 4:2:0, 4:2:2 or 4:4:4. They check every Y code before and after a pass without resizing. An 8-bit full-range H.264 decoder can return a legacy `yuvj` format. Converting that format after mapping range can compress levels twice. The planner removes the legacy format first while keeping full-range values.
+
+```sh
+python3 -IB tests/broadcast/luma_evidence.py
+python3 -IB tests/broadcast/picture_pixels.py
+python3 -IB tests/broadcast/picture_cli.py
+(cd desktop/macos && sh tests/picture/check.sh)
+# After building the Mac app
+python3 -IB desktop/macos/tests/picture/compare.py
+```
+
 ## Compare interlaced and progressive video
 
-On **Mac 11.3** load the recordings with **Choose file**, then open **Cadence → Deinterlace**. On an interlaced deck choose **Top first** or **Bottom first** according to capture order. **One per frame** keeps the first field's moment at the input frame rate. **One per field** shows consecutive moments, for example 25 to 50 or 30000/1001 to 60000/1001 pictures per second. Leave a progressive deck on **Off**. Select **Compare clips** or **Inspect**. **Play** still plays the original files. The hosted browser player has no native field reader.
+On **Mac 11.3 and later** load the recordings with **Choose file**, then open **Cadence → Deinterlace**. On an interlaced deck choose **Top first** or **Bottom first** according to capture order. **One per frame** keeps the first field's moment at the input frame rate. **One per field** shows consecutive moments, for example 25 to 50 or 30000/1001 to 60000/1001 pictures per second. Leave a progressive deck on **Off**. Select **Compare clips** or **Inspect**. **Play** still plays the original files. The hosted browser player has no native field reader.
 
-Step a pair and read the retained field and presentation timestamp (PTS) in Cadence. Multiply source PTS by the time base to get the source frame time in seconds. Both fields of a frame share that PTS. Their output times differ. On the Mac the source clock belongs to the selected movie, including a temporary TS stream copy. In the pair CSV, source indices start at zero. With both controls off the original CSV columns stay unchanged.
+Step a pair and read the retained field and presentation timestamp (PTS) in Cadence. Multiply source PTS by the time base to get the source frame time in seconds. Both fields of a frame share that PTS. Their output times differ. On the Mac the source clock belongs to the selected movie, including a temporary TS stream copy. In the pair CSV, source indices start at zero. With both field controls and picture fitting off the original CSV columns stay unchanged.
 
 For a full-resolution comparison of two local files use Python 3, FrameAlign, FFprobe and stock FFmpeg with BWDIF and FFV1. This example compares a top-first TS with an existing progressive MP4. Use a new output folder.
 
@@ -20,7 +62,7 @@ Progressive inputs bypass BWDIF. Separate mixed scan or mixed order material fir
 
 For field comparisons the Mac uses one FFmpeg preview conversion on both inputs. In a generated comparison, mixing an FFmpeg field preview with a system-rendered progressive preview left all 40 pictures unpaired. Using the same renderer restored all 40 with the original matcher. The [WebKit check](desktop/macos/tests/fields/compare.py) accepted the 40 expected pairs at each rate in both deck orders. It verifies the progressive timestamps against FFprobe. At 60000/1001 fps a progressive MP4 using a 90 kHz clock alternates 1502 and 1501 ticks. A derived field can lie exactly between two ticks.
 
-On the same 50p MP4 example the native CLI accepted 34 of the 40 expected pairs. The player builds signatures from rendered previews. The CLI reads decoded files with `--sadd`. Their coverage can differ even when the clocks agree. With both decks off, the default decoder stays in use.
+On the same 50p MP4 example the native CLI accepted 34 of the 40 expected pairs. The player builds signatures from rendered previews. The CLI reads decoded files with `--sadd`. Their coverage can differ even when the clocks agree. With both decks off and picture fitting disabled, the default decoder stays in use.
 
 ### Reproduce the field checks
 

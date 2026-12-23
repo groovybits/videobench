@@ -8,7 +8,9 @@ Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**
 
 [Compare recorded MPEG-TS files](transport/COMPARE.md) with the optional local tools. Open the report in **Streams** to trace a picture to its packet, inspect clocks and splices, or compare supported captions.
 
-**Interlaced broadcast and progressive stream?** In Mac development build 11.3, open **Cadence → Deinterlace**, choose the first field on the interlaced deck and leave the progressive deck on **Off**. The [field timing guide](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) covers the controls, exact source timestamps and a two-file command. The hosted player uses the browser decoder.
+**Different frame sizes?** Choose **Compare clips** for the 360p and 180p demo files. The current VMAF profile requires two short 1080p originals. In Mac development build 11.4 and the CLI, [fit pictures to a common size](PICTURE-QUALITY.md#compare-different-picture-sizes) and check the luma range of each source before matching.
+
+**Interlaced broadcast and progressive stream?** In Mac development build 11.4, open **Cadence → Deinterlace**, choose the first field on the interlaced deck and leave the progressive deck on **Off**. The [field timing guide](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) covers the controls, exact source timestamps and a two-file command. The hosted player uses the browser decoder.
 
 [Run an encoding experiment](EXPERIMENTS.md) on Mac or from the command line to compare up to six encodes, change frame rate, add audio and repeat a saved run.
 

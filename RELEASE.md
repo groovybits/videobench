@@ -292,7 +292,9 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 **12.1 · Development verified** · [Mac and CLI field preparation](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) keeps source times and field identity. Progressive inputs bypass deinterlacing. Repeated fields need separate telecine review.
 
-**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.2 set display size, scaling and luma range. 12.3 Keep 10-bit originals for grading and check 10→8→10 loss before conversion. 12.4 Separate rate conversion from gaps. 12.5 Locate added defects. Save the plan in Beta 10, report scene verdicts in 13 and check packaged filters in 15.
+**12.2 · Development verified** · [Mac and CLI picture preparation](PICTURE-QUALITY.md#compare-different-picture-sizes) fits both decks to the reference display or a chosen size. Check crop, borders and range for each input. The CLI records original luma excursions. VMAF still checks the original files separately.
+
+**[Working pictures and release checks](PICTURE-QUALITY.md)** · Next 12.3 keep 10-bit originals for grading and check 10→8→10 loss before conversion. 12.4 Separate rate conversion from gaps. 12.5 Locate added defects. Save the plan in Beta 10, report scene verdicts in 13 and check packaged filters in 15.
 
 Run VMAF on completed files only, on request. Keep live monitoring independent. For browser scoring, [replay the matched picture list](tests/quality/REPLAY.md) from both local originals and compare full-resolution results with native scoring. Check browser encoding separately using the [offline MP4 experiment](tests/browser-encode/README.md).
 

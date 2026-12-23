@@ -336,7 +336,11 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     // and decoder without waiting for a potentially slow field preparation.
     private func openFields(_ pick: Pick, job: DecodeJob, data: [String: Any],
                             reply: @escaping (Any?, String?) -> Void) {
-        guard data.count == 7, let scan = data["scan"] as? String, let mode = FieldReader.Mode(rawValue: scan),
+        let picture: PicturePlan?
+        do { picture = try data["picture"].map(PicturePlan.init) }
+        catch { reply(nil, PicturePlan.Failure.settings.localizedDescription); return }
+        guard data.count == (picture == nil ? 7 : 8),
+              let scan = data["scan"] as? String, let mode = FieldReader.Mode(rawValue: scan),
               let start = EncodeProgress.integer(data["startUs"], minimum: 0),
               let end = EncodeProgress.integer(data["endUs"]),
               let width = EncodeProgress.integer(data["width"]),
@@ -348,7 +352,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         let started = task.start {
             let result = Result {
                 try FieldReader.open(pick, mode: mode, startUs: start, endUs: end,
-                                     width: width, height: height, task: task)
+                                     width: width, height: height, task: task, picture: picture)
             }
             DispatchQueue.main.async {
                 guard self.job === job, self.preparation === task else { reply(nil, "Cancelled"); return }
@@ -361,13 +365,24 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         job.file = pick
                         job.fields = reader
                     }
-                    reply(["active":reader.active, "timeBase":reader.timeBase, "override":reader.override], nil)
+                    var response: [String: Any] = ["active": reader.active, "timeBase": reader.timeBase,
+                                                   "override": reader.override]
+                    if let p = reader.picture {
+                        response["picture"] = ["target": p.target, "summary": p.summary,
+                                               "preview": [p.width, p.height]]
+                    }
+                    reply(response, nil)
                 case .failure(let error):
                     if let issue = error as? FieldReader.Failure { reply(nil, issue.localizedDescription) }
+                    else if let issue = error as? PicturePlan.Failure { reply(nil, issue.localizedDescription) }
                     else if case VMAFJob.Failure.missing = error {
-                        reply(nil, "Install Homebrew FFmpeg and FFprobe to prepare fields.")
+                        reply(nil, picture == nil ? "Install Homebrew FFmpeg and FFprobe to prepare fields."
+                            : "Install Homebrew FFmpeg, FFprobe and Python 3 to prepare pictures.")
                     } else if case VMAFJob.Failure.timeout = error {
-                        reply(nil, "Field preparation timed out. Try a shorter clip.")
+                        reply(nil, picture == nil ? "Field preparation timed out. Try a shorter clip."
+                            : "Picture preparation timed out. Try a shorter clip.")
+                    } else if picture != nil {
+                        reply(nil, "Could not prepare the pictures. Check the source format and FFmpeg filters.")
                     } else { reply(nil, FieldReader.Failure.verification.localizedDescription) }
                 }
             }

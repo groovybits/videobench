@@ -682,7 +682,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
       try { track=await readTrack(file,signal); } catch { continue; }
       const {codedWidth:w,codedHeight:h}=track.config, n=track.rows.length;
       if (w!==1920 || h!==1080)
-        return label+'This video is '+w+' × '+h+'. Choose a 1920 × 1080 copy.';
+        return label+'This video is '+w+' × '+h+'. This VMAF profile requires two 1920 × 1080 clips. Close VMAF and choose Compare clips for videos of different sizes.';
       if (n>64) return label+'This file has '+n+' frames. The limit is 64 per file. Try a two-second excerpt at 30 fps or less.';
       if (desktop) {
         const times=track.rows.map(r=>r.us).sort((x,y)=>x-y);
@@ -697,7 +697,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
     }
     return '';
   }
-  const scanLimit='VMAF measures progressive originals up to 30 fps. Set both deinterlace controls to Off in Cadence to check the originals.';
+  const scanLimit='VMAF measures progressive originals up to 30 fps. Set both deinterlace controls to Off and turn off Size & luma in Cadence to check the originals.';
   const inspect=el('inspect');
   function overview() {
     const box=el('overview');
@@ -850,10 +850,11 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
       }
     }
   }
-  const helpText=()=>hasScan()?scanLimit:complete()?'Ready to score these two files.':
+  const helpText=()=>hasScan()?scanLimit:complete()?'Run VMAF to check both files and score matching frames.':
     'Choose '+(!localFiles.a && !localFiles.b?'a reference and an encode':(!localFiles.a?'a reference in A':'an encode in B'))+' above.';
   for (const side of ['a','b']) el(side).onclick=()=>document.getElementById(side).click();
-  el('browser').textContent='Browser mode · Local H.264 files only. Your videos stay on this device.';
+  el('browser').textContent='Browser mode · Local H.264 files only. Your videos stay on this device. '+
+    'Use Compare clips for the demo MP4s. The 640 × 360 reference and 320 × 180 encode are outside this VMAF profile.';
   function open(start=false) {
     if(view.open)return;
     pause();

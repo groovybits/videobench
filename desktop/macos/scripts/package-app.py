@@ -31,7 +31,7 @@ def copy_bundle(app, clean):
 
 def verify(app):
     directory = app / "Contents/Resources/Experiment"
-    expected = {"framealign-lab","framealign-lab.example.json","encode-variants.py","quick-encode.py","scan_prepare.py"}
+    expected = {"framealign-lab","framealign-lab.example.json","encode-variants.py","quick-encode.py","scan_prepare.py", "luma_evidence.py", "picture_plan.py"}
     if directory.is_symlink() or {p.name for p in directory.iterdir()} != expected:
         raise SystemExit("Check native experiment resources")
     for name in expected:

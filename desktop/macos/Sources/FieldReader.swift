@@ -34,6 +34,18 @@ final class FieldReader {
         }
     }
 
+    // The optional planner receives the probe in the private work directory.
+    // Only this reader holds the native grant and opens the movie.
+    protocol PicturePlanner {
+        func prepare(in root: URL, environment: [String], task: VMAFJob,
+                     scan: Mode, spanUs: Int) throws -> Picture
+    }
+    struct Picture {
+        let filter, summary: String
+        let target: [Int]
+        let width, height: Int
+    }
+
     private struct Probe: Decodable {
         struct Stream: Decodable {
             struct SideData: Decodable { let rotation: Int? }
@@ -60,14 +72,17 @@ final class FieldReader {
     let timeBase: String
     let override: Bool
     let active: Bool
+    let picture: Picture?
 
-    private init(file: FileHandle, stride: Int, markers: [Marker], timeBase: String, override: Bool, active: Bool) {
+    private init(file: FileHandle, stride: Int, markers: [Marker], timeBase: String, override: Bool,
+                 active: Bool, picture: Picture?) {
         self.file = file
         self.stride = stride
         self.markers = markers
         self.timeBase = timeBase
         self.override = override
         self.active = active
+        self.picture = picture
     }
 
     func next() throws -> [String: Any]? {
@@ -82,7 +97,7 @@ final class FieldReader {
     }
 
     static func open(_ source: Pick, mode requested: Mode, startUs: Int, endUs: Int,
-                     width: Int, height: Int, task: VMAFJob) throws -> FieldReader {
+                     width: Int, height: Int, task: VMAFJob, picture: PicturePlanner? = nil) throws -> FieldReader {
         guard startUs >= 0, endUs > startUs, (1...480).contains(width), (1...480).contains(height),
               width * height <= 320 * 180 else { throw Failure.range }
         guard !source.isPreviewProxy, source.current,
@@ -101,9 +116,14 @@ final class FieldReader {
         let input = ["-v", "error", "-protocol_whitelist", "file", "-max_pixels", "8294400", "-threads", "2", "-f", "mov",
                      "-enable_drefs", "0", "-use_absolute_path", "0"]
         let limit = 32_000
-        let fields = "stream=time_base,nb_frames:stream_side_data=rotation:frame=pts,duration,interlaced_frame,top_field_first,repeat_pict,width,height,pix_fmt:frame_side_data="
+        let geometry = picture == nil ? "" : ",sample_aspect_ratio,color_range,color_space,color_transfer,color_primaries"
+        let fields = "stream=time_base,nb_frames" + (picture == nil ? "" : ",width,height,pix_fmt" + geometry)
+            + ":stream_side_data=rotation:frame=pts,duration,interlaced_frame,top_field_first,repeat_pict,width,height,pix_fmt"
+            + geometry + ":frame_side_data="
+        // Keep the larger per-picture records within the same probe byte budget.
+        let format = picture == nil ? "json" : "json=compact=1"
         try task.invoke([probe.path] + input + ["-select_streams", "V:0", "-show_entries", fields,
-            "-read_intervals", "%+#\(limit+1)", "-of", "json", "-o", "source.json", "-i", source.url.path], env, root)
+            "-read_intervals", "%+#\(limit+1)", "-of", format, "-o", "source.json", "-i", source.url.path], env, root)
         guard source.current else { throw Failure.changed }
         let json = try FileHandle(forReadingFrom: root.appendingPathComponent("source.json"))
         defer { try? json.close() }
@@ -156,6 +176,10 @@ final class FieldReader {
             }
         }
         guard let firstMarker = markers.first else { throw Failure.range }
+        let planned = try picture?.prepare(in: root, environment: env, task: task, scan: requested,
+                                           spanUs: endUs - startUs)
+        if planned != nil && !source.current { throw Failure.changed }
+        let width = planned?.width ?? width, height = planned?.height ?? height
         let stride = width * height * 4
         let size = markers.count * stride
         let free = try fm.attributesOfFileSystem(forPath: root.path)[.systemFreeSize] as? NSNumber
@@ -164,7 +188,9 @@ final class FieldReader {
         // Trim after BWDIF so a cut can start on a second field, with real
         // temporal neighbours. Check the timestamps FFmpeg actually delivered.
         let offset = firstMarker.index * copies + (firstMarker.top == mode.top ? 0 : 1)
-        let vf = (active ? mode.filter + "," : "") + "trim=start_frame=\(offset):end_frame=\(offset + markers.count),scale=\(width):\(height)"
+        let trim = "trim=start_frame=\(offset):end_frame=\(offset + markers.count)"
+        let vf = [active ? mode.filter : nil, trim, planned?.filter, "scale=\(width):\(height)"]
+            .compactMap { $0 }.joined(separator: ",")
         let args = [ffmpeg.path, "-nostdin", "-n", "-xerror", "-copyts", "-filter_threads", "1"] + input
         try task.invoke(args + ["-i", source.url.path, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf", vf,
             "-enc_time_base", "filter", "-fps_mode", "passthrough", "-stats_enc_pre", "clock",
@@ -184,6 +210,7 @@ final class FieldReader {
         }
         try pixels.seek(toOffset: 0)
         return FieldReader(file: pixels, stride: stride, markers: markers,
-                           timeBase: stream.time_base, override: active && ((top == 1) != mode.top), active: active)
+                           timeBase: stream.time_base, override: active && ((top == 1) != mode.top),
+                           active: active, picture: planned)
     }
 }

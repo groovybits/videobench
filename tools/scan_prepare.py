@@ -37,8 +37,9 @@ def inputs(path, avc):
 
 
 def probe(path, avc):
-    fields = ('stream=time_base,avg_frame_rate:stream_side_data=rotation:'
-              'frame=pts,duration,interlaced_frame,top_field_first,repeat_pict,width,height,pix_fmt')
+    color = ',sample_aspect_ratio,color_range,color_space,color_transfer,color_primaries'
+    fields = ('stream=time_base,avg_frame_rate,width,height,pix_fmt' + color + ':stream_side_data=rotation:'
+              'frame=pts,duration,interlaced_frame,top_field_first,repeat_pict,width,height,pix_fmt' + color + ':frame_side_data=')
     data = json.loads(avc.run('ffprobe', '-v', 'error', *inputs(path, avc),
                               '-read_intervals', f'%+#{avc.MAX_PICTURES+1}', '-select_streams', 'v',
                               '-show_entries', fields, '-of', 'json', str(path), timeout=avc.JOB_TIMEOUT).stdout)
@@ -126,6 +127,10 @@ def prepare(path, target, recipe, avc, available):
     for p, frame in zip(recipe['pictures'], frames):
         require(frame['interlaced_frame'] == 0 and frame['pts']*clock == Fraction(p['presentation_seconds']),
                 'Prepared pictures did not retain their expected field times.')
+        if working := recipe.get('working'):
+            require([frame['width'], frame['height']] == working['target'] and
+                    frame['pix_fmt'] == working['format'].replace('yuvj', 'yuv') and
+                    frame.get('sample_aspect_ratio') == '1:1', 'Unexpected working dimensions, depth or aspect.')
         p['output_pts'] = frame['pts']
     return target
 

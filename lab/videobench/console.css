@@ -886,3 +886,13 @@ header .gvb span{color:#92edd4}
 .scan-choice select {min-width:0;width:100%;min-height:34px;font:600 .8rem system-ui,sans-serif;padding:4px;border-radius:4px;background:#0c1a21;color:var(--ink);border:1px solid #536b75}
 .scan-choice select:focus-visible {outline:2px solid var(--signal);outline-offset:1px}
 .scan-choice output {grid-column:1/-1;color:var(--signal);font:600 .76rem/1.45 var(--mono);white-space:pre-line;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+
+#picture-settings {border-top:1px solid #435761;margin-top:10px}
+#picture-settings summary {font-weight:700}
+#picture-settings .picture-toggle {display:flex;align-items:center;gap:7px;margin:9px 0;font-size:.85rem}
+#picture-options:not([hidden]),#picture-size:not([hidden]),#picture-options>label,.picture-deck {display:grid;gap:6px;min-width:0;align-items:center;font-size:.8rem}
+#picture-size:not([hidden]) {grid-template-columns:1fr auto 1fr}
+#picture-options>label,.picture-deck {grid-template-columns:5em minmax(0,1fr)}
+.picture-deck {border-left:2px solid var(--aqua);padding-left:6px}
+.picture-deck + .picture-deck {border-color:var(--warm)}
+#picture-options :is(select,input) {min-width:0;width:100%;min-height:31px;font:600 .8rem system-ui,sans-serif;padding:4px;border-radius:4px;background:#0c1a21;color:var(--ink);border:1px solid #536b75}
