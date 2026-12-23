@@ -4,9 +4,22 @@ const run = require('./browser.cjs');
 const sizes = [[1601,902], [1280,720], [390,755], [768,900]];
 
 run(async ({p, click, text}) => {
-  const tabs = await p.locator('.selector [role=tab]').evaluateAll(nodes =>
+  const controls = ['ts','vmaf'];
+  const buttons = p.locator('.selector').getByRole('tab');
+  const tabs = await buttons.evaluateAll(nodes =>
     nodes.map(n => n.id.slice('tab-'.length)));
-  assert.deepEqual(tabs, ['report','scopes','streams','picture','cadence','audio','sync']);
+  assert.deepEqual(tabs, ['report','scopes','streams','ts','picture','vmaf','cadence','audio','sync']);
+  async function select(tab) {
+    const button = buttons.nth(tabs.indexOf(tab));
+    assert.equal(await button.getAttribute('aria-controls'),'bay-'+tab);
+    await button.click();
+    assert.equal(await button.getAttribute('aria-selected'),'true');
+    const panel = p.getByRole('tabpanel').and(p.locator('#bay-'+tab));
+    assert(await panel.isVisible(),tab);
+    assert.equal(await panel.getAttribute('aria-labelledby'),'tab-'+tab);
+    if (controls.includes(tab))
+      assert(await panel.getByRole('button',{disabled:false}).first().isVisible(),tab+' needs an available control');
+  }
   const position = () => p.evaluate(() => ['timeline','position','clock-a','clock-b'].map(id => {
     const el = document.getElementById(id);
     return id === 'timeline' ? el.value : el.textContent;
@@ -15,7 +28,7 @@ run(async ({p, click, text}) => {
   async function inspect(tab, state = '') {
     const label = [p.viewportSize().width,tab,state].join(' ');
     assert.equal(await p.locator('.bay:visible').count(), 1, label);
-    const issues = await p.locator('#bay-'+tab).evaluate(async (bay,expanded) => {
+    const issues = await p.locator('#bay-'+tab).evaluate(async (bay,{expanded,controlPanel}) => {
       const settled = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await settled();
       const errors = [];
@@ -40,7 +53,7 @@ run(async ({p, click, text}) => {
           if (!lowest || r.bottom >= lowest.getBoundingClientRect().bottom) lowest = node;
         }
         if (lowest) targets.add(lowest);
-        else if (selector === 'section' || selector === 'canvas') errors.push('missing '+selector);
+        else if (!controlPanel && (selector === 'section' || selector === 'canvas')) errors.push('missing '+selector);
       }
 
       // Make decorative wood hit-testable even if it normally passes clicks through.
@@ -64,7 +77,7 @@ run(async ({p, click, text}) => {
         sheet.deleteRule(rule);
       }
       return errors;
-    },Boolean(state));
+    },{expanded:Boolean(state),controlPanel:controls.includes(tab)});
     assert.deepEqual(issues, [], label+' '+issues.join(', '));
   }
 
@@ -72,7 +85,7 @@ run(async ({p, click, text}) => {
     await p.setViewportSize({width,height});
     for (const tab of tabs) {
       const paused = await position();
-      await click('tab-'+tab);
+      await select(tab);
       await inspect(tab);
       assert.deepEqual(await position(), paused, 'Switching to '+tab+' changed the monitor');
       if (tab === 'picture') {
@@ -110,5 +123,11 @@ run(async ({p, click, text}) => {
   assert.notEqual(advanced[3],paused[3]);
   await click('tab-report');
   assert.deepEqual(await position(), advanced);
-  console.log('PASS all seven instrument tabs, expanded help, gap neighbors, resizing and playback on four viewports.');
+  await click('clear');
+  assert.equal(await text('count'),'');
+  for (const tab of controls) {
+    await select(tab);
+    await inspect(tab,'without analysis');
+  }
+  console.log('PASS all nine instrument tabs, TS and VMAF without analysis, expanded help, gap neighbors, resizing and playback on four viewports.');
 });

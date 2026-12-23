@@ -31,18 +31,17 @@ def render(root):
         raise ValueError('Expected the versioned direct encoder in the shared player')
     js = js.replace('No uploads or persistent storage.', 'Optional local tape storage on Save.')
     script = assets/'bench-tapes.js'
-    script.write_text(js+'\n'+(HERE/'shelf.js').read_text())
+    script.write_text(js)
     style = assets/'shelf.css'
     style.write_bytes((HERE/'shelf.css').read_bytes())
     html = html.replace('href="../','href="/lab/').replace('src="../','src="/lab/').replace('href="./','href="/lab/videobench/')
     html = html.replace(modules[0],
-        f'<link rel="stylesheet" href="assets/{version(style)}">\n<script defer src="assets/{catalog}"></script>\n<script type="module" src="assets/{version(script)}"></script>')
-    html = html.replace('<a href="/lab/#framealign">FrameAlign</a>', '<button type="button" id="show-tapes">Tapes</button>')
-    assert html.count('id="show-tapes"') == 1
+        f'<script defer src="assets/{catalog}"></script>\n<script type="module" src="assets/{version(script)}"></script>')
+    assert html.count('id="show-tapes"') == html.count('id="tape-window"') == 1
+    html = html.replace('https://ensomnia.net/hls-video-gallery/bench.html#shelf', './').replace('Open public test tapes ↗','Browse the HLS gallery ↗')
     html = html.replace('Original files stay on this device.', 'Save tapes only on trusted devices.').replace('>Beta 11</a>','>Beta 11 · Archive preview</a>')
     html = re.sub('<title>.*?</title>','<title>GroovyVideoBench · Tape archive preview</title>',html)
     html = re.sub('<meta name="robots"[^>]*>','<meta name="robots" content="noindex,follow">',html)
-    html = html.replace('</body>',(HERE/'shelf.html').read_text()+'</body>')
     (root/'bench.html').write_text(html)
 
 if __name__=='__main__':

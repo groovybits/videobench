@@ -8,7 +8,9 @@ Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**
 
 [Run an encoding experiment](EXPERIMENTS.md) on Mac or from the command line to compare up to six encodes, change frame rate, add audio and repeat a saved run.
 
-[Open the tape shelf](https://ensomnia.net/hls-video-gallery/bench.html#shelf) · [Stream the public tests](https://ensomnia.net/hls-video-gallery/) · [Build the browser preview](tools/tape-window/)
+[Open the tape shelf](https://ensomnia.net/lab/videobench/#shelf) · [Stream the public tests](https://ensomnia.net/hls-video-gallery/) · [Build the browser preview](tools/tape-window/)
+
+Choose **Tapes** for your local archive. The web player can save and reopen decks in the same browser profile. Mac uses folders you choose. On Mac, **MPEG-TS** can open a local recording and select one program from a multiplex for playback. The packet inspector reads a [separate report](transport/README.md) from the original recordings.
 
 Load a master in A and compare up to six encodes in B. Follow the picture and audio traces to a moment worth inspecting, then rate the result and export your observations.
 

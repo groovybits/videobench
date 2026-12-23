@@ -1,5 +1,13 @@
 # GroovyVideoBench changes
 
+## Beta 11 · Player update and Mac 11.1
+
+* **Tapes** opens the local shelf in the web bench and the native folder controls on Mac. The browser archive remains on this device. Saved public examples can still open in another window.
+* The **MPEG-TS** tab shows the program and video PID for each report. The **VMAF** tab shows coverage, mean scores and an overview of NEG scores. Clear now also works with a saved report and no media loaded.
+* **Encode to B** shows the current stage, elapsed time and measured progress. The Mac app identifies the active copy in a batch. A completed transfer reaches 100% when B is loaded.
+* **Run VMAF** shows a progress indicator and a visible reason if scoring stops. A failed retry preserves the previous result and labels it as such. VMAF still runs only on completed local files on request.
+* [Open a recorded MPEG-TS program on Mac](desktop/macos/README.md#open-a-transport-recording). Choose a supported program and audio track for a temporary MP4. The original recording stays untouched. If the Mac decoder needs a converted preview, the app asks first and keeps the preview out of VMAF and encoding.
+
 ## Beta 11 · Recorded MPEG-TS inspection
 
 * [Follow audio timestamps and table errors](transport/FILE-EVIDENCE.md) in Streams. Select a track on each deck, compare the first verified audio times relative to a matched picture pair and jump from a flagged section to the nearest recorded picture. These checks leave unpaired pictures visible.

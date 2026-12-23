@@ -64,8 +64,48 @@ const assert=require('node:assert/strict');
             await pick('encoder-source','reference');
             await photo('encode');
             assert(await q('encoder-run').isEnabled());
-            await q('encoder-run').click();
-            await q('encoder-stop').waitFor({state:'hidden',timeout:60000});
+            async function encode(cancel=false) {
+                // The 16-frame fixture can finish between two Playwright calls.
+                // Observe actual meter updates and cancel on the first partial frame.
+                const trace=await q('encoder-progress').evaluateHandle((panel,cancel)=>{
+                    const bar=panel.querySelector('progress'), stop=document.getElementById('encoder-stop');
+                    const label=panel.querySelector('strong'), samples=[];
+                    const observer=new MutationObserver(()=>{
+                        if(!bar.getClientRects().length || getComputedStyle(bar).visibility!=='visible')return;
+                        const value=bar.hasAttribute('value')?bar.value:null;
+                        const frame=panel.querySelector('span').textContent.match(/^Frame (\d+) of (\d+)$/);
+                        samples.push({value,frame:frame?.slice(1).map(Number),text:label.innerText,
+                            accessible:bar.getAttribute('aria-valuetext'),active:!stop.hidden});
+                        if(cancel && value>0 && value<99 && !stop.hidden && !stop.disabled)stop.click();
+                    });
+                    observer.observe(bar,{attributes:true,attributeFilter:['hidden','value']});
+                    return {samples,observer};
+                },cancel);
+                await q('encoder-run').click();
+                await q('encoder-stop').waitFor({state:'hidden',timeout:60000});
+                const samples=await trace.evaluate(({samples,observer})=>{observer.disconnect();return samples;});
+                await trace.dispose();
+                const partial=samples.find(s=>s.active && s.value>0 && s.value<99 && s.frame);
+                assert(partial,JSON.stringify(samples));
+                const [frame,total]=partial.frame;
+                assert.equal(total,16);
+                assert.equal(partial.value,Math.floor(100*frame/total));
+                assert.equal(partial.text,partial.value+'%');
+                assert(partial.accessible.startsWith(partial.text+' · '));
+                if(cancel) {
+                    assert(!samples.some(s=>s.value===100));
+                    assert(await q('encode-meter').isHidden());
+                    assert.match(await q('encoder-status').textContent(),/cancelled/i);
+                    assert(await q('encoder-run').isEnabled());
+                    return;
+                }
+                assert.equal(samples.at(-1)?.value,100);
+                assert.equal(samples.at(-1).text,'100%');
+                assert.equal(samples.at(-1).accessible,'100% · Ready in deck B');
+                assert(await q('encode-meter').isVisible());
+            }
+            if(width===320)await encode(true);
+            await encode();
             console.log('Encode',await q('encoder-status').textContent());
             await photo('ready');
             assert(await q('encoder-editor').getByText('Run VMAF',{exact:true}).isVisible());
@@ -89,6 +129,23 @@ const assert=require('node:assert/strict');
             } else {
                 await q('vmaf-stop').click();
                 assert(await q('vmaf-readings').isHidden());
+            }
+            if (width===320) {
+                await pick('vmaf-b','smaller');
+                for (let i=0;i<2;i++) {
+                    await q('vmaf-run').click();
+                    await page.locator('#vmaf-feedback[data-state=error]').waitFor();
+                    assert.match(await q('vmaf-state').textContent(),/VMAF stopped.*Deck B.*640 × 360/);
+                    assert.equal(await q('vmaf-run').innerText(),'Retry VMAF');
+                    assert(await q('vmaf-meter').isHidden());
+                    assert(await q('vmaf-readings').isHidden());
+                    assert(await q('vmaf-feedback').evaluate(el=>{
+                        const r=el.getBoundingClientRect(), dialog=el.closest('dialog').getBoundingClientRect();
+                        return r.top>=dialog.top && r.bottom<=dialog.bottom+1;
+                    }));
+                }
+                await pick('vmaf-b','encode');
+                assert.equal(await q('vmaf-run').innerText(),'Run VMAF');
             }
             await q('vmaf-close').click();
             await page.close();

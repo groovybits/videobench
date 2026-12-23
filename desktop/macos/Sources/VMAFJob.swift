@@ -8,15 +8,63 @@ import CryptoKit
 // This adapter accepts native file grants only. FrameAlign owns the scoring
 // policy and runs its own bounded, local MP4 preflight before calling FFmpeg.
 final class VMAFJob: @unchecked Sendable {
+    enum Deck: String, Sendable { case reference = "A", candidate = "B" }
+
     enum Failure: Error {
         case missing, unsupported, cancelled, timeout, invalid
+        case format(Deck), size(Deck), decode(Deck), profile(Deck), changed(Deck)
+        case unmatched, model, scoring
         var message: String {
             switch self {
             case .missing: return "Install the matching Homebrew FrameAlign and FFmpeg filters with VMAF support, FFprobe, Python 3 and the VMAF model."
-            case .unsupported: return "VMAF needs a compatible FrameAlign installation and two short, tagged, progressive 1080p SDR MP4s with matching pictures."
+            case .format(.reference): return "Deck A needs a local MP4 for VMAF. Encoding to B leaves A unchanged. Export the original as a compatible MP4 and select it again."
+            case .format(.candidate): return "Deck B needs a local MP4 for VMAF. Choose a compatible MP4 copy or use Encode to B."
+            case .size(let side): return "Deck \(side.rawValue) needs a nonempty MP4 up to 256 MiB. Save a shorter clip and select it again."
+            case .decode(let side): return "Could not decode the MP4 on deck \(side.rawValue). Try a self-contained 1080p H.264 MP4."
+            case .profile(let side): return "Deck \(side.rawValue) is outside this VMAF profile. Use 1–64 progressive 1920×1080 frames, up to 30 fps, tagged limited-range BT.709 SDR, 8-bit 4:2:0. Preview trims do not shorten the file."
+            case .changed(let side): return "The file on deck \(side.rawValue) changed while scoring. Wait for it to finish saving and select it again."
+            case .unmatched: return "No matching pictures were found. Choose two clips that show the same scene. No VMAF score was calculated."
+            case .model: return "The VMAF 3H model is missing or did not verify. Check the Homebrew libvmaf installation."
+            case .scoring: return "FFmpeg could not score these files. Check that the clips overlap and that ffmpeg-phalign includes libvmaf."
+            case .unsupported: return "FrameAlign could not finish scoring. Try two short, compatible MP4 clips showing the same scene."
             case .cancelled: return "VMAF cancelled."
             case .timeout: return "VMAF timed out."
             case .invalid: return "VMAF could not verify both clips and a complete quality report."
+            }
+        }
+
+        // Recognize complete FrameAlign diagnostics only. Paths, Python errors
+        // and other untrusted text must never cross the WebKit bridge.
+        static func fromCLI(_ data: Data, exitCode: Int32) -> Failure {
+            guard data.count <= 512, let text = String(data: data, encoding: .utf8),
+                  text.hasPrefix("framealign: "), text.hasSuffix("\n") else { return .unsupported }
+            let message = String(text.dropFirst("framealign: ".count).dropLast())
+            if exitCode == 2 && message == "No usable aligned pairs. No VMAF report written." { return .unmatched }
+            guard exitCode == 1 else { return .unsupported }
+            for (name, side) in [("reference", Deck.reference), ("candidate", Deck.candidate)] {
+                switch message {
+                case "\(name) requires 1-64 progressive frames per input, 1920x1080 YUV420P 8-bit limited-range BT.709 SDR, up to 30 fps, 256 MiB per file maximum.": return .profile(side)
+                case "\(name) MP4 decode failed.": return .decode(side)
+                case "\(name) must be a regular local .mp4 file.": return .format(side)
+                case "\(name) must be nonempty and at most 256 MiB.": return .size(side)
+                case "\(name) changed during capture.", "\(name) grew during capture.": return .changed(side)
+                default: break
+                }
+            }
+            switch message {
+            case "No usable aligned pairs.": return .unmatched
+            case "VMAF comparison timed out.": return .timeout
+            case "VMAF comparison interrupted.": return .cancelled
+            case "Set FRAMEALIGN_VMAF_MODEL to vmaf_v1.0.16_3d0h.json.",
+                 "Incorrect VMAF 1.0.16 3H model SHA-256.": return .model
+            case "Missing ffprobe. Check FRAMEALIGN_FFPROBE or PATH.",
+                 "Missing ffmpeg-phalign. Check FRAMEALIGN_PATCHED or PATH.": return .missing
+            case "Scoring failed. Check ffmpeg-phalign, libvmaf and matching content.": return .scoring
+            case "Missing or oversized VMAF report. Check matching content.",
+                 "Missing or ambiguous framealign summary.", "Decoded counts differ from probe.",
+                 "Malformed FFmpeg progress.", "Incomplete alignment or VMAF output.",
+                 "Invalid or unordered frame mapping.", "Invalid per-frame metrics.": return .invalid
+            default: return .unsupported
             }
         }
     }
@@ -97,12 +145,13 @@ final class VMAFJob: @unchecked Sendable {
     }
 
     func score(_ a: URL, _ b: URL, tools: Tools) throws -> String {
-        for url in [a,b] {
-            guard url.isFileURL, url.pathExtension.lowercased() == "mp4",
-                  let info = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .isRegularFileKey, .isSymbolicLinkKey]),
+        for (side, url) in [(Deck.reference, a), (Deck.candidate, b)] {
+            guard url.isFileURL, url.pathExtension.lowercased() == "mp4" else { throw Failure.format(side) }
+            guard let info = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
                   info.volumeIsLocal == true, info.isRegularFile == true, info.isSymbolicLink == false else {
                 throw Failure.invalid
             }
+            guard let size = info.fileSize, (1...256 * 1024 * 1024).contains(size) else { throw Failure.size(side) }
         }
         let fm = FileManager.default
         let temp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -115,7 +164,7 @@ final class VMAFJob: @unchecked Sendable {
         let env = ["PATH=" + temp.path, "TMPDIR=" + temp.path, "HOME=" + temp.path, "LC_ALL=C",
                    "FRAMEALIGN_FFPROBE=" + tools.probe.path, "FRAMEALIGN_PATCHED=" + tools.filter.path,
                    "FRAMEALIGN_VMAF_MODEL=" + tools.model.path]
-        try invoke([tools.cli.path, "--vmaf", "-o", report.path, a.path, b.path], env, temp)
+        try invoke([tools.cli.path, "--vmaf", "-o", report.path, a.path, b.path], env, temp, diagnose: true)
 
         let fd = open(report.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { throw Failure.invalid }
@@ -166,7 +215,7 @@ final class VMAFJob: @unchecked Sendable {
     // leave its Python or FFmpeg child running. Reap and clear under one lock
     // so a later cancellation can never target a recycled PID.
     // Also used for the bundled quick-encode script, under the same slot.
-    func invoke(_ command: [String], _ environment: [String], _ temp: URL) throws {
+    func invoke(_ command: [String], _ environment: [String], _ temp: URL, diagnose: Bool = false) throws {
         var actions: posix_spawn_file_actions_t?
         var attrs: posix_spawnattr_t?
         guard posix_spawn_file_actions_init(&actions) == 0 else { throw Failure.invalid }
@@ -176,7 +225,13 @@ final class VMAFJob: @unchecked Sendable {
         guard posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT)) == 0,
               posix_spawnattr_setpgroup(&attrs, 0) == 0,
               posix_spawn_file_actions_addchdir_np(&actions, temp.path) == 0 else { throw Failure.invalid }
-        for fd in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] {
+        let errors = diagnose ? Pipe() : nil
+        if let errors {
+            guard fcntl(errors.fileHandleForReading.fileDescriptor, F_SETFL, O_NONBLOCK) == 0,
+                  posix_spawn_file_actions_adddup2(&actions, errors.fileHandleForWriting.fileDescriptor,
+                                                   STDERR_FILENO) == 0 else { throw Failure.invalid }
+        }
+        for fd in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] where fd != STDERR_FILENO || !diagnose {
             guard posix_spawn_file_actions_addopen(&actions, fd, "/dev/null", O_RDWR, 0) == 0
                 else { throw Failure.invalid }
         }
@@ -190,9 +245,20 @@ final class VMAFJob: @unchecked Sendable {
             guard posix_spawn(&pid, command[0], &actions, &attrs, &argv, &envp) == 0 else { throw Failure.missing }
             group = pid
         }
+        errors?.fileHandleForWriting.closeFile()
+        // Drain without waiting on the child or a descendant that kept a pipe open.
+        // Keep one byte beyond the limit so oversized messages cannot match.
+        var diagnostic = Data()
+        func drain() {
+            guard let errors else { return }
+            var bytes = [UInt8](repeating: 0, count: 8192)
+            let count = Darwin.read(errors.fileHandleForReading.fileDescriptor, &bytes, bytes.count)
+            if count > 0 { diagnostic.append(contentsOf: bytes.prefix(min(count, 513 - diagnostic.count))) }
+        }
         let deadline = DispatchTime.now() + 300
         var timedOut = false
         while true {
+            drain()
             let done = try lock.withLock {
                 var status: Int32 = 0
                 let result = waitpid(group, &status, WNOHANG)
@@ -207,7 +273,11 @@ final class VMAFJob: @unchecked Sendable {
                 group = 0
                 if cancelled { throw Failure.cancelled }
                 if timedOut { throw Failure.timeout }
-                guard result > 0, status == 0 else { throw Failure.unsupported }
+                guard result > 0, status & 0x7f == 0 else { throw Failure.unsupported }
+                if status != 0 {
+                    drain()
+                    throw Failure.fromCLI(diagnostic, exitCode: (status >> 8) & 0xff)
+                }
                 return true
             }
             if done { return }

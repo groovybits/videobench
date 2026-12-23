@@ -124,8 +124,25 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
                 alert.beginSheetModal(for: window) { _ in completionHandler(nil) }
                 return
             }
-            self.capture.authorizePanel(panel.urls)
-            completionHandler(panel.urls)
+            let urls = panel.urls
+            if self.server.localPath(url) == "lab/videobench/index.html",
+               urls.contains(where: { $0.pathExtension.lowercased() == "ts" }) {
+                // WebKit does not identify the input in WKOpenPanelParameters.
+                // Only A/B need a playable copy. Streams reads the original TS.
+                webView.evaluateJavaScript("window.groovyDeckPicker || ''") { [weak self] value, error in
+                    guard let self, !self.isClosing, let current = webView.url,
+                          self.server.localPath(current) == "lab/videobench/index.html", error == nil
+                    else { completionHandler(nil); return }
+                    if value as? String == (parameters.allowsMultipleSelection ? "b" : "a") {
+                        self.capture.importTransport(urls, in: window, completion: completionHandler)
+                    } else {
+                        completionHandler(urls)
+                    }
+                }
+                return
+            }
+            self.capture.authorizePanel(urls)
+            completionHandler(urls)
         }
     }
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {

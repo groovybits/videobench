@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=ts11tracks1">
+<link rel="stylesheet" href="./console.css?v=meter11">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=ts11tracks1"></script>
+<script type="module" src="./bench.js?v=meter11"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -49,11 +49,12 @@
   <div class="intro">
     <div><div class="eyebrow"><span>FrameAlign <b>/</b> WebAssembly <b>·</b></span> <a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11" title="Beta 11 preview">Beta 11</a></div><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1></div>
   </div>
-  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a class="tools-link" href="./tools.html" target="_blank" rel="noopener">Tools &amp; setup ↗</a><a href="../">Back to Labs ↗</a></nav>
+  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" aria-haspopup="dialog" aria-controls="tape-window">Tapes</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener">Tools &amp; setup ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
 <main id="main">
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
-  <div class="quick-tools" role="group" aria-label="Encoding and quality">
+  <div class="quick-tools" role="group" aria-label="Tapes, encoding and quality">
+    <button id="quick-tapes" type="button" aria-haspopup="dialog" aria-controls="tape-window">Tapes</button>
     <button id="encoder-quick" type="button" aria-haspopup="dialog" aria-controls="encoder-view">Encode</button>
     <button id="vmaf-quick" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF</button>
   </div>
@@ -193,7 +194,9 @@
     <button type="button" role="tab" id="tab-report" aria-controls="bay-report" aria-selected="true">Report</button>
     <button type="button" role="tab" id="tab-scopes" aria-controls="bay-scopes" aria-selected="false" tabindex="-1">Scopes</button>
     <button type="button" role="tab" id="tab-streams" aria-controls="bay-streams" aria-selected="false" tabindex="-1">Streams</button>
+    <button type="button" role="tab" id="tab-ts" aria-controls="bay-ts" aria-selected="false" tabindex="-1">MPEG-TS</button>
     <button type="button" role="tab" id="tab-picture" aria-controls="bay-picture" aria-selected="false" tabindex="-1">Picture</button>
+    <button type="button" role="tab" id="tab-vmaf" aria-controls="bay-vmaf" aria-selected="false" tabindex="-1">VMAF</button>
     <button type="button" role="tab" id="tab-cadence" aria-controls="bay-cadence" aria-selected="false" tabindex="-1">Cadence</button>
     <button type="button" role="tab" id="tab-audio" aria-controls="bay-audio" aria-selected="false" tabindex="-1">Audio</button>
     <button type="button" role="tab" id="tab-sync" aria-controls="bay-sync" aria-selected="false" tabindex="-1">A/V sync</button>
@@ -237,6 +240,27 @@
       <button type="button" class="console-key" id="ts-open" aria-haspopup="dialog" aria-controls="ts-view">Open transport report</button></div>
     <p class="idle">Read dimensions, timing and capture details after you inspect or compare clips.</p>
     <section id="streams-panel" aria-label="Per-deck stream details"></section>
+  </div>
+  <div class="bay" id="bay-ts" role="tabpanel" aria-labelledby="tab-ts" tabindex="0" hidden>
+    <section class="instrument-card">
+      <h2>Recorded MPEG-TS</h2>
+      <p id="ts-deck-guide">Use the native reader for packet analysis. The browser opens its JSON report.</p>
+      <div class="instrument-buttons" id="ts-pick" hidden>
+        <button type="button" class="console-key" id="ts-pick-a">Choose A…</button>
+        <button type="button" class="console-key" id="ts-pick-b">Choose B…</button>
+      </div>
+      <div id="ts-overview"></div>
+      <button type="button" id="ts-inspect" class="console-key" aria-haspopup="dialog" aria-controls="ts-view">Open transport report</button>
+      <p>Follow picture timestamps to packets, continuity errors, audio clocks, SCTE-35 cues and captions. A saved report can describe different recordings from the active decks.</p>
+    </section>
+  </div>
+  <div class="bay" id="bay-vmaf" role="tabpanel" aria-labelledby="tab-vmaf" tabindex="0" hidden>
+    <section class="instrument-card">
+      <h2>Matched picture quality</h2>
+      <div id="vmaf-overview"></div>
+      <button type="button" class="console-key" id="vmaf-inspect" aria-haspopup="dialog" aria-controls="vmaf-view">Choose VMAF clips</button>
+      <p>Run on completed files only. Check the matched count before comparing mean scores. Unpaired frames receive no score.</p>
+    </section>
   </div>
   <div class="bay" id="bay-picture" role="tabpanel" aria-labelledby="tab-picture" tabindex="0" hidden>
     <p class="idle">Graph luma, color, contrast and activity after you inspect or compare clips.</p>
@@ -341,7 +365,7 @@
     <button type="button" id="vmaf-a" class="source-key"><b>A</b><span>Choose reference</span></button>
     <button type="button" id="vmaf-b" class="source-key"><b>B</b><span>Choose encode</span></button>
   </div>
-  <p id="vmaf-profile">Scores matched pictures from both completed files. Up to 64 frames each · 1080p MP4 · 30 fps or less · 8-bit 4:2:0 limited-range BT.709 SDR.</p>
+  <p id="vmaf-profile">Both files must be progressive 1920 × 1080 MP4, 8-bit 4:2:0 limited-range BT.709 SDR. Up to 64 frames each at 30 fps or less. Try 2 seconds at 30 fps. Deck start and length do not trim VMAF inputs.</p>
   <p id="vmaf-browser" hidden></p>
   <div class="vm-actions">
     <button class="console-key" type="button" id="vmaf-run">Run VMAF</button>
@@ -349,7 +373,10 @@
     <button class="console-key" type="button" id="vmaf-csv" hidden>Save CSV ↓</button>
     <button class="console-key" type="button" id="vmaf-json" hidden>Save JSON ↓</button>
   </div>
-  <p id="vmaf-state" role="status"></p>
+  <div id="vmaf-feedback" tabindex="-1">
+    <p id="vmaf-state" role="status" aria-atomic="true"></p>
+    <progress id="vmaf-meter" aria-label="VMAF analysis" hidden></progress>
+  </div>
   <section id="vmaf-readings" aria-label="Matched quality results" hidden></section>
   <details id="vmaf-help"><summary>Open a saved report</summary>
     <button class="console-key" type="button" id="vmaf-choose">Choose report…</button>
@@ -369,5 +396,26 @@
   <button type="button" class="console-key" id="forget-results">Delete saved results…</button>
 </dialog>
 <footer><a href="../about/">Christi Kennedy · Ensomnia Labs</a><a href="https://ensomnia.net/lab/roadmap/">Release roadmap</a><a href="https://github.com/groovybits/videobench">Source on GitHub</a><a href="./engine/NOTICE.txt">FrameAlign · LGPL-2.1-or-later</a><a href="./engine/source.zip">Matcher source ↓</a></footer>
+<dialog id="tape-window" aria-labelledby="shelf-heading">
+  <div class="shelf-head"><h2 id="shelf-heading">Tape archive</h2>
+    <button id="close-tapes" type="button">Back to decks ×</button></div>
+  <p id="tape-message" role="status"></p>
+  <div id="mac-tapes" class="save-line" hidden>
+    <button type="button" id="mac-open-tape">Open local tape…</button>
+    <button type="button" id="mac-save-tape">Save local tape…</button>
+  </div>
+  <div id="browser-tapes">
+  <div class="save-line">
+    <input id="tape-title" placeholder="Name this tape" aria-label="Tape name" maxlength="80" autocomplete="off">
+    <button id="save-tape" type="button">Save tape</button>
+  </div>
+  <h3>My tapes</h3>
+  <p>Saving copies the full active files into this browser profile. Anyone with access to this profile could open them. Clearing site data or running low on storage can erase them. Keep the originals.</p>
+  <div id="local-tapes"></div>
+  </div>
+  <h3 id="public-heading">Public test tapes</h3>
+  <div id="public-tapes"></div>
+  <a href="https://ensomnia.net/hls-video-gallery/bench.html#shelf" target="_blank" rel="noopener" id="browse-tapes">Open public test tapes ↗</a>
+</dialog>
 </body>
 </html>

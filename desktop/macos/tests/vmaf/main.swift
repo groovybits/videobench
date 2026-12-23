@@ -28,6 +28,42 @@ precondition((try? VMAFJob.checkedReport(bad)) == nil)
 precondition((try? VMAFJob().score(URL(string:"https://example.invalid/a.mp4")!, clipB, tools: tools)) == nil)
 print("PASS invalid report and remote input rejected")
 
+func checkDiagnostics() throws {
+    typealias Failure = VMAFJob.Failure
+    func reason(_ line: String, code: Int32 = 1) -> String {
+        Failure.fromCLI(Data(("framealign: " + line + "\n").utf8), exitCode: code).message
+    }
+    let limits = "requires 1-64 progressive frames per input, 1920x1080 YUV420P 8-bit limited-range BT.709 SDR, up to 30 fps, 256 MiB per file maximum."
+    precondition(reason("reference " + limits) == Failure.profile(.reference).message)
+    precondition(reason("candidate " + limits) == Failure.profile(.candidate).message)
+    let noPairs = "No usable aligned pairs. No VMAF report written."
+    precondition(reason(noPairs, code: 2) == Failure.unmatched.message)
+    precondition(reason(noPairs) == Failure.unsupported.message)
+    precondition(reason("Incorrect VMAF 1.0.16 3H model SHA-256.") == Failure.model.message)
+    for text in ["Unknown /private/location.mp4", "candidate " + limits + "\nprivate",
+                 String(repeating: "x", count: 513)] {
+        precondition(reason(text) == Failure.unsupported.message)
+    }
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false,
+                                            attributes: [.posixPermissions: 0o700])
+    defer { try? FileManager.default.removeItem(at: temp) }
+    let invalid = temp.appendingPathComponent("not-video.mp4")
+    try Data("invalid MP4 control".utf8).write(to: invalid)
+    do {
+        _ = try VMAFJob().score(invalid, clipB, tools: tools)
+        fatalError("Invalid MP4 accepted")
+    } catch Failure.decode(.reference) {}
+    let mov = temp.appendingPathComponent("original.mov")
+    try FileManager.default.copyItem(at: clipA, to: mov)
+    do {
+        _ = try VMAFJob().score(mov, clipB, tools: tools)
+        fatalError("MOV accepted")
+    } catch Failure.format(.reference) {}
+}
+try checkDiagnostics()
+print("PASS deck-specific profile, format and decode errors, no matches and sanitized diagnostics")
+
 let cancelled = VMAFJob()
 cancelled.cancel()
 do {

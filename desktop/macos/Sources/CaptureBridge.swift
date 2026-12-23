@@ -36,7 +36,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var decks = [String: Pick]()
     private var job: DecodeJob?
     private var quality: VMAFJob?
-    private var encoding: VMAFJob?
+    private var transport: VMAFJob?
+    private var progress: EncodeProgress?
+    private var polling = false
+    private var encoding: VMAFJob? {
+        didSet { progress = nil }
+    }
     private var generated: QuickEncodes?
 
     private func cancelEncode() {
@@ -44,10 +49,32 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         encoding = nil
     }
 
-    private func encode(_ settings: Any?, reply: @escaping (Any?, String?) -> Void) {
+    private func encodeProgress(_ id: Any?, reply: @escaping (Any?, String?) -> Void) {
+        guard !polling, let progress, EncodeProgress.integer(id) == progress.requestID else {
+            reply(NSNull(), nil)
+            return
+        }
+        polling = true
+        queue.async {
+            let snapshot = progress.snapshot()
+            DispatchQueue.main.async {
+                self.polling = false
+                // A cancelled job can finish a read after a different sweep starts.
+                guard self.progress === progress, let snapshot else { reply(NSNull(), nil); return }
+                reply(snapshot, nil)
+            }
+        }
+    }
+
+    private func encode(_ settings: Any?, requestID: Int?, reply: @escaping (Any?, String?) -> Void) {
         guard !isActive, encoding == nil, quality == nil else { reply(nil, "Another job is running."); return }
         guard let master = decks["a"], master.current else { reply(nil, "Choose a local reference in A."); return }
+        guard !master.isPreviewProxy else {
+            reply(nil, "Deck A is a TS playback preview. Choose the source movie for encoding.")
+            return
+        }
         guard let recipe = try? QuickEncodes.settings(settings),
+              let count = ((settings as? [String:Any])?["variants"] as? [Any])?.count,
               let directory = Bundle.main.resourceURL?.appendingPathComponent("Experiment", isDirectory: true)
         else { reply(nil, "Check the encode settings."); return }
         let task = VMAFJob()
@@ -58,6 +85,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             defer { ProcessInfo.processInfo.endActivity(activity) }
             let result = Result { () -> (QuickEncodes, [[String:Any]]) in
                 let batch = try QuickEncodes()
+                if let requestID {
+                    let reader = batch.progress(requestID: requestID, count: count)
+                    DispatchQueue.main.async {
+                        if self.encoding === task { self.progress = reader }
+                    }
+                }
                 let files = try batch.run(master: master, settings: recipe, directory: directory, task: task)
                 return (batch, files)
             }
@@ -95,9 +128,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private func scoreSelected(_ reply: @escaping (Any?, String?) -> Void) {
         guard !isActive, encoding == nil, quality == nil else { reply(nil, "Another analysis is running."); return }
-        guard let a = decks["a"], let b = decks["b"],
-              [a,b].allSatisfy({ $0.size <= 256 * 1024 * 1024 && $0.url.pathExtension.lowercased() == "mp4" })
-        else { reply(nil, "Choose a local MP4 up to 256 MiB on each deck."); return }
+        guard let a = decks["a"], let b = decks["b"]
+        else { reply(nil, "Choose a local file on both decks before running VMAF."); return }
+        guard !a.isPreviewProxy && !b.isPreviewProxy else {
+            reply(nil, "VMAF cannot measure a TS playback preview. Choose the original MP4 and its encode.")
+            return
+        }
         let task = VMAFJob()
         quality = task
         let started = task.start {
@@ -133,13 +169,14 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     var isActive: Bool { activity != nil }
     // Available only to an explicit File menu command in this window.
     var experimentMaster: URL? {
-        guard let master = decks["a"], master.current else { return nil }
+        guard let master = decks["a"], master.current, !master.isPreviewProxy else { return nil }
         return master.url
     }
 
-    // Used by this window’s File menu only. No path crosses the page bridge.
+    // Used by the native tape controller. No path crosses the page bridge.
     var tapeFiles: [String:Pick]? {
-        guard !isActive, encoding == nil, quality == nil, !decks.isEmpty else { return nil }
+        guard !isActive, encoding == nil, quality == nil, transport == nil, !decks.isEmpty,
+              !decks.values.contains(where: { $0.isPreviewProxy }) else { return nil }
         return decks
     }
     func prepareTape(_ files: [Pick]) -> Bool {
@@ -164,6 +201,92 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         if urls.count == 1 { authorize(urls[0]) }
         if (2...6).contains(urls.count) { variants = urls.map { Pick($0) } }
     }
+
+    // Only invoked by the native open panel. Keep the existing deck intact
+    // until the complete selection has been remuxed and checked.
+    func importTransport(_ urls: [URL], in window: NSWindow, completion: @escaping ([URL]?) -> Void) {
+        func explain(_ message: String) {
+            completion(nil)
+            let error = NSAlert()
+            error.messageText = "Could not open the TS recording"
+            error.informativeText = message
+            error.beginSheetModal(for: window)
+        }
+        let busy = "Wait for the current comparison, encode or import to finish, then choose the recording again."
+        guard !isActive, encoding == nil, quality == nil, transport == nil else { explain(busy); return }
+        let task = VMAFJob()
+        let sheet = NSAlert()
+        sheet.messageText = "Copying TS picture and audio to a temporary MP4…"
+        sheet.informativeText = "No re-encoding. Video begins at the first keyframe, so audio may start earlier. Use the original TS in Streams for transport data and captions."
+        sheet.addButton(withTitle: "Cancel")
+        transport = task
+        func showProgress() {
+            sheet.beginSheetModal(for: window) { response in
+                if response == .alertFirstButtonReturn, self.transport === task {
+                    self.transport = nil
+                    task.cancel()
+                }
+            }
+        }
+        let started = task.start {
+            let result = Result {
+                try TransportMovie.prepare(urls, task: task, allowPreview: { number, program in
+                    DispatchQueue.main.sync {
+                        guard self.transport === task else { return false }
+                        if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
+                        let ask = NSAlert()
+                        ask.messageText = "Make a playback preview for program \(program)?"
+                        ask.informativeText = "This Mac could not play the copied video from \(urls[number - 1].lastPathComponent). The temporary H.264 preview starts at the first decodable picture. It keeps the original timing and any selected audio. The recording stays unchanged. Encoding and VMAF are unavailable for previews."
+                        ask.addButton(withTitle: "Create preview")
+                        ask.addButton(withTitle: "Cancel")
+                        guard ask.runModal() == .alertFirstButtonReturn, self.transport === task else { return false }
+                        sheet.messageText = "Creating a temporary TS playback preview…"
+                        sheet.informativeText = "Checking frame times and audio timing. The original stays unchanged."
+                        showProgress()
+                        return true
+                    }
+                }) { number, options in
+                    DispatchQueue.main.sync {
+                        guard self.transport === task else { return nil }
+                        if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
+                        let chooser = NSAlert()
+                        chooser.messageText = "Choose a program for " + urls[number - 1].lastPathComponent
+                        chooser.informativeText = "Video starts at the first keyframe. Earlier audio stays in place. Only H.264 and HEVC pictures are listed. Programs without compatible AAC, AC-3 or E-AC-3 audio open as video only."
+                        let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 535, height: 28), pullsDown: false)
+                        menu.addItems(withTitles: options)
+                        chooser.accessoryView = menu
+                        chooser.addButton(withTitle: "Open program")
+                        chooser.addButton(withTitle: "Cancel")
+                        guard chooser.runModal() == .alertFirstButtonReturn, self.transport === task else { return nil }
+                        showProgress()
+                        return menu.indexOfSelectedItem
+                    }
+                }
+            }
+            DispatchQueue.main.async {
+                if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
+                guard self.transport === task else { completion(nil); return }
+                self.transport = nil
+                switch result {
+                case .success(let picks):
+                    guard picks.allSatisfy({ $0.current }) else {
+                        explain("A file changed. Choose the clips again.")
+                        return
+                    }
+                    self.pending = picks.count == 1 ? picks : []
+                    if picks.count > 1 { self.variants = picks }
+                    completion(picks.map { $0.url })
+                case .failure(let error):
+                    if case VMAFJob.Failure.cancelled = error { completion(nil) }
+                    else if let failure = error as? TransportMovie.Failure { explain(failure.localizedDescription) }
+                    else if case VMAFJob.Failure.missing = error { explain("Install Homebrew FFmpeg and FFprobe, then choose the TS recording again.") }
+                    else { explain(TransportMovie.Failure.remux.localizedDescription) }
+                }
+            }
+        }
+        guard started else { transport = nil; explain(busy); return }
+        showProgress()
+    }
     func stop() {
         if let old = job { queue.async { old.close() } }
         job = nil
@@ -172,6 +295,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         activity = nil
     }
     func reset() {
+        transport?.cancel()
+        transport = nil
         cancelVMAF()
         cancelEncode()
         generated = nil
@@ -193,9 +318,35 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let side = data["side"] as? String ?? ""
         switch op {
+        case "openLocalTape", "saveLocalTape":
+            guard data.count == 1, let window = owner.window, owner.web.window === window,
+                  let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
+            else { reply(nil, "Unavailable"); return }
+            guard !isActive, !busy, encoding == nil, quality == nil, transport == nil,
+                  window.attachedSheet == nil
+            else { reply(nil, "Finish the current task or close the dialog first."); return }
+            // Use exactly the File menu path. Only the native panel can grant
+            // a folder. Acknowledgment means requested, never saved or opened.
+            if op == "openLocalTape" {
+                owner.tapes.open(owner)
+            } else {
+                guard let clips = tapeFiles, clips.values.allSatisfy({ $0.current }) else {
+                    reply(nil, "Choose local clips to save a tape. TS playback previews cannot be saved.")
+                    return
+                }
+                owner.tapes.save(owner)
+            }
+            reply(true, nil)
+            return
         case "encode":
+            let id = EncodeProgress.integer(data["requestId"])
+            guard data["settings"] != nil, data.count == (id == nil ? 2 : 3)
+            else { reply(nil, "Unavailable"); return }
+            encode(data["settings"], requestID: id, reply: reply)
+            return
+        case "encodeProgress":
             guard data.count == 2 else { reply(nil, "Unavailable"); return }
-            encode(data["settings"], reply: reply)
+            encodeProgress(data["requestId"], reply: reply)
             return
         case "cancelEncode":
             guard data.count == 1 else { reply(nil, "Unavailable"); return }

@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+import Foundation
+
+// The open panel supplies local files. No URL or command from JavaScript is
+// accepted. Preserve the selected media streams and leave TS analysis on the original.
+final class TransportMovie {
+    enum Failure: LocalizedError {
+        case input, tracks, remux, decoder, preview
+        var errorDescription: String? {
+            switch self {
+            case .input: return "Choose a local .ts recording up to 256 MiB with 188-byte packets."
+            case .tracks: return "Choose a recording containing an H.264 or HEVC program with a complete keyframe. Use Streams for transport analysis."
+            case .remux: return "Could not copy the video and audio intact. Check for damaged packets or timing changes, or choose a playable MP4."
+            case .decoder: return "This Mac could not decode the copied video. Choose an H.264 MP4 or inspect the original in Streams."
+            case .preview: return "Could not create a playable preview with the same timing. Try a shorter recording or inspect the original in Streams."
+            }
+        }
+    }
+
+    private struct Track: Decodable {
+        let id, avg_frame_rate, time_base: String?
+        let width, height: Int?
+        var pid: Int? {
+            guard let id, id.hasPrefix("0x"), let value = Int(id.dropFirst(2), radix:16),
+                  (1...8190).contains(value) else { return nil }
+            return value
+        }
+        var fps: String {
+            guard let text = avg_frame_rate else { return "" }
+            let parts = text.split(separator: "/").compactMap { Double($0) }
+            guard parts.count == 2, parts[1] > 0 else { return "" }
+            return String(format:" · %.2f fps", parts[0] / parts[1])
+        }
+        let codec_type, codec_name, nb_read_packets, start_time: String?
+        var count: Int { Int(nb_read_packets ?? "") ?? 0 }
+        var start: Double? { Double(start_time ?? "") }
+    }
+    private struct Probe: Decodable {
+        struct Program: Decodable { let program_id: Int; let streams: [Track]? }
+        let programs: [Program]
+        let streams: [Track]
+    }
+    private struct Media {
+        let video: Track
+        let audio: Track?
+        let program: Int
+        var title: String {
+            let picture = video.codec_name == "h264" ? "H.264" : "HEVC"
+            let sound = audio.map { ($0.codec_name ?? "").uppercased() + " PID " + String($0.pid!) } ?? "Video only"
+            return "Program \(program) · \(picture) PID \(video.pid!) · \(video.width!)×\(video.height!)\(video.fps) · \(sound)"
+        }
+    }
+
+    private static let limit = 256 * 1024 * 1024
+    private let folder: URL
+
+    private init() throws {
+        folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("GroovyVideoBench-TS-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
+    }
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    typealias Choose = (_ fileNumber: Int, _ choices: [String]) -> Int?
+    typealias AllowPreview = (_ fileNumber: Int, _ program: Int) -> Bool
+    static func prepare(_ urls: [URL], task: VMAFJob, allowPreview: AllowPreview? = nil,
+                        choose: Choose = { _,_ in nil }) throws -> [Pick] {
+        guard (1...6).contains(urls.count) else { throw Failure.input }
+        return try urls.enumerated().map { index, url in
+            guard url.isFileURL, let source = Pick(url) else { throw Failure.input }
+            guard url.pathExtension.lowercased() == "ts" else { return source }
+            return try TransportMovie().copyTracks(source, number: index + 1, task: task,
+                                                   allowPreview: allowPreview, choose: choose)
+        }
+    }
+
+    private func copyTracks(_ source: Pick, number: Int, task: VMAFJob, allowPreview: AllowPreview?,
+                            choose: Choose) throws -> Pick {
+        guard source.current, (3 * 188...Self.limit).contains(source.size),
+              try source.url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true
+        else { throw Failure.input }
+        let file = try FileHandle(forReadingFrom: source.url)
+        defer { try? file.close() }
+        // A file cut from a recording may start or end in a partial packet.
+        guard let header = try file.read(upToCount: 4 * 188), header.count >= 3 * 188,
+              (0..<188).contains(where: { header[$0] == 0x47 && header[$0+188] == 0x47 && header[$0+376] == 0x47 })
+        else { throw Failure.input }
+
+        let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
+        let ffmpeg = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
+        guard probe.deletingLastPathComponent() == ffmpeg.deletingLastPathComponent()
+        else { throw VMAFJob.Failure.missing }
+        let env = ["HOME=" + folder.path, "TMPDIR=" + folder.path, "LC_ALL=C"]
+        let probeSize = ["-probesize", "32M", "-analyzeduration", "10000000"]
+        func inspect(_ url: URL, format: String) throws -> Probe {
+            let name = UUID().uuidString + ".json"
+            let args = [probe.path, "-v", "error", "-protocol_whitelist", "file", "-f", format] + probeSize
+            try task.invoke(args + ["-count_packets", "-show_entries",
+                "program=program_id:stream=id,codec_type,codec_name,width,height,avg_frame_rate,nb_read_packets,start_time,time_base",
+                "-of", "json", "-o", name, "-i", url.path], env, folder)
+            let report = try FileHandle(forReadingFrom: folder.appendingPathComponent(name))
+            defer { try? report.close() }
+            guard let data = try report.read(upToCount: 262145), data.count <= 262144,
+                  let info = try? JSONDecoder().decode(Probe.self, from: data) else { throw Failure.tracks }
+            return info
+        }
+
+        let input = try inspect(source.url, format: "mpegts")
+        var choices = [Media]()
+        var ask = input.programs.count != 1
+        for program in input.programs {
+            guard let tracks = program.streams else { continue }
+            let audio = tracks.filter { $0.codec_type == "audio" }
+            let supported = audio.filter { $0.pid != nil && $0.count > 0 && $0.start != nil &&
+                ["aac","ac3","eac3"].contains($0.codec_name) }
+            if audio.count != supported.count { ask = true }
+            for video in tracks where video.codec_type == "video" {
+                guard video.pid != nil, (video.width ?? 0) > 0, (video.height ?? 0) > 0,
+                      video.start != nil, video.count > 0, ["h264","hevc"].contains(video.codec_name)
+                else { continue }
+                if supported.isEmpty {
+                    choices.append(Media(video: video, audio: nil, program: program.program_id))
+                }
+                for track in supported {
+                    choices.append(Media(video: video, audio: track, program: program.program_id))
+                }
+            }
+        }
+        guard (1...128).contains(choices.count) else { throw Failure.tracks }
+        let before: Media
+        if ask || choices.count > 1 {
+            guard let i = choose(number, choices.map { $0.title }), choices.indices.contains(i)
+            else { throw VMAFJob.Failure.cancelled }
+            before = choices[i]
+        } else { before = choices[0] }
+        guard source.current else { throw Failure.input }
+        let temporary = folder.appendingPathComponent("copy.mp4")
+        // Map by PID. FFmpeg and FFprobe can discover tracks in different orders.
+        var command = [ffmpeg.path, "-nostdin", "-n", "-v", "error", "-protocol_whitelist", "file",
+                       "-copyts", "-start_at_zero", "-f", "mpegts"] + probeSize
+        command += ["-i", source.url.path, "-map", "0:i:\(before.video.pid!)"]
+        if let audio = before.audio { command += ["-map", "0:i:\(audio.pid!)"] }
+        // An open GOP can deliver B pictures from the previous GOP after
+        // the first keyframe. Apply just the drop predicate, with no noise.
+        command += ["-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy",
+                    "-bsf:v", "noise=drop=lt(pts\\,startpts)"]
+        if before.video.codec_name == "hevc" { command += ["-tag:v", "hvc1"] }
+        command += ["-movie_timescale", "90000", "-video_track_timescale", "90000",
+                    "-avoid_negative_ts", "disabled", "-movflags", "+faststart",
+                    "-fs", String(Self.limit), "-f", "mp4", temporary.path]
+        try task.invoke(command, env, folder)
+        let streams = try inspect(temporary, format: "mov").streams
+        let audio = streams.first { $0.codec_type == "audio" }
+        guard source.current, let video = streams.first(where: { $0.codec_type == "video" }),
+              streams.count == (before.audio == nil ? 1 : 2), video.codec_name == before.video.codec_name,
+              video.count > 0, audio?.codec_name == before.audio?.codec_name, audio?.count == before.audio?.count,
+              let start = video.start, var first = before.video.start else { throw Failure.remux }
+        let skipped = before.video.count - video.count
+        if skipped != 0 {
+            // Verify the undecodable prefix including any reordered B pictures.
+            guard (1...4095).contains(skipped) else { throw Failure.remux }
+            let args = [probe.path, "-v", "error", "-protocol_whitelist", "file", "-f", "mpegts"] + probeSize
+            try task.invoke(args + ["-select_streams", "i:\(before.video.pid!)", "-show_packets",
+                "-show_entries", "packet=pts_time,flags:packet_side_data=", "-of", "csv=p=0",
+                "-read_intervals", "%+#\(skipped+17)",
+                "-o", "prefix.csv", "-i", source.url.path], env, folder)
+            let prefix = try FileHandle(forReadingFrom: folder.appendingPathComponent("prefix.csv"))
+            defer { try? prefix.close() }
+            guard let data = try prefix.read(upToCount: 524289), data.count <= 524288,
+                  let csv = String(data: data, encoding: .utf8) else { throw Failure.remux }
+            let rows = csv.split(separator:"\n").map { $0.split(separator:",") }
+            guard let key = rows.firstIndex(where: { $0.count >= 2 && $0[1].contains("K") }),
+                  let pts = Double(rows[key][0]) else { throw Failure.remux }
+            let following = rows.dropFirst(key + 1)
+            let times = following.compactMap { $0.first.flatMap { Double($0) } }
+            guard times.count == following.count, key + times.filter({ $0 < pts }).count == skipped
+            else { throw Failure.remux }
+            first = pts
+        }
+        if let a = before.audio?.start {
+            guard let b = audio?.start, abs((a - first) - (b - start)) <= 0.001 else { throw Failure.remux }
+        }
+        let base = source.url.deletingPathExtension().lastPathComponent
+        let title = base.utf8.count <= 180 ? base : "Recording"
+        let label = "TS copy \(number) · P\(before.program)" + (before.audio == nil ? " · video only" : "")
+        let output = folder.appendingPathComponent("\(title) (\(label)).mp4")
+        try FileManager.default.moveItem(at: temporary, to: output)
+        guard let pick = Pick(output, retaining: self), pick.size <= Self.limit else { throw Failure.remux }
+        // Leave every readable stream copy untouched. A proxy is playback-only.
+        if Self.readable(output) { return pick }
+        guard let allowPreview else { throw Failure.decoder }
+        guard allowPreview(number, before.program) else { throw VMAFJob.Failure.cancelled }
+        let name = "\(title) · \(number) · P\(before.program) (TS preview).mp4"
+        let proxy = folder.appendingPathComponent(name)
+        do {
+            let free = try FileManager.default.attributesOfFileSystem(forPath: folder.path)[.systemFreeSize] as? NSNumber
+            let room = min(Self.limit, (free?.intValue ?? 0) - 64 * 1024 * 1024)
+            guard room > 0, video.count <= 300_000, (audio?.count ?? 0) <= 300_000 else { throw Failure.preview }
+            try task.invoke([ffmpeg.path, "-nostdin", "-n", "-v", "error", "-protocol_whitelist", "file",
+                "-copyts", "-threads", "2", "-f", "mov", "-i", output.path, "-map", "0:v:0", "-map", "0:a:0?",
+                "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "libx264", "-threads:v", "2",
+                "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-bf", "0",
+                "-fps_mode", "passthrough", "-enc_time_base", "1:90000", "-c:a", "copy",
+                "-movie_timescale", "90000", "-video_track_timescale", "90000", "-avoid_negative_ts", "disabled",
+                "-movflags", "+faststart", "-fs", String(room), "-f", "mp4", proxy.path], env, folder)
+            guard let preview = Pick(proxy, retaining: self), preview.size <= room, preview.isPreviewProxy,
+                  source.current, pick.current else { throw Failure.preview }
+            let copied = try inspect(proxy, format: "mov").streams
+            guard copied.count == streams.count, copied.first?.codec_name == "h264",
+                  copied.first(where: { $0.codec_type == "audio" })?.codec_name == audio?.codec_name
+            else { throw Failure.preview }
+
+            // A changed cadence or lost gap would make even a preview misleading.
+            func timestamps(_ url: URL, _ index: Int, _ count: Int, decode: Bool = false) throws -> [Int64] {
+                let path = folder.appendingPathComponent(UUID().uuidString + ".csv")
+                defer { try? FileManager.default.removeItem(at: path) }
+                let item = decode ? "frame" : "packet"
+                try task.invoke([probe.path, "-v", "error", "-protocol_whitelist", "file", "-f", "mov",
+                    "-select_streams", String(index), "-show_" + item + "s", "-show_entries", item + "=pts:" + item + "_side_data=",
+                    "-of", "csv=p=0", "-o", path.path, "-i", url.path], env, folder)
+                let handle = try FileHandle(forReadingFrom: path)
+                defer { try? handle.close() }
+                guard let bytes = try handle.read(upToCount: count * 24 + 1), bytes.count <= count * 24,
+                      let text = String(data: bytes, encoding: .utf8) else { throw Failure.preview }
+                let rows = text.split(separator: "\n")
+                // FFprobe can add trailing empty CSV fields for omitted side data.
+                let pts = rows.compactMap { Int64($0.prefix { $0 != "," }) }
+                guard pts.count == count, rows.count == count else { throw Failure.preview }
+                return decode ? pts : pts.sorted()
+            }
+            for (i, track) in streams.enumerated() {
+                let count = copied[i].count
+                guard count > 0, count <= track.count, let timeBase = track.time_base,
+                      timeBase == copied[i].time_base, track.codec_type == copied[i].codec_type
+                else { throw Failure.preview }
+                let packets = try timestamps(output, i, track.count)
+                let result = try timestamps(proxy, i, count)
+                if track.codec_type == "video" {
+                    let decoded = try timestamps(output, i, count, decode: true)
+                    guard Self.validPreviewTimes(packets: packets, decoded: decoded, result: result)
+                    else { throw Failure.preview }
+                } else if packets != result { throw Failure.preview }
+            }
+            guard Self.readable(proxy) else { throw Failure.preview }
+            try FileManager.default.removeItem(at: output)
+            return preview
+        } catch VMAFJob.Failure.cancelled { throw VMAFJob.Failure.cancelled }
+        catch { throw Failure.preview }
+    }
+
+    // A sliced recording can start with an undecodable GOP. Only that prefix
+    // may be absent. Keep every decodable picture on the same clock.
+    static func validPreviewTimes(packets: [Int64], decoded: [Int64], result: [Int64]) -> Bool {
+        !decoded.isEmpty && decoded == result && packets.suffix(decoded.count).elementsEqual(decoded)
+    }
+
+    private static func readable(_ url: URL) -> Bool {
+        do {
+            let reader = try MovieReader(url: url, startUs: 0, endUs: 7 * 24 * 3600 * 1_000_000,
+                                         width: 64, height: 36)
+            defer { reader.cancel() }
+            return try reader.next() != nil
+        } catch { return false }
+    }
+}

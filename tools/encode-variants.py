@@ -14,8 +14,10 @@ from fractions import Fraction
 from functools import lru_cache
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import selectors
 import subprocess
 import time
 from typing import NamedTuple
@@ -98,6 +100,47 @@ def variant(spec):
 def run(program, *args, timeout=300):
     return subprocess.run([program, *args], stdin=subprocess.DEVNULL, capture_output=True,
                           check=True, timeout=timeout)
+
+
+def run_progress(command, update, timeout):
+    """Read only complete FFmpeg progress blocks. Keep the app's process group for cancellation."""
+    deadline = time.monotonic() + timeout
+    pending = errors = b''
+    frame = 0
+    with selectors.DefaultSelector() as pipes, subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+        try:
+            pipes.register(child.stdout, selectors.EVENT_READ)
+            pipes.register(child.stderr, selectors.EVENT_READ)
+            while pipes.get_map():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(command[0], timeout)
+                for key, _ in pipes.select(remaining):
+                    chunk = os.read(key.fd, 8192)
+                    if not chunk:
+                        pipes.unregister(key.fileobj)
+                    elif key.fileobj is child.stderr:
+                        # Encoder versions appear near the start. Drain both pipes even after the cap.
+                        errors += chunk[:65536-len(errors)]
+                    else:
+                        *lines, pending = (pending + chunk).split(b'\n')
+                        if len(pending) > 256:
+                            raise ValueError('Invalid encoder progress record.')
+                        for line in lines:
+                            name, _, value = line.partition(b'=')
+                            value = value.strip()
+                            if name == b'progress' and value in (b'continue', b'end'):
+                                update(frame)
+                            elif name == b'frame' and value.isdigit() and len(value) <= 6:
+                                if frame <= int(value) <= MAX_PICTURES:
+                                    frame = int(value)
+            if child.wait(timeout=max(0, deadline - time.monotonic())):
+                raise subprocess.CalledProcessError(child.returncode, command[0])
+        except BaseException:
+            child.kill()
+            raise
+    return errors, frame
 
 
 @lru_cache(maxsize=2)
@@ -276,7 +319,14 @@ def audio_options(spec, master):
             '-b:a', f'{spec.audio_kbps}k', '-threads:a', '1']
 
 
-def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=None, measured=None):
+def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=None, measured=None,
+           progress=None):
+    def report(stage, variant=1, frame=0, elapsed=0, duration=None):
+        if progress is not None:
+            progress(dict(stage=stage, variant=variant, variants=len(specs), frame=frame,
+                          elapsedUs=elapsed, durationUs=duration))
+
+    report('reading')
     source = local_movie(source)
     if directory.exists() or directory.is_symlink():
         raise ValueError('Choose a new output directory.')
@@ -322,13 +372,34 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
                 *(['-bf', str(b_frames)] if b_frames is not None else []),
                 *(['-fs', str(limit)] if limit else []), '-movflags', '+faststart', '{variant}']
         paths = {'{master}': str(source), '{variant}': str(output)}
-        result = run(*(paths.get(arg, arg) for arg in argv), timeout=JOB_TIMEOUT)
+        if progress is not None:
+            duration = output_window(spec, master) if spec.fps or spec.audio_kbps else master['window_duration_us']
+            if not 0 < duration <= MAX_SECONDS * 1_000_000:
+                duration = None
+            argv[1:1] = ['-stats_period', '0.2', '-progress', 'pipe:1']
+
+            def update(frame, stage='encoding'):
+                # FFmpeg's mux clock can start late with -copyts or follow AAC.
+                # Map its video count to the last picture on the selected output clock.
+                position = 0
+                if frame and spec.fps:
+                    position = round((frame - 1) * 1_000_000 / Fraction(spec.fps))
+                elif frame:
+                    stamps = master['window_pts_us']
+                    position = stamps[min(frame, len(stamps)) - 1]
+                report(stage, index, frame, position, duration)
+
+            update(0)
+            errors, last_frame = run_progress([paths.get(arg, arg) for arg in argv], update, JOB_TIMEOUT)
+            update(last_frame, 'checking')
+        else:
+            errors = run(*(paths.get(arg, arg) for arg in argv), timeout=JOB_TIMEOUT).stderr
         if limit and output.stat().st_size >= limit:
             raise ValueError('Output exceeded its space budget.')
         elapsed = round(1000 * (time.monotonic() - start))
-        version = re.search(rb'\[libx264 @ [^]]+\] 264 - core ([0-9]+(?: r[0-9]+ [a-fA-F0-9]+)?)', result.stderr)
+        version = re.search(rb'\[libx264 @ [^]]+\] 264 - core ([0-9]+(?: r[0-9]+ [a-fA-F0-9]+)?)', errors)
         if hevc:
-            version = re.search(rb'x265 \[info\]: HEVC encoder version ([-+.0-9a-zA-Z]+)', result.stderr)
+            version = re.search(rb'x265 \[info\]: HEVC encoder version ([-+.0-9a-zA-Z]+)', errors)
         info = measure(output, 'end')
         if (info['codec'] != CODECS[spec.codec] or info['pixel_format'] != spec.pixel_format
                 or info['width'] != (spec.width or master['width'])
@@ -356,6 +427,12 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
     with (directory / 'manifest.json').open('x', encoding='utf-8') as dest:
         json.dump(manifest, dest, indent=2, allow_nan=False)
         dest.write('\n')
+    if progress is not None:
+        verified = info['duration_us']
+        if 0 < verified <= MAX_SECONDS * 1_000_000:
+            report('loading', index, info['window_pictures'], verified, verified)
+        else:
+            update(info['window_pictures'], 'loading')
     return manifest
 
 

@@ -2,6 +2,18 @@
 
 This development build wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
+Use **Tapes** to open a local tape folder or save the active selection, just as in the File menu. **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
+
+## Open a transport recording
+
+In Mac 11.1, use **Choose file** on A or **Choose files** on B for a local 188-byte MPEG-TS recording up to 256 MiB. Dragging a TS file onto the deck cannot grant the native reader access. Install Homebrew FFmpeg and FFprobe locally. Choose the program and track when the recording has several options.
+
+The player puts H.264 or HEVC pictures and compatible AAC, AC-3 or E-AC-3 audio in a temporary MP4 without re-encoding. The list flags video-only choices. Picture starts at the first usable keyframe. Earlier sound can play before the first picture. Packets that depend on pictures before the recording began cannot be recovered. Keep the original for transport analysis.
+
+If this Mac cannot decode that copy, you can choose a temporary H.264 preview. The app checks the picture times and labels the converted deck. Measurements on this preview describe the converted video. Choose the original instead for VMAF, encoding or saving an archive tape.
+
+In the web player use a playable MP4 for A/B. **Streams → Open transport report** on both platforms still reads a report from the [recorded transport reader](../../transport/README.md). Use the original TS files to verify that report. A program copy does not include the source packet counters or cue data.
+
 ## Make a quick copy
 
 Choose **Encode** beside **Analysis**. Pick a local SDR MP4 or MOV in A and choose **Smaller file**, **Balanced** or **Fine detail**. The Mac presets use CRF 28, 22 and 17 respectively. **Advanced settings** lets you adjust the interval, codec, frame rate, size and audio or add variants. Choose **Encode to B** or **Replace B**. A keeps the original.

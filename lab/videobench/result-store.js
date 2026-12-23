@@ -236,3 +236,26 @@ export async function loadComparison(key, signal) {
 export async function clearComparisons() {
     return transact('clear', null, store => store.clear());
 }
+
+// Explicit local tape archive. Use the same database in both player windows.
+// Keep metadata and media separate. Browsing should never load a whole library.
+export async function tapeTransaction(mode, operation) {
+    const db = await new Promise((resolve,reject)=>{
+        const req = indexedDB.open('groovy-video-tapes',1);
+        req.onupgradeneeded = () => {
+            for (const name of ['cards','media']) req.result.createObjectStore(name);
+        };
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => resolve(req.result);
+    });
+    try {
+        return await new Promise((resolve,reject)=>{
+            const tx = db.transaction(['cards','media'],mode);
+            tx.onabort = () => reject(tx.error);
+            let req;
+            try { req = operation(tx.objectStore('cards'),tx.objectStore('media')); }
+            catch (e) { tx.abort(); reject(e); return; }
+            tx.oncomplete = () => resolve(req?.result);
+        });
+    } finally { db.close(); }
+}

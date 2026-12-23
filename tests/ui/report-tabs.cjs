@@ -1,0 +1,31 @@
+// Supply a generated transport report and a generated matched VMAF report.
+const run=require('./local-player.cjs');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const [ts,quality]=process.argv.slice(2);
+run(async page=>{
+    const q=id=>page.locator('#'+id);
+    await q('tab-ts').click();
+    await q('ts-inspect').click();
+    await q('ts-file').setInputFiles(ts);
+    await q('ts-selector').waitFor();
+    await q('ts-close').click();
+    const count=JSON.parse(fs.readFileSync(ts)).pairs.length;
+    await q('ts-overview').filter({hasText:count+' matched pairs'}).waitFor();
+    assert.match(await q('ts-overview').innerText(),/Unverified files.*[\s\S]*Video PID/);
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
+    await q('vmaf-file').setInputFiles(quality);
+    await q('vmaf-readings').waitFor();
+    await q('vmaf-close').click();
+    await q('vmaf-overview').locator('canvas').waitFor();
+    assert.equal(await q('vmaf-overview').locator('b').count(),3);
+    assert.match(await q('vmaf-overview').innerText(),/Report only/);
+    await q('vmaf-inspect').click();
+    await q('vmaf-readings').waitFor();
+    await q('vmaf-close').click();
+    await q('clear').click();
+    assert.equal(await q('ts-overview').innerText(),'');
+    assert.equal(await q('vmaf-overview').locator('canvas').count(),0);
+    console.log('PASS MPEG-TS program details, VMAF coverage and score graph, report-only labels, Clear');
+});

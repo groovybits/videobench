@@ -1,5 +1,50 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import Foundation
+import Darwin
+
+// Each encoder writes a tiny atomic snapshot in its own private folder.
+// The page supplies only a request ID, never a pathname.
+final class EncodeProgress {
+    let requestID: Int
+    private let file: URL
+    private let count: Int
+
+    init(folder: URL, requestID: Int, count: Int) {
+        self.file = folder.appendingPathComponent("progress.json")
+        self.requestID = requestID
+        self.count = count
+    }
+
+    // WebKit and JSON both bridge true/false as NSNumber. Reject those,
+    // fractions and integers that JavaScript cannot represent exactly.
+    static func integer(_ value: Any?, minimum: Int = 1) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              let i = number as? Int, (minimum...9_007_199_254_740_991).contains(i) else { return nil }
+        return i
+    }
+
+    func snapshot() -> [String:Any]? {
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
+              info.st_nlink == 1, (1...1024).contains(info.st_size),
+              let bytes = try? handle.read(upToCount: 1025), bytes.count == info.st_size,
+              let row = try? JSONSerialization.jsonObject(with: bytes) as? [String:Any], row.count == 6,
+              let stage = row["stage"] as? String, ["reading","encoding","checking","loading"].contains(stage),
+              (1...6).contains(count), Self.integer(row["variants"]) == count,
+              let variant = Self.integer(row["variant"]), variant <= count,
+              let frame = Self.integer(row["frame"], minimum: 0),
+              let elapsed = Self.integer(row["elapsedUs"], minimum: 0) else { return nil }
+        let duration: Any
+        if row["durationUs"] is NSNull { duration = NSNull() }
+        else if let us = Self.integer(row["durationUs"]) { duration = us }
+        else { return nil }
+        return ["stage":stage, "variant":variant, "variants":count, "frame":frame,
+                "elapsedUs":elapsed, "durationUs":duration]
+    }
+}
 
 // The window retains only the private folder and native grants. WebKit gets
 // the bounded movie bytes once, without a filesystem path or an HTTP endpoint.
@@ -15,6 +60,10 @@ final class QuickEncodes {
                                                  attributes: [.posixPermissions: 0o700])
     }
     deinit { try? FileManager.default.removeItem(at: folder) }
+
+    func progress(requestID: Int, count: Int) -> EncodeProgress {
+        EncodeProgress(folder: folder, requestID: requestID, count: count)
+    }
 
     static func settings(_ value: Any?) throws -> Data {
         guard let input = value as? [String:Any], input["schema"] as? String == "videobench.sweep.v1",

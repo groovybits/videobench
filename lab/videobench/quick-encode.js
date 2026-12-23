@@ -241,7 +241,7 @@ function verifyColor(color, range709) {
 
 // One operation is pending at a time. Wake it on a user cancellation, codec
 // error or stalled pipeline. Never return partial output on any of these.
-export async function encodeBrowser(file, {kbps,width,height}, signal, onProgress = () => {}) {
+export async function encodeBrowser(file, {kbps,width,height}, signal, onProgress = () => {}, onStage = () => {}) {
     signal?.throwIfAborted();
     check(globalThis.isSecureContext && globalThis.VideoEncoder && globalThis.VideoDecoder && globalThis.EncodedVideoChunk,
         'This browser needs WebCodecs H.264 decoding and encoding in a secure context.');
@@ -287,11 +287,13 @@ export async function encodeBrowser(file, {kbps,width,height}, signal, onProgres
         if (width == null && height == null) { width = w; height = h; }
         check(dimensions(width,height), 'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
         check(rows.length <= 3600, 'Choose a clip with at most 3,600 frames.');
+        onStage('timing');
         const clock = await wait(() => videoClock(file,rows,job));
         const {order, deltas, hz, range709} = clock;
         const median = [...deltas].sort((a,b) => a-b)[Math.floor(rows.length / 2)];
         // This nominal rate is just a compressor hint. The muxer uses every
         // original frame interval, even when they vary.
+        onStage('preparing');
         const settings = {codec:'avc1.42002a', width, height, bitrate:kbps * 1000,
             framerate:Math.max(1, Math.min(60, hz / median)), avc:{format:'avc'}, latencyMode:'quality'};
         check((await wait(() => VideoDecoder.isConfigSupported(config))).supported,
@@ -372,6 +374,7 @@ export async function encodeBrowser(file, {kbps,width,height}, signal, onProgres
         check(decoded === rows.length, 'The decoder missed a frame.');
         await wait(() => encoder.flush());
         check(samples.length === rows.length, 'The encoder missed a frame.');
+        onStage('checking');
         const output = mux(settings, clock, description, samples, keys, size);
         const verify = await readTrack(output, job);
         check(verify.rows.length === order.length && verify.rows.every((r,i) => r.us === order[i].us) &&

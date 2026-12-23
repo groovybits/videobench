@@ -8,6 +8,8 @@
 2. Choose a local reference in A. Try **Smaller file**, **Balanced** or **Fine detail**. The browser targets 1.5, 4 or 8 Mb/s respectively. **Advanced settings** lets you change the target or set both output dimensions.
 3. Choose **Encode to B**. If B is occupied, **Replace B** loads the new result in its place. Then choose **Compare clips**, **Save MP4** or [**Run VMAF**](NATIVE-VMAF.md). Scoring has a shorter input limit than encoding.
 
+**Encode to B** shows an activity bar while reading the source, then the current frame and progress when the total is known. Mac batches show which copy is running. The bar stops short of 100% until the player checks the output and loads B. Cancel stops the active job.
+
 Browser encoding needs HTTPS or localhost and WebCodecs with H.264 decode and encode support. Use one unrotated, non-fragmented 8-bit H.264 SDR MP4 up to 256 MiB, 120 seconds and 3,600 frames. Both dimensions must be even, between 16 and 1,920 pixels, with up to 2,073,600 pixels total. The browser encodes the whole clip as one video-only MP4 up to 64 MiB. The target range is 1–20,000 kb/s. File size depends on the content.
 
 ### Save a recipe for Mac or CLI

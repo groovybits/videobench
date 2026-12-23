@@ -11,7 +11,7 @@ const media = 'https://clips.example.org/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
   'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'transport.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js',
-  'demo.js', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js',
+  'demo.js', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
   'engine/framealign.wasm',
 ];
 const clips = ['sound-a.mp4', 'sound-b.mp4', 'sample.m3u8', 'init.mp4', 'sample0.m4s'];
@@ -68,7 +68,7 @@ async function run(test, options = {}) {
       if (req.method() === 'GET' && !req.postData()) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
-        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^quality\.css\?v=groovy8-vmaf321$/, 'quality.css').replace(/^((?:bench|transport|transport-picture|quick-encode|quick-score|engine\/quality-worker|engine\/vmaf-wasm|engine\/avc-clock|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|ratings|result-store|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:ts11tracks1|ts111|direct1|beta10-controls1|tape93|sound92|quality91|patch81|groovy8|beta11|beta10|beta9|beta8|beta7|beta6|desk1|shelf1|counts1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
+        const file = url.startsWith(bench) && (url.slice(bench.length).replace(/^quality\.css\?v=groovy8-vmaf321$/, 'quality.css').replace(/^((?:bench|transport|transport-picture|quick-encode|quick-score|engine\/quality-worker|engine\/vmaf-wasm|engine\/avc-clock|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|ratings|result-store|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:meter11|ts11tracks1|ts111|direct1|beta10-controls1|tape93|sound92|quality91|patch81|groovy8|beta11|beta10|beta9|beta8|beta7|beta6|desk1|shelf1|counts1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
         if (file === 'index.html' && options.playbackLimit !== undefined) {

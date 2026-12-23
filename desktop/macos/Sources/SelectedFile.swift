@@ -10,8 +10,14 @@ struct Pick {
     let size: Int
     let modified: Date
     let identity: AnyHashable
+    // Keep a private remux alive through selection, decoding, encoding and scoring.
+    private let backing: AnyObject?
+    // Reopened tapes use a different disk name but retain the original label.
+    var isPreviewProxy: Bool {
+        label.hasSuffix(" (TS preview).mp4") || url.lastPathComponent.hasSuffix(" (TS preview).mp4")
+    }
 
-    init?(_ selected: URL, label: String? = nil) {
+    init?(_ selected: URL, label: String? = nil, retaining backing: AnyObject? = nil) {
         guard selected.isFileURL else { return nil }
         let file = selected.resolvingSymlinksInPath()
         guard let info = try? file.resourceValues(forKeys: [
@@ -27,6 +33,7 @@ struct Pick {
         size = bytes
         modified = date
         identity = id
+        self.backing = backing
     }
     func matches(_ data: [String: Any]) -> Bool {
         guard let name = data["name"] as? String, name == url.lastPathComponent,

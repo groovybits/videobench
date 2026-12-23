@@ -8,6 +8,8 @@ VMAF is an on-demand check for completed files only. Live playback, monitoring a
 2. Choose **Run VMAF**. Check how many pictures matched before interpreting the scores. Scrub the graph or choose **Worst pair**. A dark orange stripe marks an unmatched reference frame. A break in the line marks a jump in either input.
 3. Choose **Save CSV** for the per-pair data or **Save JSON** to reopen the report later. Under **Open a saved report**, choose **Choose report…**. With both files loaded, the player checks both SHA-256 digests in order. Clear both decks to read the report without file verification.
 
+If a run stops, look beside **Retry VMAF** for the reason. Check the deck named in the message, then replace that file or retry. A copy that plays successfully can still exceed the scoring limits. Encoding a MOV into B leaves the original MOV in A. A temporary converted TS preview cannot stand in for a scoring input. If a previous score is still displayed, the player labels it explicitly.
+
 ## Which clips work?
 
 Use two complete, self-contained local MP4s up to 256 MiB each. Each file must have 1–64 progressive 1920×1080 pictures at up to 30 fps, 8-bit 4:2:0, tagged limited-range BT.709 SDR. Try two seconds at 30 fps. Preview cue points and analysis length do not trim the scoring inputs. Prepare excerpts separately. See [picture preparation](PICTURE-QUALITY.md).

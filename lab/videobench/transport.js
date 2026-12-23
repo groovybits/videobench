@@ -1551,5 +1551,9 @@ export function mountTransport(pause) {
     el('prev').onclick=()=>{slider.stepDown();draw();};
     el('next').onclick=()=>{slider.stepUp();draw();};
     clear();
-    return {clear};
+    return {clear,summary:()=>data && !knobs.hidden ? {
+        verified, count:data.pairs.length, decks:data.decks.map(d=>({
+            program:d.program,pid:d.pid,pictures:d.frames.length,cues:d.transport?.cues?.length
+        }))
+    }:null};
 }
