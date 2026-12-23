@@ -358,11 +358,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 case .success(let reader):
                     self.queue.async {
                         job.close()
-                        if let reader { job.file = pick; job.fields = reader }
+                        job.file = pick
+                        job.fields = reader
                     }
-                    if let reader {
-                        reply(["active":true, "timeBase":reader.timeBase, "override":reader.override], nil)
-                    } else { reply(["active":false], nil) }
+                    reply(["active":reader.active, "timeBase":reader.timeBase, "override":reader.override], nil)
                 case .failure(let error):
                     if let issue = error as? FieldReader.Failure { reply(nil, issue.localizedDescription) }
                     else if case VMAFJob.Failure.missing = error {

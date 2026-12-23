@@ -20,6 +20,8 @@ for rate in 50 60000/1001; do
 done
 ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=160x96:rate=25 -frames:v 4 \
    -c:v libx264 -threads 2 "$tmp/progressive.mp4"
+ffmpeg -nostdin -v error -i "$tmp/progressive.mp4" -fps_mode passthrough \
+   -c:v rawvideo -pix_fmt rgba -threads:v 1 -f rawvideo "$tmp/progressive.rgba"
 ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=160x96:rate=50 -frames:v 9 \
    -vf "tinterlace=mode=interleave_top,select='not(eq(n,3))'" -fps_mode passthrough \
    -flags +ilme+ildct -x264-params tff=1 -c:v libx264 -threads 2 "$tmp/gap.mp4"

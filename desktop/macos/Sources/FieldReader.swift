@@ -3,8 +3,9 @@ import CoreMedia
 import Foundation
 
 // Field preparation is opt-in. Work on the selected playable deck (including
-// a lossless TS remux), never the screen preview. Return nil for a verified
-// progressive source so the caller can keep its unmodified MovieReader path.
+// a lossless TS remux). In a field comparison use the same FFmpeg renderer on
+// both decks. AVFoundation's display conversion can otherwise change even the
+// same colors before matching. Progressive and Off inputs skip BWDIF entirely.
 final class FieldReader {
     enum Failure: LocalizedError {
         case source, scan, repeatPicture, timing, size, range, changed, verification
@@ -23,6 +24,7 @@ final class FieldReader {
     }
 
     enum Mode: String {
+        case original = "off"
         case topFrame = "tff-frame", topField = "tff-field"
         case bottomFrame = "bff-frame", bottomField = "bff-field"
         var top: Bool { self == .topFrame || self == .topField }
@@ -57,13 +59,15 @@ final class FieldReader {
     private var cursor = 0
     let timeBase: String
     let override: Bool
+    let active: Bool
 
-    private init(file: FileHandle, stride: Int, markers: [Marker], timeBase: String, override: Bool) {
+    private init(file: FileHandle, stride: Int, markers: [Marker], timeBase: String, override: Bool, active: Bool) {
         self.file = file
         self.stride = stride
         self.markers = markers
         self.timeBase = timeBase
         self.override = override
+        self.active = active
     }
 
     func next() throws -> [String: Any]? {
@@ -71,12 +75,14 @@ final class FieldReader {
         let m = markers[cursor]
         guard let pixels = try file.read(upToCount: stride), pixels.count == stride else { throw Failure.verification }
         cursor += 1
-        return ["us": m.us, "pixels": pixels.base64EncodedString(), "sourceIndex": m.index,
-                "sourcePts": m.sourcePts, "field": m.top ? "top" : "bottom"]
+        var row: [String: Any] = ["us": m.us, "pixels": pixels.base64EncodedString(),
+                                  "sourceIndex": m.index, "sourcePts": m.sourcePts]
+        if active { row["field"] = m.top ? "top" : "bottom" }
+        return row
     }
 
-    static func open(_ source: Pick, mode: Mode, startUs: Int, endUs: Int,
-                     width: Int, height: Int, task: VMAFJob) throws -> FieldReader? {
+    static func open(_ source: Pick, mode requested: Mode, startUs: Int, endUs: Int,
+                     width: Int, height: Int, task: VMAFJob) throws -> FieldReader {
         guard startUs >= 0, endUs > startUs, (1...480).contains(width), (1...480).contains(height),
               width * height <= 320 * 180 else { throw Failure.range }
         guard !source.isPreviewProxy, source.current,
@@ -107,13 +113,19 @@ final class FieldReader {
         guard frames.count <= limit else { throw Failure.size }
         guard let stream = info.streams.first, info.streams.count == 1, let first = frames.first,
               let count = stream.nb_frames, Int(count) == frames.count else { throw Failure.timing }
-        guard frames.allSatisfy({ $0.repeat_pict == 0 }) else { throw Failure.repeatPicture }
-        if frames.allSatisfy({ $0.interlaced_frame == 0 }) { return nil }
-        guard let top = first.top_field_first, (0...1).contains(top),
-              !(stream.side_data_list ?? []).contains(where: { ($0.rotation ?? 0) != 0 }),
-              frames.allSatisfy({ $0.interlaced_frame == 1 && $0.top_field_first == top &&
-                  $0.width == first.width && $0.height == first.height && $0.pix_fmt == first.pix_fmt })
+        guard !(stream.side_data_list ?? []).contains(where: { ($0.rotation ?? 0) != 0 }),
+              frames.allSatisfy({ $0.width == first.width && $0.height == first.height && $0.pix_fmt == first.pix_fmt })
         else { throw Failure.scan }
+        if requested != .original && !frames.allSatisfy({ $0.repeat_pict == 0 }) { throw Failure.repeatPicture }
+        let mode: Mode = frames.allSatisfy({ $0.interlaced_frame == 0 }) ? .original : requested
+        let active = mode != .original
+        let top = first.top_field_first ?? -1
+        if active {
+            guard (0...1).contains(top),
+                  frames.allSatisfy({ $0.interlaced_frame == 1 && $0.top_field_first == top })
+            else { throw Failure.scan }
+        }
+        let multiplier = active ? 2 : 1
 
         // MOV uses a 1/timescale clock. Keep doubled ticks until the final
         // conversion so a 3003-tick frame at 90 kHz retains its half tick.
@@ -133,8 +145,8 @@ final class FieldReader {
             else { throw Failure.timing }
             previous = pts
             for k in 0..<copies {
-                let ticks = pts * 2 + k * duration
-                let time = CMTime(value: Int64(ticks), timescale: scale * 2)
+                let ticks = pts * multiplier + k * duration
+                let time = CMTime(value: Int64(ticks), timescale: scale * Int32(multiplier))
                     .convertScale(1_000_000, method: .roundHalfAwayFromZero)
                 guard time.isNumeric else { throw Failure.timing }
                 let us = Int(time.value)
@@ -152,7 +164,7 @@ final class FieldReader {
         // Trim after BWDIF so a cut can start on a second field, with real
         // temporal neighbours. Check the timestamps FFmpeg actually delivered.
         let offset = firstMarker.index * copies + (firstMarker.top == mode.top ? 0 : 1)
-        let vf = mode.filter + ",trim=start_frame=\(offset):end_frame=\(offset + markers.count),scale=\(width):\(height)"
+        let vf = (active ? mode.filter + "," : "") + "trim=start_frame=\(offset):end_frame=\(offset + markers.count),scale=\(width):\(height)"
         let args = [ffmpeg.path, "-nostdin", "-n", "-xerror", "-copyts", "-filter_threads", "1"] + input
         try task.invoke(args + ["-i", source.url.path, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf", vf,
             "-enc_time_base", "filter", "-fps_mode", "passthrough", "-stats_enc_pre", "clock",
@@ -168,10 +180,10 @@ final class FieldReader {
         let stamps = text.split(separator: "\n")
         guard stamps.count == markers.count else { throw Failure.verification }
         for (stamp, m) in zip(stamps, markers) {
-            guard stamp == "\(m.ticks) 1/\(scale * 2)" else { throw Failure.verification }
+            guard stamp == "\(m.ticks) 1/\(scale * Int32(multiplier))" else { throw Failure.verification }
         }
         try pixels.seek(toOffset: 0)
         return FieldReader(file: pixels, stride: stride, markers: markers,
-                           timeBase: stream.time_base, override: (top == 1) != mode.top)
+                           timeBase: stream.time_base, override: active && ((top == 1) != mode.top), active: active)
     }
 }

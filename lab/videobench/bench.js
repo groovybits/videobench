@@ -1231,9 +1231,9 @@ async function nativeRequest(signal, data) {
 
 // Read in batches under backpressure. The caller receives a complete deck or
 // nothing. Use the existing preview and overview limits even for long clips.
-async function macClip(side, file, mime, startUs, expected, signal) {
+async function macClip(side, file, mime, startUs, expected, signal, pairedScan) {
     const id = side.toUpperCase(), scan = scanMode(side);
-    const requested = scan !== 'off';
+    const requested = pairedScan || scan !== 'off';
     if (!await selected[side] || mime==='video/webm') {
         if (requested) throw new ClipError(id+' · Use Choose file with a local MOV, MP4 or a supported TS program for field processing.');
         return null;
@@ -1270,8 +1270,8 @@ async function macClip(side, file, mime, startUs, expected, signal) {
         display('help','Checking scan flags and timestamps on this Mac.');
         try {
             prepared = await ask('scanOpen',{...options,scan});
-            if (typeof prepared?.active!=='boolean' || (prepared.active &&
-                (!/^[1-9]\d*\/[1-9]\d*$/.test(prepared.timeBase) || typeof prepared.override!=='boolean')))
+            if (typeof prepared?.active!=='boolean' || (scan==='off' && prepared.active) ||
+                !/^[1-9]\d*\/[1-9]\d*$/.test(prepared.timeBase) || typeof prepared.override!=='boolean')
                 throw Error('The decoder did not return a verified field clock.');
         } catch (error) {
             check(signal);
@@ -1279,7 +1279,7 @@ async function macClip(side, file, mime, startUs, expected, signal) {
         }
     }
     try {
-        if (!prepared?.active) await ask('open',options);
+        if (!prepared) await ask('open',options);
         for (;;) {
             const {frames,done} = await ask('pull');
             check(signal);
@@ -1304,9 +1304,9 @@ async function macClip(side, file, mime, startUs, expected, signal) {
                 const bytes = new Uint8ClampedArray(raw.length);
                 for(let k=0;k<raw.length;k++) bytes[k]=raw.charCodeAt(k);
                 const sample = {timeUs:us,interrupted:false,image:new ImageData(bytes,w,h)};
-                if (prepared?.active) {
+                if (prepared) {
                     if (!Number.isSafeInteger(sourcePts) || !Number.isSafeInteger(sourceIndex) ||
-                        sourceIndex<0 || !['top','bottom'].includes(field)) throw Error('Invalid source field');
+                        sourceIndex<0 || (prepared.active ? !['top','bottom'].includes(field) : field!=null)) throw Error('Invalid source field');
                     sample.origin = {sourcePts,sourceIndex,field};
                 }
                 samples.push(sample);
@@ -1337,11 +1337,11 @@ function scanMode(side) {
     return desktop && !fromURL[side] ? $('scan-'+side).value || 'off' : 'off';
 }
 const REFERENCE_BYTES = 64 * 1024 * 1024;
-function referenceKey(start, inspect, mime, job) {
+function referenceKey(start, inspect, mime, job, pairedScan) {
     if (!referenceSelection || fromURL.a || fromURL.b || job.demo ||
         (trustedPreview && $('avc-control').checked) || (desktop && !job.nativeJob)) return null;
     const span = $('span').valueAsNumber;
-    return {file:referenceSelection.file, blob:files.a, start, inspect, mime, scan:scanMode('a'),
+    return {file:referenceSelection.file, blob:files.a, start, inspect, mime, pairedScan, scan:scanMode('a'),
         span:Number.isFinite(span) ? Math.round(span * 1e6) : null, native:!!job.nativeJob};
 }
 async function takeReference(key, signal) {
@@ -1430,6 +1430,9 @@ async function localClips(signal, starts, inspect, job = {}) {
     const clips = [];
     let key;
     let identical = false;
+    const pairedScan=!!job.nativeJob && !inspect && sides.some(side=>scanMode(side)!=='off');
+    if (pairedScan && sides.some(side=>fromURL[side]))
+        throw new ClipError('Choose local files on both decks to compare fields, or inspect the decks separately.');
     for (const side of sides) {
         const id = side.toUpperCase();
         const file = files[side];
@@ -1441,7 +1444,7 @@ async function localClips(signal, starts, inspect, job = {}) {
         check(signal);
         if (file.type !== mime) files[side] = file.slice(0, file.size, mime);
         if (side === 'a' && referenceSelection) {
-            key = referenceKey(starts.a, inspect, mime, job);
+            key = referenceKey(starts.a, inspect, mime, job, pairedScan);
             const cached = await takeReference(key, signal);
             check(signal);
             if (cached) {
@@ -1459,7 +1462,7 @@ async function localClips(signal, starts, inspect, job = {}) {
             }
         }
         if (job.nativeJob && !fromURL[side]) {
-            const clip = await macClip(side,file,mime,starts[side],inspect ? undefined : clips[0]?.aspect,signal);
+            const clip = await macClip(side,file,mime,starts[side],inspect ? undefined : clips[0]?.aspect,signal,pairedScan);
             check(signal);
             if (clip) {
                 clips.push(clip);
@@ -1731,7 +1734,7 @@ $('bay-picture').addEventListener('benchactive',()=>{
 function scanSummary(m) {
     const scan=m?.scan;
     if (!scan) return '';
-    if (!scan.active) return 'Progressive · unchanged';
+    if (!scan.active) return scan.mode==='off' ? 'Off · original timing' : 'Progressive · unchanged';
     return scan.mode.slice(0,3).toUpperCase()+' · one per '+scan.mode.slice(4) + (scan.override ? ' · order overridden' : '');
 }
 function updateFieldTrace() {
@@ -1744,7 +1747,7 @@ function updateFieldTrace() {
         if (!m?.scan) continue;
         const index=pair ? (i ? pair.candidate : pair.reference) : result.positions[i];
         const origin=result.sequences[i][index]?.origin;
-        const trace=origin ? '\n#'+(origin.sourceIndex+1)+' · '+origin.field+' · PTS '+origin.sourcePts+' × '+m.scan.timeBase : '';
+        const trace=origin ? '\n#'+(origin.sourceIndex+1)+(origin.field ? ' · '+origin.field : '')+' · PTS '+origin.sourcePts+' × '+m.scan.timeBase : '';
         display(key,scanSummary(m)+trace);
     }
 }

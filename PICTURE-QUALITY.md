@@ -18,6 +18,8 @@ Each deck accepts `off`, `tff-frame`, `bff-frame`, `tff-field` or `bff-field`. A
 
 Progressive inputs bypass BWDIF. Separate mixed scan or mixed order material first. Repeated-field flags require a separate telecine check. There is no automatic inverse telecine or detection of burned-in cadence. A field-rate run stops if the source clock breaks. Frame-rate mode preserves the gap. Keep VMAF on original progressive files that meet the [scoring profile](NATIVE-VMAF.md). Derived field comparisons report no VMAF score.
 
+For field comparisons the Mac uses one FFmpeg preview conversion on both inputs. In a generated comparison, mixing an FFmpeg field preview with a system-rendered progressive preview left all 40 pictures unpaired. Using the same renderer restored all 40 with the original matcher. The [WebKit check](desktop/macos/tests/fields/compare.py) covers this case. With both decks off, the default decoder stays in use.
+
 ### Reproduce the field checks
 
 ```sh

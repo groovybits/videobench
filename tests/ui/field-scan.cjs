@@ -37,7 +37,8 @@ run(async (p,fixture) => {
         // A nonzero source origin distinguishes original PTS from display time.
         let batch;
         function prepare({width,height,scan}) {
-            const twice = scan?.endsWith('-field');
+            const active = scan && scan!=='off' && state.mode!=='progressive';
+            const twice = active && scan.endsWith('-field');
             const step = twice ? 20000 : 40000;
             const frame = document.createElement('canvas');
             frame.width=width;
@@ -56,7 +57,7 @@ run(async (p,fixture) => {
                 if (scan) {
                     const sourceIndex=twice ? i>>1 : i;
                     const field=['top','bottom'][Number(scan.startsWith('bff')) ^ (twice ? i%2 : 0)];
-                    Object.assign(picture,{sourceIndex,field,sourcePts:90000+3600*sourceIndex});
+                    Object.assign(picture,{sourceIndex,field:active ? field : undefined,sourcePts:90000+3600*sourceIndex});
                 }
                 return picture;
             });
@@ -68,9 +69,8 @@ run(async (p,fixture) => {
                 case 'scanOpen':
                     state.opens.push([m.side,m.scan]);
                     if (state.mode==='mixed') throw Error('Separate mixed scan intervals.');
-                    if (state.mode==='progressive') return {active:false};
                     prepare(m);
-                    return {active:true,timeBase:'1/90000',override:m.side==='b'};
+                    return {active:state.mode!=='progressive' && m.scan!=='off',timeBase:'1/90000',override:m.side==='b'};
                 case 'open':
                     state.opens.push([m.side,'off']);
                     prepare(m);
@@ -151,10 +151,11 @@ run(async (p,fixture) => {
     assert.deepEqual(await opens(),[['a','tff-field']],'Do not fall back to ordinary capture after rejection');
     await mode('progressive');
     await compare();
-    assert.deepEqual(await opens(),[['a','tff-field'],['a','off'],['b','off']]);
+    assert.deepEqual(await opens(),[['a','tff-field'],['b','off']]);
     const progressive=await csv();
     assert.equal(progressive.length,6);
     assert(progressive.every(row=>!row.a_field && !row.b_field),'Bypass must not fabricate a field');
+    assert(progressive.every((row,i)=>+row.b_source_pts===90000+3600*i && row.b_time_base==='1/90000'));
     await cadence();
     await el('scan-a').selectOption('off');
     await mode('normal');

@@ -5,6 +5,7 @@
 * Choose the field order independently on A and B. Keep one picture per frame or inspect both fields in sequence. Follow the source time and retained field in Cadence and the pair CSV.
 * Use [framealign-lab --compare](PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) on two local files. The result keeps the original clock for every picture, including unpaired pictures.
 * Changing the field mode invalidates stale results. Each B slot recalls its own choice. Identical files with different processing go through separate decodes.
+* Field comparisons use the same preview conversion on both decks. Mixing FFmpeg with the system display conversion could leave matching pictures unpaired.
 * Progressive pictures bypass BWDIF. Mixed scan flags, repeated fields and ambiguous field timing stop preparation with an explanation. VMAF stays separate from field previews.
 
 ## Beta 11 · Transport graphs and Mac 11.2

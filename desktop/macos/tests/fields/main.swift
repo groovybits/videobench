@@ -42,8 +42,18 @@ let part = try load("50-top", .topField, start: 180000, end: 200000)!
 let cut = try part.next()
 let done = try part.next()
 precondition(cut?["sourcePts"] as? Int == 14400 && cut?["us"] as? Int == 180000 && done == nil)
-let progressive = try load("progressive", .bottomField)
-precondition(progressive == nil)
+// Even when its companion is prepared, a progressive deck keeps its own
+// source rows and clock. Neither it nor an Off deck receives a field label.
+for (stem, mode) in [("progressive", FieldReader.Mode.bottomField), ("50-top", .original)] {
+    let bypass = try load(stem, mode)!
+    let input = try Data(contentsOf: dir.appendingPathComponent(stem + ".rgba"))
+    var output = Data()
+    while let frame = try bypass.next() {
+        precondition(!bypass.active && frame["field"] == nil)
+        output.append(Data(base64Encoded: frame["pixels"] as! String)!)
+    }
+    precondition(input == output)
+}
 do {
     _ = try load("gap", .topField)
     fatalError("Clock gap was interpolated")

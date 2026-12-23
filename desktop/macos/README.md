@@ -8,7 +8,9 @@ Use **Tapes** to open a local tape folder or save the active selection, just as 
 
 In development build 11.3, load the local files with **Choose file** and open **Cadence → Deinterlace**. For 25 interlaced frames per second with the top field first, choose **Top first · one per field** to compare with 50p. Leave the progressive deck on **Off**. Choose **Compare clips** or **Inspect**. Step the monitor to see the retained field and source PTS. The order override appears when your choice disagrees with the flags.
 
-Field preparation uses Homebrew FFmpeg and FFprobe. The Mac checks up to 32,000 input pictures and uses at most 256 MiB of temporary RGBA data per prepared deck. A compatible TS stream copy uses its own movie clock. To trace raw TS timestamps use the [two-file command](../../PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) with one video stream. Converted playback proxies cannot supply fields.
+Field preparation uses Homebrew FFmpeg and FFprobe. When comparing fields, load two local movies with the file pickers. Both decks use the same FFmpeg preview conversion. An Off or progressive input skips BWDIF and retains its original timing. With both controls off, the normal player stays in use. The Mac checks up to 32,000 input pictures and uses at most 256 MiB of temporary RGBA data per prepared deck. A compatible TS stream copy uses its own movie clock. To trace raw TS timestamps use the [two-file command](../../PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) with one video stream. Converted playback proxies cannot supply fields.
+
+After building the app, run `python3 -IB desktop/macos/tests/fields/compare.py` from the repository root in a logged-in desktop session. The [background harness](tests/background/README.md) checks the real WebKit comparison and CSV with generated interlaced and progressive MP4s in both deck orders. It uses a temporary test app and leaves the installed one alone.
 
 ## Open a transport recording
 
