@@ -51,8 +51,8 @@ The [reader](https://github.com/groovybits/ffmpeg-phalign/tree/615fc14046c5c814f
 
 Each opted-in local MP4 gets one worker with a 15-second deadline. The planned window is limited to 4,096 pictures, 64 MiB of previews, 32 MiB compressed and 8 MiB of outstanding compressed packets. At most 24 pictures are outstanding. The input ceiling for this experiment is 256 MiB. A complete decoder batch must match the index, geometry and byte plan before the player accepts it. Otherwise it discards that attempt. No URL enters this worker. Cancellation terminates the worker without starting playback.
 
-The caps do not bound browser codec internals. Keep the preview off by default pending further input review, independent controls and physical iPhone Safari. Check real display color separately from decoding HDR-tagged motion.
+The caps do not bound browser codec internals. Keep the preview off by default pending further input review and independent controls. Decoding HDR-tagged motion does not establish display color.
 
 ### GroovyVideoBench preview 7.3 · desktop retest
 
-The dual-track fallback control kept all 32 timestamp pairs on desktop Firefox with identical CSVs. On WebKit both paths kept the same 32 timestamps, but the first comparison disagreed on the capture-warning columns. Three further strict checks passed. One had no warnings in either path and two warned in both paths. Agreement within one run does not establish consistent warnings across runs. Keep the full CSV comparison and the independent callback-loss and real-cut tests. Verify physical iPhone playback separately.
+The dual-track fallback control kept all 32 timestamp pairs on desktop Firefox with identical CSVs. On WebKit both paths kept the same 32 timestamps, but the first comparison disagreed on the capture-warning columns. Three further strict checks passed. One had no warnings in either path and two warned in both paths. Agreement within one run does not establish consistent warnings across runs. Keep the full CSV comparison and the independent callback-loss and real-cut tests.

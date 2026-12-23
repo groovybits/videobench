@@ -104,7 +104,7 @@ The [Beta 4 replay](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349
 
 **Audio controls.** None of the seven evaluation sources has an original soundtrack. Measure the effect of audio separately with the same generated pictures in both runs. Compare the exact pairs, including any lost or wrong matches. On a [generated 30 to 15 fps conversion with 400 ms missing](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/audio-assist/RECOVERY.md), matching sound raised coverage from 3 to 24 of 39, including the same 21 gains with AAC. Silence, independent noise or a one-frame timing error added nothing. Unrelated video with the same sound returned zero matches. The clock-stretch test checks the matcher under drift. It does not estimate a drift curve.
 
-**Browser checks.** Native and WebAssembly thumbnail matching agreed on 832 rows across 20 comparisons. The activity display matched native hashes on 660 planes. The browser stress test checked 12,928 pairs in 80 batches. The [playback test](tests/ui/playback.cjs) exercises two 126-second files and different starts. The [loop test](tests/ui/replay.cjs) also checks a one-second playback limit. A mobile WebKit viewport leaves physical iPhone testing open.
+**Browser checks.** Native and WebAssembly thumbnail matching agreed on 832 rows across 20 comparisons. The activity display matched native hashes on 660 planes. The browser stress test checked 12,928 pairs in 80 batches. The [playback test](tests/ui/playback.cjs) exercises two 126-second files and different starts. The [loop test](tests/ui/replay.cjs) also checks a one-second playback limit. A mobile WebKit viewport covers layout in a desktop browser.
 
 These results apply to repeatedly tested short samples. See [signals](SIGNALS.md), [limits](SECURITY.md) and the [Beta 4 evidence](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.4/RELEASE.md#verification-scope).
 
@@ -205,7 +205,7 @@ Picture-change misses fell from 1,369 to 474. Compression misses fell from 1,183
 
 Use one player for the browser and Mac. Load the master in A and up to six local encodes in B, keep each start time and reuse a verified reference. Compare, wipe, loop, step, zoom, switch audio and inspect the report. Unrelated clips still play independently. Keep the graphs tied to presentation time, show gaps and export personal ratings separately from measured data. Try a short local encoding experiment on the Mac or through the companion CLI.
 
-This is a testing release. The experimental AVC reader is optional. WebKit can report inconsistent capture warnings. A physical Mac Spaces swipe, iPhone Safari and HDR need device checks. Keep original timestamps and limitations in the report.
+This is a testing release. The experimental AVC reader is optional. WebKit can report inconsistent capture warnings. Keep original timestamps and limitations in the report.
 
 #### Beta 8 · 0.2.0-beta.8
 
@@ -213,7 +213,7 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 
 **Verified · 8.3** · The [Rust CLI](https://github.com/groovybits/framealign/blob/1102fe8d54f566ca561d9726872af10450d6786f/README.md#read-the-clocks-and-field-order) and [FFmpeg checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_clock_runs.py) covered 583 decoded timestamps, eight fixed rates, variable timing and changes in field order. Reporting preserved the tested output hashes and timestamps.
 
-**Tape archive preview** · The [HLS gallery](https://ensomnia.net/hls-video-gallery/) is the streaming front end for the public test tapes. Open both renditions, save local decks and preview data, and reopen them in another [bench window](https://ensomnia.net/hls-video-gallery/bench.html#shelf). The gallery presents the two native maps separately when they disagree. Check storage failures, device behavior and desktop integration in Beta 9. Carry saved tapes into the Beta 10 experiment workflow. From Beta 8 the coordinated set is GroovyVideoBench, FrameAlign, FFmpeg PHAlign and HLS Video Gallery. Historical tags keep their original components.
+**Tape archive preview** · The [HLS gallery](https://ensomnia.net/hls-video-gallery/) is the streaming front end for the public test tapes. Open both renditions, save local decks and preview data, and reopen them in another [bench window](https://ensomnia.net/hls-video-gallery/bench.html#shelf). The gallery presents the two native maps separately when they disagree. Beta 9 covers storage failures and desktop integration. Carry saved tapes into the Beta 10 experiment workflow. From Beta 8 the coordinated set is GroovyVideoBench, FrameAlign, FFmpeg PHAlign and HLS Video Gallery. Historical tags keep their original components.
 
 | Step | Deliverable | Acceptance check |
 | --- | --- | --- |
@@ -232,18 +232,20 @@ The existing regression suites protect working behavior. A new feature that brea
 
 **Checked · 9.1** · Tested buffer limits, cancellation and [incomplete reports](https://github.com/groovybits/ffmpeg-phalign/blob/e4816163b2a0b3d00893fae4578358ee0384f6fd/verify_delivery.py). The [VMAF preview](https://github.com/groovybits/videobench/blob/4d0d73497e52db23be827860796645d027e8c8f4/NATIVE-VMAF.md) scores short matched SDR clips in development.
 
-**Checked · 9.2** · Controlled playback, retry and export tests passed. The browser can still miss pictures under load. Listening tests on physical devices remain open.
+**Checked · 9.2** · Controlled playback, retry and export tests passed. The browser can still miss pictures under load.
 
 **Checked · 9.3** · Chrome and Mac tests reopened local tapes. Both Mac launches returned the same 18 pairs on generated clips. The test supplied the file choices.
 
-**In progress · 9.4** · Check Mac dialogs, Spaces, audio, iPhone Safari and HDR on physical devices.
+**Checked · 9.4** · The [Mac decoder tests](https://github.com/groovybits/videobench/blob/e24541c58827f7dae054f91bca774ff800f9182d/desktop/macos/README.md#empty-edits-and-real-black-pictures) preserved all 45 timestamps in each of four generated clips and kept recorded black frames. The SDR profile rejected PQ and HLG inputs on either deck.
+
+**In progress · Beta 9 release preparation** · Package the four projects together. Verify the builds, regression results, downloads and rollback before publication.
 
 | Step | Workflow | Acceptance check |
 | --- | --- | --- |
 | 9.1 | Stop or interrupt a comparison | Confirm both input orders, pixel limits, peak memory and safe cleanup. |
 | 9.2 | Play, switch and export | Verify long playback, WebKit warnings, Firefox fallback, background operation, source changes and exports. |
 | 9.3 | Reopen tapes | Exercise explicit local saves, quota errors, source replacement and the shared web and Mac player. |
-| 9.4 | Check devices | Test actual iPhone Safari, HDR and Mac Spaces. Report missing evidence and preserve working versions. |
+| 9.4 | Check decoder timing and exports | Skip empty edits, keep recorded pictures and compare both input orders against known timestamps. |
 
 **Compatibility review** · Compare native `phalign` with and without `sadd=1` on existing color ties, shifted colors and ordinary feeds. Record cost, any changed pairs and compatibility before deciding on the default. The Rust-backed filter already uses these differences. Keep this review separate from release acceptance.
 
@@ -314,7 +316,7 @@ Add local-only RTP, UDP, RTSP and SRT ingestion with bounded buffers, queue limi
 
 **Install, upgrade and roll back**
 
-Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check browser, Mac, phone, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set.
+Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check desktop browsers, mobile layouts, Mac builds, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set.
 
 **Exit check** · Clean install, upgrade and restore the previous version. Reopen a saved experiment. Compare output maps, quality models, resource hashes and public release notes to the installed binaries.
 

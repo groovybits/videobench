@@ -18,7 +18,7 @@ The new timing reports and output controls are available through the matching Fr
 
 Choose **File → New Encoding Experiment…** to [run a local sweep](../../EXPERIMENTS.md). The experiment uses installed tools. The comparison player is bundled. Keep the app open and the Mac awake. For background comparison use the native picker on both decks.
 
-The native picker now recognizes WebKit’s rounded file timestamps while checking the original file identity. A hidden-window test with real local files retained 32/32 pairs, then 32/32 with a different encode and the same reference. Both directions retained 240/240 on a high-rate control and 228/228 after a 12-picture cut. A physical Spaces swipe still needs a separate check. This preview includes 37 shared player assets and uses a separate app identity.
+The native picker now recognizes WebKit’s rounded file timestamps while checking the original file identity. A hidden-window test with real local files retained 32/32 pairs, then 32/32 with a different encode and the same reference. Both directions retained 240/240 on a high-rate control and 228/228 after a 12-picture cut. The test did not simulate a Spaces swipe. This preview includes 37 shared player assets and uses a separate app identity.
 
 ## Earlier preview 7.1
 
@@ -37,7 +37,7 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 ### Measured on Apple silicon
 
 * In a [native test window](tests/background/) the app was inactive and hidden. Cancellation exposed no partial result. A second comparison returned all 32 expected pairs without timing errors or capture warnings. Matched playback advanced and both original decks resumed together after the window returned.
-* The same hidden-window test compared late four-second excerpts of [two numbered portrait files](../../tests/ui/IPHONE.md) at 60000/1001 fps. Both orders returned 240/240, then 228/228 after a real 12-picture cut, with exact source times and offsets. These are generated controls on a Mac. Physical phone and Intel hardware checks are still open.
+* The same hidden-window test compared late four-second excerpts of [two numbered portrait files](../../tests/ui/IPHONE.md) at 60000/1001 fps. Both orders returned 240/240, then 228/228 after a real 12-picture cut, with exact source times and offsets. These are generated controls on a Mac. These results cover Apple silicon only.
 * The [decoder checks](tests/movie-reader/check.py) compared 1,439 and 1,499 full-file timestamps and picture numbers separately against FFprobe and the encoded markers. They also cover rotations, variable frame rate, an optional 10-bit HEVC SDR input, exact excerpt boundaries and rejection of multiple video tracks. These counts describe decoding, not whole-file pair accuracy.
 
 ### Development revisions
@@ -99,4 +99,4 @@ For an automated smoke test, install Playwright with WebKit, Node 20 or newer, F
 node desktop/macos/tests/player.cjs
 ```
 
-The headless browser opens the actual bundled server, checks the 23-pair demo, then compares two generated four-second clips and downloads a report. Pass two same-clock MP4s to repeat with other controls. Add `--require-clean` to fail on a capture warning. Native window controls, open panels and save dialogs still need a manual test.
+The headless browser opens the actual bundled server, checks the 23-pair demo, then compares two generated four-second clips and downloads a report. Pass two same-clock MP4s to repeat with other controls. Add `--require-clean` to fail on a capture warning. The browser test does not exercise native dialogs.
