@@ -13,7 +13,10 @@ func check() throws -> URL {
     })
     precondition(picks.count == 2 && picks.allSatisfy { $0.current })
     precondition(picks[1].url == regular.resolvingSymlinksInPath())
+    precondition(picks[1].recording == nil)
     let clip = picks[0]
+    let packetBytes = try clip.recording!.read(at: 0)
+    precondition(packetBytes == original)
     precondition(clip.url.pathExtension == "mp4" && clip.url != source && clip.label.contains("TS copy"))
     let folder = clip.url.deletingLastPathComponent()
     let attributes = try FileManager.default.attributesOfItem(atPath: folder.path)
@@ -43,6 +46,7 @@ let after = try Data(contentsOf: source)
 precondition(after == original)
 print("PASS 24 TS pictures decoded from MP4, mixed B picks, original bytes preserved, cleanup, unsupported tracks, cancellation and URL rejection")
 let cut = dir.appendingPathComponent("cut.ts")
+let recorded = try Data(contentsOf: cut)
 precondition((try? TransportMovie.prepare([cut], task: VMAFJob())) == nil)
 for number in [101,102,103] {
     let picked = try TransportMovie.prepare([cut], task: VMAFJob(), choose: { _, choices in
@@ -52,6 +56,15 @@ for number in [101,102,103] {
         return index
     })
     precondition(picked.first?.label.contains("P\(number)") == true)
+    let recording = picked[0].recording!
+    precondition(recording.program == number && recording.pid == 256 + (number-101)*2)
+    var bytes = Data()
+    while bytes.count < recording.size {
+        let chunk = try recording.read(at: bytes.count)
+        precondition(!chunk.isEmpty && chunk.count <= 512*1024)
+        bytes.append(chunk)
+    }
+    precondition(bytes == recorded)
     let reader = try MovieReader(url: picked[0].url, startUs: 0, endUs: 4_000_000, width: 64, height: 36)
     var frames = 0
     while let _ = try reader.next() { frames += 1 }
@@ -76,6 +89,9 @@ func checkVFR() throws -> URL {
         return true
     })[0]
     precondition(vfrPick.isPreviewProxy == requested)
+    let vfrOriginal = try Data(contentsOf: vfr)
+    let vfrBytes = try vfrPick.recording!.read(at: 0)
+    precondition(vfrBytes == vfrOriginal.prefix(512*1024))
     if requested {
         precondition(vfrPick.label.hasSuffix(" (TS preview).mp4"))
         do {
@@ -92,3 +108,15 @@ func checkVFR() throws -> URL {
 }
 let proxyFolder = try checkVFR()
 precondition(!FileManager.default.fileExists(atPath: proxyFolder.path))
+
+let large = dir.appendingPathComponent("large.ts")
+let data = Data(repeating: 0x47, count: 512*1024+33)
+try data.write(to: large)
+let recording = TransportRecording(Pick(large)!, program: 1, pid: 256)
+let first = try recording.read(at: 0)
+let last = try recording.read(at: first.count)
+precondition(first.count == 512*1024 && last.count == 33 && first + last == data)
+precondition((try? recording.read(at: -1)) == nil && (try? recording.read(at: recording.size)) == nil)
+try data.write(to: large, options: .atomic)
+precondition((try? recording.read(at: 0)) == nil)
+print("PASS selected program and PID, original packet bytes, bounded chunks and replacement rejection")

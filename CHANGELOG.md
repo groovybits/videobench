@@ -1,5 +1,12 @@
 # GroovyVideoBench changes
 
+## Beta 11 · Transport graphs and Mac 11.2
+
+* Open a recording to graph packet share and program clock spacing. Red markers locate multiplex errors. Switch programs and PIDs without reloading the file. The web bench and Mac use the same local scanner.
+* Mac inspects the original TS during playback preparation. The **Scan A** and **Scan B** controls also work without a playable video codec.
+* The [paired reader](transport/COMPARE.md) accepts two selected services in a single multiplex or separate recordings. It counts complete packets and fingerprints the entire file, including an incomplete final packet.
+* [Generated checks](transport/prove_mpts.py) retained all 50 pairs after programs and PIDs changed. Different pictures from the same multiplex yielded zero pairs in both directions.
+
 ## Beta 11 · Player update and Mac 11.1
 
 * **Tapes** opens the local shelf in the web bench and the native folder controls on Mac. The browser archive remains on this device. Saved public examples can still open in another window.

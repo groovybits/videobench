@@ -6,10 +6,14 @@ const [ts,quality]=process.argv.slice(2);
 run(async page=>{
     const q=id=>page.locator('#'+id);
     await q('tab-ts').click();
-    await q('ts-inspect').click();
+    assert(!await q('ts-inspect').isVisible());
+    await q('tab-streams').click();
+    await q('ts-open').click();
     await q('ts-file').setInputFiles(ts);
     await q('ts-selector').waitFor();
     await q('ts-close').click();
+    await q('tab-ts').click();
+    assert(await q('ts-inspect').isVisible());
     const count=JSON.parse(fs.readFileSync(ts)).pairs.length;
     await q('ts-overview').filter({hasText:count+' matched pairs'}).waitFor();
     assert.match(await q('ts-overview').innerText(),/Unverified files.*[\s\S]*Video PID/);

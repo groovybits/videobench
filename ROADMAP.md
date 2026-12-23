@@ -83,13 +83,13 @@ Start from the public [caption analyzer](https://github.com/LTNGlobal-opensource
 
 ## Beta 12 · Picture and audio instruments
 
-**Player update · Mac 11.1 and the shared web bench** · Open **Tapes** for local saves. **MPEG-TS** and **VMAF** have separate instrument tabs. Mac can select a program from an MPTS recording. Packet inspection uses a separately generated report. A converted playback preview cannot be scored as an original.
+**Player update · Mac 11.2 and the shared web bench** · **MPEG-TS** graphs packet share, clock spacing and errors directly from a recording. Choose programs independently on A and B. Mac can play a supported service from a multiplex. [Paired reports](transport/COMPARE.md) follow the chosen programs and video PIDs back to the original packets. **Tapes** opens the local archive. **VMAF** scores eligible completed files on request. A converted playback preview cannot be scored as an original.
 
 **In progress · Beta 12** · Check field timing, scaling and color range before comparing picture and audio measurements.
 
 **[Working pictures and release checks](PICTURE-QUALITY.md)** · 12.1 Verify per-input deinterlacing, telecine and source field times. 12.2 Set display size, scaling and luma range. 12.3 Keep 10-bit originals for grading and check 10→8→10 loss before conversion. 12.4 Separate rate conversion from gaps. 12.5 Locate added defects. Save the plan in Beta 10, report scene verdicts in 13 and check packaged filters in 15.
 
-Carry the selected program and track IDs through picture preparation. Bring recorded SPTS and MPTS analysis into the Mac bench using the native transport reader on the original recording. Keep cue, packet and clock evidence attached to the selected program. Flag unsupported streams and missing timestamps.
+Carry the selected program and track IDs through picture preparation. Add automatic picture-to-packet comparison from both SPTS and MPTS recordings on Mac with the native reader. Keep cue, packet and clock evidence attached to the selected program. Flag unsupported streams and missing timestamps.
 
 Run VMAF on completed files only, on request. Keep live monitoring independent. For browser scoring, [replay the matched picture list](tests/quality/REPLAY.md) from both local originals and compare full-resolution results with native scoring. Check browser encoding separately using the [offline MP4 experiment](tests/browser-encode/README.md).
 

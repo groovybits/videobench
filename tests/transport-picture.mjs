@@ -38,6 +38,20 @@ assert.equal(test.us,33333);
 assert.equal(test.source.size,test.track.rows.reduce((n,r)=>n+r.size,0));
 assert.equal((await readPictureWindow(file,deck,3)).track.rows.length,2);
 assert.equal((await readPictureWindow(file,deck,0)).us,0);
+// The final AVC access unit ends at the last complete packet even when
+// the original recording continues with the start of another TS header.
+{
+    const cut=new Blob([bytes,hex('474100')]);
+    const partial={...deck,bytes:cut.size,tail_bytes:3};
+    const before=await readPictureWindow(file,deck,2);
+    const after=await readPictureWindow(cut,partial,2);
+    assert.deepEqual(await after.source.arrayBuffer(),await before.source.arrayBuffer());
+    assert.deepEqual(after.track,before.track);
+    await assert.rejects(readPictureWindow(cut,{...partial,tail_bytes:2},2),/verified/);
+    const invalid=structuredClone(partial);
+    invalid.frames[2].splice(1,2,4,4*188);
+    await assert.rejects(readPictureWindow(cut,invalid,2),/anchors/);
+}
 for (const [index,value] of [[0,1],[1,0xc1],[2,1],[3,0xb0],[4,184],[5,0x80],[188+3,0x33],
     [188*3+1,1],[188*3+3,0x37]]) {
     const bad=Buffer.from(bytes);

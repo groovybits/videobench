@@ -1,4 +1,4 @@
-"""Compare two short, single-program MPEG-TS recordings. See COMPARE.md."""
+"""Compare selected services in two short MPEG-TS recordings. See COMPARE.md."""
 import argparse
 import csv
 import hashlib
@@ -7,6 +7,8 @@ from pathlib import Path
 import runpy
 import subprocess
 import sys
+import tempfile
+from threading import Timer
 
 transport_counters = runpy.run_path(str(Path(__file__).with_name("transport_counters.py")))["transport_counters"]
 sei_report = runpy.run_path(str(Path(__file__).with_name("sei_report.py")))["sei_report"]
@@ -20,21 +22,45 @@ MAX_BYTES = 256 * 1024 * 1024
 MAX_JSON = 2 * 1024 * 1024
 
 
-def probe(path, *, with_codec=False):
-    # Never request packet positions, DTS or inferred best-effort timestamps here.
-    data = json.loads(subprocess.check_output([
-        "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", "mpegts", "-select_streams", "v",
-        "-show_entries", "program=program_id:stream=id,codec_name,time_base:frame=pts",
+def read_streams(path, selector, entries):
+    return json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-f", "mpegts",
+        "-select_streams", selector, "-show_entries", entries,
         "-of", "json", path], timeout=30))
-    if len(data["streams"]) != 1 or len(data["programs"]) != 1:
-        raise ValueError("expected one program with one video PID")
+
+
+def select_video(path, side, program=None, pid=None):
+    # Match FrameAlign's p:PROGRAM:V:ORDINAL, including the exclusion of cover art.
+    # Resolve a PID within its own PMT before decoding any display timestamps.
+    programs = read_streams(path, "V", "program=program_id:stream=id")["programs"]
+    if program is None and len(programs) != 1:
+        choices = ", ".join(str(p["program_id"]) for p in programs if p.get("streams"))
+        raise ValueError(f"choose --{side}-program from the video services ({choices or 'none found'})")
+    chosen = [p for p in programs if program is None or p["program_id"] == program]
+    if len(chosen) != 1 or not 1 <= chosen[0]["program_id"] <= 65535:
+        raise ValueError(f"no unique {side} program {program}")
+    program = chosen[0]["program_id"]
+    pids = [int(s["id"], 0) for s in chosen[0].get("streams", [])]
+    if not pids:
+        raise ValueError(f"{side} program {program} has no video")
+    if pid is None and len(pids) == 1:
+        pid = pids[0]
+    if pids.count(pid) != 1 or not 1 <= pid <= 8190:
+        raise ValueError(f"select --{side}-pid from program {program} video PIDs {pids}")
+    return program, pid, pids.index(pid)
+
+
+def probe(path, *, with_codec=False, selection=None):
+    program, pid, ordinal = selection or select_video(path, "left")
+    # Never request packet positions, DTS or inferred best-effort timestamps here.
+    data = read_streams(path, f"p:{program}:V:{ordinal}", "stream=id,codec_name,time_base:frame=pts")
+    if len(data["streams"]) != 1 or int(data["streams"][0]["id"], 0) != pid:
+        raise ValueError("selected program and video PID changed during decode")
     stream = data["streams"][0]
     codec = stream.get("codec_name")
     if codec not in STREAM_TYPES or stream["time_base"] != "1/90000":
         raise ValueError("expected MPEG-2, AVC or HEVC video with 90 kHz presentation times")
-    pid = int(stream["id"], 0)
-    program = data["programs"][0]["program_id"]
-    times = [f.get("pts", "-") for f in data["frames"]]
+    times = [f.get("pts", "-") for f in data.get("frames", [])]
     return (program, pid, times, codec) if with_codec else (program, pid, times)
 
 
@@ -138,17 +164,92 @@ def encode_report(decks, pairs):
     return encoded
 
 
-def compare(left, right, console=False, known_continuous=False, captions=False):
+def whole_packets(path, size, folder, side):
+    tail = size % 188
+    if not tail:
+        return path
+    if not 188 <= size <= MAX_BYTES:
+        raise ValueError("partial recordings require at least one packet and at most 256 MiB")
+    # Preserve every original byte offset. Never resynchronize or pad damaged input.
+    prefix = folder / f"{side}-packets.ts"
+    with path.open("rb") as source, prefix.open("xb") as output:
+        remaining = size - tail
+        while remaining:
+            chunk = source.read(min(remaining, 1024 * 1024))
+            if not chunk:
+                raise ValueError("recording truncated while copying packets")
+            output.write(chunk)
+            remaining -= len(chunk)
+        fragment = source.read(tail + 1)
+        if len(fragment) != tail or fragment[0] != 0x47:
+            raise ValueError(f"{side} recording has invalid trailing data")
+    print(f"{side}: excluded {tail} trailing bytes from an incomplete TS packet", file=sys.stderr)
+    return prefix
+
+
+def selected_copy(path, stream, folder, side):
+    # Isolate only the decoder input. Other services can start mid-GOP, causing
+    # decode errors even when their pictures are never requested by FrameAlign.
+    program, pid, timestamps, codec = stream
+    if not 0 < path.stat().st_size <= MAX_BYTES:
+        raise ValueError("selected recordings must be at most 256 MiB")
+    selected = folder / f"{side}-video.ts"
+    command = ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+               "-copyts", "-f", "mpegts", "-i", path, "-map", f"0:i:{pid}", "-c", "copy",
+               "-mpegts_service_id", str(program), "-mpegts_copyts", "1", "-muxdelay", "0",
+               "-f", "mpegts", "pipe:1"]
+    with selected.open("xb") as output, subprocess.Popen(command, stdout=subprocess.PIPE) as proc:
+        timer = Timer(60, proc.kill)
+        timer.start()
+        try:
+            while chunk := proc.stdout.read(1024 * 1024):
+                if output.tell() + len(chunk) > MAX_BYTES:
+                    raise ValueError("selected video exceeds 256 MiB")
+                output.write(chunk)
+            if proc.wait():
+                raise ValueError(f"could not copy {side} video PID {pid}")
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+    copied_program, _, copied_times, copied_codec = probe(selected, with_codec=True)
+    if (copied_program, copied_times, copied_codec) != (program, timestamps, codec):
+        raise ValueError(f"{side} video copy changed the service, display timestamps or codec")
+    return selected
+
+
+def compare(left, right, console=False, known_continuous=False, captions=False, *,
+            left_program=None, right_program=None, left_pid=None, right_pid=None):
     paths = [p.resolve(strict=True) for p in (left, right)]
     if any(not p.is_file() for p in paths):
         raise ValueError("expected two local recordings")
     start = list(map(signature, paths))
     # macOS can change ctime while indexing a new recording. For short
     # originals, verify the bytes directly instead of rejecting metadata alone.
-    verify = console or all(0 < stat[2] <= MAX_BYTES for stat in start)
-    if verify:
-        hashes = [digest(path, stat[2]) for path, stat in zip(paths, start)]
-    streams = [probe(path, with_codec=True) for path in paths]
+    choices = [(left_program, left_pid), (right_program, right_pid)]
+    verify = (console or any(stat[2] % 188 for stat in start)
+              or any(value is not None for choice in choices for value in choice)
+              or all(0 < stat[2] <= MAX_BYTES for stat in start))
+    hashes = [digest(path, stat[2]) for path, stat in zip(paths, start)] if verify else None
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        packets = [whole_packets(path, stat[2], folder, side)
+                   for path, stat, side in zip(paths, start, ("left", "right"))]
+        result = compare_packets(packets, choices, folder, start, hashes, console, known_continuous, captions)
+    if verify and hashes != [digest(path, stat[2]) for path, stat in zip(paths, start)]:
+        raise ValueError("recording contents changed during analysis")
+    end = list(map(signature, paths))
+    if any((before[:4] != after[:4] if verify else before != after)
+           for before, after in zip(start, end)):
+        raise ValueError("recording changed during analysis")
+    return result
+
+
+def compare_packets(paths, choices, folder, start, hashes, console, known_continuous, captions):
+    sides = ("left", "right")
+    selections = [select_video(path, side, *choice)
+                  for path, side, choice in zip(paths, sides, choices)]
+    streams = [probe(path, with_codec=True, selection=sel) for path, sel in zip(paths, selections)]
     if captions and (not console or any(codec not in ("h264", "hevc") for *_, codec in streams)):
         raise ValueError("Caption text needs --json and AVC or HEVC on both decks")
     if console and any(not 1 <= len(times) <= MAX_FRAMES for _, _, times, _ in streams):
@@ -156,7 +257,14 @@ def compare(left, right, console=False, known_continuous=False, captions=False):
     pes_maps = [{} for _ in paths]
     decks = [locate(path, *stream, pes_map=mapping if console else None)
              for path, stream, mapping in zip(paths, streams, pes_maps)]
-    job = subprocess.run(["framealign", "--sadd", "--", *paths], stdout=subprocess.PIPE,
+    flags, inputs = [], []
+    for path, side, choice, stream, (program, _, ordinal) in zip(paths, sides, choices, streams, selections):
+        if choice != (None, None):
+            path = selected_copy(path, stream, folder, side)
+            ordinal = 0
+        inputs.append(path)
+        flags.extend([f"--{side}-program", str(program), f"--{side}-video", str(ordinal)])
+    job = subprocess.run(["framealign", "--sadd", *flags, "--", *inputs], stdout=subprocess.PIPE,
                          stdin=subprocess.DEVNULL, timeout=60)
     if job.returncode not in (0, 2):
         job.check_returncode()
@@ -171,6 +279,8 @@ def compare(left, right, console=False, known_continuous=False, captions=False):
         for path, stat, expected_hash, (program, pid, _, _), deck in zip(paths, start, hashes, streams, decks):
             output.append({"sha256": expected_hash, "bytes": stat[2], "program": program,
                            "pid": pid, "frames": [console_frame(f) for f in deck]})
+            if stat[2] % 188:
+                output[-1]["tail_bytes"] = stat[2] % 188
         pairs = pair_ids(report, *decks)
         for path, deck, stream, mapping in zip(paths, output, streams, pes_maps):
             remaining = MAX_JSON - len(encode_report(output, pairs)) - len(b',"transport":')
@@ -191,12 +301,6 @@ def compare(left, right, console=False, known_continuous=False, captions=False):
         result = encode_report(output, pairs)
     else:
         result = list(rows(report, *decks))
-    if verify and hashes != [digest(path, stat[2]) for path, stat in zip(paths, start)]:
-        raise ValueError("recording contents changed during analysis")
-    end = list(map(signature, paths))
-    if any((before[:4] != after[:4] if verify else before != after)
-           for before, after in zip(start, end)):
-        raise ValueError("recording changed during analysis")
     return result
 
 
@@ -209,6 +313,10 @@ if __name__ == "__main__":
                         help="include decoded CEA-608 and supported CEA-708 text in --json for local AVC or HEVC recordings")
     parser.add_argument("--known-continuous", action="store_true",
                         help="confirm continuity of both recordings to estimate rates in JSON")
+    for side in ("left", "right"):
+        parser.add_argument(f"--{side}-program", type=int, help="program number, required for an MPTS")
+        parser.add_argument(f"--{side}-pid", type=lambda s: int(s, 0),
+                            help="video PID (decimal or 0x hex), required for multiple videos in a program")
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
     args = parser.parse_args()
@@ -216,8 +324,13 @@ if __name__ == "__main__":
         parser.error("--captions needs --json")
     if args.known_continuous and not args.json:
         parser.error("--known-continuous needs --json")
-    result = compare(args.reference, args.candidate, console=args.json or args.cues,
-                     known_continuous=args.known_continuous, captions=args.captions)
+    try:
+        result = compare(args.reference, args.candidate, console=args.json or args.cues,
+                         known_continuous=args.known_continuous, captions=args.captions,
+                         left_program=args.left_program, right_program=args.right_program,
+                         left_pid=args.left_pid, right_pid=args.right_pid)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.cues:
         compare_cues = runpy.run_path(str(Path(__file__).with_name("cue_diff.py")))["compare_cues"]
         summary = json.dumps(compare_cues(json.loads(result)), separators=(",", ":"))

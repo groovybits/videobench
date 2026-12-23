@@ -1,6 +1,6 @@
 # Locate a matched picture on both transport decks
 
-Run the [native build](BUILD.md) from this directory. Add FrameAlign with `--sadd` to PATH alongside FFmpeg, FFprobe and Python 3. The comparison is an optional local example for small, trusted MPEG-TS recordings with MPEG-2, AVC or HEVC video. Each input must have a single program and one video PID in a single segment, with aligned 188-byte packets and a 90 kHz timebase.
+Run the [native build](BUILD.md) from this directory. Add FrameAlign with `--sadd` to PATH alongside FFmpeg, FFprobe and Python 3. The comparison is an optional local example for small, trusted MPEG-TS recordings with MPEG-2, AVC or HEVC video. Choose one continuous program and video PID per side, with aligned 188-byte packets and a 90 kHz timebase. The [direct packet graphs](README.md#open-a-recording) need only a recording.
 
 ```sh
 ./run.sh
@@ -8,6 +8,21 @@ python3 -IB prove_compare.py
 python3 -IB examples/compare.py reference.ts candidate.ts > compared.tsv
 python3 -IB examples/compare.py --json reference.ts candidate.ts > compared.json
 ```
+
+## Select services in a multiplex
+
+Use the program numbers shown in the **MPEG-TS** tab. For two services in the same recording, pass the same path twice. If one program has more than one video stream, add the corresponding `--left-pid` or `--right-pid` with its decimal or hexadecimal video PID.
+
+```sh
+python3 -IB examples/compare.py --json --left-program 101 --right-program 202 a.ts b.ts > compared.json
+python3 -IB prove_mpts.py
+```
+
+The reader refuses ambiguous selections. It uses a temporary stream copy of each explicitly selected video to isolate decoding. It checks that the service number, codec and complete sequence of displayed timestamps agree. Packet positions, clocks and table evidence refer to the input recording. If a recording ends partway through a packet, the report includes the remaining byte count in `tail_bytes`. Those bytes still participate in the full size and SHA-256 check. They cannot contribute a packet, clock or picture anchor. A fragment without a sync byte is rejected.
+
+To exercise the direct graphs with generated recordings, run `node tests/packet-meter.mjs` and `node tests/ui/packet-meter.cjs` at the repository root with Playwright and Chromium available.
+
+[Generated checks](prove_mpts.py) use two services with the same frame count and different start times. They compare both directions after reordering the programs, compare unrelated services within a multiplex, test two video PIDs inside one program and verify packet offsets directly against the originals.
 
 [compare.py](examples/compare.py) uses FrameAlign's returned picture IDs to pair the decks. Each zero-based ID refers to a displayed picture in its own file. FFprobe provides its original signed presentation timestamp. The [Rust timeline](TIMELINE.md) resolves that timestamp against the deck's video PES headers. Neither decode order, equal row numbers nor equal timestamps across decks establish a picture match.
 

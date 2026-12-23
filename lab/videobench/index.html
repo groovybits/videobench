@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=groovy8">
-<link rel="stylesheet" href="./console.css?v=meter11">
+<link rel="stylesheet" href="./console.css?v=mpts11">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=meter11"></script>
+<script type="module" src="./bench.js?v=mpts11"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -243,15 +243,43 @@
   </div>
   <div class="bay" id="bay-ts" role="tabpanel" aria-labelledby="tab-ts" tabindex="0" hidden>
     <section class="instrument-card">
-      <h2>Recorded MPEG-TS</h2>
-      <p id="ts-deck-guide">Use the native reader for packet analysis. The browser opens its JSON report.</p>
-      <div class="instrument-buttons" id="ts-pick" hidden>
-        <button type="button" class="console-key" id="ts-pick-a">Choose A…</button>
-        <button type="button" class="console-key" id="ts-pick-b">Choose B…</button>
+      <h2>Transport monitor</h2>
+      <p id="ts-deck-guide">Choose a .ts recording to graph its packets locally. Up to 256 MiB per deck. TS playback is available on Mac.</p>
+      <div class="instrument-buttons" id="ts-pick">
+        <button type="button" class="console-key" id="ts-pick-a">Scan A…</button>
+        <button type="button" class="console-key" id="ts-pick-b">Scan B…</button>
+        <input id="ts-scan-a" type="file" accept=".ts,video/mp2t" hidden>
+        <input id="ts-scan-b" type="file" accept=".ts,video/mp2t" hidden>
+      </div>
+      <div id="ts-meter" data-side="a">
+        <div class="ts-deck-switch" hidden>
+          <button type="button" class="console-key" id="ts-side-a" aria-pressed="true">Deck A</button>
+          <button type="button" class="console-key" id="ts-side-b" aria-pressed="false">Deck B</button>
+        </div>
+        <p id="ts-meter-note" role="status"></p>
+        <div id="ts-readings" hidden>
+          <label class="ts-service">Program<select id="ts-program"></select></label>
+          <div class="ts-kpis">
+            <div><b id="ts-packets"></b><small>Packets</small></div>
+            <div><b id="ts-count"></b><small>PIDs</small></div>
+            <div><b id="ts-faults"></b><small>Mux errors</small></div>
+          </div>
+          <label class="ts-service">Stream<select id="ts-stream"></select></label>
+          <figure class="ts-chart">
+            <figcaption><b>Packet share</b><span id="ts-share"></span></figcaption>
+            <canvas width="720" height="144" id="ts-traffic" role="img"></canvas>
+          </figure>
+          <figure class="ts-chart">
+            <figcaption><b>PCR spacing</b><span id="ts-spacing"></span></figcaption>
+            <canvas width="720" height="144" id="ts-clock-chart" role="img"></canvas>
+          </figure>
+          <p class="ts-foot" id="ts-errors"></p>
+          <div class="ts-pids" id="ts-breakdown" aria-label="Share of all packets by PID"></div>
+          <p class="ts-foot" id="ts-detail"></p>
+        </div>
       </div>
       <div id="ts-overview"></div>
-      <button type="button" id="ts-inspect" class="console-key" aria-haspopup="dialog" aria-controls="ts-view">Open transport report</button>
-      <p>Follow picture timestamps to packets, continuity errors, audio clocks, SCTE-35 cues and captions. A saved report can describe different recordings from the active decks.</p>
+      <button type="button" id="ts-inspect" hidden class="console-key" aria-haspopup="dialog" aria-controls="ts-view">Review separate report</button>
     </section>
   </div>
   <div class="bay" id="bay-vmaf" role="tabpanel" aria-labelledby="tab-vmaf" tabindex="0" hidden>

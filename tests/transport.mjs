@@ -118,6 +118,28 @@ current = false;
 assert.equal(await pending, false);
 console.log('PASS transport reports, gaps, 33-bit timestamp ties, unresolved anchors, file identity and limits.');
 
+// The partial packet belongs to file identity, never to the packet timeline.
+{
+  const bytes = new Uint8Array([...sources[0], 0x47, 0x41, 0x01]);
+  const withTail = () => ({...deck(bytes, 0), tail_bytes: 3});
+  const report = a => parse({...doc, decks: [a, doc.decks[1]]});
+  const verify = data => verifyTransport(data, [new File([bytes], 'cut.ts'), files[1]]);
+  const valid = report(withTail());
+  assert.equal(await verify(valid), true);
+  for (const tail_bytes of [undefined, 0, -1, 2, 4, 191, '3', null]) {
+    assert.throws(() => report({...withTail(), tail_bytes}), /identity/);
+  }
+  assert.throws(() => report({...doc.decks[0], tail_bytes: 0}), /identity/);
+  const past = withTail();
+  past.frames[0].splice(1, 2, 8, 8 * 188);
+  assert.throws(() => report(past), /packet position/);
+  bytes[bytes.length - 1] ^= 1;
+  await assert.rejects(verify(valid), /Recording A/);
+  bytes[sources[0].length] = 0;
+  await assert.rejects(verify(report(withTail())), /sync byte/);
+  console.log('PASS incomplete packet declaration, final sync byte, original digest and anchor bounds.');
+}
+
 // Independently counted 25 Hz MPEG-2 fixture from prove_compare.py.
 // Equal remainders for PAT and PMT put the final bit/s on the lower PID.
 {
@@ -132,6 +154,8 @@ const t={
 const deck={...doc.decks[0],bytes:737*188,transport:t};
 const validate=record=>parse({...doc,decks:[record,deck]});
 validate(deck);
+validate({...deck,bytes:deck.bytes+187,tail_bytes:187});
+assert.throws(()=>validate({...deck,bytes:deck.bytes+189,tail_bytes:1}),/Inconsistent transport/);
 validate({...deck,transport:{...t,window:null,rates:[]}});
 assert.throws(()=>validate(doc.decks[0]),/Inconsistent transport/);
 const wrap=structuredClone(deck);

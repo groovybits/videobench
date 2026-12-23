@@ -7,7 +7,7 @@ import { mountPreview, prepareActivity } from './preview.js?v=beta10';
 import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=beta10';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
-import { mountTransport } from './transport.js?v=meter11';
+import { mountTransport, mountPacketMonitor } from './transport.js?v=mpts11';
 import { mountVmaf } from './quality.js?v=meter11';
 import { loadFeed, validateFeedURL } from './feed.js';
 
@@ -28,6 +28,7 @@ const DECK_LIMIT = 20000;
 const IDLE_LIMIT = 2500;
 const SEEK_STEP_US = 100000;
 const files = {a:null, b:null};
+const packetOnly = {a:false, b:false};
 let task = null, result = null, movie = null;
 const panel = $('image').getContext('2d', {alpha:false});
 const display = (id, text) => { const node=$(id); if (node.textContent!==String(text)) node.textContent=text; };
@@ -78,7 +79,7 @@ for (const side of sides) {
     });
     $('eject-'+side).addEventListener('click',()=>{
         if(task)return;
-        if(!files[side])return clear();
+        if(!files[side] && !packetOnly[side])return clear();
         if (side === 'b') clearVariants();
         choose(side,null);reset('Deck '+side.toUpperCase()+' empty','Choose another sample to compare.');
         sync();status('Deck '+side.toUpperCase()+' ejected.');
@@ -133,7 +134,7 @@ function sync() {
     }
     $('compare').disabled = !(files.a && files.b) || !!task;
     $('demo').disabled = !!task;
-    $('clear').disabled = !!task || !(files.a || files.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
+    $('clear').disabled = !!task || !(files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
     show('compare', !task);
     show('stop', !!task);
     const fold = !!movie || (!!result?.pairs.length && available.length === 2);
@@ -193,6 +194,12 @@ function choose(side, file, remote = false) {
     // A fresh selection invalidates even a same-name, same-size replacement.
     if (side === 'a') referenceSelection = !remote && file instanceof File ? {file} : null;
     selectLocal(side,remote ? null : file);
+    packetOnly[side]=false;
+    meter.reset(side);
+    if (desktop && !remote && (isTransportPreview(file) || /\(TS copy \d+ · P\d+(?: · video only)?\)\.mp4$/.test(file?.name || ''))) {
+        meter.scan(side,file,selected[side]);
+        $('tab-ts').click();
+    }
     $('start-'+side).value = '0';
     fromURL[side] = !!file && remote;
     files[side] = file;
@@ -404,11 +411,8 @@ for (const event of ['input','change'])
 function select(side, list, remote = false, dropped = false) {
     if (task || !list.length) return;
     if (!remote && Array.from(list).some(f=>/\.ts$/i.test(f.name))) {
-        const message=desktop ? 'Use Choose file on deck '+side.toUpperCase()+' to select a program from the TS recording.' :
-            'Open the .ts recording in the Mac app, or use a playable MP4 here. Streams accepts a transport report.';
-        status(message,true);
-        if (!files.a && !files.b) reset('MPEG-TS recording',message);
-        return;
+        if(list.length!==1)return status('Scan one TS recording per deck.',true);
+        return scanRecording(side,list[0]);
     }
     if (side === 'b') {
         if (!remote && list.length>1) {
@@ -437,7 +441,7 @@ function select(side, list, remote = false, dropped = false) {
     if (!files.a && !files.b) $('span').value = '';
     const limit = remote ? URL_MIB : Infinity;
     const valid = list.length === 1 && file && file.size > 0 && file.size <= limit * 1024 * 1024;
-    for(const id of sides)if(id!==side && !files[id])choose(id,null);
+    for(const id of sides)if(id!==side && !files[id] && !packetOnly[id])choose(id,null);
     choose(side, valid ? file : null, remote);
     const ready = files.a && files.b;
     const local = !fromURL.a && !fromURL.b;
@@ -1102,10 +1106,11 @@ function sparse(samples, startUs, duration) {
 // The macOS shell grants a file only from its own picker. The page has no
 // path-based read API. Browser jobs retain the presentation-clock safeguards.
 const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
+const meter=mountPacketMonitor(desktop);
+for (const side of sides) $(side).accept+=',.ts,video/mp2t';
 if (desktop) {
     // The native picker alone owns file grants. Raw recordings picked in the
     // transport inspector must never be replaced by playable MP4s.
-    for (const side of sides) $(side).accept+=',.ts,video/mp2t';
     document.addEventListener('click',event=>{
         const input=event.target;
         if (input instanceof HTMLInputElement && input.type==='file')
@@ -1124,7 +1129,7 @@ const vmaf = mountVmaf({desktop, selected, localFiles, saveRows,
 function showTransportSummary() {
     const panel=$('ts-overview'), data=tsReport.summary();
     panel.replaceChildren();
-    $('ts-inspect').textContent=data?'Review transport report':'Open transport report';
+    $('ts-inspect').hidden=!data;
     if (!data) return;
     const line=document.createElement('p');
     line.textContent=(data.verified?'Recordings verified':'Report only · Unverified files')+' · '+data.count+' matched pairs';
@@ -1132,13 +1137,37 @@ function showTransportSummary() {
     data.decks.forEach((d,i)=>{
         const text=document.createElement('p');
         text.textContent='AB'[i]+' · Program '+d.program+' · Video PID '+d.pid+' · '+d.pictures+' pictures'+
-            (d.cues!=null?' · '+d.cues+' cues':'');
+            (d.cues!=null?' · '+d.cues+' cues':'')+
+            (d.tail_bytes?' · Incomplete last packet ('+d.tail_bytes+' bytes excluded)':'');
         panel.append(text);
     });
 }
-$('ts-pick').hidden=!desktop;
-if (desktop) $('ts-deck-guide').textContent='Open a local .ts file for playback. For a multi-program stream, choose a program for each deck. Packet analysis uses a separate report from the originals.';
-for (const side of sides) $('ts-pick-'+side).onclick=()=>$(side).click();
+if (desktop) $('ts-deck-guide').textContent='Choose a .ts on either deck for playback and graphs. Scan below for packets only, including unsupported video codecs.';
+function scanRecording(side,file) {
+    if(task || !file)return;
+    if(!/\.ts$/i.test(file.name) || file.size<188 || file.size>EQUALITY_BYTES) {
+        status('Choose one .ts recording up to 256 MiB.',true);
+        return;
+    }
+    if(side==='b')clearVariants();
+    deckId[side]=++selectionId;
+    choose(side,null);
+    packetOnly[side]=true;
+    const name=file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128);
+    display('name-'+side,'TS · '+name);
+    $('name-'+side).title=name+' · Packet scan only';
+    $('pick-'+side).classList.add('picked');
+    reset('Transport monitor','Review program traffic and clocks in MPEG-TS.');
+    sync();
+    $('tab-ts').click();
+    meter.scan(side,file);
+    status('Deck '+side.toUpperCase()+' · Packet scan only. '+(desktop?'Choose file on the deck for playback.':'Use the Mac app for TS playback.'));
+}
+for (const side of sides) {
+    const picker=$('ts-scan-'+side);
+    $('ts-pick-'+side).onclick=()=>picker.click();
+    picker.onchange=()=>{scanRecording(side,picker.files[0]);picker.value='';};
+}
 $('ts-inspect').onclick=()=>$('ts-open').click();
 $('bay-ts').addEventListener('benchactive',showTransportSummary);
 $('ts-view').addEventListener('close',()=>{showTransportSummary();sync();});

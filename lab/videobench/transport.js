@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture } from './transport-picture.js?v=ts11tracks1';
+import { drawTransportPicture, packetCount, createPacketMeter } from './transport-picture.js?v=mpts11';
 
 // Display the native pair map only. Browser preview samples use different clocks.
 const mib = 1024 * 1024, cycle = 2 ** 33;
@@ -13,8 +13,9 @@ function check(ok, message) {
 }
 
 function readDeck(deck) {
-    check(deck && typeof deck.sha256 === 'string' && /^[0-9a-f]{64}$/.test(deck.sha256) &&
-        int(deck.bytes,188,256*mib) && deck.bytes%188===0 && int(deck.program,1,65535) &&
+    const packets=deck && packetCount(deck);
+    check(packets>0 && typeof deck.sha256 === 'string' && /^[0-9a-f]{64}$/.test(deck.sha256) &&
+        int(deck.program,1,65535) &&
         int(deck.pid,1,8190) && Array.isArray(deck.frames) && int(deck.frames.length,1,4096),
         'Invalid recording identity, program, PID or picture count.');
     const offsets=new Set(), times=new Map();
@@ -31,7 +32,7 @@ function readDeck(deck) {
             times.set(time,anchor);
         }
         if (anchor==='Packet') {
-            check(int(packet,0,deck.bytes/188-1) && offset===packet*188 && !offsets.has(offset) &&
+            check(int(packet,0,packets-1) && offset===packet*188 && !offsets.has(offset) &&
                 raw(pes) && pes===((pts%cycle)+cycle)%cycle && (dts===null || raw(dts)),
                 'Invalid transport packet position or timestamp.');
             offsets.add(offset);
@@ -156,7 +157,7 @@ export function compareCues({decks,pairs}) {
 
 function validateCounters(deck) {
     const t=deck.transport;
-    const packets=deck.bytes/188, modulus=cycle*300, totals=new Map(), events=new Map();
+    const packets=packetCount(deck), modulus=cycle*300, totals=new Map(), events=new Map();
     const valid=ok=>check(ok,'Inconsistent transport counters or clock window.');
     const row=(r,n)=>valid(Array.isArray(r) && r.length===n);
     valid(t && [t.pids,t.events,t.pcr,t.rates,t.tables].every(Array.isArray));
@@ -305,6 +306,8 @@ export async function verifyTransport(report, files, current=()=>true) {
         check(file.size===deck.bytes,error);
         const bytes=await file.arrayBuffer();
         if (!current()) return false;
+        if (deck.tail_bytes) check(new Uint8Array(bytes)[packetCount(deck)*188]===0x47,
+            'Recording '+letter+' has no sync byte at the start of the incomplete final packet.');
         const hash=await crypto.subtle.digest('SHA-256',bytes);
         check(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')===deck.sha256,error);
     }
@@ -336,8 +339,8 @@ function pictureTargets(data,side) {
 }
 
 function mountStrip(canvas, data, side, jump) {
-    const {frames,bytes,transport}=data.decks[side];
-    const count=bytes/188;
+    const {frames,transport}=data.decks[side];
+    const count=packetCount(data.decks[side]);
     const targets=pictureTargets(data,side);
     const points=frames.flatMap((row,i)=>row[1]===null?[]:[[row[1],i]])
         .sort((a,b)=>a[0]-b[0]);
@@ -442,7 +445,7 @@ function mountCarriage(add,rows,letter) {
 // File observations are optional so older reports retain their original meaning.
 // A valid table section or an audio timestamp never creates a picture match.
 function validateFileEvidence(deck) {
-    const packets=deck.bytes/188;
+    const packets=packetCount(deck);
     const valid=ok=>check(ok,'Invalid transport track or table evidence.');
     if (deck.audio===undefined && deck.tables_detail===undefined) return;
     valid(deck.transport && Array.isArray(deck.transport.pids));
@@ -649,6 +652,11 @@ function mountSections(add,deck,letter,seek) {
     view.onchange();
 }
 
+function tailNote(deck) {
+    const n=deck.tail_bytes;
+    return 'Incomplete final packet · '+n+(n===1?' byte':' bytes')+' excluded';
+}
+
 function mountCounters(card, data, side, jump) {
     const deck=data.decks[side], letter='AB'[side];
     const {pids,events,tables,pcr,window:period,rates}=deck.transport;
@@ -659,7 +667,8 @@ function mountCounters(card, data, side, jump) {
         card.append(el);
         return el;
     }
-    add('h3',letter+' · '+deck.bytes/188+' packets');
+    add('h3',letter+' · '+packetCount(deck)+' packets');
+    if (deck.tail_bytes) add('p',tailNote(deck));
     const point=mountStrip(add('canvas'),data,side,jump);
     add('p',pids.length+' PIDs · '+pcr.length+' PCR samples');
     const total=i=>pids.reduce((sum,row)=>sum+row[i],0);
@@ -751,7 +760,7 @@ function validateSei(deck) {
     if (!('sei' in deck)) return;
     const valid=ok=>check(ok,'Invalid SEI record or picture association.');
     valid(Array.isArray(deck.sei));
-    const packets=deck.bytes/188;
+    const packets=packetCount(deck);
     let previous=-1, messages=0, isAvc;
     for (const row of deck.sei) {
         valid(Array.isArray(row) && row.length===9);
@@ -1452,6 +1461,9 @@ export function mountTransport(pause) {
         const n=data.pairs.length;
         el('counts').textContent=n+(n===1?' pair':' pairs')+' · Unpaired A '+(data.decks[0].frames.length-n)+
             ' / B '+(data.decks[1].frames.length-n);
+        for (const [side,deck] of data.decks.entries()) {
+            if (deck.tail_bytes) el('counts').textContent+=' · '+'AB'[side]+' · '+tailNote(deck);
+        }
         const available=!!data.decks[0].transport;
         el('counters').hidden=!available;
         el('carriage-note').hidden=!data.decks.some(d=>d.transport?.carriage?.length);
@@ -1553,7 +1565,161 @@ export function mountTransport(pause) {
     clear();
     return {clear,summary:()=>data && !knobs.hidden ? {
         verified, count:data.pairs.length, decks:data.decks.map(d=>({
-            program:d.program,pid:d.pid,pictures:d.frames.length,cues:d.transport?.cues?.length
+            program:d.program,pid:d.pid,pictures:d.frames.length,cues:d.transport?.cues?.length,
+            tail_bytes:d.tail_bytes
         }))
     }:null};
+}
+
+// File positions, not a reconstructed wall clock. Empty PCR windows stay blank.
+// Scanning the local recording is independent of any saved comparison report.
+export function mountPacketMonitor(native) {
+    const el=id=>document.getElementById('ts-'+id);
+    const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
+    const program=el('program'), stream=el('stream');
+    let active='a';
+    function chart(id,values,ceiling,description,unit) {
+        const canvas=el(id), ctx=canvas.getContext('2d');
+        const {width:w,height:h}=canvas, dx=w/values.length;
+        const accent=active==='a'?'#81ead2':'#ffb781';
+        ctx.fillStyle='#061416';ctx.fillRect(0,0,w,h);
+        ctx.fillStyle='#1d393c';
+        for(let i=0;i<9;i++)ctx.fillRect(Math.round(i*w/8),0,2,h);
+        for(let i=0;i<5;i++)ctx.fillRect(0,Math.round(i*(h-10)/4),w,2);
+        const errors=jobs[active].data.errors;
+        values.forEach((n,i)=>{
+            if(n!==null) {
+                const y=Math.max(2,Math.round((h-13)*n/ceiling));
+                ctx.fillStyle=accent;
+                ctx.fillRect(i*dx,h-y-9,dx-1,y);
+            }
+            if(errors[i]) {
+                ctx.fillStyle='#ff717c';ctx.fillRect(i*dx,h-8,dx,8);
+            }
+        });
+        if(values.every(n=>n===null)) {
+            ctx.fillStyle='#becfd0';ctx.textAlign='center';ctx.font='500 27px monospace';
+            ctx.fillText('No measured intervals',w/2,h/2+9);
+        }
+        canvas.setAttribute('aria-label',description+' by packet position, start to end. Red marks a multiplex error.');
+        canvas.onpointermove=event=>{
+            const i=Math.max(0,Math.min(values.length-1,Math.floor(event.offsetX*values.length/canvas.clientWidth)));
+            canvas.title='Window '+(i+1)+' of '+values.length+' · '+(values[i]===null?'Unavailable':values[i].toFixed(2)+unit)+
+                ' · '+errors[i]+' mux errors';
+        };
+    }
+    function draw(job) {
+        const d=job.data, byPID=job.byPID, p=d.programs.find(p=>p.program===job.program);
+        const row=byPID.get(job.pid);
+        const intervals=byPID.get(p?.pcr)?.pcr || d.bins.map(()=>null);
+        const max=Math.max(...intervals);
+        const spacing=intervals.some(x=>x!==null)?max.toFixed(1)+' ms max':'Unavailable';
+        const percent=n=>(100*n/d.packets).toFixed(1)+'%';
+        const label='PID '+row.pid+' · '+percent(row.packets);
+        el('share').textContent=label;
+        el('spacing').textContent=spacing;
+        chart('traffic',row.bins.map((n,i)=>d.bins[i]?100*n/d.bins[i]:null),100,label+' of mux','%');
+        chart('clock-chart',intervals,Math.max(max,1),'Peak PCR spacing · '+spacing,' ms');
+        el('errors').textContent='Start → end by packet · Red marks mux errors. '+d.cc+' continuity, '+d.tei+' transport, '+
+            d.crc+' table CRC, '+d.invalid+' malformed. '+(d.tail_bytes?'Incomplete last packet · '+d.tail_bytes+' bytes excluded.':'');
+        const bars=el('breakdown');
+        bars.replaceChildren();
+        for(const r of job.top) {
+            const line=document.createElement('div'), name=document.createElement('span');
+            const gauge=document.createElement('meter'), value=document.createElement('b');
+            name.textContent=r.pid===8191?'Null packets':'PID '+r.pid;
+            gauge.max=100;gauge.value=100*r.packets/d.packets;
+            gauge.setAttribute('aria-label',name.textContent+' share of mux');
+            value.textContent=percent(r.packets);
+            line.append(name,gauge,value);bars.append(line);
+        }
+        el('detail').textContent='Largest PIDs across the mux · '+d.duplicates+' duplicates · '+d.discontinuities+
+            ' signalled discontinuities. '+(p?'Program '+p.program+' · PMT '+p.pmt+' · PCR '+(p.pcr??'unavailable')+'. ':'')+
+            (job.original?'Program changes here affect the graphs only.':'');
+    }
+    function chooseStream(job) {
+        const p=job.data.programs.find(p=>p.program===job.program);
+        const listed=new Map((p?.streams||[]).map(t=>[t.pid,t]));
+        const order=[...new Set([...listed.keys(),p?.pcr,...job.data.pids.map(r=>r.pid)])].filter(i=>job.byPID.has(i));
+        const firstVideo=p?.streams.find(t=>t.kind==='video' && job.byPID.has(t.pid));
+        if(!job.byPID.has(job.pid))job.pid=firstVideo?.pid??order[0];
+        stream.replaceChildren(...order.map(id=>{
+            const t=listed.get(id);
+            const label=t ? t.codec : id===8191?'Null':id===0?'PAT':id===p?.pmt?'PMT':id===p?.pcr?'PCR':'Mux';
+            return new Option(label+' · PID '+id,id);
+        }));
+        stream.value=String(job.pid);
+        draw(job);
+    }
+    function display() {
+        const j=jobs[active];
+        root.dataset.side=active;
+        root.querySelector('.ts-deck-switch').hidden=!jobs.a || !jobs.b;
+        for(const side of sides)el('side-'+side).setAttribute('aria-pressed',String(side===active));
+        el('readings').hidden=!j?.data;
+        el('deck-guide').hidden=!!j?.data;
+        el('meter-note').textContent=j?active.toUpperCase()+' · '+j.note:'';
+        if(!j?.data)return;
+        const d=j.data;
+        el('packets').textContent=d.packets.toLocaleString();
+        el('count').textContent=d.pids.length;
+        el('faults').textContent=d.errors.reduce((a,b)=>a+b,0);
+        program.replaceChildren(...d.programs.map(p=>new Option('Program '+p.program+' · '+p.streams.length+' streams',p.program)));
+        program.disabled=!d.programs.length;
+        if(program.disabled)program.add(new Option('No valid program table',''));
+        else program.value=String(j.program);
+        chooseStream(j);
+    }
+    for(const side of sides)el('side-'+side).onclick=()=>{active=side;display();};
+    program.onchange=()=>{
+        const job=jobs[active];job.program=Number(program.value);job.pid=null;chooseStream(job);
+    };
+    stream.onchange=()=>{const job=jobs[active];job.pid=Number(stream.value);draw(job);};
+
+    async function scan(side,file,selection) {
+        const job=jobs[side]={note:'Reading transport packets…'};
+        active=side;display();
+        try {
+            const original=!!selection;
+            let size=file.size, offset=0, grant, meter;
+            if(original && !await selection)throw Error('Choose the recording again from the source deck.');
+            do {
+                if(jobs[side]!==job)return;
+                let bytes;
+                if(original) {
+                    const chunk=await native.postMessage({op:'transportChunk',side,offset,...(grant?{grant}:{})});
+                    if(!chunk || (offset && (chunk.grant!==grant || chunk.size!==size)))throw Error('Choose the original TS recording again.');
+                    if(!offset) {
+                        ({size,grant}=chunk);job.original=true;job.program=chunk.program;job.pid=chunk.pid;
+                    }
+                    const text=atob(chunk.data);
+                    bytes=new Uint8Array(text.length);
+                    for(let i=0;i<text.length;i++)bytes[i]=text.charCodeAt(i);
+                } else {
+                    bytes=new Uint8Array(await file.slice(offset,offset+524288).arrayBuffer());
+                }
+                if(jobs[side]!==job)return;
+                meter??=createPacketMeter(size);
+                if(!bytes.length)throw Error('Recording changed. Choose it again.');
+                meter.push(bytes);offset+=bytes.length;
+                job.note='Reading packets · '+Math.floor(100*offset/size)+'%';
+                if(active===side)el('meter-note').textContent=side.toUpperCase()+' · '+job.note;
+            } while(offset<size);
+            const data=meter.finish();
+            job.byPID=new Map(data.pids.map(row=>[row.pid,row]));
+            job.top=[...data.pids].sort((a,b)=>b.packets-a.packets).slice(0,5);
+            if(!data.programs.some(p=>p.program===job.program))job.program=data.programs[0]?.program;
+            job.note=(data.programs.length>1?'MPTS · '+data.programs.length+' programs':
+                data.programs.length?'Single program':'No complete PAT')+(original?' · Original TS':' · Scan only');
+            job.data=data;
+        } catch(e) {
+            job.note=e instanceof Error?e.message:'Cannot read the recording. Choose the original TS again.';
+        }
+        if(jobs[side]===job && active===side)display();
+    }
+    return {scan,reset(side) {
+        jobs[side]=null;
+        if(!jobs[active])active=jobs.a?'a':'b';
+        display();
+    }};
 }

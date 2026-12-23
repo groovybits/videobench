@@ -34,6 +34,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var pending = [Pick]()
     private var variants = [Pick?]()
     private var decks = [String: Pick]()
+    private var transportReads = [String: (grant: String, next: Int)]()
     private var job: DecodeJob?
     private var quality: VMAFJob?
     private var transport: VMAFJob?
@@ -43,6 +44,42 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         didSet { progress = nil }
     }
     private var generated: QuickEncodes?
+
+    // One sequential pull per deck. Never use a caller-supplied path, slot
+    // or service ID to look up a recording. Selection owns all three.
+    private func transportChunk(_ side: String, _ data: [String: Any],
+                                reply: @escaping (Any?, String?) -> Void) {
+        let unavailable = "Recording changed or unavailable. Choose the TS file again."
+        guard side == "a" || side == "b", let offset = EncodeProgress.integer(data["offset"], minimum: 0),
+              data.count == (offset == 0 ? 3 : 4) else { reply(nil, "Unavailable"); return }
+        guard let pick = decks[side], let recording = pick.recording else {
+            if offset == 0 { reply(NSNull(), nil) } else { reply(nil, unavailable) }
+            return
+        }
+        let grant: String
+        if offset == 0 {
+            guard transportReads[side]?.next != -1 else { reply(nil, "Read in progress."); return }
+            grant = UUID().uuidString
+        } else {
+            guard let pending = transportReads[side], pending.next == offset,
+                  data["grant"] as? String == pending.grant else { reply(nil, unavailable); return }
+            grant = pending.grant
+        }
+        transportReads[side] = (grant, -1)
+        queue.async {
+            let bytes = pick.current ? try? recording.read(at: offset) : nil
+            let encoded = bytes?.base64EncodedString()
+            DispatchQueue.main.async {
+                guard self.transportReads[side]?.grant == grant,
+                      self.decks[side]?.recording === recording else { reply(nil, unavailable); return }
+                self.transportReads[side] = nil
+                guard let encoded, let count = bytes?.count else { reply(nil, unavailable); return }
+                if offset + count < recording.size { self.transportReads[side] = (grant, offset + count) }
+                reply(["grant": grant, "size": recording.size, "program": recording.program,
+                       "pid": recording.pid, "data": encoded], nil)
+            }
+        }
+    }
 
     private func cancelEncode() {
         encoding?.cancel()
@@ -101,6 +138,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 case let .success((batch, files)):
                     guard master.current else { reply(nil, "Reference A changed. Choose it again."); return }
                     self.pending.removeAll()
+                    self.transportReads["b"] = nil
                     self.decks["b"] = nil
                     self.generated = batch
                     self.variants = batch.files
@@ -217,7 +255,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         let task = VMAFJob()
         let sheet = NSAlert()
         sheet.messageText = "Copying TS picture and audio to a temporary MP4…"
-        sheet.informativeText = "No re-encoding. Video begins at the first keyframe, so audio may start earlier. Use the original TS in Streams for transport data and captions."
+        sheet.informativeText = "Video begins at the first keyframe, so audio may start earlier. The MPEG-TS tab reads packets from the original recording."
         sheet.addButton(withTitle: "Cancel")
         transport = task
         func showProgress() {
@@ -303,6 +341,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         stop()
         pending.removeAll()
         variants.removeAll()
+        transportReads.removeAll()
         decks.removeAll()
     }
 
@@ -318,6 +357,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let side = data["side"] as? String ?? ""
         switch op {
+        case "transportChunk":
+            transportChunk(side, data, reply: reply)
+            return
         case "openLocalTape", "saveLocalTape":
             guard data.count == 1, let window = owner.window, owner.web.window === window,
                   let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
@@ -362,6 +404,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard !isActive, side == "a" || side == "b" else { reply(false,nil); return }
             cancelVMAF()
             cancelEncode()
+            transportReads[side] = nil
             decks[side] = nil
             if side == "b" {
                 if let index = data["slot"] as? Int {

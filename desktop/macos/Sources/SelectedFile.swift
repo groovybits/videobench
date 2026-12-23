@@ -1,4 +1,41 @@
 import Foundation
+import Darwin
+
+// The playable deck can be a remux or a preview. Packet evidence must come
+// from the exact recording granted by the user, even when the programs differ.
+final class TransportRecording {
+    private let source: Pick
+    let program: Int
+    let pid: Int
+    var size: Int { source.size }
+    static let chunkSize = 512 * 1024
+
+    init(_ source: Pick, program: Int, pid: Int) {
+        self.source = source
+        self.program = program
+        self.pid = pid
+    }
+
+    func read(at offset: Int) throws -> Data {
+        let invalid = CocoaError(.fileReadUnknown)
+        guard (0..<size).contains(offset), source.current else { throw invalid }
+        let fd = open(source.url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw invalid }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        // Check the opened descriptor as well as the pathname. A replacement
+        // between authorization and open must never supply bytes to the page.
+        var st = stat()
+        guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG,
+              st.st_dev == source.device, st.st_ino == source.inode, st.st_size == size
+        else { throw invalid }
+        try handle.seek(toOffset: UInt64(offset))
+        let length = min(Self.chunkSize, size - offset)
+        guard let data = try handle.read(upToCount: length), data.count == length, source.current
+        else { throw invalid }
+        return data
+    }
+}
 
 // Only a file picked in this window can become a deck. No filesystem path or
 // network URL is accepted from the page. Forget grants on navigation or close.
@@ -12,12 +49,14 @@ struct Pick {
     let identity: AnyHashable
     // Keep a private remux alive through selection, decoding, encoding and scoring.
     private let backing: AnyObject?
+    let recording: TransportRecording?
     // Reopened tapes use a different disk name but retain the original label.
     var isPreviewProxy: Bool {
         label.hasSuffix(" (TS preview).mp4") || url.lastPathComponent.hasSuffix(" (TS preview).mp4")
     }
 
-    init?(_ selected: URL, label: String? = nil, retaining backing: AnyObject? = nil) {
+    init?(_ selected: URL, label: String? = nil, retaining backing: AnyObject? = nil,
+          recording: TransportRecording? = nil) {
         guard selected.isFileURL else { return nil }
         let file = selected.resolvingSymlinksInPath()
         guard let info = try? file.resourceValues(forKeys: [
@@ -34,6 +73,7 @@ struct Pick {
         modified = date
         identity = id
         self.backing = backing
+        self.recording = recording
     }
     func matches(_ data: [String: Any]) -> Bool {
         guard let name = data["name"] as? String, name == url.lastPathComponent,

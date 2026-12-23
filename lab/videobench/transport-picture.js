@@ -9,7 +9,17 @@ function check(ok,reason='Incomplete or unsupported AVC access unit.') {
     if (!ok) throw new Error(reason);
 }
 
-function anchors(deck,id) {
+// bytes covers the entire hashed recording. A short final packet is never
+// addressable, and must be declared explicitly by the transport reader.
+export function packetCount(deck) {
+    const {bytes,tail_bytes:tail}=deck;
+    if (!Number.isSafeInteger(bytes) || bytes<packet || bytes>256*mib) return 0;
+    const remainder=bytes%packet;
+    if (remainder ? tail!==remainder : tail!==undefined) return 0;
+    return Math.floor(bytes/packet);
+}
+
+function anchors(deck,id,limit) {
     const valid=ok=>check(ok,'The recording needs unique picture timestamps and packet anchors.');
     valid(Array.isArray(deck.frames) && deck.frames.length<=4096 &&
         Number.isInteger(id) && id>=0 && id<deck.frames.length &&
@@ -18,7 +28,7 @@ function anchors(deck,id) {
     let elapsed=0, prior;
     const rows=deck.frames.map(([pts,index,offset,raw,dts,status],picture)=>{
         valid(status==='Packet' && Number.isSafeInteger(pts) && ((pts%wrap)+wrap)%wrap===raw &&
-            Number.isSafeInteger(index) && offset===packet*index && offset>=0 && offset<deck.bytes &&
+            Number.isSafeInteger(index) && offset===packet*index && offset>=0 && offset<limit &&
             !packets.has(index) && !times.has(raw));
         if (picture) {
             const step=(raw+wrap-prior)%wrap;
@@ -141,19 +151,20 @@ function accessUnit(data) {
 
 export async function readPictureWindow(file,deck,id,signal) {
     signal?.throwIfAborted();
-    check(file instanceof Blob && file.size===deck.bytes && file.size<=256*mib && file.size%packet===0,
+    const limit=packetCount(deck)*packet;
+    check(file instanceof Blob && file.size===deck.bytes && limit>0,
         'Select the verified local TS recording.');
-    const order=anchors(deck,id), last=order.findIndex(r=>r.picture===id);
-    const end=order[last+1]?.offset??file.size, parts=[];
+    const order=anchors(deck,id,limit), last=order.findIndex(r=>r.picture===id);
+    const end=order[last+1]?.offset??limit, parts=[];
     let nextCC;
     for (let i=last;i>=0 && last-i<120;i--) {
         const row=order[i];
         check(end-row.offset<=16*mib,'AVC picture window exceeds 16 MiB.');
-        const boundary=order[i+1]?.offset??file.size;
+        const boundary=order[i+1]?.offset??limit;
         // A zero-length AVC PES relies on the next PUSI or EOF for its end.
         // Verify the next boundary rather than trusting an offset that could
         // cut an otherwise valid picture short.
-        const tail=i===last && end<file.size ? 4 : 0;
+        const tail=i===last && end<limit ? 4 : 0;
         const bytes=new Uint8Array(await file.slice(row.offset,boundary+tail).arrayBuffer());
         signal?.throwIfAborted();
         check(bytes.byteLength===boundary-row.offset+tail);
@@ -218,4 +229,291 @@ export async function drawTransportPicture(file,deck,id,canvas,signal) {
         job.removeEventListener('abort',interrupt);
         if (active.get(canvas)===controller) active.delete(canvas);
     }
+}
+
+// Local transport overview. Packet position is independent of program clocks.
+// Keep a single previous packet and at most one in-flight PSI section per PID.
+const crcTable=Uint32Array.from({length:256},(_,byte)=>{
+    let x=byte<<24;
+    for (let i=0;i<8;i++) x=(x<<1) ^ (x<0 ? 0x04c11db7 : 0);
+    return x;
+});
+function sectionCRC(data) {
+    let x=-1;
+    for (const b of data) x=(x<<8)^crcTable[(x>>>24)^b];
+    return x;
+}
+const word=(a,i)=>a[i]*256+a[i+1];
+const streamTypes=new Map([
+    [1,['video','MPEG-1']], [2,['video','MPEG-2']], [0x10,['video','MPEG-4']],
+    [0x1b,['video','H.264']], [0x24,['video','HEVC']], [0x33,['video','VVC']],
+    [3,['audio','MPEG-1 audio']], [4,['audio','MPEG-2 audio']],
+    [0x0f,['audio','AAC']], [0x11,['audio','AAC LATM']], [0x81,['audio','AC-3']],
+    [0x87,['audio','E-AC-3']], [0x15,['data','Metadata']]
+]);
+
+function readPMT(a,end) {
+    // Both descriptor loops must be well formed before publishing any tracks.
+    if (end<12 || a[6] || a[7]) return null;
+    const streams=[], seen=new Set(), clock=word(a,8)&8191;
+    let i=10, registered=false;
+    function descriptors(type) {
+        if (i+2>end) return null;
+        const stop=i+2+(word(a,i)&4095);
+        if (stop>end) return null;
+        i+=2;
+        let description=streamTypes.get(type), cue=registered;
+        while (i<stop) {
+            if (i+2>stop || i+2+a[i+1]>stop) return null;
+            // Type 0x86 alone is ambiguous. Require the CUEI registration
+            // on this program or on this specific elementary stream.
+            if (a[i]===5 && a[i+1]>=4 && word(a,i+2)===0x4355 && word(a,i+4)===0x4549) cue=true;
+            if (type===6) {
+                if (a[i]===0x6a) description=['audio','AC-3'];
+                if (a[i]===0x7a) description=['audio','E-AC-3'];
+                if (a[i]===0x59) description=['data','DVB subtitles'];
+                if (a[i]===0x56) description=['data','Teletext'];
+            }
+            i+=2+a[i+1];
+        }
+        if (type===null) {
+            registered=cue;
+            return true;
+        }
+        if (type===0x86 && cue) return ['cue','SCTE-35'];
+        return description || ['data','Type 0x'+type.toString(16).padStart(2,'0')];
+    }
+    if (!descriptors(null)) return null;
+    while (i<end) {
+        if (i+5>end) return null;
+        const type=a[i], pid=word(a,i+1)&8191;
+        if (pid<16 || pid===8191 || seen.has(pid)) return null;
+        seen.add(pid);
+        i+=3;
+        const desc=descriptors(type);
+        if (!desc) return null;
+        streams.push({pid,kind:desc[0],codec:desc[1]});
+    }
+    return {pcr:clock===8191 ? null : clock,streams};
+}
+
+// A payload start can complete a previous section, then contain several new
+// sections. Never guess a section boundary after a missing packet.
+function feedTable(state,a,start,pusi,accept,invalid) {
+    const data=state.section??=new Uint8Array(1024);
+    function read(stop) {
+        while (start<stop && state.n<3) data[state.n++]=a[start++];
+        if (state.n<3) return;
+        const length=3+(word(data,1)&4095);
+        if (length<12 || length>1024) {
+            state.n=0;
+            start=stop;
+            invalid();
+            return;
+        }
+        const count=Math.min(length-state.n,stop-start);
+        data.set(a.subarray(start,start+count),state.n);
+        start+=count;
+        state.n+=count;
+        if (state.n===length) {
+            accept(state.pid,data.subarray(0,length));
+            state.n=0;
+        }
+    }
+    if (!pusi) {
+        if (state.n) read(packet);
+        return;
+    }
+    const boundary=start+1+a[start];
+    if (boundary>=packet) {
+        state.n=0;
+        invalid();
+        return;
+    }
+    start++;
+    if (state.n) read(boundary);
+    if (state.n) invalid();
+    state.n=0;
+    start=boundary;
+    while (start<packet && a[start]!==255) read(packet);
+}
+
+export function createPacketMeter(size) {
+    check(Number.isSafeInteger(size) && size>=packet && size<=256*mib,
+        'Choose a local MPEG-TS recording up to 256 MiB.');
+    const packets=Math.floor(size/packet), tail_bytes=size%packet;
+    const bins=()=>Array(96).fill(0);
+    const result={packets,tail_bytes,programs:[],pids:[],bins:bins(),errors:bins(),
+        cc:0,tei:0,duplicates:0,discontinuities:0,invalid:0,crc:0};
+    const states=new Map(), partial=new Uint8Array(packet);
+    let services=new Map(), tables=new Set(), transportId, pat;
+    let received=0,index=0,bin=0,done=false,tracks=0,readable=false;
+    function fault(kind='invalid') {
+        result[kind]++;
+        result.errors[bin]++;
+    }
+    function section(pid,a) {
+        if (sectionCRC(a)) return fault('crc');
+        if (a[0]!== (pid===0?0:2) || (a[1]&240)!==176 || (a[5]&192)!==192 ||
+            a[6]>a[7]) return fault();
+        if (!(a[5]&1)) return; // Future table.
+        const id=word(a,3), end=a.length-4;
+        if (pid!==0) {
+            const service=services.get(id);
+            if (!service || service.pmt!==pid) return;
+            const info=readPMT(a,end);
+            if (!info) return fault();
+            tracks+=info.streams.length-service.streams.length;
+            check(tracks<=16384,'Too many elementary streams for the packet overview.');
+            Object.assign(service,info);
+            return;
+        }
+        if ((end-8)%4) return fault();
+        // Promote a PAT version only once all its numbered sections arrived.
+        if (!pat || pat.id!==id || pat.version!==a[5] || pat.last!==a[7])
+            pat={id,version:a[5],last:a[7],parts:new Map()};
+        if (pat.parts.has(a[6])) return;
+        const rows=[];
+        for (let i=8;i<end;i+=4) {
+            const program=word(a,i), pmt=word(a,i+2)&8191;
+            if (!program) continue;
+            if (pmt<16 || pmt===8191) return fault();
+            rows.push([program,pmt]);
+        }
+        pat.parts.set(a[6],rows);
+        if (pat.parts.size!==pat.last+1) return;
+        const next=new Map(), pids=new Set();
+        let count=0;
+        for (const part of pat.parts.values()) for (const [program,pmt] of part) {
+            if (next.has(program)) return fault();
+            const old=services.get(program);
+            const service=transportId===id && old?.pmt===pmt ? old :
+                {program,pmt,pcr:null,streams:[]};
+            next.set(program,service);
+            count+=service.streams.length;
+            pids.add(pmt);
+        }
+        for (const pmt of tables) if (states.has(pmt)) states.get(pmt).n=0;
+        services=next;
+        tables=pids;
+        transportId=id;
+        tracks=count;
+    }
+    function reset(s) {
+        s.n=0;
+        s.last=null;
+        s.clock=null;
+        s.copy=false;
+    }
+    function inspect(a) {
+        check(a[0]===0x47,'Expected aligned 188-byte MPEG-TS packets.');
+        bin=Math.floor(index++*96/packets);
+        result.bins[bin]++;
+        const pid=word(a,1)&8191;
+        let s=states.get(pid);
+        if (!s) {
+            const row={pid,packets:0,cc:0,tei:0,duplicates:0,discontinuities:0,
+                bins:bins(),pcr:Array(96).fill(null)};
+            s={pid,row,n:0,last:null,clock:null,copy:false,previous:new Uint8Array(packet)};
+            states.set(pid,s);
+            result.pids.push(row);
+        }
+        const row=s.row;
+        row.packets++;
+        row.bins[bin]++;
+        if (a[1]&128) {
+            row.tei++;
+            fault('tei');
+            reset(s);
+            return;
+        }
+        const cc=a[3]&15, payload=a[3]&16, adapted=a[3]&32;
+        const offset=adapted ? 5+a[4] : 4;
+        if (payload ? offset>=packet : offset!==packet) {
+            fault();
+            reset(s);
+            return;
+        }
+        readable=true;
+        if (pid===8191) return;
+        const flags=adapted && a[4] ? a[5] : 0;
+        // A duplicate may carry a refreshed PCR. Account for that sample
+        // without feeding the repeated payload back into section assembly.
+        let duplicate=false, refreshed=false;
+        if (payload && cc===s.last && s.copy) {
+            duplicate=true;
+            for (let i=0;i<packet;i++) {
+                if (s.previous[i]===a[i]) continue;
+                if ((flags&16) && a[4]>=7 && i>=6 && i<12) refreshed=true;
+                else { duplicate=false; break; }
+            }
+        }
+        if (duplicate) {
+            row.duplicates++;
+            result.duplicates++;
+            s.copy=false; // Only one consecutive duplicate is permitted.
+            if (!refreshed) return;
+        } else if (flags&128) {
+            row.discontinuities++;
+            result.discontinuities++;
+            reset(s);
+        } else if (s.last!==null && cc!==((s.last+Number(!!payload))&15)) {
+            row.cc++;
+            fault('cc');
+            reset(s);
+        }
+        s.last=cc;
+        s.copy=!!payload && !duplicate;
+        if (payload) s.previous.set(a);
+        if (flags&16) {
+            const ext=word(a,10)&511;
+            if (a[4]<7 || (a[10]&126)!==126 || ext>=300) {
+                s.clock=null;
+                fault();
+            } else {
+                const base=(word(a,6)*65536+word(a,8))*2+(a[10]>>7);
+                const ticks=base*300+ext;
+                if (s.clock!==null) {
+                    const step=ticks-s.clock;
+                    const delta=step<0 ? step+wrap*300 : step;
+                    // A backwards jump isn't a 26-hour interval. Accept a short wrap.
+                    if (step>=0 || delta<=2700000)
+                        row.pcr[bin]=Math.max(row.pcr[bin]??0,delta/27000);
+                }
+                s.clock=ticks;
+            }
+        }
+        if (!duplicate && payload && (pid===0 || tables.has(pid))) {
+            if (a[3]&192) s.n=0;
+            else feedTable(s,a,offset,a[1]&64,section,fault);
+        }
+    }
+    return {
+        push(chunk) {
+            check(!done && chunk instanceof Uint8Array && received+chunk.length<=size,
+                'Unexpected transport data or file size.');
+            let start=0;
+            const buffered=received%packet;
+            received+=chunk.length;
+            if (buffered) {
+                start=Math.min(packet-buffered,chunk.length);
+                partial.set(chunk.subarray(0,start),buffered);
+                if (buffered+start===packet) inspect(partial);
+            }
+            while (start+packet<=chunk.length) {
+                inspect(chunk.subarray(start,start+packet));
+                start+=packet;
+            }
+            if (start<chunk.length) partial.set(chunk.subarray(start));
+        },
+        finish() {
+            check(!done && received===size && index===packets,'The transport recording is incomplete.');
+            done=true;
+            check(!tail_bytes || partial[0]===0x47,'Missing sync byte at the incomplete final packet.');
+            check(readable,'No readable transport packets.');
+            result.programs=[...services.values()].sort((a,b)=>a.program-b.program);
+            result.pids.sort((a,b)=>a.pid-b.pid);
+            return result;
+        }
+    };
 }

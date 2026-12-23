@@ -9,10 +9,10 @@ final class TransportMovie {
         var errorDescription: String? {
             switch self {
             case .input: return "Choose a local .ts recording up to 256 MiB with 188-byte packets."
-            case .tracks: return "Choose a recording containing an H.264 or HEVC program with a complete keyframe. Use Streams for transport analysis."
+            case .tracks: return "For playback, choose a recording containing an H.264 or HEVC program with a complete keyframe. Use the MPEG-TS tab for packet analysis."
             case .remux: return "Could not copy the video and audio intact. Check for damaged packets or timing changes, or choose a playable MP4."
-            case .decoder: return "This Mac could not decode the copied video. Choose an H.264 MP4 or inspect the original in Streams."
-            case .preview: return "Could not create a playable preview with the same timing. Try a shorter recording or inspect the original in Streams."
+            case .decoder: return "This Mac could not decode the copied video. Choose an H.264 MP4 or open a recording report in the MPEG-TS tab."
+            case .preview: return "Could not create a playable preview with the same timing. Try a shorter recording or open a recording report in the MPEG-TS tab."
             }
         }
     }
@@ -186,7 +186,9 @@ final class TransportMovie {
         let label = "TS copy \(number) · P\(before.program)" + (before.audio == nil ? " · video only" : "")
         let output = folder.appendingPathComponent("\(title) (\(label)).mp4")
         try FileManager.default.moveItem(at: temporary, to: output)
-        guard let pick = Pick(output, retaining: self), pick.size <= Self.limit else { throw Failure.remux }
+        let recording = TransportRecording(source, program: before.program, pid: before.video.pid!)
+        guard let pick = Pick(output, retaining: self, recording: recording), pick.size <= Self.limit
+        else { throw Failure.remux }
         // Leave every readable stream copy untouched. A proxy is playback-only.
         if Self.readable(output) { return pick }
         guard let allowPreview else { throw Failure.decoder }
@@ -204,7 +206,7 @@ final class TransportMovie {
                 "-fps_mode", "passthrough", "-enc_time_base", "1:90000", "-c:a", "copy",
                 "-movie_timescale", "90000", "-video_track_timescale", "90000", "-avoid_negative_ts", "disabled",
                 "-movflags", "+faststart", "-fs", String(room), "-f", "mp4", proxy.path], env, folder)
-            guard let preview = Pick(proxy, retaining: self), preview.size <= room, preview.isPreviewProxy,
+            guard let preview = Pick(proxy, retaining: self, recording: recording), preview.size <= room, preview.isPreviewProxy,
                   source.current, pick.current else { throw Failure.preview }
             let copied = try inspect(proxy, format: "mov").streams
             guard copied.count == streams.count, copied.first?.codec_name == "h264",
