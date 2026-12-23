@@ -47,6 +47,8 @@ const assert=require('node:assert/strict');
             await layout('#encoder-view');
             await photo('encoder');
             const editor=page.locator('#encoder-editor');
+            await page.locator('#encoder-help summary').click();
+            await page.locator('#encoder-plan').check();
             await editor.getByLabel('Width (px)').first().fill('320');
             await editor.getByLabel('Height (px)').first().fill('180');
             await editor.getByLabel('Frame rate (fps)').first().selectOption('30000/1001');
@@ -61,7 +63,8 @@ const assert=require('node:assert/strict');
             await page.locator('#encoder-close').click();
             await button('vmaf').click();
             await layout('#vmaf-view');
-            assert(await page.locator('#vmaf-run').isHidden());
+            assert(await page.locator('#vmaf-run').isDisabled());
+            await page.locator('#vmaf-help summary').click();
             assert(await page.locator('#vmaf-choose').isVisible());
             await photo('vmaf');
             if(width===390 && process.argv[2]){

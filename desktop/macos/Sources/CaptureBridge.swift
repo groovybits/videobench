@@ -36,6 +36,57 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var decks = [String: Pick]()
     private var job: DecodeJob?
     private var quality: VMAFJob?
+    private var encoding: VMAFJob?
+    private var generated: QuickEncodes?
+
+    private func cancelEncode() {
+        encoding?.cancel()
+        encoding = nil
+    }
+
+    private func encode(_ settings: Any?, reply: @escaping (Any?, String?) -> Void) {
+        guard !isActive, encoding == nil, quality == nil else { reply(nil, "Another job is running."); return }
+        guard let master = decks["a"], master.current else { reply(nil, "Choose a local reference in A."); return }
+        guard let recipe = try? QuickEncodes.settings(settings),
+              let directory = Bundle.main.resourceURL?.appendingPathComponent("Experiment", isDirectory: true)
+        else { reply(nil, "Check the encode settings."); return }
+        let task = VMAFJob()
+        encoding = task
+        let started = task.start {
+            let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
+                reason: "Encode local GroovyVideoBench variants")
+            defer { ProcessInfo.processInfo.endActivity(activity) }
+            let result = Result { () -> (QuickEncodes, [[String:Any]]) in
+                let batch = try QuickEncodes()
+                let files = try batch.run(master: master, settings: recipe, directory: directory, task: task)
+                return (batch, files)
+            }
+            DispatchQueue.main.async {
+                guard self.encoding === task else { reply(nil, "Encoding cancelled."); return }
+                self.encoding = nil
+                switch result {
+                case let .success((batch, files)):
+                    guard master.current else { reply(nil, "Reference A changed. Choose it again."); return }
+                    self.pending.removeAll()
+                    self.decks["b"] = nil
+                    self.generated = batch
+                    self.variants = batch.files
+                    reply(["files":files], nil)
+                case let .failure(error):
+                    switch error as? VMAFJob.Failure {
+                    case .missing: reply(nil, "Install Homebrew FFmpeg, FFprobe and Python 3.")
+                    case .timeout: reply(nil, "Encoding timed out. Choose a shorter interval.")
+                    case .cancelled: reply(nil, "Encoding cancelled.")
+                    default: reply(nil, "Could not encode. Check the local MP4 or MOV, audio and settings. Keep all outputs under 48 MiB.")
+                    }
+                }
+            }
+        }
+        if !started {
+            encoding = nil
+            reply(nil, "Another encode or VMAF measurement is running.")
+        }
+    }
 
     private func cancelVMAF() {
         quality?.cancel()
@@ -43,7 +94,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func scoreSelected(_ reply: @escaping (Any?, String?) -> Void) {
-        guard !isActive, quality == nil else { reply(nil, "Another analysis is running."); return }
+        guard !isActive, encoding == nil, quality == nil else { reply(nil, "Another analysis is running."); return }
         guard let a = decks["a"], let b = decks["b"],
               [a,b].allSatisfy({ $0.size <= 256 * 1024 * 1024 && $0.url.pathExtension.lowercased() == "mp4" })
         else { reply(nil, "Choose a local MP4 up to 256 MiB on each deck."); return }
@@ -88,11 +139,11 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     // Used by this window’s File menu only. No path crosses the page bridge.
     var tapeFiles: [String:Pick]? {
-        guard !isActive, quality == nil, !decks.isEmpty else { return nil }
+        guard !isActive, encoding == nil, quality == nil, !decks.isEmpty else { return nil }
         return decks
     }
     func prepareTape(_ files: [Pick]) -> Bool {
-        guard !isActive, quality == nil, decks.isEmpty, pending.isEmpty, files.allSatisfy({ $0.current })
+        guard !isActive, encoding == nil, quality == nil, decks.isEmpty, pending.isEmpty, files.allSatisfy({ $0.current })
         else { return false }
         pending = files
         return true
@@ -108,6 +159,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         // a native video grant or supersedes a selected deck or variant.
         if urls.count == 1 && urls[0].pathExtension.lowercased() == "json" { return }
         cancelVMAF()
+        cancelEncode()
         pending.removeAll()
         if urls.count == 1 { authorize(urls[0]) }
         if (2...6).contains(urls.count) { variants = urls.map { Pick($0) } }
@@ -121,6 +173,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
     func reset() {
         cancelVMAF()
+        cancelEncode()
+        generated = nil
         stop()
         pending.removeAll()
         variants.removeAll()
@@ -139,6 +193,15 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let side = data["side"] as? String ?? ""
         switch op {
+        case "encode":
+            guard data.count == 2 else { reply(nil, "Unavailable"); return }
+            encode(data["settings"], reply: reply)
+            return
+        case "cancelEncode":
+            guard data.count == 1 else { reply(nil, "Unavailable"); return }
+            cancelEncode()
+            reply(true, nil)
+            return
         case "vmaf", "cancelVmaf":
             guard data.count == 1 else { reply(nil, "Unavailable"); return }
             if op == "vmaf" { scoreSelected(reply) }
@@ -147,6 +210,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "select":
             guard !isActive, side == "a" || side == "b" else { reply(false,nil); return }
             cancelVMAF()
+            cancelEncode()
             decks[side] = nil
             if side == "b" {
                 if let index = data["slot"] as? Int {
@@ -154,10 +218,19 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                           pick.matches(data),
                           variants.compactMap({ $0 }).filter({ $0.matches(data) }).count == 1
                     else { reply(false,nil); return }
+                    if generated?.files.contains(where: { $0.identity == pick.identity }) == false { generated = nil }
                     decks[side] = pick
                     reply(true,nil)
                     return
                 }
+                // A single generated File follows the normal non-slot B path.
+                if pending.isEmpty, let batch = generated, batch.files.count == 1,
+                   let only = batch.files.first, only.matches(data), only.current {
+                    decks[side] = only
+                    reply(true,nil)
+                    return
+                }
+                generated = nil
                 variants.removeAll()
             }
             let matching = pending.indices.filter { pending[$0].matches(data) }
@@ -182,7 +255,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             return
         case "begin":
-            guard !isActive, quality == nil else { reply(nil,"Already comparing"); return }
+            guard !isActive, encoding == nil, quality == nil else { reply(nil,"Already comparing"); return }
             job = DecodeJob()
             activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                 reason: "Compare local video clips in GroovyVideoBench")

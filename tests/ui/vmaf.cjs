@@ -13,13 +13,14 @@ run(async p=>{
     const open=()=>el('open').click();
     const close=()=>el('close').click();
     const upload=async file=>{
+        if (!await el('choose').isVisible()) await el('help').locator('summary').click();
         const chooser=p.waitForEvent('filechooser');
         await el('choose').click();
         await (await chooser).setFiles(file);
     };
     const message=async word=>p.waitForFunction(word=>document.querySelector('#vmaf-state').textContent.includes(word),word,{timeout:6000});
     await open();
-    assert(await el('run').isHidden());
+    assert(await el('run').isVisible() && await el('run').isDisabled());
     await upload(json);
     await message('Report only');
     await close();

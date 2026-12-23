@@ -1,20 +1,26 @@
 # Inspect matched picture quality
 
-Beta 9 connects [FrameAlign](https://github.com/groovybits/framealign/tree/4e2121c8ce5e71eccfbe36e872fe5d29d77b09d6) to GroovyVideoBench. Beta 8.1 and the published Beta 8 CLI predate this feature.
-
 VMAF is an on-demand check for completed files only. Live playback, monitoring and feed switching stay independent of scoring.
 
 ## Try it
 
-1. Choose the reference in A and the compressed version in B. Use the file pickers in the [Mac build](desktop/macos/README.md). Open **VMAF** in the Analysis header and choose **Run VMAF**.
-2. In the browser, use **Open quality.json** with a local CLI report instead. Both file hashes must match the selected files in order. With both decks empty you can read a report alone. The panel labels it unverified. The web player does not upload the clips or run native FFmpeg.
-3. Check the counts above the three model scores. Move the cursor through the scored pairs. A dark orange stripe marks an unmatched reference frame. Breaks in the line mark jumps in either input. Use **Worst pair** on a quality metric to inspect an extreme, then save the per-pair CSV or the original JSON. Keep the JSON with the source files for later.
+1. Choose **VMAF** above the decks on a narrow screen or beside **Analysis** on desktop. Choose the original in A and the compressed copy in B. If you just used **Encode to B**, both are already selected.
+2. Choose **Run VMAF**. Check how many pictures matched before interpreting the scores. Scrub the graph or choose **Worst pair**. A dark orange stripe marks an unmatched reference frame. A break in the line marks a jump in either input.
+3. Choose **Save CSV** for the per-pair data or **Save JSON** to reopen the report later. Under **Open a saved report**, choose **Choose report…**. With both files loaded, the player checks both SHA-256 digests in order. Clear both decks to read the report without file verification.
 
-The native report covers both whole files, regardless of the preview starts or length. Use two trusted, self-contained local MP4s, each with 1–64 progressive 1920×1080 frames, at most 30 fps, 8-bit 4:2:0, tagged limited-range BT.709 SDR, up to 256 MiB. Prepare excerpts separately. A browser preview can play media outside that profile. A different size, interlaced material, HDR, high bit depth or missing tags need explicit preparation. See [picture preparation](PICTURE-QUALITY.md).
+## Which clips work?
+
+Use two complete, self-contained local MP4s up to 256 MiB each. Each file must have 1–64 progressive 1920×1080 pictures at up to 30 fps, 8-bit 4:2:0, tagged limited-range BT.709 SDR. Try two seconds at 30 fps. Preview cue points and analysis length do not trim the scoring inputs. Prepare excerpts separately. See [picture preparation](PICTURE-QUALITY.md).
+
+**Browser.** Use HTTPS or localhost with WebCodecs, OffscreenCanvas and WebAssembly. Choose unrotated H.264 MP4s with one video track starting at zero, distinct presentation times and explicit color tags. The decoder must provide I420. The first pass matches picture fingerprints. A second pass sends the full-resolution YUV planes for each match to [libvmaf in WebAssembly](quality-wasm/README.md). The worker runs locally with a three-minute timeout. A browser that plays the clip may still lack the required decoder output.
+
+**Mac and CLI.** The [Mac app](desktop/macos/README.md) calls FrameAlign and the paired FFmpeg build. Native alignment also examines full-resolution regions. Browser and native pair maps may differ. Compare scores on the same model and picture pairs. With no matched pictures there is no score.
+
+For either platform, a complete player report includes the matched frame indices and both file digests. Use **Tools & setup** for raw FFmpeg quality logs.
 
 ## Generate a report
 
-Build the linked CLI with Cargo. Use the [paired FFmpeg](https://github.com/groovybits/ffmpeg-phalign/tree/b3ebbab47f0c412bb9d933e02752f2322a950082) with the Rust-backed framealign filter, libvmaf and the 3H model, plus FFprobe and Python 3. See the [CLI requirements](https://github.com/groovybits/framealign/blob/4e2121c8ce5e71eccfbe36e872fe5d29d77b09d6/README.md). Use a fresh output path.
+Install [FrameAlign](https://github.com/groovybits/framealign/tree/bfa78219eb820e68fef1f4b5ddecbab8479fb59f) with Cargo. Use the [paired FFmpeg](https://github.com/groovybits/ffmpeg-phalign/tree/719721a35173b426fb98b5aae87970b044f40fe0) with the Rust-backed framealign filter, libvmaf and the 3H model, plus FFprobe and Python 3. See the [CLI requirements](https://github.com/groovybits/framealign/blob/bfa78219eb820e68fef1f4b5ddecbab8479fb59f/README.md). Use a fresh output path.
 
 ```sh
 framealign --vmaf -o quality.json reference.mp4 encode.mp4
@@ -38,9 +44,9 @@ Missing frames get no quality score. A high score can coexist with missing conte
 
 The [replay test](tests/quality/REPLAY.md) takes the ordered pair IDs and source hashes from a completed report. It rereads both originals in display order. The decoders still read the pictures needed for prediction, but only the selected full-resolution pairs reach libvmaf. The test keeps two I420 picture buffers. A gap stays in the source map and contributes no score.
 
-On the generated 16 against 15 control this recovered all 735 per-pair values and the pooled metrics at the precision written by native libvmaf. Offline Chrome then [replayed the same IDs](tests/quality/REPLAY.md#check-browser-decoding-with-the-same-picture-ids) and reproduced the 30 full-resolution picture hashes. The browser scorer still needs a separate check against the native metrics. Preview thumbnails cannot stand in for the originals.
+On the generated 16 against 15 control this recovered all 735 per-pair values and the pooled metrics at the precision written by native libvmaf. Offline Chrome then [replayed the same IDs](tests/quality/REPLAY.md#check-browser-decoding-with-the-same-picture-ids) and reproduced the 30 full-resolution picture hashes. The direct browser scorer independently chose the same 15 pairs. Across 10 measurements per pair, its largest absolute difference from the native scores was below 0.000013 on this one control. Preview thumbnails cannot stand in for the originals.
 
-The [offline browser MP4 check](tests/browser-encode/README.md) separately tests a one-second generated H.264 and AAC file. It uses a writer tailored to that fixture. The released browser prepares encode recipes and reads reports.
+The [offline browser MP4 check](tests/browser-encode/README.md) separately tests a one-second generated H.264 and AAC file. It uses a writer tailored to that fixture. The browser’s **Encode to B** control currently makes a video-only H.264 copy.
 
 ## Reproduce the checks
 

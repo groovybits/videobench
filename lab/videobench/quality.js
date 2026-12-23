@@ -650,9 +650,9 @@ function drawQuality(container, data) {
 export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
-  if (desktop) el('open').textContent='VMAF analysis';
+
   const quick=document.getElementById('vmaf-quick');
-  if (desktop) quick.textContent='VMAF analysis';
+
   quick.onclick=()=>el('open').click();
   const cache=new WeakMap();
   let report=null, operation=null;
@@ -660,21 +660,29 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
   function present(entry) {
     report=entry;
     el('browser').hidden=!!desktop || !!entry;
+    view.classList.toggle('scored',!!entry);
     el('profile').hidden=!!entry;
     readings.hidden=el('csv').hidden=el('json').hidden=!entry;
-    el('help').open=!entry && !desktop;
+    el('help').open=false;
     readings.replaceChildren();
     if (entry) drawQuality(readings,entry.data);
   }
   const complete=()=>!!(localFiles.a && localFiles.b);
   function sync() {
-    run.hidden=!desktop;
-    run.disabled=!!operation || !complete() || !ready();
+    for (const side of ['a','b']) {
+      const b=el(side);
+      b.lastChild.textContent=localFiles[side]?.name || (side==='a'?'Choose reference':'Choose encode');
+      b.disabled=!!operation;
+    }
+    run.hidden=!!operation;
+    run.textContent=report?'Score again':'Run VMAF';
+    run.disabled=!!operation || !complete();
     el('choose').disabled=!!operation;
     el('stop').hidden=!operation;
   }
   function cancel() {
     if (!operation) return;
+    operation.controller.abort();
     if (operation.native) desktop.postMessage({op:'cancelVmaf'}).catch(()=>{});
     operation=null;
     sync();
@@ -683,11 +691,14 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
   function changed() {
     cancel();
     present(null);
-    if(view.open) view.close();
+    if(view.open) {
+      sync();
+      note(helpText());
+    }
   }
   async function evaluate(input) {
     if (operation || !view.open) return;
-    const job={native:!input}, pair=[localFiles.a,localFiles.b];
+    const job={native:!!desktop && !input,controller:new AbortController()}, pair=[localFiles.a,localFiles.b];
     const current=()=>operation===job && view.open && localFiles.a===pair[0] && localFiles.b===pair[1];
     operation=job;
     sync();
@@ -700,12 +711,18 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
         if (input.size>maxBytes) problem('Choose a report under 4 MiB.');
         text=await input.text();
       } else {
-        if (!desktop || !complete() || !(await Promise.all([selected.a,selected.b])).every(Boolean))
+        if(!desktop) {
+          const {scoreBrowser}=await import('./quick-score.js?v=direct1');
+          if (!current()) return;
+          text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);});
+        } else {
+        if (!complete() || !(await Promise.all([selected.a,selected.b])).every(Boolean))
           problem('Use Choose file on both decks for a native run.');
         if (!current()) return;
         note('Matching and scoring the full files on this Mac…');
         const reply=await desktop.postMessage({op:'vmaf'});
         text=reply?.json;
+        }
       }
       if (!current()) return;
       const data=nativeQuality(text);
@@ -733,16 +750,22 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
         (report?' Previous result still shown.':''));
     } finally {if (operation===job) {operation=null;sync();}}
   }
-  el('open').onclick=()=>{
+  const helpText=()=>complete()?'Ready to score these two files.':
+    'Choose '+(!localFiles.a && !localFiles.b?'a reference and an encode':(!localFiles.a?'a reference in A':'an encode in B'))+' above.';
+  for (const side of ['a','b']) el(side).onclick=()=>document.getElementById(side).click();
+  el('browser').textContent='Browser mode · Local H.264 files only. Your videos stay on this device.';
+  function open(start=false) {
+    if(view.open)return;
     pause();
     const entry=cache.get(localFiles.a)?.get(localFiles.b) || (!localFiles.a && !localFiles.b ? report:null);
     present(entry);
-    note(entry ? (complete()?'Both file digests match · Full clips':'Report only · No source files verified') :
-      desktop?'Choose two local MP4 files to run the native tools, or open a report.':'Browser mode · Review a report from Mac or CLI.');
+    note(entry ? (complete()?'Both file digests match · Full clips':'Report only · No source files verified') : helpText());
     sync();
     view.showModal();
     view.scrollTop=0;
-  };
+    if(start && !entry && !run.disabled) evaluate(null);
+  }
+  el('open').onclick=()=>open();
   el('close').onclick=()=>{cancel();view.close();};
   el('stop').onclick=cancel;
   view.oncancel=cancel;
@@ -760,5 +783,5 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause}) {
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   };
-  return {changed};
+  return {changed,open};
 }

@@ -32,7 +32,7 @@ class AssetTests(unittest.TestCase):
     def checkout(self):
         # An archive-like checkout, without .git or any prebuilt resources.
         root = self.work / "source tree"
-        for name in ("lab", "matcher"):
+        for name in ("lab", "matcher", "quality-wasm"):
             shutil.copytree(ROOT / name, root / name, symlinks=True)
         for name in (SCRIPT, "tools/verify.py", "suite.json"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -44,9 +44,10 @@ class AssetTests(unittest.TestCase):
         if "-beta." not in version:
             self.skipTest("Build numbering here applies only to coordinated betas")
         builder = runpy.run_path(str(ROOT / "desktop/macos/build.py"))
-        # A coordinated beta N maps to build N.0, and beta N.M to build N.M.
+        # The direct editor ships as a Mac-only build increment within Beta 10.
         beta = version.split("-beta.")[1]
-        self.assertEqual(builder["BUILD"], beta if "." in beta else beta + ".0")
+        expected = {"10": "10.1"}.get(beta, beta if "." in beta else beta + ".0")
+        self.assertEqual(builder["BUILD"], expected)
         self.assertTrue(builder["PREVIEW_ID"].endswith(".b" + builder["BUILD"].replace(".", "-")))
 
     def test_reproducible_from_clean_archive(self):
