@@ -57,6 +57,7 @@ class Jobs:
 TYPES = {
     '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm',
+    '.bin': 'application/octet-stream',
     '.txt': 'text/plain; charset=utf-8', '.zip': 'application/zip',
     '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg',
     '.svg': 'image/svg+xml',

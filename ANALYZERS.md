@@ -35,9 +35,23 @@ The browser retains the complete recording for analysis. For a multiplex or a pa
 
 Run the generated [selector and clock check](tests/ts-video.mjs) with `node tests/ts-video.mjs` and the [browser comparison](tests/ui/ts-video.cjs) with `node tests/ui/ts-video.cjs` and the UI test prerequisites.
 
+## Listen across a gap
+
+Choose **Show gaps**, pick speaker **A** or **B** and press **Play**. The chosen soundtrack advances continuously even when only the opposite picture is available. After an edit, the displayed pair can move away from that audio clock. Pause and play at a paired picture to cue the sound to that point. A missing partner stays visible and never counts toward a quality score.
+
 ## Local model setup
 
-Open **Analyzers → Optional model for report review**, or **Report → GSI 🇺🇸 → Set up a model**. Measured notes, picture checks and the small bundled TS classifier are ready without a language model. Text assistance can place one existing observation first. It cannot change a score, edit a tape or run an experiment.
+### Search a report on your phone
+
+1. Open [model setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. The same button appears in **Report → GSI 🇺🇸**. No account, file picker or Apple Intelligence setting is required. Installation selects TinyBERT automatically.
+2. Inspect a file or compare recordings. In **Report → GSI 🇺🇸**, ask an English question such as “Does the file end with an incomplete packet?” and tap **Explain results**. With two or more findings, the closest matching category comes first. With an empty question, measured anomalies take priority. With one finding, there is nothing to reorder.
+3. Tap a finding to inspect its evidence. Switch to **Measured notes** for the original order. Use **Analyzers → Remove model** to free its storage.
+
+This [TinyBERT cross-encoder](gsi-wasm/README.md) ranks the available report categories. It cannot answer arbitrary questions, examine pixels, prove a cause or change a score. Your question stays in the browser. Installation checks both downloads and runs a test question. WebGPU handles dense layers where the device passes a comparison with WebAssembly. WebAssembly also works on its own. The report identifies the path used. The model is saved in this browser for reuse where storage permits. Clearing website data, private browsing or automatic eviction may require another tap. Loading the player still requires its own assets.
+
+### Other model options
+
+Open **Analyzers → More models · Check this device**, or **Report → GSI 🇺🇸 → Model settings**. Measured notes, picture checks and the small bundled TS classifier are ready without a language model. Text assistance can place one existing observation first. It cannot change a score, edit a tape or run an experiment.
 
 * A browser with the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) checks text and image support separately. Choose **Download** only if offered. The browser manages the download and storage. It can require several GB. Then select **Use built-in model** and **Explain results**. The optional image check appears when inspecting a gap.
 * On an eligible Mac running macOS 26, the desktop app checks the [Apple on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel). If needed, enable Apple Intelligence in System Settings and check again after setup. Only predefined observation categories enter that model. Mac image comparisons use local measurements.
@@ -45,10 +59,10 @@ Open **Analyzers → Optional model for report review**, or **Report → GSI �
 
 ## Use Ollama
 
-The Mac app and a local browser install can use a trusted Ollama service on the same computer. This is on [main](https://github.com/groovybits/videobench), after 0.2.0. The public site never looks for a local server. For mobile and public web, measured notes remain available.
+The Mac app and a local browser install can use a trusted Ollama service on the same computer. This is on [main](https://github.com/groovybits/videobench), after 0.2.0. The public site never looks for a local server. On mobile and public web, use TinyBERT or measured notes.
 
 1. If you have Ollama running with local GGUF weights, skip setup. Otherwise start Docker or Podman. Run `./tools/start-local-model.sh` from the checkout. First use downloads a pinned [community CPU image](https://github.com/alpine-docker/ollama) and [Qwen 2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b), about 398 MB for the model. It keeps the weights in a named volume. See [Compose setup](compose.model.yaml) for the manual alternative.
-2. Open the Mac app or [start the player locally](HOME.md) from the same source. In **Analyzers → Optional model for report review**, choose **Find models**. Select a local text model. Choose **Done**.
+2. Open the Mac app or [start the player locally](HOME.md) from the same source. In **Analyzers → More models · Check this device**, choose **Find models**. Select a local text model. Choose **Done**.
 3. After analysis choose **Report → GSI 🇺🇸 → Explain results**. With at least two findings, the model can suggest which one to read first. The status names the source of the choice. One finding needs no ranking. Return to **Measured notes** to use the original order. The choice resets when you reload.
 4. Stop the optional helper with `podman stop perception-studio-model` or `docker stop perception-studio-model`. The next start reuses the model.
 

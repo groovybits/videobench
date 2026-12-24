@@ -2,6 +2,11 @@
 
 ## After 0.2.0
 
+* **Show gaps** keeps the selected deck’s soundtrack playing through unpaired pictures. A frame pairing resumes without rewinding the audio. The soundtrack still stops at its actual end or the selected excerpt boundary. [Reproduce the check](tests/ui/gap-audio.cjs).
+
+* Install [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) on demand for local English report search. Use WebGPU when its result agrees with the WebAssembly check. Reopen verified weights from browser storage or remove the model. Measurements remain visible if setup fails.
+* Share the Apple model availability and ranking code between macOS 26 and iOS 26 targets. An iOS app is still planned.
+
 * File checks start enabled where applicable. [Analyzers](ANALYZERS.md#set-up-your-checks) previews a preset or typed goal before applying it. Choose VMAF during a comparison or add it from the report. Live inputs skip offline scoring.
 * **GSI 🇺🇸** separates report review from MPEG-TS pattern detection. Device checks show a result on each attempt. Local installs can [start a small Ollama model](ANALYZERS.md#use-ollama) with Docker or Podman and use it to choose a first finding.
 * Controls show press, focus and busy states. Speaker level shows a percentage. Resetting a deck already at zero preserves the analysis. Gap notes open the pictures and CSV exports acknowledge the request.

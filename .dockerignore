@@ -24,6 +24,12 @@ tools/*
 !lab/videobench/engine/vmaf.wasm
 !lab/videobench/engine/vmaf-source.zip
 !lab/videobench/engine/VMAF-NOTICE.txt
+!lab/videobench/engine/decoder.wasm
+!lab/videobench/engine/decoder-source.zip
+!lab/videobench/engine/DECODER-NOTICE.txt
+!lab/videobench/engine/gsi.wasm
+!lab/videobench/engine/gsi-v1.bin
+!lab/videobench/engine/GSI-NOTICE.txt
 !suite.json
 !tools/native/
 tools/native/*

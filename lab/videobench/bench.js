@@ -1,11 +1,12 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes, nativeNoteKey } from './experiment.js?v=audio020';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes, nativeNoteKey } from './experiment.js?v=gsi030';
+import { mountBrowserModel } from './gsi-browser.js?v=gsi030';
 import { mountLocalService } from './report-model.js?v=audio020';
 import { suggestedChecks } from './transport-ai.js?v=audio020';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=tones1';
-import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=audio020';
+import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gsi030';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
 import { mountConsole, readout } from './console.js?v=stable020';
@@ -1473,6 +1474,7 @@ $('gap-model').onclick=async()=>{
 
 let guideRevision=0;
 const localService=mountLocalService($,refreshGuide,nativeNoteKey);
+const browserModel=mountBrowserModel($,nativeNoteKey);
 function refreshGuide() {
     localService?.cancel();
     ++guideRevision;
@@ -1518,12 +1520,20 @@ async function explainReadings(event) {
     if (!items.length && trial.saved) { status.textContent='Saved evidence. Compare again for a fresh report.';return; }
     if (!items.length) { status.textContent='Inspect a recording or compare two clips for more evidence.';return; }
     const ollama=$('gi-model').value==='ollama';
-    const assist=ollama || $('gi-model').value==='local';
+    const portable=$('gi-model').value==='tinybert';
+    const assist=portable || ollama || $('gi-model').value==='local';
+    let source=ollama?'Ollama':'the on-device model';
     let first=null;
     if (assist && items.length>=2) {
-        status.textContent=ollama?'Asking Ollama to choose the first check…':'Checking for an on-device text model…';
+        status.textContent=portable?'Finding relevant notes with TinyBERT…':ollama?'Asking Ollama to choose the first check…':'Checking for an on-device text model…';
         try {
-            if (ollama) first=await localService?.rank(items,event) ?? null;
+            if (portable) {
+                const choice=await browserModel.rank(items);
+                if (choice) {
+                    first=choice.index;
+                    source='TinyBERT · '+choice.backend;
+                }
+            } else if (ollama) first=await localService?.rank(items,event) ?? null;
             else if (desktop) first=await rankNativeNotes(items);
             else if (globalThis.LanguageModel) {
                 const {prioritizeNotes}=await import('./transport-ai.js?v=audio020');
@@ -1537,8 +1547,9 @@ async function explainReadings(event) {
         } catch { /* The measured notes are complete without inference. */ }
     }
     if(rev!==guideRevision)return;
-    status.textContent=first!==null?'First check selected by '+(ollama?'Ollama':'the on-device model')+'. Measurements unchanged.':
+    status.textContent=first!==null?'First check selected by '+source+'. Measurements unchanged.':
         assist && items.length<2?'One observation. There is nothing to reorder.':
+        portable?'TinyBERT could not prioritize these findings. Showing measured notes.':
         ollama?'Ollama could not select a check. Showing measured notes in standard order.':
         assist?'Local model unavailable. Showing measured notes in standard order.':'Based on the available measurements.';
     const order=items.map((_,i)=>i);
@@ -1559,7 +1570,14 @@ async function explainReadings(event) {
         li.append(link);list.append(li);
     }
 }
-$('gi-read').onclick=explainReadings;
+$('gi-read').onclick=async event=>{
+    const button=$('gi-read');
+    if (button.disabled) return;
+    button.disabled=true;
+    button.textContent='Checking…';
+    try { await explainReadings(event); }
+    finally { button.disabled=false;button.textContent='Explain results'; }
+};
 $('gi-model').onchange=refreshGuide;
 
 function reportLine(id,text,tab) {
@@ -4514,8 +4532,12 @@ function mountTapes() {
 }
 mountTapes();
 function openChecks() {
-    if (location.hash==='#analyzers' && !document.querySelector('dialog[open]')) {
+    if (['#analyzers','#gsi'].includes(location.hash) && !document.querySelector('dialog[open]')) {
         $('options-open').click();
+        if (extraOptions.open && location.hash==='#gsi') {
+            $('gsi').scrollIntoView({block:'center'});
+            $('gsi-install').focus({preventScroll:true});
+        }
         if (extraOptions.open) history.replaceState(history.state,'',location.pathname+location.search);
     }
 }

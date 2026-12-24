@@ -433,7 +433,7 @@ export function mountModelSetup($) {
             }
             const model=globalThis.LanguageModel;
             if (typeof model?.availability!=='function' || typeof model.create!=='function') {
-                status.textContent='No built-in model here. Measured notes are ready. The browser model API is unavailable on this device.';
+                status.textContent='The browser model API is unavailable here. This check cannot detect Apple Intelligence on an iPhone. Use TinyBERT above or keep measured notes.';
                 return;
             }
             const options=[modelOptions(),modelOptions(true)];

@@ -1169,3 +1169,16 @@ header nav a{white-space:nowrap}
 
 #options-view{padding-top:0;scroll-padding-top:4rem}
 #options-view>.row{margin:0 -17px .5rem;padding:.65rem 17px;background:#203039;border-bottom:1px solid #42555c}
+
+#options-view #gsi{margin:.9rem 0;padding:12px;background:#0d2428;border:1px solid #44726b;border-radius:7px;color:var(--aqua)}
+#options-view #gsi p{margin:.4rem 0 .6rem;color:#d8ebed;line-height:1.4;font-size:.92rem}
+#options-view #gsi #gsi-download{color:var(--aqua)}
+#gsi>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+#gsi a{color:#b8dad7;font-size:.8rem;padding:.4rem 0}
+#gsi progress{width:100%;accent-color:var(--aqua)}
+#gsi #gsi-install,#gi-review #gsi-quick{background:var(--aqua);color:#102626;min-height:44px;margin:4px 0}
+#gsi #gsi-install{width:100%}
+#gi-review #gsi-quick-status{display:block;color:var(--aqua);margin:.4rem 0;line-height:1.4}
+#gi-review #gsi-focus{color:var(--aqua)}
+#gi-review #gsi-question{flex:1 0 100%;width:100%;min-width:0;font-size:16px;line-height:1.35;padding:9px;border:1px solid #4e807f;border-radius:4px;color:#ecffff;background:#0b171a}
+#gi-review #gsi-focus[hidden],#gi-review #gsi-quick-status[hidden],#gsi [hidden],#gi-review #gsi-quick[hidden]{display:none}

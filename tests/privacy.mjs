@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-for (const [page, entry] of [['index.html', 'bench.js?v=audio020'], ['tools.html', 'tools.js?v=stable020']]) {
+for (const [page, entry] of [['index.html', 'bench.js?v=gsi030'], ['tools.html', 'tools.js?v=stable020']]) {
   const html = file(page);
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
   assert.equal(policy.length, 1);
@@ -25,20 +25,26 @@ for (const [page, entry] of [['index.html', 'bench.js?v=audio020'], ['tools.html
   assert(html.includes('Fueled by GSI 🇺🇸'));
   assert(html.includes('Perception Studio'));
   assert.equal(schema.name, page === 'index.html' ? 'VideoBench' : 'VideoBench tools');
-  assert(!/\bGSI\b(?! 🇺🇸)/.test(html));
+  assert(!/\bGSI\b(?! 🇺🇸)/.test(html.replace('href="./engine/GSI-NOTICE.txt"', '')));
   for(const [property,expected] of [['title',title],['description',schema.description],['image',schema.image.url]]) {
     for (const network of ['twitter','og'])
       assert(html.includes('"'+network+':'+property+'" content="'+expected+'"'));
   }
-  if (page === 'index.html') assert(html.includes('./console.css?v=audio020'));
+  if (page === 'index.html') assert(html.includes('./console.css?v=gsi030'));
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
     assert.match(html, /href="\.\/tools\.css\?v=vision13"/);
   }
 }
-assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=audio020['"]/);
-for (const name of ['bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js','engine/capture-worker.js','engine/avc-clock.js','engine/avc-bounded.js']) {
-  assert.doesNotMatch(file(name), /\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|innerHTML|outerHTML|insertAdjacentHTML|eval)\b/, name);
+assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=gsi030['"]/);
+for (const name of ['bench.js', 'experiment.js', 'report-model.js', 'gsi-browser.js', 'engine/gsi-worker.js', 'engine/gsi-gpu.js', 'engine/gsi-inference.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js','engine/capture-worker.js','engine/avc-clock.js','engine/avc-bounded.js']) {
+  let source=file(name);
+  if (name==='gsi-browser.js') source=source.replace('indexedDB.databases()', '').replace('indexedDB.deleteDatabase(cacheName)', '');
+  if (name==='engine/gsi-worker.js') {
+    assert.match(source, /store\.put\(buffers,'tinybert'\)/);
+    source=source.replace('indexedDB.open(cacheName,1)', '');
+  }
+  assert.doesNotMatch(source, /\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|innerHTML|outerHTML|insertAdjacentHTML|eval)\b/, name);
 }
 const frames=Array.from({length:4096}, (_,frameNum)=>({frameNum,metrics:{vmaf:frameNum%100}}));
 const data=JSON.stringify({frames});

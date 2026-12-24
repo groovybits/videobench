@@ -17,6 +17,8 @@ APP = [
     'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
     'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'engine/NOTICE.txt', 'engine/source.zip', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip',
     'engine/capture-worker.js', 'engine/avc-clock.js', 'engine/avc-bounded.js',
+    'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
+    'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
     'engine/decoder-source.zip', 'engine/DECODER-NOTICE.txt', 'engine/decoder.wasm', 'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',
 ]
 FILES = ASSETS + ['videobench/' + f for f in APP]
@@ -72,6 +74,11 @@ def verify():
             files.add(p.relative_to(SITE).as_posix())
     require(files == set(FILES), f'Unexpected or missing paths {files ^ set(FILES)}')
     verify_tools((SITE / 'videobench/tools.html').read_bytes())
+    model_worker = (ENGINE / 'gsi-worker.js').read_text()
+    for name in ('gsi-v1.bin', 'gsi.wasm'):
+        asset = (ENGINE / name).read_bytes()
+        require(f"['{name}', {len(asset)}, '{sha256(asset).hexdigest()}']" in model_worker,
+                'Model asset differs from worker pin for ' + name)
     decoder = sha256((ENGINE / 'decoder.wasm').read_bytes()).hexdigest()
     require(f"decoderHash='{decoder}'" in (ENGINE / 'quality-worker.js').read_text(), 'Video decoder checksum differs')
     with ZipFile(ENGINE / 'decoder-source.zip') as z:

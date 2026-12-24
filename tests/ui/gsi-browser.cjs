@@ -1,0 +1,129 @@
+// Local model, real browser worker. No phone, account or recording required.
+const assert=require('node:assert/strict');
+const {spawn}=require('node:child_process');
+const {once}=require('node:events');
+const {createInterface}=require('node:readline');
+const {join}=require('node:path');
+const {chromium,webkit}=require('playwright');
+const out=process.env.GSI_PROOF;
+async function test(url,type) {
+    const browser=await type.launch(type===webkit?{}:{
+        executablePath:process.env.CHROME_PATH,args:['--disable-background-networking','--mute-audio']});
+    try {
+        const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+        const requests=[], issues=[];
+        const files=/\/engine\/gsi(?:-v1\.bin|\.wasm)$/;
+        let corrupt=false,hold=false,loseGPU=false;
+        await context.route('**/*',async route=>{
+            const r=route.request();
+            if (r.url().startsWith('blob:')) return route.continue();
+            if (new URL(r.url()).origin!==new URL(url).origin || r.method()!=='GET' || r.postData()) {
+                issues.push(r.url()); return route.abort();
+            }
+            // Simulate a browser losing its WebGPU adapter after installation.
+            if (loseGPU && new URL(r.url()).pathname.endsWith('/engine/gsi-gpu.js')) {
+                return route.fulfill({contentType:'text/javascript',body:
+                    'export async function createAccelerator(){throw Error("GPU unavailable")}'});
+            }
+            if (files.test(r.url())) {
+                requests.push(r.url());
+                if (hold) return route.abort();
+                if (corrupt) {
+                    const response=await route.fetch(), bytes=await response.body();
+                    bytes[23]^=1;
+                    return route.fulfill({response,body:bytes});
+                }
+            }
+            return route.continue();
+        });
+        const page=await context.newPage();
+        page.setDefaultTimeout(16000);
+        const q=id=>page.locator('#'+id);
+        page.on('pageerror',e=>issues.push(e.message));
+        page.on('console',e=>{if(e.type()==='error')console.error(type.name(),e.text().slice(0,160));});
+        await page.goto(url+'#gsi');
+        const options=async()=>{
+            const btn=q('options-open');
+            if (!await btn.isVisible()) await page.locator('[aria-controls="options-view"]:visible').first().click();
+            else await btn.click();
+        };
+        const wait=async re=>{
+            try {await q('gsi-download').filter({hasText:re}).waitFor({state:'attached'});}
+            catch(e){console.error('Actual state:',await q('gsi-download').textContent()); throw e;}
+        };
+        await q('options-view').waitFor();
+        const install=q('gsi-install');
+        if(out) await page.screenshot({path:join(out,type.name()+'-install.png')});
+        await install.evaluate(el=>el.click());
+        assert.deepEqual(requests,[],'a synthetic click must not install');
+        if(type===chromium) {
+            hold=true;
+            await install.click();
+            await wait(/Could not install/);
+            hold=false;
+            corrupt=true;
+            await install.click();
+            await wait(/verification/);
+            corrupt=false;
+            assert.equal(await page.evaluate(async()=>(await indexedDB.databases()).some(d=>d.name==='ensomnia-gsi-tinybert-v1')),false);
+            requests.length=0;
+        }
+        await install.click();
+        await wait(/Saved in this browser/);
+        console.log(type.name(),await q('gsi-download').textContent());
+        assert.equal(requests.length,2);
+        assert.equal(await q('gi-model').inputValue(),'tinybert');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        if(out) await page.screenshot({path:join(out,type.name()+'-setup.png')});
+        loseGPU=type===chromium;
+        await page.reload();
+        await wait(/Saved in this browser/);
+        assert.equal(await q('gi-model').inputValue(),'tinybert');
+        assert.equal(requests.length,2,'reload must not download the model again');
+        const buffer=Buffer.alloc(137*188+37,0xff);
+        for(let i=0;i<buffer.length;i+=188)buffer.set([0x47,0x1f,0xff,0x10],i);
+        await q('ts-scan-a').setInputFiles({name:'synthetic.ts',mimeType:'video/mp2t',buffer});
+        await q('report-mux-a').filter({hasText:/137 packets/}).waitFor({state:'attached'});
+        await q('tab-report').click();
+        if(!await q('gi-review').evaluate(el=>el.open)) await page.locator('#gi-review summary').click();
+        const explain=async question=>{
+            await q('gsi-question').fill(question);
+            await q('gi-read').click();
+            await q('gi-read').filter({hasText:'Explain results'}).waitFor();
+            const notes=await q('gi-notes').locator('li').allTextContents();
+            const status=await q('gi-status').textContent();
+            console.log(type.name(),question || 'Default',status,notes.map(t=>t.slice(0,32)));
+            assert.match(status,loseGPU?/TinyBERT · WebAssembly/:/TinyBERT · Web(GPU|Assembly)/);
+            return notes;
+        };
+        const notes=await explain('');
+        assert.match(notes[0],/37 extra bytes/);
+        assert.match(notes[1],/137 packets/);
+        const clocks=await explain('What was the PCR timing and clock spacing?');
+        assert.deepEqual(clocks,[notes[1],notes[0]]);
+        assert.deepEqual(await explain('Did the file end with an incomplete packet?'),notes);
+        if(out) {await q('gi-review').scrollIntoViewIfNeeded();await page.screenshot({path:join(out,type.name()+'-report.png')});}
+        await options();
+        await q('gsi-remove').click();
+        await wait(/Model removed/);
+        await page.reload();
+        await options();
+        assert.equal(await q('gi-model').inputValue(),'standard');
+        assert.equal(await page.evaluate(async()=>(await indexedDB.databases()).some(d=>d.name==='ensomnia-gsi-tinybert-v1')),false);
+        assert.equal(requests.length,2);
+        assert.deepEqual(issues,[]);
+        console.log('PASS',type.name(),'install, cache reuse, measured evidence, two questions, removal and privacy');
+    } finally { await browser.close(); }
+}
+(async()=>{
+    const server=spawn('python3',['-B','tools/serve.py','--port','0'],{cwd:join(__dirname,'../..'),stdio:['ignore','pipe','inherit']});
+    let failure=false;
+    try {
+        const [url]=await once(createInterface({input:server.stdout}),'line',{signal:AbortSignal.timeout(8000)});
+        for (const type of [chromium,webkit]) {
+            try {await test(url,type);}
+            catch(err) {console.error(type.name(),err);failure=true;}
+        }
+    } finally {server.kill();}
+    if(failure)process.exitCode=1;
+})().catch(e=>{console.error(e);process.exitCode=1;});

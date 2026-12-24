@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=audio020">
+<link rel="stylesheet" href="./console.css?v=gsi030">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=audio020"></script>
+<script type="module" src="./bench.js?v=gsi030"></script>
 </head>
 <body data-playback-limit-seconds="0" data-player-build="0.2.0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -67,8 +67,18 @@
       <button class="console-key" type="button" id="setup-apply" disabled>Apply settings</button>
       <small>Presets and keywords work offline. Applying can start a TS scan.</small>
     </div>
+    <section id="gsi" aria-labelledby="gsi-install-label">
+      <strong id="gsi-install-label">GSI 🇺🇸 · Find a report detail</strong>
+      <p>Ask about sound, picture or packet errors. TinyBERT puts a relevant finding first. Your question and video stay on this device.</p>
+      <button type="button" class="console-key" id="gsi-install">Install model · 6 MB</button>
+      <progress id="gsi-progress" aria-label="TinyBERT installation" max="100" hidden></progress>
+      <p role="status" id="gsi-download"></p>
+      <div><a href="./engine/GSI-NOTICE.txt" target="_blank" rel="noopener">TinyBERT · License</a>
+        <button type="button" class="console-key" id="gsi-remove" hidden>Remove model</button>
+      </div>
+    </section>
     <details id="model-setup">
-      <summary>Optional model for report review</summary>
+      <summary>More models · Check this device</summary>
       <p id="model-help"></p>
       <div id="model-result" role="status" aria-atomic="true">
         <strong id="model-action"></strong>
@@ -294,11 +304,17 @@
       <summary>GSI 🇺🇸 · What should I check?</summary>
       <label>Review mode <select id="gi-model" autocomplete="off">
         <option value="standard">Measured notes</option><option value="local">Built-in language model</option>
+        <option value="tinybert" disabled hidden>TinyBERT · local</option>
         <option value="ollama" disabled hidden>Ollama</option>
       </select></label>
+      <label id="gsi-focus" hidden>Ask about a finding in English
+        <input id="gsi-question" type="text" maxlength="160" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" placeholder="Try “Why is the sound late?”">
+      </label>
       <button class="console-key" type="button" id="gi-read">Explain results</button>
-      <button id="model-open" class="console-key" type="button">Set up a model</button>
-      <p>Review picture gaps, sound, quality and transport together. A model can suggest which finding to check first.</p>
+      <button class="console-key" type="button" id="gsi-quick">Install model · 6 MB</button>
+      <small id="gsi-quick-status" role="status" hidden></small>
+      <button id="model-open" class="console-key" type="button">Model settings</button>
+      <p id="gsi-about">Review measured notes or install TinyBERT to find the closest match to an English question. Scores stay unchanged.</p>
       <small>Fueled by GSI 🇺🇸</small>
       <p id="gi-status" role="status"></p><ol id="gi-notes"></ol>
       <section id="gi-gap" aria-label="Visual gap review" hidden>

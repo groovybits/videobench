@@ -244,7 +244,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     // gentle 0.055 ceiling without scaling the samples sent to the graphs.
     const demoGain=()=>level()/12;
     const percent=make('output',volume.value+'%','speaker-percent');
-    percent.htmlFor.add(volume.id);
+    percent.setAttribute('for',volume.id);
     volume.oninput=()=>{
         percent.textContent=volume.value+'%';
         source?.listen(sound, level());
@@ -278,12 +278,26 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         return sound==='a'?pair.reference:pair.candidate;
     };
     const clip=()=>getResult()?.sequences[sound==='a'?0:1];
-    // Interpolate within the displayed interval. A skipped index is not
-    // necessarily missing audio: A's timeline already includes its hold.
-    const sourceTime=()=>idx()==null?null:(clip()[idx()].timeUs+elapsed)/1e6;
-    let correctedAt=-Infinity, audioStamp=null, cueOffset=0, awaitingSample=false;
-    // Only a real change of source mapping should ever re-cue native sound.
+    let correctedAt=-Infinity, audioStamp=null, cueOffset=0, previousPosition=0;
+    let reviewOffset=null, audioEnd=Infinity;
     const mapOffset=(position=current)=>idx(position)==null?null:clip()[idx(position)].timeUs-clock(position);
+    // Show gaps is a continuous listen. Anchor only on Play, speaker change
+    // or loop. A manual cue inside a one-sided gap advances from this deck's
+    // last picture, or from its selected in-point if there was no picture yet.
+    function anchorAudio() {
+        previousPosition=current;
+        previous=idx()??-1;
+        reviewOffset=null;
+        audioEnd=Infinity;
+        if(solo!==null || !getReview())return;
+        const r=getResult(), start=r.starts?.[sound]??clip()[0].timeUs;
+        const duration=r.metadata?.[sound==='a'?0:1]?.analysisDuration;
+        if(Number.isFinite(duration))audioEnd=start/1e6+duration;
+        while(previousPosition>=0 && idx(previousPosition)==null)previousPosition--;
+        previous=previousPosition<0?-1:idx(previousPosition);
+        reviewOffset=previousPosition<0?start:mapOffset(previousPosition);
+    }
+    const sourceTime=()=>((reviewOffset===null?clip()[idx()].timeUs:reviewOffset+clock(current))+elapsed)/1e6;
     // A one-pair lag can trigger two decoder flushes within 125 ms. Keep B
     // continuous only if both neighbours confirm the current audio offset.
     // The picture map and the timing-jump indicator still show both changes.
@@ -309,7 +323,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     }
     function silence() {
         token++;
-        previous=-1;awaitingSample=false;
+        previous=-1;
         if(audio) {
             audio.onloadedmetadata=audio.onerror=null;
             audio.pause();audio.removeAttribute('src');audio.load();audio=null;
@@ -360,7 +374,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     function startAudio() {
         silence();announce();
         if(sound==='off'||!playing)return;
-        if(idx()==null){awaitingSample=true;return}
+        anchorAudio();
+        if(sourceTime()>=audioEnd)return;
         const stamp=token;
         function failed() {if(stamp===token){silence();hint.textContent='Sound unavailable · try another source or codec'}}
         try {
@@ -369,7 +384,6 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
                 ctx=new AudioContext();
                 const buffer=ctx.createBuffer(1,samples.length,sampleRate);
                 buffer.copyToChannel(samples,0);
-                previous=idx();
                 cueTone(buffer);
                 ctx.resume().catch(failed);
                 return;
@@ -383,7 +397,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
             a.onloadedmetadata=()=>{
                 if (stamp!==token) return;
                 const target=sourceTime();
-                if (target==null) return;
+                if (target>=audioEnd) {a.pause();return}
                 if (Math.abs(a.currentTime-target)>.015) cueAudio(target);
                 else {
                     cueOffset=mapOffset();
@@ -392,24 +406,24 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
                 }
                 if(a.playbackRate!==rate)a.playbackRate=rate;
             };
-            previous=idx();
             a.play().catch(failed);
         } catch { failed() }
     }
-    function followAudio(from) {
+    function followAudio() {
         if(!playing||sound==='off')return;
         const n=idx();
         // A picture on the opposite deck is not a sound anchor. Keep the
         // audio decoder running until the next real clock on this deck.
         if(n==null)return;
-        if(awaitingSample){startAudio();return}
-        const shift=previous<0?0:Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(from)));
-        const jumped=previous>=0 && (n-previous!==current-from || shift>15000);
+        const shift=previous<0?0:Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(previousPosition)));
+        const jumped=previous>=0 && (n-previous!==current-previousPosition || shift>15000);
         previous=n;
-        if(jumped){
-            changes++;announce();
-            if(toneSource && shift>15000)cueTone(toneSource.buffer);
-        }
+        previousPosition=current;
+        if(jumped){changes++;announce()}
+        // The review map includes every picture. Rejoining a pair may put its
+        // PTS behind the speaker. Do not replay or skip sound to chase it.
+        if(reviewOffset!==null)return;
+        if(toneSource && shift>15000)cueTone(toneSource.buffer);
         // Keep reporting every map jump, but don't flush the audio decoder
         // for cadence jitter or while a previous correction is still settling.
         if(!audio || audio.readyState<1 || audio.seeking)return;
@@ -461,6 +475,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
             const stamp=Math.round(audio.currentTime*1e6);
             if(audioStamp!==null && stamp>=audioStamp)advance=stamp-audioStamp;
             audioStamp=stamp;
+            if(audio.currentTime>=audioEnd)audio.pause();
         } else audioStamp=null;
         elapsed+=advance;
         const n=count();
@@ -474,15 +489,15 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
             elapsed-=dt;
             due++;
         }
-        if(due!==from){seek(due);followAudio(from)}
+        if(due!==from){seek(due);followAudio()}
         if(due===n-1 && elapsed>=Math.max(1,clock(due)-clock(due-1))){
             if(loop){
                 seek(0);elapsed=0;
                 // Reuse the decoder or tone buffer across loops.
-                if (sound!=='off' && idx()==null) startAudio();
-                else if (toneSource) {previous=idx();cueTone(toneSource.buffer)}
+                if (sound!=='off') anchorAudio();
+                if (toneSource) cueTone(toneSource.buffer);
                 else if (audio && audio.readyState>=1) {
-                    previous=idx();cueAudio(sourceTime());
+                    cueAudio(sourceTime());
                     if(audio.paused)resumeAudio();
                 } else startAudio();
             }

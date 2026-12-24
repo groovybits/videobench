@@ -4,6 +4,7 @@ import Foundation
 import FoundationModels
 #endif
 
+// Share this file directly between native macOS and iOS targets.
 // Only these measured conditions can reach the on-device model. Page text,
 // media, paths and user prompts are never part of a request.
 enum NativeNoteModel {
@@ -21,7 +22,7 @@ enum NativeNoteModel {
 
     static var availability: String {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
+        if #available(iOS 26.0, macOS 26.0, *) {
             switch SystemLanguageModel.default.availability {
             case .available: return "available"
             case .unavailable(.appleIntelligenceNotEnabled): return "disabled"
@@ -36,7 +37,7 @@ enum NativeNoteModel {
 
     static func rank(_ keys: [String]) async -> Int? {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *), (2...7).contains(keys.count),
+        if #available(iOS 26.0, macOS 26.0, *), (2...7).contains(keys.count),
            keys.allSatisfy({ $0.utf8.count <= 12 && notes[$0] != nil }),
            !Task.isCancelled, availability == "available" {
             let lines = keys.enumerated().map { "\($0.offset) · \(notes[$0.element]!)" }

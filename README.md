@@ -25,6 +25,8 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 
 [Choose your checks](https://ensomnia.net/lab/videobench/#analyzers). Tap **Everything**, read the proposed settings and choose **Apply settings → Done**. Look for a hitch in motion, a late sound or a change in detail, then inspect the corresponding measurements. No model setup is needed. On the current main branch, you can also [use a local Ollama model](ANALYZERS.md#use-ollama) in the Mac app or a local browser installation.
 
+**On your phone or computer** open [GSI 🇺🇸 setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. VideoBench verifies TinyBERT and selects it automatically. After a comparison, ask a question in **Report → GSI 🇺🇸**, then tap **Explain results**. The model finds the closest report entry. The measurements stay intact. This feature is in the web player and on main after 0.2.0.
+
 The [analyzers](ANALYZERS.md) show observations from your clips. Optional local models can flag packet error patterns or bring a relevant observation to the top. Open **Report → GSI 🇺🇸 → Explain results** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.
 
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
