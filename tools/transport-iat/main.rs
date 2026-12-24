@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 #[path = "lib.rs"]
 pub mod iat;
-use iat::DatagramIat;
+use iat::{DatagramIat, IatWindow};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 
 const HELP: &str = "transport-iat --listen IPv4:PORT --mode udp|rtp [--interface IPv4] [--source IPv4:PORT] [--seconds 1..30] [--sample new.ts]\nUse a specific local address or a multicast group with a specific local interface. RTP expects MPEG-TS payload type 33. Default 5 seconds.";
 const TS: usize = 188;
+const MAX_SECONDS: u64 = 30;
+const WINDOW_MS: u64 = 250;
+const WINDOW_NS: u64 = WINDOW_MS * 1_000_000;
 const MAX_SAMPLE: usize = 32 * 1024 * 1024;
 const MAX_INPUT: usize = 128 * 1024 * 1024;
 const MAX_DATAGRAMS: u64 = 100_000;
@@ -65,7 +68,7 @@ fn parse(args: &[String]) -> Result<Config> {
         .map_err(|_| HELP)?;
     let sample = opts.remove("--sample").map(PathBuf::from);
     if !opts.is_empty()
-        || !(1..=30).contains(&seconds)
+        || !(1..=MAX_SECONDS).contains(&seconds)
         || listen.port() < 1024
         || (!host(listen.ip()) && !listen.ip().is_multicast())
         || listen.ip().is_multicast() != interface.is_some()
@@ -165,7 +168,49 @@ struct Stats {
     duplicates: u64,
 }
 
+// The socket clock starts at zero. One fixed row per quarter second makes
+// a quiet period visible without keeping addresses, payloads or event logs.
+#[derive(Default, Clone)]
+struct ArrivalBin {
+    iat: IatWindow,
+    ts_packets: u64,
+    continuity_errors: u64,
+    transport_errors: u64,
+    rtp_gap_slots: u64,
+}
+
+fn optional(n: Option<u64>) -> String {
+    n.map_or_else(|| "null".to_owned(), |x| x.to_string())
+}
+
+fn mean(w: &IatWindow) -> String {
+    w.mean_ns()
+        .map_or_else(|| "null".to_owned(), |n| n.to_string())
+}
+
+impl ArrivalBin {
+    fn json(&self, rtp: bool) -> String {
+        let w = &self.iat;
+        format!(
+            concat!(
+                r#"{{"datagrams":{},"intervals":{},"min_ns":{},"mean_ns":{},"max_ns":{},"#,
+                r#""ts_packets":{},"continuity_errors":{},"transport_errors":{},"rtp_gap_slots":{}}}"#
+            ),
+            w.datagrams,
+            w.intervals,
+            optional(w.min_ns),
+            mean(w),
+            optional(w.max_ns),
+            self.ts_packets,
+            self.continuity_errors,
+            self.transport_errors,
+            optional(rtp.then_some(self.rtp_gap_slots))
+        )
+    }
+}
+
 struct Flow {
+    bins: Vec<ArrivalBin>,
     peer: Option<SocketAddrV4>,
     rtp: bool,
     stream: Option<(u32, u16)>,
@@ -177,6 +222,10 @@ struct Flow {
 impl Flow {
     fn new(config: &Config) -> Self {
         Self {
+            bins: vec![
+                ArrivalBin::default();
+                config.duration.as_millis().div_ceil(WINDOW_MS as u128) as usize
+            ],
             peer: config.source,
             rtp: config.rtp,
             stream: None,
@@ -223,7 +272,10 @@ impl Flow {
             bytes.extend_from_slice(ts);
         }
         self.peer = Some(peer);
-        let _ = s.iat.observe(Some(ns));
+        // Give a crossing interval to the second datagram, even after
+        // several empty bins. Never reset or drain the whole-flow counter.
+        let delta = s.iat.observe(Some(ns));
+        let before = (s.cc_errors, s.tei, s.rtp_gaps);
         if let Some((id, seq, _)) = rtp {
             // Track forward gaps modulo 2^16. A late packet never moves
             // the high-water mark backwards or rewrites the sample.
@@ -265,13 +317,40 @@ impl Flow {
             }
             *last = Some((p.try_into().unwrap(), false));
         }
+        if let Some(bin) = self.bins.get_mut((ns / WINDOW_NS) as usize) {
+            bin.iat.datagrams += 1;
+            if let Some(interval) = delta {
+                bin.iat.record_interval(interval);
+            }
+            bin.ts_packets += (ts.len() / TS) as u64;
+            bin.continuity_errors += s.cc_errors - before.0;
+            bin.transport_errors += s.tei - before.1;
+            bin.rtp_gap_slots += s.rtp_gaps - before.2;
+        }
         true
     }
 
     fn report(&self, reason: &str, elapsed: Duration) -> String {
         let s = &self.stats;
         let w = s.iat.window();
-        let number = |n: Option<u64>| n.map_or_else(|| "null".to_owned(), |x| x.to_string());
+        // recv_from may time out just past the deadline. Clamp to the
+        // configured duration, or trim the tail on a byte or count stop.
+        let used = elapsed
+            .as_nanos()
+            .div_ceil(WINDOW_NS as u128)
+            .min(self.bins.len() as u128) as usize;
+        // A coarse clock may return the very same time for the last
+        // receive and the stop. Keep a packet right on a bin boundary.
+        let occupied = self
+            .bins
+            .iter()
+            .rposition(|b| b.iat.datagrams != 0)
+            .map_or(0, |i| i + 1);
+        let bins = self.bins[..used.max(occupied)]
+            .iter()
+            .map(|b| b.json(self.rtp))
+            .collect::<Vec<_>>()
+            .join(",");
         let mode = if self.rtp { "rtp" } else { "udp" };
         let rtp = if self.rtp {
             format!(
@@ -281,15 +360,13 @@ impl Flow {
         } else {
             "null".into()
         };
-        let mean = w
-            .mean_ns()
-            .map_or_else(|| "null".to_owned(), |n| n.to_string());
         format!(
             concat!(
                 r#"{{"schema":"transport-iat/1","mode":"{}","stop":"{}","elapsed_ms":{},"#,
                 r#""received":{},"accepted":{},"invalid":{},"filtered":{},"sample_limit_drops":{},"socket_drops":null,"#,
                 r#""rtp":{},"ts_packets":{},"transport_errors":{},"continuity_errors":{},"#,
                 r#""discontinuities":{},"duplicates":{},"sample_bytes":{},"#,
+                r#""timeline":{{"window_ms":{},"bins":[{}]}}, "#,
                 r#""iat":{{"clock":"socket-receive-monotonic","intervals":{},"equal_timestamps":{},"min_ns":{},"mean_ns":{},"max_ns":{}}}}}"#
             ),
             mode,
@@ -307,11 +384,13 @@ impl Flow {
             s.resets,
             s.duplicates,
             self.bytes.as_ref().map_or(0, Vec::len),
+            WINDOW_MS,
+            bins,
             w.intervals,
             w.equal_timestamps,
-            number(w.min_ns),
-            mean,
-            number(w.max_ns)
+            optional(w.min_ns),
+            mean(&w),
+            optional(w.max_ns)
         )
     }
 }

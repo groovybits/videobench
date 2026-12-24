@@ -20,6 +20,17 @@ pub struct IatWindow {
 }
 
 impl IatWindow {
+    pub(crate) fn record_interval(&mut self, delta: u64) {
+        // At most u64::MAX intervals of at most u64::MAX ns fit in a u128.
+        if self.intervals < u64::MAX {
+            self.intervals += 1;
+            self.total_ns += u128::from(delta);
+            self.min_ns = Some(self.min_ns.map_or(delta, |min| min.min(delta)));
+            self.max_ns = Some(self.max_ns.map_or(delta, |max| max.max(delta)));
+            self.equal_timestamps += u64::from(delta == 0);
+        }
+    }
+
     pub fn mean_ns(&self) -> Option<f64> {
         (self.intervals != 0).then(|| self.total_ns as f64 / self.intervals as f64)
     }
@@ -49,14 +60,7 @@ impl DatagramIat {
             stats.clock_regressions = stats.clock_regressions.saturating_add(1);
             return None;
         };
-        // At most u64::MAX intervals of at most u64::MAX ns fit in a u128.
-        if stats.intervals < u64::MAX {
-            stats.intervals += 1;
-            stats.total_ns += u128::from(delta);
-            stats.min_ns = Some(stats.min_ns.map_or(delta, |min| min.min(delta)));
-            stats.max_ns = Some(stats.max_ns.map_or(delta, |max| max.max(delta)));
-            stats.equal_timestamps += u64::from(delta == 0);
-        }
+        stats.record_interval(delta);
         Some(delta)
     }
 

@@ -28,6 +28,44 @@ def udp():
     return sock
 
 
+def check_timeline(info, mode):
+    timeline = info["timeline"]
+    bins = timeline["bins"]
+    assert info["stop"] == "deadline"
+    assert timeline["window_ms"] == 250 and len(bins) == 4
+    iat = info["iat"]
+    assert sum(b["datagrams"] for b in bins) == info["accepted"]
+    assert sum(b["intervals"] for b in bins) == iat["intervals"]
+    for field in ("ts_packets", "continuity_errors", "transport_errors"):
+        assert sum(b[field] for b in bins) == info[field]
+
+    # The scheduler determines the occupied windows. The second datagram
+    # owns an interval even when the previous arrival was in another window.
+    first = 0
+    measured = []
+    for b in bins:
+        end = first + b["datagrams"]
+        assert first <= end <= len(groups)
+        assert b["intervals"] == b["datagrams"] - int(first == 0 and end > 0)
+        assert b["ts_packets"] * 188 == sum(map(len, groups[first:end]))
+        assert b["continuity_errors"] == b["transport_errors"] == 0
+        if mode == "rtp":
+            # The sender skips exactly one sequence number at index four.
+            assert b["rtp_gap_slots"] == int(first <= 4 < end)
+        else:
+            assert b["rtp_gap_slots"] is None
+        if b["intervals"]:
+            assert 0 <= b["min_ns"] <= b["mean_ns"] <= b["max_ns"]
+            measured.append(b)
+        else:
+            assert b["min_ns"] is b["mean_ns"] is b["max_ns"] is None
+        first = end
+    assert min(b["min_ns"] for b in measured) == iat["min_ns"]
+    assert max(b["max_ns"] for b in measured) == iat["max_ns"]
+    mean = sum(b["mean_ns"] * b["intervals"] for b in measured) / iat["intervals"]
+    assert abs(mean - iat["mean_ns"]) < 1  # Allow sub-nanosecond rounding.
+
+
 for mode in ["udp", "rtp"]:
     with tempfile.TemporaryDirectory() as folder, udp() as sender, udp() as other:
         with udp() as reserve:
@@ -55,7 +93,8 @@ for mode in ["udp", "rtp"]:
         assert info["continuity_errors"] == info["transport_errors"] == 0
         assert info["accepted"] == len(groups) == info["iat"]["intervals"]+1
         assert info["rtp"] == ({"gap_slots": 1, "late_or_duplicate": 0} if mode == "rtp" else None)
+        check_timeline(info, mode)
         refusal = subprocess.run(args, capture_output=True, timeout=3)
         assert refusal.returncode == 1 and out.read_bytes() == video
         print("PASS", mode, "loopback", len(groups), "datagrams,", len(video)//188,
-              "TS packets, original sample bytes, peer filter and overwrite refusal")
+              "TS packets, four IAT windows, original sample bytes, peer filter and overwrite refusal")

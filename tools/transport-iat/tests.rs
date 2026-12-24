@@ -167,3 +167,43 @@ fn sample_stops_before_splitting_datagram() {
     assert_eq!(f.bytes.unwrap().len(), MAX_SAMPLE - TS);
     assert_eq!((f.stats.dropped, f.stats.packets), (1, 0));
 }
+
+#[test]
+fn observed_arrivals_are_not_packet_clocks() {
+    let mut f = flow("udp");
+    let pair = [packet(0), packet(1)].concat();
+    f.receive(peer(1), &pair, WINDOW_NS - 1);
+    f.receive(peer(2), &pair, WINDOW_NS);
+    f.receive(peer(1), &[0; TS], WINDOW_NS);
+    f.receive(peer(1), &packet(3), WINDOW_NS);
+    f.receive(peer(1), &packet(4), WINDOW_NS);
+    f.receive(peer(1), &packet(5), 3 * WINDOW_NS);
+    let b = &f.bins;
+    assert_eq!((b[0].iat.datagrams, b[0].ts_packets), (1, 2));
+    assert_eq!(b[0].iat.mean_ns(), None);
+    assert_eq!((b[1].iat.datagrams, b[1].iat.intervals), (2, 2));
+    assert_eq!((b[1].iat.min_ns, b[1].iat.max_ns), (Some(0), Some(1)));
+    assert_eq!(b[1].continuity_errors, 1);
+    assert_eq!(b[2].iat.datagrams, 0);
+    assert_eq!(b[2].iat.mean_ns(), None);
+    assert_eq!(b[3].iat.min_ns, Some(2 * WINDOW_NS));
+    assert_eq!(f.stats.iat.window().datagrams, 4);
+    assert_eq!(f.stats.iat.window().intervals, 3);
+    let short = f.report("input-limit", Duration::from_millis(750));
+    assert_eq!(short.matches("\"datagrams\":").count(), 4);
+    assert!(short.contains("\"rtp_gap_slots\":null"));
+}
+
+#[test]
+fn timeline_counts_rtp_steps_and_limits_idle_tail() {
+    let mut f = flow("rtp");
+    f.receive(peer(1), &rtp(65535), 1);
+    f.receive(peer(1), &rtp(1), WINDOW_NS);
+    f.receive(peer(1), &rtp(0), WINDOW_NS + 1);
+    assert_eq!((f.bins[0].rtp_gap_slots, f.bins[1].rtp_gap_slots), (0, 1));
+    assert_eq!(f.stats.late_or_duplicate, 1);
+    let row_count = (5_000 / WINDOW_MS) as usize;
+    let json = f.report("deadline", Duration::from_millis(5050));
+    assert_eq!(json.matches("\"datagrams\":").count(), row_count);
+    assert_eq!(f.stats.iat.window().datagrams, 3);
+}

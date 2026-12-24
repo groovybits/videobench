@@ -1,5 +1,10 @@
 # GroovyVideoBench changes
 
+## Beta 15.1 development · UDP and RTP arrival timing
+
+* The native [transport sampler](tools/transport-iat/README.md#inspect-the-arrival-timeline) now reports quarter-second windows. Compare delivery timing with TS packet counts, transport errors, continuity errors and RTP sequence gaps. Empty intervals remain unknown.
+* [Generated loopback checks](tools/transport-iat/loopback.py) compare the window totals with the entire flow and verify the saved TS bytes. This step adds data for the live display. The public player remains on Beta 14.
+
 ## Beta 14 · Saved experiments and exports
 
 The browser and Mac build 14.0 include the four development steps below. The underlying FrameAlign, FFmpeg PHAlign and archive package versions are unchanged.

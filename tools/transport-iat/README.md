@@ -24,6 +24,14 @@ Exit 0 means at least one accepted datagram, 2 means none, and 1 signals a confi
 - `continuity_errors` counts unexpected TS counters per non-null PID. Payload increments the counter, adaptation-only packets retain it, and one identical payload repeat counts separately. A transport error or explicit discontinuity resets that PID’s baseline.
 - `iat` measures elapsed time between accepted datagrams using a monotonic clock immediately after socket reads. Nanoseconds are the unit. Socket buffering and scheduling affect the observed spacing. This is neither hardware arrival timing nor RTP jitter. Missing intervals have null statistics.
 
+## Inspect the arrival timeline
+
+**Beta 15.1 development.** The final JSON report adds `timeline.window_ms` (250) and `timeline.bins`. Read rows in order from the start of the capture. For example, row 0 covers the first quarter second. Row 1 starts at 250 ms. A 30-second run needs at most 120 rows. The last row may be partial when an input limit stops the run.
+
+Each row counts accepted `datagrams` and `ts_packets`. Each interval belongs to the row of its second datagram, including the first arrival after a pause. When `intervals` is zero, `min_ns`, `mean_ns` and `max_ns` are null. Leave that part of the graph blank. An observed interval of zero is a real value. The first datagram contributes to traffic counts even though it has no preceding interval.
+
+Inspect `transport_errors`, `continuity_errors` and `rtp_gap_slots` separately. Raw UDP has no RTP sequence numbers, so `rtp_gap_slots` is null. To locate a window in the saved sample, sum the packet counts of all earlier windows and multiply by 188 for the byte offset. A pause alone cannot establish whether packets were lost. The CLI emits a single report when sampling ends.
+
 ## Reuse the offline counter
 
 The standalone library accepts timestamps only and does not open any sockets.

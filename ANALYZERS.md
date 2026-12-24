@@ -79,6 +79,8 @@ The [generated controls](tests/quality/scene-review.mjs) find one moving repeat 
 
 ## Capture a bounded sample
 
+**Beta 15.1 development** · The native receiver reports [arrival timing in 250 ms windows](tools/transport-iat/README.md#inspect-the-arrival-timeline) alongside packet and error counts. The timing comes from the socket at capture. Keep the report with the sample to preserve that evidence.
+
 Use the native [UDP multicast and RTP sampler](tools/transport-iat/README.md) or [HLS, RTSP and SRT helper](tools/live-sample/README.md). Select the resulting recording for analysis. These are opt-in command-line tools. The hosted page cannot join a multicast group or capture an interface.
 
 Inter-arrival time (IAT) is measured once per received datagram per flow. Socket timestamps include scheduling delays. PCR spacing tracks the coded clock inside the transport stream. Bytes read from a plain TS file do not reconstruct network timing. The [Rust capture probe](https://github.com/groovybits/rscap) is a reference for the planned capture-time adapter. No pcap listener starts with the bench.
