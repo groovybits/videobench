@@ -4,7 +4,7 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
-**Mac build 18.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
+**Mac build 19.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
 
 After comparing clips, choose **Report → GSI 🇺🇸 → Explain results**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 

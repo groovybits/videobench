@@ -33,9 +33,77 @@ docker compose -f compose.live.yaml run --rm live srt --connect --seconds 5 --ou
 
 Load `recordings/example.ts` on either deck. Use [UDP or RTP](tools/transport-iat/README.md) for arrival timing, or see the [SRT, HLS and RTSP inputs](tools/live-sample/README.md). Run VMAF on finished recordings only.
 
-### Optional offline TapeDeck storage
+## Test a recorded program on two workers
 
-Install [TapeDeck 0.2.3](https://github.com/groovybits/tapedeck/tree/ead272f39c702289aba6de76157e08bbb8ff8847) with a current Rust toolchain on macOS or Linux. The first build needs internet access. The commands below use the TapeDeck revision pinned by this release and a new local install directory. The manifest key for the library is `gallery`.
+Use a private local copy of the source on macOS or Linux with Python 3.11+, SQLite, FFprobe and FFmpeg with libx264 and `-stats_mux_pre`. Keep the master, queue and export off shared drives and out of version control.
+
+To work without a model, container or live feed, run `python3 -B tools/serve.py --port 8081` in a second terminal from the same source folder and open [the local player](http://127.0.0.1:8081/videobench/).
+
+Use a finished recording at `recordings/example.ts`. To practice without a feed, generate a five-second multiplex with two silent H.264 programs instead.
+
+```sh
+mkdir -p recordings
+ffmpeg -nostdin -v error -n -f lavfi -i color=blue:s=320x180:r=24:d=5 \
+  -f lavfi -i testsrc2=s=640x360:r=24:d=5 -map 0:v -map 1:v \
+  -c:v libx264 -pix_fmt yuv420p -g 24 -streamid 0:256 -streamid 1:512 \
+  -program program_num=101:st=0 -program program_num=202:st=1 recordings/example.ts
+```
+
+In VideoBench, [choose a program](ANALYZERS.md#choose-a-transport-program) and inspect **MPEG-TS**. Keep the original TS, any receiver report and your notes on the program, video PID, packet and picture time. The generated sample has no receiver timing. Check the video `id` under the matching `program_id` before copying it.
+
+```sh
+ffprobe -v error -f mpegts -show_entries program=program_id:program_stream=id,codec_type,codec_name \
+  -of json recordings/example.ts
+```
+
+The moving pattern is program 202, video PID 512 (`0x200`). For your own progressive SDR H.264 recording, substitute the confirmed video PID. The workers need a self-contained MP4 or MOV. Copy the selected video into a new MP4 without re-encoding and check that it decodes.
+
+```sh
+ffmpeg -nostdin -v error -n -xerror -f mpegts -i recordings/example.ts \
+  -map '0:i:0x200' -c:v copy -an recordings/master.mp4
+ffmpeg -nostdin -v error -xerror -i recordings/master.mp4 -map 0:v:0 -f null -
+```
+
+If either command reports errors or the expected picture is missing, keep the recording for packet analysis and use a clean capture for this test. Check the picture time on the MP4. The recipe counts from the first displayed picture, which can differ from the start of the receiver clock. The MP4 carries no audio or transport evidence.
+
+Save this as `recordings/sweep.json`. It compares four quality settings from second 1 up to second 4. To investigate a different picture, adjust the whole-second start and length to include it.
+
+```json
+{
+  "schema": "videobench.sweep.v1",
+  "start_seconds": 1,
+  "seconds": 3,
+  "variants": [
+    {"crf": 18, "preset": "fast"},
+    {"crf": 22, "preset": "fast"},
+    {"crf": 26, "preset": "fast"},
+    {"crf": 30, "preset": "fast"}
+  ]
+}
+```
+
+Initialize the queue once. The command creates a new folder called `run`.
+
+```sh
+python3 -IB tools/variant-queue.py init run recordings/master.mp4 recordings/sweep.json
+```
+
+To watch progress, stop the second terminal’s server with Control-C. Run `python3 -B tools/serve.py --variant-queue run --port 8081`, reload [the local player](http://127.0.0.1:8081/videobench/) and choose **Workers**. Only use this monitor on a trusted computer. Anyone with access can cancel or retry jobs.
+
+Start both workers in the first terminal.
+
+```sh
+python3 -IB tools/variant-queue.py worker run --name first &
+python3 -IB tools/variant-queue.py worker run --name second &
+wait
+python3 -IB tools/variant-queue.py status run --verify
+```
+
+After an interruption, repeat just the worker and status commands on the same queue. [Retry failed or cancelled jobs](tools/VARIANT-QUEUE.md#inspect-and-recover) before starting workers again. Look for `"verified":true` and four finished jobs. [Export the run and reopen it in TapeDeck](tools/QUEUE-TAPE.md). For this sample, check A starts at 1 second, B at 0 and the length is 3 seconds. Keep the TS and receiver evidence separately. The experiment uses the MP4 as its master.
+
+## Optional offline TapeDeck storage
+
+Install [TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/4972465f4d81ac3d82d2de104347431e37e8291a) with a current Rust toolchain on macOS or Linux. The first build needs internet access. The commands below use the TapeDeck revision pinned by this release and a new local install directory. The manifest key for the library is `gallery`.
 
 ```sh
 rev=$(python3 -c 'import json; print(json.load(open("suite.json"))["components"]["gallery"]["revision"])')
@@ -44,21 +112,22 @@ export PATH="$PWD/../tapedeck-cli/bin:$PATH"
 tapedeck --version
 ```
 
-To archive the sample from the previous step, choose a private library folder outside the checkout. TapeDeck copies the recording and prints its tape ID. Keep the ID and your original.
+To archive the original sample, choose a private library folder outside the checkout. TapeDeck rejects paths containing `..`, so the example resolves the parent directory first. TapeDeck copies the recording and prints its tape ID. Keep the ID and your original.
 
 ```sh
-tapedeck add ../library "Test capture" recordings/example.ts
-tapedeck serve ../library
+STUDIO=$(cd .. && pwd -P)
+tapedeck add "$STUDIO/library" "Test capture" recordings/example.ts
+tapedeck serve "$STUDIO/library"
 ```
 
 Open [the local library](http://127.0.0.1:8787/) and press Control-C in the terminal when finished. Playback depends on browser codec support. For packet analysis open the original TS in VideoBench. To save encodes and measurements together, [import an experiment](tools/QUEUE-TAPE.md#open-in-native-tapedeck).
 
-The library works without a server or cloud account. For a second copy, [configure private MinIO or S3](https://github.com/groovybits/tapedeck/blob/suite-v0.2.3/docs/native-storage.md), create a dedicated bucket and set the client credentials in your environment. Set `TAPE_ID` to the 64-character ID from `add`. Save and restore explicitly into a separate local library.
+The library works without a server or cloud account. For a second copy, [configure private MinIO or S3](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/native-storage.md), create a dedicated bucket and set the client credentials in your environment. Set `TAPE_ID` to the 64-character ID from `add`. Save and restore explicitly into a separate local library.
 
 ```sh
-tapedeck save ../library "$TAPE_ID" studio/experiments
-tapedeck restore ../restored "$TAPE_ID" studio/experiments
-tapedeck verify ../restored "$TAPE_ID"
+tapedeck save "$STUDIO/library" "$TAPE_ID" studio/experiments
+tapedeck restore "$STUDIO/restored" "$TAPE_ID" studio/experiments
+tapedeck verify "$STUDIO/restored" "$TAPE_ID"
 ```
 
 ## Upgrade the player and reopen an experiment

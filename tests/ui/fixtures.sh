@@ -6,6 +6,7 @@ trap 'rm -rf "$dir"' EXIT
 (
     cd "$dir"
     encode() { ffmpeg -nostdin -loglevel error -n "$@"; }
+    if [ "${1:-}" = empty ]; then exit 0; fi
     if [ "${1:-}" = quality ] || [ "${1:-}" = quality-short ]; then
         model=vmaf_v1.0.16_3d0h.json
         folder=share/libvmaf/model/vmaf_v1.0.16
@@ -26,6 +27,7 @@ trap 'rm -rf "$dir"' EXIT
 
     encode -f lavfi -i 'testsrc2=size=640x360:rate=24:duration=2' -an -c:v libx264 -crf 13 -threads 2 a.mp4
     encode -i a.mp4 -vf "select='not(eq(n,15))',setpts=N/(24*TB)" -an -c:v libx264 -crf 21 -threads 2 b.mp4
+    if [ "${1:-}" = video ]; then exit 0; fi
     encode -f lavfi -i 'testsrc2=size=256x192:rate=12:duration=5' -an -c:v libx264 -threads 2 long.mp4
     encode -f lavfi -i 'testsrc2=size=240x320:rate=10:duration=1' -an -c:v libvpx-vp9 -threads 2 portrait.webm
     encode -f lavfi -i 'testsrc2=size=1922x160:rate=12:duration=1' -an -c:v libx264 -threads 2 wide.mp4

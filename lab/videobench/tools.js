@@ -16,7 +16,7 @@ function setup() {
         command = 'VIDEOBENCH_JOBS=' + jobs + ' ' + tool + ' -f compose.registry.yaml up -d';
     } else {
         command = tool + ' run --rm -p 127.0.0.1:8080:8080 -e VIDEOBENCH_JOBS=' + jobs +
-            ' ghcr.io/groovybits/videobench:0.2.3';
+            ' ghcr.io/groovybits/videobench:0.3.0';
     }
     el('launch').textContent = command;
     el('setup-instructions').textContent = hint;

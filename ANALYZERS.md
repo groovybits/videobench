@@ -49,6 +49,22 @@ When the report locates a peak in relative audio drift, follow it to **A/V sync*
 
 **Cancel review** returns to the measured order. Choose **Explain results** to retry. Switching modes, editing a question or replacing measurements clears the previous finding list and its plan. A missing or unavailable model leaves the measured notes usable. A remote model request may finish on the paired computer after cancellation. Its late answer is discarded. No plan automatically runs an encode, updates a tape or sends measurements to a paired model.
 
+A transport recording needs one more step before encoding. [Copy the selected service’s video to MP4](INSTALL.md#test-a-recorded-program-on-two-workers) and run four variants on two workers. Keep the TS and arrival report separately. Copying video alone leaves the other programs, audio and packet timing behind.
+
+## Repeat the recording checks
+
+Use Python 3.11+, FFmpeg with libx264, Node.js 24, Playwright with Chromium and a Rust compiler. Set `CHROME_PATH` for a local Chrome executable if needed. From the repository root run
+
+```sh
+tmp=$(mktemp -d)
+rustc --edition=2021 -O tools/transport-iat/main.rs -o "$tmp/transport-iat"
+TRANSPORT_IAT="$tmp/transport-iat" node tests/ui/receiver-path.cjs
+node tests/ui/model-recording.cjs
+```
+
+* [Receiver and player](tests/ui/receiver-path.cjs) generates single-program and two-program recordings. One copy omits a picture. A separate impairment flags one packet on program 202. The receiver measures UDP arrivals on loopback. A finding opens the matching 250 ms window while playback stays on program 101. Replacing the recording with clean bytes of the same length breaks the timing link.
+* [Report recovery](tests/ui/model-recording.cjs) compares 24 pictures with 37 trailing bytes on B. It holds one model request for cancellation and simulates a worker failure. The other ranking requests use the bundled model. The test checks that all four findings, pair evidence and the selected question survive fallback and retry. It does not rate the model’s diagnosis.
+
 ## Listen across a gap
 
 Choose **Show gaps**, pick speaker **A** or **B** and press **Play**. The chosen soundtrack advances continuously even when only the opposite picture is available. After an edit, the displayed pair can move away from that audio clock. Pause and play at a paired picture to cue the sound to that point. A missing partner stays visible and never counts toward a quality score.
@@ -126,7 +142,7 @@ The [generated controls](tests/quality/scene-review.mjs) find one moving repeat 
 
 ## Capture a bounded sample
 
-**Beta 15.1 development** · The native receiver reports [arrival timing in 250 ms windows](tools/transport-iat/README.md#inspect-the-arrival-timeline) alongside packet and error counts. The timing comes from the socket at capture. Keep the report with the sample to preserve that evidence.
+The native receiver reports [arrival timing in 250 ms windows](tools/transport-iat/README.md#inspect-the-arrival-timeline) alongside packet and error counts. The timing comes from the socket at capture. Keep the report with the sample to preserve that evidence.
 
 Use the native [UDP multicast and RTP sampler](tools/transport-iat/README.md) or [HLS, RTSP and SRT helper](tools/live-sample/README.md). Select the resulting recording for analysis. These are opt-in command-line tools. The hosted page cannot join a multicast group or capture an interface.
 

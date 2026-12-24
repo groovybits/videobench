@@ -7,14 +7,19 @@ const {createInterface} = require('node:readline');
 const {chromium,webkit} = require('playwright');
 const mobileWebKit = process.env.VIDEOBENCH_WEBKIT === '1';
 
-async function run(compare) {
-    const dir=execFileSync('sh',[join(__dirname,'fixtures.sh')],{encoding:'utf8'}).trimEnd();
+async function run(compare, fixtures) {
+    const dir=execFileSync('sh',[join(__dirname,'fixtures.sh'),fixtures],{encoding:'utf8'}).trimEnd();
     assert.match(basename(dir),/^videobench\.[a-zA-Z0-9]{8}$/);
     const server=spawn('python3',['-B','tools/serve.py','--port','0'],{
         cwd:join(__dirname,'../..'),stdio:['ignore','pipe','inherit']});
     let browser;
     try {
-        const [url]=await once(createInterface({input:server.stdout}),'line',{signal:AbortSignal.timeout(8000)});
+        // A server that exits before printing its URL must not pass the test.
+        const lines=createInterface({input:server.stdout});
+        const [url]=await Promise.race([
+            once(lines,'line',{signal:AbortSignal.timeout(8000)}),
+            once(server,'exit').then(([code])=>{throw Error('Player exited before start ('+code+')');})
+        ]);
         assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/videobench\/$/);
         browser=mobileWebKit ? await webkit.launch() : await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--mute-audio',
             '--disable-background-networking','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
@@ -36,4 +41,4 @@ async function run(compare) {
         finally {rmSync(dir,{recursive:true,force:true});}
     }
 }
-module.exports=fn=>run(fn).catch(error=>{console.error(error);process.exitCode=1;});
+module.exports=(fn,fixtures='')=>run(fn,fixtures).catch(error=>{console.error(error);process.exitCode=1;});

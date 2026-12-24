@@ -1,6 +1,14 @@
 # Perception Studio changes
 
-## In development · VideoBench 0.2.4
+## Perception Studio 0.3.0
+
+### VideoBench 0.3.0
+
+* **Try a recorded program.** [Start with a five-second multiplex](INSTALL.md#test-a-recorded-program-on-two-workers), choose a program, make four encodes and reopen the verified experiment with TapeDeck 0.3.0. The example copies the chosen video to MP4 without re-encoding. It keeps the original recording intact.
+* **Follow a transport error.** [Reproduce a real receiver window](ANALYZERS.md#repeat-the-recording-checks) with a generated stream. Inspect the affected PID without changing the selected playback program. Cancel or retry model ranking without losing the measurements.
+* **Save a review.** The browser, Mac build 19.0 and player container now share the batch controls introduced in the 0.2.4 player update. FrameAlign and FFmpeg PHAlign use the same matching revisions as 0.2.3.
+
+### VideoBench 0.2.4
 
 * **Open the whole batch.** Choose **TapeDeck → Open folder** in the browser or **File → Open Local Tape** on Mac. Open a completed worker export to keep the master on A and switch between up to six encodes on B. The report follows the selected recipe and shows the number of attempts. Return to an encode to resume its comparison in the current session.
 * **Pick up a review after quitting.** Choose **TapeDeck → Save review**, then reopen the same worker export. See the measurements for each encode, the last selected slot, cues and wipe. Compare again to return to your saved pair or gap when the timeline agrees. [What the review keeps](tools/QUEUE-TAPE.md#resume-a-batch-review).

@@ -1,13 +1,17 @@
 # Reopen an encoding run in TapeDeck
 
-After all jobs in a [variant queue](VARIANT-QUEUE.md) have finished, export into a new local folder outside the queue. Use the Python 3.10+ tools from one checkout. Run the commands from its root.
+Start with a [recorded transport program](../INSTALL.md#test-a-recorded-program-on-two-workers) or a [variant queue](VARIANT-QUEUE.md) named `run`. After all jobs have finished, export into a new local folder outside the queue. Use the Python 3.10+ tools from one checkout. Run the commands from its root.
 
 ```sh
-python3 -IB tools/queue-tape.py export run take-01
-python3 -IB tools/queue-tape.py verify take-01
+receipt=$(python3 -IB tools/queue-tape.py export run take-01) &&
+  PIN=$(printf '%s' "$receipt" | python3 -c 'import json, sys; print(json.load(sys.stdin)["sha256"])') &&
+  printf 'PIN=%s\n' "$PIN" &&
+  python3 -IB tools/queue-tape.py verify take-01 --sha256 "$PIN"
 ```
 
-Keep the printed `sha256` separately. It identifies the exact `Queue.json` from export and binds the original source, the saved sweep and all encodes. Supply this value as `--sha256 "$PIN"` when verifying or opening a restored copy. Without the pin you trust the folder's own index.
+Keep the printed `PIN=…` line separately. Paste it into a new terminal to set the variable again. It identifies the exact `Queue.json` from export and binds the master, saved sweep and all encodes. Supply this value as `--sha256 "$PIN"` when verifying or opening a restored copy. Without the pin you trust the folder's own index.
+
+Open the complete folder to switch encodes and save a batch review. For library storage, [import the export](#open-in-native-tapedeck) and [reopen a verified pair](#reopen-a-verified-comparison).
 
 ## Switch encodes in the browser
 
@@ -46,33 +50,36 @@ The bundle stores the master as `A.mp4`, VB01 as `B.mp4`, then `VB02.mp4` and so
 
 ## Open in native TapeDeck
 
-Install [TapeDeck 0.2.3](../INSTALL.md#optional-offline-tapedeck-storage) and put it on PATH. Keep the SHA-256 printed by export as `PIN`. Give the whole export folder to the importer. The library must be outside the export.
+Install [TapeDeck 0.3.0](../INSTALL.md#optional-offline-tapedeck-storage) and put it on PATH. Use the `PIN` from export. Give the whole export folder to the importer. This uses the same private library as the installation guide. The experiment has its own ID, separate from any archived TS.
 
 ```sh
-tapedeck import-queue ./library "Evening color test" ./take-01 "$PIN"
-tapedeck serve ./library
+STUDIO=$(cd .. && pwd -P)
+imported=$(tapedeck import-queue "$STUDIO/library" "Evening color test" ./take-01 "$PIN") &&
+  TAPE_ID=$(printf '%s' "$imported" | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])') &&
+  printf 'TAPE_ID=%s\n' "$TAPE_ID"
 ```
 
-Open [the local viewer](http://127.0.0.1:8787/). Select the tape and switch variants. The master keeps its original start time. Each encode starts at the beginning of the excerpt. The library retains the sweep, recording hashes, available worker readbacks and cues. Keep the raw export and worker logs if you need additional detail. Press Control-C to stop the viewer.
+To preview the tape, run `tapedeck serve "$STUDIO/library"` and open [the local viewer](http://127.0.0.1:8787/). Select the tape and switch variants. The master keeps its original start time. Each encode starts at the beginning of the excerpt. The library retains the sweep, recording hashes, available worker readbacks and cues. Keep the raw export and worker logs if you need additional detail. Press Control-C to stop the viewer.
 
 ## Reopen a verified comparison
 
-Set `TAPE_ID` to the `id` printed by `import-queue`. Choose a variant from the tape, for example `VB02` for the second encode. Use a fresh output directory each time.
+Keep the printed `TAPE_ID=…` line. After a restart, return to the source folder, run `export PATH="$PWD/../tapedeck-cli/bin:$PATH"` for the installation above and paste the line to select the same experiment. Choose a variant from the tape, for example `VB02` for the second encode. Use a fresh output directory each time.
 
 ```sh
-tapedeck verify ./library "$TAPE_ID"
-tapedeck open ./library "$TAPE_ID" VB02 ./pair-02
+STUDIO=$(cd .. && pwd -P)
+tapedeck verify "$STUDIO/library" "$TAPE_ID" &&
+  tapedeck open "$STUDIO/library" "$TAPE_ID" VB02 ./pair-02
 ```
 
-In browser VideoBench choose **TapeDeck → Open folder…** and select `pair-02`. Alternatively use **Select files…** for both recordings, `Tape.json` and `Review.json` together. The browser checks the files and restores the cues. Open **Report → TapeDeck** for the recipe and available measurements. The pair reader accepts MP4, MOV and WebM up to 256 MiB per file. Keep the tape ID separately so you can identify the intended revision.
+In browser VideoBench choose **TapeDeck**, clear any worker export digest and use **Open folder…** to select `pair-02`. Alternatively use **Select files…** (**Select four files…** in 0.3.0) for both recordings, `Tape.json` and `Review.json` together. The browser checks the files and restores the cues. Open **Report → TapeDeck** for the recipe and available measurements. The pair reader accepts MP4, MOV and WebM up to 256 MiB per file. Keep the tape ID separately so you can identify the intended revision.
 
 To add a measurement, open the pair on the Mac, run a comparison and use **TapeDeck → Save local tape…** to save the measured A/B folder as `measured-02`. Record it against the same variant.
 
 ```sh
-tapedeck record ./library "$TAPE_ID" VB02 ./measured-02
+tapedeck record "$STUDIO/library" "$TAPE_ID" VB02 ./measured-02
 ```
 
-Keep the new ID. Repeat `open` with that ID and a new destination to include the latest numeric preview and history. The previous tape remains available. See [what survives a review](https://github.com/groovybits/tapedeck/blob/suite-v0.2.3/docs/reviews.md) and [private MinIO or S3 backups](https://github.com/groovybits/tapedeck/blob/suite-v0.2.3/docs/native-storage.md).
+Keep the new ID. Repeat `open` with that ID and a new destination to include the latest numeric preview and history. The previous tape remains available. See [what survives a review](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/reviews.md) and [private MinIO or S3 backups](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/native-storage.md).
 
 ## Reproduce the check
 
