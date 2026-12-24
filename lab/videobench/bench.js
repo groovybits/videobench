@@ -1,11 +1,11 @@
 // GroovyVideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes } from './experiment.js?v=blind142';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes } from './experiment.js?v=share144';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gap133';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
-import { mountRatings, mountBlindReview } from './ratings.js?v=blind142';
+import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=share144';
 import { mountConsole, readout } from './console.js?v=gap133';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=ts133';
@@ -93,6 +93,10 @@ const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
 let review=null, gapStep=null;
 const player=transport({getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
+const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
+    const {renditionMetadata}=await import('./quick-encode.js?v=share144');
+    return renditionMetadata(file,signal);
+}});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
     inspectGap: (side,sample) => {
         if(!result?.pairs.length)return;
@@ -3272,13 +3276,15 @@ function pairSummary() {
     });
 }
 function updatePairSummary() {
-    blind.update(encodePair && variants.length===2 && localFiles.a && localFiles.b===variants[activeVariant]?.file ?
+    const pair=encodePair && variants.length===2 && localFiles.a && localFiles.b===variants[activeVariant]?.file ?
         variants.map((item,i)=>{
             const v=desktop?encodePair.recipe.variants[i]:encodePair.tracks[i];
             const rate=desktop?v.bitrate_kbps:v.targetKbps;
             return {file:item.file,outcome:item.outcome,elapsedMs:desktop?item.elapsedMs:v.elapsedMs,
                 setting:rate?rate+' kb/s target':'CRF '+v.crf};
-        }):null,!!task);
+        }):null;
+    blind.update(pair,!!task);
+    delivery.update(pair,!!task);
     const row=$('report-run');
     row.hidden=!encodePair;
     if (!encodePair) {row.replaceChildren();return;}
@@ -3980,7 +3986,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=pair141');
+                const {encodeBrowser}=await import('./quick-encode.js?v=share144');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;

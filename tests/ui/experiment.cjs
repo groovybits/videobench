@@ -313,6 +313,84 @@ localPlayer(async (page,file)=>{
     await q('blind-open').click();
     assert.deepEqual(await download(q('blind-export')),review);
     await q('blind-close').click();
+
+    // Review the reopened encodes. Approval covers only one file, draft and
+    // set of requirements, and must never survive cancelling the dialog.
+    const delivery=q('delivery-view'), approve=q('delivery-approve'), checks=q('delivery-checks');
+    const deliveries=[];
+    const downloaded=item=>deliveries.push(item);
+    page.on('download',downloaded);
+    const locked=async()=>{
+        assert(!await approve.isChecked());
+        for (const id of ['delivery-save','delivery-media']) assert(await q(id).isDisabled(),id);
+    };
+    const openDelivery=async()=>{
+        await q('delivery-open').click();
+        await delivery.waitFor();
+        assert(await delivery.evaluate(el=>el.matches(':modal')));
+        await page.waitForFunction(()=>{
+            const text=document.getElementById('delivery-checks').innerText;
+            return (text.match(/640 × 360/g)||[]).length===2 && (text.match(/Audio · Absent/g)||[]).length===2;
+        },null,{timeout:15000});
+        await locked();
+    };
+    await openDelivery();
+    assert.equal(await q('delivery-shape').inputValue(),'wide');
+    assert.equal(page.viewportSize().width,390);
+    assert(await delivery.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+        el.getBoundingClientRect().width<=innerWidth+1),'Rendition review should fit a narrow viewport');
+    await q('delivery-slot').selectOption('0');
+    await q('delivery-copy').fill('Initial draft');
+    await q('delivery-suggest').click();
+    assert.match(await q('delivery-advice').innerText(),/GSI 🇺🇸 · Local rules/);
+    await q('delivery-draft').click();
+    const firstCopy=await q('delivery-copy').inputValue();
+    assert.match(firstCopy,/Initial draft[\s\S]*640 × 360/);
+    await q('delivery-slot').selectOption('1');
+    assert.equal(await q('delivery-copy').inputValue(),'');
+    await q('delivery-slot').selectOption('0');
+    assert.equal(await q('delivery-copy').inputValue(),firstCopy);
+    await approve.check();
+    await q('delivery-shape').selectOption('vertical');
+    await locked();
+    assert.match(await checks.innerText(),/Target 9:16/);
+    await q('delivery-shape').selectOption('wide');
+    await approve.check();
+    await q('delivery-audio').check();
+    await locked();
+    assert.match(await checks.innerText(),/required/i);
+    await q('delivery-audio').uncheck();
+    await approve.check();
+    await q('delivery-slot').selectOption('1');
+    await locked();
+    await approve.check();
+    await q('delivery-copy').fill('Changed draft');
+    await locked();
+    await approve.check();
+    await q('delivery-close').click();
+    await delivery.waitFor({state:'hidden'});
+    await openDelivery();
+    assert.equal(deliveries.length,0,'Opening, editing and cancelling must never trigger downloads');
+    const caption='Approved local draft · Testing the second encode';
+    await q('delivery-slot').selectOption('1');
+    await q('delivery-copy').fill(caption);
+    await locked();
+    await approve.check();
+    const receipt=await download(q('delivery-save'));
+    assert.equal(receipt.format,'groovy-rendition/1');
+    assert.equal(receipt.slot,2);
+    assert.equal(receipt.goal.shape,'wide');
+    assert.equal(receipt.copy,caption);
+    assert.equal(receipt.evidence.fileBytes,copies[1].length);
+    assert.equal(receipt.sha256,require('node:crypto').createHash('sha256').update(copies[1]).digest('hex'));
+    await approve.check();
+    const [media]=await Promise.all([page.waitForEvent('download'),q('delivery-media').click()]);
+    assert(readFileSync(await media.path()).equals(copies[1]),'Export the approved encode byte for byte');
+    await q('delivery-close').click();
+    await delivery.waitFor({state:'hidden'});
+    page.off('download',downloaded);
+    assert.equal(deliveries.length,2,'Only the requested review and selected encode were downloaded');
+    assert.equal(await q('variant').inputValue(),'0','Local export should leave the selected deck alone');
     const lines=await q('report-run').innerText();
     assert.match(lines,/B1 selected/);
     assert.equal(lines.match(/unpaired/g)?.length,4);
@@ -357,5 +435,5 @@ localPlayer(async (page,file)=>{
     const direct=await saveBoth('Master to two copies');
     assert.deepEqual(direct.run.tracks.map(t=>t.targetKbps),[750,4000]);
     assert.deepEqual(direct.run.tracks.map(t=>t.report),[null,null]);
-    console.log('PASS pair evidence, gap disclosure, validated rates, tape round-trip, blind repeat and tied votes, reveal, mapped export, two-output save, exact media, cues, measured resave, active-only and invalidation');
+    console.log('PASS pair evidence, gap disclosure, validated rates, tape round-trip, blind repeat and tied votes, reveal, mapped export, per-encode drafts, local approval, two-output save, exact media, cues, measured resave, active-only and invalidation');
 });

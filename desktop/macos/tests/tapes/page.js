@@ -82,6 +82,16 @@ async function blindReview() {
         el('blind-results').getClientRects().length,'both identities after reveal');
     el('blind-close').click();
     await wait(()=>!dialog.open,'close blind review');
+    await wait(()=>enabled('delivery-open'),'export review unavailable');
+    el('delivery-open').click();
+    await wait(()=>el('delivery-view').open &&
+        (el('delivery-checks').innerText.match(/320 × 180/g)||[]).length===2 &&
+        enabled('delivery-approve'),'read both local encodes');
+    if (!el('delivery-save').disabled || !el('delivery-media').disabled) throw Error('Unapproved export');
+    el('delivery-approve').click();
+    if (el('delivery-save').disabled || el('delivery-media').disabled) throw Error('Approved export unavailable');
+    el('delivery-close').click();
+    await wait(()=>!el('delivery-view').open,'close export review');
 }
 async function pair() {
     if (phase==='savePair') {

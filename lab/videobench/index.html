@@ -38,16 +38,16 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=blind142">
+<link rel="stylesheet" href="./console.css?v=share144">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=edit143"></script>
+<script type="module" src="./bench.js?v=share144"></script>
 </head>
-<body data-playback-limit-seconds="0" data-player-build="0.2.0-beta.14.3-dev">
+<body data-playback-limit-seconds="0" data-player-build="0.2.0-beta.14.4-dev">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em><small class="lab-motto">The lab that never sleeps.</small></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13" title="View the previous coordinated Beta 13 release">Beta 14.3 dev</a></div><div class="bench-name"><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1><small class="bench-motto">Your video lab. From signal to screen.</small></div></div>
+    <div><div class="eyebrow"><a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13" title="View the previous coordinated Beta 13 release">Beta 14.4 dev</a></div><div class="bench-name"><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1><small class="bench-motto">Your video lab. From signal to screen.</small></div></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" title="Open TapeDeck to save or reopen local tests" aria-haspopup="dialog" aria-controls="tape-window">TapeDeck</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener" aria-label="Tools and setup">Tools<span> &amp; setup</span> ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
@@ -259,6 +259,7 @@
     </div>
     <div id="blind-entry" hidden>
       <button id="blind-open" type="button" aria-haspopup="dialog" aria-controls="blind-review" disabled>Compare blind</button>
+      <button id="delivery-open" type="button" aria-haspopup="dialog" aria-controls="delivery-view" disabled>Check export</button>
       <span id="blind-guide"></span>
     </div>
     <div id="report-run" aria-label="Two-encode experiment" hidden></div>
@@ -581,6 +582,33 @@
   <button type="button" class="console-key" id="forget-results">Delete saved results…</button>
 </dialog>
 <footer><a href="../about/">Christi Kennedy · Ensomnia Labs</a><a href="https://ensomnia.net/lab/roadmap/">Release roadmap</a><a href="https://github.com/groovybits/videobench">Source on GitHub</a><a href="./engine/NOTICE.txt">FrameAlign · LGPL-2.1-or-later</a><a href="./engine/source.zip">Matcher source ↓</a></footer>
+<dialog id="delivery-view" aria-labelledby="delivery-title">
+  <div class="blind-head"><h2 id="delivery-title">Check a rendition</h2><button id="delivery-close" type="button">Close</button></div>
+  <p>Compare the two finished copies against your destination. This review stays local. Nothing is posted.</p>
+  <div class="delivery-grid">
+    <label>Destination shape<select id="delivery-shape">
+      <option value="wide">Widescreen · 16:9</option><option value="vertical">Vertical · 9:16</option><option value="square">Square · 1:1</option>
+    </select></label>
+    <label>Maximum size · MiB<input type="number" min="0.001" step="any" id="delivery-size" placeholder="Optional"></label>
+    <label><input type="checkbox" id="delivery-audio"> Require audio</label>
+    <label><input type="checkbox" id="delivery-captions"> Require a caption track</label>
+  </div>
+  <div id="delivery-checks" class="delivery-grid"></div>
+  <p>Checks separate audio and subtitle tracks. Burned-in and in-band captions need visual review. The profile checks your limits only.</p>
+  <div class="delivery-grid">
+    <label>Local copy<select id="delivery-slot"><option value="0">B1</option><option value="1">B2</option></select></label>
+    <button type="button" id="delivery-suggest">GSI 🇺🇸 · Suggest a setting</button>
+  </div>
+  <p id="delivery-advice" role="status"></p>
+  <label>Post text · optional<textarea id="delivery-copy" rows="3" maxlength="600" autocomplete="off" spellcheck="false" placeholder="Your description of this clip"></textarea></label>
+  <button type="button" id="delivery-draft">Draft from my text and measured size</button>
+  <p id="delivery-state" role="status"></p>
+  <label><input type="checkbox" id="delivery-approve" disabled> I reviewed this copy, text and destination for local export.</label>
+  <div class="delivery-grid">
+    <button type="button" id="delivery-media" disabled>Save video</button>
+    <button type="button" id="delivery-save" disabled>Save review &amp; text</button>
+  </div>
+</dialog>
 <dialog id="blind-review" aria-labelledby="blind-heading">
   <div class="blind-head"><h2 id="blind-heading">Blind comparison</h2>
     <button id="blind-close" type="button">Close</button>

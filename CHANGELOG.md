@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 14.4 development · Check a rendition before saving
+
+* [Compare finished copies](EXPERIMENTS.md#check-an-export) against shape, size, audio and separate caption track requirements. Show measured coverage and preview error alongside missing evidence.
+* Keep draft text separate for each copy. GSI 🇺🇸 uses local rules to suggest a setting and add measured details to a draft.
+* Require fresh approval after changes. Save the chosen MP4 and a separate review with its digest. No external posting.
+
 ## Beta 14.3 development · Reversible decisions
 
 * [Edit reference A](EXPERIMENTS.md#review-a-cut-without-changing-the-master) with measured cues, explicit approval, undo and a silent preview. Review candidate breaks and possible B coverage of an A gap before making a decision.

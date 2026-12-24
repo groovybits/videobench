@@ -606,3 +606,66 @@ export function blindSummary(rows) {
         return {matched,total:rows.length,common,mse:common ? sum/common : null};
     });
 }
+
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Inspect decoded display geometry and local measurements. Nothing here
+// authorizes export, uploads, or makes a platform-specific compliance claim.
+const targets = new Map([['wide','16:9'],['square','1:1'],['vertical','9:16']]);
+const MiB = 1024 * 1024;
+const count = n => Number.isSafeInteger(n) && n >= 0;
+
+function aspect(w,h) {
+    let a=w, b=h;
+    while (b) [a,b]=[b,a%b];
+    return w/a+':'+h/a;
+}
+
+export function renditionCheck(evidence, goal) {
+    const {width,height,fileBytes,elapsedMs,hasAudio,hasCaptions,matched,samples,commonMse}=evidence ?? {};
+    const {shape,needAudio=false,needCaptions=false,maxMiB}=goal ?? {};
+    const lines=[];
+    let ready=true;
+    function check(text, issue) {
+        if (issue) ready=false;
+        lines.push(issue ? 'Check · '+text+' · '+issue : text);
+    }
+
+    const target=targets.get(shape);
+    const geometry=count(width) && width && count(height) && height;
+    const ratio=geometry ? aspect(width,height) : null;
+    check('Framing · '+(ratio ? width+' × '+height+' · '+ratio : 'Unknown'),
+        !target ? 'Choose a target shape' : ratio!==target ? 'Target '+target : '');
+
+    const known=count(fileBytes) && fileBytes>0;
+    const limited=maxMiB!=null;
+    const validLimit=Number.isFinite(maxMiB) && maxMiB>0 && maxMiB<=Number.MAX_SAFE_INTEGER/MiB;
+    const size=known ? fileBytes+' bytes · '+(fileBytes/MiB).toFixed(2)+' MiB' : 'Unknown';
+    check('File · '+size+(limited && validLimit ? ' · Limit '+maxMiB+' MiB' : ''),
+        limited && !validLimit ? 'Invalid size limit' : !known ? 'Verify the output file' :
+        limited && fileBytes>maxMiB*MiB ? 'Over the limit' : '');
+
+    for (const [name,present,required] of [['Audio',hasAudio,needAudio],['Captions',hasCaptions,needCaptions]]) {
+        const status=present===true ? 'Present' : present===false ? 'Absent' : 'Unknown';
+        check(name+' · '+status,typeof required!=='boolean' ? 'Invalid requirement' :
+            required && present!==true ? 'Required for this export' : '');
+    }
+    const valid=count(matched) && count(samples) && matched<=samples && samples>0;
+    const pct=valid ? (100*matched/samples).toFixed(1) : '';
+    const coverage=valid ? matched+' / '+samples+' reference samples · '+
+        (matched<samples && pct==='100.0' ? '<100' : pct)+'%' : 'Unknown';
+    check('Coverage · '+coverage,!valid ? 'Verify sample counts' :
+        matched<samples ? (samples-matched)+' unpaired' : '');
+    const measured=valid && matched>0 && Number.isFinite(commonMse) && commonMse>=0 && commonMse<=65025;
+    check('Preview RGB MSE · '+(measured ? Number(commonMse.toPrecision(5))+' on common pictures' : 'Unknown'),
+        measured ? '' : 'Check shared measurements');
+    lines.push('Encode time · '+(Number.isFinite(elapsedMs) && elapsedMs>=0 ? elapsedMs+' ms' : 'Unknown'));
+    lines.push('Local review only. Check framing, sound and caption timing in playback.');
+    return {ready,lines};
+}
+
+// Preserve the approved words and paragraph breaks for every shape. The
+// caller must render this draft as text and ask for separate approval.
+export function draftCaption(text,shape) {
+    if (!targets.has(shape) || typeof text!=='string') return '';
+    return text.replace(/\r\n?/g,'\n').trim();
+}

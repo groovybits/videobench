@@ -30,24 +30,36 @@ function boxes(view, name, start = 0) {
     }
     return matches;
 }
-async function videoInfo(file, signal, phone = false) {
+async function movieIndex(file, signal, generated = false) {
     const read = async (from, to) => {
         signal?.throwIfAborted();
         const bytes = await file.slice(from, to).arrayBuffer();
         signal?.throwIfAborted();
         return new DataView(bytes);
     };
-    let moov;
+    let moov, payload;
     for (let i = 0, n = 0; i < file.size; n++) {
         check(n < 96, badClock);
         const box = header(await read(i, i + 16), 0, file.size - i);
+        if (generated) {
+            check(n ? ['moov','free','mdat'].includes(box.type) : box.type==='ftyp',badClock);
+            if (box.type==='mdat') {
+                check(!payload && box.end>box.start,badClock);
+                payload={start:i+box.start,end:i+box.end};
+            }
+        }
         if (box.type === 'moov') {
-            check(box.end - box.start <= 8 * MiB, badClock);
+            check(!moov && box.end - box.start <= 8 * MiB, badClock);
             moov = await read(i + box.start, i + box.end);
-            break;
+            if (!generated) break;
         }
         i += box.end;
     }
+    check(moov && (!generated || payload),badClock);
+    return {moov,payload};
+}
+async function videoInfo(file, signal, phone = false) {
+    const {moov}=await movieIndex(file,signal);
     const media = boxes(moov, 'trak').map(t => boxes(t, 'mdia')[0])
         .find(m => boxes(m, 'hdlr')[0].getUint32(8) === 0x76696465);
     const mdhd = boxes(media, 'mdhd')[0];
@@ -238,24 +250,122 @@ async function videoClock(file, rows, signal) {
 // Use the declared sample count and duration to detect truncated decodes.
 // MOV composition offsets can include preroll. Start the output clock on
 // the first displayed picture and retain each actual interval in µs.
-async function phoneClock(file, signal) {
-    const {mdhd,table}=await videoInfo(file,signal,true);
+function sampleClock(mdhd,table,maximum,subtitle=false) {
     const hz=mdhd.getUint32(mdhd.getUint8(0)===1 ? 20 : 12);
-    const stts=boxes(table,'stts')[0], size=boxes(table,'stsz')[0];
+    const stts=single(table,'stts'), size=single(table,'stsz');
     const count=size.getUint32(8);
-    check(count>0 && count<=3600,'Choose a clip with at most 3,600 frames.');
+    check(count>0 && count<=maximum,maximum===3600?'Choose a clip with at most 3,600 frames.':badClock);
     const n=stts.getUint32(4);
     check(hz && n && n<=count && stts.byteLength===8+n*8,badClock);
     let frames=0, duration=0;
     for(let i=0;i<n;i++) {
         const run=stts.getUint32(8+8*i), delta=stts.getUint32(12+8*i);
-        check(run && delta && frames+run<=count,badClock);
+        check(run && (delta || (subtitle && i===n-1)) && frames+run<=count,badClock);
         frames+=run;
         duration+=run*delta;
     }
-    check(frames===count,badClock);
+    check(frames===count && duration>0 && Number.isSafeInteger(duration),badClock);
+    return {count,hz,duration};
+}
+
+async function phoneClock(file, signal) {
+    const {mdhd,table}=await videoInfo(file,signal,true);
+    const {count,hz,duration}=sampleClock(mdhd,table,3600);
     check(duration<=120*hz,'Choose a clip of 120 seconds or less.');
     return {count,hz:1000000,ticks:Math.round(duration*1000000/hz),order:[],deltas:[],range709:false};
+}
+
+function single(view,type,start=0) {
+    const hits=boxes(view,type,start);
+    check(hits.length===1,badClock);
+    return hits[0];
+}
+
+// Our two MP4 writers use one contiguous payload and 32-bit chunk offsets.
+// Reconcile every track against it without loading any entire media samples.
+function collectChunks(table,count,chunks) {
+    const sizes=single(table,'stsz'), fixed=sizes.getUint32(4);
+    const offsets=single(table,'stco'), n=offsets.getUint32(4);
+    const layout=single(table,'stsc'), changes=layout.getUint32(4);
+    check(!boxes(table,'co64').length && sizes.byteLength===12+(fixed?0:count*4) &&
+        n>0 && n<=count && offsets.byteLength===8+n*4 && changes>0 &&
+        changes<=n && layout.byteLength===8+changes*12,badClock);
+    let pos=0, run=0, amount=0, last=0;
+    for(let i=1;i<=n;i++) {
+        if(run<changes && layout.getUint32(8+12*run)===i) {
+            amount=layout.getUint32(12+12*run);
+            check(layout.getUint32(16+12*run)===1,badClock);
+            run++;
+        }
+        const start=offsets.getUint32(4+4*i);
+        check(amount && pos+amount<=count && start>=last,badClock);
+        last=start;
+        for(let j=0;j<amount;j++,pos++) {
+            const size=fixed||sizes.getUint32(12+4*pos);
+            check(size && size<=cap,badClock);
+            last+=size;
+        }
+        chunks.push({start,end:last});
+    }
+    check(pos===count && run===changes,badClock);
+}
+
+// Completed Bench outputs only. Track presence says nothing about audibility,
+// subtitle contents, burned-in text or captions inside the video bitstream.
+export async function renditionMetadata(file,signal) {
+    check(file instanceof Blob && file.size>0 && file.size<=cap,badClock);
+    const {moov,payload}=await movieIndex(file,signal,true);
+    const tracks=boxes(moov,'trak'), chunks=[], movie=single(moov,'mvhd');
+    const movieHz=movie.getUint32(movie.getUint8(0)===1?20:12);
+    check(tracks.length<=8 && !boxes(moov,'mvex').length && movie.byteLength>=100 && movieHz,badClock);
+    let width,height,hasAudio=false,hasCaptions=false;
+    for(const track of tracks) {
+        const media=single(track,'mdia'), info=single(media,'minf'), table=single(info,'stbl');
+        const handler=single(media,'hdlr');
+        const type=String.fromCharCode(...[8,9,10,11].map(i=>handler.getUint8(i)));
+        const dref=single(single(info,'dinf'),'dref');
+        check(dref.byteLength===20 && dref.getUint32(4)===1 && single(dref,'url ',8).getUint32(0)===1,badClock);
+        const edits=boxes(track,'edts');
+        let span;
+        if(edits.length) {
+            const list=single(edits[0],'elst'), wide=list.getUint8(0);
+            check(edits.length===1 && wide<=1 && list.getUint32(4)===1 &&
+                list.byteLength===(wide?28:20) && list.getInt32(wide?16:12)>=0 &&
+                list.getUint32(wide?24:16)===65536,badClock);
+            span=wide?Number(list.getBigUint64(8)):list.getUint32(8);
+            check(Number.isSafeInteger(span) && span>0,badClock);
+        }
+        const descriptions=single(table,'stsd'), box=header(descriptions,8,descriptions.byteLength);
+        const entry=single(descriptions,box.type,8);
+        check(descriptions.getUint32(4)===1 && box.end===descriptions.byteLength && entry.getUint16(6)===1,badClock);
+        const subtitle=['sbtl','subt','text','clcp'].includes(type);
+        if(type==='vide') {
+            check(!width && ['avc1','hvc1','hev1'].includes(box.type),badClock);
+            const avc=box.type==='avc1', config=single(entry,avc?'avcC':'hvcC',78);
+            width=entry.getUint16(24);
+            height=entry.getUint16(26);
+            check(width>=16 && height>=16 && width*height<=8294400 &&
+                config.byteLength>=(avc?7:23) && config.getUint8(0)===1,badClock);
+        } else if(type==='soun') {
+            check(!hasAudio && box.type==='mp4a' && entry.byteLength>=28,badClock);
+            hasAudio=true;
+        } else {
+            check(subtitle && ['tx3g','text','wvtt','stpp','c608','c708'].includes(box.type),badClock);
+            hasCaptions=true;
+        }
+        const mdhd=single(media,'mdhd'), wide=mdhd.getUint8(0);
+        const {count,hz,duration}=sampleClock(mdhd,table,100000,subtitle);
+        check(wide<=1 && duration===(wide?Number(mdhd.getBigUint64(24)):mdhd.getUint32(16)),badClock);
+        if(type==='vide' && span!==undefined) check(Math.abs(span-duration/hz*movieHz)<=1,badClock);
+        collectChunks(table,count,chunks);
+    }
+    let next=payload.start;
+    for(const chunk of chunks.sort((a,b)=>a.start-b.start)) {
+        check(chunk.start===next,badClock);
+        next=chunk.end;
+    }
+    check(width && next===payload.end,badClock);
+    return {width,height,hasAudio,hasCaptions};
 }
 
 function readPicture(worker,request) {

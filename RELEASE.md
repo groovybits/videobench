@@ -344,9 +344,11 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **14.3 · Reversible edits** · [Review ranges on the reference clock](EXPERIMENTS.md#review-a-cut-without-changing-the-master). Check repeats, candidate breaks and possible coverage of gaps by another tape. Keep, remove or reorder with approval and undo. Preview silently, export the decision list and render supported local originals with aligned sound using the CLI.
 
-**14.4 · In progress · Social renditions** · Compare framing, captions, audio, size, quality and coverage for each destination. Let Groovy Super Intelligence (GSI 🇺🇸) suggest settings and draft copy from approved material. Confirm by encoding and measuring. Export locally first. Require approval of the exact media, text, account and audience before publishing.
+**14.4 · Local renditions** · [Check two finished copies](EXPERIMENTS.md#check-an-export) for framing, size, audio, separate caption tracks, preview error and coverage. GSI 🇺🇸 uses local rules to suggest settings and draft text from measured facts. Review and approve the chosen MP4 and text before saving locally. Future posting requires approval of the exact media, text, account and audience.
 
-**Exit check** · Reopen a saved test, compare the two outcomes blind, undo a cut and verify a locally exported rendition. Confirm that cancelling a post sends nothing.
+**In progress · Beta 14 release checks** · Verify the coordinated suite, downloads and installation before announcing the release.
+
+**Exit check** · Reopen a saved test, compare the two outcomes blind, undo a cut and verify a locally exported rendition. Confirm that cancelling sends nothing and changing the draft clears approval.
 
 #### Beta 15 · 0.2.0-beta.15
 

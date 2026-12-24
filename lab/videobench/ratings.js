@@ -1,4 +1,4 @@
-import { blindTimeline, blindSummary } from './experiment.js?v=blind142';
+import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=share144';
 
 // Personal observations stay in this tab unless saved or exported. Keep them out of the matcher,
 // the measured scores and the pair CSV. One explicit vote makes one record.
@@ -519,5 +519,177 @@ export function mountBlindReview({$,identify,stop}) {
         link.click();
         setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     };
+    return {update};
+}
+
+// Prepare a local handoff only. Neither the copy nor the operator's choices
+// leave this dialog unless a specific local download is approved.
+export function mountDelivery({$,stop,metadata}) {
+    const el=id=>$('delivery-'+id);
+    const dialog=el('view'), approve=el('approve'), text=el('copy'), fields=el('checks');
+    let tracks=null, request=null, rows=null, approved=null;
+    // Keep edited drafts with the exact copy they describe.
+    const drafts=['',''];
+    let slot=0;
+    function update(pair,busy) {
+        el('open').disabled=!pair || busy;
+        if (!pair || !tracks || pair.some((t,i)=>t.file!==tracks[i].file || t.outcome!==tracks[i].outcome)) {
+            if (dialog.open) dialog.close();
+            tracks=pair;
+        }
+    }
+    function resetApproval() {
+        approved=null;
+        approve.checked=false;
+        el('media').disabled=el('save').disabled=true;
+    }
+    function goal() {
+        const size=el('size');
+        return {shape:el('shape').value,needAudio:el('audio').checked,needCaptions:el('captions').checked,
+            maxMiB:!size.value && !size.validity.badInput ? null : size.valueAsNumber};
+    }
+    function report() {
+        resetApproval();
+        el('advice').textContent='';
+        fields.replaceChildren();
+        const i=Number(el('slot').value);
+        const rules=goal();
+        approve.disabled=el('draft').disabled=el('suggest').disabled=!rows || !el('size').validity.valid;
+        if (!rows) return;
+        for (const [j,{evidence,warnings}] of rows.entries()) {
+            const check=renditionCheck(evidence,rules);
+            const card=add(fields,'article',i===j?'selected':'');
+            add(card,'strong','','B'+(j+1)+' · '+tracks[j].setting+(i===j?' · Selected':''));
+            for (const line of check.lines.slice(0,-1)) add(card,'p',line.startsWith('Check')?'issue':'',line);
+            if (warnings) add(card,'p','issue','Capture warning · Check the original.');
+        }
+        const {evidence,sha256,warnings}=rows[i];
+        const ok=renditionCheck(evidence,rules).ready && !warnings;
+        el('state').textContent='B'+(i+1)+' · '+sha256.slice(0,12)+' · '+
+            (!el('size').validity.valid?'Choose a positive size limit.':ok?'Local checks passed. Review playback before sharing.':
+            'Review the flagged items. You can still save a local copy.');
+    }
+    async function inspect(pair,signal) {
+        const timeline=blindTimeline(pair.map(t=>t.outcome));
+        const totals=timeline && blindSummary(timeline.rows);
+        const outputs=[];
+        for (const [i,t] of pair.entries()) {
+            if (signal.aborted || t.file.size>64*1024*1024) throw Error();
+            const info=await metadata(t.file,signal);
+            const hash=await crypto.subtle.digest('SHA-256',await t.file.arrayBuffer());
+            const sha256=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+            const summary=totals?.[i];
+            outputs.push({sha256,warnings:!!timeline?.warnings,evidence:{
+                width:info.width,height:info.height,hasAudio:info.hasAudio,hasCaptions:info.hasCaptions,
+                fileBytes:t.file.size,elapsedMs:integer(t.elapsedMs)?t.elapsedMs:null,
+                matched:summary?.matched??null,samples:summary?.total??null,
+                shared:summary?.common??null,commonMse:summary?.mse??null
+            }});
+        }
+        if (signal.aborted || !dialog.open || pair!==tracks) return;
+        rows=outputs;
+        report();
+    }
+    el('open').onclick=()=>{
+        if (dialog.open || !tracks || el('open').disabled) return;
+        stop();
+        request?.abort();
+        request=new AbortController();
+        const {signal}=request;
+        rows=null;
+        report();
+        el('state').textContent='Checking both MP4 files locally…';
+        dialog.showModal();
+        dialog.scrollTop=0;
+        inspect(tracks,signal).catch(()=>{
+            if (!signal.aborted && dialog.open)
+                el('state').textContent='Could not verify both local files. Reopen the original tape or encode a new pair.';
+        });
+    };
+    el('close').onclick=()=>dialog.close();
+    dialog.onclose=()=>{
+        if (dialog.open) return;
+        request?.abort();
+        rows=null;
+        resetApproval();
+        fields.replaceChildren();
+        text.value=el('advice').textContent=el('state').textContent='';
+        el('slot').value='0';
+        drafts.fill('');
+        slot=0;
+    };
+    for (const key of ['shape','size','audio','captions']) el(key).oninput=report;
+    el('slot').oninput=()=>{
+        drafts[slot]=text.value;
+        slot=Number(el('slot').value);
+        text.value=drafts[slot];
+        report();
+    };
+    text.oninput=resetApproval;
+    el('suggest').onclick=()=>{
+        if (!rows) return;
+        const limits=goal();
+        // A transparent local rule: among matching, measured copies, show
+        // the smaller one and the observed error. Never change the deck.
+        const candidates=rows.map((r,i)=>({...r,i})).filter(r=>!r.warnings &&
+            renditionCheck(r.evidence,limits).ready).sort((a,b)=>a.evidence.fileBytes-b.evidence.fileBytes);
+        let advice;
+        if (candidates.length) {
+            const {i,evidence}=candidates[0];
+            advice='B'+(i+1)+' · '+tracks[i].setting+' gives the smallest copy passing these checks. '+
+                'Preview RGB MSE '+errorText(evidence.commonMse)+'. Compare blind before choosing.';
+        } else {
+            const shape={wide:'16:9',vertical:'9:16',square:'1:1'}[limits.shape];
+            const ideas=[];
+            if (rows.every(r=>r.evidence.matched===null)) ideas.push('Compare both copies against A');
+            if (rows.every(r=>r.evidence.matched<r.evidence.samples || r.warnings))
+                ideas.push('Inspect missing matches and capture warnings');
+            if (rows.every(r=>r.evidence.width/r.evidence.height!==({wide:16/9,vertical:9/16,square:1})[limits.shape]))
+                ideas.push('Reframe to '+shape+' without stretching');
+            if (limits.needAudio && rows.every(r=>!r.evidence.hasAudio)) ideas.push('Choose AAC on Mac');
+            if (limits.needCaptions && rows.every(r=>!r.evidence.hasCaptions)) ideas.push('Prepare a separate caption track');
+            if (limits.maxMiB && rows.every(r=>r.evidence.fileBytes>limits.maxMiB*1048576))
+                ideas.push('Try a lower target bitrate and measure the new file');
+            advice=ideas.length?ideas.join('. ')+'.':'Review the flagged items on each copy.';
+        }
+        el('advice').textContent='GSI 🇺🇸 · Local rules · '+advice;
+    };
+    el('draft').onclick=()=>{
+        if (!rows) return;
+        const shape=el('shape').value;
+        const {width,height,fileBytes}=rows[Number(el('slot').value)].evidence;
+        const fact=width+' × '+height+' · '+(fileBytes/1048576).toFixed(2)+' MiB';
+        const copy=draftCaption(text.value,shape);
+        resetApproval();
+        if (!copy) {el('advice').textContent='Write a short description first.';text.focus();return;}
+        const draft=copy.endsWith(fact)?copy:copy+'\n\n'+fact;
+        if (draft.length>text.maxLength) {el('advice').textContent='Shorten your text to leave room for the measurements.';return;}
+        text.value=draft;
+        el('advice').textContent='GSI 🇺🇸 · Draft from your words and measured file details. Review or edit it before saving.';
+    };
+    function receipt() {
+        const i=Number(el('slot').value);
+        const row=rows[i];
+        const limits=goal();
+        return JSON.stringify({format:'groovy-rendition/1',slot:i+1,setting:tracks[i].setting,
+            goal:limits,copy:text.value,...row,checks:renditionCheck(row.evidence,limits).lines,scope:'local-only'},null,2);
+    }
+    approve.onchange=()=>{
+        if (!approve.checked || !rows || approve.disabled || !dialog.open) return resetApproval();
+        approved=receipt();
+        el('save').disabled=el('media').disabled=false;
+    };
+    function save(media) {
+        if (!dialog.open || !rows || !approve.checked || approved!==receipt()) return resetApproval();
+        const i=Number(el('slot').value);
+        const blob=media?tracks[i].file:new Blob([approved+'\n'],{type:'application/json'});
+        const link=document.createElement('a');
+        link.download='GroovyVideoBench-B'+(i+1)+'-'+rows[i].sha256.slice(0,12)+(media?'.mp4':'.json');
+        link.href=URL.createObjectURL(blob);
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }
+    el('media').onclick=()=>save(true);
+    el('save').onclick=()=>save(false);
     return {update};
 }

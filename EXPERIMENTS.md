@@ -64,6 +64,18 @@ This first renderer accepts continuous, zero-based progressive H.264, square pix
 
 Run `node --test tests/quality/edit-plan.mjs` for the [source clock checks](tests/quality/edit-plan.mjs), `node tests/ui/scene-markers.cjs` for [approval, preview and undo](tests/ui/scene-markers.cjs), and `node tests/ui/edit-render.cjs` for [browser decisions through MOV output](tests/ui/edit-render.cjs). The [renderer checks](tests/quality/render-edits.py) accept the generated sound-a.mp4 fixture and also exercise invalid lists, rollback and overwrite protection.
 
+## Check an export
+
+**Beta 14.4 development** · Use **Report → Check export** after making two encodes together or reopening a paired tape. For picture evidence, compare both copies with A first. Choose wide (16∶9), vertical (9∶16) or square (1∶1). Optionally set a size limit and require audio or a separate caption track.
+
+Read the two cards side by side. A shape warning means the file needs different framing. Checking a box cannot crop or re-encode it. Track presence cannot establish audible sound, caption timing or burned-in text. Play the file to review those. Preview RGB error uses positions that both comparisons matched. Missing measurements stay unknown.
+
+**GSI 🇺🇸 → Suggest a setting** uses local rules to identify the smallest eligible measured copy or suggest what to fix. Try a different bitrate under **Encode** and measure again to confirm. Drafting adds that copy’s dimensions and size to your description. Each copy has its own text while this window is open.
+
+Select B1 or B2 and review the file, text and target before checking approval. **Save video** saves those exact MP4 bytes. **Save review & text** creates a separate JSON file with the SHA-256 digest, measurements, warnings and text. Editing the choices or text clears approval. Closing discards the drafts. A local save remains available with warnings. No account is connected and nothing is posted.
+
+The check reads two locally generated, unfragmented MP4s up to 64 MiB each. Test the [file reader](tests/quality/rendition-metadata.mjs) on generated fixtures and the [local checks](tests/quality/rendition.mjs) on incomplete measurements. The [browser test](tests/ui/experiment.cjs) verifies cancellation, separate drafts, approval changes and exact exported bytes.
+
 ## Test two bitrates
 
 In Beta 13, load a local master into A and an encode into B. Choose **Compare clips → Report → GSI 🇺🇸 → Explain results**. This experiment works without a language model. An available browser model can prioritize measured notes when requested.

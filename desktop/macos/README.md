@@ -85,6 +85,8 @@ The preview uses 8-bit sRGB. The test checks motion and step order on synthetic 
 
 ## Local tapes on the Mac
 
+**Build 14.4 preview** · Open **Report → Check export** on a pair to compare destination requirements, review the text for each copy and [save the selected MP4](../../EXPERIMENTS.md#check-an-export) with a separate local review.
+
 **Build 14.3 preview** · In **Picture → Edit reference A**, preview an edit, approve or undo each operation and export a decision list. The monitor plays a silent preview. Use the [local renderer](../../EXPERIMENTS.md#render-an-approved-list-locally) from the checkout for a supported master with sound.
 
 **Build 14.2 preview** · After measuring both copies or reopening a measured pair, choose **Report → Compare blind**. Rate X and Y, repeat, then reveal both identities. [Save the review](../../EXPERIMENTS.md#compare-blind) to keep notes outside the measurement report. New paired jobs retain the elapsed FFmpeg time. Earlier tapes can leave it unknown.
