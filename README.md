@@ -2,15 +2,15 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.3.3](CHANGELOG.md#videobench-033)** · [Suite downloads 0.3.0](CHANGELOG.md#perception-studio-030) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.4.0](CHANGELOG.md#videobench-040)** · [Suite 0.4.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
 [Open the bench](https://ensomnia.net/lab/videobench/) · [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Try a recipe](EXPERIMENTS.md#try-one-change-at-a-time) · [Open TapeDeck](https://ensomnia.net/lab/videobench/#shelf)
 
-**[Try a complete experiment](INSTALL.md#test-a-recorded-program-on-two-workers)** · [Install or upgrade the suite](INSTALL.md) · [Read the frame matching results](tests/suite/RC1.md) and see what the player can miss. Check both encodes and their measurements with the [recovery guide](INSTALL.md#upgrade-the-player-and-reopen-an-experiment).
+**[Try a complete experiment](INSTALL.md#test-a-recorded-program-on-two-workers)** · [Install or upgrade the suite](INSTALL.md) · [Read the native frame matching results](RELEASE.md#verification-scope) and check the limits of the browser preview. Check both encodes and their measurements with the [recovery guide](INSTALL.md#upgrade-the-player-and-reopen-an-experiment).
 
-**[Roadmap to 0.5](ROADMAP.md)** · 0.3 connects the studio, content library and encoder workers. 0.4 improves frame matching. 0.5 prepares the public release.
+**[What changed in 0.4](CHANGELOG.md#perception-studio-040)** · On [210 evaluation cases](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md), the Rust CLI and the FFmpeg `framealign` filter found 1,029 more correct picture pairs. Coverage rose from 58.16% to 63.77%. Browser previews use thumbnails and can give different counts. [Roadmap to 0.5](ROADMAP.md).
 
 ## [Explore features by topic](https://ensomnia.net/lab/features/)
 
@@ -20,6 +20,8 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 * **Dig into a result.** [Review the evidence with GSI 🇺🇸](https://ensomnia.net/lab/features/#gsi) or [work from the command line](https://ensomnia.net/lab/features/#cli).
 
 ## Get started
+
+**Check a gap.** After comparing two recordings, turn on **Show gaps** and use **Next gap**. Step through the pictures on both sides. The report distinguishes samples outside the matching windows from pictures the matcher checked but could not pair. Neither count alone proves a drop.
 
 **Make the picture bigger.** Choose **Expand** in the playback controls, then **Full** for full screen. Choose **Back**, press Escape or use × to restore the bench. Tap the picture or move the pointer to reveal hidden controls. The player uses the available window when the browser limits full screen.
 
@@ -39,7 +41,7 @@ With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **An
 
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
-Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/native-storage.md). VMAF runs on completed recordings.
+Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/tapedeck/blob/suite-v0.4.0/docs/native-storage.md). VMAF runs on completed recordings.
 
 ## Try your first comparison
 
@@ -89,11 +91,11 @@ Load a master in A and compare up to six encodes in B. Follow the picture and au
 
 Perception Studio brings together VideoBench, TapeDeck, FrameAlign and the FFmpeg filters. [Native TapeDeck](INSTALL.md#optional-offline-tapedeck-storage) stores a separate library from the browser shelf.
 
-[Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
+[Browser preview and limits](tests/ui/PREVIEW.md) · [Native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
 
-**Stable 0.3.0.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and [native TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/4972465f4d81ac3d82d2de104347431e37e8291a). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.3.0) for available builds. For rollback use the [0.2.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0).
+**Stable 0.4.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/4972465f4d81ac3d82d2de104347431e37e8291a). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0) for available builds. For rollback use the [0.3.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.3.0).
 
-**Perception Studio · 0.3.0** · [Roadmap](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Perception Studio · 0.4.0** · [Roadmap](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -107,7 +109,7 @@ Inspect one video, play two unrelated clips independently, or compare matching f
 
 If a short local clip misses picture callbacks, the player can retry that deck once at quarter speed. It retains the first capture unless the complete retry gives more samples. Native decode remains the way to verify a gap.
 
-[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.3.0-beta.10 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
+[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.4.0 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
 
 [Broadcast format tests](tests/broadcast/BROADCAST.md) · [Native fidelity, MXF, live inputs and hosting roadmap](RELEASE.md#broadcast-input-and-production-roadmap)
 
@@ -243,7 +245,7 @@ With Playwright's Chromium installed and suitable codec support, omit `CHROME_PA
 | [HTTPS loader](lab/videobench/feed.js) | Bounded worker requests and HLS parsing |
 | [FFmpeg panel](lab/videobench/quality.js) | Filter graph generation and local report validation |
 | [Rust adapter](matcher/web.rs) | Bounded buffers and WebAssembly entry points |
-| [FrameAlign sources](matcher/framealign-0.3.0-beta.10/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/bfa78219eb820e68fef1f4b5ddecbab8479fb59f) for this build |
+| [FrameAlign sources](matcher/framealign-0.4.0/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/5500db7295924969867943cf361ec06108675d61) for this build |
 | [Tests](tests/) | Generated media, URL policy, browser controls and native scoring |
 
 The [corresponding source bundle](lab/videobench/engine/source.zip) combines `matcher/` with the two JavaScript files and notices from [engine/](lab/videobench/engine/). Its [build notes](matcher/README.md) explain how to replace the matcher independently. Keep algorithm development in the upstream Rust project so the CLI, FFmpeg and browser can share improvements.

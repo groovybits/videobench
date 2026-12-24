@@ -95,7 +95,7 @@ Open **Analyzers → More models · Check this device**, or **Report → GSI �
 
 ## Use Ollama
 
-VideoBench 0.3.1 on Mac or a local browser install can use Ollama on the same computer. The public site never looks for a local server. Use a trusted local service with cloud features disabled.
+VideoBench on Mac or a local browser install can use Ollama on the same computer. The public site never looks for a local server. Use a trusted local service with cloud features disabled.
 
 1. If you have Ollama running with local GGUF weights, skip setup. Otherwise start Docker or Podman. Run `./tools/start-local-model.sh` from the checkout. First use downloads a pinned [community CPU image](https://github.com/alpine-docker/ollama) and [Qwen 2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b), about 398 MB for the model. It keeps the weights in a named volume. See [Compose setup](compose.model.yaml) for the manual alternative.
 2. Open the Mac app or [start the player locally](HOME.md) from the same source. In **Analyzers → More models · Check this device**, choose **Find models**. Select a local text model. Choose **Done**.

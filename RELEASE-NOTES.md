@@ -1,19 +1,17 @@
-# Ensomnia Labs Perception Studio 0.3.0
+# Ensomnia Labs Perception Studio 0.4.0
 
-Take one recorded program through a complete encoding experiment. Compare the results, save a review and pick up where you left off.
+Compare a master with a compressed copy and follow an uncertain match back to the pictures around it. Use **Show gaps → Next gap** to see where a comparison left a picture unresolved. Check the report for samples outside the completed windows before calling a frame missing.
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Try the five-second example](https://github.com/groovybits/videobench/blob/suite-v0.3.0/INSTALL.md#test-a-recorded-program-on-two-workers) · [Install or upgrade](https://github.com/groovybits/videobench/blob/suite-v0.3.0/INSTALL.md)
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install or upgrade](https://github.com/groovybits/videobench/blob/suite-v0.4.0/INSTALL.md) · [Run the CLI and FFmpeg examples](https://github.com/groovybits/videobench/blob/suite-v0.4.0/RELEASE.md#recover-pairs-in-completed-files)
 
-### From a recording to a repeatable test
+### What changed
 
-1. **Follow the evidence.** Choose a service and video PID. Open a matching UDP or RTP arrival report to see when the receiver saw a flagged packet. The packet graph can follow another service while your chosen program stays on screen.
-2. **Plan a check.** In **Report → GSI 🇺🇸**, choose **Explain results**. Measured findings work offline. A local model can put one first. You decide what to do with it.
-3. **Run four variants.** Copy the selected video to MP4 without re-encoding. Keep the original TS and timing report. Use two local or container workers, inspect progress and resume an interrupted queue. The public player does not run a remote encoding service.
-4. **Reopen the results.** In **TapeDeck**, open the verified worker export, switch encodes on B and choose **Save review**. Reopen it in the same browser profile or Mac app. Comparing again checks the timing before returning to a pair or gap. Import the export into [TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/suite-v0.3.0) for library storage and optional private MinIO or S3 backup.
+* **Native matching.** FrameAlign and the Rust-backed FFmpeg `framealign` filter use regional detail and neighboring motion to check more matches on completed recordings. A timing hint alone cannot produce a match.
+* **VideoBench.** Expand the monitor, review a report summary or choose a progressive MPEG-TS program and encode its video to MP4 in the browser. The original keeps its audio and packet data.
+* **Versions.** The [suite manifest](https://github.com/groovybits/videobench/blob/suite-v0.4.0/suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and TapeDeck 0.3.0. The ZIP contains source. [Build the Mac app](https://github.com/groovybits/videobench/blob/suite-v0.4.0/desktop/macos/README.md) for build 20.0.
 
-### What we checked
+### How much changed
 
-* [Generated recordings](https://github.com/groovybits/videobench/blob/suite-v0.3.0/ANALYZERS.md#repeat-the-recording-checks) in Chrome and mobile WebKit kept the known gap visible, identified the affected service and linked the right receiver window. An equal-length replacement lost the timing link as expected. A canceled request and simulated model failure preserved all 24 pairs and four findings.
-* [Two-worker recovery](https://github.com/groovybits/videobench/blob/suite-v0.3.0/tools/VARIANT-QUEUE.md#reproduce-a-worker-interruption) recovered four variants after one worker stopped. The saved review holds numeric measurements on this device. Keep the original files for playback.
+In [210 fixed evaluation cases](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md), the native tools found 11,704 of 18,354 eligible pairs (63.77%), up from 10,675 (58.16%). The 176 development cases are separate. Across all 386 comparisons both tools kept all prior matches and added 2,428 with no wrong or duplicate pairs. All 70 cases without targets returned empty maps.
 
-The ZIP contains source. The Mac build is 19.0. The [suite manifest](https://github.com/groovybits/videobench/blob/suite-v0.3.0/suite.json) pins the unchanged FrameAlign and FFmpeg PHAlign packages. These workflow checks do not establish a new matching accuracy rate. VMAF is optional for completed recordings only.
+The native comparison used short, normalized recordings. Browser previews use thumbnails and can return different counts. [Review the limits and unresolved cases](https://github.com/groovybits/videobench/blob/suite-v0.4.0/RELEASE.md#verification-scope). Run VMAF only on completed files.

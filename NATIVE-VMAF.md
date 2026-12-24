@@ -61,7 +61,7 @@ python3 -IB tests/quality/scaled_replay.py --assume709 browser.json deck-360.mp4
 
 ## Generate a report
 
-Install [FrameAlign](https://github.com/groovybits/framealign/tree/bfa78219eb820e68fef1f4b5ddecbab8479fb59f) with Cargo. Use the [paired FFmpeg](https://github.com/groovybits/ffmpeg-phalign/tree/719721a35173b426fb98b5aae87970b044f40fe0) with the Rust-backed framealign filter, libvmaf and the 3H model, plus FFprobe and Python 3. See the [CLI requirements](https://github.com/groovybits/framealign/blob/bfa78219eb820e68fef1f4b5ddecbab8479fb59f/README.md). Use a fresh output path.
+Install [FrameAlign](https://github.com/groovybits/framealign/tree/5500db7295924969867943cf361ec06108675d61) with Cargo. Use the [paired FFmpeg](https://github.com/groovybits/ffmpeg-phalign/tree/6a1047ff8f4dceaec238842520d7b53013d13b79) with the Rust-backed framealign filter, libvmaf and the 3H model, plus FFprobe and Python 3. See the [CLI requirements](https://github.com/groovybits/framealign/blob/5500db7295924969867943cf361ec06108675d61/README.md). Use a fresh output path.
 
 ```sh
 framealign --vmaf -o quality.json reference.mp4 encode.mp4

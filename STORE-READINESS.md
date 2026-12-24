@@ -1,6 +1,6 @@
 # VideoBench on the app stores
 
-**Deferred until after stable 0.2.0.** Finish the shared product, branding, bug fixes and stability work first. Revisit the priority of the Mac App Store, iPhone, iPad and Android alongside the other post-release projects. No store build, submission or approval is a release requirement. No submission date has been set.
+**iOS feasibility is part of [0.5](ROADMAP.md).** The [iOS project](desktop/ios/README.md) shares the player and the Apple model bridge with the Mac. Store distribution for Mac, iPhone, iPad and Android remains a later decision. There is no submission date.
 
 The current Mac preview uses a local signature. Phone and tablet users can use the web player. The direct Mac build and responsive web player continue to receive fixes. The following checklist is for use only if store work is resumed.
 

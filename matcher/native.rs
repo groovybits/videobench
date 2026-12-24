@@ -4,7 +4,7 @@ use framealign::{align_file_frames, Options, FRAME_BYTES};
 use std::io::{self, Read};
 
 #[allow(dead_code)]
-#[path = "framealign-0.3.0-beta.10/mean64.rs"]
+#[path = "framealign-0.4.0/mean64.rs"]
 mod mean64;
 
 fn main() {

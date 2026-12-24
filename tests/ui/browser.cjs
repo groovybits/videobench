@@ -71,10 +71,11 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
-          .replace(/^((?:bench|scopes)\.js|console\.css)\?v=studio032$/, '$1')
+          .replace(/^((?:bench|tools)\.js)\?v=studio040$/, '$1')
+          .replace(/^((?:quick-encode|engine\/quality-worker)\.js)\?v=studio033$/, '$1')
+          .replace(/^(scopes\.js|console\.css)\?v=studio032$/, '$1')
           .replace(/^((?:bench|console|experiment|gsi-browser|report-model|engine\/quality-worker)\.js|console\.css)\?v=studio031$/, '$1')
           .replace(/^((?:bench|result-store)\.js|console\.css)\?v=studio024$/, '$1')
-          .replace(/^(tools\.js)\?v=studio030$/, '$1')
           .replace(/^((?:demo|experiment|gsi-browser|transport|transport-ai|packet-finding|report-model)\.js)\?v=studio023$/, '$1')
           .replace(/^((?:bench|experiment|console|transport|transport-picture|packet-finding|report-model)\.js|console\.css)\?v=evidence030$/, '$1')
           .replace(/^((?:bench|experiment|scopes|gsi-browser|engine\/gsi-(?:worker|inference|gpu))\.js|console\.css)\?v=gsi030$/, '$1')

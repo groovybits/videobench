@@ -2,13 +2,19 @@
 
 Christi Kennedy · [Ensomnia Labs](https://ensomnia.net/lab/)
 
-Preliminary Rust library and command-line tool for locating corresponding pictures across video edits. The matcher can withhold ambiguous pictures. A skipped picture alone cannot establish a deletion or a blend. Check coverage before comparing quality scores.
+Rust library and command-line tool for locating corresponding pictures across video edits. The matcher can withhold ambiguous pictures. A skipped picture alone cannot establish a deletion or a blend. Check coverage before comparing quality scores.
+
+## 0.4.0 · Native frame matching
+
+Build this checkout with `cargo build --release --locked`. The optional regional pass can use a longer view of motion in compressed recordings and recover ordered pairs when field timing has been reversed. Rebuild the FFmpeg `framealign` filter with the same Rust source to use both changes. [Development evidence and limits](https://github.com/groovybits/ffmpeg-phalign/tree/main/benchmark/experiments/studio04).
+
+Across [386 fixed comparisons](https://github.com/groovybits/ffmpeg-phalign/blob/1cf06802838c06a83dd5d06029620431906cd1d7/benchmark/experiments/studio04/RESULTS.md), the CLI and the Rust-backed FFmpeg filter recovered 22,840 of 33,719 eligible pairs (67.74%), up from 20,412 (60.54%). They kept every previously correct pair with no wrong or duplicate pairs observed in either input order. On the 210 evaluation cases alone, coverage rose from 58.16% to 63.77%. These results cover optional regional recovery on short files. Browser previews, live inputs and the C `phalign` filter have separate behavior.
 
 ## Beta 10
 
 Use FrameAlign 0.3.0-beta.10 with [ffmpeg-phalign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.10). The matcher, defaults and native scoring limits are unchanged from Beta 9. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/suite.json) for exact revisions.
 
-The separate [GroovyVideoBench experiments](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/EXPERIMENTS.md) runner uses this CLI to compare a master with its encodes. On Mac or from the command line, repeat saved runs, select a clip or the whole file, and compare H.264 and HEVC settings. Check the [native VMAF profile](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/NATIVE-VMAF.md) before scoring.
+The separate [VideoBench experiments](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/EXPERIMENTS.md) runner uses this CLI to compare a master with its encodes. On Mac or from the command line, repeat saved runs, select a clip or the whole file, and compare H.264 and HEVC settings. Check the [native VMAF profile](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.10/NATIVE-VMAF.md) before scoring.
 
 ## Beta 9
 
@@ -20,15 +26,19 @@ Use `framealign --vmaf -o quality.json reference.mp4 encode.mp4` for the matched
 
 Optional pair limits, gap spans, timeline events and clock runs report what happened without changing the default pair selection. Beta 8 pairs with ffmpeg-phalign 0.2.0-beta.8. The matcher is unchanged from [the Beta 6 core](https://github.com/groovybits/framealign/tree/26c4d359c6f228cec0539eafc472d73630e3e8db). The browser capture changes live in VideoBench. See [the fixed benchmark](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/RESULTS.md) for the last released results.
 
-## Regional recovery · bridge.17 research
+## Regional recovery
 
-Use the same suite version for both tools. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.10) uses this Rust implementation. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
+Use the same suite version for both tools. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/main) links the selected Rust implementation at build time. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
 
 ### Same-clock picture changes
 
 Enable `--sadd --file-recovery --regional-recovery` for decoded local files. The Rust-backed FFmpeg filter calls the same code with `framealign=file_recovery=1:regional_recovery=1`. This pass runs only with 12–256 pictures on each side, matching counts, regular and consistent time steps, and no accepted pair off the diagonal. A constant start time difference is allowed. The existing decoded pixel limit still applies.
 
-The pass samples the center in four quadrants, avoids persistent edge graphics and checks brightness-normalized picture structure and color. Each picture in a group of three must fit its proposed partner better than nearby alternatives on either deck. For both transitions, the changes must agree in multiple quadrants. Weaker movement must also beat competing times. Static backgrounds and a common lower crawl alone cannot supply that evidence. Replays, existing locks and earlier vetoes remain protected. Reported distances are still the original full-picture Hamming distances.
+The pass samples the center in four quadrants, avoids persistent edge graphics and checks brightness-normalized picture structure and color. In the original check, each picture in a group of three must fit its proposed partner better than nearby alternatives on either deck. For both transitions, the changes must agree in multiple quadrants. Weaker movement must also beat competing times. Static backgrounds and a common lower crawl alone cannot supply that evidence. Replays, existing locks and earlier vetoes remain protected. Reported distances are still the original full-picture Hamming distances.
+
+In the development build, weak motion between adjacent compressed pictures can still leave a useful pattern over a longer interval. Where motion agrees on both odd and even steps, the matcher checks four or eight pictures on either side. At least two regions must support the change on each side. The proposed picture must beat nearby alternatives in both directions and survive a search for distant copies. This check cannot extrapolate beyond a clip boundary.
+
+If both the existing map and the same-index proposals are empty, the development build can check for swapped field timing on 24–256 decoded pictures spaced 16–20 ms apart. It requires alternating motion and two unambiguous reciprocal matches per exchange. Emitting both would reverse time on one output, so the matcher keeps only the earlier picture from the smoother sequence and its partner. This operates on the supplied pictures without deinterlacing them.
 
 With `--guard-chroma`, one-sided color evidence at a shared file boundary can reject the first or last two pairs when four consecutive interior checks agree on the same direction and channels. A gap interrupts the check. This rule can withhold a pair, never create one.
 
@@ -188,7 +198,7 @@ Tracking runs first. A gap needs four unmatched pictures on each side, or a shor
 Install FFmpeg and ffprobe on PATH for file decoding. The library operates on decoded data without an FFmpeg runtime dependency.
 
 ```sh
-cargo install framealign --version '=0.3.0-alpha.9-bridge.12' --locked
+cargo install framealign --version '=0.4.0' --locked
 framealign --phash mean64 --temporal --sadd --check-mixes --recover-overlays \
   --relock --texture --blend-guard --context --guard-replays --guard-chroma \
   reference.mkv candidate.mp4 -o matches.json
@@ -209,7 +219,7 @@ Audio is optional. These commands use the first audio stream in local files and 
 
 ```toml
 [dependencies]
-framealign = "=0.3.0-alpha.9-bridge.12"
+framealign = "=0.4.0"
 ```
 
 Call `framealign::align_frames` with each input’s packed thumbnails and presentation timestamps in microseconds. Each thumbnail contains 32 × 32 bytes of full-range gray followed by separate 32 × 32 Cb and Cr planes. Provide one timestamp per thumbnail. The limit is 2,048 pictures per side. This is a bounded batch API. The optional enhanced settings correspond to the command above.

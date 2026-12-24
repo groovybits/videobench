@@ -1,10 +1,10 @@
 # Perception Studio · Release roadmap
 
-**Released · Stable 0.3.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Released · Stable 0.4.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
-**Player update · [VideoBench 0.3.3](CHANGELOG.md#videobench-033)** · Encode the selected video program in a transport recording to a video-only MP4 in the browser. Expand the preview or use full screen. Distinguish unresolved pictures from samples outside the matching windows. Compare phone recordings from file timestamps. Read an automatic overview, [ask a local model](ANALYZERS.md#use-ollama) about the encode and locate saved tapes directly in the player.
+**[VideoBench 0.4.0](CHANGELOG.md#videobench-040)** · Compare an original and an encode. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the native results by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
 
 ### 0.3.0 · One working studio
 
@@ -16,7 +16,7 @@
 | [GSI 🇺🇸](ANALYZERS.md) | Start from measured evidence. Select a finding, adjust the suggested experiment and run it when ready. Model ranking is optional. |
 | [Encoder workers](tools/VARIANT-QUEUE.md) | Inspect local progress, cancel or retry work. [Replay an interruption](tests/queue/restart.py) with four encodes on two workers and [check the results](tests/ui/queue-review.cjs). |
 | [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.3.0) | Keep the master, encodes, recipe, tracks and review history together. Reopen the selected pair after restart. Private MinIO or S3 storage is optional. |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.3.0) and [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.3.0) | Run the same pinned matching code as 0.2.0. See the [fixed comparison results](tests/suite/RC1.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.3.0) and [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.3.0) | The 0.3.0 suite kept the [0.2.0 matching baseline](tests/suite/RC1.md). |
 
 [Start with a five-second recording](INSTALL.md#test-a-recorded-program-on-two-workers). Identify the service and video PID, copy the selected program to MP4, run four encodes on two workers and open the verified export in TapeDeck. Keep the original transport recording and receiver report for packet analysis. [Save a batch review](tools/QUEUE-TAPE.md#resume-a-batch-review) to reopen the selected encode and cues. Compare again to check the timing before returning to your pair or gap.
 
@@ -24,11 +24,11 @@
 
 ### 0.4 · Trust the pairs
 
-Improve FrameAlign and the FFmpeg filter together on representative frame-rate conversions, field order, low motion, repeated pictures and real gaps. Separate a confident pair, a known missing picture and an ambiguous or untested interval. Stop searching when there is too little evidence or the time budget runs out. Explain why the matcher stopped.
+The Rust CLI and the FFmpeg `framealign` filter now check neighboring motion and picture detail to recover matches after compression, field-order changes and frame-rate conversion. Timestamps can suggest a pair. The pictures still have to agree in both directions.
 
-[Early native checks](https://github.com/groovybits/ffmpeg-phalign/tree/ee4433aa1816cd68b669384c9fc81242117ecdce/benchmark/experiments/studio04) cover compression, reversed field order and 30 to 25 fps conversion. Full evaluation is pending. For browser comparisons, separate file-decoded coverage from playback callback gaps and keep ambiguous pictures visible.
+**[386 fixed comparisons](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)** · On the 210 evaluation cases, the tools found 11,704 of 18,354 eligible pairs (63.77%), up from 10,675 (58.16%). The other 176 cases guided development. Across both sets, the tools kept all 20,412 previous matches and added 2,428 without a wrong or duplicate pair. They correctly returned no pairs in all 70 cases without targets.
 
-**0.4 is ready when** both engines agree on the same inputs and settings, retain known good pairs and add no wrong or duplicate pairs on the fixed comparisons. Report recoverable misses, correct abstentions, unresolved cases and time spent separately. Publish the denominator and results for each condition. Keep rare and speculative cases outside this milestone.
+**What remains unresolved** · Of 10,879 missed pairs, at least 1,440 conflict with the accepted ordering. At most 9,439 could fit without changing that order. The images may still be ambiguous. [Review the counts and CPU time](RELEASE.md#verification-scope). Browser previews use smaller pictures. Check both sides of a gap and distinguish samples outside the comparison windows from pictures without a confident partner.
 
 ### 0.5 · Prepare the public release
 

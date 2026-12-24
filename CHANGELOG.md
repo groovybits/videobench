@@ -1,5 +1,18 @@
 # Perception Studio changes
 
+## Perception Studio 0.4.0
+
+### VideoBench 0.4.0
+
+* **Check the pictures behind a gap.** Choose **Show gaps** and **Next gap**. The report distinguishes unresolved pictures from samples outside completed matching windows. A gap alone cannot establish a dropped frame.
+* The suite includes the 0.3.1–0.3.3 player changes below, including local report summaries, the expandable monitor and video-only browser encoding from a selected progressive MPEG-TS program. The Mac build number is 20.0. TapeDeck stays at 0.3.0.
+
+### Native frame matching
+
+* FrameAlign 0.4.0 and the Rust-backed FFmpeg `framealign` filter recover more picture pairs in short completed files with regional recovery enabled. [Try the commands](RELEASE.md#recover-pairs-in-completed-files). The browser thumbnail matcher and the C `phalign` filter have separate behavior.
+* On [210 evaluation cases](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md), coverage rose from 10,675 to 11,704 of 18,354 eligible pairs (58.16% to 63.77%). The 176 development cases gained another 1,399 pairs.
+* Across all 386 comparisons, both tools kept the 20,412 earlier matches and added 2,428 with no wrong or duplicate pairs. All 70 cases with no targets returned no pairs. Of 33,719 eligible pairs, 10,879 remain unmatched. [Review the limits, CPU time and remaining misses](RELEASE.md#verification-scope).
+
 ## VideoBench 0.3.3
 
 * **Encode a program from MPEG-TS.** Load a recording in A. For a multiplex, select the program and video PID, then choose **Encode to B**. The browser makes a video-only H.264 MP4 from the selected progressive video. Audio and transport measurements stay with the original recording.

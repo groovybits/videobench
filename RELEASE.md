@@ -1,27 +1,27 @@
-# Perception Studio · 0.3.0
+# Perception Studio · 0.4.0
 
-For each batch of visible changes, including Labs branding, run `python3 -B tools/bump_player.py` once before committing. Use the same clean source for web and Mac. Set `VIDEOBENCH_REVISION` to the full commit from `git rev-parse HEAD` during staging and verification. The badge reads `0.2.1+abcd1234` with the first eight Git digits. Keep suite downloads and registry versions pinned until the next coordinated release.
+For each batch of visible changes, including Labs branding, run `python3 -B tools/bump_player.py` once before committing. Use the same clean source for web and Mac. Set `VIDEOBENCH_REVISION` to the full commit from `git rev-parse HEAD` during staging and verification. The badge reads `0.4.0+abcd1234` with the first eight Git digits. Keep suite downloads and registry versions pinned until the next coordinated release.
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**Released · Stable 0.3.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Released · Stable 0.4.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
-**Stable 0.3.0** · [Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 19.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
+**Stable 0.4.0** · [Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 20.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
 
-[Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
+[Browser preview and limits](tests/ui/PREVIEW.md) · [Native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
 
-**Stable 0.3.0.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and native Rust TapeDeck 0.3.0. Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.3.0) for available builds. For rollback use the [0.2.3 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.3).
+**Stable 0.4.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/4972465f4d81ac3d82d2de104347431e37e8291a). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0) for available builds. For rollback use the [0.3.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.3.0).
 
 [Install and recover](INSTALL.md) · [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.3.0` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one stable release. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.4.0` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one stable release. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.3.0) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.3.0) | Rust CLI and library, source version `0.3.0-beta.10` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.3.0) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
-| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.3.0) | Version 0.3.0, local Rust library, review exchange and optional remote storage |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.4.0) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.4.0](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.4.0) | Rust CLI and library, source version `0.4.0` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.4.0) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.4.0` |
+| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.4.0) | Version 0.3.0, local Rust library, review exchange and optional remote storage |
 
 ## Recover pairs in completed files
 
@@ -45,11 +45,13 @@ ffmpeg-phalign -hide_banner -i reference.mp4 -i encode.mp4 \
 
 Regional recovery needs equal even dimensions of at least 32 × 32, limited-range 8-bit YUV420P, at most 2,048 pictures and at most 134,217,728 pixels per input. At 1080p keep each input to 64 frames or fewer. Both inputs must finish. Do not enable file recovery for live feeds. The picture-only path requires no audio.
 
+For long recordings, begin with a short aligned excerpt. A 1280 × 720 input fits up to 145 pictures at this pixel limit. If either file exceeds the limit, use a shorter excerpt or prepare equal-sized smaller pictures. Resizing changes the evidence. Record the working dimensions with the result.
+
 ## Half and double rate video
 
 When three consecutive accepted picture pairs establish two intervals at the same 1:2 or 2:1 rate, the native regional pass can now check unfilled positions inside those intervals. For example, three confirmed pairs at A0/B0, A4/B2 and A8/B4 suggest looking at A2/B1 and A6/B3. Each proposal must pass picture checks before the tools emit a new pair.
 
-The [shared Rust implementation](https://github.com/groovybits/framealign/blob/b261b170b2db47cb1d34d7b62c27ce4df12a5386/CRATE.md#filling-gaps-at-double-or-half-rate) checks both neighboring pictures on each input. At least five of nine moving regions must agree, together with the whole picture and color checks. Shared black side bars can change where the regions fall. Both FFmpeg outputs retain their original pixels. An added pair cannot authorize another search.
+The [shared Rust implementation](https://github.com/groovybits/framealign/blob/5500db7295924969867943cf361ec06108675d61/CRATE.md#filling-gaps-at-double-or-half-rate) checks both neighboring pictures on each input. At least five of nine moving regions must agree, together with the whole picture and color checks. Shared black side bars can change where the regions fall. Both FFmpeg outputs retain their original pixels. An added pair cannot authorize another search.
 
 Use the commands above on completed inputs of at most 256 pictures each. Irregular timing or a disagreement between elapsed times can prevent recovery. This extra check uses decoded pictures in the Rust CLI and the Rust-backed FFmpeg filter. The browser uses thumbnails and the separate C filter retains its existing behavior.
 
@@ -99,6 +101,15 @@ The [Beta 3 benchmark design](https://github.com/groovybits/ffmpeg-phalign/blob/
 | Beta 5 | 8,884 / 18,354 | 48.40% | 0 | 0 | 39 |
 | Beta 6 | 10,675 / 18,354 | 58.16% | 0 | 0 | 35 |
 | [RC1](tests/suite/RC1.md) | 10,675 / 18,354 | 58.16% | 0 | 0 | 35 |
+| [0.4 native comparison](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) | 11,704 / 18,354 | 63.77% | 0 | 0 | 28 |
+
+**How to read the 0.4 result.** The 210 evaluation cases gained 1,029 pairs. Of the 172 evaluation cases containing targets, 28 still produced no matches. The 176 development cases gained 1,399 pairs, reaching 11,136 of 15,365. Both native tools agreed on the pair indices, timestamps, distances, steps and decoded output in both input orders.
+
+Across the full set, 22,840 of 33,719 pairs matched (67.74%). Both tools kept every previous match. All 70 cases with no targets produced an empty map. At least 1,440 of the 10,879 misses would conflict with the retained order. At most 9,439 can fit alongside the accepted pairs. A place on the timeline alone cannot confirm a picture.
+
+Across both input orders, the CLI used 214.24 CPU seconds compared with 202.43 for the baseline. The FFmpeg runs used 184.45 compared with 170.94. These totals measure workload on the test machine. They do not measure real-time playback speed. [See each condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) and [repeat the native checks](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/README.md#review-the-fixed-comparisons).
+
+**Earlier results**
 
 [Reproduce the fixed Beta 6 replay](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/RESULTS.md). Both native paths retained all 8,884 previous matches and recovered 1,791. Picture changes contributed 895, compression 264, field processing 422 and edits 210. The two quiet sources contributed 1,012 of that total. The development split gained 976 pairs to reach 9,737/15,365.
 
@@ -121,12 +132,12 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 
 ## Repeat the tests
 
-For the 0.3 workflow, start with [one recorded program and two workers](INSTALL.md#test-a-recorded-program-on-two-workers). Repeat the [receiver and model recovery checks](ANALYZERS.md#repeat-the-recording-checks) using only generated pictures.
+For the native frame tests, [repeat the 386 comparisons](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/README.md#review-the-fixed-comparisons). To check the studio workflow, start with [one recorded program and two workers](INSTALL.md#test-a-recorded-program-on-two-workers). Repeat the [receiver and model recovery checks](ANALYZERS.md#repeat-the-recording-checks) using only generated pictures.
 
-Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
+Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.3.0
+tag=suite-v0.4.0
 for repo in videobench framealign ffmpeg-phalign tapedeck
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1

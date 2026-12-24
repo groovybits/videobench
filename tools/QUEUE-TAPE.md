@@ -79,7 +79,7 @@ To add a measurement, open the pair on the Mac, run a comparison and use **TapeD
 tapedeck record "$STUDIO/library" "$TAPE_ID" VB02 ./measured-02
 ```
 
-Keep the new ID. Repeat `open` with that ID and a new destination to include the latest numeric preview and history. The previous tape remains available. See [what survives a review](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/reviews.md) and [private MinIO or S3 backups](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/native-storage.md).
+Keep the new ID. Repeat `open` with that ID and a new destination to include the latest numeric preview and history. The previous tape remains available. See [what survives a review](https://github.com/groovybits/tapedeck/blob/suite-v0.4.0/docs/reviews.md) and [private MinIO or S3 backups](https://github.com/groovybits/tapedeck/blob/suite-v0.4.0/docs/native-storage.md).
 
 ## Reproduce the check
 
