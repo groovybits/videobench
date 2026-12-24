@@ -10,6 +10,18 @@ In **MPEG-TS**, choose **Scan A** or **Scan B** to inspect a local .ts recording
 
 This lightweight JavaScript scanner parses 188-byte packets and shows the last complete program map it has seen. It keeps a bounded set of counters while reading in chunks. Use the native comparison for detailed table changes, cues, captions and exact picture-to-packet links.
 
+## Monitor several PIDs
+
+**All PIDs** stacks packet share across the recording. **Overlay** compares traces on a common scale. Select a small graph to inspect one PID. Each page breaks out up to 16 PIDs. Other traffic still counts in the total. The cursor reports packet positions in the same window for every trace. The packet axis does not assume a constant bitrate.
+
+## Network timing
+
+On the Mac choose **File → Live Input** (⌘L), select UDP or RTP and start a capture on a feed you control. The [Rust receiver](../tools/transport-iat/README.md) measures the interval between successive accepted datagrams on one flow. Seven TS packets inside one datagram have one arrival. Socket buffering and scheduling can affect the measurement. A long interval alone does not prove a lost packet.
+
+In the browser, choose **MPEG-TS → Network timing · IAT → Open IAT report**. Use the receiver’s JSON or JSON Lines output. Review the mean and peak in each 250 ms window. A blank has no measured interval. A zero is a measured tie. The histogram counts each interval once, up to and including the displayed limit, with a final bucket over 100 ms. Older reports can carry only the timeline. The imported report is independent of both decks.
+
+The [native file reader](BUILD.md) uses Rust bindings to libltntstools for the program model, stream descriptors, SCTE-35 stream identification and per-PID packet, continuity and transport error counters. Its file-processing clock cannot measure arrival timing. [NIC Monitor](https://github.com/LTNGlobal-opensource/ltntstools/blob/00a42be5ee9fb55d05c23d8333f7e5ae11722d56/src/nic_monitor_pcap.c#L297-L317) uses packet capture timestamps. The local UDP receiver timestamps socket reads directly. The web file scanner reads packet positions and encoded clock references.
+
 ## Compare recordings by picture
 
 This tool inspects short, trusted local recordings. The native reader runs locally. The shared player opens its JSON reports under **Streams**. The Rust reader uses the pinned upstream libltntstools bindings for program tables and packet counters. The two-deck example uses the existing FrameAlign matcher, then attributes the accepted pictures to transport packets. Transport evidence never creates a match.

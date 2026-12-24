@@ -6,15 +6,24 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
+### 0.2.2 · Current player
+
+[VideoBench 0.2.2](CHANGELOG.md#videobench-022) is the current web and local Mac update. The [downloadable suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0) remains at 0.2.0. The four instruments in the [Labs toolbox](https://ensomnia.net/lab/#tools) serve different parts of one experiment.
+
+| Instrument | Available now |
+| --- | --- |
+| VideoBench | Compare master and encode, see all PIDs, overlay traffic or isolate one PID. Review captured [UDP and RTP timing](transport/README.md#network-timing) independently of the TS clock. |
+| [TapeDeck](https://github.com/groovybits/tapedeck) | Native Rust library with WebAssembly search, [verified batch import](tools/QUEUE-TAPE.md#open-in-native-tapedeck), cue-aware A/B playback and private MinIO or S3 save and restore. Available from source. Existing browser and Mac saves remain separate. |
+| FrameAlign | Match pictures and examine gaps with the Rust command line. |
+| FFmpeg PHAlign | Pass aligned frames to downstream FFmpeg filters for quality analysis. |
+
 ### 0.3 · One working studio
 
-**VideoBench 0.2.1 · [What changed](CHANGELOG.md#videobench-021)** Keep the stable suite available while everyday workflows come together on main. The steps below are work items for one coordinated release.
-
-1. **Make the controls tell you what happened.** Carry the Perception Studio identity through VideoBench and TapeDeck. Follow a moving edge or a spoken word from normal playback to frame steps, audio timing and transport evidence. Show enabled, busy, completed, unavailable and retry states on web, Mac and local installs. Keep the result when a control changes nothing.
-2. **GSI 🇺🇸.** Start with [one-tap TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) for local report search with WebGPU and WebAssembly fallback. The Mac app and [iOS development target](desktop/ios/README.md) share the Apple model bridge. The iOS build still needs verification. An iPhone browser can run TinyBERT independently of Apple Intelligence. For other devices, try the [private Ollama pairing service](tools/PAIRED-NOTES.md) with an installed model. The public page must never scan a network for models. Separate the [measurement guide](ANALYZERS.md) from optional model help. Show which model ran and what it saw. Check visible fallback, cold startup, cancellation and restart. Connect advice to a measured observation and offer an editable experiment. Require the operator to start jobs. Evaluate small local models against the same cases, including cases where the evidence is insufficient.
-3. **MPEG-TS analyzer.** [Follow report findings](ANALYZERS.md#follow-a-finding) for an SPTS or a selected MPTS service from the program and PID map to timing, continuity faults, captions and cues. Correlate packet positions with pictures and sound where timestamps permit. Distinguish live arrival timing from file timing. Verify a known fault and a clean recording.
-4. **TapeDeck content management.** Catalog masters, variants, tracks, recipes, reports and history under durable identifiers. Find a tape, reopen both the exact inputs and the result, then start a new experiment. Keep local storage simple. Use [resumable TapeDeck saves](https://github.com/groovybits/hls-video-gallery/tree/5d5502bcd3da72421af2b5e81b6f07f78334ed3d/tools/tape-archive) with MinIO. Connect [verified queue exports](tools/QUEUE-TAPE.md) to the library. Verify checksums, interrupted transfers, access boundaries and recovery against isolated test storage.
-5. **Distributed encoding.** The [command-line queue](tools/VARIANT-QUEUE.md) supports two local container workers, one job per variant. Next, show progress, retries, cancellation and failures inside VideoBench. Use expiring job leases and verified outputs so a worker restart cannot create duplicate published renditions. Run requested VMAF only on finished files. Cloud fleet management is separate.
+1. **Connect the evidence.** Trace a [report finding](ANALYZERS.md#follow-a-finding) to picture, sound, program and PID. Finish the path from the live capture to a saved result with its own arrival clock. Check clean and faulty SPTS and MPTS examples.
+2. **GSI 🇺🇸.** Link [local search](ANALYZERS.md#search-a-report-on-your-phone) to an editable experiment. Show the supporting measurements, what model ran and when there is too little evidence. Test cancellation and restart on WebGPU, WebAssembly, the Apple bridge and [explicit private pairing](tools/PAIRED-NOTES.md). Compare new models against the [same technical questions](gsi-wasm/TRANSPORT.md) before adding downloads. Starting a job remains the operator’s decision.
+3. **Complete the [TapeDeck library](https://github.com/groovybits/tapedeck/blob/main/ROADMAP.md).** Save recipes, tracks, reports and history alongside the master and variants. Reopen the same comparison and its results from VideoBench after a restart. Keep local storage simple and remote storage optional. Verify interrupted transfers and recovery in isolated MinIO.
+4. **Connect the [encoder queue](tools/VARIANT-QUEUE.md).** Surface progress, cancellation, retries and failures for two container workers in the studio. Use expiring leases and verify outputs before accepting them. Score only finished files with VMAF.
+5. **Finish the workflow.** Check that web, Mac and container controls explain success, unavailability and recovery. Ship the suite together with matching documentation, version identifiers and build evidence.
 
 **0.3 is ready when** a fresh install can ingest a recording, find a packet issue, queue four variants on two workers, lose one worker mid-job, finish without duplicate outputs and reopen every verified result in the same tape after restart. Run the workflow with and without a model. Keep the fixed alignment tests as regression checks.
 

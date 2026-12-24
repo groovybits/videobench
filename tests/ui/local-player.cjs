@@ -4,7 +4,8 @@ const {execFileSync,spawn} = require('node:child_process');
 const {join,basename} = require('node:path');
 const {once} = require('node:events');
 const {createInterface} = require('node:readline');
-const {chromium} = require('playwright');
+const {chromium,webkit} = require('playwright');
+const mobileWebKit = process.env.VIDEOBENCH_WEBKIT === '1';
 
 async function run(compare) {
     const dir=execFileSync('sh',[join(__dirname,'fixtures.sh')],{encoding:'utf8'}).trimEnd();
@@ -15,9 +16,10 @@ async function run(compare) {
     try {
         const [url]=await once(createInterface({input:server.stdout}),'line',{signal:AbortSignal.timeout(8000)});
         assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/videobench\/$/);
-        browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--mute-audio',
+        browser=mobileWebKit ? await webkit.launch() : await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--mute-audio',
             '--disable-background-networking','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
-        const p=await browser.newPage({viewport:{width:1400,height:980},serviceWorkers:'block'});
+        const p=await browser.newPage({viewport:mobileWebKit?{width:390,height:844}:{width:1400,height:980},
+            isMobile:mobileWebKit,hasTouch:mobileWebKit,serviceWorkers:'block'});
         const issues=[];
         p.on('pageerror',e=>issues.push(e.message));
         p.on('request',r=>{

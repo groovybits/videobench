@@ -11,7 +11,7 @@ Storage is opt-in, origin-wide IndexedDB on this browser profile. Anyone using t
 
 ## Build and test
 
-Stage the [Rust TapeDeck catalog](https://github.com/groovybits/hls-video-gallery/tree/main/tools/tape-archive) first. Use the exact VideoBench checkout that supplies the site's /lab/ assets. From this folder run the following with Playwright and Chromium installed.
+For the hosted sample shelf, stage the [original demo catalog](https://github.com/groovybits/hls-video-gallery/tree/5d5502bcd3da72421af2b5e81b6f07f78334ed3d/tools/tape-archive) first. The [native TapeDeck library](https://github.com/groovybits/tapedeck) has its own server and viewer. Use the exact VideoBench checkout that supplies the site's /lab/ assets. From this folder run the following with Playwright and Chromium installed.
 
 ```sh
 python3 build.py /path/to/staged/hls-video-gallery

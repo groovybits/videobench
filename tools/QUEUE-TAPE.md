@@ -23,16 +23,17 @@ Open `review-03` using the same Mac menu. The existing `groovy-tape/1` reader op
 
 The bundle stores the master as `A.mp4`, VB01 as `B.mp4`, then `VB02.mp4` and so on. It includes the original declarative `sweep.json`, Mac `Tape.json` and a `Queue.json` index with recording digests, worker manifest digests, attempts and encoder readbacks. It leaves out the queue database, worker names, commands and scratch files. Keep the original worker manifests separately if you need their full timing tables. A selected pair contains just the two clips, its Mac manifest and the one selected recipe.
 
-Use [TapeDeck private storage](https://github.com/groovybits/hls-video-gallery/blob/main/tools/tape-archive/STORAGE.md) to save the **whole** folder. Keep both receipts. The storage inventory digest verifies the restoration. The queue digest checks the contents against the original run. Both restore and open require unused destinations. Opening checks every video, including unselected variants. Make space for the whole export and for one extra copy of the selected pair.
+## Open in native TapeDeck
+
+Build the [Rust CLI](https://github.com/groovybits/tapedeck) and put it on PATH. Keep the SHA-256 printed by export as `PIN`. Give the whole export folder to the importer. The library must be outside the export.
 
 ```sh
-python3 -IB "$STORAGE" save take-01 archive-01
-python3 -IB "$STORAGE" restore archive-01 restored-01 --inventory-sha256 "$INVENTORY_PIN"
-python3 -IB tools/queue-tape.py verify restored-01 --sha256 "$PIN"
+tapedeck import-queue ./library "Evening color test" ./take-01 "$PIN"
+tapedeck serve ./library
 ```
 
-Here `STORAGE` is the local path to TapeDeck's `tools/tape-archive/storage.py`. Use recordings you trust. A copied folder contains private media even when the original names are absent.
+Open **http://127.0.0.1:8787/**. Select the tape and switch variants. The master keeps its original start time. Each encode starts at the beginning of the excerpt. Keep the source export for the full recipe and worker metadata. The library keeps both receipt digests, the cue, duration and verified recordings. Use the [storage guide](https://github.com/groovybits/tapedeck/blob/main/docs/native-storage.md) for private MinIO and S3 transfers.
 
 ## Reproduce the check
 
-With FFmpeg, FFprobe and libx264 installed, run `python3 -IB tests/queue/tape.py`. Add `--storage "$STORAGE"` for the private archive round trip. On a Mac with Swift installed, add `--native` to check both folders with the app's actual tape reader. This uses temporary generated clips.
+With FFmpeg, FFprobe and libx264 installed, run `python3 -IB tests/queue/tape.py`. On a Mac with Swift installed, add `--native` to check both folders with the app's actual tape reader. This uses temporary generated clips.

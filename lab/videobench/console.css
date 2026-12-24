@@ -1201,3 +1201,41 @@ header nav a{white-space:nowrap}
 #gi-review #gsi-focus{color:var(--aqua)}
 #gi-review #gsi-question{flex:1 0 100%;width:100%;min-width:0;font-size:16px;line-height:1.35;padding:9px;border:1px solid #4e807f;border-radius:4px;color:#ecffff;background:#0b171a}
 #gi-review #gsi-focus[hidden],#gi-review #gsi-quick-status[hidden],#gsi [hidden],#gi-review #gsi-quick[hidden]{display:none}
+
+/* Multiplex monitor. Keep the plot and channel strips on fixed scales. */
+#ts-meter :is(.ts-views,#ts-page){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;align-items:center;color:#d1e1e8;text-align:center;font:600 .73rem var(--mono)}
+#ts-meter :is(.ts-views,#ts-page) button{padding:5px 2px;min-width:0;min-height:34px;background:#15252d;color:#d5e3eb;border:1px solid #405965;border-radius:4px;font:600 .75rem system-ui;white-space:normal}
+#ts-meter .ts-views button[aria-pressed=true]{background:var(--signal);color:#0b1d22;border-color:var(--signal)}
+#ts-meter #ts-page button:disabled{opacity:.45}
+#ts-ensemble{display:grid;gap:6px;min-width:0}
+#ts-ensemble>*{min-width:0}
+#ts-ensemble #ts-mix{display:block;aspect-ratio:768/180;cursor:crosshair}
+#ts-ensemble :is(output,label){display:block;font:500 .71rem/1.35 var(--mono);color:#bed0d6;text-align:center;overflow-wrap:anywhere}
+#ts-ensemble #ts-section{display:block;width:100%;height:25px;accent-color:var(--signal);margin:0;cursor:pointer}
+#ts-strips{background:#071519;border:1px solid #354b54;border-radius:4px;display:grid;gap:1px;grid-template-columns:minmax(0,1fr);overflow:hidden}
+#ts-meter .ts-strip{display:grid;grid-template-columns:4.7rem minmax(0,1fr) 3.6rem;align-items:center;column-gap:4px;padding:4px 6px;min-width:0;min-height:38px;background:#102128;border:0;border-radius:0;text-align:left;font:600 .74rem/1.3 var(--mono);color:#ecfbff;box-shadow:none}
+#ts-meter .ts-strip[aria-current=true]{background:#1e363f;box-shadow:inset 2px 0 var(--signal)}
+#ts-meter .ts-strip strong{font:inherit}
+#ts-meter .ts-strip span:first-of-type{grid-row:2;color:#b6cdd4;font-size:.65rem;text-transform:capitalize;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ts-meter .ts-strip span:last-of-type{grid-column:3;grid-row:1;text-align:right}
+#ts-meter .ts-strip small{grid-column:3;grid-row:2;text-align:right;color:#b6cdd4;font-size:.65rem}
+#ts-meter .ts-strip canvas{grid-column:2;grid-row:1/3;width:100%;height:30px;border-radius:0}
+#ts-meter :is(button.ts-strip,.ts-views button[aria-pressed=false],#ts-page button:enabled):hover{background:#28424a}
+#ts-meter .ts-strip:focus-visible{outline-offset:-2px}
+@media(pointer:coarse){#ts-meter :is(.ts-strip,.ts-views button,#ts-page button){min-height:44px}}
+#ts-arrivals{margin:.5rem 0;padding:.44rem .55rem;background:#0c2027;border:1px solid #36515b;border-radius:5px;font-variant-numeric:tabular-nums}
+#ts-arrivals summary{cursor:pointer;color:#9aefd9;font-weight:650}
+#ts-arrivals p,#ts-arrivals figcaption,#ts-arrival-window{font-size:.82rem;line-height:1.45;margin:.44rem 0;overflow-wrap:anywhere}
+#ts-arrivals a,#ts-arrivals b{color:#8beccc}
+#ts-arrivals strong{color:#ffb78c}
+#ts-arrivals .instrument-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
+#ts-arrivals figure{margin:0}
+#ts-arrivals canvas,#ts-arrival-slider{display:block;width:100%;max-width:100%;min-width:0;background:#071219;accent-color:#8beccc}
+#ts-arrival-slider{min-height:32px;margin:0}
+#ts-arrival-buckets>div{display:grid;grid-template-columns:4em minmax(0,1fr) 5em;align-items:center;text-align:right;gap:8px;font:.79rem/1.6 ui-monospace,monospace}
+#ts-arrival-buckets meter{width:100%;min-width:0}
+#ts-arrival-clear{margin-top:8px}
+@media(max-width:420px){
+ .ts-select:not([hidden]),#ts-readings .ts-service{display:grid;grid-template-columns:minmax(0,1fr)}
+ .ts-select select,#ts-readings .ts-service select{box-sizing:border-box;width:100%}
+}

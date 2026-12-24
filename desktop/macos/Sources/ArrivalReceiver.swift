@@ -16,10 +16,35 @@ struct ArrivalTimeline: Decodable, Sendable {
     let bins: [ArrivalBin]
 }
 
+struct ArrivalHistogram: Decodable, Sendable {
+    // Inclusive upper edges in ns. The last bucket has no upper bound.
+    static let edges = [0, 100_000, 250_000, 500_000, 1_000_000, 2_000_000, 5_000_000,
+                        10_000_000, 20_000_000, 50_000_000, 100_000_000]
+    let upper_ns, counts: [Int]
+
+    func valid(intervals: Int, equal: Int) -> Bool {
+        guard upper_ns == Self.edges, counts.count == Self.edges.count + 1,
+              counts.first == equal, intervals >= 0 else { return false }
+        // Subtract from the known count so malformed totals cannot overflow.
+        var remaining = intervals
+        for n in counts {
+            guard n >= 0, n <= remaining else { return false }
+            remaining -= n
+        }
+        return remaining == 0
+    }
+}
+
 struct ArrivalIAT: Decodable, Sendable {
     let clock: String
     let intervals, equal_timestamps: Int
     let min_ns, mean_ns, max_ns: Double?
+    let histogram: ArrivalHistogram?
+
+    var valid: Bool {
+        intervals >= 0 && equal_timestamps >= 0 && equal_timestamps <= intervals &&
+            (histogram?.valid(intervals: intervals, equal: equal_timestamps) ?? true)
+    }
 }
 
 struct ArrivalRTP: Decodable, Sendable {
@@ -214,7 +239,7 @@ final class ArrivalReceiver {
                 guard lines <= 121, row.count <= 65536, final == nil,
                       let report = try? decoder.decode(ArrivalReport.self, from: row),
                       report.schema == "transport-iat/1", report.timeline.window_ms == 250,
-                      report.timeline.bins.count <= 120, report.iat.clock == "socket-receive-monotonic",
+                      report.timeline.bins.count <= 120, report.iat.clock == "socket-receive-monotonic", report.iat.valid,
                       ["udp", "rtp"].contains(report.mode), (report.mode == "rtp") == (report.rtp != nil),
                       (0...32 * 1024 * 1024).contains(report.sample_bytes),
                       report.sample_bytes.isMultiple(of: 188), report.ts_packets == report.sample_bytes / 188

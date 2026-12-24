@@ -30,6 +30,27 @@ run(async (page,fixture)=>{
     assert.match(await row(256).innerText(),/Video · MPEG-2 \+ PCR/);
     assert.match(await row(257).innerText(),/Audio · MPEG-1 audio/);
     assert.match(await row(257).innerText(),/packets · 0 CC · 0 TEI · [\d.]+ kb\/s/);
+    const strips=q('ts-strips'), channel=pid=>strips.locator('[data-pid="'+pid+'"]');
+    assert.equal(await q('ts-stack').getAttribute('aria-pressed'),'true');
+    assert.equal(await strips.locator('button').count(),Number(await q('ts-count').innerText()));
+    assert.match(await channel(258).innerText(),/video · 202/i);
+    const pixels=()=>q('ts-mix').evaluate(c=>c.toDataURL());
+    const stack=await pixels();
+    await q('ts-overlay').click();
+    assert.notEqual(await pixels(),stack);
+    await q('ts-section').press('End');
+    const packets=data.length/188, from=Math.ceil(95*packets/96);
+    assert((await q('ts-bin').innerText()).includes('Packets '+from+'–'+(packets-1)));
+    let count=0;
+    for(let i=from;i<packets;i++) if((data.readUInt16BE(i*188+1)&8191)===256)count++;
+    assert.match(await channel(256).getAttribute('aria-label'),new RegExp(' · '+count+' in this section'));
+    await channel(257).click();
+    assert(await q('ts-ensemble').isHidden());
+    assert.equal(await q('ts-single').getAttribute('aria-pressed'),'true');
+    assert.equal(await q('ts-stream').inputValue(),'257');
+    await q('ts-stack').click();
+    assert.equal(await q('ts-section').inputValue(),'95');
+    await q('ts-section').press('Home');
     await row(257).click();
     assert.equal(await q('ts-stream').inputValue(),'257');
     assert.equal(await row(257).getAttribute('aria-pressed'),'true');
@@ -65,11 +86,29 @@ run(async (page,fixture)=>{
                 c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((x,i)=>i%4===1 && x>180)));
         }
         if(images)await q('bay-ts').screenshot({path:images+'/transport-'+width+'.png'});
+        if(images)await q('ts-ensemble').screenshot({path:images+'/mix-'+width+'.png'});
     }
     await q('eject-a').click();
     assert.equal(await q('ts-stream').inputValue(),'600');
     await q('clear').click();
     assert(!await q('ts-readings').isVisible());
+    // All 40 PIDs are accounted for even when only sixteen traces are drawn separately.
+    const many=Buffer.alloc(96*40*188,255);
+    for(let i=0;i<96*40;i++)
+        many.set([0x47,1,i%40,16+(Math.floor(i/40)%16)],i*188);
+    await q('ts-scan-a').setInputFiles({name:'many.ts',mimeType:'video/mp2t',buffer:many});
+    await q('ts-count').filter({hasText:/^40$/}).waitFor();
+    assert.equal(await strips.locator('canvas').count(),17);
+    assert.match(await strips.locator('.ts-strip').last().innerText(),/60\.0%/);
+    await q('ts-page-next').click();
+    await q('ts-page-next').click();
+    assert.equal(await strips.locator('canvas').count(),9);
+    assert.match(await strips.locator('.ts-strip').last().innerText(),/Other 32.*80\.0%/s);
+    assert(await q('ts-page-next').isDisabled());
+    await q('ts-page-prev').click();
+    assert.match(await q('ts-range').innerText(),/17–32 of 40/);
+    await q('clear').click();
+    assert.equal(await strips.locator('canvas').count(),0);
     const damaged=Buffer.concat([data,data.subarray(0,27)]);
     damaged[188*12+1]|=128;
     await q('b').setInputFiles({name:'partial.ts',mimeType:'video/mp2t',buffer:damaged});

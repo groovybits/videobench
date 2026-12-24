@@ -78,6 +78,41 @@ fn progress_requires_opt_in_and_never_drains_counters() {
 }
 
 #[test]
+fn histogram_counts_accepted_datagrams_once_across_windows() {
+    for mode in ["udp", "rtp"] {
+        let mut f = flow(mode);
+        let mut ns = 1u64;
+        let payload = |seq: u16| match mode {
+            "rtp" => rtp(seq),
+            _ => [packet(0), packet(1)].concat(),
+        };
+        f.receive(peer(1), &payload(0), ns);
+        f.receive(peer(2), &payload(1), ns);
+        f.receive(peer(1), &[], ns);
+        assert_eq!(f.stats.histogram, [0; 12]);
+        let mut seq = 1;
+        for (i, upper) in IAT_UPPER_NS.into_iter().enumerate() {
+            for (delta, bucket) in [(upper, i), (upper + 1, i + 1)] {
+                let mut expected = f.stats.histogram;
+                expected[bucket] += 1;
+                ns += delta;
+                f.receive(peer(1), &payload(seq), ns);
+                seq += 1;
+                assert_eq!(f.stats.histogram, expected);
+            }
+        }
+        let progress = f.report("progress", Duration::from_nanos(ns));
+        assert!(progress.contains(r#""histogram":{"upper_ns":[0, 100000, 250000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000, 50000000, 100000000],"counts":[1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1]}"#));
+        f.receive(peer(1), &payload(seq), ns - 1);
+        let w = f.stats.iat.window();
+        assert_eq!(w.clock_regressions, 1);
+        assert_eq!(f.stats.histogram[0], w.equal_timestamps);
+        assert_eq!(f.stats.histogram.iter().sum::<u64>(), w.intervals);
+        assert_eq!(w.intervals, 22);
+    }
+}
+
+#[test]
 fn whole_datagrams_only() {
     let mut f = flow("udp");
     let data = [packet(0), packet(1)].concat();

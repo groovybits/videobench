@@ -35,6 +35,14 @@ dl div{padding:7px 9px;background:#0c1b20;flex:1 0 131px}
 dd{font:600 18px/1.5 var(--mono);margin:0;color:var(--mint);overflow-wrap:anywhere}
 dd.warn{color:var(--red)}
 figure{margin:0;background:#081716;padding:12px;border-radius:8px;border:1px solid #2a4443}
+#graphs{display:flex;flex-wrap:wrap;gap:10px}
+#graph{flex:2 1 500px;min-width:0}
+#distribution{flex:1 1 270px;min-width:0}
+#buckets{width:100%;border-spacing:0 4px;font:12px/1.4 var(--mono)}
+#buckets th{font-weight:400;color:#cce4df;white-space:nowrap;text-align:left}
+#buckets td:nth-child(2){width:100%;padding:0 10px}
+#buckets td:last-child{text-align:right;color:var(--mint)}
+#buckets i{display:block;height:9px;border-radius:1px;background:var(--mint)}
 figcaption,output{display:flex;flex-wrap:wrap;gap:4px 18px;font:12px/1.6 var(--mono)}
 figcaption{font-weight:bold}.blue{color:var(--blue)}
 canvas{display:block;width:100%;height:clamp(168px,24vh,250px);cursor:crosshair}
@@ -66,6 +74,7 @@ footer{margin:16px 0;color:#94b1b5;font-size:13px}
 <section id="panel" hidden>
   <div class="row"><h2 id="name"></h2><span class="label mint" id="state"></span></div>
   <dl id="summary"></dl>
+  <div id="graphs">
   <figure id="graph" hidden>
     <figcaption><span class="mint">■ Mean interval</span><span class="warm">━ Peak interval</span><span class="blue">■ Datagrams</span><span class="warn">◆ Packet event</span></figcaption>
     <canvas id="chart" aria-label="Socket inter-arrival time in milliseconds above datagrams per 250 ms below"></canvas>
@@ -73,6 +82,12 @@ footer{margin:16px 0;color:#94b1b5;font-size:13px}
     <div class="row"><strong id="time"></strong><button id="latest">Latest window</button></div>
     <output id="detail" for="window"></output>
   </figure>
+  <figure id="distribution" hidden>
+    <figcaption class="mint" id="total"></figcaption>
+    <table aria-label="Inter-arrival time in milliseconds and count"><tbody id="buckets"></tbody></table>
+    <small id="bounds"></small>
+  </figure>
+  </div>
   <dl id="events"></dl>
   <p id="note"></p>
 </section>
@@ -91,6 +106,7 @@ const outcomes=['saved','configuration','srt-unavailable','hls-profile','rtsp-pr
   'byte-limit','receive-error','verification','destination','duration','disconnected','timeout','server-busy','deadline','probe-timeout'];
 let report=null, pinned=null, hover=null, session=0, timer, watching=false;
 function check(ok){ if(!ok) throw new Error('Invalid receipt'); }
+const upperNs=[0,100000,250000,500000,1000000,2000000,5000000,10000000,20000000,50000000,100000000];
 function timing(t){
   check(integer(t.intervals));
   for(const n of [t.min_ns,t.mean_ns,t.max_ns]) check(t.intervals?Number.isFinite(n)&&n>=0:n===null);
@@ -114,6 +130,12 @@ function verify(r){
   check(r.socket_drops===null || integer(r.socket_drops));
   check(r.mode==='rtp'?integer(r.rtp.gap_slots)&&integer(r.rtp.late_or_duplicate):r.rtp===null);
   timing(r.iat);
+  if(r.iat.histogram!==undefined){
+    const {upper_ns,counts}=r.iat.histogram;
+    check(Array.isArray(upper_ns)&&upper_ns.length===upperNs.length&&upper_ns.every((n,i)=>n===upperNs[i]));
+    check(Array.isArray(counts)&&counts.length===upperNs.length+1&&counts.every(integer));
+    check(counts[0]===r.iat.equal_timestamps&&counts.reduce((sum,n)=>sum+n,0)===r.iat.intervals);
+  }
   for(const b of bins){
     timing(b);
     check([b.datagrams,b.ts_packets,b.continuity_errors,b.transport_errors].every(integer));
@@ -151,10 +173,31 @@ function stats(id,rows){
     return col;
   }));
 }
+function histogram(iat){
+  const counts=iat?.histogram?.counts;
+  $('distribution').hidden=!counts;
+  $('buckets').replaceChildren();
+  if(!counts)return;
+  $('total').textContent='Whole capture · '+count(iat.intervals)+(iat.intervals===1?' interval':' intervals');
+  $('bounds').textContent=iat.intervals?'Each range includes its upper limit only.':'No pair of arrivals recorded yet.';
+  const peak=Math.max(...counts);
+  if(!peak)return;
+  for(const [i,n] of counts.entries()){
+    const row=$('buckets').insertRow();
+    const label=document.createElement('th'),bar=document.createElement('i');
+    label.scope='row';
+    label.textContent=(!i?'Exactly 0':i===upperNs.length?'> 100':upperNs[i-1]/1e6+' – '+upperNs[i]/1e6)+' ms';
+    row.append(label);
+    bar.style.width=n/peak*100+'%';
+    row.insertCell().append(bar);
+    row.insertCell().textContent=count(n);
+  }
+}
 function display(r){
   report=r; $('empty').hidden=true; $('panel').hidden=false;
   const protocol=r.schema==='live-sample/1';
   $('graph').hidden=protocol || !r.timeline.bins.length;
+  histogram(protocol?null:r.iat);
   if(protocol){
     $('name').textContent=r.protocol.toUpperCase()+' · Recording receipt';
     $('state').textContent=r.stop.replaceAll('-',' ');

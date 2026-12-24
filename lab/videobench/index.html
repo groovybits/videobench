@@ -34,20 +34,20 @@
 <meta name="twitter:description" content="Compare video encodes frame by frame, measure VMAF and check A/V drift. Inspect MPEG-TS timing, captions and metadata in Perception Studio.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-preview-v3.jpg">
 <meta name="twitter:image:alt" content="VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","isPartOf":{"@type":"SoftwareApplication","name":"Ensomnia Labs Perception Studio"},"description":"Compare video encodes frame by frame, measure VMAF and check A/V drift. Inspect MPEG-TS timing, captions and metadata in Perception Studio.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.1","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-preview-v3.jpg","width":2400,"height":1260,"caption":"VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/videobench-preview-v3.jpg"},"headline":"VideoBench · Perception Studio | Ensomnia Labs","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export","Paired preview evidence and two-rate experiments"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","isPartOf":{"@type":"SoftwareApplication","name":"Ensomnia Labs Perception Studio"},"description":"Compare video encodes frame by frame, measure VMAF and check A/V drift. Inspect MPEG-TS timing, captions and metadata in Perception Studio.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.2","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-preview-v3.jpg","width":2400,"height":1260,"caption":"VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/videobench-preview-v3.jpg"},"headline":"VideoBench · Perception Studio | Ensomnia Labs","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export","Paired preview evidence and two-rate experiments"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=evidence030">
+<link rel="stylesheet" href="./console.css?v=studio022">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=evidence030"></script>
+<script type="module" src="./bench.js?v=studio022"></script>
 </head>
-<body data-playback-limit-seconds="0" data-player-build="0.2.1">
+<body data-playback-limit-seconds="0" data-player-build="0.2.2">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em><small class="lab-motto">The lab that never sleeps.</small></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><a id="player-version" href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0" title="View the 0.2.0 suite download">0.2.1</a></div><div class="bench-name"><h1 class="gvb">Video<span>Bench</span></h1><small class="bench-motto">Perception Studio</small></div></div>
+    <div><div class="eyebrow"><a id="player-version" href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0" title="View the 0.2.0 suite download">0.2.2</a></div><div class="bench-name"><h1 class="gvb">Video<span>Bench</span></h1><small class="bench-motto">Perception Studio</small></div></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" title="Open TapeDeck to save or reopen local tests" aria-haspopup="dialog" aria-controls="tape-window">TapeDeck</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener" aria-label="Tools and setup">Tools<span> &amp; setup</span> ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
@@ -411,6 +411,29 @@
         <input id="ts-scan-a" type="file" accept=".ts,video/mp2t" hidden>
         <input id="ts-scan-b" type="file" accept=".ts,video/mp2t" hidden>
       </div>
+      <details id="ts-arrivals">
+        <summary>Network timing · IAT</summary>
+        <p>Measure the time between UDP or RTP datagrams. One datagram can carry several TS packets. In the Mac app choose File → Live Input (⌘L) to capture a feed.</p>
+        <p>Review an independent timing report here. Socket buffering affects arrival times. The capture is separate from decks A and B.</p>
+        <div class="instrument-buttons">
+          <button type="button" class="console-key" id="ts-arrival-open">Open IAT report…</button>
+          <input type="file" id="ts-arrival-file" accept=".json,.jsonl,.ndjson,application/json" hidden>
+          <a href="https://github.com/groovybits/videobench/tree/main/tools/transport-iat" target="_blank" rel="noopener noreferrer">Receiver guide ↗</a>
+        </div>
+        <p id="ts-arrival-status" role="status">Open a UDP or RTP receiver report. Plain TS files do not record network arrivals.</p>
+        <div id="ts-arrival-report" hidden>
+          <p id="ts-arrival-metrics"></p>
+          <figure>
+            <figcaption><b>Mean</b> and <strong>peak</strong> per 250 ms · blank = no interval</figcaption>
+            <canvas id="ts-arrival-plot" width="768" height="176" role="img" aria-label="Arrival time by window. Use the slider to read values."></canvas>
+            <input id="ts-arrival-slider" type="range" min="0" step="1" aria-label="Arrival window">
+            <div id="ts-arrival-window"></div>
+          </figure>
+          <p>Intervals per bucket · upper limit in ms</p>
+          <div id="ts-arrival-buckets"></div>
+          <button type="button" id="ts-arrival-clear" class="console-key">Clear timing report</button>
+        </div>
+      </details>
       <div id="ts-offline" hidden>
         <label><input type="checkbox" id="ts-queue" autocomplete="off"><span id="ts-queue-name">VMAF after Compare</span></label>
         <button type="button" class="console-key" id="ts-quality" aria-haspopup="dialog" aria-controls="vmaf-view">Run VMAF</button>
@@ -431,6 +454,27 @@
             <div><b id="ts-count"></b><small>PIDs</small></div>
             <div><b id="ts-faults"></b><small>Mux errors</small></div>
           </div>
+          <div class="ts-views" role="group" aria-label="PID graph view">
+            <button type="button" id="ts-stack" aria-pressed="true">All PIDs</button>
+            <button type="button" id="ts-overlay" aria-pressed="false">Overlay</button>
+            <button type="button" id="ts-single" aria-pressed="false">Single PID</button>
+          </div>
+          <section id="ts-ensemble" aria-label="Multiplex overview">
+            <figure class="ts-chart">
+              <figcaption><b id="ts-traces"></b><span>0–100% of mux</span></figcaption>
+              <canvas width="768" height="180" id="ts-mix" role="img"></canvas>
+              <label for="ts-section">Packet position · Start → End</label>
+              <input id="ts-section" type="range" min="0" max="95" value="0" step="1">
+              <output id="ts-bin" for="ts-section"></output>
+            </figure>
+            <div id="ts-page" hidden>
+              <button type="button" id="ts-page-prev">Previous</button>
+              <span id="ts-range" role="status"></span>
+              <button type="button" id="ts-page-next">Next</button>
+            </div>
+            <p class="ts-foot">Select a PID to inspect it. Each row shows the selected share above the overall share. Graphs scale to each PID’s peak. Red marks mux errors.</p>
+            <div id="ts-strips"></div>
+          </section>
           <label class="ts-service">Stream<select id="ts-stream"></select></label>
           <figure class="ts-chart">
             <figcaption><b>Packet share</b><span id="ts-share"></span></figcaption>

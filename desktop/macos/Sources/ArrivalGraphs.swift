@@ -9,6 +9,8 @@ struct ArrivalGraphs: View {
 
     @State private var hover: Int?
     @State private var pinned: Int?
+    @State private var histogram = false
+    @State private var bucket: Int?
     @FocusState private var inspecting: Bool
 
     private let mint = Color(red: 0.54, green: 0.92, blue: 0.81)
@@ -61,21 +63,94 @@ struct ArrivalGraphs: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Text("INTER-ARRIVAL TIME").tracking(0.9).bold()
-            legend("Mean \(ms(report?.iat.mean_ns))", mint, "rectangle.fill")
-            legend("Peak \(ms(report?.iat.max_ns))", peach, "minus")
-            legend("Datagrams", blue, "chart.bar.fill")
-            legend("Event", alert, "diamond.fill")
-                .help("Continuity error, transport error or skipped RTP sequence position")
-            Spacer(minLength: 0)
-            HStack(spacing: 5) {
-                Button { step(-1) } label: { Image(systemName: "chevron.left") }
-                    .disabled(index <= 0).accessibilityLabel("Previous window")
-                Button { step(1) } label: { Image(systemName: "chevron.right") }
-                    .disabled(index >= bins.count - 1).accessibilityLabel("Next window")
-                Button("Latest") { hover = nil; pinned = nil }.disabled(pinned == nil && hover == nil)
-            }.controlSize(.small)
+            Picker("Inter-arrival time", selection: $histogram) {
+                Text("Timeline").tag(false)
+                Text("Histogram").tag(true)
+            }.pickerStyle(.segmented).labelsHidden().frame(width: 166)
+            if histogram {
+                legend("Interval count", mint, "chart.bar.fill")
+                legend("Selected range", peach, "rectangle.fill")
+                Spacer(minLength: 0)
+                Button("Most frequent") { bucket = nil }
+                    .controlSize(.small).disabled(bucket == nil)
+            } else {
+                legend("Mean \(ms(report?.iat.mean_ns))", mint, "rectangle.fill")
+                legend("Peak \(ms(report?.iat.max_ns))", peach, "minus")
+                legend("Datagrams", blue, "chart.bar.fill")
+                legend("Event", alert, "diamond.fill")
+                    .help("Continuity error, transport error or skipped RTP sequence position")
+                Spacer(minLength: 0)
+                HStack(spacing: 5) {
+                    Button { step(-1) } label: { Image(systemName: "chevron.left") }
+                        .disabled(index <= 0).accessibilityLabel("Previous window")
+                    Button { step(1) } label: { Image(systemName: "chevron.right") }
+                        .disabled(index >= bins.count - 1).accessibilityLabel("Next window")
+                    Button("Latest") { hover = nil; pinned = nil }.disabled(pinned == nil && hover == nil)
+                }.controlSize(.small)
+            }
         }.monospacedDigit().minimumScaleFactor(0.85)
+    }
+
+    private var counts: [Int] { report?.iat.histogram?.counts ?? [] }
+    private var selected: Int { bucket ?? counts.firstIndex(of: counts.max() ?? 0) ?? 0 }
+
+    private func edge(_ i: Int) -> String {
+        String(format: "%g", Double(ArrivalHistogram.edges[i]) / 1e6)
+    }
+
+    private func range(_ i: Int) -> String {
+        if i == 0 { return "Exactly 0 ms" }
+        if i == ArrivalHistogram.edges.count { return "Over \(edge(i - 1)) ms" }
+        return "Over \(edge(i - 1)) ms through \(edge(i)) ms"
+    }
+
+    private func summary(_ i: Int) -> String {
+        guard let iat = report?.iat, iat.histogram != nil else {
+            return "Interval distribution unavailable for this capture."
+        }
+        guard iat.intervals > 0, counts.indices.contains(i) else {
+            return "Waiting for two accepted datagrams to measure an interval."
+        }
+        let percent = Double(counts[i]) / Double(iat.intervals)
+        return "\(range(i))    \(counts[i].formatted()) of \(iat.intervals.formatted()) intervals    " +
+            percent.formatted(.percent.precision(.fractionLength(1)))
+    }
+
+    private var distribution: some View {
+        Group {
+            if let peak = counts.max(), peak > 0 {
+                HStack(spacing: 3) {
+                    ForEach(counts.indices, id: \.self) { i in
+                        let count = counts[i]
+                        let chosen = selected == i
+                        let tint = chosen ? peach : mint
+                        Button { bucket = i } label: {
+                            VStack(spacing: 5) {
+                                Text(count.formatted()).foregroundStyle(tint)
+                                ZStack(alignment: .bottom) {
+                                    Rectangle().fill(tint.opacity(chosen ? 0.17 : 0.06))
+                                    Rectangle().fill(tint.opacity(0.88))
+                                        .frame(height: 112 * CGFloat(count) / CGFloat(peak))
+                                }.frame(height: 112)
+                                Text(i == 0 ? "0" : i == counts.count - 1 ? ">100" : "≤" + edge(i))
+                                    .foregroundStyle(chosen ? peach : faint)
+                            }
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .minimumScaleFactor(0.75)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(summary(i))
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                        .help(summary(i))
+                    }
+                }.accessibilityElement(children: .contain)
+                .accessibilityLabel("Inter-arrival time histogram in milliseconds")
+            } else {
+                Text(report?.iat.histogram == nil ? "Histogram unavailable" : "No intervals yet")
+                    .foregroundStyle(faint).frame(maxWidth: .infinity)
+            }
+        }
     }
 
     private var readout: String {
@@ -114,14 +189,18 @@ struct ArrivalGraphs: View {
                     counter("Late / repeat", report?.rtp?.late_or_duplicate, event: true)
                 }
             }.frame(height: 41)
-            plot.frame(height: 165)
+            Group {
+                if histogram { distribution } else { plot }
+            }.frame(height: 165)
             VStack(alignment: .leading, spacing: 4) {
-                Text(readout).foregroundStyle(.white)
-                Text(events).foregroundStyle(faint)
+                Text(histogram ? summary(selected) : readout).foregroundStyle(.white)
+                Text(histogram ? "Inter-arrival time in ms · Each limit includes its upper edge. Select a bar for counts." : events)
+                    .foregroundStyle(faint)
             }
             .font(.system(size: 12, design: .monospaced)).frame(height: 36)
             .minimumScaleFactor(0.8)
-            Text("\(window) ms windows · Receive times include socket buffering. Open the recording in File mode for PCR spacing.")
+            Text((histogram ? "Whole capture" : "\(window) ms windows") +
+                 " · Receive times include socket buffering. Open the recording in File mode for PCR spacing.")
                 .foregroundStyle(faint).frame(height: 17)
         }
         .lineLimit(1)

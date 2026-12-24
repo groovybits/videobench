@@ -2,6 +2,14 @@
 
 ## After 0.2.0
 
+### VideoBench 0.2.2
+
+* Open four instruments from the [Ensomnia Labs toolbox](https://ensomnia.net/lab/#tools). Older experiment links still work.
+* Compare [PID traffic](tests/ui/packet-meter.cjs) across a whole recording with a stacked graph, overlay, mini graphs and a shared packet cursor. The single PID inspector remains available.
+* Inspect the distribution of UDP and RTP datagram intervals in the native receiver and the [web report viewer](tests/ui/arrival-report.cjs). Plain TS files do not supply arrival times.
+* Use [TapeDeck](https://github.com/groovybits/tapedeck) from source to bring all the [encodes from a queue](tools/QUEUE-TAPE.md#open-in-native-tapedeck) into a local Rust library.
+* Compare three report search models on [24 reproducible questions](gsi-wasm/TRANSPORT.md). This tests finding the right note, independently of frame alignment accuracy.
+
 ### VideoBench 0.2.1
 
 * [Checking a file against itself](tests/ui/identical.cjs) now verifies the entire local file in chunks even above 256 MiB. When preparation and start times agree, both decks use the same captured samples, including repeats. The report still discloses skipped capture frames.

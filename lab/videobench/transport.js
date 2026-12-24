@@ -1605,8 +1605,136 @@ export function transportClock(chunk) {
 
 // File positions, not a reconstructed wall clock. Empty PCR windows stay blank.
 // Scanning the local recording is independent of any saved comparison report.
+// A capture is an independent measurement, never a time axis for an arbitrary TS file.
+const arrivalEdges=[0,100000,250000,500000,1000000,2000000,5000000,10000000,20000000,50000000,100000000];
+const arrivalMs=n=>n===null?'—':n>0&&n<1000?'<0.001 ms':(n/1e6).toFixed(3)+' ms';
+
+export function readArrivalReport(text) {
+    // Each progress line is a cumulative snapshot. Read only the last complete report.
+    const all=text.trimEnd();
+    let r;
+    try { r=JSON.parse(all); }
+    catch { r=JSON.parse(all.slice(all.lastIndexOf('\n')+1)); }
+    const count=n=>int(n,0,100000);
+    const valid=condition=>check(condition,'Invalid UDP/RTP arrival report.');
+    valid(r?.schema==='transport-iat/1' && ['udp','rtp'].includes(r.mode) &&
+        ['deadline','progress','input-limit','sample-limit'].includes(r.stop) &&
+        r.iat?.clock==='socket-receive-monotonic' && r.timeline?.window_ms===250);
+    const {iat, timeline:{bins}}=r;
+    valid(count(r.accepted) && Array.isArray(bins) && bins.length<=120);
+    function timing(row,limit) {
+        valid(count(row.intervals) && row.intervals<=limit);
+        const values=[row.min_ns,row.mean_ns,row.max_ns];
+        valid(row.intervals ? values.every(v=>Number.isFinite(v)&&v>=0&&v<=30e9) &&
+            row.min_ns<=row.mean_ns && row.mean_ns<=row.max_ns : values.every(v=>v===null));
+    }
+    timing(iat,Math.max(0,r.accepted-1));
+    for (const b of bins) {
+        valid(count(b.datagrams) && int(b.ts_packets,0,1000000) && b.ts_packets>=b.datagrams);
+        timing(b,b.datagrams);
+    }
+    const sum=key=>bins.reduce((n,b)=>n+b[key],0);
+    valid(sum('datagrams')===r.accepted && sum('ts_packets')===r.ts_packets && sum('intervals')===iat.intervals);
+    const hist=iat.histogram;
+    if (hist!==undefined) {
+        valid(Array.isArray(hist.upper_ns) && hist.upper_ns.length===arrivalEdges.length &&
+            arrivalEdges.every((n,i)=>hist.upper_ns[i]===n) && Array.isArray(hist.counts) &&
+            hist.counts.length===arrivalEdges.length+1 && hist.counts.every(count) &&
+            hist.counts[0]===iat.equal_timestamps && hist.counts.reduce((a,b)=>a+b,0)===iat.intervals);
+    }
+    return r;
+}
+
+function mountArrivals(el) {
+    const input=el('arrival-file'), report=el('arrival-report'), status=el('arrival-status');
+    if (!input) return;
+    let generation=0;
+    const clear=()=>{
+        ++generation;
+        input.value='';
+        report.hidden=true;
+        el('arrival-buckets').replaceChildren();
+        el('arrival-slider').oninput=null;
+        status.textContent='Open a UDP or RTP receiver report. Plain TS files do not record network arrivals.';
+    };
+    const draw=r=>{
+        const {iat,timeline:{bins}}=r;
+        status.textContent=r.mode.toUpperCase()+' · '+r.accepted.toLocaleString()+' datagrams · '+
+            r.ts_packets.toLocaleString()+' TS packets'+(r.stop==='progress'?' · Partial capture':'');
+        if (!bins.length || !iat.intervals) {
+            status.textContent+=' · Need at least two timed arrivals to measure an interval.';
+            return;
+        }
+        report.hidden=false;
+        el('arrival-metrics').textContent='Min '+arrivalMs(iat.min_ns)+' · Mean '+arrivalMs(iat.mean_ns)+' · Peak '+arrivalMs(iat.max_ns);
+        const canvas=el('arrival-plot'), ctx=canvas.getContext('2d');
+        const slider=el('arrival-slider'), w=canvas.width/bins.length, h=canvas.height;
+        slider.max=bins.length-1;
+        slider.value=bins.findIndex(b=>b.max_ns===iat.max_ns);
+        slider.disabled=bins.length<2;
+        slider.oninput=()=>{
+            const index=Number(slider.value), bin=bins[index];
+            ctx.clearRect(0,0,canvas.width,h);
+            ctx.fillStyle='#ffffff20';
+            ctx.fillRect(index*w,0,w,h);
+            bins.forEach((b,i)=>{
+                if (!b.intervals) return;
+                for (const [v,color] of [[b.max_ns,'#ffb78c'],[b.mean_ns,'#8beccc']]) {
+                    const y=h-3-(h-6)*v/Math.max(1,iat.max_ns);
+                    ctx.fillStyle=color;
+                    ctx.fillRect(i*w,y,Math.max(1,w-2),h-y);
+                }
+            });
+            ctx.fillStyle='#fff';
+            ctx.fillRect((index+.5)*w-1,0,2,h);
+            const t=index*.25;
+            const msg=t.toFixed(2)+'–'+(t+.25).toFixed(2)+' s · '+bin.datagrams+' datagrams · '+
+                (bin.intervals?'Mean '+arrivalMs(bin.mean_ns)+' · Peak '+arrivalMs(bin.max_ns):'No timed pair');
+            el('arrival-window').textContent=msg;
+            slider.setAttribute('aria-valuetext',msg);
+        };
+        slider.oninput();
+        const buckets=el('arrival-buckets');
+        buckets.replaceChildren();
+        if (!iat.histogram) {
+            buckets.textContent='This receiver saved a timeline only.';
+            return;
+        }
+        const {counts}=iat.histogram, max=Math.max(1,...counts);
+        counts.forEach((n,i)=>{
+            const line=document.createElement('div'), meter=document.createElement('meter');
+            const name=i===0?'0':i===arrivalEdges.length?'>100':'≤'+(arrivalEdges[i]/1e6);
+            meter.max=max;
+            meter.value=n;
+            meter.setAttribute('aria-label',name+' ms, '+n+' intervals');
+            line.append(name,meter,n.toLocaleString());
+            buckets.append(line);
+        });
+    };
+    el('arrival-open').onclick=()=>input.click();
+    el('arrival-clear').onclick=clear;
+    document.getElementById('clear')?.addEventListener('click',clear);
+    input.onchange=async()=>{
+        const file=input.files[0];
+        if (!file) return;
+        clear();
+        const attempt=generation;
+        status.textContent='Reading the local timing report…';
+        try {
+            if (!file.size || file.size>4194304) throw Error();
+            const text=await file.text();
+            if (attempt===generation) draw(readArrivalReport(text));
+        } catch {
+            if (attempt!==generation) return;
+            report.hidden=true;
+            status.textContent='Cannot read this report. Choose transport-iat/1 JSON or JSON Lines up to 4 MiB.';
+        }
+    };
+}
+
 export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onReading=()=>{}}={}) {
     const el=id=>document.getElementById('ts-'+id);
+    mountArrivals(el);
     const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
     const program=el('program'), stream=el('stream');
     const detail=el('finding');
@@ -1760,6 +1888,138 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 ' · '+errors[i]+' mux errors'+(index===null?'':' · Seek pair '+(index+1));
         };
     }
+    // Share plots use the meter's original packet sections. Never substitute
+    // wall-clock time or interpolate an unobserved section between packets.
+    const colors=['#77edcf','#ffb16e','#80bfff','#ef93d6','#dadd76','#ba9dff','#66d6f1','#ff938f',
+        '#b9ee9d','#ffcf91','#97aae6','#e1b6f1','#68c4ad','#f59b69','#bcd6ea','#ffe681'];
+    const views=['stack','overlay','single'];
+    const mixer=el('mix'), section=el('section');
+    function plot(canvas,traces,data,stack,selected) {
+        const ctx=canvas.getContext('2d'), w=canvas.width,h=canvas.height;
+        const dx=w/data.bins.length, mini=canvas!==mixer;
+        const peak=mini?Math.max(...traces[0].values):100;
+        const base=h-(mini?5:9);
+        ctx.fillStyle='#061416';ctx.fillRect(0,0,w,h);
+        ctx.fillStyle='#254145';
+        for(let x=0;x<w;x+=w/8)ctx.fillRect(x,0,1,h);
+        if(!mini)for(let i=1;i<=4;i++)ctx.fillRect(0,Math.floor(base*i/4),w,1);
+        data.bins.forEach((count,i)=>{
+            if(!count)return;
+            const x=i*dx;
+            let top=base;
+            for(const {values,color} of traces) {
+                const v=values[i];
+                if(!v)continue;
+                const height=v/peak*(base-4);
+                ctx.fillStyle=color;
+                if(stack) {
+                    top-=height;
+                    ctx.fillRect(x,top,dx-1,height);
+                } else {
+                    // Separate measured sections, with no slope implied.
+                    const y=base-height;
+                    ctx.fillRect(x,y,dx,3);
+                    if(i && values[i-1]) {
+                        const prev=base-values[i-1]/peak*(base-4);
+                        ctx.fillRect(x-1,Math.min(y,prev),2,Math.abs(y-prev));
+                    }
+                }
+            }
+            if(data.errors[i]) {
+                ctx.fillStyle='#ff717c';ctx.fillRect(x,base,dx,h-base);
+            }
+        });
+        ctx.strokeStyle='#fff';ctx.lineWidth=mini?1:2;
+        ctx.strokeRect(selected*dx+.5,1,dx-1,h-2);
+    }
+    function drawMix(job) {
+        const mode=job.view??'stack';
+        for(const name of views)el(name).setAttribute('aria-pressed',String(name===mode));
+        el('ensemble').hidden=mode==='single';
+        if(mode==='single')return;
+        const d=job.data, rows=job.ranked, size=colors.length;
+        const start=job.page??0, end=Math.min(start+size,rows.length);
+        el('page').hidden=rows.length<=size;
+        el('page-prev').disabled=start===0;
+        el('page-next').disabled=end===rows.length;
+        el('range').textContent=(start+1)+'–'+end+' of '+rows.length;
+        el('traces').textContent=mode==='stack'?'Mux composition':'PID overlay';
+        const traces=[], remainder=d.bins.slice(), strips=el('strips');
+        strips.replaceChildren();
+        const share=(n,total)=>total?(n && n*1000<total?'<0.1%':(100*n/total).toFixed(1)+'%'):'—';
+        function add(row,color) {
+            const values=row.bins.map((n,i)=>d.bins[i]?100*n/d.bins[i]:null);
+            const key=document.createElement('strong'), legend=document.createElement('span');
+            const chart=document.createElement('canvas'), amount=document.createElement('span');
+            const button=document.createElement(row.pid==null?'div':'button');
+            key.textContent=row.pid==null?'Other '+(rows.length-end+start):'PID '+row.pid;
+            key.style.color=color;
+            legend.textContent=row.pid==null?'Combined':job.roles.get(row.pid)??'Other';
+            const name=key.textContent+' · '+legend.textContent;
+            chart.width=384;chart.height=54;
+            chart.setAttribute('aria-hidden','true');
+            button.className='ts-strip';
+            const total=document.createElement('small');
+            total.textContent=share(row.packets,d.packets);
+            button.append(key,legend,chart,amount,total);
+            if(row.pid!=null) {
+                button.type='button';
+                button.dataset.pid=String(row.pid);
+                button.setAttribute('aria-current',String(job.pid===row.pid));
+                button.onclick=()=>{
+                    job.view='single';
+                    stream.value=String(row.pid);
+                    stream.onchange();
+                    stream.focus({preventScroll:true});
+                    stream.scrollIntoView({block:'center'});
+                };
+            } else button.setAttribute('role','img');
+            strips.append(button);
+            traces.push({values,color,row,chart,name,amount,button});
+        }
+        for(const [i,row] of rows.slice(start,end).entries()) {
+            row.bins.forEach((n,j)=>{remainder[j]-=n;});
+            add(row,colors[i]);
+        }
+        // At most sixteen individual traces plus the exact unlisted sum.
+        if(rows.length>size)add({bins:remainder,packets:remainder.reduce((a,b)=>a+b,0)},'#a2b2ba');
+        function showBin(index) {
+            job.bin=index;
+            section.value=String(index);
+            const n=d.bins[index], first=Math.ceil(index*d.packets/d.bins.length);
+            const label='Section '+(index+1)+'/'+d.bins.length+' · '+
+                (n?'Packets '+first+'–'+(first+n-1)+(d.errors[index]?' · '+d.errors[index]+' mux errors':''):'No packets');
+            el('bin').textContent=label;
+            section.setAttribute('aria-valuetext',label);
+            mixer.setAttribute('aria-label',el('traces').textContent+' · '+rows.length+
+                ' PIDs by packet position. '+label);
+            plot(mixer,traces,d,mode==='stack',index);
+            for(const trace of traces) {
+                const {chart,row,button,name,amount}=trace;
+                plot(chart,[trace],d,true,index);
+                amount.textContent=share(row.bins[index],n);
+                button.title=name+' · '+row.packets.toLocaleString()+' packets total · '+
+                    share(row.packets,d.packets)+' overall · '+row.bins[index]+' in this section';
+                button.setAttribute('aria-label',button.title+' · '+amount.textContent);
+            }
+        }
+        section.oninput=()=>showBin(section.valueAsNumber);
+        mixer.onclick=e=>{
+            const rect=mixer.getBoundingClientRect();
+            showBin(Math.min(d.bins.length-1,Math.max(0,Math.floor((e.clientX-rect.left)*d.bins.length/rect.width))));
+        };
+        showBin(marked?.bin??job.bin??0);
+    }
+    for(const name of views)el(name).onclick=()=>{
+        const job=jobs[active];
+        job.view=name;
+        drawMix(job);
+    };
+    for(const [name,delta] of [['page-prev',-1],['page-next',1]])el(name).onclick=()=>{
+        const job=jobs[active];
+        job.page=(job.page??0)+delta*colors.length;
+        drawMix(job);
+    };
     // A PMT describes the last observed program. Packet, CC and TEI totals
     // belong to PIDs across the whole recording, even after a program change.
     function drawPIDs(job,p) {
@@ -1818,6 +2078,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         const spacing=intervals.some(x=>x!==null)?max.toFixed(1)+' ms max':'Unavailable';
         const percent=n=>(100*n/d.packets).toFixed(1)+'%';
         const label='PID '+row.pid+' · '+percent(row.packets);
+        drawMix(job);
         el('share').textContent=label;
         el('spacing').textContent=spacing;
         chart('traffic',row.bins.map((n,i)=>d.bins[i]?100*n/d.bins[i]:null),100,label+' of mux','%');
@@ -1862,7 +2123,12 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         el('readings').hidden=!j?.data;
         el('deck-guide').hidden=!!j?.data;
         el('meter-note').textContent=j?active.toUpperCase()+' · '+j.note:'';
-        if(!j?.data)return;
+        if(!j?.data) {
+            section.oninput=mixer.onclick=null;
+            el('strips').replaceChildren();
+            pidMap.replaceChildren();
+            return;
+        }
         const d=j.data;
         el('packets').textContent=d.packets.toLocaleString();
         el('count').textContent=d.pids.length;
@@ -1949,7 +2215,17 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             const data=meter.finish();
             job.rates=meter.rates;
             job.byPID=new Map(data.pids.map(row=>[row.pid,row]));
-            job.top=[...data.pids].sort((a,b)=>b.packets-a.packets).slice(0,5);
+            job.ranked=[...data.pids].sort((a,b)=>b.packets-a.packets||a.pid-b.pid);
+            job.top=job.ranked.slice(0,5);
+            job.roles=new Map([[0,'PAT'],[8191,'Null']]);
+            for(const p of data.programs) {
+                job.roles.set(p.pmt,'PMT · '+p.program);
+                if(p.pcr!=null && !job.roles.has(p.pcr))job.roles.set(p.pcr,'PCR · '+p.program);
+                for(const t of p.streams) {
+                    const prev=job.roles.get(t.pid);
+                    job.roles.set(t.pid,prev && !prev.startsWith('PCR')?'Shared PID':t.kind+' · '+p.program);
+                }
+            }
             if(!data.programs.some(p=>p.program===job.program))job.program=data.programs[0]?.program;
             job.note=(data.programs.length>1?'MPTS · '+data.programs.length+' programs':
                 data.programs.length?'Single program':'No complete PAT')+(original || !native?' · Original TS':' · Scan only');

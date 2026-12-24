@@ -160,9 +160,26 @@ fn rtp_payload(data: &[u8]) -> Option<(u32, u16, &[u8])> {
     Some((ssrc, seq, data.get(start..end)?))
 }
 
+// Inclusive upper edges, with one extra counter for the unbounded tail.
+// Zero is a measured tie. A missing interval never enters the distribution.
+const IAT_UPPER_NS: [u64; 11] = [
+    0,
+    100_000,
+    250_000,
+    500_000,
+    1_000_000,
+    2_000_000,
+    5_000_000,
+    10_000_000,
+    20_000_000,
+    50_000_000,
+    100_000_000,
+];
+
 #[derive(Default)]
 struct Stats {
     iat: DatagramIat,
+    histogram: [u64; IAT_UPPER_NS.len() + 1],
     received: u64,
     invalid: u64,
     filtered: u64,
@@ -283,6 +300,10 @@ impl Flow {
         // Give a crossing interval to the second datagram, even after
         // several empty bins. Never reset or drain the whole-flow counter.
         let delta = s.iat.observe(Some(ns));
+        if let Some(interval) = delta {
+            let bucket = IAT_UPPER_NS.partition_point(|&upper| upper < interval);
+            s.histogram[bucket] += 1;
+        }
         let before = (s.cc_errors, s.tei, s.rtp_gaps);
         if let Some((id, seq, _)) = rtp {
             // Track forward gaps modulo 2^16. A late packet never moves
@@ -375,7 +396,8 @@ impl Flow {
                 r#""rtp":{},"ts_packets":{},"transport_errors":{},"continuity_errors":{},"#,
                 r#""discontinuities":{},"duplicates":{},"sample_bytes":{},"#,
                 r#""timeline":{{"window_ms":{},"bins":[{}]}}, "#,
-                r#""iat":{{"clock":"socket-receive-monotonic","intervals":{},"equal_timestamps":{},"min_ns":{},"mean_ns":{},"max_ns":{}}}}}"#
+                r#""iat":{{"clock":"socket-receive-monotonic","intervals":{},"equal_timestamps":{},"min_ns":{},"mean_ns":{},"max_ns":{},"#,
+                r#""histogram":{{"upper_ns":{:?},"counts":{:?}}}}}}}"#
             ),
             mode,
             reason,
@@ -398,7 +420,9 @@ impl Flow {
             w.equal_timestamps,
             optional(w.min_ns),
             mean(&w),
-            optional(w.max_ns)
+            optional(w.max_ns),
+            IAT_UPPER_NS,
+            s.histogram
         )
     }
 }

@@ -11,7 +11,7 @@ import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
 import { mountConsole, readout } from './console.js?v=evidence030';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=stable020';
-import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=evidence030';
+import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio022';
 import { mountVmaf } from './quality.js?v=stable020';
 import { loadFeed, validateFeedURL } from './feed.js';
 

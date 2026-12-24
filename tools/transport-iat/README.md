@@ -24,10 +24,11 @@ Exit 0 means at least one accepted datagram, 2 means none, and 1 signals a confi
 - `rtp.gap_slots` counts positions skipped by forward 16-bit sequence steps. A late arrival can fill such a gap, so this is not confirmed loss. `late_or_duplicate` counts repeated or backward steps. Plain UDP provides no sequence numbers.
 - `continuity_errors` counts unexpected TS counters per non-null PID. Payload increments the counter, adaptation-only packets retain it, and one identical payload repeat counts separately. A transport error or explicit discontinuity resets that PID’s baseline.
 - `iat` measures elapsed time between accepted datagrams using a monotonic clock immediately after socket reads. Nanoseconds are the unit. Socket buffering and scheduling affect the observed spacing. This is neither hardware arrival timing nor RTP jitter. Missing intervals have null statistics.
+- `iat.histogram` describes the whole capture so far. Each entry in `counts` covers intervals above the preceding limit through the corresponding inclusive `upper_ns` value. The first count is exactly zero spacing. The final count covers intervals longer than 100 ms. The counts sum to `iat.intervals`. Reports without this field have no distribution. Never estimate it from timeline averages.
 
 ## Inspect the arrival timeline
 
-**Beta 15.1 development.** The final JSON report adds `timeline.window_ms` (250) and `timeline.bins`. Read rows in order from the start of the capture. For example, row 0 covers the first quarter second. Row 1 starts at 250 ms. A 30-second run needs at most 120 rows. The last row may be partial when an input limit stops the run.
+In **MPEG-TS → Network timing · IAT** in VideoBench, choose **Open IAT report**. Use a receiver summary or the last snapshot of a JSON Lines progress file. The final JSON report adds `timeline.window_ms` (250) and `timeline.bins`. Read rows in order from the start of the capture. For example, row 0 covers the first quarter second. Row 1 starts at 250 ms. A 30-second run needs at most 120 rows. The last row may be partial when an input limit stops the run.
 
 Each row counts accepted `datagrams` and `ts_packets`. Each interval belongs to the row of its second datagram, including the first arrival after a pause. When `intervals` is zero, `min_ns`, `mean_ns` and `max_ns` are null. Leave that part of the graph blank. An observed interval of zero is a real value. The first datagram contributes to traffic counts even though it has no preceding interval.
 
