@@ -254,13 +254,14 @@ export function missingReading(question,facts,needRateAndTiming=false) {
         missing.push('Bitrate savings are unknown. Compare two complete local files of similar duration with matching pictures.');
     return missing.join(' ');
 }
+const relativeTiming=/relative (?:(?:sound )?timing|a\/v drift)/i;
 // A model can repeat the right numbers while changing what they measure.
 // Check each statement separately so advice can still discuss uncertainty.
 function misreadsReport(text,evidence,question) {
     // Small writers sometimes echo their instructions instead of answering.
     if (text.includes('Discuss VMAF only if asked or scored.')) return true;
     const preview=/preview|unpaired|callback|unmatched|no verified partner/i.test(evidence);
-    const timing=/relative (?:timing|a\/v drift)/i.test(evidence);
+    const timing=relativeTiming.test(evidence);
     const transportOnly=/MPEG-TS [AB] ·|transport scan/i.test(evidence) &&
         !/Full-file VMAF|quality measurement compares/i.test(evidence) &&
         !/\b(?:VMAF|quality|compression)\b/i.test(question);
@@ -310,7 +311,7 @@ function checkedAnswer(answer,evidence,question) {
     const requiresIdentity=/\bVMAF (?:requires?|needs?|only (?:scores?|compares?|works (?:on|with))) (?:pixel[- ]?)?identical (?:pictures?|frames?|images?|videos?)\b/i;
     if (identityOnly.test(text) || requiresIdentity.test(text)) return null;
     if (/\b(?:frame ?rate|fps)\b.{0,50}\b(?:ms|milliseconds?)\b|\b(?:ms|milliseconds?)\b.{0,50}\b(?:fps|frame ?rate)\b/i.test(text) ||
-        (/relative (?:timing|a\/v drift)/i.test(evidence) && /\b(?:frame ?rate|fps)\b/i.test(text))) return null;
+        (relativeTiming.test(evidence) && /\b(?:frame ?rate|fps)\b/i.test(text))) return null;
     if (/\b(?:bitrate|file size)\b/i.test(evidence) &&
         /\d+(?:\.\d+)?\s*%\s*(?:more|less)\s+efficient\b/i.test(text)) return null;
     if (misreadsReport(text,evidence,question)) return null;

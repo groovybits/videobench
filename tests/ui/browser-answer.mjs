@@ -106,6 +106,13 @@ globalThis.webkit={messageHandlers:{videoBenchCapture:{async postMessage(request
     return reply;
 }}}};
 for (const writer of [browserAnswer,appleAnswer]) {
+    for (reply of ['Compare the motion because the drift indicates lower picture quality.',
+        'Inspect timing because the video is behind the audio.',
+        'Inspect motion to check the frame rate.']) {
+        assert.equal(await writer(mixed,both.context,undefined,'plain',both.instructions),null);
+    }
+    reply='Inspect motion for changes in detail.';
+    assert.equal(await writer(mixed,both.context,undefined,'plain',both.instructions),reply);
     for (const [question,evidence,bad] of [
         ['Any gaps?',gaps,'No drop frames were detected.'],
         ['Any gaps?',gaps,'The encoder missed 1 frame.'],
