@@ -43,7 +43,7 @@ function bench(mac=false) {
     // This test only selects movies. TS controls are mounted by the full player.
     packetOnly:{}, recordings:{}, scoredScan:null, forgetVideo:noop,
     meter:{reset:noop}, isTransportPreview:()=>false,
-    File, setTimeout, AbortController, sides:['a','b'], files:{}, localFiles, EQUALITY_BYTES:256*1024*1024, fromURL:{}, OVERVIEW_LIMIT:16000,
+    File, setTimeout, clearTimeout, AbortController, sides:['a','b'], files:{}, localFiles, EQUALITY_BYTES:256*1024*1024, fromURL:{}, OVERVIEW_LIMIT:16000,
     SEEK_STEP_US:100000, document:{hidden:false,addEventListener:noop,removeEventListener:noop}, trustedPreview:true,
     $:id => inputs[id] || {classList:{toggle:noop}}, feedState:{a:{input:{},box:{}},b:{input:{},box:{}}},
     display:noop,status:noop,selectLocal:(side,file)=>{localFiles[side]=file;}, desktop:mac?{}:null,

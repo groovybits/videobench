@@ -286,6 +286,24 @@ function sampleClock(mdhd,table,maximum,subtitle=false) {
     return {count,hz,duration};
 }
 
+// Use the container only to nominate a pair for local HLG decoding.
+// No media samples are read here. The worker still checks each picture's
+// actual transfer, geometry and clock before it can be compared.
+export async function hlgPreviewCount(file, signal) {
+    const {mdhd,table,codec,track,moov}=await videoInfo(file,signal,true);
+    if (!['hvc1','hev1','avc1','avc3'].includes(codec)) return 0;
+    const entry=single(single(table,'stsd'),codec,8);
+    const tags=boxes(entry,'colr',78);
+    if (tags.length!==1) return 0;
+    const c=tags[0];
+    if (c.byteLength!==11 || c.getUint32(0)!==0x6e636c78 || c.getUint16(4)!==9 ||
+        c.getUint16(6)!==18 || c.getUint16(8)!==9 || c.getUint8(10)!==0) return 0;
+    const {count,hz,duration}=sampleClock(mdhd,table,4096);
+    if (count<3 || duration>300*hz) return 0;
+    checkVideoOrigin(track,table,movieRate(moov),duration,hz,4096);
+    return count;
+}
+
 async function phoneClock(file, signal) {
     const {mdhd,table,codec,track,moov}=await videoInfo(file,signal,true);
     const {count,hz,duration}=sampleClock(mdhd,table,65536);
@@ -488,7 +506,7 @@ function movieRate(moov) {
     return movieHz;
 }
 
-function checkVideoOrigin(track,table,movieHz,duration,hz) {
+function checkVideoOrigin(track,table,movieHz,duration,hz,maximum=3600) {
     const edit=sourceEdit(track);
     const standard=!edit || Math.abs(edit.span-duration/hz*movieHz)<=1;
     if(!boxes(table,'ctts').length) {
@@ -497,7 +515,7 @@ function checkVideoOrigin(track,table,movieHz,duration,hz) {
     }
     const times=standard?null:[];
     const c=single(table,'ctts'), t=single(table,'stts'), n=single(table,'stsz').getUint32(8);
-    check(n>0 && n<=3600 && c.getUint8(0)<=1 && c.byteLength===8+c.getUint32(4)*8,badClock);
+    check(n>0 && n<=maximum && c.getUint8(0)<=1 && c.byteLength===8+c.getUint32(4)*8,badClock);
     let pts=Infinity, dts=0, j=8, left=0, delta=0, seen=0;
     for(let i=8;i<c.byteLength;i+=8) {
         const duration=c.getUint32(i), offset=c.getUint8(0)?c.getInt32(i+4):c.getUint32(i+4);

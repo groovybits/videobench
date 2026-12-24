@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 0.5.10 · Perception Studio 0.5.0
+
+* Compare two local, compatible BT.2020 HLG MP4s using the decoded signal. This preserves detail that the browser can lose when it prepares dark pictures for display. The report identifies the HLG preview. It does not simulate HDR display brightness.
+* If the decoder cannot confirm both tracks, the browser switches both decks to playback together. The matching rules and VMAF settings stay the same.
+
 ## VideoBench 0.5.9 · Perception Studio 0.5.0
 
 * The Mac and command-line SRT receivers can keep a playable first recording when the sender goes quiet. A successful retry still supplies the entire replacement. Recordings from separate connections are never joined.

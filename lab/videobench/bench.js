@@ -110,7 +110,7 @@ let review=null, gapStep=null;
 const player=transport({getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio056');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio0510');
     return renditionMetadata(file,signal);
 }});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
@@ -3026,9 +3026,41 @@ const queuePairs=new WeakMap();
 // A newly encoded B is eligible for direct decoding even when A is MP4.
 // This identifies the input path only. Every picture still needs a match.
 const localEncodes=new WeakSet();
+// Playback may tone-map dark HLG pictures before the matcher sees them.
+// Probe only eligible local MP4 metadata. A stalled read, missing module or
+// unknown profile must leave both decks on the ordinary playback path.
+async function hlgPreviewPair(a,b,signal) {
+    if (![a,b].every(f=>f.size>=3*188 && (f.type==='video/mp4' || /\.mp4$/i.test(f.name)))) return;
+    const probe=new AbortController();
+    const cancel=()=>probe.abort();
+    signal.addEventListener('abort',cancel,{once:true});
+    let timer;
+    try {
+        check(signal);
+        const stopped=new Promise(resolve=>{
+            probe.signal.addEventListener('abort',()=>resolve(),{once:true});
+            timer=setTimeout(cancel,2000);
+        });
+        const counts=async()=>{
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio0510');
+            const left=await hlgPreviewCount(a,probe.signal);
+            if (!left) return;
+            const right=await hlgPreviewCount(b,probe.signal);
+            if (right) return {a:left,b:right};
+        };
+        return await Promise.race([counts(),stopped]);
+    } catch {
+        // Unrecognized or unsupported metadata is not a playback error.
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort',cancel);
+        cancel();
+        check(signal);
+    }
+}
 // A single outstanding I420 frame from the same FFmpeg worker used by VMAF.
 // No HTML video clock, intermediate movie, WebCodecs or external media URL.
-async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress,queue=false,movie=false,mime,pixelBudget=DECK_PIXELS}={}) {
+async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress,queue=false,movie=false,mime,hlgCount,pixelBudget=DECK_PIXELS}={}) {
     check(signal);
     if (!(file instanceof File) || file.size<3*188 || file.size>EQUALITY_BYTES)
         throw new ClipError('Choose one local TS recording up to 256 MiB.');
@@ -3113,6 +3145,8 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
             if (width!==frame.sourceWidth || height!==frame.sourceHeight || fw*height!==fh*width ||
                 !(bytes instanceof Uint8Array) || bytes.length!==fw*fh*3/2)
                 throw new ClipError('The TS picture format changed during decoding.');
+            if (hlgCount && (frame.hlg!==true || frame.assumed || decoded>hlgCount))
+                throw new ClipError('The decoder could not confirm the HLG track.');
             if (frame.hlg && !movie) throw new ClipError('Use an SDR recording for preview. Check matched HLG recordings in VMAF.');
             if (movie && (frame.hlg!==hlg || !(frame.thumbnail instanceof Uint8Array) || frame.thumbnail.length!==3072))
                 throw new ClipError('The local decoder could not verify this picture.');
@@ -3146,6 +3180,8 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
             frame=await pull({next:true});
         }
         check(signal);
+        if (hlgCount && frame.end && decoded!==hlgCount)
+            throw new ClipError('The decoded picture count differs from the HLG track.');
         if (samples.length<3) throw new ClipError('Fewer than three TS pictures in this range. Choose a longer excerpt.');
         // The adapter supplies PTS, not the duration of the last frame. An
         // excerpt ends on the requested boundary. At EOF estimate its tail
@@ -3182,9 +3218,13 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
     // A selected TS and its new MP4 must use the same presentation clock
     // and picture sampling. Playback callbacks can miss 60 fps pictures.
     const transportCopy=bounded && recordings.a?.video===localFiles.a && localEncodes.has(localFiles.b);
-    const movie=bounded && !queue && !inspect && (!recordings.a || transportCopy) && !recordings.b &&
-        !(trustedPreview && $('avc-control').checked) && sides.some(side=>
+    const eligible=bounded && !queue && !inspect && (!recordings.a || transportCopy) && !recordings.b &&
+        !(trustedPreview && $('avc-control').checked);
+    const direct=eligible && sides.some(side=>
             localEncodes.has(localFiles[side]) || localFiles[side].type==='video/quicktime' || /\.(mov|qt)$/i.test(localFiles[side].name));
+    const hlgPair=eligible && !direct && await hlgPreviewPair(localFiles.a,localFiles.b,signal);
+    check(signal);
+    const movie=direct || !!hlgPair;
     for (const side of sides) {
         const id = side.toUpperCase();
         const file = movie ? localFiles[side] : files[side];
@@ -3217,7 +3257,9 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
         if (isTS || queue || movie) {
             try {
                 if (queue && mime!=='video/mp4') throw new ClipError('Use browser playback for this file.');
-                const clip=await tsPreview(file,{queue,movie,mime,startUs:starts[side],span:$('span').valueAsNumber || null,
+                if (hlgPair && mime!=='video/mp4') throw new ClipError('Expected an HLG MP4.');
+                const clip=await tsPreview(file,{queue,movie,mime,hlgCount:hlgPair?.[side],
+                    startUs:starts[side],span:$('span').valueAsNumber || null,
                     expected:inspect ? undefined : clips[0]?.aspect, signal,
                     progress:(n,us)=>{
                         display('placeholder',(movie?'Decoding file ':queue?'Decoding tape ':'Decoding TS ')+id+' · '+n+' pictures');
@@ -5209,7 +5251,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio056');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio0510');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;
