@@ -81,6 +81,36 @@ func testTrial(_ files: [String: Pick]) throws {
     print("PASS numeric experiment round trip, bounds, timing, preview and malformed records")
 }
 
+func testScore(_ files: [String:Pick], _ hashes: [String]) throws {
+    var only = Tape.Settings(sides:["a","b"],startMs:[0,0],lengthMs:nil,preview:nil)
+    only.vmaf = Tape.VMAF(schema:"videobench.vmaf.v1", scope:"full-files",
+        engine:"videobench-mac-vmaf/2",version:"3.2.1",player:"0.7.0",
+        source_sha256:hashes,
+        models:["neg":"vmaf_v0.6.1neg","v1":"vmaf_v1.0.16_3d0h","legacy":"vmaf_v0.6.1"],
+        mean_milli:["neg":84000,"v1":87000,"legacy":85000],counts:[48,47],scored:47,
+        target:[640,360],signal:"bt709",assumed709:[false,false],kernel:"bicubic",format:"yuv420p")
+    let saved = try Tape.save(only,files:files,inside:library,progress:progress())
+    let reopened = try Tape.reopen(saved,progress:progress()).manifest.settings
+    check(reopened.preview == nil && reopened.vmaf == only.vmaf, "VMAF without a preview")
+    var raw = try JSONSerialization.jsonObject(with:JSONEncoder().encode(only)) as! [String:Any]
+    raw["preview"] = NSNull()
+    let decoded = try JSONDecoder().decode(Tape.Settings.self,from:JSONSerialization.data(withJSONObject:raw))
+    check(decoded.valid && decoded.preview == nil && decoded.vmaf == only.vmaf, "explicit null preview")
+    var combined = settings
+    combined.vmaf = only.vmaf
+    let both = try Tape.save(combined,files:files,inside:library,progress:progress())
+    let report = try Tape.reopen(both,progress:progress()).manifest.settings
+    check(report.preview?.pairs == settings.preview?.pairs && report.vmaf == only.vmaf, "VMAF and preview")
+    expectRefusal("changed deck order") {
+        _ = try Tape.save(only,files:["a":files["b"]!, "b":files["a"]!],inside:library,progress:progress())
+    }
+    only.experiment = trial().experiment
+    check(!only.valid,"no experiment without a preview")
+    try fm.removeItem(at:saved)
+    try fm.removeItem(at:both)
+    print("PASS verified VMAF alone and with a preview, missing or null preview, reversed sources refused")
+}
+
 func save() throws {
     try fm.createDirectory(at: library, withIntermediateDirectories: false)
     try bytes.write(to:a, options: .withoutOverwriting)
@@ -131,7 +161,9 @@ func reopen() throws {
     let meta = tape.appendingPathComponent("Tape.json")
     let data = try Data(contentsOf:meta)
     check(!String(decoding:data,as:UTF8.self).contains("experiment"), "legacy JSON unchanged")
-    try testTrial(["a":restored.picks[0], "b":restored.picks[1]])
+    let picks = ["a":restored.picks[0], "b":restored.picks[1]]
+    try testTrial(picks)
+    try testScore(picks, restored.manifest.decks.map(\.sha256))
     check(!String(decoding:data,as:UTF8.self).contains(root.path), "no paths")
     func refuse(_ why: String) {
         expectRefusal(why) { _ = try Tape.reopen(tape, progress:progress()) }

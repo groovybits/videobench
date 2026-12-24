@@ -119,7 +119,8 @@ final class TapeController {
                     guard let window = owner.window else { return }
                     let alert = NSAlert()
                     alert.messageText = "Tape saved"
-                    alert.informativeText = saved.lastPathComponent
+                    alert.informativeText = saved.lastPathComponent +
+                        (settings.vmaf == nil ? "" : "\nFull-file VMAF saved.")
                     alert.addButton(withTitle: "Done")
                     alert.addButton(withTitle: "Show in Finder")
                     alert.beginSheetModal(for:window) { response in

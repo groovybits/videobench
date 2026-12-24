@@ -24,6 +24,23 @@ for(const breakReport of [
 }
 console.log('PASS native report, coverage, computed mean, gap indices, 11 malformed cases');
 
+const direct=structuredClone(fixture);
+direct.engine='videobench-mac-vmaf/2';
+direct.working={sources:[[1920,1080],[1920,1080]],target:[1920,1080],rotation:[0,0],
+    kernel:'identity',assumed709:[false,false],scoring_format:'yuv420p'};
+assert.equal(nativeQuality(JSON.stringify(direct)).working.kernel,'identity');
+for (const damage of [
+    t=>t.engine='videobench-web-vmaf/2',t=>t.working.sources[0]=[640,360],
+    t=>t.working.assumed709[1]=true,t=>t.working.rotation[1]=90,t=>t.working.signal='hlg-code-values',
+    t=>t.working.diagnostic='hlg-code-values',t=>t.working.scoring_format='yuv422p',
+    t=>t.alignment.candidate_count=65,t=>t.working.target=[1080,1920]
+]) {
+    const copy=structuredClone(direct);
+    damage(copy);
+    assert.throws(()=>nativeQuality(JSON.stringify(copy)));
+}
+console.log('PASS direct 1080p CLI profile and nine mismatched plans');
+
 const scaled=structuredClone(fixture);
 scaled.working={sources:[[640,360],[320,180]],target:[640,360],kernel:'bicubic',assumed709:[true,true]};
 scaled.alignment.reference_count=scaled.alignment.candidate_count=192;

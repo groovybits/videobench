@@ -17,6 +17,15 @@ enum Tape {
         }
     }
 
+    // Synthesized Decodable ignores unknown names. Inspect the original keys
+    // as well for records with a closed schema.
+    fileprivate struct Field: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { return nil }
+    }
+
     struct Preview: Codable {
         let timesUs: [[Int]]
         let pairs: [[Int]]
@@ -73,6 +82,49 @@ enum Tape {
         }
     }
 
+    // A full-file measurement has its own picture counts and no cue or PTS
+    // data. The preview can be absent or have zero matching pairs.
+    struct VMAF: Codable, Equatable {
+        let schema, scope, engine, version, player: String
+        let source_sha256: [String]
+        let models: [String:String]
+        let mean_milli: [String:Int]
+        let counts: [Int]
+        let scored: Int
+        let target: [Int]
+        let signal: String
+        let assumed709: [Bool]
+        let kernel, format: String
+
+        var valid: Bool {
+            let release = #"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}"#
+            guard schema == "videobench.vmaf.v1", scope == "full-files",
+                  ["videobench-web-vmaf/2","videobench-mac-vmaf/2"].contains(engine),
+                  version.utf8.count <= 11, player.utf8.count <= 52,
+                  version.range(of:release + #"\z"#, options:.regularExpression) != nil,
+                  player.range(of:release + #"(?:\+[0-9a-f]{7,40})?\z"#, options:.regularExpression) != nil,
+                  source_sha256.count == 2, source_sha256.allSatisfy(Tape.validDigest),
+                  models == ["neg":"vmaf_v0.6.1neg","v1":"vmaf_v1.0.16_3d0h","legacy":"vmaf_v0.6.1"],
+                  Set(mean_milli.keys) == Set(models.keys), mean_milli.values.allSatisfy({ (0...100000).contains($0) }),
+                  counts.count == 2, counts.allSatisfy({ (1...4096).contains($0) }),
+                  (1...min(counts[0],counts[1])).contains(scored), target.count == 2,
+                  (180...1080).contains(min(target[0],target[1])),
+                  (320...1920).contains(max(target[0],target[1])),
+                  target.allSatisfy({ $0.isMultiple(of:2) }),
+                  max(counts[0],counts[1]) * target[0] * target[1] <= 943_718_400,
+                  assumed709.count == 2, signal == "bt709" || (signal == "hlg-code-values" && !assumed709.contains(true)),
+                  format.range(of:#"^yuv(420|422|444)p(10le|12le)?\z"#, options:.regularExpression) != nil
+            else { return false }
+            // Only the direct Mac profile can score both originals unchanged.
+            if kernel == "identity" {
+                return engine == "videobench-mac-vmaf/2" && target == [1920,1080] &&
+                    counts.allSatisfy { $0 <= 64 } && signal == "bt709" &&
+                    assumed709 == [false,false] && format == "yuv420p"
+            }
+            return ["bicubic","bilinear","lanczos"].contains(kernel)
+        }
+    }
+
     struct Settings: Codable {
         let sides: [String]
         let startMs: [Int]
@@ -80,6 +132,7 @@ enum Tape {
         let preview: Preview?
         var experiment: Experiment? = nil
         var run: Run? = nil
+        var vmaf: VMAF? = nil
 
         // A and B remain the two logical decks. Only an explicit two-encode
         // save uses three physical members, in the original encode order.
@@ -92,6 +145,13 @@ enum Tape {
                   startMs.allSatisfy({ (0...bound).contains($0) }),
                   lengthMs.map({ (1...bound).contains($0) }) ?? true,
                   preview?.valid ?? true else { return false }
+            if let vmaf {
+                guard sides == ["a","b"], run == nil, vmaf.valid else { return false }
+                if let preview {
+                    guard preview.strictlyOrdered, preview.timesUs.allSatisfy({ !$0.isEmpty })
+                    else { return false }
+                }
+            }
             if let run {
                 return sides == ["a","b"] && preview == nil && experiment == nil &&
                     run.valid && run.tracks[run.active].cueMs == startMs[1] &&
@@ -109,16 +169,43 @@ enum Tape {
         var filename: String { side.uppercased() + "." + ext }
     }
 
+    // A missing key means a native or legacy tape. Explicit null means an
+    // unreviewed TapeDeck v2 track and must still agree with its receipt.
+    struct ReviewID: Codable {
+        let value: String?
+
+        init(from decoder: Decoder) throws {
+            let field = try decoder.singleValueContainer()
+            value = field.decodeNil() ? nil : try field.decode(String.self)
+            if let value, !Tape.validDigest(value) { throw Failure.invalid }
+        }
+        func encode(to encoder: Encoder) throws {
+            var field = encoder.singleValueContainer()
+            try field.encode(value)
+        }
+    }
+
     struct Manifest: Codable {
         let format: String
         let settings: Settings
         let decks: [Deck]
+        var review_id: ReviewID? = nil
 
         var valid: Bool {
             guard format == settings.format, settings.valid,
                   decks.map({ $0.side }) == settings.members else { return false }
+            if let vmaf = settings.vmaf {
+                // Save hashes the bytes during staging. Reopen hashes each
+                // archived member again before offering any picker grants.
+                return vmaf.source_sha256 == decks.map(\.sha256) &&
+                    decks.allSatisfy { !Tape.transportLabel($0.label) }
+            }
             return settings.run?.matches(decks) ?? true
         }
+    }
+
+    struct ReviewSelection: Encodable {
+        let number, count: Int
     }
 
     struct Opened {
@@ -126,6 +213,8 @@ enum Tape {
         let picks: [Pick]
         var queue: WorkerReview? = nil
         var checks: [Pick] = []
+        var reviewSelection: ReviewSelection? = nil
+        var reviewRecipe: Recipe? = nil
 
         // Only typed settings and numeric readback cross the bridge. A disk
         // manifest alone can never opt itself into a multi-encode handoff.
@@ -134,9 +223,12 @@ enum Tape {
             let settings: Settings
             let decks: [Deck]
             let queue: WorkerReview?
+            let reviewSelection: ReviewSelection?
+            let reviewRecipe: Recipe?
         }
         var transfer: Transfer {
-            Transfer(format:manifest.format, settings:manifest.settings, decks:manifest.decks, queue:queue)
+            Transfer(format:manifest.format, settings:manifest.settings, decks:manifest.decks,
+                     queue:queue, reviewSelection:reviewSelection, reviewRecipe:reviewRecipe)
         }
         var current: Bool { (checks + picks).allSatisfy { $0.current } }
         // Grant slots once, after verification and only to the empty target
@@ -153,6 +245,10 @@ enum Tape {
         let id, codec, sha256, manifest_sha256: String
         let bytes, width, height, frames, attempts: Int
         let elapsed_ms: Int?
+
+        var readback: Run.Track {
+            Run.Track(width:width,height:height,frames:frames,codec:codec,sha256:sha256,elapsedMs:elapsed_ms)
+        }
     }
     struct WorkerReview: Encodable {
         let tracks: [WorkerTrack]
@@ -241,9 +337,19 @@ enum Tape {
         return total
     }
 
+    // Remuxes and playback proxies keep their generated labels on reopen,
+    // even though their original transport grants are no longer available.
+    private static func transportLabel(_ name: String) -> Bool {
+        name.range(of:#"\(TS (?:copy [0-9]+ · P[0-9]+(?: · video only)?|preview)\)\.mp4\z"#,
+                   options:[.regularExpression,.caseInsensitive]) != nil
+    }
+
     static func save(_ settings: Settings, files: [String:Pick], inside parent: URL,
                      progress: Progress, available: Int64? = nil) throws -> URL {
         guard settings.valid, parent.isFileURL, files.keys.sorted() == settings.members else { throw Failure.invalid }
+        if settings.vmaf != nil && files.values.contains(where: {
+            $0.recording != nil || transportLabel($0.label) || transportLabel($0.url.lastPathComponent)
+        }) { throw Failure.unsupported }
         let total = try checkedSize(files.values.map { $0.size })
         progress.totalUnitCount = total
         // Some volumes report zero for important-usage capacity even when
@@ -271,8 +377,8 @@ enum Tape {
             records.append(Deck(side: side, label: file.label, ext: ext, bytes: file.size, sha256: hash))
         }
         let manifest = Manifest(format: settings.format, settings: settings, decks: records)
-        // A paired archive must still contain the exact three files read back
-        // by the encoder, even if a same-size file changed before this copy.
+        // Check both encoder readback and score provenance against the bytes
+        // actually staged, even if a same-size file changed before this copy.
         guard manifest.valid else { throw Failure.changed }
         let data = try JSONEncoder().encode(manifest)
         guard data.count <= manifestLimit else { throw Failure.invalid }
@@ -299,6 +405,92 @@ enum Tape {
         guard let data = try input.read(upToCount: meta.size), data.count == meta.size, meta.current
         else { throw Failure.invalid }
         return (meta,data)
+    }
+
+    private static func validDigest(_ value: String) -> Bool {
+        value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    // Decode optional encoder data separately. Missing or unsupported settings
+    // leave the comparison usable. Only the checked track's typed settings
+    // survive, with the original sweep interval even if review cues changed.
+    private static func selectedRecipe(_ raw: Data, variant: String, manifest: Manifest) -> Recipe? {
+        struct Source: Decodable {
+            struct Track: Decodable {
+                let worker: WorkerTrack?
+                init(from decoder: Decoder) { worker = try? WorkerTrack(from:decoder) }
+            }
+            let tracks: [Track]
+            let recipe: Recipe
+        }
+        guard manifest.decks.map(\.ext) == ["mp4","mp4"],
+              let source = try? JSONDecoder().decode(Source.self, from:raw),
+              source.recipe.schema == "videobench.sweep.v1",
+              (0...2147483647).contains(source.recipe.start_seconds ?? 0),
+              (1...6).contains(source.tracks.count), source.recipe.variants.count == source.tracks.count,
+              let slot = source.tracks.firstIndex(where: { $0.worker?.id == variant }),
+              let worker = source.tracks[slot].worker, validDigest(worker.manifest_sha256),
+              (1...9_007_199_254_740_991).contains(worker.attempts),
+              worker.readback.valid, source.recipe.variants[slot].valid(for:worker.readback)
+        else { return nil }
+        return Recipe(schema:"videobench.sweep.v1", seconds:source.recipe.seconds,
+                      start_seconds:source.recipe.start_seconds, variants:[source.recipe.variants[slot]])
+    }
+
+    // Check the exact manifest bytes before deriving a position within the
+    // chosen track. No history rows or archive IDs go to the web view.
+    private static func selection(_ raw: Data, manifest: Manifest, data: Data) throws -> (ReviewSelection?, Recipe?) {
+        struct Header: Decodable { let schema: String }
+        struct Receipt: Decodable {
+            struct Track: Decodable { let id, sha256: String; let bytes: Int }
+            struct Event: Decodable { let review_id, variant, parent: String; let pairs: Int }
+            let schema, tape_id, tape_sha256, variant: String
+            let selected_review_id: ReviewID
+            let tracks: [Track]
+            let history: [Event]
+        }
+        guard let key = manifest.review_id else {
+            // Legacy receipts predate full-file scores and cannot bind them
+            // to a selected review. Standalone Mac tapes have no receipt.
+            guard manifest.settings.vmaf == nil,
+                  (try? JSONDecoder().decode(Header.self, from:raw))?.schema == "ensomnia.review.v1"
+            else { throw Failure.invalid }
+            return (nil,nil)
+        }
+        guard manifest.format == "groovy-tape/1", manifest.settings.sides == ["a","b"],
+              let receipt = try? JSONDecoder().decode(Receipt.self, from:raw),
+              receipt.schema == "ensomnia.review.v2", validDigest(receipt.tape_id),
+              receipt.tape_sha256 == SHA256.hash(data:data).map({ String(format:"%02x",$0) }).joined(),
+              receipt.selected_review_id.value == key.value,
+              (1...16).contains(receipt.tracks.count), receipt.history.count <= 64,
+              receipt.tracks.enumerated().allSatisfy({ i,t in
+                  t.id == String(format:"VB%02d",i+1) && validDigest(t.sha256) && t.bytes > 0
+              }),
+              let track = receipt.tracks.first(where: { $0.id == receipt.variant }),
+              track.sha256 == manifest.decks[1].sha256, track.bytes == manifest.decks[1].bytes,
+              manifest.decks[0].label == "master." + manifest.decks[0].ext,
+              manifest.decks[1].label == track.id + "." + manifest.decks[1].ext,
+              Set(receipt.history.map(\.review_id)).count == receipt.history.count,
+              receipt.history.allSatisfy({ row in
+                  validDigest(row.review_id) && validDigest(row.parent) && (0...16000).contains(row.pairs) &&
+                      receipt.tracks.contains(where: { $0.id == row.variant })
+              }) else { throw Failure.invalid }
+        let choices = receipt.history.filter { $0.variant == track.id }
+        let recipe = selectedRecipe(raw, variant:track.id, manifest:manifest)
+        guard let selected = key.value else {
+            guard choices.isEmpty, manifest.settings.preview == nil, manifest.settings.vmaf == nil else { throw Failure.invalid }
+            return (nil,recipe)
+        }
+        guard let index = choices.firstIndex(where: { $0.review_id == selected })
+        else { throw Failure.invalid }
+        if let preview = manifest.settings.preview {
+            guard preview.pairs.count == choices[index].pairs,
+                  preview.timesUs.allSatisfy({ !$0.isEmpty }), preview.strictlyOrdered
+            else { throw Failure.invalid }
+        } else {
+            guard manifest.settings.vmaf != nil, choices[index].pairs == 0 else { throw Failure.invalid }
+        }
+        return (ReviewSelection(number:index+1, count:choices.count),recipe)
     }
 
     // Queue.json indexes a complete export. Derive every member from the
@@ -332,8 +524,7 @@ enum Tape {
         var members = manifest.decks
         for (i,v) in queue.variants.enumerated() {
             let slot = String(format:"VB%02d",i+1)
-            let track = Run.Track(width:v.width,height:v.height,frames:v.frames,codec:v.codec,
-                                  sha256:v.sha256,elapsedMs:v.elapsed_ms)
+            let track = v.readback
             guard v.id == slot, v.attempts > 0, track.valid, recipe.variants[i].valid(for:track),
                   v.manifest_sha256.count == 64, v.manifest_sha256.allSatisfy({ $0.isHexDigit })
             else { throw Failure.invalid }
@@ -355,12 +546,19 @@ enum Tape {
               manifest.valid else { throw Failure.invalid }
         var checks = [meta], members = manifest.decks
         var review: WorkerReview?
+        var position: ReviewSelection?
+        var recipe: Recipe?
         let names = Set(try FileManager.default.contentsOfDirectory(atPath:root.path)).subtracting([".DS_Store"])
         if names.contains("Queue.json") || names.contains(where: { $0.hasPrefix("VB0") && $0.hasSuffix(".mp4") }) {
+            guard manifest.review_id == nil, manifest.settings.vmaf == nil else { throw Failure.invalid }
             let (queue,metadata,decks) = try worker(root,manifest:manifest,names:names)
             review = queue
             checks += metadata
             members = decks
+        } else if manifest.review_id != nil || names.contains("Review.json") {
+            let (receipt,raw) = try readManifest(root, name:"Review.json", limit:65536)
+            (position,recipe) = try selection(raw, manifest:manifest, data:data)
+            checks.append(receipt)
         }
         progress.totalUnitCount = try checkedSize(members.map { $0.bytes })
         var picks = [Pick]()
@@ -373,24 +571,64 @@ enum Tape {
             picks.append(file)
         }
         try check(progress)
-        let opened = Opened(manifest:manifest,picks:picks,queue:review,checks:checks)
+        let opened = Opened(manifest:manifest,picks:picks,queue:review,checks:checks,
+                            reviewSelection:position,reviewRecipe:recipe)
         guard opened.current else { throw Failure.changed }
         return opened
+    }
+}
+
+extension Tape.Settings {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        sides = try fields.decode([String].self, forKey:.sides)
+        startMs = try fields.decode([Int].self, forKey:.startMs)
+        lengthMs = try fields.decodeIfPresent(Int.self, forKey:.lengthMs)
+        preview = try fields.decodeIfPresent(Tape.Preview.self, forKey:.preview)
+        experiment = try fields.decodeIfPresent(Tape.Experiment.self, forKey:.experiment)
+        run = try fields.decodeIfPresent(Tape.Run.self, forKey:.run)
+        if fields.contains(.vmaf) {
+            // A missing key is a legacy tape. Explicit null, program IDs or
+            // additional metadata must not turn into an apparently valid pair.
+            guard !fields.contains(.run),
+                  try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count,
+                  try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.vmaf).allKeys.count == 15
+            else { throw Tape.Failure.invalid }
+            if preview != nil {
+                guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.preview).allKeys.count == 6
+                else { throw Tape.Failure.invalid }
+            }
+            vmaf = try fields.decode(Tape.VMAF.self, forKey:.vmaf)
+        }
+    }
+}
+
+extension Tape.Manifest {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        format = try fields.decode(String.self, forKey:.format)
+        settings = try fields.decode(Tape.Settings.self, forKey:.settings)
+        decks = try fields.decode([Tape.Deck].self, forKey:.decks)
+        if settings.vmaf != nil {
+            guard try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count
+            else { throw Tape.Failure.invalid }
+            var members = try fields.nestedUnkeyedContainer(forKey:.decks)
+            while !members.isAtEnd {
+                guard try members.nestedContainer(keyedBy:Tape.Field.self).allKeys.count == 5
+                else { throw Tape.Failure.invalid }
+            }
+        }
+        if fields.contains(.review_id) {
+            review_id = try fields.decode(Tape.ReviewID.self, forKey:.review_id)
+        }
     }
 }
 
 extension Tape.Experiment {
     // Synthesized Decodable silently drops extra fields. Reject them in this
     // small fixed record before accepting it from the web view or a tape.
-    private struct Field: CodingKey {
-        let stringValue: String
-        var intValue: Int? { nil }
-        init(stringValue: String) { self.stringValue = stringValue }
-        init?(intValue: Int) { return nil }
-    }
-
     init(from decoder: Decoder) throws {
-        let fields = try decoder.container(keyedBy: Field.self)
+        let fields = try decoder.container(keyedBy: Tape.Field.self)
         guard fields.allKeys.count == 4 else { throw Tape.Failure.invalid }
         let values = try decoder.container(keyedBy: CodingKeys.self)
         rates = try values.decode([Int].self, forKey: .rates)

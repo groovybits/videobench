@@ -13,12 +13,21 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 | Milestone | What to demonstrate |
 | --- | --- |
 | [0.6.0 · Field testing](#06--field-testing-and-everyday-reliability) | Compare recordings, inspect gaps, keep the selected program and sound, and recover interrupted capture and encoding jobs. |
-| [0.7.0 · TapeDeck history](https://ensomnia.net/lab/roadmap/#tapedeck-history) | Compare saved revisions, check the source, program, timing, models and settings, replay a recipe locally or on workers and restore the experiment in a fresh library. |
-| [0.8.0 · MPEG-TS and HLS](https://ensomnia.net/lab/roadmap/#ts-hls) | Convert a selected service to HLS and back. Compare clocks, pictures, audio, captions, SCTE-35 cues and metadata. Report anything lost or unsupported. |
+| [0.7.0 · Encoder controls and TapeDeck history](https://ensomnia.net/lab/roadmap/#tapedeck-history) | Compare saved revisions, check the source, program, timing, models and settings, replay a recipe locally or on workers and restore the experiment in a fresh library. |
+| [0.8.0 · Broadcast and social exports](https://ensomnia.net/lab/roadmap/#ts-hls) | Convert a selected service to HLS and back. Compare clocks, pictures, audio, captions, SCTE-35 cues and metadata. Report anything lost or unsupported. |
 | [0.9.0 · Station rehearsal](https://ensomnia.net/lab/roadmap/#station) | Schedule and record a program, preroll, break, spot, slate and live return in isolation. Test standby switching and recovery. Compare the recording and as-run log with the schedule. |
 | [1.0.0 · Installation and recovery](https://ensomnia.net/lab/roadmap/#release-1-0) | Repeat key tasks after a clean install, upgrade, rollback and restore. Check accessibility, privacy, operator guides and the four projects across GitHub, web, Mac, containers, Homebrew and crates.io. |
 
-**Before packaging, 10 of 12 workflows passed.** The conversation check (F2) still needs a documented dialogue recording with a known missing frame. For SRT recovery (F5), the final check uses the 0.6.0 image pulled from the registry. See [current field results](https://ensomnia.net/lab/roadmap/#field-tests) for updates.
+**11 of 12 field workflows checked.** The conversation test still needs documented dialogue with a known missing frame. SRT restart and quiet-sample retention passed separately in the published images. One combined restart with a quiet input timed out under AMD64 emulation. See the [field results](https://ensomnia.net/lab/roadmap/#field-tests).
+
+### Start with the next export
+
+In VideoBench 0.6.1 open **Encode** and choose **Plan an FFmpeg recipe**. Check the destination before you start. A recipe describes settings. A worker with a compatible encoder makes the actual file. [Find current controls and planned options](ENCODER-PLAN.md).
+
+1. **0.7.0** brings the encoder, its worker settings and experiment history together. Keep every revision and variant tied to its media, cue points, selected service, settings and measured results. Restore full charts and individual offline scores in a new library. Let people skip uncertain pictures during playback and return to the same evidence for review.
+2. **0.8.0** adds delivery profiles for social video and broadcast. Preview crop, sound, captions and size for a YouTube or social export. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.
+3. **0.9.0** rehearses the full trip from a recording to a private draft, including account choice, audience, confirmation, cancellation and retry. Rehearse timed playout, recording and standby switching separately on isolated endpoints.
+4. **1.0.0** requires a newcomer to finish and reopen an export and an operator to sustain playout through realistic faults. Verify the as-run log, drift, dropped service, alarms, access control, independent backup, restore and rollback. Document the tested capacity of each configuration.
 
 ### 0.6 · Field testing and everyday reliability
 

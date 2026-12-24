@@ -32,6 +32,28 @@ def emit(**values):
     print(json.dumps(values, separators=(',', ':'), allow_nan=False), flush=True)
 
 
+def capabilities():
+    """Report recipe choices advertised here. Never read media or expose raw tool output."""
+    errors = (OSError, subprocess.SubprocessError, argparse.ArgumentTypeError, UnicodeError)
+    video = {}
+    for codec in avc.CODECS:
+        try:
+            formats = avc.formats_for(codec, timeout=1)
+            video[codec] = [fmt for fmt in avc.FORMATS if fmt in formats]
+        except errors:
+            video[codec] = None
+    try:
+        avc.check_aac(timeout=1)
+        aac = True
+    except errors:
+        aac = False
+    try:
+        ffprobe = avc.run('ffprobe', '-version', timeout=1).stdout.startswith(b'ffprobe version ')
+    except errors:
+        ffprobe = False
+    return dict(video=video, aac=aac, ffprobe=ffprobe)
+
+
 @contextmanager
 def write(db):
     db.execute('BEGIN IMMEDIATE')
@@ -272,6 +294,9 @@ def panel(root):
             raise Problem('Queue has not been initialized.')
         recipe, _ = lab['validate_settings'](json.loads(sweep['recipe']))
     ids = [f'VB{i+1:02d}' for i in range(len(recipe['variants']))]
+    # Take a snapshot when the operator attaches the local monitor. Requests
+    # from a browser never launch probes or choose a program to execute.
+    local = capabilities()
 
     def request(action, attempt):
         operation, _, variant = action.partition('/')
@@ -302,13 +327,15 @@ def panel(root):
             row['reason'] = ('Lease expired' if error == 'Lease expired' else
                              'Check input, encoder and free space' if error else None)
             row['settings'] = spec
-        return 200, {'jobs':rows, 'attempt_limit':sweep['attempts'], 'seconds':recipe['seconds']}
+        return 200, {'jobs':rows, 'attempt_limit':sweep['attempts'], 'seconds':recipe['seconds'],
+                     'local_capabilities':local}
     return request
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
+    commands.add_parser('capabilities', help='List recipe formats on this host without opening a queue or master.')
     init, run, status, cancel, restart = [commands.add_parser(x) for x in ('init', 'worker', 'status', 'cancel', 'retry')]
     for command in (init, run, status, cancel, restart):
         command.add_argument('queue', type=avc.local_path)
@@ -324,6 +351,9 @@ def main():
     for command in (cancel, restart):
         command.add_argument('--variant', choices=[f'VB{i:02d}' for i in range(1, 7)], required=command is restart)
     args = parser.parse_args()
+    if args.action == 'capabilities':
+        emit(**capabilities())
+        return 0
     root = args.queue
     if args.action == 'init':
         initialize(args)

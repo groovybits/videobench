@@ -81,6 +81,44 @@ tapedeck record "$STUDIO/library" "$TAPE_ID" VB02 ./measured-02
 
 Keep the new ID. Repeat `open` with that ID and a new destination to include the latest numeric preview and history. The previous tape remains available. See [what survives a review](https://github.com/groovybits/tapedeck/blob/suite-v0.6.0/docs/reviews.md) and [private MinIO or S3 backups](https://github.com/groovybits/tapedeck/blob/suite-v0.6.0/docs/native-storage.md).
 
+## Reopen a selected transport program in the browser
+
+Choose a local TS recording, select a program on the deck and use **TapeDeck → Save tape**. For a pair of generated encodes use **Save active only**. The private browser shelf records the deck’s program number and video PID. Changing the graph selection leaves this choice alone.
+
+**Selected video only** keeps the isolated video stream. Save the original multiplex separately if you need other programs, audio or the original packet measurements. When you load the tape, VideoBench checks the saved bytes and program tables before replacing your decks. If automatic transport analysis is off, use **Scan** in **MPEG-TS**.
+
+The preview download includes the program and video PID. Sample times refer to playback in the preview. The local shelf keeps separate source and playback fingerprints and cannot verify a discarded original. This feature does not add transport clocks, full-file VMAF or support for portable TS review folders.
+
+## Open an earlier result
+
+In a build with TapeDeck review history, list the measurements saved for one encode. Use the newest tape ID as `TAPE_ID`. Set `REVIEW_ID` to the full `review_id` of the entry you want.
+
+```sh
+tapedeck reviews "$STUDIO/library" "$TAPE_ID" VB02
+tapedeck open "$STUDIO/library" "$TAPE_ID" VB02 ./earlier --review "$REVIEW_ID"
+```
+
+Open the four files together. The browser shows the selected review and its position in this encode’s history. On Mac, **Open Local Tape** checks the selected review and shows its position when the files open. Sample counts and capture warnings belong to that measurement. Comparing again starts a new measurement. Reopening an older measurement leaves the newer one intact.
+
+Expand the TapeDeck entry in the report and choose **Review** for the selected encode when a recipe is available. Check the original time range and settings. Opening the recipe leaves both decks alone. Confirm to replace B after the new copy finishes. Save your current comparison first.
+
+The Mac app can send the selected recipe to its local encoder. The browser can reuse the size and target bitrate of a simple whole-file H.264 encode. WebCodecs can choose a different encoder and preset. For an excerpt, CRF target or other FFmpeg options, export the settings and use the Mac or command line.
+
+To run the same encode settings again, use [TapeDeck recipe export](https://github.com/groovybits/tapedeck#rerun-a-recipe) with a new folder. Keep `Source.json` with the rerun. When a single original variant is exported, the fresh sweep starts at VB01.
+
+## Keep a full-file VMAF measurement with a pair
+
+1. Load two finished local files in A and B. Run **VMAF** and wait for confirmation that both files match. **Compare clips** is optional. It adds a separate preview, which can cover just an excerpt. VMAF always scores the full files.
+2. In **TapeDeck** choose **Save tape** or **Save active only**. On Mac use **File → Save Local Tape** for a portable folder. A score-only tape has no preview. A measured preview can also have zero matches. A queue or an experiment containing both variants does not carry a VMAF result. Live sources, selected TS programs, proxies and imported reports do not qualify.
+3. On a browser shelf row marked **Saved VMAF**, choose **Tape.json ↓**. Put the download in a fresh folder with copies of the original files named as shown, for example `A.mov` and `B.mp4`. Keep the original extensions. Use MP4, MOV or WebM for this transfer. Follow the `tapedeck record` and `open` steps above for the selected variant.
+4. In **Report → TapeDeck**, compare the full-file counts, target, signal and scored means separately from the preview. The saved details show software and model versions. Download the VMAF report separately if you need per-frame scores. HLG code values are diagnostic only.
+
+Keep the JSON private. It contains the ordered file fingerprints, score summary and any preview measurements. It excludes the recordings and raw VMAF report. Browser storage is local to the site and may disappear when a private window closes. If the browser refuses to store file objects, the shelf can retry once with up to 64 MiB of combined recording bytes. Storage quotas still apply.
+
 ## Reproduce the check
 
 With FFmpeg, FFprobe and libx264 installed, run `python3 -IB tests/queue/tape.py`. On a Mac with Swift installed, add `--native` to check both folders with the app's actual tape reader. This uses temporary generated clips.
+
+To check historical folder import, use the corresponding TapeDeck CLI with `reviews` support. Run `TAPEDECK=/path/to/tapedeck node tests/ui/review-history.cjs`. The browser test records two generated previews, reopens both and checks that a mismatched selection leaves the current view intact.
+
+Run `TAPEDECK=/path/to/tapedeck node tests/ui/review-vmaf.cjs` with a CLI that supports full-file reviews. Repeat with `VIDEOBENCH_WEBKIT=1` for narrow WebKit. The test reopens scores with and without a one-second preview and checks that imported scores, altered files and renamed proxies cannot take its place. On Mac, run `sh tests/scaled/check.sh --direct` from `desktop/macos` to verify direct 1080p scoring and an intentional gap.

@@ -536,7 +536,7 @@ const diagnostics = [
 
 export function nativeQuality(text) {
   const report=parseQualityReport(text);
-  const {alignment:map,source_sha256:hashes,models,frames,vmaf_alias:alias,working}=JSON.parse(text);
+  const {alignment:map,source_sha256:hashes,models,frames,vmaf_alias:alias,working,engine,version}=JSON.parse(text);
   const fail=()=>{throw new Error('Expected a complete FrameAlign VMAF report with both file digests.');};
   const size=(s,source=false)=>Array.isArray(s) && s.length===2 && s.every(n=>Number.isInteger(n) && !(n%2)) &&
     Math.max(...s)>=(source?2:320) && Math.max(...s)<=(source?3840:1920) &&
@@ -546,7 +546,7 @@ export function nativeQuality(text) {
       (working.rotation!==undefined && (!Array.isArray(working.rotation) || working.rotation.length!==2 ||
         !working.rotation.every(n=>[0,90,180,270].includes(n)))) ||
       (working.fit_hd!==undefined && typeof working.fit_hd!=='boolean') ||
-      !['bicubic','bilinear','lanczos'].includes(working.kernel) ||
+      !['bicubic','bilinear','lanczos','identity'].includes(working.kernel) ||
       !Array.isArray(working.assumed709) || working.assumed709.length!==2 ||
       !working.assumed709.every(v=>typeof v==='boolean'))) fail();
   const count=(n,i)=>Number.isInteger(n) && n>=1 && (working ?
@@ -558,6 +558,13 @@ export function nativeQuality(text) {
       !hashes.every(h=>typeof h==='string' && /^[a-f0-9]{64}$/.test(h)) ||
       alias!=='neg' || !Object.entries(nativeModels).every(([k,v])=>models?.[k]===v) ||
       !fields.every(([k])=>k==='vmaf' || report.series.some(r=>r.key===k))) fail();
+  if (working?.kernel==='identity') {
+    const hd=s=>s[0]===1920 && s[1]===1080;
+    if (engine!=='videobench-mac-vmaf/2' || !hd(working.target) || !working.sources.every(hd) ||
+        working.diagnostic!==undefined || (working.signal!==undefined && working.signal!=='bt709') ||
+        working.scoring_format!=='yuv420p' || working.assumed709.some(Boolean) ||
+        !working.rotation || working.rotation.some(Boolean) || Math.max(map.reference_count,map.candidate_count)>64) fail();
+  }
   let a=-1,b=-1;
   for (const row of map.pairs) {
     if (!Array.isArray(row) || row.length!==3 || !row.every(Number.isInteger) ||
@@ -571,7 +578,7 @@ export function nativeQuality(text) {
       report.series.push({...summarize(field,values),diagnostic:true});
     }
   }
-  return {...report,map,hashes,working};
+  return {...report,map,hashes,working,engine,version};
 }
 
 export function nativeCSV({map,series,working}) {
@@ -592,7 +599,7 @@ function drawQuality(container, data) {
     const assumed=assumed709.map((v,i)=>v?'AB'[i]:'').filter(Boolean).join(' and ');
     const source=i=>sources[i].join('×')+(data.working.rotation?.[i]?' ↻ '+data.working.rotation[i]+'°':'');
     add(container,'p','vm-working','A '+source(0)+' · B '+source(1)+
-      ' → '+target.join('×')+' · '+kernel+(assumed?' · Limited BT.709 assumed for '+assumed:''));
+      ' → '+target.join('×')+' · '+(kernel==='identity'?'Direct · No scaling':kernel)+(assumed?' · Limited BT.709 assumed for '+assumed:''));
   }
   if (data.working?.diagnostic==='hlg-code-values')
     add(container,'p','vm-working','HLG signal comparison · Only the base layer is measured. VMAF is not calibrated here for HDR viewing quality.');
@@ -915,7 +922,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
         }
       }
       if (!current()) return;
-      const entry={data,text,key:key()};
+      const entry={data,text,key:key(),generated:!input};
       if (complete()) {
         if (!cache.has(pair[0])) cache.set(pair[0],new WeakMap());
         cache.get(pair[0]).set(pair[1],entry);
@@ -1004,5 +1011,23 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     return {columns:['A index','B index','hash distance',...series.map(s=>s.key)],
             rows:map.pairs.map((pair,i)=>[...pair,...series.map(s=>s.values[i])])};
   }
-  return {changed,open,runAfterCompare,summary,measurements};
+  // Tape evidence stays local. This separate path never contributes to AI
+  // context. An imported report can be inspected but is not a fresh run.
+  function tapeEvidence(player) {
+    const item=cached();
+    if (operation || !item?.generated) return null;
+    const score=summary();
+    const {working,hashes,engine,version}=item.data;
+    if (!score || !working || (working.diagnostic!==undefined && !score.hlg) ||
+        engine!==(desktop?'videobench-mac-vmaf/2':'videobench-web-vmaf/2')) return null;
+    return {
+      schema:'videobench.vmaf.v1',scope:'full-files',engine,version,player,
+      source_sha256:hashes.slice(),models:{...nativeModels},
+      mean_milli:Object.fromEntries(Object.keys(nativeModels).map(k=>[k,Math.round(score.means[k]*1000)])),
+      counts:[score.referenceCount,score.candidateCount],scored:score.count,
+      target:score.target.slice(),signal:score.hlg?'hlg-code-values':'bt709',
+      assumed709:working.assumed709.slice(),kernel:working.kernel,format:working.scoring_format
+    };
+  }
+  return {changed,open,runAfterCompare,summary,measurements,tapeEvidence};
 }

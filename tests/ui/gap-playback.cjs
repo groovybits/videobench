@@ -40,6 +40,26 @@ localPlayer(async (page,file)=>{
         assert.equal(await q('count').textContent(),'47');
         await q('jump').click();
         await gap(side);
+        const retained=async()=>Promise.all(['count','quality','unpaired-a','unpaired-b','gaps'].map(id=>q(id).textContent()));
+        const original=await retained();
+        const originalClock=await q('clock-'+side.toLowerCase()).textContent();
+        assert.equal(await q('gap-mode').textContent(),'Gaps · 1 shown');
+        await toggle.uncheck();
+        assert.equal(await q('gap-mode').textContent(),'Gaps · 1 hidden');
+        assert.equal(await q('gap-label').textContent(),'1 unpaired range hidden in playback · '+
+            (side==='A'?'A 1 · B 0':'A 0 · B 1'));
+        assert.equal(await pairs.inputValue(),'16');
+        assert.deepEqual(await retained(),original);
+        await toggle.check();
+        await gap(side);
+        assert.equal(await q('clock-'+side.toLowerCase()).textContent(),originalClock);
+        assert.deepEqual(await retained(),original);
+        await toggle.uncheck();
+        await q('next').click();
+        await toggle.check();
+        await match(17,18);
+        await q('jump').click();
+        await gap(side);
         await q('next').click();
         await match(16,17);
         await q('prev').click();

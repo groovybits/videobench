@@ -16,7 +16,10 @@ section { padding: 2rem 0 1rem }
 button { font: inherit; font-weight: 650; font-size: .93rem; color: #e7eff0; background: #223640; border: 1px solid #54717f; border-radius: 6px; padding: .58rem .8rem; cursor: pointer }
 button:hover { background: #35505a }
 button:disabled { opacity: .65; cursor: progress }
-button:focus-visible,a:focus-visible { outline: 3px solid #ffd996; outline-offset: 3px }
+button:focus-visible,a:focus-visible,summary:focus-visible { outline: 3px solid #ffd996; outline-offset: 3px }
+details { margin-top: .7rem; font-size: .88rem; overflow-wrap: anywhere }
+summary { color: var(--mint); cursor: pointer; font-weight: 650; padding: .5rem 0 }
+details p+p { margin-top: .35rem }
 article { display: grid; grid-template-columns: minmax(140px,1.3fr) minmax(0,3fr) 94px; gap: 1rem; align-items: center; padding: 1.1rem; margin-bottom: .75rem; background: #12232b; border: 1px solid var(--line); border-radius: 10px }
 h2 { font-size: 1.1rem }
 .stage,.percent { font-size: .97rem }

@@ -380,7 +380,20 @@ def score(files, settings, tools, folder, replay=None, *, phase=lambda name: Non
                 for w in prepared) and not any(r['assumed'] for r in recipes)):
         try:
             phase('scoring')
-            return media.run('framealign', '--vmaf', *originals, timeout=210).stdout.decode()
+            # Preserve the CLI's exact scores, digests and map. Describe the
+            # direct input explicitly so a saved measurement never implies
+            # that the normal scaling filter was applied.
+            report = json.loads(media.run('framealign', '--vmaf', *originals, timeout=210).stdout)
+            mapping = report['alignment']
+            require(report['source_sha256'] == hashes and report['models'] == MODELS and
+                    report['vmaf_alias'] == 'neg' and target == [1920, 1080] and
+                    [mapping['reference_count'], mapping['candidate_count']] == counts and
+                    len(ordered(mapping['pairs'], counts)) == len(report['frames']))
+            report.update(engine='videobench-mac-vmaf/2',
+                          working=dict(target=target, sources=[w['source'] for w in prepared],
+                                       rotation=[0, 0], assumed709=[False, False], kernel='identity',
+                                       matching_format=matching_format, scoring_format=scoring_format))
+            return json.dumps(report, allow_nan=False, separators=(',', ':'))
         except subprocess.CalledProcessError as error:
             raise Failure('unmatched' if error.returncode == 2 else 'scoring') from None
     def prepare(fmt):

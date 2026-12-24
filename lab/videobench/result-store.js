@@ -34,12 +34,12 @@ async function digest(data, signal) {
 
 // Fold every chunk in order with fixed-size state. Neither metadata nor a previous
 // File handle is trusted as a replacement for re-reading the selected bytes.
-async function identity(file, signal) {
+async function identity(file, signal, read=readChunk) {
     const state = new Uint8Array(64);
     for (let start = 0; start < file.size; start += CHUNK) {
         check(signal);
         const end = Math.min(start + CHUNK, file.size);
-        const data = await readChunk(file.slice(start, end), signal);
+        const data = await read(file.slice(start, end), signal);
         if (data.byteLength !== end-start) throw new Error('The selected clip changed while reading.');
         state.set(await digest(data, signal), 32);
         state.set(await digest(state, signal));
@@ -353,6 +353,49 @@ export async function tapeTransaction(mode, operation) {
     } finally { db.close(); }
 }
 
+// Private WebKit can store bytes but refuse File objects. Keep small
+// recordings in the same origin and the same transaction as their card.
+// Do not retry quota or cancellation failures, or copy large tapes into RAM.
+const inlineLimit=64*1024**2;
+const inlineTape='videobench.tape-bytes.v1';
+export async function saveTapeMedia(card,media) {
+    const store=value=>tapeTransaction('readwrite',(cards,blobs)=>{
+        const req=blobs.add(value,card.id);
+        // A failed File write must never publish an orphan shelf entry.
+        req.onsuccess=()=>cards.add(card,card.id);
+    });
+    try { await store(media); return; }
+    catch (e) {
+        if (e?.name!=='UnknownError') throw e;
+    }
+    const files=Object.entries(media).filter(([,file])=>file!=null);
+    if (files.reduce((n,[,file])=>n+file.size,0)>inlineLimit)
+        throw new Error('File storage unavailable',{cause:inlineTape});
+    const members={};
+    for (const [side,file] of files) {
+        const data=await file.arrayBuffer();
+        if (data.byteLength!==file.size) throw new Error('Changed recording.');
+        members[side]={name:file.name,type:file.type,lastModified:file.lastModified,data};
+    }
+    await store({format:inlineTape,members});
+    return true;
+}
+
+export async function loadTapeMedia(id) {
+    const raw=await tapeTransaction('readonly',(_,blobs)=>blobs.get(id));
+    if (raw?.format!==inlineTape) return raw;
+    const media={};
+    let bytes=0;
+    for (const [side,member] of Object.entries(raw.members)) {
+        const {name,type,lastModified,data}=member;
+        if (!['a','b','other'].includes(side) || !(data instanceof ArrayBuffer) || !data.byteLength ||
+            (bytes+=data.byteLength)>inlineLimit || typeof name!=='string' || typeof type!=='string' ||
+            !Number.isSafeInteger(lastModified)) throw new Error('Incomplete tape.');
+        media[side]=new File([data],name,{type,lastModified});
+    }
+    return media;
+}
+
 // One offline pair from "tapedeck open". Treat all JSON and names as untrusted.
 // The receipt binds the selected track and media to the comparison. It establishes
 // internal consistency only. Authenticating the publisher requires a separate pin.
@@ -361,6 +404,68 @@ const tapeHash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const tapeKeys=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&
     Object.keys(v).every(k=>keys.includes(k));
 const tapeTwo=v=>Array.isArray(v)&&v.length===2;
+
+// A selection belongs to the playback deck. The packet graph may point to
+// another service. Keep the selected bytes on the shelf, never an additional
+// copy of the multiplex. A source digest records provenance, not a signature.
+const tsFile=f=>f instanceof File && /\.ts$/i.test(f.name) && tapeInteger(f.size,188,256*1024**2);
+const tsTrack=t=>t && tapeInteger(t.program,1,65535) && tapeInteger(t.pid,16,8190);
+const tsSame=(t,r)=>t.program===r.program && t.pid===r.pid;
+export function tapeProgram(p) {
+    return tapeKeys(p,['program','pid','kind','sourceBytes','sourceHash','playedBytes','playedHash']) &&
+        tsTrack(p) && tapeInteger(p.sourceBytes,188,256*1024**2) &&
+        tapeInteger(p.playedBytes,188,256*1024**2) && tapeHash(p.sourceHash) && tapeHash(p.playedHash) &&
+        (p.kind==='selected-video' && p.sourceHash!==p.playedHash || p.kind==='recording' &&
+            p.sourceHash===p.playedHash && p.sourceBytes===p.playedBytes);
+}
+// Reuse the bounded comparison fingerprint. This is the rolling digest of
+// 4 MiB chunks, not the ordinary whole-file SHA-256 used by a VMAF report.
+async function programHash(file) {
+    const [, ...bytes]=await identity(file,undefined,chunk=>chunk.arrayBuffer());
+    return bytes.map(n=>n.toString(16).padStart(2,'0')).join('');
+}
+export async function saveProgram(recording,played) {
+    const {selection,file,video,archived}=recording;
+    if (!tsFile(file) || !tsFile(played) || video!==played || selection?.file!==file ||
+        !tsTrack(selection) || !recording.options?.some(t=>tsSame(t,selection)))
+        throw Error('Choose a local TS program first.');
+    const {program,pid}=selection, playedHash=await programHash(played);
+    if (archived) {
+        if (file!==played || !tapeProgram(archived) || !tsSame(archived,selection) ||
+            archived.playedHash!==playedHash || archived.playedBytes!==played.size)
+            throw Error('Saved program changed.');
+        return archived;
+    }
+    const saved={program,pid,kind:file===played?'recording':'selected-video',
+        sourceBytes:file.size,sourceHash:file===played?playedHash:await programHash(file),
+        playedBytes:played.size,playedHash};
+    if (!tapeProgram(saved)) throw Error('Invalid transport selection.');
+    return saved;
+}
+export async function verifyPrograms(card,media,createMeter) {
+    const picks=card.transport;
+    if (!tapeKeys(picks,['a','b']) || !Object.keys(picks).length || !card.originalFiles ||
+        'vmaf' in card || 'run' in card || media.other) return false;
+    for (const side of ['a','b']) {
+        const file=media[side], p=picks[side];
+        if (!Object.hasOwn(picks,side)) {
+            if (/\.ts$/i.test(file?.name)) return false;
+            continue;
+        }
+        if (!tsFile(file) || !tapeProgram(p) || file.size!==p.playedBytes ||
+            await programHash(file)!==p.playedHash) return false;
+        // Read the saved PAT/PMT independently before replacing either deck.
+        // The packet meter never needs access to the original multiplex here.
+        const meter=createMeter(file.size), size=2048*188;
+        for (let offset=0;offset<file.size;offset+=size)
+            meter.push(new Uint8Array(await file.slice(offset,offset+size).arrayBuffer()));
+        const programs=meter.finish().programs;
+        const video=programs[0]?.streams.filter(t=>t.kind==='video');
+        if (programs.length!==1 || programs[0].program!==p.program ||
+            video.length!==1 || video[0].pid!==p.pid) return false;
+    }
+    return true;
+}
 
 function tapeVariant(v) {
     if (!tapeKeys(v,['preset','codec','pixel_format','fps','crf','bitrate_kbps','max_gop',
@@ -394,16 +499,29 @@ function tapeTrack(t,i) {
 }
 
 function tapeReview(r) {
-    if (!tapeKeys(r,['schema','tape_id','variant','tape_sha256','recipe','tracks','history'])||
-        r.schema!=='ensomnia.review.v1'||!tapeHash(r.tape_id)||!tapeHash(r.tape_sha256)||
+    const pinned=r?.schema==='ensomnia.review.v2';
+    const keys=['schema','tape_id','variant','tape_sha256','recipe','tracks','history'];
+    const row=['variant','parent','pairs'];
+    if (pinned) {
+        keys.push('selected_review_id');
+        row.push('review_id');
+    }
+    if (!tapeKeys(r,keys)||(!pinned&&r.schema!=='ensomnia.review.v1')||
+        !tapeHash(r.tape_id)||!tapeHash(r.tape_sha256)||
         !Array.isArray(r.tracks)||r.tracks.length<1||r.tracks.length>16||!r.tracks.every(tapeTrack)||
         !r.tracks.some(t=>t.id===r.variant)||!Array.isArray(r.history)||r.history.length>64||
-        !r.history.every(h=>tapeKeys(h,['variant','parent','pairs'])&&tapeHash(h.parent)&&
+        !r.history.every(h=>tapeKeys(h,row)&&tapeHash(h.parent)&&(!pinned||tapeHash(h.review_id))&&
             r.tracks.some(t=>t.id===h.variant)&&tapeInteger(h.pairs,0,16000))) return false;
+    if (pinned) {
+        if (new Set(r.history.map(h=>h.review_id)).size!==r.history.length) return false;
+        const choices=r.history.filter(h=>h.variant===r.variant);
+        if (choices.length ? !choices.some(h=>h.review_id===r.selected_review_id)
+            : r.selected_review_id!==null) return false;
+    }
     return r.recipe===null||tapeRecipe(r.recipe,r.tracks.length);
 }
 
-function tapeRecipe(q,count) {
+export function tapeRecipe(q,count) {
     return tapeKeys(q,['schema','seconds','start_seconds','variants'])&&
         q.schema==='videobench.sweep.v1'&&Array.isArray(q.variants)&&q.variants.length<=6&&
         q.variants.length===count&&q.variants.every(tapeVariant)&&
@@ -411,29 +529,82 @@ function tapeRecipe(q,count) {
         (q.seconds==='end'||tapeInteger(q.seconds,1,2147483647));
 }
 
-function tapeSettings(s,review) {
+// Full-file scores have their own coverage. A valid preview can have no
+// matches at all. Bind scores to both originals, always in reference order.
+const vmafModels={neg:'vmaf_v0.6.1neg',v1:'vmaf_v1.0.16_3d0h',legacy:'vmaf_v0.6.1'};
+export function tapeVmaf(v,hashes) {
+    const exact=(obj,keys)=>tapeKeys(obj,keys)&&Object.keys(obj).length===keys.length;
+    const pair=(a,test)=>tapeTwo(a)&&Object.keys(a).length===2&&test(a[0],0)&&test(a[1],1);
+    const models=Object.keys(vmafModels);
+    if (!exact(v,['schema','scope','engine','version','player','source_sha256','models','mean_milli',
+        'counts','scored','target','signal','assumed709','kernel','format'])||
+        v.schema!=='videobench.vmaf.v1'||v.scope!=='full-files'||
+        !['videobench-web-vmaf/2','videobench-mac-vmaf/2'].includes(v.engine)||
+        typeof v.version!=='string'||!/^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/.test(v.version)||
+        typeof v.player!=='string'||!/^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(?:\+[0-9a-f]{7,40})?$/.test(v.player)||
+        !pair(hashes,tapeHash)||!pair(v.source_sha256,(h,i)=>h===hashes[i])||
+        !exact(v.models,models)||!exact(v.mean_milli,models)||
+        !models.every(k=>v.models[k]===vmafModels[k]&&tapeInteger(v.mean_milli[k],0,100000))||
+        !pair(v.counts,n=>tapeInteger(n,1,4096))||!tapeInteger(v.scored,1,Math.min(...v.counts))||
+        !pair(v.target,n=>tapeInteger(n,180,1920)&&n%2===0)) return false;
+    return Math.min(...v.target)<=1080&&Math.max(...v.target)>=320&&
+        Math.max(...v.counts)*v.target[0]*v.target[1]<=943718400&&
+        ['bt709','hlg-code-values'].includes(v.signal)&&
+        pair(v.assumed709,b=>typeof b==='boolean'&&(v.signal==='bt709'||!b))&&
+        (['bicubic','bilinear','lanczos'].includes(v.kernel) ||
+            (v.kernel==='identity' && v.engine==='videobench-mac-vmaf/2' && v.target[0]===1920 &&
+             v.target[1]===1080 && Math.max(...v.counts)<=64 && v.signal==='bt709' &&
+             !v.assumed709.some(Boolean) && v.format==='yuv420p'))&&
+        typeof v.format==='string'&&/^yuv(420|422|444)p(10le|12le)?$/.test(v.format);
+}
+
+// Shelf data can contain sparse arrays. Array.every would skip a missing
+// row and let a later pair refer to an unchecked predecessor.
+function tapeEvery(items,test) {
+    for (let i=0;i<items.length;i++) if (!test(items[i],i)) return false;
+    return true;
+}
+
+function tapeCues(s) {
     const limit=Math.floor(Number.MAX_SAFE_INTEGER/1000);
-    if (!tapeKeys(s,['sides','startMs','lengthMs','preview','experiment'])||
-        !tapeTwo(s.sides)||s.sides[0]!=='a'||s.sides[1]!=='b'||
-        !tapeTwo(s.startMs)||!s.startMs.every(n=>tapeInteger(n,0,limit))||
-        (s.lengthMs!=null&&!tapeInteger(s.lengthMs,1,limit))) return false;
-    const p=s.preview, e=s.experiment;
-    const saved=review.history.filter(h=>h.variant===review.variant).at(-1);
-    if (!saved) {
-        const q=review.recipe;
-        return p==null&&e==null&&(!q||(s.startMs[0]===(q.start_seconds??0)*1000&&s.startMs[1]===0&&
+    return tapeKeys(s,['sides','startMs','lengthMs','preview','experiment','vmaf'])&&
+        tapeTwo(s.sides)&&s.sides[0]==='a'&&s.sides[1]==='b'&&
+        tapeTwo(s.startMs)&&tapeEvery(s.startMs,n=>tapeInteger(n,0,limit))&&
+        (s.lengthMs==null||tapeInteger(s.lengthMs,1,limit));
+}
+
+function tapeSettings(s,review,hashes) {
+    // v1 exported only the last result. Never substitute that result when a
+    // different revision was selected, even if the pair counts are identical.
+    const history=review.history.filter(h=>h.variant===review.variant);
+    const saved=review.schema==='ensomnia.review.v2'
+        ? history.find(h=>h.review_id===review.selected_review_id) : history.at(-1);
+    if (saved) return measuredTapeSettings(s,hashes)&&(s.preview?.pairs.length??0)===saved.pairs&&
+        (!s.vmaf||review.schema==='ensomnia.review.v2');
+    const q=review.recipe;
+    return tapeCues(s)&&s.preview==null&&s.experiment==null&&!('vmaf' in s)&&
+        (!q||(s.startMs[0]===(q.start_seconds??0)*1000&&s.startMs[1]===0&&
             (q.seconds==='end'?s.lengthMs==null:s.lengthMs===q.seconds*1000)));
-    }
+}
+
+// Local shelf exports have no receipt yet. Apply the same measurement
+// checks here and compare the saved pair count independently on import.
+export function measuredTapeSettings(s,hashes) {
+    if (!tapeCues(s)||('vmaf' in s&&!tapeVmaf(s.vmaf,hashes))) return false;
+    const p=s.preview, e=s.experiment;
+    // No sampled timeline was captured. Keep this distinct from a preview
+    // that was captured but had no paired frames.
+    if (p==null) return 'vmaf' in s && e==null;
     if (!tapeKeys(p,['timesUs','pairs','skipped','partial','truncated','seek'])||typeof p.seek!=='boolean'||
-        !['skipped','partial','truncated'].every(k=>tapeTwo(p[k])&&p[k].every(v=>typeof v==='boolean'))||
-        !tapeTwo(p.timesUs)||!p.timesUs.every(seq=>Array.isArray(seq)&&seq.length>0&&seq.length<=16000&&
-            seq.every((time,i)=>tapeInteger(time)&&(i===0||time>seq[i-1])))||
-        !Array.isArray(p.pairs)||p.pairs.length!==saved.pairs||
-        !p.pairs.every((row,i)=>tapeTwo(row)&&row.every((index,side)=>
+        !['skipped','partial','truncated'].every(k=>tapeTwo(p[k])&&tapeEvery(p[k],v=>typeof v==='boolean'))||
+        !tapeTwo(p.timesUs)||!tapeEvery(p.timesUs,seq=>Array.isArray(seq)&&seq.length>0&&seq.length<=16000&&
+            tapeEvery(seq,(time,i)=>tapeInteger(time)&&(i===0||time>seq[i-1])))||
+        !Array.isArray(p.pairs)||p.pairs.length>16000||
+        !tapeEvery(p.pairs,(row,i)=>tapeTwo(row)&&tapeEvery(row,(index,side)=>
             tapeInteger(index,0,p.timesUs[side].length-1)&&(i===0||index>p.pairs[i-1][side])))) return false;
     if (e==null) return true;
     if (!tapeKeys(e,['rates','pairIndex','mse','distance'])||!tapeTwo(e.rates)||
-        !e.rates.every(rate=>tapeInteger(rate,1,20000))||e.rates[0]>=e.rates[1]||
+        !tapeEvery(e.rates,rate=>tapeInteger(rate,1,20000))||e.rates[0]>=e.rates[1]||
         !Number.isFinite(e.mse)||e.mse<=0||e.mse>65025||!tapeInteger(e.distance,0,64)||
         p.pairs.length<3||!tapeInteger(e.pairIndex,0,p.pairs.length-1)||
         p.seek||p.skipped.some(Boolean)||p.partial.some(Boolean)||s.startMs[0]%1000) return false;
@@ -519,8 +690,15 @@ export async function verifyTapeFolder(files,{pin='',progress}={}) {
     if (!queue&&(!tapeReview(review)||await hash(raw)!==review.tape_sha256))
         throw new Error('The TapeDeck receipt does not match this comparison. Export the pair again.');
     const tape=parse(raw);
-    if (!tapeKeys(tape,['format','decks','settings'])||tape.format!=='groovy-tape/1'||!tapeTwo(tape.decks)||
-        !tapeSettings(tape.settings,review)) throw new Error('Invalid saved cues or frame pairs. Export the comparison again.');
+    const keys=['format','decks','settings'];
+    if (review.schema==='ensomnia.review.v2') {
+        keys.push('review_id');
+        if (tape?.review_id!==review.selected_review_id)
+            throw new Error('The selected review does not match this pair. Export it again.');
+    }
+    if (!tapeKeys(tape,keys)||tape.format!=='groovy-tape/1'||!tapeTwo(tape.decks)||
+        !tapeSettings(tape.settings,review,tape.decks.map(d=>d?.sha256)))
+        throw new Error('Invalid saved cues, frame pairs or VMAF measurements. Export the comparison again.');
     const track=review.tracks.find(t=>t.id===review.variant);
     const media={};
     for (const [i,side] of ['a','b'].entries()) {

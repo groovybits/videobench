@@ -21,7 +21,7 @@ async function run(compare, fixtures) {
             once(server,'exit').then(([code])=>{throw Error('Player exited before start ('+code+')');})
         ]);
         assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/videobench\/$/);
-        browser=mobileWebKit ? await webkit.launch() : await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--mute-audio',
+        browser=mobileWebKit ? await webkit.launch({executablePath:process.env.WEBKIT_PATH}) : await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--mute-audio',
             '--disable-background-networking','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
         const p=await browser.newPage({viewport:mobileWebKit?{width:390,height:844}:{width:1400,height:980},
             isMobile:mobileWebKit,hasTouch:mobileWebKit,serviceWorkers:'block'});

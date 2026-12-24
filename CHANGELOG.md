@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.6.1 · Perception Studio 0.6.0
+
+* Open **Encode** and choose **Plan an FFmpeg recipe** for up to six renditions. Review the codec, size, frame rate, pixel format, preset, GOP, B-frames and audio. See [what runs here](ENCODER-PLAN.md).
+* Keep a full-file VMAF summary with its two verified recordings. Save it even before comparing previews. Keep the separate report for individual scores. Restore the selected program from a supported local TS recording.
+* Hide gaps while stepping through pairs. Show them again to return to the same unpaired picture before seeking elsewhere.
+* Inspect a worker's encoder and pixel format support before queuing a recipe. The [worker guide](tools/VARIANT-QUEUE.md) explains how to check each host.
+
 ## Perception Studio 0.6.0
 
 ### VideoBench 0.6.0

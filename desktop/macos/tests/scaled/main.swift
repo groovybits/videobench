@@ -2,6 +2,26 @@
 import Foundation
 
 let tools = try VMAFJob.Tools.installed()
+if CommandLine.arguments[1] == "--direct" {
+    let folder = URL(fileURLWithPath:CommandLine.arguments[2])
+    let a=folder.appendingPathComponent("A.mp4"), b=folder.appendingPathComponent("B.mp4")
+    func read(_ settings: Data?) throws -> NSDictionary {
+        let text = try VMAFJob().score(a,b,tools:tools,settings:settings)
+        return try JSONSerialization.jsonObject(with:Data(text.utf8)) as! NSDictionary
+    }
+    let direct = try read(nil), app = try read(Data("{}".utf8))
+    let plan = app["working"] as! [String:Any]
+    precondition(plan["kernel"] as? String == "identity")
+    for key in ["version","models","frames","alignment","source_sha256"] {
+        precondition((direct[key] as! NSObject).isEqual(app[key]))
+    }
+    let pairs = (app["alignment"] as! [String:Any])["pairs"] as! [[Int]]
+    precondition(pairs.count == 11 && pairs.enumerated().allSatisfy { i,row in
+        row[1] == i && row[0] == i + (i >= 5 ? 1 : 0)
+    })
+    print("PASS 11/11 direct CLI pairs including one omitted source picture. Models, digests and scores unchanged.")
+    exit(0)
+}
 if CommandLine.arguments[1] == "--phone" {
     let folder = URL(fileURLWithPath: CommandLine.arguments[2])
     func read(_ name: String) throws -> [String: Any] {

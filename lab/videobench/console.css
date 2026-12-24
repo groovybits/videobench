@@ -717,7 +717,9 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #encoder-view .direct-profiles button[aria-pressed=true]{background:#173f3c;color:#abffde;border-color:#86edce;box-shadow:inset 0 -3px #86edce}
 #encoder-help{border-bottom:1px solid #445963;padding:0 0 4px}
 #encoder-help summary,#vmaf-help summary{padding:12px 0;cursor:pointer;font-weight:630;color:var(--aqua)}
-#encoder-view #encoder-help .direct-plan{display:flex;align-items:center;padding-bottom:10px}
+#encoder-view .direct-plan{display:flex;align-items:center;gap:7px;min-height:36px;cursor:pointer}
+#encoder-view .direct-plan input{accent-color:var(--aqua);flex:none}
+#encoder-help>small{display:block;color:#c3d4d8;line-height:1.4;margin-bottom:8px}
 #encoder-view #encoder-help .console-key{margin-block:5px;min-height:40px}
 #encoder-view .encoder-actions button,#vmaf-view #vmaf-run{min-height:46px;font:700 .96rem system-ui;width:100%}
 #encoder-view .encoder-actions #encoder-stop{background:#522a24;color:#ffded1}

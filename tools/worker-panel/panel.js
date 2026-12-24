@@ -14,6 +14,23 @@ function notice(text, error = false) {
     byId('notice').textContent = text;
 }
 
+function pixelFormat(format) {
+    return format.replace(/^yuv(4)([24])([024])p(10le)?$/, (_, y, u, v, ten) =>
+        [y, u, v].join(':') + (ten ? ' 10-bit' : ' 8-bit'));
+}
+
+function showCapabilities(local) {
+    const panel = byId('capabilities');
+    if (!local || !panel.hidden) return;
+    const describe = formats => formats === null ? 'Could not verify' :
+        formats.length ? formats.map(pixelFormat).join(' · ') : 'No compatible formats';
+    byId('avc').textContent = 'H.264 · ' + describe(local.video.libx264);
+    byId('hevc').textContent = 'HEVC · ' + describe(local.video.libx265);
+    byId('audio').textContent = (local.aac ? 'AAC listed' : 'AAC unverified') + ' · ' +
+        (local.ffprobe ? 'FFprobe found' : 'FFprobe unverified');
+    panel.hidden = false;
+}
+
 function draw(job) {
     const spec = job.settings;
     if (!rows.has(job.id)) {
@@ -24,6 +41,10 @@ function draw(job) {
             spec.codec === 'libx265' ? 'HEVC' : 'H.264',
             spec.crf != null ? 'CRF ' + spec.crf : spec.bitrate_kbps + ' kb/s',
             spec.preset, spec.width ? spec.width + '×' + spec.height : '', spec.fps ? spec.fps + ' fps' : '',
+            pixelFormat(spec.pixel_format || 'yuv420p'),
+            spec.max_gop ? 'Max GOP ' + spec.max_gop : '',
+            spec.max_b_frames != null ? 'Max B-frames ' + spec.max_b_frames : '',
+            spec.audio_kbps ? 'AAC ' + spec.audio_kbps + ' kb/s' : 'Video only',
         ].filter(Boolean).join(' · ');
         byId('jobs').append(row);
         rows.set(job.id, row);
@@ -72,7 +93,8 @@ async function update(action = 'status', job) {
             return;
         }
         if (!response.ok) throw new Error();
-        const {jobs, seconds, attempt_limit} = await response.json();
+        const {jobs, seconds, attempt_limit, local_capabilities} = await response.json();
+        showCapabilities(local_capabilities);
         const done = jobs.filter(j => j.state === 'done').length;
         const active = jobs.filter(j => j.state === 'running' && !j.expired).length;
         const progress = Math.floor(jobs.reduce((sum,j) => sum + j.progress, 0) / jobs.length);

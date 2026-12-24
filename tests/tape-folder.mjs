@@ -2,7 +2,7 @@
 // Run with Node 22+. Generated in memory. No decoder or contact with a tape server.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {verifyTapeFolder} from '../lab/videobench/result-store.js';
+import {measuredTapeSettings,nativeQueueFiles,tapeVmaf,verifyTapeFolder} from '../lab/videobench/result-store.js';
 
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const selected=(name,text,path='')=>{
@@ -27,6 +27,46 @@ function files(change=()=>{},dir='') {
     r.tape_sha256=hash(raw);
     return [a,b,selected('Tape.json',raw,dir),selected('Review.json',JSON.stringify(r),dir)];
 }
+// Two saved results may have the same coverage. Match the selected identity
+// on both documents and scope it to the selected track.
+const first=hash('first review'), last=hash('last review'), other=hash('other review');
+function pinned(change=()=>{}) {
+    return files((t,r)=>{
+        t.review_id=first;
+        r.schema='ensomnia.review.v2';
+        r.selected_review_id=first;
+        r.history[0].review_id=first;
+        r.history.push({variant:'VB01',parent:hash('second'),pairs:2,review_id:other},
+                       {variant:'VB02',parent:hash('third'),pairs:1,review_id:last});
+        change(t,r);
+    });
+}
+const older=await verifyTapeFolder(pinned());
+assert.equal(older.review.selected_review_id,first);
+assert.deepEqual(older.tape.settings.preview.pairs,[[0,0],[2,1]]);
+await verifyTapeFolder(pinned((t,r)=>{
+    t.review_id=r.selected_review_id=last;
+    t.settings.preview.pairs.pop();
+}));
+await verifyTapeFolder(pinned((t,r)=>{
+    t.review_id=r.selected_review_id=null;
+    r.history=r.history.filter(h=>h.variant!=='VB02');
+    delete t.settings.preview;
+}));
+for(const change of [
+    (t,r)=>{r.history[2].pairs=2;r.selected_review_id=last;},
+    (t,r)=>{t.review_id=r.selected_review_id=other;},
+    (t,r)=>{t.review_id=r.selected_review_id=hash('missing');},
+    (t,r)=>{t.review_id=r.selected_review_id=null;},
+    (t,r)=>{t.review_id=r.selected_review_id=last;},
+    (_,r)=>r.history[1].review_id=first,
+    (_,r)=>delete r.history[0].review_id,
+    (_,r)=>delete r.selected_review_id,
+    (_,r)=>r.schema='ensomnia.review.v1',
+    t=>delete t.review_id,
+]) await assert.rejects(verifyTapeFolder(pinned(change)),Error);
+console.log('PASS selected history, equal-count swap, missing, duplicate and cross-track review IDs');
+
 const valid=files(undefined,'example');
 const result=await verifyTapeFolder([...valid].reverse());
 assert.equal(result.media.a,valid[0]);
@@ -63,3 +103,130 @@ for (const group of [
     [...valid.slice(0,2),selected('Tape.json','{}','example'),valid[3]]
 ]) await assert.rejects(verifyTapeFolder(group),Error);
 console.log('PASS TapeDeck folder import, cues, history, preserved gap, hashes, mismatched decks and malformed previews');
+
+const hashes=[hash('master'),hash('chosen')];
+const score={
+    schema:'videobench.vmaf.v1',scope:'full-files',engine:'videobench-web-vmaf/2',
+    version:'3.2.1',player:'0.5.10+26c4e9ae',source_sha256:hashes,
+    models:{neg:'vmaf_v0.6.1neg',v1:'vmaf_v1.0.16_3d0h',legacy:'vmaf_v0.6.1'},
+    mean_milli:{neg:91734,v1:94600,legacy:95010},counts:[48,47],scored:46,target:[640,360],
+    signal:'bt709',assumed709:[false,false],kernel:'bicubic',format:'yuv420p'
+};
+assert.equal(tapeVmaf(score,hashes),true);
+assert.equal(tapeVmaf({...score,engine:'videobench-mac-vmaf/2',version:'100.10.0',player:'0.5.10',
+    counts:[4096,4096],scored:4096,mean_milli:{neg:0,v1:100000,legacy:1},target:[360,640],
+    signal:'hlg-code-values',kernel:'lanczos',format:'yuv444p12le'},hashes),true);
+assert.equal(tapeVmaf({...score,assumed709:[true,false],target:[1080,1920],kernel:'bilinear',
+    format:'yuv422p10le',player:'1.2.3+'+'a'.repeat(40)},hashes),true);
+assert.equal(tapeVmaf({...score,counts:[1,1],scored:1,target:[320,180]},hashes),true);
+const direct={...score,engine:'videobench-mac-vmaf/2',kernel:'identity',target:[1920,1080],assumed709:[false,false]};
+assert(tapeVmaf(direct,hashes));
+for (const change of [{engine:score.engine},{counts:[65,47]},{target:[1080,1920]},
+    {assumed709:[true,false]},{format:'yuv420p10le'},{signal:'hlg-code-values'}])
+    assert(!tapeVmaf({...direct,...change},hashes));
+for (const absent of Object.keys(score)) {
+    const incomplete={...score};
+    delete incomplete[absent];
+    assert.equal(tapeVmaf(incomplete,hashes),false,absent);
+}
+for (const invalid of [undefined,null,[],[hashes[0]],hashes.toReversed(),[...hashes,hashes[0]]])
+    assert.equal(tapeVmaf(score,invalid),false);
+for (const malformed of ['a'.repeat(63),hashes[0].toUpperCase(),[hashes[0]]]) {
+    const source=[malformed,hashes[1]];
+    assert.equal(tapeVmaf({...score,source_sha256:source},source),false);
+}
+for (const [key,values] of Object.entries({
+    schema:['videobench.vmaf.v2'],scope:['preview','live','proxy'],program_id:[1],timesUs:[[1,2]],
+    engine:['videobench-web-vmaf/1'],version:['3.2','3.2.1+abcdef0','1234.2.1',['3.2.1']],
+    player:['1.2.3+abcdef','1.2.3+ABCDEF0','1.2.3+'+'a'.repeat(41),['1.2.3']],
+    source_sha256:[hashes.toReversed(),[hashes[0],hash('other')],[hashes[0]],[...hashes,hashes[1]]],
+    models:[null,{...score.models,v1:score.models.legacy},{...score.models,extra:'other'}],
+    mean_milli:[{neg:0,v1:0},...[-1,100001,1.5,'1',null].map(neg=>({...score.mean_milli,neg})),
+        {...score.mean_milli,extra:1}],
+    counts:[[0,47],[48,47.5],[46],[48,47,49],[4097,46]],scored:[0,48,1.5,'1'],
+    target:[[320,178],[318,180],[1082,1082],[180,1922],[641,360],[640,360,2],['640',360]],
+    signal:['hlg','hdr'],assumed709:[[0,false],[true],[true,true,false]],kernel:['nearest'],
+    format:['yuv411p','yuv420p8','yuv422p10be',['yuv420p']]
+})) for (const value of values) assert.equal(tapeVmaf({...score,[key]:value},hashes),false,key);
+assert.equal(tapeVmaf({...score,counts:[46,4096],target:[642,360]},hashes),false);
+assert.equal(tapeVmaf({...score,signal:'hlg-code-values',assumed709:[false,true]},hashes),false);
+console.log('PASS full-file VMAF evidence, exact fields, source order, bounds, pixel budget and HLG assumptions');
+
+// The receipt is recomputed for each mutation. A self-consistent receipt
+// must still fail if the score is detached from the pair or its review.
+const measured=pinned((t,r)=>{
+    t.settings.vmaf=score;
+    t.settings.preview.pairs=[];
+    r.history[0].pairs=0;
+});
+const reopened=await verifyTapeFolder(measured.toReversed());
+assert.equal(reopened.tape.settings.preview.pairs.length,0);
+assert.deepEqual(reopened.tape.settings.vmaf,score);
+const settings=reopened.tape.settings;
+assert.equal(measuredTapeSettings(settings,hashes),true);
+assert.equal(measuredTapeSettings(result.tape.settings,hashes),true);
+assert.equal(measuredTapeSettings(settings,hashes.toReversed()),false);
+for (const preview of [null,undefined]) {
+    const only={...settings,preview};
+    assert.equal(measuredTapeSettings(only,hashes),true);
+    assert.equal(measuredTapeSettings(only,hashes.toReversed()),false);
+    delete only.vmaf;
+    assert.equal(measuredTapeSettings(only,hashes),false);
+    const scored=await verifyTapeFolder(pinned((t,r)=>{
+        t.settings.preview=preview;
+        t.settings.vmaf=score;
+        r.history[0].pairs=0;
+    }));
+    assert.equal(scored.tape.settings.preview,preview);
+    assert.deepEqual(scored.tape.settings.vmaf,score);
+}
+console.log('PASS VMAF without preview is bound to the verified pair and selected review');
+for (const invalid of [
+    {preview:null,vmaf:null},{preview:null,experiment:{}},{vmaf:null},{sides:['b','a']},{startMs:[-1,0]},{lengthMs:0},{run:{}},
+    {experiment:{rates:[10,20],pairIndex:0,mse:1,distance:1}},
+    {preview:{...settings.preview,pairs:[[3,0]]}},
+    {preview:{...settings.preview,pairs:new Array(1)}},
+    {preview:{...settings.preview,pairs:[,[0,0]]}},
+    {preview:{...settings.preview,timesUs:[new Array(1),[0]]}},
+    {preview:{...settings.preview,timesUs:[[1,1],[0]]}}
+]) assert.equal(measuredTapeSettings({...settings,...invalid},hashes),false);
+await assert.rejects(verifyTapeFolder(files(t=>t.settings.vmaf=score)),/VMAF/);
+for (const change of [
+    t=>t.settings.vmaf=null,
+    t=>t.settings.vmaf={...score,source_sha256:hashes.toReversed()},
+    t=>t.settings.vmaf={...score,programs:[1,2]},
+    t=>t.settings.vmaf={...score,scored:0},
+    t=>delete t.settings.preview,
+    (t,r)=>{delete t.settings.preview;r.history=[];t.review_id=r.selected_review_id=null;},
+    (t,r)=>{delete t.settings.preview;r.history=[];t.review_id=r.selected_review_id=null;t.settings.vmaf=null;},
+]) await assert.rejects(verifyTapeFolder(pinned((t,r)=>{t.settings.vmaf=score;change(t,r);})),/VMAF/);
+for (const [i,deck] of ['A','B'].entries()) {
+    const altered=measured.slice();
+    altered[i]=selected(altered[i].name,'xxxxxx');
+    await assert.rejects(verifyTapeFolder(altered),new RegExp('Deck '+deck+' has changed'));
+}
+console.log('PASS zero preview matches with full-file scores, missing evidence, reversed sources and changed media');
+
+// A worker's source and variant are verified, but have no saved measurements.
+const recipe={schema:'videobench.sweep.v1',variants:[{preset:'fast',crf:20}],seconds:'end'};
+const sweep=JSON.stringify(recipe);
+const source={bytes:6,sha256:hashes[0]};
+const variant={id:'VB01',bytes:6,sha256:hashes[1],codec:'h264',width:640,height:360,
+    manifest_sha256:hash('manifest'),attempts:1,frames:47};
+const receipt=JSON.stringify({schema:'videobench.queue-tape.v1',source,sweep_sha256:hash(sweep),variants:[variant]});
+const worker={format:'groovy-tape/1',decks:[
+    {side:'a',label:'master.mp4',ext:'mp4',...source},
+    {side:'b',label:'VB01.mp4',ext:'mp4',bytes:6,sha256:hashes[1]}
+],settings:{sides:['a','b'],startMs:[0,0],lengthMs:null}};
+const queue={queue_sha256:hash(receipt),variant:'VB01',history:[],tracks:[variant],recipe};
+const clips=[selected('A.mp4','master'),selected('B.mp4','chosen')];
+const workerFiles=()=>[...clips,selected('Queue.json',receipt),selected('sweep.json',sweep),
+    selected('Tape.json',JSON.stringify(worker))];
+await verifyTapeFolder(workerFiles());
+assert.deepEqual(nativeQueueFiles({...worker,queue},clips),clips);
+for (const value of [score,null]) {
+    worker.settings.vmaf=value;
+    await assert.rejects(verifyTapeFolder(workerFiles()),/VMAF/);
+    assert.equal(nativeQueueFiles({...worker,queue},clips),null);
+}
+console.log('PASS worker queue rejects injected scores in browser and native handoff');

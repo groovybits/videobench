@@ -1,4 +1,4 @@
-import {mountQuality} from './quality.js?v=studio051';
+import {mountQuality} from './quality.js?v=studio061';
 import {mountFilters} from './filters.js?v=beta10';
 
 const el = id => document.getElementById(id);

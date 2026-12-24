@@ -50,6 +50,16 @@ async function test(dir, kind) {
         assert.equal(await link.count(),1);
         assert.equal(await link.getAttribute('href'),'/variants/');
         await page.goto(origin+'/variants/');
+        await page.locator('#capabilities summary').click();
+        assert.match(await page.locator('#avc').textContent(), /H\.264 · 4:2:0 8-bit/);
+        assert.match(await page.locator('#audio').textContent(), /FFprobe found/);
+        assert.match(await page.locator('article .spec').first().textContent(),
+            /4:2:0 8-bit · Max GOP 48 · Max B-frames 0 · Video only/);
+        assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+        const originalSize = page.viewportSize();
+        await page.setViewportSize({width:330,height:850});
+        assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+        await page.setViewportSize(originalSize);
         await page.getByRole('button',{name:'Cancel VB02'}).click();
         await page.getByText('Cancelled',{exact:true}).waitFor();
         await page.getByRole('button',{name:'Retry VB02'}).click();
@@ -76,7 +86,7 @@ async function test(dir, kind) {
         execFileSync('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','testsrc2=s=96x64:r=12:d=1',
             '-c:v','libx264','-threads','1','-n',join(dir,'sample.mp4')],{timeout:10000});
         writeFileSync(join(dir,'sweep.json'), JSON.stringify({schema:'videobench.sweep.v1',seconds:1,
-            variants:[{crf:18,preset:'fast'},{crf:26,preset:'fast'}]}));
+            variants:[{crf:18,preset:'fast',max_gop:48,max_b_frames:0},{crf:26,preset:'fast'}]}));
         for (const kind of process.argv.slice(2).length ? process.argv.slice(2) : ['chromium']) {
             await test(dir,kind);
         }

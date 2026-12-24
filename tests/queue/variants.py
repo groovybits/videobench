@@ -26,6 +26,32 @@ def command(*args, ok=True):
         return json.loads(process.stdout.splitlines()[-1])
 
 
+class Capabilities(unittest.TestCase):
+    def test_no_queue_or_movie_required(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = subprocess.run([*CLI, 'capabilities'], cwd=directory,
+                                  capture_output=True, check=True, timeout=8)
+            report = json.loads(data.stdout)
+            self.assertIn('yuv420p', report['video']['libx264'])
+            self.assertTrue(report['ffprobe'])
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_missing_installation(self):
+        with patch.dict(os.environ, PATH=''):
+            self.assertEqual(command('capabilities'), {
+                'video': {'libx264':None, 'libx265':None}, 'aac':False, 'ffprobe':False})
+
+    def test_only_supported_formats_and_no_private_details(self):
+        avc = api['avc']
+        with patch.object(avc, 'formats_for', side_effect=[
+                ['yuv420p10le', 'gray', '/private/path'], subprocess.TimeoutExpired('ffmpeg', 1)]), \
+             patch.object(avc, 'check_aac', side_effect=OSError('/private/path')), \
+             patch.object(avc, 'run', return_value=subprocess.CompletedProcess(
+                 [], 0, stdout=b'ffprobe version tool /private/path')):
+            self.assertEqual(api['capabilities'](), {
+                'video': {'libx264':['yuv420p10le'], 'libx265':None}, 'aac':False, 'ffprobe':True})
+
+
 class Variants(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -95,6 +121,8 @@ class Variants(unittest.TestCase):
     def test_operator_retry_preserves_attempts_and_worker_ownership(self):
         self.init(1, attempts=1)
         panel = api['panel'](self.root)
+        with patch.object(api['avc'], 'run', side_effect=AssertionError('unexpected process')):
+            self.assertIn('yuv420p', panel('status', None)[1]['local_capabilities']['video']['libx264'])
         self.assertEqual(panel('cancel/VB01', None)[0], 400)
         self.assertEqual(panel('cancel/VB02', '0')[0], 404)
         self.assertEqual(panel('retry/VB01', '0')[0], 409)

@@ -69,6 +69,9 @@ require('./local-player.cjs')(async (page,file)=>{
     };
     const bar=q('encode-meter');
     await q('encoder-open').click();
+    assert(await q('encoder-plan').isHidden());
+    assert.match(await q('encoder-editor').locator('.direct-title').innerText(),/This Mac · H.264.*Max GOP 48/);
+    assert.match(await q('encoder-help').locator('summary').innerText(),/Codec, color, timing and variants/);
     await q('encoder-run').click();
     await pending(0);
     assert(await bar.isVisible());

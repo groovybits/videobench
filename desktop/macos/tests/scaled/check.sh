@@ -41,6 +41,14 @@ plutil -insert CFBundleExecutable -string check "$contents/Info.plist"
 plutil -insert CFBundlePackageType -string APPL "$contents/Info.plist"
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     Sources/VMAFJob.swift tests/scaled/main.swift -o "$contents/MacOS/check"
+if [ "${1:-}" = "--direct" ]; then
+    ffmpeg -nostdin -n -v error -f lavfi -i 'testsrc2=s=1920x1080:r=24' -frames:v 12 \
+        -c:v libx264 -crf 14 -threads 2 -x264-params colorprim=bt709:transfer=bt709:colormatrix=bt709 "$tmp/A.mp4"
+    ffmpeg -nostdin -n -v error -i "$tmp/A.mp4" -vf "select='not(eq(n,5))',setpts=N/(24*TB)" \
+        -c:v libx264 -crf 28 -threads 2 -x264-params colorprim=bt709:transfer=bt709:colormatrix=bt709 "$tmp/B.mp4"
+    "$contents/MacOS/check" --direct "$tmp"
+    exit 0
+fi
 if [ "${1:-}" = "--phone" ]; then
     python3 -IB - <<'PYTHON'
 import runpy

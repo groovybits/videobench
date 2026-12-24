@@ -19,6 +19,13 @@
 <div class="strip"><output id="count">–</output><progress id="total" max="100" aria-label="Overall progress"></progress>
 <button id="refresh">Refresh</button></div>
 <p id="notice" role="status">Connecting to your local queue…</p>
+<details id="capabilities" hidden>
+  <summary>Encoder formats on this server</summary>
+  <p id="avc"></p>
+  <p id="hevc"></p>
+  <p id="audio"></p>
+  <p>Checked at startup. Other workers may have different FFmpeg builds. Check your source and recipe with a dry run before encoding.</p>
+</details>
 </section>
 <div id="jobs"></div>
 <template id="slot">

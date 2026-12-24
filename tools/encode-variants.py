@@ -144,10 +144,10 @@ def run_progress(command, update, timeout):
 
 
 @lru_cache(maxsize=2)
-def formats_for(codec):
+def formats_for(codec, *, timeout=300):
     # Query the active installation once per encoder, including on dry runs.
     try:
-        help_text = run('ffmpeg', '-hide_banner', '-h', 'encoder=' + codec).stdout
+        help_text = run('ffmpeg', '-hide_banner', '-h', 'encoder=' + codec, timeout=timeout).stdout
     except subprocess.CalledProcessError:
         help_text = b''
     match = re.search(rb'Supported pixel formats:[ \t]*([^\r\n]+)', help_text)
@@ -157,9 +157,9 @@ def formats_for(codec):
 
 
 @lru_cache(maxsize=1)
-def check_aac():
+def check_aac(*, timeout=300):
     try:
-        help_text = run('ffmpeg', '-hide_banner', '-h', 'encoder=aac').stdout
+        help_text = run('ffmpeg', '-hide_banner', '-h', 'encoder=aac', timeout=timeout).stdout
     except subprocess.CalledProcessError:
         help_text = b''
     if not help_text.startswith(b'Encoder aac '):

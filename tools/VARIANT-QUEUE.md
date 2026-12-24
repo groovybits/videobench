@@ -4,6 +4,16 @@ Start one sweep with a trusted, self-contained MP4 or MOV and a [VideoBench reci
 
 Run on one host with Python 3.10+, SQLite, FFmpeg and FFprobe. Use the same tool versions on every worker. A fresh private local folder holds the master copy, settings, job database, partial outputs and finished renditions. Reserve enough space for a full copy of the master plus all variants and work in progress. Use a filesystem supporting SQLite locking and atomic directory rename. Keep active queues off NFS, object storage and cloud-synced folders. Archive finished runs with [TapeDeck](QUEUE-TAPE.md).
 
+## Check available formats
+
+Run this in the same environment as the worker. It needs no recording or queue.
+
+```sh
+python3 -IB tools/variant-queue.py capabilities
+```
+
+The JSON lists the pixel formats this FFmpeg build advertises for VideoBench recipes. For example, `yuv420p` means 8-bit 4:2:0 and `yuv422p10le` means 10-bit 4:2:2. An empty list means no shared formats. A `null` encoder or a `false` check means the probe could not confirm support. A successful command reports the inventory even if tools are missing. Check `aac` before requesting audio and `ffprobe` before any run. Use `tools/framealign-lab --config tools/framealign-lab.example.json --out run-01 --dry-run master.mp4` with your actual recipe and source to check the inputs.
+
 ## Run locally
 
 From the repository root, initialize once. Choose a new folder for each experiment. This example uses eight seconds from the beginning of the master.
@@ -38,6 +48,7 @@ Use [the worker compose file](../compose.workers.yaml) with Docker Compose or a 
 ```sh
 export RUN_ID=run01
 docker compose -f compose.workers.yaml build worker
+docker compose -f compose.workers.yaml run --rm control jobs capabilities
 docker compose -f compose.workers.yaml run --rm control jobs init "/jobs/$RUN_ID" /input/master.mp4 /input/sweep.json
 docker compose -f compose.workers.yaml up --scale worker=2 worker
 docker compose -f compose.workers.yaml run --rm control jobs status "/jobs/$RUN_ID" --verify
@@ -62,6 +73,8 @@ docker compose -f compose.workers.yaml up -d studio
 ```
 
 Open **[VideoBench](http://127.0.0.1:8080/videobench/) → Workers**. On smaller screens use **Analyzers → Open encoder workers**. The [worker panel](http://127.0.0.1:8080/variants/) displays the recipe settings, frame count, progress, worker, attempt and stage for each variant. It flags expired leases and distinguishes a failed job from an interrupted connection. Closing the panel leaves workers running.
+
+Open **Encoder formats on this server** for the monitor’s startup check. Restart the monitor after changing FFmpeg. If workers use different installations, run `capabilities` in each one. Each job shows its requested bit depth, chroma sampling, audio setting and any explicit GOP or B-frame limits. The finished manifest records measured output.
 
 * **Cancel** stops a queued or active variant. Once a worker has committed to saving a checked output, cancellation is disabled.
 * **Retry** puts a failed or cancelled variant back in the same queue. After the automatic limit, each manual retry grants one more attempt. A finished variant stays finished.

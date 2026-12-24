@@ -121,9 +121,9 @@ Run `node tests/ui/quick-codec.cjs` to compare the original AAC packets and thei
 
 ### Save a recipe for Mac or CLI
 
-Under **Advanced settings**, check **Prepare a Mac or command-line recipe instead**. Edit one to six variants and choose **Export settings** to save `settings.json`. Leave both dimensions blank to keep the source size. A blank length runs to the end. You can prepare a recipe without opening media.
+In **Encode**, check **Plan an FFmpeg recipe**. This opens **Advanced settings** and switches from an in-browser copy to a recipe for Mac or CLI. Check the selected variant’s codec, pixel format, rate, audio and any frame rate or GOP settings above the controls. Edit one to six variants and choose **Export settings** to save `settings.json`. Leave both dimensions blank to keep the source size. A blank length runs to the end. You can prepare a recipe without opening media.
 
-On Mac, choose **File → New Encoding Experiment…**, select a master and a new output folder, then use **Reuse Settings…** to open the exported file. From a shell, run `tools/framealign-lab --config settings.json --out first master.mp4`. Check that the target computer has the required encoders.
+On Mac, choose **File → New Encoding Experiment…**, select a master and a new output folder, then use **Reuse Settings…** to open the exported file. From a shell, run `tools/framealign-lab --config settings.json --out first master.mp4`. Check that the target computer has the required encoders. For a local queue, **Encoder formats on this server** shows the formats advertised by the monitor host. Check [individual workers](tools/VARIANT-QUEUE.md) if their FFmpeg builds differ.
 
 ## First run on a Mac
 

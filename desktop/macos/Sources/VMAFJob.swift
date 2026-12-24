@@ -251,7 +251,9 @@ final class VMAFJob: @unchecked Sendable {
                 let rotation: [Int]?
                 let assumed709: [Bool]
                 let kernel: String
+                let scoring_format, diagnostic, signal: String?
             }
+            let engine: String?
             let working: Working?
             let alignment: Map
             let frames: [Frame]
@@ -264,8 +266,18 @@ final class VMAFJob: @unchecked Sendable {
         let counts = [map.reference_count, map.candidate_count]
         if let plan = report.working {
             guard plan.sources.count == 2, plan.assumed709.count == 2,
-                  ["bilinear", "bicubic", "lanczos"].contains(plan.kernel),
                   counts.allSatisfy({ (1...4096).contains($0) }) else { throw Failure.invalid }
+            if plan.kernel == "identity" {
+                // A direct score uses tagged SDR originals without a scale
+                // or rotation. HLG reports carry a diagnostic field.
+                guard report.engine == "videobench-mac-vmaf/2", plan.target == [1920,1080],
+                      plan.sources == [plan.target,plan.target], plan.rotation == [0,0],
+                      counts.allSatisfy({ $0 <= 64 }), plan.assumed709 == [false,false],
+                      plan.diagnostic == nil, (plan.signal ?? "bt709") == "bt709",
+                      plan.scoring_format == "yuv420p" else { throw Failure.invalid }
+            } else if !["bilinear", "bicubic", "lanczos"].contains(plan.kernel) {
+                throw Failure.invalid
+            }
             if let degrees = plan.rotation {
                 guard degrees.count == 2, degrees.allSatisfy({ [0, 90, 180, 270].contains($0) })
                 else { throw Failure.invalid }

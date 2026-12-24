@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Run with node tests/packet-meter.mjs. No media or external dependencies.
 import assert from 'node:assert/strict';
+import {saveProgram,verifyPrograms,tapeProgram} from '../lab/videobench/result-store.js';
 import {createPacketMeter} from '../lab/videobench/transport-picture.js';
 
 function section(table,program,body,version=0xc1,n=0,last=0) {
@@ -38,6 +39,39 @@ assert.deepEqual(result.programs,[
     {program:202,pmt:4097,pcr:512,streams:[{pid:512,kind:'video',codec:'HEVC'},
         {pid:513,kind:'audio',codec:'AC-3'},{pid:514,kind:'data',codec:'Type 0x86'}]}
 ]);
+// Use the existing PAT/PMT fixture. No video encoder, storage or network.
+{
+    const source=new File(mux,'mux.ts');
+    const stream=new File([psi(0,0,section(0,1,[0,202,0xf0,1])),b,pkt(512,0)],'clip.ts');
+    const entry=(file,video)=>({file,video,selection:{file,program:202,pid:512},
+        options:[{program:101,pid:256},{program:202,pid:512}]});
+    const derived=await saveProgram(entry(source,stream),stream);
+    const direct=await saveProgram(entry(stream,stream),stream);
+    const verify=(p,other={})=>verifyPrograms({originalFiles:true,transport:{b:p},...other},
+        {b:stream},createPacketMeter);
+    assert.equal(derived.kind,'selected-video');
+    assert.equal(direct.kind,'recording');
+    assert.notEqual(derived.sourceHash,derived.playedHash);
+    assert.equal(derived.playedHash,direct.sourceHash);
+    assert.equal(await verify(derived),true);
+    assert.equal(await verify(direct),true);
+    assert.deepEqual(await saveProgram({...entry(stream,stream),archived:derived},stream),derived);
+    await assert.rejects(saveProgram(entry(source,stream),source));
+    await assert.rejects(saveProgram({...entry(stream,stream),archived:{...derived,pid:513}},stream));
+    for (const change of [{program:101},{pid:513},{pid:8191},{pid:0},{program:0},
+        {program:65536},{pts:0},{sourceHash:''},{playedHash:'f'.repeat(64)},
+        {playedBytes:stream.size+1},{kind:'recording'},{kind:'live'}])
+        assert.equal(await verify({...derived,...change}),false);
+    assert.equal(await verify(derived,{vmaf:{}}),false);
+    assert.equal(await verify(derived,{run:{}}),false);
+    assert.equal(tapeProgram(null),false);
+    const swapped=new File([psi(0,0,section(0,1,[0,101,0xf0,0])),a,pkt(256,0)],'clip.ts');
+    assert.equal(await verifyPrograms({originalFiles:true,transport:{a:derived}},
+        {a:swapped},createPacketMeter),false);
+    assert.equal(await verifyPrograms({originalFiles:true,transport:{a:direct,b:derived}},
+        {a:stream,b:stream},createPacketMeter),true);
+    console.log('PASS selected and direct TS shelf identity, re-save, changed files, PAT/PMT, VMAF and live exclusions.');
+}
 for (const n of [1,3,37,187,188,189,1024]) assert.deepEqual(meter(mux,n),result);
 assert.deepEqual(result.pids.map(x=>x.pid),[0,256,512,4096,4097,8191]);
 assert.equal(result.cc,0);
