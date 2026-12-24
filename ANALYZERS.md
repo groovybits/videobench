@@ -1,14 +1,18 @@
 # VideoBench · Choose your measurements
 
-Start in **Report**. If you see a picture glitch, note its time and inspect the surrounding frames. For a broadcast or streaming recording, compare that interval with the program clock and packet errors in **MPEG-TS**. A timing coincidence alone cannot establish the cause.
+Choose the **Analyzers** gear below the tapes to change which measurements run. Open **Report** for your results. If you see a picture glitch, note its time and inspect the surrounding frames. For a broadcast or streaming recording, compare that interval with the program clock and packet errors in **MPEG-TS**. A timing coincidence alone cannot establish the cause.
 
 In **Report → Inspect picture difference**, inspect the matched preview pair with the largest RGB difference. The report keeps both clocks, hash distance and unpaired counts visible. A suitable capture offers a [two-bitrate experiment](EXPERIMENTS.md#test-two-bitrates). Check or change the rates and save the proposal with the clips in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). A gap alone cannot tell you what caused a picture problem.
+
+## Ask about a measurement
+
+In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the question before sending. VideoBench shows relevant readings as you type. When a reading is missing, use the link to open that instrument. Asking a question leaves the analyzer switches unchanged.
 
 ## Set up your checks
 
 1. Open [Analyzers](https://ensomnia.net/lab/videobench/#analyzers). For files, picture, timing and audio checks are ready. Transport scanning and packet pattern checks start on compatible TS recordings. You can change the switches for this session.
-2. Tap **Everything** to include automatic offline VMAF. Or type “Check everything except VMAF”. The four switch states update as you type. Read the preview and choose **Apply settings → Done**. Presets and recognized words work offline. You can also change individual switches.
-3. Load related clips and choose **Compare clips**. Unless you already chose a VMAF setting, eligible pairs offer **Add VMAF** or **Later**. You can add it during comparison or from the finished report. A one-time choice leaves your defaults unchanged. Use **Inspect** for a single clip.
+2. Each switch takes effect immediately. For a preset, open **Change several checks at once**. Choose **Everything** to include automatic offline VMAF or type “Check everything except VMAF”. Review the preview and apply the changes. Close with **Done**.
+3. Load related clips. If **Analyze on load** is off, choose **Analyze**. Unless you already chose a VMAF setting, eligible pairs offer **Add VMAF** or **Later**. You can add it during comparison or from the finished report. A one-time choice leaves your defaults unchanged. Use **Inspect** for a single clip.
 
 The browser previews a selected multiplex program without sound. **Encode** can still copy its AAC into an MP4. Audio needs a playable track. On Mac use the deck pickers for playback, audio and quality. **Scan A** and **Scan B** read packets only. Choose **VMAF after program selection** before a second compatible TS recording in the browser, or **VMAF after Compare** on Mac. HLS samples skip offline audio and VMAF. A completed direct file download in the browser can use both checks. Native scoring needs the original files.
 
@@ -56,7 +60,7 @@ When the report locates a peak in relative audio drift, follow it to **A/V sync*
 ## Plan an experiment from a finding
 
 1. Choose **LLM AI 🧠 → Summarize → Plan an experiment**. The first finding follows the report order. Choose a different one to see the measurement, the question to test and what to compare. The plan works with **Measurements** alone.
-2. Choose **Edit in Analyzers**. For example, a continuity error suggests checking the same program and PID in another capture. Change the suggested checks, read the switch preview and select **Apply settings** only if the proposal fits. Applying may start a transport scan. To discard unapplied edits, choose **Done**.
+2. Choose **Edit in Analyzers**. For example, a continuity error suggests checking the same program and PID in another capture. Change the suggested checks, read the switch preview and apply the changes only if the proposal fits. Applying may start a transport scan. To discard unapplied edits, choose **Done**.
 3. A verified picture comparison can also offer **Edit two bitrates**. Inspect the cited preview pair and edit both targets. The largest RGB difference and the worst VMAF score can occur at different pictures. A packet error on its own cannot justify a bitrate test. Use **Review in Encode** before starting either copy. For [queue workers](tools/VARIANT-QUEUE.md), export the settings there and use the original master.
 
 **Stop** returns to the measured order. Drafting a question keeps the last answer visible. Changing the answer source or the measurements clears the chat and its experiment plan. A missing or unavailable model leaves the measured notes usable. A remote model request may finish on the paired computer after cancellation. Its late answer is discarded. No plan automatically runs an encode, updates a tape or sends measurements to a paired model.
@@ -130,7 +134,7 @@ Apple, paired computers and browser models keep their own runtime limits. TinyBE
 
 After an analysis, open **LLM AI 🧠 → Apple Writing Tools & ChatGPT**. Choose an **Analysis task**, edit **Question and instructions** and check **Measurements to share**. For a visual question, pause on a pair or gap and select **Prepare preview pictures for separate download or API review**. After moving to a different picture, choose **Refresh from playhead** and check both clocks.
 
-**Summarize on an iPhone.** In **LLM AI 🧠**, choose **Select for Writing Tools** next to **Apple Intelligence** to select a text copy of the current report. Tap the selected text and choose **Writing Tools → Summarize** or **Key Points**. If the menu is missing, copy the report into Notes and select it there. [Apple Writing Tools](https://support.apple.com/guide/iphone/iph6f08da1d2/ios) works on supported devices and languages. Editing the draft leaves the original readings intact. The website cannot invoke the native model directly.
+**Summarize on an iPhone.** After analysis, choose **LLM AI 🧠 → Source → Apple Intelligence → Select for Writing Tools** to select a text copy of the current report. Tap the selected text and choose **Writing Tools → Summarize** or **Key Points**. If the menu is missing, copy the report into Notes and select it there. [Apple Writing Tools](https://support.apple.com/guide/iphone/iph6f08da1d2/ios) works on supported devices and languages. Editing the draft leaves the original readings intact. The website cannot invoke the native model directly.
 
 **Use your own chat.** Choose **Copy report → Open ChatGPT**, then paste and send in your chat. Alternatively choose **Share text…** if your browser offers it. Check the text before sharing. The answer stays in the other app. Direct API requests below are separate and always use the reviewed original question and readings, without draft edits.
 

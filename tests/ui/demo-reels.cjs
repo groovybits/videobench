@@ -13,7 +13,7 @@ require('./local-player.cjs')(async p=>{
     const moduleNames=()=>p.evaluate(()=>performance.getEntriesByType('resource')
         .map(r=>new URL(r.name).pathname.split('/').pop()).filter(n=>/^demo-.*\.js$/.test(n)).sort());
     assert.deepEqual(await moduleNames(),[]);
-    await p.locator('#show-tapes:visible, #quick-tapes:visible').first().click();
+    await p.locator('#show-tapes:visible').first().click();
     assert(await el('test-tapes-toggle').isVisible());
     assert(await el('demo-kind').isHidden(),'TapeDeck must open on the library');
     await shelf('compressed');

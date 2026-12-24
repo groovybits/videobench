@@ -55,7 +55,7 @@ localPlayer(async (page,file)=>{
     assert.equal(observed.match(/Pair (\d+)/)[1],String(report.pairs.indexOf(peak)+1));
     await page.setViewportSize({width:390,height:844});
     await page.reload();
-    await q('quick-tapes').click();
+    await q('show-tapes').click();
     await press('Load').click();
     await q('gi-trial').waitFor();
     assert(await q('gi-inspect').isHidden());
@@ -93,7 +93,7 @@ localPlayer(async (page,file)=>{
     await q('start-b').fill('0.25');
     await q('variant').selectOption('1');
     await q('start-b').fill('0.375');
-    await q('quick-tapes').click();
+    await q('show-tapes').click();
     await q('tape-title').fill('Both outputs');
     await q('save-pair').click();
     const pair=page.locator('#local-tapes article').filter({hasText:'Both outputs'});
@@ -124,7 +124,7 @@ localPlayer(async (page,file)=>{
     assert.deepEqual(archived.hashes,[readFileSync(file('a.mp4')),...copies].map(bytes=>
         Array.from(require('node:crypto').createHash('sha256').update(bytes).digest())));
     await page.reload();
-    await q('quick-tapes').click();
+    await q('show-tapes').click();
     await pair.getByRole('button',{name:'Load',exact:true}).click();
     await q('tape-window').waitFor({state:'hidden'});
     assert.equal(await q('variant').inputValue(),'1');
@@ -136,7 +136,7 @@ localPlayer(async (page,file)=>{
     await q('variant').selectOption('0');
     assert.equal(await q('start-b').inputValue(),'0.25');
     assert.match(await q('name-b').innerText(),/610k/);
-    await q('quick-tapes').click();
+    await q('show-tapes').click();
     assert(await q('save-pair').isVisible());
     await q('close-tapes').click();
 
@@ -148,7 +148,7 @@ localPlayer(async (page,file)=>{
         return cards.find(card=>card.title===title);
     },title);
     const saveBoth=async title=>{
-        await q('quick-tapes').click();
+        await q('show-tapes').click();
         await q('tape-title').fill(title);
         await q('save-pair').click();
         await page.locator('#local-tapes article').filter({hasText:title}).waitFor();
@@ -214,7 +214,7 @@ localPlayer(async (page,file)=>{
         window.compared=0;
         document.addEventListener('benchmeasured',()=>window.compared++);
     });
-    await q('quick-tapes').click();
+    await q('show-tapes').click();
     await page.locator('#local-tapes article').filter({hasText:measured.title})
         .getByRole('button',{name:'Load',exact:true}).click();
     await q('tape-window').waitFor({state:'hidden'});
@@ -423,11 +423,11 @@ localPlayer(async (page,file)=>{
     assert.equal(await page.evaluate(()=>window.compared),0);
 
     await q('a').setInputFiles(file('a.mp4'));
-    await q('quick-tapes').click();
+    await q('show-tapes').click();
     assert(await q('save-pair').isHidden());
     await q('close-tapes').click();
     assert(await q('gi-trial').isHidden());
-    await q('encoder-quick').click();
+    await q('encoder-open').click();
     assert(await q('trial-export').isHidden());
     await page.locator('#encoder-help summary').click();
     await q('second-bitrate').fill('4000');

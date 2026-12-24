@@ -8,7 +8,7 @@ localPlayer(async(page,file)=>{
     const card=q('local-tapes').locator('article').filter({hasText:'Reference at half a second'});
     const desktop={width:1400,height:980};
     async function openShelf() {
-        await q(page.viewportSize().width<1180?'quick-tapes':'show-tapes').click();
+        await q('show-tapes').click();
         await shelf.waitFor();
     }
 

@@ -8,7 +8,7 @@ const run=require('./local-player.cjs');
 run(async(page,file)=>{
     const q=id=>page.locator('#'+id);
     const shelf=async()=>{
-        await (await q('show-tapes').isVisible()?q('show-tapes'):q('quick-tapes')).click();
+        await q('show-tapes').click();
     };
     const lib=file('library');
     const cli=(cmd,...args)=>JSON.parse(execFileSync(process.env.TAPEDECK||'tapedeck',[cmd,lib,...args]));

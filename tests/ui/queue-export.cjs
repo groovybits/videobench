@@ -14,7 +14,7 @@ run(async p=>{
     const q=id=>p.locator('#'+id);
     p.setDefaultTimeout(15000);
     const open=async()=>{
-        await (await q('show-tapes').isVisible()?q('show-tapes'):q('quick-tapes')).click();
+        await q('show-tapes').click();
         await q('tape-window').waitFor();
     };
     const check=async i=>{

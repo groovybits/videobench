@@ -6,7 +6,7 @@ This is a plan. The baseline is [VideoBench 0.6.0](https://github.com/groovybits
 
 ## Find the controls in VideoBench 0.6.5
 
-In **Source decks**, open **Encode** beside **TapeDeck** and choose **Plan an FFmpeg recipe**. Adjust up to six renditions in the same panel. Review the destination and output summary. A browser recipe can be exported for a worker. Choose a browser copy for a supported quick encode on this device.
+In **Source decks**, open **Encode** below the tapes and choose **Plan an FFmpeg recipe**. Adjust up to six renditions in the same panel. Review the destination and output summary. A browser recipe can be exported for a worker. Choose a browser copy for a supported quick encode on this device.
 
 On a worker, run `python3 -IB tools/variant-queue.py capabilities` to see the local encoder and pixel format choices. Verify each worker on its own machine. An advertised format still needs an actual encode and readback with your delivery settings.
 

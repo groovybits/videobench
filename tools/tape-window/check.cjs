@@ -156,14 +156,14 @@ if (require.main===module) withShelf(async({context,p,requests,base})=>{
  await p.goto(savedUrl.href);
  await p.reload();
  await p.waitForSelector('#local-tapes p');
- await p.click('#close-tapes');await p.click('#quick-tapes');
+ await p.click('#close-tapes');await p.click('#show-tapes');
  assert.equal(await p.locator('#local-tapes article').count(),0);
  assert(await p.evaluate(()=>document.querySelector('#tape-window').scrollWidth<=document.querySelector('#tape-window').clientWidth));
  if(process.env.SHOTS)await p.screenshot({path:'mobile.png'});
  await p.click('#close-tapes');
  await p.setInputFiles('#a',path.join(root,'media/orbit/deck-360.mp4'));
  await p.fill('#start-a','1.25');
- await p.click('#quick-tapes');
+ await p.click('#show-tapes');
  await p.fill('#tape-title','Local <test>');
  await p.click('#save-tape');
  await p.waitForSelector('#local-tapes article');

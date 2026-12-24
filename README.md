@@ -2,7 +2,7 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.6.7](CHANGELOG.md#videobench-067--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.6.8](CHANGELOG.md#videobench-068--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
@@ -60,6 +60,8 @@ With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **An
 Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/tapedeck/blob/suite-v0.6.0/docs/native-storage.md). VMAF runs on completed recordings.
 
 ## Try your first comparison
+
+Open **TapeDeck** above the tapes. Use **Encode**, **VMAF** and the **Analyzers** gear below them.
 
 Load a local recording in A. VideoBench starts inspecting it. Add an encode in B to compare them. Choose **Play both** at any time. Replacing either recording clears the old report. Use **Analyze** after changing settings. To work manually, turn off **Analyzers → Analyze on load**.
 

@@ -711,9 +711,6 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
-  const quick=document.getElementById('vmaf-quick');
-
-  quick.onclick=()=>el('open').click();
   const cache=new WeakMap();
   const assume=el('assume');
   const key=()=>JSON.stringify([picture(),assume.checked]);
@@ -919,7 +916,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
         const assume709=assume.checked || await demoPair(pair);
         if (!current()) return;
         if(!desktop) {
-          const {scoreBrowser}=await import('./quick-score.js?v=studio067');
+          const {scoreBrowser}=await import('./quick-score.js?v=studio068');
           if (!current()) return;
           text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);},{assume709,match});
         } else {

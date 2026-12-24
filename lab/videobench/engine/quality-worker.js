@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // One local job per worker, either an encode input or a VMAF pair.
 import {readTrack} from './avc-clock.js?v=beta10';
-import {checkScoringFile} from '../quick-encode.js?v=studio067';
+import {checkScoringFile} from '../quick-encode.js?v=studio068';
 import {createScorer} from './vmaf-wasm.js?v=phone132';
 
 const budget=134217728;

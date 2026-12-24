@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.6.8 · Perception Studio 0.6.0
+
+* In **LLM AI 🧠**, start with a topic or type a question. See which measurements are available and open a missing check without changing the defaults.
+* Open **TapeDeck** above both tapes. Find **Encode**, **VMAF** and the **Analyzers** gear together below them. The VMAF tab still shows results.
+* On iPhone, choose **LLM AI 🧠 → Source → Apple Intelligence**. Select the report and open Writing Tools from the system text menu.
+* Use **Draft a post** with a writer to prepare a comparison for review. You control what gets shared.
+
 ## VideoBench 0.6.7 · Perception Studio 0.6.0
 
 * On iPhone, open **LLM AI 🧠 → Select for Writing Tools** to summarize a copy of the report with Apple Intelligence. The source menu lists usable choices. Installing TinyBERT leaves your writer and draft alone.

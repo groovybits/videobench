@@ -46,7 +46,7 @@ run(async ({p:page}) => {
         await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
         await page.setViewportSize(reduced ? {width:320,height:650} : {width:1440,height:900});
         await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled);
-        await q(reduced?'quick-tapes':'show-tapes').click();
+        await q('show-tapes').click();
         await require('./test-card.cjs').selectReel(page,'card');
         assert(await q('reel-shelf').evaluate(node=>{
             const shelf=node.getBoundingClientRect();

@@ -40,7 +40,7 @@ def driver():
     if not found or 'send({pick:side})' not in picker:
         raise ValueError('Review the background picker before running the VMAF check.')
     return picker + r"""
-el('vmaf-quick').click();
+el('vmaf-open').click();
 const view=el('vmaf-view'), run=el('vmaf-run'), readings=el('vmaf-readings');
 if (!view.open || run.disabled || run.hidden || !readings.hidden || el('vmaf-assume').checked)
     throw Error('VMAF unavailable after file selection');

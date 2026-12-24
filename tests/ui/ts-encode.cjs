@@ -28,7 +28,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         const title='Program '+program+' · Video PID '+pid;
         await page.waitForFunction(expected=>document.getElementById('name-a').title===expected,title);
         assert.equal(await video.inputValue(),choice);
-        await page.locator('#encoder-open:visible,#encoder-quick:visible').first().click();
+        await page.locator('#encoder-open:visible').first().click();
         assert.equal(await q('encoder-run').innerText(),'Encode to B');
         await q('encoder-run').click();
         await q('encoder-stop').waitFor({state:'hidden',timeout:90000});

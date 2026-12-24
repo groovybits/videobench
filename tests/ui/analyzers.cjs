@@ -23,6 +23,9 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert(await q('auto-audio').isChecked());
     await q('options-open').click();
     assert(await q('auto-ai').isChecked());
+    assert(await q('auto-audio').isVisible());
+    assert(await q('setup-request').isHidden());
+    await page.locator('#analyzers summary').click();
     await q('setup-request').fill('not sure');
     assert(await q('setup-apply').isDisabled());
     assert.match(await q('setup-proposal').textContent(),/Try Everything/);

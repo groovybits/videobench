@@ -20,7 +20,7 @@ run(async (page,fixture)=>{
         '-vf','scale=320:180','-c:v','libx264','-threads','1',fixture('small.mp4')]);
     await el('a').setInputFiles(fixture('a.mp4'));
     await el('b').setInputFiles(fixture('small.mp4'));
-    await el('vmaf-quick').click();
+    await el('vmaf-open').click();
     await el('vmaf-run').click();
     await page.locator('#vmaf-feedback[data-state=error]').waitFor();
     assert.match(await el('vmaf-state').innerText(),/Missing color tags/);
@@ -42,7 +42,7 @@ run(async (page,fixture)=>{
         await page.setViewportSize({width:390,height:844});
         await el('a').setInputFiles(process.argv[2]);
         await el('b').setInputFiles(process.argv[3]);
-        await el('vmaf-quick').click();
+        await el('vmaf-open').click();
         assert(!await el('vmaf-assume').isChecked());
         const {report:r,file}=await score();
         const {pairs,reference_count,candidate_count}=r.alignment;

@@ -1,19 +1,19 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio067';
-import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio067';
-import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio067';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio068';
+import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio068';
+import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio068';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
 import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio066';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
-import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio067';
+import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio068';
 import { mountConsole, readout } from './console.js?v=studio063';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, measuredTapeSettings, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio066';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio056';
-import { mountVmaf } from './quality.js?v=studio067';
+import { mountVmaf } from './quality.js?v=studio068';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -161,8 +161,8 @@ for (const side of sides) {
     });
 }
 for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b',
-    'options-open','encoder-open','encoder-quick','load-a','load-b',
-    'saved-results','vmaf-quick','vmaf-open','vmaf-inspect','show-tapes','quick-tapes']) {
+    'options-open','encoder-open','load-a','load-b',
+    'saved-results','vmaf-open','vmaf-inspect','show-tapes']) {
     const key=$(id);
     key.addEventListener('click',event=>{
         if (interruptPreview(()=>key.click())) event.stopImmediatePropagation();
@@ -178,7 +178,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio067');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio068');
     return renditionMetadata(file,signal);
 }});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
@@ -270,7 +270,7 @@ function guideIdle() {
     const prompt=$('gi-idle-action'), action=$('report-action');
     const pending=sides.some(s=>muxReadings[s]?.pending);
     const rescan=!task && !pending && sides.find(s=>recordings[s] && !muxReadings[s]?.packets);
-    const model=$('gi-model').value!=='standard';
+    const model=!['standard','writing-tools'].includes($('gi-model').value);
     $('gi-idle-models').textContent=model?'Change model':'Set up a model';
     $('gi-idle-help').textContent=pending?'Reading packets. Ask about programs, PIDs and errors when the scan finishes.':
         rescan?'Scan the original transport stream to ask about programs, PIDs and errors. No video comparison is needed.':
@@ -285,8 +285,8 @@ function sync() {
     $('options-open').disabled=locked;
     const live=hasLiveInput();
     recordingOptions(live);
-    $('options-open').title=live?'HLS sample · Offline passes unavailable':'Choose which checks run on recordings';
-    $('encoder-quick').disabled = $('encoder-open').disabled = locked;
+    $('options-open').title=live?'Analyzer settings · Offline passes unavailable for HLS samples':'Analyzer settings · Choose which checks run on recordings';
+    $('encoder-open').disabled = locked;
     $('variant').disabled = locked;
     if (desktop) {
         for (const control of $('picture-settings').querySelectorAll('select,input')) control.disabled=!!task;
@@ -297,7 +297,7 @@ function sync() {
     $('saved-results').disabled = locked;
     $('ts-inspect').disabled = $('ts-open').disabled = !!task;
     $('ts-pick-a').disabled = $('ts-pick-b').disabled = !!task;
-    $('vmaf-inspect').disabled = $('vmaf-quick').disabled = $('vmaf-open').disabled = locked;
+    $('vmaf-inspect').disabled = $('vmaf-open').disabled = locked;
     for (const side of sides) {
         $(side).disabled = locked;
         $('ts-video-'+side).disabled=locked || !recordings[side]?.options?.length;
@@ -324,7 +324,7 @@ function sync() {
         for (const key of ['start-', 'back-', 'ahead-', 'zero-']) $(key+side).disabled = !!task;
     }
     $('compare').disabled = !(files.a && files.b) || !!task || opening;
-    $('show-tapes').disabled = $('quick-tapes').disabled = locked;
+    $('show-tapes').disabled = locked;
     $('clear').disabled = locked || !(files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
     show('compare', !task && !solo);
     show('stop', !!task);
@@ -1478,9 +1478,9 @@ function recordingOptions(live) {
     const label=raw && !desktop?'VMAF after program selection':'VMAF after analysis';
     display('ts-queue-name',label);
     display('queue-label',label);
-    display('input-kind',live?'HLS sample · Offline checks paused':
-        recorded?'TS recording · Check packets, pictures and sound.':
-        'Recordings · Choose the checks to run on your clips.');
+    const loaded=sides.filter(side=>files[side] || recordings[side]).map(s=>s.toUpperCase()).join(' + ');
+    display('input-kind',live?'Live input · Offline checks paused':
+        (loaded?'Deck '+loaded+' · ':'')+(recorded?'MPEG-TS recording':'Recording settings'));
     show('ts-offline',recorded && !live);
     const both=!!(scoreFile('a') && scoreFile('b'));
     $('ts-quality').disabled=!!task || queueBlocked;
@@ -1510,11 +1510,26 @@ function queueScannedPair() {
 }
 
 const setupRequest=$('setup-request'), setupApply=$('setup-apply');
+const checkLabels={audio:'Audio',mux:'TS',ai:'Error patterns',vmaf:'VMAF'};
+const settingsNames={...checkLabels,preview:'Analyze on load'};
+let applyingChecks=false;
+for (const [key,name] of Object.entries(settingsNames)) {
+    $('auto-'+key).addEventListener('change',e=>{
+        if (applyingChecks || !extraOptions.open) return;
+        const pending=!!planned;
+        forgetPlan();
+        setupRequest.value='';
+        $('checks-status').textContent=name+(e.target.checked?' on':' off')+' · Updated for this session.'+
+            (pending?' Preset preview cleared.':'');
+    });
+}
 let planned=null;
 function forgetPlan() {
     planned=null;
     setupApply.disabled=true;
     $('setup-proposal').textContent='';
+    setupApply.textContent='Apply settings';
+    for (const preset of extraOptions.querySelectorAll('[data-goal]')) preset.setAttribute('aria-pressed','false');
 }
 function previewChecks() {
     const request=setupRequest.value.trim();
@@ -1527,14 +1542,18 @@ function previewChecks() {
         output.textContent='Try Everything, Audio sync, Picture quality or TS errors. Only analyzer switches can be changed here.';
         return;
     }
-    const labels={audio:'Audio',mux:'TS',ai:'Error patterns',vmaf:'VMAF'};
-    const parts=[];
-    for (const [key,label] of Object.entries(labels)) {
-        const unavailable=$('auto-'+key).disabled;
-        parts.push(label+(unavailable?' unavailable':planned.checks[key]?' on':' off'));
+    const parts=[], changes=[];
+    for (const [key,label] of Object.entries(checkLabels)) {
+        const unavailable=$('auto-'+key).disabled, on=planned.checks[key];
+        parts.push(label+(unavailable?' unavailable':on?' on':' off'));
+        if (!unavailable && on!==active[key]) changes.push(label+(on?' on':' off'));
     }
-    output.textContent='Picture and timing stay on. '+parts.join(' · ')+'.';
-    setupApply.disabled=Object.keys(labels).every(k=>$('auto-'+k).disabled);
+    for (const preset of extraOptions.querySelectorAll('[data-goal]')) {
+        preset.setAttribute('aria-pressed',String(request===preset.dataset.goal));
+    }
+    output.textContent=(changes.length?'Will change · '+changes.join(' · ')+'. Preview · ':'Already set · ')+parts.join(' · ')+'.';
+    setupApply.disabled=!changes.length;
+    setupApply.textContent=changes.length?'Apply '+changes.length+(changes.length===1?' change':' changes'):'No changes needed';
 }
 setupRequest.oninput=previewChecks;
 for(const button of extraOptions.querySelectorAll('[data-goal]')) {
@@ -1543,22 +1562,36 @@ for(const button of extraOptions.querySelectorAll('[data-goal]')) {
         previewChecks();
     };
 }
-extraOptions.addEventListener('close',()=>{forgetPlan();setupRequest.value='';});
+extraOptions.addEventListener('close',()=>{
+    forgetPlan();setupRequest.value='';
+    $('analyzers').open=false;
+    updateComposer();
+});
 setupApply.onclick=()=>{
-    if(!planned || task)return;
-    for(const key of ['ai','mux','audio','vmaf']) {
-        const el=$('auto-'+key);
-        if(el.disabled)continue;
-        const value=planned.checks[key];
-        overrides.set(key,value);
-        if (key==='vmaf') dismissQuality();
-        if(el.checked===value)continue;
-        el.checked=value;
-        el.dispatchEvent(new Event('change'));
+    if(!planned)return;
+    if(task && !task.automatic) {
+        $('setup-proposal').textContent='Wait until the current analysis finishes, then apply your changes.';
+        return;
     }
+    const changed=[];
+    applyingChecks=true;
+    try {
+        for(const key of ['ai','mux','audio','vmaf']) {
+            const el=$('auto-'+key);
+            if(el.disabled)continue;
+            const value=planned.checks[key];
+            overrides.set(key,value);
+            if (key==='vmaf') dismissQuality();
+            if(el.checked===value)continue;
+            changed.push(checkLabels[key]+(value?' on':' off'));
+            el.checked=value;
+            el.dispatchEvent(new Event('change'));
+        }
+    } finally { applyingChecks=false; }
     forgetPlan();
     setupRequest.value='';
-    $('setup-proposal').textContent='Applied. Choose Done, then Analyze.';
+    $('checks-status').textContent=$('setup-proposal').textContent=changed.length?
+        'Applied · '+changed.join(' · ')+'.':'No changes needed.';
     $('setup-proposal').scrollIntoView({block:'nearest'});
 };
 let extraRun=null;
@@ -1672,6 +1705,11 @@ const nativeWriter=!!(desktop || nativeNotes);
 // A browser cannot probe the system Writing Tools menu. Show its text
 // handoff on Apple platforms, independently of native model availability.
 const appleWeb=!nativeWriter && (/iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.platform));
+if (appleWeb) {
+    // This route selects report text. It cannot query Apple model readiness.
+    $('apple-idle').hidden=false;
+    $('gi-model').add(new Option('Apple Intelligence','writing-tools'),1);
+}
 const browserWriter=typeof globalThis.LanguageModel?.availability==='function' &&
     typeof globalThis.LanguageModel?.create==='function';
 const writerOption=$('gi-model').querySelector('option[value="local"]');
@@ -1693,6 +1731,7 @@ const findingPlan=mountFindingPlan($,goal=>{
     }
     $('options-open').click();
     if(!extraOptions.open) return;
+    $('analyzers').open=true;
     setupRequest.value=goal;
     previewChecks();
     setupRequest.focus({preventScroll:true});
@@ -1760,7 +1799,8 @@ function updatePromptPreview() {
     $('prompt-options').hidden=mode!=='ollama';
     const prefs=promptPreferences();
     const show=writerMode(mode) && $('prompt-settings').open;
-    $('prompt-status').textContent=prefs?'':'Check your values and remove links, paths and filenames.';
+    $('prompt-status').textContent=!prefs?'Check your values and remove links, paths and filenames.':
+        $('prompt-task').value===draftPost?'Choose Send or Summarize to preview a draft. Nothing is posted.':'';
     if (!show || !prefs) { $('prompt-preview').textContent=''; return; }
     const question=$('gsi-question').value.trim();
     const request=reportRequest(question,reportFacts(readings()),prefs.instructions);
@@ -1786,6 +1826,7 @@ function readings() {
 }
 // Export allowlisted measurements, never an application snapshot. In particular,
 // file metadata, report IDs, paths, service names and audio samples stay here.
+const draftPost='Draft a short A/B post in plain English using only these facts. Separate preview from full file and scores from coverage. Flag missing data. No names or links.';
 const analysisTasks=[
     ['Operator handoff','Summarize the measurements for the next operator. Separate confirmed problems from uncertainty. Identify the most useful next check and why.'],
     ['Compression efficiency','Compare whole-file bitrate and matched-picture quality. Explain the cost of size savings, account for coverage and propose one controlled encode experiment.'],
@@ -1793,6 +1834,7 @@ const analysisTasks=[
     ['Transport integrity','Review MPEG-TS program and PID counts, continuity, transport errors and packet timing. Separate recording boundaries from network evidence.'],
     ['Audio and sync','Use measured sound levels and A/V timing to distinguish fixed offset from drift. State when there is too little evidence.'],
     ['Quality engineering','Compare VMAF models and coverage. Give a testable hypothesis for the weakest region and explain how to verify it without changing other variables.'],
+    ['Draft a post',draftPost],
     ['Clear explanation','Write for someone new to video engineering. Explain the main tradeoff in everyday language, define technical terms and offer one practical check.']
 ];
 function taskPicker(select,field,custom) {
@@ -2120,7 +2162,13 @@ function mountWritingTools() {
     $('apple-done').onclick=()=>{reset();select.focus();};
     return ()=>{
         reset();
-        panel.hidden=!appleWeb || $('gi-review').hidden || !reportFacts(readings());
+        panel.hidden=!appleWeb || $('gi-review').hidden;
+        if (!panel.hidden) {
+            const missing=!reportFacts(readings());
+            select.disabled=missing;
+            $('apple-how').textContent=missing?'No measured text yet. Inspect a tape to create a report.':
+                'Tap the selected report, then choose Writing Tools → Summarize in the system menu.';
+        }
     };
 }
 const refreshWritingTools=mountWritingTools();
@@ -2132,7 +2180,7 @@ function updateOverview() {
     $('gi-overview').hidden=!text;
     $('gi-facts').textContent=text;
     if (!text || !['ollama','local'].includes($('gi-model').value) ||
-        !$('gi-auto-write').checked || extraRun || hasLiveInput()) return stopWriting();
+        !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();
     const facts=reportFacts(data);
     if (autoWrite?.result===result && autoWrite?.facts===facts) return;
     stopWriting();
@@ -2310,7 +2358,9 @@ async function explainReadings(event,rev,signal,question) {
     const writing=writerMode(mode), style=$('gi-style').selectedOptions[0].textContent;
     const joint=!assist && jointReading(question,facts);
     const custom=joint && writing && !!promptPreferences()?.instructions;
-    const unavailable=!assist && (joint?joint.missing:missingReading(question,facts));
+    const noScore=/\bVMAF\b/i.test(question) && !evidence.quality?.count && !joint;
+    const unavailable=!assist && (joint?joint.missing:
+        [missingReading(question,facts),noScore?'No VMAF score yet. Open VMAF to compare two recordings.':''].filter(Boolean).join(' '));
     if (writing && facts && !unavailable) {
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
@@ -2381,7 +2431,8 @@ async function explainReadings(event,rev,signal,question) {
         answer=i>=0?items[i]:fallback;
         status.textContent=i>=0?'From your measurements.':'No direct measured answer. Showing the report overview.';
     }
-    $('gi-from').textContent=written && !signal.aborted?'Answer · '+style:
+    $('gi-from').textContent=written && !signal.aborted?
+        ($('prompt-task').value===draftPost?'Post draft · Review before sharing':'Answer · '+style):
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
     if ((written || joint) && !signal.aborted) linkSources($('gi-reference-label'),evidence);
@@ -2399,37 +2450,88 @@ async function explainReadings(event,rev,signal,question) {
 }
 $('gi-cancel').onclick=()=>guideJob?.abort();
 const questionStarters={
-    quality:'How much quality did the encode keep?',
+    quality:'What does VMAF say about the picture quality?',
     gaps:'Are the gaps evidence of missing frames?',
     sound:'Does the audio drift over time?',
     packets:'What do the transport stream errors mean?'
 };
 for (const key of $('gi-ideas').querySelectorAll('button')) key.onclick=()=>{
     const question=$('gsi-question');
+    if (question.value.trim()) return;
     question.value=questionStarters[key.dataset.topic];
-    updateComposer();
+    question.dispatchEvent(new Event('input',{bubbles:true}));
     question.focus({preventScroll:true});
-    question.select();
+    question.setSelectionRange(question.value.length,question.value.length);
 };
+// Only the question chooses these shortcuts. No changes to session switches,
+// no inference, and no measurement starts when a question is edited.
+function questionContext(question) {
+    const panel=$('question-checks'), links=$('question-links');
+    const notes=[], actions=new Map();
+    const checks=question && suggestedChecks(question,false,{});
+    const available=!!checks && !trial.saved;
+    if (available) {
+        const {audio,mux,vmaf:quality}=checks.checks;
+        if (quality) {
+            const score=vmaf.summary();
+            if (score?.count) notes.push('VMAF · '+score.count+' scored pairs');
+            else if (hasLiveInput()) notes.push('VMAF needs recordings');
+            else {
+                notes.push('No VMAF score yet');
+                actions.set('vmaf-open','Open VMAF');
+            }
+        }
+        if (audio) {
+            const tracks=result?.audioTracks?.filter(Boolean).length || 0;
+            if (tracks===2) notes.push('Both soundtracks measured');
+            else if (hasLiveInput()) notes.push('Audio analysis needs recordings');
+            else {
+                notes.push(tracks?'One soundtrack measured':'No audio measurements yet');
+                actions.set('tab-audio','Check audio');
+            }
+        }
+        if (mux) {
+            const decks=sides.filter(side=>muxReadings[side]?.packets).map(s=>s.toUpperCase());
+            if (decks.length) notes.push('MPEG-TS · '+decks.join(' + ')+' scanned');
+            else {
+                notes.push('No transport scan yet');
+                actions.set('tab-ts','Open MPEG-TS');
+            }
+        }
+        if (/\b(?:gaps?|pairs?|unpaired|matches|alignment)\b/i.test(question) && result?.pairs) {
+            notes.push(result.pairs.length+' preview pairs');
+        }
+    }
+    const message=notes.join(' · ');
+    panel.hidden=!message;
+    if ($('question-context').textContent===message) return;
+    $('question-context').textContent=message;
+    links.replaceChildren();
+    for (const [target,title] of actions) {
+        const link=document.createElement('button');
+        link.type='button';link.textContent=title+' →';
+        link.onclick=()=>{
+            const dest=$(target);
+            if (dest.disabled) { feedback('Finish this analysis first.'); return; }
+            dest.click();
+            if (target.startsWith('tab-')) dest.focus();
+        };
+        links.append(link);
+    }
+}
 function updateComposer() {
     const field=$('gsi-question'), button=$('gi-read');
     const mode=$('gi-model').value, search=mode==='tinybert' || mode==='paired';
     const typed=!!field.value.trim() && mode!=='paired';
-    $('gi-start').hidden=search || !$('gi-answer').hidden;
-    if (!$('gi-start').hidden) {
-        const available={
-            quality:!!result?.pairs?.length || !$('report-quality').hidden,
-            gaps:!!result?.gaps?.length, sound:!!result?.audioTracks?.some(Boolean),
-            packets:sides.some(side=>muxReadings[side]?.packets)
-        };
-        for (const key of $('gi-ideas').querySelectorAll('button')) key.hidden=!available[key.dataset.topic];
-    }
+    const canAsk=!search && mode!=='writing-tools' && !$('gi-review').hidden && !guideJob;
+    $('gi-start').hidden=!canAsk || typed;
+    questionContext(canAsk?field.value.trim():'');
     button.textContent=guideJob?'Working…':search?'Find notes':typed?'Send':'Summarize';
     field.rows=Math.min(5,Math.max(2,field.value.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/36)),0)));
 }
 async function askReport(event) {
     const button=$('gi-read'), field=$('gsi-question');
-    if (!event.isTrusted || guideJob || button.disabled) return;
+    if (!event.isTrusted || guideJob || button.disabled || $('gi-model').value==='writing-tools') return;
     if(writerMode($('gi-model').value) && !promptPreferences()) {
         $('prompt-settings').open=true;
         updatePromptPreview();
@@ -2482,10 +2584,14 @@ $('gi-read').onclick=askReport;
 $('gsi-question').onkeydown=event=>{
     if (event.key==='Enter' && !event.shiftKey && !event.isComposing) {event.preventDefault();askReport(event);}
 };
+let previousMode;
 function guideMode() {
     const mode=$('gi-model').value, writing=writerMode(mode), pairedText=mode==='paired-text';
     const route=$('answer-route');
-    route.hidden=writing || mode==='paired' || (appleWeb && mode==='standard');
+    previousMode=mode;
+    const systemMenu=mode==='writing-tools';
+    $('gi-chat').hidden=systemMenu;
+    route.hidden=systemMenu || writing || mode==='paired' || (appleWeb && mode==='standard');
     if(!route.hidden) {
         route.textContent=mode==='tinybert'?'TinyBERT searches notes only. Choose Measurements for a summary or Models to connect a writer.':
             nativeWriter?'Measured answers only. Check Models for Apple Intelligence or Ollama.':
@@ -2511,9 +2617,11 @@ $('gi-model').onchange=()=>{
     $('gi-auto-write').checked=false;
     $('ollama-auto').checked=false;
     $('ollama-auto-option').hidden=$('gi-model').value!=='ollama';
-    $('gsi-question').value='';
+    const systemMenu=$('gi-model').value==='writing-tools';
+    if (!systemMenu && previousMode!=='writing-tools') $('gsi-question').value='';
     guideMode();
     refreshGuide();
+    if (systemMenu && !$('apple-tools').hidden) $('apple-tools').scrollIntoView({block:'nearest'});
 };
 $('gi-auto-write').onchange=()=>{
     $('ollama-auto').checked=$('gi-model').value==='ollama' && $('gi-auto-write').checked;
@@ -2546,7 +2654,8 @@ function promptEdited(){
     stopWriting();
     // Never call inference on a keystroke, including when automatic summaries are enabled.
     if (guideJob)guideJob.abort();
-    if (promptPreferences())$('prompt-status').textContent='Ready for your next question or summary.';
+    if (promptPreferences() && $('prompt-task').value!==draftPost)
+        $('prompt-status').textContent='Ready for your next question or summary.';
 }
 $('prompt-instructions').oninput=promptEdited;
 $('prompt-options').oninput=promptEdited;
@@ -2657,7 +2766,11 @@ function autoTransport(side,file,selection) {
     runMeter(side);
     return true;
 }
-$('options-open').onclick=()=>{extraOptions.showModal();extraOptions.scrollTop=0;};
+$('options-open').onclick=()=>{
+    $('checks-status').textContent='Changes apply immediately for this session. Picture and timing stay on.';
+    extraOptions.showModal();
+    extraOptions.scrollTop=0;
+};
 $('options-close').onclick=()=>extraOptions.close();
 mountModelSetup($);
 // iOS can expose even hidden <option>s as grey rows. Each provider keeps
@@ -3247,7 +3360,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio067');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio068');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -3309,7 +3422,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         }
         return image;
     }
-    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio067',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio068',import.meta.url),{type:'module'});
     async function pull(request) {
         let stop,timer;
         try {
@@ -5421,7 +5534,6 @@ function downloadSettings(config) {
 function mountEncoderEditor(selectDeckFiles) {
     const open=$('encoder-open'), dialog=$('encoder-view'), close=$('encoder-close'), editor=$('encoder-editor');
     if (!open || !dialog || !close || !editor) return;
-    $('encoder-quick').onclick=()=>open.click();
     const node=(tag,cls='',text='')=>{
         const el=document.createElement(tag);
         if (cls) el.className=cls;
@@ -5857,7 +5969,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio067');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio068');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;
@@ -5974,7 +6086,6 @@ function mountTapes() {
     const title = $('tape-title'), save = $('save-tape'), open = $('show-tapes');
     const savePair = $('save-pair');
     const catalog = window.testTapes?.items || [];
-    const quick=$('quick-tapes');
     $('public-heading').hidden=!catalog.length;
     $('browser-tapes').hidden=!!desktop;
     $('mac-tapes').hidden=!desktop;
@@ -6648,7 +6759,7 @@ function mountTapes() {
     }
     $('close-tapes').onclick = ()=>dialog.close();
     dialog.oncancel = e=>{if (busy) e.preventDefault();};
-    open.onclick = quick.onclick = showShelf;
+    open.onclick = showShelf;
     new MutationObserver(controls).observe(open,{attributes:true,attributeFilter:['disabled']});
     if (/^#(shelf|tape-(alpine|current|orbit)|saved-[a-f0-9-]{36})$/.test(location.hash)) showShelf();
     return {bindReceipt};

@@ -520,6 +520,9 @@ export function mountModelSetup($) {
     $('model-help').textContent=native ?
         'Measured notes work without a model. Apple Intelligence can answer questions using measured facts on this device.' :
         'Measured notes work on this device. A supported built-in text model can answer questions about the report. Optional downloads may use several GB.';
+    if (chooser.querySelector('option[value="writing-tools"]')) {
+        $('model-help').textContent='Measured notes work offline. For Apple Intelligence, open LLM AI 🧠 → Source → Apple Intelligence → Select for Writing Tools. Check this device tests browser models. Optional downloads can take several GB.';
+    }
     const result=$('model-result'), action=$('model-action'), use=$('model-use');
     let request=null, attempts=0, ready=false;
     async function refresh(message='',manual=false) {
@@ -551,7 +554,7 @@ export function mountModelSetup($) {
             }
             const model=globalThis.LanguageModel;
             if (typeof model?.availability!=='function' || typeof model.create!=='function') {
-                status.textContent='This browser cannot answer directly. On iPhone, open LLM AI 🧠 → Select for Writing Tools. Tap the selection and choose Writing Tools → Summarize. The native Mac app can use Apple Intelligence directly.';
+                status.textContent='This browser cannot answer directly. On iPhone, open LLM AI 🧠 → Source → Apple Intelligence → Select for Writing Tools. Tap the selection and choose Writing Tools → Summarize. The native Mac app can use Apple Intelligence directly.';
                 return;
             }
             const options=[modelOptions(),modelOptions(true)];

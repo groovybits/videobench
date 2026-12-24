@@ -18,7 +18,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     });
     await page.reload();
     for(const side of ['a','b']) await q(side).setInputFiles(fixture('sound-'+side+'.mp4'));
-    await q('vmaf-quick').click();
+    await q('vmaf-open').click();
     await page.locator('#vmaf-options summary').click();
     await q('vmaf-assume').check();
     await q('vmaf-close').click();

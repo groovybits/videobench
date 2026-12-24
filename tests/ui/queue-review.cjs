@@ -18,7 +18,7 @@ run(async p=>{
     p.setDefaultTimeout(18000);
     const open=async()=>{
         const b=q('show-tapes');
-        await (await b.isVisible()?b:q('quick-tapes')).click();
+        await b.click();
     };
     const choose=async (dir,folder)=>{
         if(folder)await q('library-folder').setInputFiles(dir);

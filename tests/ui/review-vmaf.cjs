@@ -12,8 +12,7 @@ run(async(page,file)=>{
         if (new URL(worker.url()).pathname.endsWith('/quality-worker.js')) scoringRuns++;
     });
     const q=id=>page.locator('#'+id);
-    const clickChoice=async(large,small)=> (await q(large).isVisible()?q(large):q(small)).click();
-    const shelf=()=>clickChoice('show-tapes','quick-tapes');
+    const shelf=()=>q('show-tapes').click();
     const download=async(button,where)=>{
         const [job]=await Promise.all([page.waitForEvent('download'),button.click()]);
         await job.saveAs(where);
@@ -34,7 +33,7 @@ run(async(page,file)=>{
         return card;
     };
     const score=async()=>{
-        await clickChoice('vmaf-open','vmaf-quick');
+        await q('vmaf-open').click();
         if (!await q('vmaf-assume').isVisible()) await q('vmaf-options').locator('summary').click();
         await q('vmaf-assume').check();
         await q('vmaf-run').click();
@@ -140,7 +139,7 @@ run(async(page,file)=>{
     assert.deepEqual(result.settings,tape.settings);
     await q('close-tapes').click();
     // Even a report with matching files must not impersonate a local run.
-    await clickChoice('vmaf-open','vmaf-quick');
+    await q('vmaf-open').click();
     const imported={...report,frames:report.frames.map(f=>({...f,metrics:{...f.metrics,neg:0,vmaf:0}}))};
     fs.writeFileSync(file('import.json'),JSON.stringify(imported));
     await q('vmaf-file').setInputFiles(file('import.json'));

@@ -31,7 +31,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await scan(1);
     await q('b').setInputFiles(fixture('spts.ts'));
     await q('name-b').filter({hasText:'spts.ts'}).waitFor({state:'attached'});
-    await p.locator('#show-tapes:visible, #quick-tapes:visible').first().click();
+    await p.locator('#show-tapes:visible').first().click();
     assert(await q('demo-kind').isHidden(),'Reopening TapeDeck must return to the library');
     await shelf('mpts');
     await q('demo-mpts').click();

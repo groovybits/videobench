@@ -4,11 +4,13 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.6.7](CHANGELOG.md#videobench-067--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+**[VideoBench 0.6.8](CHANGELOG.md#videobench-068--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
 
 ## Road to 1.0.0
 
 ### Your tapes first
+
+**0.6.8** groups the controls around the tapes. Open **TapeDeck** above the tapes. Use **Encode**, **VMAF** and the **Analyzers** gear below them. On iPhone, choose **Apple Intelligence** under **Source** to use Writing Tools. A writer can draft a post about measured results for review.
 
 **0.6.7** puts Apple Writing Tools at the top of the AI tab on iPhone. Measurements remain available without a writer. TinyBERT searches notes on request. A short AAC delay now carries through from a selected MPEG-TS program to its MP4 copy.
 
@@ -32,10 +34,10 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 
 ### Start with the next export
 
-In VideoBench 0.6.7 open **Encode** beside **TapeDeck** in **Source decks** and choose **Plan an FFmpeg recipe**. Check the destination before you start. A recipe describes settings. A worker with a compatible encoder makes the actual file. [Find current controls and planned options](ENCODER-PLAN.md).
+In VideoBench 0.6.8 open **Encode** below the tapes in **Source decks** and choose **Plan an FFmpeg recipe**. Check the destination before you start. A recipe describes settings. A worker with a compatible encoder makes the actual file. [Find current controls and planned options](ENCODER-PLAN.md).
 
 1. **0.7.0** brings the encoder, its worker settings and experiment history together. Keep every revision and variant tied to its media, cue points, selected service, settings and measured results. Restore full charts and individual offline scores in a new library. Let people skip uncertain pictures during playback and return to the same evidence for review.
-2. **0.8.0** adds delivery profiles for social video and broadcast. Preview crop, sound, captions and size for a YouTube or social export. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.
+2. **0.8.0** adds delivery profiles for social video and broadcast. Preview crop, sound, captions and size. Prepare an A/B wipe for Facebook, LinkedIn, YouTube, Instagram or X with an optional AI draft and a read-only link to the same comparison and metrics. Review and approve before sharing. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.
 3. **0.9.0** rehearses the full trip from a recording to a private draft, including account choice, audience, confirmation, cancellation and retry. Rehearse timed playout, recording and standby switching separately on isolated endpoints.
 4. **1.0.0** requires a newcomer to finish and reopen an export and an operator to sustain playout through realistic faults. Verify the as-run log, drift, dropped service, alarms, access control, independent backup, restore and rollback. Document the tested capacity of each configuration.
 

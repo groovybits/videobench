@@ -42,13 +42,13 @@ try {
     '-vf','setparams=range=tv:colorspace=bt2020nc','-c:v','libx265',
     '-x265-params','pools=2:frame-threads=1:log-level=error','-tag:v','hvc1',partial);
  await p.locator('#a').setInputFiles(partial);
- await p.locator('#encoder-quick').click();
+ await p.locator('#encoder-open').click();
  await p.locator('#encoder-run').click();
  await p.locator('#encoder-stop').waitFor({state:'hidden',timeout:30000});
  assert.match(await p.locator('#encoder-status').innerText(),/Opening the video decoder.*HEVC.*Color tags/);
  await p.locator('#encoder-close').click();
  await p.locator('#a').setInputFiles(mov);
- await p.locator('#encoder-quick').click();
+ await p.locator('#encoder-open').click();
  await p.locator('#encoder-run').click();
  await p.locator('#encoder-stop').waitFor({state:'hidden',timeout:160000});
  const msg=await p.locator('#encoder-status').innerText();

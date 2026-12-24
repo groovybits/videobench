@@ -33,7 +33,7 @@ localPlayer(async (page,file)=>{
     // The app owns a native folder chooser and video file grants. Keep
     // ordinary browser uploads out of the native File menu handoff.
     await page.reload();
-    await (await q('show-tapes').isVisible()?q('show-tapes'):q('quick-tapes')).click();
+    await q('show-tapes').click();
     assert(await q('library-open').isHidden());
     assert.match(await q('mac-tapes').innerText(),/switch encodes on deck B/);
     await q('mac-open-tape').click();

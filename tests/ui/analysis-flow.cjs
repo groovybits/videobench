@@ -7,6 +7,9 @@ require('./local-player.cjs')(async(page,fixture)=>{
     const everything=page.getByRole('button',{name:'Everything',exact:true});
     await page.goto(page.url()+'#analyzers');
     await q('options-view').waitFor();
+    assert(await q('auto-audio').isVisible());
+    assert(await q('setup-request').isHidden());
+    await page.locator('#analyzers summary').click();
     await everything.click();
     assert.match(await proposal.innerText(),/VMAF on/);
     assert(!await q('auto-vmaf').isChecked(), 'Preview must leave switches unchanged');
@@ -15,6 +18,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await apply.click();
     assert(await q('auto-vmaf').isChecked());
     await everything.click();
+    assert(await apply.isDisabled());
+    assert.match(await proposal.innerText(),/Already set/);
     await q('setup-request').fill('Check everything except VMAF');
     assert.match(await proposal.innerText(),/Audio on.*TS on.*Error patterns on.*VMAF off/);
     assert(await q('auto-vmaf').isChecked());
@@ -32,7 +37,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     // lack color tags, so opt into the SDR assumption for this pair only.
     await page.reload();
     for(const side of ['a','b']) await q(side).setInputFiles(fixture('sound-'+side+'.mp4'));
-    await q('vmaf-quick').click();
+    await q('vmaf-open').click();
     await page.locator('#vmaf-options summary').click();
     await q('vmaf-assume').check();
     await q('vmaf-close').click();
@@ -61,7 +66,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     // audio scan as soon as its button appears, even on a fast machine.
     await page.reload();
     for(const side of ['a','b']) await q(side).setInputFiles(fixture('sound-'+side+'.mp4'));
-    await q('vmaf-quick').click();
+    await q('vmaf-open').click();
     await page.locator('#vmaf-options summary').click();
     await q('vmaf-assume').check();
     await q('vmaf-close').click();

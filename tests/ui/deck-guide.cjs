@@ -13,7 +13,14 @@ require('./local-player.cjs')(async(page, fixture) => {
     for(const [width,height] of [[375,812],[1280,800],[1440,900]]) {
         await page.setViewportSize({width,height});
         await check('Add reference','Add encode','Choose reference');
-        assert.equal(await page.locator('#show-tapes:visible, #quick-tapes:visible').count(),1);
+        assert.equal(await page.locator('#show-tapes:visible').count(),1);
+        const [rack,tapes,a,b,encode,vmaf,settings]=await Promise.all(
+            ['.rack','#show-tapes','.deck-a','.deck-b','#encoder-open','#vmaf-open','#options-open']
+                .map(selector=>page.locator(selector).boundingBox()));
+        assert(tapes.width>=rack.width*.89 && tapes.y+tapes.height<=a.y+1);
+        assert(encode.y>=b.y+b.height-1 && Math.abs(encode.y-vmaf.y)<1 && Math.abs(encode.y-settings.y)<1);
+        assert.equal(await page.locator('#options-open svg').count(),1);
+        assert.equal(await page.locator('.instrument-label button').count(),0);
         assert.equal(await page.getByRole('button',{name:'Run demo'}).count(),0);
         assert(await page.locator('.title-strip').evaluateAll(labels=>labels.every(el=>el.scrollWidth<=el.clientWidth+1)));
         const [chooser]=await Promise.all([page.waitForEvent('filechooser'),q('report-action').click()]);

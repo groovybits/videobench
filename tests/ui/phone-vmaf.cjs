@@ -77,7 +77,7 @@ run(async (page,fixture)=>{
     const master=rotation(movie('short.mov','640x360',24,true),-90,'short-hlg.mov');
     await page.locator('#a').setInputFiles(master);
     await page.locator('#b').setInputFiles(master);
-    await page.locator('#encoder-quick').click();
+    await page.locator('#encoder-open').click();
     const replace=page.locator('#encoder-run');
     assert.match(await replace.innerText(),/Replace B/);
     await replace.click();
