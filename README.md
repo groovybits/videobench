@@ -2,7 +2,7 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.6.4](CHANGELOG.md#videobench-064--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.6.5](CHANGELOG.md#videobench-065--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
@@ -44,7 +44,7 @@ Select audio A or B separately. Sliders keep their usual keys. A gap stays unsco
 
 [Choose your checks](https://ensomnia.net/lab/videobench/#analyzers), compare two clips and open **Report**. **Results at a glance** shows how much of each preview matched and, when available, how many pairs contributed to VMAF. The measured results stay visible even without a model.
 
-Open **LLM AI 🧠**, the second tab, and select an answer source. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**. For a written summary in **Report** after each comparison, turn on **Summarize each new analysis automatically** with a local writer.
+Open **LLM AI 🧠**, the second tab, to ask about this comparison. Native Mac and iOS builds select Apple Intelligence when it is ready. Use **Models** to switch sources. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**. For a written summary in **Report** after each comparison, turn on **Auto-summary** with a local writer.
 
 * **Write an answer.** Choose an [installed browser model](ANALYZERS.md#other-model-options), Apple Intelligence in an eligible native app or [local Ollama](ANALYZERS.md#use-ollama). The writing styles are Plain English, Scientific, Literary, Playful and Broadcast briefing. To install Ollama weights on the Mac or localhost, start the service with `./tools/start-local-model.sh --serve`, then open **Models** and choose a preset or custom tag → **Download and use**.
 * **Find a note.** [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) searches existing findings. [Private HTTPS pairing](tools/PAIRED-NOTES.md) shares only finding categories by default. The computer owner can enable written answers with `--allow-answers`. Choose **Write with** to send a question and measured evidence to that computer.
@@ -55,7 +55,7 @@ Open **LLM AI 🧠**, the second tab, and select an answer source. Try “How mu
 
 With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **Analyzers → Open encoder workers** to track each variant, cancel a job or retry a failure. [Reopen the finished test](tools/QUEUE-TAPE.md#reopen-a-verified-comparison) in TapeDeck with its recipe and recorded evidence. The hosted player has no access to your workers.
 
-**Show gaps** keeps unpaired previews on screen. Select **Next gap → LLM AI 🧠 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
+**Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
 Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/tapedeck/blob/suite-v0.6.0/docs/native-storage.md). VMAF runs on completed recordings.
 
@@ -131,9 +131,20 @@ When playback misses pictures, the browser can recheck both compatible local MP4
 
 [Install the command-line pair with Homebrew](https://github.com/groovybits/homebrew-ensomnia) · [Build a quality pipeline and try a recorded feed handoff](examples/README.md)
 
+## Try a broadcast recording
+
+Open **TapeDeck** and choose a tape at the top to load deck A. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
+
+| Tape | Programs | Video and audio PIDs |
+| --- | --- | --- |
+| SPTS | One service, 101 | 256 and 257 |
+| MPTS | Choose 101 or 202 | 256 and 257 for 101, 512 and 513 for 202 |
+
+These are local recordings. A transport clock can show PCR spacing. Measuring packet arrival intervals requires a capture with arrival timestamps.
+
 ## Run a demo without bringing a clip
 
-Press **Run demo**. Deck A loads a 720p MP4 master with sound. B uses heavy compression. Drag the wipe to compare detail, then open **Audio** and **VMAF**. Both checks run on the actual files after picture matching. Turn either off in **Analyzers** to skip it. The demo files load on demand.
+Open **TapeDeck → Built-in demo reels → Heavy compression → Run reel**. Deck A loads a 720p MP4 master with sound. B uses heavy compression. Drag the wipe to compare detail, then open **Audio** and **VMAF**. Both checks run on the actual files after picture matching. Turn either off in **Analyzers** to skip it. The demo files load on demand.
 
 In **TapeDeck → Built-in demo reels**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
 

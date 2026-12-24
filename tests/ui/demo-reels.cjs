@@ -1,21 +1,23 @@
-// The public one-click path must compare real local movies, including the AAC
+// TapeDeck’s selected reel must compare real local movies, including the AAC
 // tracks and VMAF. No uploaded media, precomputed report or synthetic scores.
 const assert=require('node:assert/strict');
 require('./local-player.cjs')(async p=>{
     const el=id=>p.locator('#'+id);
     const click=id=>el(id).click();
     const text=id=>el(id).innerText();
-    const done=()=>p.waitForFunction(()=>!document.querySelector('#demo').disabled,null,{timeout:70000});
+    const done=()=>p.waitForFunction(()=>!document.querySelector('#show-tapes').disabled,null,{timeout:70000});
     await done();
     const shelf=async kind=>{
         await p.locator('#show-tapes:visible, #quick-tapes:visible').first().click();
         await el('demo-kind').selectOption(kind);
     };
+    assert.equal(await el('demo').count(),0);
     const master='VideoBench-master.mp4';
     const moduleNames=()=>p.evaluate(()=>performance.getEntriesByType('resource')
         .map(r=>new URL(r.name).pathname.split('/').pop()).filter(n=>/^demo-.*\.js$/.test(n)).sort());
     assert.deepEqual(await moduleNames(),[]);
-    await click('demo');
+    await shelf('compressed');
+    await click('demo-run');
     await done();
     assert.equal(await text('name-a'),master,await text('status'));
     assert.equal(await text('name-b'),'VideoBench-compressed.mp4');
@@ -71,7 +73,8 @@ require('./local-player.cjs')(async p=>{
     const copy=await text('name-b');
     let confirmed=false;
     p.once('dialog',async dialog=>{confirmed=true;await dialog.dismiss();});
-    await click('demo');
+    await shelf('compressed');
+    await click('demo-run');
     assert(confirmed);
     assert.equal(await text('name-b'),copy);
     console.log('PASS TapeDeck, analyzer choices, encode master or copy, cancel replacement');

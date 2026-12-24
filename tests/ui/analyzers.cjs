@@ -9,7 +9,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         for(const [name,on] of Object.entries(values))await q('auto-'+name).setChecked(on);
         await q('options-close').click();
     };
-    await q('demo').waitFor();
+    await q('show-tapes').waitFor({state:'attached'});
     for (const width of [320,390,1190,1380,1728]) {
         await page.setViewportSize({width,height:980});
         const dimensions=await q('options-open').evaluate(b=>{
@@ -89,6 +89,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('tab-gsi').click();
     await page.locator('#gi-review[open] #gi-model').waitFor();
     await q('gi-read').click();
+    await q('gi-reference-label').click();
     assert.match(await q('gi-notes').innerText(),/47 picture pairs contributed/);
     await q('tab-report').click();
     await q('zero-a').click();

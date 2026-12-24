@@ -6,6 +6,7 @@ require('./browser.cjs')(async({p,click,done,requests})=>{
         await click('tab-gsi');
         if (!await q('gi-review').evaluate(el=>el.open)) await p.locator('#gi-review summary').click();
         await click('gi-read');
+        await click('gi-reference-label');
     };
     const note=re=>q('gi-notes').locator('button').filter({hasText:re});
     await require('./test-card.cjs')(p);await done();

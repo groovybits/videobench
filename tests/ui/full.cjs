@@ -23,7 +23,7 @@ run(async ({p,click,text,done,fixture,requests}) => {
   let fetches=0;
   p.context().on('request',req=>{ if (req.url().endsWith('framealign.wasm')) fetches++; });
   await click('compare');
-  await p.waitForFunction(()=>!document.querySelector('#demo').disabled,null,{timeout:(seconds*3+30)*1000});
+  await p.waitForFunction(()=>!document.querySelector('#show-tapes').disabled,null,{timeout:(seconds*3+30)*1000});
   const count=Number(await text('count'));
   assert(count>=seconds*fps*.90, count+' pairs. '+await text('status'));
   assert.equal(fetches,1);

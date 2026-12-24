@@ -29,7 +29,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await b.selectOption('202:512');
     const compare=async()=>{
         await q('compare').click();
-        await page.waitForFunction(()=>!document.getElementById('demo').disabled,null,{timeout:30000});
+        await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled,null,{timeout:30000});
         await q('tab-report').click();
         assert.equal(await q('count').textContent(),'47',await q('status').innerText());
     };

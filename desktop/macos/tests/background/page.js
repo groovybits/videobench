@@ -5,7 +5,7 @@ const send = payload => webkit.messageHandlers.backgroundSmoke.postMessage(paylo
 const fail = e => send({error: String(e)});
 const cancelled = phase === 'cancel';
 const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
-if (document.hidden || !el('demo') || el('demo').disabled) throw Error('Window is not ready');
+if (document.hidden || !el('show-tapes') || el('show-tapes').disabled) throw Error('Window is not ready');
 if (phase === 'warm') {
     if (el('variant').options.length !== 2) throw Error('Native file list missing');
     el('variant').value = '1';
@@ -52,7 +52,7 @@ if (phase === 'source') {
 }
 let hiddenDuringComparison = false;
 function visibility() {
-    if (document.hidden && el('demo').disabled) {
+    if (document.hidden && el('show-tapes').disabled) {
         hiddenDuringComparison = true;
         if (cancelled) el('stop').click();
     }
@@ -79,7 +79,7 @@ function csv() {
     return saved.text();
 }
 const observer = new MutationObserver(async () => {
-    if (el('demo').disabled) return;
+    if (el('show-tapes').disabled) return;
     observer.disconnect();
     document.removeEventListener('visibilitychange', visibility);
     try {
@@ -111,7 +111,7 @@ const observer = new MutationObserver(async () => {
         }
     } catch (e) { fail(e); }
 });
-observer.observe(el('demo'), {attributes:true, attributeFilter:['disabled']});
+observer.observe(el('show-tapes'), {attributes:true, attributeFilter:['disabled']});
 el('compare').click();
-if (!el('demo').disabled) throw Error('Comparison never started');
+if (!el('show-tapes').disabled) throw Error('Comparison never started');
 return true;

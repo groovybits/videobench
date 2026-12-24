@@ -1,14 +1,14 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio051';
-import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio054';
-import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio064';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio065';
+import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio065';
+import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio065';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
 import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio063';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
-import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio051';
+import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio065';
 import { mountConsole, readout } from './console.js?v=studio063';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, verifyTapeFolder, tapeRecipe, tapeVmaf, measuredTapeSettings, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio061';
@@ -214,13 +214,13 @@ function updateGuide(opening, available) {
         guide=desktop?'Scan shows packets only. Use Choose file on the deck for playback.':'Open MPEG-TS to check the packet scan and video programs.';
         control=$('tab-ts');
     } else {
-        guide='Load the original in A and a copy in B. Run demo for compression or open TapeDeck for more tests.';
-        control=$('demo');
+        guide='Start with an original in A. Add a copy in B or open TapeDeck for demo reels.';
+        control=$('a');
     }
     display('report-guide',guide);
     action.hidden=!control || control.disabled || !!result || !!movie;
     action.textContent=control===track && !track.hidden?track.textContent:
-        control===$('tab-ts')?'View MPEG-TS':control?.textContent.trim() || '';
+        control===$('a')?'Choose reference':control===$('tab-ts')?'View MPEG-TS':control?.textContent.trim() || '';
     action.onclick=action.hidden?null:()=>control.click();
     guideIdle();
 }
@@ -278,7 +278,7 @@ function sync() {
         for (const key of ['start-', 'back-', 'ahead-', 'zero-']) $(key+side).disabled = !!task;
     }
     $('compare').disabled = !(files.a && files.b) || !!task || opening;
-    $('demo').disabled = !!task;
+    $('show-tapes').disabled = $('quick-tapes').disabled = !!task;
     $('clear').disabled = !!task || !(files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
     show('compare', !task);
     show('stop', !!task);
@@ -305,6 +305,8 @@ function reset(message, help = '') {
     show('review-timeline',false);
     show('timeline',true);
     trial.clear();
+    $('trial-drawer').open=false;
+    show('trial-drawer',false);
     refreshGuide();
     meter.update(0);
     $('image').setAttribute('aria-label','Swipe between reference on the left and encode on the right');
@@ -373,10 +375,10 @@ function choose(side, file, remote = false) {
     files[side] = file;
     feedState[side].input.value='';feedState[side].box.open=false;
     const name = file ? file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 128) || 'Local clip'
-                      : 'Choose or drop ' + (side === 'a' ? 'original' : 'encode');
+                      : (side==='a'?'Add original':'Add encode');
     const preview=isTransportPreview(file);
     display('name-' + side, preview?'TS preview · '+name:name);
-    $('name-'+side).title=preview?'Temporary H.264 preview. Use the original for quality measurements.':name;
+    $('name-'+side).title=!file?(side==='a'?'Choose or drop original':'Choose or drop encode'):preview?'Temporary H.264 preview. Use the original for quality measurements.':name;
     $('pick-' + side).classList.toggle('picked', !!file);
     $(side).value = '';
 }
@@ -404,7 +406,7 @@ function clear() {
     ratings.clear();
     $('span').value = '';
     for (const side of sides) choose(side, null);
-    reset('Ready for a clip', 'Inspect one clip, compare two, or try Run demo.');
+    reset('Ready for a clip', 'Choose a file to inspect or open TapeDeck for demo reels.');
     sync();
     status('Inspect one deck or load both to compare.');
 }
@@ -1539,10 +1541,17 @@ const trial=mountTrial({
 function showArchivedTrial(draft) {
     if (!draft) return;
     trial.show(draft,true);
-    $('gi-review').hidden=false;
-    $('gi-review').open=true;
-    $('tab-gsi').click();
+    const drawer=$('trial-drawer');
+    drawer.hidden=false;
+    drawer.open=true;
+    $('tab-report').click();
+    drawer.scrollIntoView({block:'nearest'});
 }
+$('trial-drawer').addEventListener('toggle',()=>{
+    if (!$('trial-drawer').open) return;
+    if (!trial.saved && $('gi-trial').hidden) explainPreview();
+    show('trial-unavailable',$('gi-trial').hidden);
+});
 function explainPreview() {
     if (!result?.pairs.length) return;
     const prior=trial.snapshot();
@@ -2041,7 +2050,7 @@ function updateOverview() {
 // This panel keeps only the latest exchanges in the current page. Each
 // model request still contains just one question and the measured report.
 function resetChat() {
-    $('gi-response').querySelector('.gi-sources')?.remove();
+    $('gi-references').querySelector('.gi-sources')?.remove();
     $('gi-answer').hidden=$('gi-previous').hidden=$('gi-history').hidden=true;
     $('gi-history').replaceChildren();
     $('gi-history-toggle').setAttribute('aria-expanded','false');
@@ -2073,7 +2082,7 @@ function rememberAnswer() {
         line.textContent=$(id).textContent;
         turn.append(line);
     }
-    const sources=$('gi-response').querySelector('.gi-sources');
+    const sources=$('gi-references').querySelector('.gi-sources');
     if (sources) turn.lastElementChild.before(sources);
     history.append(turn);
     if (history.childElementCount>5) history.firstElementChild.remove();
@@ -2110,6 +2119,7 @@ const guideAdvice={
 function openFinding({tab,side,kind,pair,anchor}) {
     if (task) { feedback('Finish the current scan before opening a finding.');return; }
     if (tab==='report' && !anchor) {
+        $('tab-report').click();
         $('gap-analyze').click();
         if (!$('gap-result').hidden) $('gap-result').scrollIntoView({block:'nearest'});
         return;
@@ -2238,7 +2248,7 @@ async function explainReadings(event,rev,signal,question) {
         answer=reply.answer;
         if (!reply.generated) written=null;
         status.textContent=unavailable?'Partial report. No model request was sent.':
-            written?'Measured results with a suggestion by '+source+'. Check it against the report.':
+            written?source+' · Verify suggestions in Report.':
             writing?'Measured answer. No usable suggestion from '+source+'.':'Based on the available measurements.';
     } else if (!signal.aborted && unavailable) {
         // Retain available answers when only part of a question lacks evidence.
@@ -2247,9 +2257,7 @@ async function explainReadings(event,rev,signal,question) {
         status.textContent='Reading unavailable. No model request was sent.';
     } else if (!signal.aborted && writing) {
         answer=written || fallback;
-        const lead=reportOverview(evidence);
-        const label=lead && written?.startsWith(lead+' ')?'Measured results with an interpretation by ':'Written by ';
-        status.textContent=written?label+source+'. Check the interpretation against the measured report.':
+        status.textContent=written?source.replace(/^the built-in browser model$/,'Browser model')+' · Verify in Report.':
             'No usable answer from '+source+'. Showing measurements. '+(modelIssue() || 'Check Models or try a shorter question.');
     } else if (!signal.aborted && summary) {
         answer=summary;
@@ -2263,11 +2271,13 @@ async function explainReadings(event,rev,signal,question) {
         answer=i>=0?items[i]:fallback;
         status.textContent=i>=0?'From your measurements.':'No direct measured answer. Showing the report overview.';
     }
-    $('gi-from').textContent=written && !signal.aborted?'LLM AI 🧠 · '+source+' · '+style:
+    $('gi-from').textContent=written && !signal.aborted?'Answer · '+style:
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
-    if ((written || joint) && !signal.aborted) linkSources($('gi-advice'),evidence);
-    $('gi-evidence').hidden=!items.length;
+    if ((written || joint) && !signal.aborted) linkSources($('gi-reference-label'),evidence);
+    $('gi-evidence').hidden=!items.length && !$('gi-references').querySelector('.gi-sources');
+    $('gi-references').open=portable || remote;
+    $('gi-reference-label').textContent=portable || remote ? 'Matching notes · '+items.length : 'Sources';
     $('gi-advice').hidden=false;
     findingPlan.show(order.map(i=>items[i]));
     for(const i of order) {
@@ -2278,10 +2288,32 @@ async function explainReadings(event,rev,signal,question) {
     }
 }
 $('gi-cancel').onclick=()=>guideJob?.abort();
+const questionStarters={
+    quality:'How much quality did the encode keep?',
+    gaps:'Are the gaps evidence of missing frames?',
+    sound:'Does the audio drift over time?',
+    packets:'What do the transport stream errors mean?'
+};
+for (const key of $('gi-ideas').querySelectorAll('button')) key.onclick=()=>{
+    const question=$('gsi-question');
+    question.value=questionStarters[key.dataset.topic];
+    updateComposer();
+    question.focus({preventScroll:true});
+    question.select();
+};
 function updateComposer() {
     const field=$('gsi-question'), button=$('gi-read');
     const mode=$('gi-model').value, search=mode==='tinybert' || mode==='paired';
     const typed=!!field.value.trim() && mode!=='paired';
+    $('gi-start').hidden=search || !$('gi-answer').hidden;
+    if (!$('gi-start').hidden) {
+        const available={
+            quality:!!result?.pairs?.length || !$('report-quality').hidden,
+            gaps:!!result?.gaps?.length, sound:!!result?.audioTracks?.some(Boolean),
+            packets:sides.some(side=>muxReadings[side]?.packets)
+        };
+        for (const key of $('gi-ideas').querySelectorAll('button')) key.hidden=!available[key.dataset.topic];
+    }
     button.textContent=guideJob?'Working…':search?'Find notes':typed?'Send':'Summarize';
     field.rows=Math.min(5,Math.max(2,field.value.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/36)),0)));
 }
@@ -2306,6 +2338,7 @@ async function askReport(event) {
     $('gi-prompt').textContent=question || (['paired','tinybert'].includes($('gi-model').value)?
         'Which finding should I check first?':'Summarize this report');
     $('gi-answer').hidden=false;
+    $('gi-start').hidden=true;
     $('gi-advice').hidden=true;
     $('gi-status').hidden=false;
     $('gi-from').textContent='LLM AI 🧠';
@@ -2344,26 +2377,22 @@ function guideMode() {
     const route=$('answer-route');
     route.hidden=writing || mode==='paired';
     if(!route.hidden) {
-        route.textContent=(mode==='tinybert'?'TinyBERT searches existing notes. ':'Measurements use the report directly. ')+
-            (nativeWriter ? 'For written answers, choose Apple Intelligence'+(localService?' or set up Ollama in Models.':'.'):
-             browserWriter ? 'Check Models for a browser writer.':
-             pairedService ? 'For answers here, pair Ollama in Models. On iPhone you can also use Apple Writing Tools below.':
-             'For a summary on iPhone, choose Writing Tools below. You can also copy this report into your chat.');
+        route.textContent=mode==='tinybert'?'Search ranks notes. Choose a writer in Models for explanations.':
+            nativeWriter?'Measured answers only. Check Models for Apple Intelligence or Ollama.':
+            pairedService?'Measured answers only. Pair a writer in Models or use Writing Tools below.':
+            'Measured answers only. Open Models for a writer.';
     }
-    $('gi-local-controls').hidden=!writing;
+    $('gi-local-controls').hidden=$('prompt-settings').hidden=$('gi-disclosure').hidden=!writing;
     updatePromptPreview();
     $('gi-auto-option').hidden=$('gi-auto-write').disabled=pairedText;
     $('gi-style').disabled=!writing;
     $('gsi-focus').hidden=mode==='paired';
     $('gi-disclosure').textContent=pairedText?
         'Send or Summarize shares your question, instructions, writing style and measurements with your paired computer. Your video stays here.':
-        'Each request sends your question, instructions, writing style and measurements to '+writerName()+' on this device.';
+        'Local only · Your question and readings stay here.';
     $('gsi-question-label').textContent=mode==='tinybert'?'Search the notes':'Ask about your results';
-    $('gsi-question').placeholder=mode==='tinybert'?'Find notes about timing…':'Ask about compression, gaps or sound…';
-    $('gsi-about').textContent=writing?'Leave the question blank for a summary.':
-        mode==='tinybert'?'TinyBERT searches existing findings. Choose a language model in Models for written answers.':
-        mode==='standard'?'Get a summary or ask about a measurement. Choose a language model in Models for a written explanation.':'';
-    $('gsi-about').hidden=!$('gsi-about').textContent;
+    $('gsi-question').placeholder=mode==='tinybert'?'Find notes about timing…':'Ask about this report…';
+    $('gsi-about').hidden=true;
     updateComposer();
 }
 guideMode();
@@ -2486,7 +2515,7 @@ function receiverSummary(side) {
 function renderMuxLine(side,d) {
     const title=side.toUpperCase()+' · TS · ';
     const text=!d?'':d.pending?'Reading packets…':d.failed?'Scan unavailable · Check MPEG-TS':
-        (d.original || !desktop?'Original · ':'Scan only · ')+d.programs+' programs · '+d.pids+' PIDs · '+
+        (d.original || !desktop?'Original · ':'Scan only · ')+d.programs+(d.programs===1?' program · ':' programs · ')+d.pids+' PIDs · '+
         d.packets.toLocaleString()+' packets · '+d.cc+' CC · '+d.tei+' TEI · '+d.crc+' CRC · '+d.invalid+
         ' malformed'+(d.tail?' · '+d.tail+' trailing bytes':'');
     const timing=d?.packets && receiverSummary(side);
@@ -2847,7 +2876,8 @@ async function nativeRequest(signal, data) {
         return await Promise.race([desktop.postMessage(data), new Promise((_,reject)=>{
             abort = () => reject(signal.reason);
             signal.addEventListener('abort',abort,{once:true});
-            timer = setTimeout(()=>reject(new ClipError('The Mac decoder stopped responding. Try the clip again.')),data.op==='scanOpen' ? 300000 : 30000);
+            const programPicker=data.op==='demoSource' && ['spts','mpts'].includes(data.kind);
+            timer = setTimeout(()=>reject(new ClipError('The Mac decoder stopped responding. Try the clip again.')),data.op==='scanOpen' || programPicker ? 300000 : 30000);
         })]);
     } finally {
         clearTimeout(timer);
@@ -4016,6 +4046,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     $('timeline').max = Math.max(1,pairs.length);
     show('gap-option',gaps.length>0);
     show('gi-gap',gaps.length>0);
+    show('trial-drawer',true);
     setReview(!demo && gaps.length>0);
     display('identity', demo ? 'Test card' : reelKind() ? 'Demo reel' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
     display('count', pairs.length);
@@ -4652,6 +4683,23 @@ function demoHint() {
 }
 $('demo-kind').addEventListener('change',demoHint);
 demoHint();
+// The original TS feeds the packet meter and download. On Mac the native
+// reader grants the chosen picture separately, just like opening a local TS.
+const broadcastReels = new WeakSet();
+async function broadcastFile(kind,download) {
+    const native=desktop && !download;
+    const [payload]=native ? await nativeRequest(new AbortController().signal,{op:'demoSource',kind}) :
+        [kind==='spts' ? await import('./demo-spts.js') : await import('./demo-mpts.js')];
+    const text=native ? payload.base64 : payload.default;
+    if (!text || text.length>16*1024**2) throw Error();
+    const bytes=Uint8Array.fromBase64 ? Uint8Array.fromBase64(text) : Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+    if (native) {
+        if (!payload.name || String.fromCharCode(...bytes.subarray(4,8))!=='ftyp') throw Error();
+        return new File([bytes],payload.name,{type:'video/mp4',lastModified:payload.modified});
+    }
+    if (bytes.length%188 || bytes[0]!==0x47 || bytes[188]!==0x47) throw Error();
+    return new File([bytes],'VideoBench-'+kind+'.ts',{type:'video/mp2t',lastModified:0});
+}
 async function loadReel(kind,signal,single=false) {
     // A Mac grant must come from the built-in reel, never an arbitrary path
     // supplied by the page. The native window owns the temporary files.
@@ -4710,7 +4758,6 @@ async function startDemo(kind,encode=false) {
     }
     return run(false);
 }
-$('demo').addEventListener('click',()=>startDemo('compressed'));
 $('stop').addEventListener('click', () => task?.controller.abort());
 document.addEventListener('visibilitychange', () => {
     if (!desktop && document.hidden && task && !task.demo && !task.background)
@@ -5752,6 +5799,33 @@ function mountTapes() {
     $('demo-run').onclick=()=>!busy && startDemo($('demo-kind').value);
     $('demo-encode').onclick=()=>!busy && startDemo('master',true);
     $('demo-copy').onclick=()=>!busy && startDemo($('demo-kind').value,true);
+    for (const kind of ['spts','mpts']) {
+        const label=kind.toUpperCase();
+        $('demo-'+kind).onclick=()=>work(()=>broadcast(kind,false));
+        $('save-'+kind).onclick=()=>work(()=>broadcast(kind,true));
+        async function broadcast(kind,download) {
+            const current=recordings.a?.file || files.a;
+            if (!download && current && !broadcastReels.has(current) && !reelFiles.has(current) &&
+                !confirm('Replace deck A and its report with the '+label+' example? Deck B stays loaded.')) return;
+            display('broadcast-status',(download?'Preparing ':'Opening ')+label+'…');
+            let file;
+            try { file=await broadcastFile(kind,download); }
+            catch {
+                display('broadcast-status','Could not open '+label+'. Retry or choose another tape.');
+                return;
+            }
+            display('broadcast-status','');
+            if (!dialog.open || task) return;
+            if (download) return requestDownload(file.name,file,file.type);
+            broadcastReels.add(file);
+            dialog.close();
+            showSetup(true);
+            if (!desktop) return scanRecording('a',file,true);
+            select('a',[file]);
+            $('tab-ts').click();
+            if (!$('auto-mux').checked) runMeter('a');
+        }
+    }
     for (const [id,op] of [['mac-open-tape','openLocalTape'],['mac-save-tape','saveLocalTape'],['mac-save-pair','saveLocalPair']]) $(id).onclick=async ()=>{
         if (busy || task || !desktop || (op==='saveLocalPair' && !canSavePair())) return;
         busy=true;
@@ -5795,7 +5869,6 @@ function mountTapes() {
         $('mac-save-pair').hidden=!desktop || !canSavePair();
         $('mac-save-tape').textContent=$('mac-save-pair').hidden?'Save local tape…':'Save active only…';
         save.disabled = busy || !canSave();
-        open.disabled = quick.disabled = !!task;
         for (const button of dialog.querySelectorAll('button:not(#save-tape)')) button.disabled = busy;
         const b=currentBatch();
         $('queue-review').hidden=!b;
@@ -6333,6 +6406,7 @@ function mountTapes() {
     function showShelf() {
         if (task || dialog.open) return;
         player.stop();
+        display('broadcast-status','');
         message(desktop?'Open a tape folder in a new window or save the active decks to a folder you choose.':
             canSave() ? 'Save copies of the active decks and start points.'+
                 (result || variants[activeVariant]?.outcome?' Includes the preview report.':'') :
@@ -6351,7 +6425,7 @@ function mountTapes() {
     $('close-tapes').onclick = ()=>dialog.close();
     dialog.oncancel = e=>{if (busy) e.preventDefault();};
     open.onclick = quick.onclick = showShelf;
-    new MutationObserver(controls).observe($('demo'),{attributes:true,attributeFilter:['disabled']});
+    new MutationObserver(controls).observe(open,{attributes:true,attributeFilter:['disabled']});
     if (/^#(shelf|tape-(alpine|current|orbit)|saved-[a-f0-9-]{36})$/.test(location.hash)) showShelf();
     return {bindReceipt};
 }

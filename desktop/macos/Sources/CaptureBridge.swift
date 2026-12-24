@@ -35,7 +35,7 @@ private final class DecodeJob {
 }
 
 // The desktop decoder, score and encoder need local grants for the very
-// same MP4 bytes as the web player. Only the built-in demo modules
+// same media bytes as the web player. Only the built-in demo modules
 // are eligible. Picks retain this private folder until the last job ends.
 final class DemoReel {
     private let folder: URL
@@ -47,8 +47,12 @@ final class DemoReel {
     }
     deinit { try? FileManager.default.removeItem(at: folder) }
 
+    static func isBroadcast(_ kind: String) -> Bool { kind == "spts" || kind == "mpts" }
+
     static func load(_ kind: String, from server: StaticServer, single: Bool = false) throws -> [(Pick, [String: Any])] {
         let invalid = CocoaError(.fileReadCorruptFile)
+        let broadcast = isBroadcast(kind)
+        guard !broadcast || single else { throw invalid }
         let storage = try DemoReel()
         return try (single || kind == "master" ? [kind] : ["master", kind]).map { id in
             // Treat the module as bounded data. Never evaluate script text.
@@ -58,9 +62,14 @@ final class DemoReel {
             guard module.hasPrefix("export default '") && module.hasSuffix("';") ||
                   module.hasPrefix("export default \"") && module.hasSuffix("\";") else { throw invalid }
             let encoded = String(module.dropFirst("export default '".count).dropLast(2))
-            guard let bytes = Data(base64Encoded: encoded), bytes.count >= 12,
-                  bytes[4..<8].elementsEqual("ftyp".utf8) else { throw invalid }
-            let url = storage.folder.appendingPathComponent("VideoBench-\(id).mp4")
+            guard let bytes = Data(base64Encoded: encoded), bytes.count >= 12 else { throw invalid }
+            if broadcast {
+                guard bytes.count >= 3 * 188, bytes.count % 188 == 0,
+                      stride(from: 0, to: bytes.count, by: 188).allSatisfy({ bytes[$0] == 0x47 })
+                else { throw invalid }
+            } else if !bytes[4..<8].elementsEqual("ftyp".utf8) { throw invalid }
+            let url = storage.folder.appendingPathComponent("VideoBench-\(id)")
+                .appendingPathExtension(broadcast ? "ts" : "mp4")
             try bytes.write(to: url, options: .withoutOverwriting)
             guard let pick = Pick(url, retaining: storage), pick.size == bytes.count else { throw invalid }
             return (pick, ["base64": encoded, "modified": floor(pick.modified.timeIntervalSince1970 * 1000)])
@@ -337,9 +346,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    // Only invoked by the native open panel. Keep the existing deck intact
+    // Local open panel or a bundled broadcast test. Keep the existing deck intact
     // until the complete selection has been remuxed and checked.
-    func importTransport(_ urls: [URL], in window: NSWindow, completion: @escaping ([URL]?) -> Void) {
+    func importTransport(_ urls: [URL], in window: NSWindow, demo: Pick? = nil, completion: @escaping ([URL]?) -> Void) {
         func explain(_ message: String) {
             completion(nil)
             let error = NSAlert()
@@ -365,7 +374,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let started = task.start {
             let result = Result {
-                try TransportMovie.prepare(urls, task: task, allowPreview: { number, program in
+                try TransportMovie.prepare(urls, task: task, demo: demo, allowPreview: { number, program in
                     DispatchQueue.main.sync {
                         guard self.transport === task else { return false }
                         if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
@@ -620,6 +629,25 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     guard self.loadingReel == request else { reply(nil, "Cancelled"); return }
                     self.loadingReel = nil
                     guard let loaded else { reply(nil, "Demo reel unavailable"); return }
+                    if DemoReel.isBroadcast(kind) {
+                        // Only the bundled recording can enter this route. The normal
+                        // program picker and lossless remux issue the playback grant.
+                        guard let window = owner.window, owner.web.window === window,
+                              owner.web.url == page, let source = loaded.first?.0
+                        else { reply(nil, "Unavailable"); return }
+                        self.importTransport([source.url], in: window, demo: source) { urls in
+                            guard let url = urls?.first, let pick = self.pending.first,
+                                  pick.url == url, pick.recording != nil, pick.current,
+                                  pick.size <= 8 * 1024 * 1024, owner.web.url == page,
+                                  let bytes = try? Data(contentsOf: url), bytes.count == pick.size
+                            else { reply(nil, "Broadcast test unavailable"); return }
+                            let payload: [String: Any] = ["name": url.lastPathComponent,
+                                "modified": floor(pick.modified.timeIntervalSince1970 * 1000),
+                                "base64": bytes.base64EncodedString()]
+                            reply([payload], nil)
+                        }
+                        return
+                    }
                     self.pending = loaded.map { $0.0 }
                     self.reviewGrant = nil
                     reply(loaded.map { $0.1 }, nil)

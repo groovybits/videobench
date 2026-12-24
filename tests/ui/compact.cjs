@@ -25,7 +25,7 @@ run(async ({p, click, done, fixture, text}) => {
         const rack = rect('.rack'), monitor = rect('.review'), report = rect('#bay-report');
         inside('.rack');
         inside('#screen');
-        for (const key of ['#compare','#demo','#clear']) inside(key,rack);
+        for (const key of ['#compare','#clear']) inside(key,rack);
         if (state === 'loaded') {
           for (const key of ['#start-a','#start-b','#span','#watch','#inspect']) inside(key,rack);
         }

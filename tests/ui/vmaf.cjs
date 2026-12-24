@@ -77,6 +77,7 @@ run(async p=>{
         const calls=[];
         let release;
         const handler={async postMessage(value) {
+            if(value.op==='modelAvailability' && Object.keys(value).length===1)return 'unsupported';
             calls.push(value);
             if(value.op==='select')return true;
             if(value.op==='vmaf')return new Promise(resolve=>{release=()=>resolve({json});});

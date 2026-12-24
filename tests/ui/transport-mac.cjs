@@ -107,6 +107,7 @@ require('./browser.cjs')(async ({p,fixture,click,done,requests})=>{
     await click('tab-gsi');
     await p.locator('#gi-review[open] #gi-model').waitFor();
     await click('gi-read');
+    if (!await el('gi-references').evaluate(e=>e.open)) await el('gi-reference-label').click();
     const fault=el('gi-notes').locator('button').filter({hasText:/transport error flag/});
     assert.match(await fault.innerText(),/Deck B .*PID 258.*Pair 3/);
     await fault.click();

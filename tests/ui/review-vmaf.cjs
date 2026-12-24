@@ -69,7 +69,7 @@ run(async(page,file)=>{
     // Keep the preview deliberately shorter than the two complete VMAF inputs.
     await q('span').evaluate(el=>{el.value='1';el.dispatchEvent(new Event('input'));});
     await q('compare').click();
-    await page.waitForFunction(()=>!document.getElementById('demo').disabled,null,{timeout:30000});
+    await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled,null,{timeout:30000});
     assert(Number(await q('count').textContent())>0,await q('status').textContent());
     const report=await score();
     await shelf();

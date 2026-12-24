@@ -30,7 +30,7 @@ async function run() {
             return route.abort();
         });
         await page.addInitScript(()=>{
-            const test=window.testPhone={state:'disabled',answer:'The recording contains 137 packets.',calls:[]};
+            const test=window.testPhone={state:window.name || 'disabled',answer:'The recording contains 137 packets.',calls:[]};
             Object.defineProperty(window,'webkit',{value:{messageHandlers:{videoBenchNotes:{
                 async postMessage(message) {
                     test.calls.push(message);
@@ -45,7 +45,8 @@ async function run() {
         await page.goto(url+'#gsi');
         await q('options-view').waitFor();
         const calls=()=>page.evaluate(()=>testPhone.calls);
-        assert.deepEqual(await calls(),[]);
+        assert.deepEqual(await calls(),[{op:'modelAvailability'}]);
+        assert.equal(await q('gi-model').inputValue(),'standard');
         await page.locator('#model-setup > summary').click();
         await q('model-status').filter({hasText:/Apple Intelligence is off/}).waitFor();
         assert(await q('ollama-setup').isHidden());
@@ -97,20 +98,29 @@ async function run() {
         assert.doesNotMatch(await q('gi-advice').innerText(),/99999/);
         const messages=await calls();
         const availability={op:'modelAvailability'};
-        const {evidence}=messages[2];
+        const {evidence}=messages[3];
         assert.match(evidence,/137 packets/);
         assert.doesNotMatch(evidence,/example|private|blob:|file:|https?:/);
         const answer={op:'answerReport',question,evidence};
-        assert.deepEqual(messages,[availability,availability,answer,{op:'cancelRank'},answer,answer]);
-        await page.evaluate(()=>{testPhone.answer='The recording ends with 37 extra bytes.';});
+        assert.deepEqual(messages,[availability,availability,availability,answer,{op:'cancelRank'},answer,answer]);
+        await page.evaluate(()=>{testPhone.answer='Inspect the packet map to see how the stream is organized.';});
         await q('gi-auto-write').check();
         await q('tab-report').click();
-        await q('gi-written').filter({hasText:/Apple Intelligence.*37 extra bytes/}).waitFor();
-        assert.deepEqual((await calls()).at(-1),{...answer,question:''});
+        await q('gi-written').filter({hasText:/Interpretation by Apple Intelligence.*Inspect the packet map/}).waitFor();
+        assert.match(await q('gi-facts').innerText(),/137 packets/);
+        assert.deepEqual((await calls()).at(-1),{
+            op:'answerReport',evidence:'The transport scan includes packet counts.',
+            question:'Suggest one specific check and explain why. Use no numbers. Do not predict playback, assume a fault or claim you viewed the recordings.'
+        });
         await q('tab-gsi').click();
         await q('gi-auto-write').uncheck();
         await q('tab-report').click();
         assert(await q('gi-written').isHidden());
+        await page.evaluate(()=>{window.name='available';});
+        await page.reload();
+        await page.waitForFunction(()=>document.getElementById('gi-model').value==='local');
+        assert.deepEqual(await calls(),[availability]);
+        assert(!await q('gi-auto-write').isChecked());
         assert.deepEqual(errors,[]);
         console.log('PASS phone-only model setup, free-form answers, automatic summary, cancel, restart, late result rejection, fallback and local requests in mobile WebKit');
     } finally { server.kill(); await browser?.close(); }

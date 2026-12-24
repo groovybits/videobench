@@ -12,8 +12,13 @@ require('./local-player.cjs')(async(page, fixture) => {
     await q('report-action').waitFor();
     for(const [width,height] of [[375,812],[1280,800],[1440,900]]) {
         await page.setViewportSize({width,height});
-        await check('Add reference','Add encode','Run demo');
-        await q('a').setInputFiles(fixture('sound-a.mp4'));
+        await check('Add reference','Add encode','Choose reference');
+        assert.equal(await page.locator('#show-tapes:visible, #quick-tapes:visible').count(),1);
+        assert.equal(await page.getByRole('button',{name:'Run demo'}).count(),0);
+        assert(await page.locator('.title-strip').evaluateAll(labels=>labels.every(el=>el.scrollWidth<=el.clientWidth+1)));
+        const [chooser]=await Promise.all([page.waitForEvent('filechooser'),q('report-action').click()]);
+        assert.equal(await chooser.element().getAttribute('id'),'a');
+        await chooser.setFiles(fixture('sound-a.mp4'));
         await check('File loaded','Add encode','Inspect deck A');
         await q('b').setInputFiles(fixture('sound-b.mp4'));
         await check('File loaded','File loaded','Compare clips');

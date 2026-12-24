@@ -11,7 +11,7 @@ const media = 'https://clips.example.org/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
   'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js',
-  'demo.js', 'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'lab-card.webp', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
+  'demo.js', 'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js', 'lab-card.webp', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
   'engine/decoder.wasm', 'engine/DECODER-NOTICE.txt', 'engine/decoder-source.zip', 'engine/framealign.wasm',
   'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
   'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
@@ -71,7 +71,7 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
-          .replace(/^((?:bench|scopes|quality|tools|result-store|report-model|console)\.js|console\.css)\?v=studio06[1234]$/, '$1')
+          .replace(/^((?:bench|scopes|quality|tools|result-store|report-model|experiment|ratings|gsi-browser|console)\.js|console\.css)\?v=studio06[12345]$/, '$1')
           .replace(/^((?:bench|quick-encode)\.js)\?v=studio0510$/, '$1')
           .replace(/^((?:scopes|report-model)\.js)\?v=studio058$/, '$1')
           .replace(/^((?:bench|quick-encode|transport|transport-picture)\.js)\?v=studio056$/, '$1')
@@ -131,7 +131,7 @@ async function run(test, options = {}) {
     }
     const click = id => p.locator('#' + id).click();
     const text = id => p.locator('#' + id).innerText();
-    const done = () => p.waitForFunction(() => !document.querySelector('#demo').disabled, null, {timeout: 70000});
+    const done = () => p.waitForFunction(() => !document.querySelector('#show-tapes').disabled, null, {timeout: 70000});
     await p.goto(bench);
     assert.deepEqual(errors, [], "Startup requests and module imports must succeed");
     await done();
@@ -141,7 +141,7 @@ async function run(test, options = {}) {
     assert.equal(await p.locator('#quality-panel,#signals-panel,#filters-panel,#setup').count(),0);
     assert(await p.locator('a[href*="tools.html"]').count() > 0,'Player links to the companion tools');
     // Existing clock, playback and graph checks use the 23-pair test card.
-    // The reel suite below starts at the actual one-click default instead.
+    // The reel suite starts from the empty bench and opens TapeDeck.
     if (!options.reels) {
       await require('./test-card.cjs')(p);
       await done();

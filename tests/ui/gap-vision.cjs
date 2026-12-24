@@ -37,8 +37,7 @@ localPlayer(async (page,file)=>{
         await q('results').waitFor({timeout:30000});
         await q('jump').click();
         assert.match(await q('position').textContent(),/Unpaired A/);
-        await q('tab-gsi').click();
-        if (!await q('gi-review').evaluate(el=>el.open)) await page.locator('#gi-review summary').click();
+        await q('tab-report').click();
         await q('gap-analyze').click();
         await q('gap-observed').filter({hasText:'A #16'}).waitFor();
         assert((await q('gap-check').innerText()).trim());

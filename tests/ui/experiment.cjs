@@ -21,14 +21,15 @@ localPlayer(async (page,file)=>{
     await page.locator('#gi-review[open] #gi-model').waitFor();
     await q('gi-read').click();
     const observed=await q('gi-observation').textContent();
-    console.log(await q('gi-trial').innerText());
+    assert(await q('gi-trial').isHidden());
     assert.match(observed,/Pair \d+ · A \d+\.\d{6} s · B \d+\.\d{6} s/);
     assert.match(await q('gi-coverage').textContent(),/47 pairs · A 1 of 48 unpaired · B 0 of 47 unpaired/);
-    assert(await q('gi-controls').isVisible());
     assert(await q('encoder-view').isHidden());
     await q('gi-plan-toggle').click();
     assert.match(await q('gi-measured').innerText(),/47 preview pairs/);
     await q('gi-rates').click();
+    assert(await q('gi-controls').isVisible());
+    assert(await q('bay-report').isVisible());
     assert(await q('gi-low').evaluate(el=>document.activeElement===el));
     assert(await q('encoder-view').isHidden());
     await q('gi-inspect').click();

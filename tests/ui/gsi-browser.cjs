@@ -91,7 +91,11 @@ async function test(url,type) {
         loseGPU=type===chromium;
         await page.reload();
         await wait(/Saved in this browser/);
+        assert.equal(await q('gi-model').inputValue(),'standard','A cached search model is not a writer preference');
+        if (!await q('options-view').isVisible()) await options();
+        await install.click();
         assert.equal(await q('gi-model').inputValue(),'tinybert');
+        await q('options-close').click();
         assert.equal(requests.length,2,'reload must not download the model again');
         const buffer=Buffer.alloc(137*188+37,0xff);
         for(let i=0;i<buffer.length;i+=188)buffer.set([0x47,0x1f,0xff,0x10],i);

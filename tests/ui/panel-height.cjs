@@ -24,7 +24,7 @@ run(async ({p:page}) => {
                 if(panel.id!==tab.getAttribute('aria-controls') || panel.scrollHeight>panel.clientHeight+1 ||
                    panel.scrollWidth>panel.clientWidth+1 || document.documentElement.scrollWidth>innerWidth+1)
                     errors.push(tab.id+' overflow');
-                for(const key of ['#demo','#clear']) {
+                for(const key of ['#compare','#clear']) {
                     const area=box('.rack'), r=box(key);
                     if(!r.width || r.x<area.x-1 || r.right>area.right+1 || r.bottom>area.bottom+1)
                         errors.push(tab.id+' clipped '+key);
@@ -45,7 +45,7 @@ run(async ({p:page}) => {
     for(const reduced of [false,true]) {
         await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
         await page.setViewportSize(reduced ? {width:320,height:650} : {width:1440,height:900});
-        await page.waitForFunction(()=>!document.getElementById('demo').disabled);
+        await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled);
         await q(reduced?'quick-tapes':'show-tapes').click();
         await q('demo-kind').selectOption('card');
         assert(await q('reel-shelf').evaluate(node=>{

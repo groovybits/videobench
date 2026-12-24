@@ -27,13 +27,13 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('tab-report').click();
     await q('report-sound').filter({hasText:/Audio measured · A \+ B/}).waitFor({timeout:55000});
     await page.locator('#bay-report #offer-add').click();
-    await q('vmaf-view').waitFor();
-    await page.locator('#vmaf-feedback[data-state="success"]').waitFor({timeout:30000});
-    await q('vmaf-close').click();
+    await page.locator('#vmaf-strip[data-state="success"]').waitFor({timeout:30000});
+    assert(await q('vmaf-view').isHidden());
     await q('tab-gsi').click();
     await q('gi-model').selectOption('local');
     await q('gi-read').click();
-    const links=q('gi-response').locator('.gi-sources');
+    const links=q('gi-references').locator('.gi-sources');
+    await q('gi-reference-label').click();
     await links.waitFor();
     assert(await links.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.match(await links.textContent(),/Audio · A \+ B/);

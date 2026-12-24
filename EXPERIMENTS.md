@@ -87,7 +87,7 @@ The check reads two locally generated, unfragmented MP4s up to 64 MiB each. Test
 
 ## Test two bitrates
 
-Load a local master into A and an encode into B. Choose **Compare clips → LLM AI 🧠 → Summarize**. This experiment works without a language model. An available browser model can prioritize measured notes when requested.
+Load a local master into A and an encode into B. Choose **Compare clips → Report → Inspect picture difference**. This experiment works without a language model.
 
 1. Choose **Inspect pair**. The report points to the largest mean squared RGB difference among paired preview samples. It shows the pair number, both source times, hash distance and unpaired counts. Check the picture before attributing a difference to compression. Scaling, color conversion or a mistaken pairing can change the same reading.
 2. Set two increasing target bitrates from 1 to 20,000 kb/s. The starting values of 1,500 and 4,000 are example rates. Keep the source and interval fixed. A valid test requires at least three ordered pairs, a nonzero difference, reliable capture on both sides and separate local inputs. Warnings and approximate timing remain visible. A missing partner cannot contribute a quality reading.

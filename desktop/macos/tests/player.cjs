@@ -51,7 +51,7 @@ async function main() {
       errors.push('Blocked an unexpected request');
       return route.abort();
     });
-    const ready = () => page.locator('#demo:enabled').waitFor({timeout: 70000});
+    const ready = () => page.locator('#show-tapes:enabled').waitFor({state:'attached',timeout: 70000});
     await page.goto(url);
     await ready();
     await require('../../../tests/ui/test-card.cjs')(page);

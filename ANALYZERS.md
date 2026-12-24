@@ -2,7 +2,7 @@
 
 Start in **Report**. If you see a picture glitch, note its time and inspect the surrounding frames. For a broadcast or streaming recording, compare that interval with the program clock and packet errors in **MPEG-TS**. A timing coincidence alone cannot establish the cause.
 
-In **LLM AI 🧠 → Summarize**, inspect the matched preview pair with the largest RGB difference. The report keeps both clocks, hash distance and unpaired counts visible. A suitable capture offers a [two-bitrate experiment](EXPERIMENTS.md#test-two-bitrates). Check or change the rates and save the proposal with the clips in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). A gap alone cannot tell you what caused a picture problem.
+In **Report → Inspect picture difference**, inspect the matched preview pair with the largest RGB difference. The report keeps both clocks, hash distance and unpaired counts visible. A suitable capture offers a [two-bitrate experiment](EXPERIMENTS.md#test-two-bitrates). Check or change the rates and save the proposal with the clips in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). A gap alone cannot tell you what caused a picture problem.
 
 ## Set up your checks
 
@@ -49,7 +49,7 @@ Run the [AAC selection check](tests/ts-aac.mjs) with `node tests/ts-aac.mjs`. Ru
 
 ## Follow a finding
 
-Open **LLM AI 🧠** after checking a recording. Select a transport finding to see which deck, PID and packet need attention. A truncated tail can identify a byte offset even when there is no complete packet. On Mac, a verified packet-to-picture link can move the player to the corresponding pair. Without that evidence the picture stays where you left it. A packet error alone cannot establish why a picture changed.
+Open **LLM AI 🧠** after checking a recording. Choose **Summarize → Sources** and select a transport finding to see which deck, PID and packet need attention. A truncated tail can identify a byte offset even when there is no complete packet. On Mac, a verified packet-to-picture link can move the player to the corresponding pair. Without that evidence the picture stays where you left it. A packet error alone cannot establish why a picture changed.
 
 When the report locates a peak in relative audio drift, follow it to **A/V sync** and listen around the indicated time. The closest matched picture is a place to investigate. It cannot prove lip sync within either recording.
 
@@ -85,7 +85,7 @@ Choose **Show gaps**, pick speaker **A** or **B** and press **Play**. The chosen
 
 ### Search a report on your phone
 
-1. Open [model setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. The same button appears in **LLM AI 🧠**. No account, file picker or Apple Intelligence setting is required. Installation selects TinyBERT automatically.
+1. Open [model setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. Open **LLM AI 🧠 → Models** to find TinyBERT. Choose it to search for existing notes. Reopening the player with a cached copy leaves your writer selection alone.
 2. Inspect a file or compare recordings. In **LLM AI 🧠**, ask an English question such as “Does the file end with an incomplete packet?” and tap **Find notes**. With two or more findings, the closest matching category comes first. With an empty question, measured anomalies take priority. With one finding, there is nothing to reorder.
 3. Tap a finding to inspect its evidence. Switch to **Measurements** for the original order. Use **Analyzers → Remove model** to free its storage.
 
@@ -98,7 +98,7 @@ A trusted computer running Ollama can serve a [private paired player](tools/PAIR
 Open **Analyzers → Writing models · Check this device**, or **LLM AI 🧠 → Models**. Measured notes, picture checks and the small bundled TS classifier work without a language model. Text assistance cannot change a score, edit a tape or run an experiment.
 
 * A browser with the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) checks text and image support separately. Choose **Download** only if offered. The browser manages the download and storage. It can require several GB. Select **Use built-in model**. With the text model installed, enter a question about the report and choose **Send** for a locally written answer. The optional image check appears when inspecting a gap.
-* On an eligible Mac running macOS 26, the desktop app checks the [Apple on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel). Choose **Models → Use Apple Intelligence → Done**. If necessary, enable Apple Intelligence in System Settings and check again after setup. The Mac and development iOS apps can use your question, optional instructions and selected measurements to write an explanation on the device. Mac image comparisons use local measurements.
+* On an eligible Mac running macOS 26, the desktop app checks the [Apple on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel). The native apps select Apple Intelligence when ready unless you have already made a choice or started a question. You can also choose **Models → Use Apple Intelligence → Done**. If necessary, enable Apple Intelligence in System Settings and check again after setup. The Mac and development iOS apps can use your question, optional instructions and selected measurements to write an explanation on the device. Mac image comparisons use local measurements.
 * If the current phone or browser does not expose an eligible model, use **Measurements**. Installing another app does not expose its model to a web page.
 
 ## Use Ollama
@@ -109,7 +109,7 @@ VideoBench on Mac or a local browser install can use Ollama on the same computer
 2. Open the Mac app or [start VideoBench locally](HOME.md). In **LLM AI 🧠**, choose **Models** or **Set up a model** before your first analysis. Under **Use Ollama on this computer**, select **Find models** to reuse an installed local text model.
 3. To add one, choose a Qwen or Gemma preset under **Download a local model**. Sizes range from about 398 MB to 8.2 GB. For a custom local GGUF model choose **Other local model…** and enter a tag such as `publisher/model:tag`. Check disk space and the publisher’s terms. Choose **Download and use**. The progress bar tracks the selected download. You can choose **Stop download**. The container keeps its models in a named volume.
 4. Choose **Done**, compare your clips, then open **LLM AI 🧠**. Try “How much bitrate did I save, and where should I check for lost detail?” Choose **Send** or press Enter. For an overview leave the question blank and choose **Summarize**.
-5. For a local explanation in **Report** after each new analysis, turn on **Summarize each new analysis automatically**. This is off by default. Automatic requests omit your typed question. The measured overview works either way.
+5. For a local explanation in **Report** after each new analysis, turn on **Auto-summary**. This is off by default. Automatic requests omit your typed question. The measured overview works either way.
 6. Stop the optional container with `podman stop perception-studio-model` or `docker stop perception-studio-model`. The next start reuses installed models.
 
 **Prefer the command line?** Run `./tools/start-local-model.sh --list` for the seven presets. With no arguments the helper installs [Qwen 2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b). To choose another, run `./tools/start-local-model.sh podman qwen3:4b` or supply a custom tag. [Compose setup](compose.model.yaml) is available separately.
@@ -167,7 +167,7 @@ The small bundled model looks at the distribution of those counts. It needs at l
 ## Inspect gap pictures
 
 1. Compare two files. With **Show gaps** enabled, select **Next gap** in Report or an unpaired sample in Cadence. The monitor shows a single available picture full screen. If both decks have unpaired pictures, the wipe walks them in order. Their relative timing inside the gap is unknown.
-2. Open **LLM AI 🧠 → Inspect gap pictures**. The player pauses at the selected sample or moves to the next gap. Each row shows one deck. The outer pictures are the nearest verified pairs on either side. A missing boundary or unavailable sample stays labeled. The time change is the B minus A offset after the gap minus the offset before it.
+2. Open **Report → Inspect gap pictures**. The player pauses at the selected sample or moves to the next gap. Each row shows one deck. The outer pictures are the nearest verified pairs on either side. A missing boundary or unavailable sample stays labeled. The time change is the B minus A offset after the gap minus the offset before it.
 3. On each deck separately, the player divides the preview into nine regions. It reports the largest regional mean absolute change in preview luma, on a 0–255 scale, between the selected picture and each available boundary. The inputs are scaled RGB previews, using weights 0.2126, 0.7152 and 0.0722. Inspect the originals for detail, especially through large gaps. Identical previews can be a still scene. A timing shift can reflect editing or different frame rates. Neither proves packet loss.
 4. **Ask local vision model** is optional. Where an installed [multimodal browser model](https://developer.chrome.com/docs/ai/prompt-api) is available, it receives a single 720 × 352 grid with up to six preview pictures and a fixed request. It can suggest checking motion, a cut, an overlay, a repeat or a brightness change, or express uncertainty. The player only displays predefined messages. No filenames, external requests, downloads or model-generated commands. Moving away clears this review. No model is required for the pixel measurements.
 

@@ -12,7 +12,7 @@ In the [24 to 30 fps test](tests/ui/conversion.cjs), 48 input pictures became 60
 
 ## Relative audio timing
 
-**Run demo** generates two mono test tones at 400 Hz and 600 Hz with the same changing level pattern. The speaker and the meter use the same samples. **Audio** graphs both channels automatically and **A/V sync** shows the measured change. B skips a picture at 8 fps and keeps its sound continuous, so its sound falls 125 ms behind its pictures. Gaps in the graph identify windows where the timing test abstains.
+**TapeDeck → Quick test card → Run reel** generates two mono test tones at 400 Hz and 600 Hz with the same changing level pattern. The speaker and the meter use the same samples. **Audio** graphs both channels automatically and **A/V sync** shows the measured change. B skips a picture at 8 fps and keeps its sound continuous, so its sound falls 125 ms behind its pictures. Gaps in the graph identify windows where the timing test abstains.
 
 For your own videos, inspect or compare clips and select **Measure A** or **Measure B** under **Audio**. The browser renders the selected interval silently in real time. Leave **Analysis length** empty to scan each local file from its start point to the end. Read the first two rendered channels, sample peak, RMS, quiet time, full-scale sample count and normalized L/R correlation. The render rate can differ from the encoded rate. Peak and RMS have different meanings from true peak and integrated loudness. Use the FFmpeg loudness command for those measures.
 
@@ -45,7 +45,7 @@ Choose **Inspect separately** for unrelated footage. A comparison that finds no 
 
 ## Perceptual activity
 
-Compare successive pictures **within each deck**. Try the demo, scrub to a peak, then switch off **Whole** to isolate **Peak 3×3**. The latter shows the largest change among usable regions. A ticker can move in one region while most of the picture stays still. Each trace counts changed bits in a 64-bit mean hash. Four changed bits give 6.25% regardless of the clip. This percentage measures hash distance. It cannot tell you what percentage of pixels moved.
+Compare successive pictures **within each deck**. Try the quick test card, scrub to a peak, then switch off **Whole** to isolate **Peak 3×3**. The latter shows the largest change among usable regions. A ticker can move in one region while most of the picture stays still. Each trace counts changed bits in a 64-bit mean hash. Four changed bits give 6.25% regardless of the clip. This percentage measures hash distance. It cannot tell you what percentage of pixels moved.
 
 **Detail ×8** expands the first eight bits on the graph. Readouts and exports retain the actual measurement. The first sample, an unusable hash, a reported missing presentation or a clock discontinuity can leave a gap. An isolated interval over 1.5 times the largest adjacent positive interval is treated conservatively. A real rate transition can also produce unusual spacing. Use the original clock and check the native decode.
 

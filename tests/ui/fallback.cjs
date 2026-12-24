@@ -202,7 +202,7 @@ async function install(p) {
   }));
   p.on('requestfailed',r=>console.error('Request failed',new URL(r.url()).pathname,r.failure()?.errorText));
   await p.reload();
-  await p.waitForFunction(()=>window.liveURLs && !document.querySelector('#demo').disabled);
+  await p.waitForFunction(()=>window.liveURLs && !document.querySelector('#show-tapes').disabled);
 }
 
 run(async ({p, fixture, click, text, done, requests}) => {

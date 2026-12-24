@@ -21,6 +21,7 @@ localPlayer(async (page,file)=>{
     await page.addInitScript(()=>{
         window.requests=[];
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(message) {
+            if(message.op==='modelAvailability' && Object.keys(message).length===1)return 'unsupported';
             window.requests.push(message);
             if (message.op==='select') return true;
             if (message.op==='openLocalTape') return true;

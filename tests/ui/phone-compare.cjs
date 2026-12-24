@@ -22,7 +22,7 @@ run(async (p,fixture)=>{
     const compare=async(span='')=>{
         if(span) await q('span').evaluate((el,s)=>{el.value=s; el.dispatchEvent(new Event('input'));},span);
         await q('compare').click();
-        await p.waitForFunction(()=>!document.getElementById('demo').disabled,null,{timeout:75000});
+        await p.waitForFunction(()=>!document.getElementById('show-tapes').disabled,null,{timeout:75000});
         await q('tab-report').click();
         const msg=await q('sampling-note').textContent();
         console.log(await q('status').textContent(),msg);

@@ -161,7 +161,7 @@ async function run(test) {
     if (process.env.VIDEOBENCH_FIXTURE_CLOCK) await require('./fixture-reader.cjs')(p,url);
     p.setDefaultTimeout(9000);
     const click=id=>p.locator('#'+id).click();
-    const done=()=>p.locator('#demo:enabled').waitFor({timeout:65000});
+    const done=()=>p.locator('#show-tapes:enabled').waitFor({state:'attached',timeout:65000});
     await p.goto(url+(preview?'#avc-preview':''));
     await done();
     if (preview) {

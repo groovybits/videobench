@@ -6,7 +6,7 @@ const run = require('./local-player.cjs');
 
 run(async (p, fixture) => {
     const el=id=>p.locator('#'+id);
-    const done=()=>p.waitForFunction(()=>!document.getElementById('demo').disabled);
+    const done=()=>p.waitForFunction(()=>!document.getElementById('show-tapes').disabled);
     const mode=value=>p.evaluate(value=>{window.captureTest.mode=value;},value);
     const snapshot=()=>p.evaluate(()=>{
         const get=id=>document.getElementById(id);

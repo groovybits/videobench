@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.6.5 · Perception Studio 0.6.0
+
+* Open **TapeDeck** for two ready-to-use broadcast tapes. Load a single program or choose a service in a multiplex. The test reels and encoding options share the same shelf.
+* **LLM AI 🧠** puts the answer first. Ask a question or choose **Summarize**, then expand **Sources** to check the readings. The native apps select Apple Intelligence when ready. TinyBERT stays available for searching existing notes.
+* Inspect gap pictures and the largest preview difference directly in **Report**. Open the two-bitrate experiment there or follow a suggested plan from the AI tab.
+
 ## VideoBench 0.6.4 · Perception Studio 0.6.0
 
 * Look for the brain while LLM AI prepares an answer. A pair of bubbling test tubes by the monitor lights up during comparison, audio preparation for VMAF and scoring. The progress bar still shows the measured work. Both indicators respect reduced motion.

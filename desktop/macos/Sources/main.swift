@@ -421,9 +421,14 @@ func selfTest() throws {
     try expect(range.status == 206 && range.body == Data([0, 97, 115, 109]), "Range")
     try expect(server.reply(method: "GET", target: base + "lab-card.webp", headers: headers).status == 200, "Demo test card")
     try expect(server.demoModule("../index") == nil, "Demo allowlist")
-    for kind in ["master", "compressed", "gap", "sync", "scale"] {
-        let clips = try DemoReel.load(kind, from: server)
-        try expect(clips.count == (kind == "master" ? 1 : 2), "Demo deck count")
+    for kind in ["master", "compressed", "gap", "sync", "scale", "spts", "mpts"] {
+        let ts = DemoReel.isBroadcast(kind)
+        let clips = try DemoReel.load(kind, from: server, single: ts)
+        try expect(clips.count == (kind == "master" || ts ? 1 : 2), "Demo deck count")
+        if ts {
+            try expect(clips[0].0.url.pathExtension == "ts", "Broadcast demo format")
+            try expect((try? DemoReel.load(kind, from: server)) == nil, "No paired broadcast grant")
+        }
         for (pick, payload) in clips {
             let metadata: [String: Any] = ["name": pick.label, "size": pick.size, "modified": payload["modified"] as Any]
             try expect(pick.current && pick.matches(metadata), "Demo grant")

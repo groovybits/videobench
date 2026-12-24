@@ -81,7 +81,7 @@ run(async ({p,click})=>{
     assert(Math.abs(await p.evaluate(()=>scrollY)-scroll)<3,'Restore the bench scroll position');
     assert.equal(await p.locator('#timeline').inputValue(),pos);
     assert.equal(await p.locator('#split').inputValue(),split);
-    assert.equal(await p.locator('#demo').evaluate(n=>!!n.closest('[inert]')),false);
+    assert.equal(await p.locator('#compare').evaluate(n=>!!n.closest('[inert]')),false);
     await click('monitor-full');await view('full');
     await click('monitor-clean');
     await p.waitForFunction(()=>document.querySelector('.review').classList.contains('quiet'));

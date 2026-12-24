@@ -32,7 +32,7 @@ async function visit(log) {
       seen.push([phase, req.method(), u.origin === origin ? u.pathname : 'unexpected origin']);
     });
     async function ready() {
-      await p.locator('#demo:enabled').waitFor({timeout: 35000});
+      await p.locator('#show-tapes:enabled').waitFor({state:'attached',timeout: 35000});
       // Include the queued favicon fetch and asynchronously created worker.
       await p.waitForTimeout(900);
       assert.ok(seen.every(([, method, file]) => method === 'GET' && file.startsWith('/lab/')));

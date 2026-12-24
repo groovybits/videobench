@@ -69,13 +69,13 @@ run(async ({p, click, text, done, fixture, media, requests}) => {
       memory();
       const poll = setInterval(memory, 200);
       const monitor = new MutationObserver(() => {
-        if (el('demo').disabled || el('play').disabled) return;
+        if (el('show-tapes').disabled || el('play').disabled) return;
         stats.ready = performance.now();
         memory();
         clearInterval(poll);
         monitor.disconnect();
       });
-      monitor.observe(el('demo'), {attributes:true, attributeFilter:['disabled']});
+      monitor.observe(el('show-tapes'), {attributes:true, attributeFilter:['disabled']});
     }, {once:true, capture:true});
     el('play').addEventListener('click', () => {
       stats.play = performance.now();

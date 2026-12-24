@@ -8,7 +8,7 @@ require('./local-player.cjs')(async page=>{
     const install=q('model-install'), check=q('model-check'), progress=q('model-progress');
     const reload=async()=>{
         await page.reload();
-        await page.locator('#demo:enabled').waitFor({state:'attached'});
+        await page.locator('#show-tapes:enabled').waitFor({state:'attached'});
     };
     await page.addInitScript(()=>{
         const state=window.setupTest={calls:[],modes:['downloadable','downloadable']};
@@ -85,13 +85,13 @@ require('./local-player.cjs')(async page=>{
     assert.match(await q('model-help').innerText(),/Measured notes/);
     await q('options-close').click();
     await q('gi-read').click();
-    await page.locator('#gi-notes li').first().waitFor();
+    await page.locator('#gi-notes li').first().waitFor({state:'attached'});
     assert.equal((await calls()).filter(c=>c.create).length,2);
 
     // Native setup must not download browser weights. Text explanations and
     // fixed-category ranking use separate reply shapes.
     await page.addInitScript(()=>{
-        const state=window.nativeTest={calls:[],status:'disabled',choice:1};
+        const state=window.nativeTest={calls:[],status:window.name || 'disabled',choice:1};
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(message) {
             if (message.op==='answerReport') {
                 state.input=message;
@@ -99,12 +99,15 @@ require('./local-player.cjs')(async page=>{
             }
             if (!['modelAvailability','rankNotes'].includes(message.op)) return false;
             state.calls.push(message);
+            if (message.op==='modelAvailability' && state.status==='pending')
+                return new Promise(resolve=>{state.finish=resolve;});
             return message.op==='modelAvailability'?state.status:state.choice;
         }}}};
     });
     await reload();
     await q('options-open').click();
-    assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[]);
+    assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[{op:'modelAvailability'}]);
+    assert.equal(await q('gi-model').inputValue(),'standard');
     await page.locator('#model-setup > summary').click();
     await status(/Apple Intelligence is off/);
     assert(await install.isHidden());
@@ -125,7 +128,7 @@ require('./local-player.cjs')(async page=>{
     });
     assert.deepEqual(indices,[1,null,null]);
     const capability={op:'modelAvailability'}, rank={op:'rankNotes',keys:['gap','muxError']};
-    assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability,capability,rank,rank]);
+    assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability,capability,capability,rank,rank]);
     assert.deepEqual(await calls(),[]);
     await q('options-close').click();
     const textAnswer=await page.evaluate(async()=>{
@@ -137,5 +140,54 @@ require('./local-player.cjs')(async page=>{
     assert.deepEqual(await page.evaluate(()=>nativeTest.input),{
         op:'answerReport',question:'What should I compare?',evidence:'A used 20 kb/s.'
     });
-    console.log('PASS opt-in setup, progress, refresh, failure, measured fallback and native text answers');
+    // No real weights. Complete a cached search restore after Apple readiness.
+    await page.addInitScript(()=>{
+        Object.defineProperty(indexedDB,'databases',{value:async()=>[{name:'ensomnia-gsi-tinybert-v1'}]});
+        const Original=window.Worker;
+        window.Worker=class {
+            constructor(url,settings) {
+                if(!String(url).includes('/gsi-worker.js')) return new Original(url,settings);
+            }
+            postMessage({action}) {
+                if (action!=='restore') throw Error('Only cache restore is expected');
+                window.finishRestore=()=>this.onmessage({data:{ready:true,stored:true,backend:'Test'}});
+            }
+        };
+    });
+    await page.evaluate(()=>{window.name='available';});
+    await reload();
+    assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
+    assert.equal(await q('gi-model').inputValue(),'local');
+    assert(!await q('gi-auto-write').isChecked());
+    assert.deepEqual(await calls(),[]);
+    await page.evaluate(()=>window.finishRestore());
+    await q('gsi-download').filter({hasText:/Saved in this browser/}).waitFor({state:'attached'});
+    assert.equal(await q('gi-model').inputValue(),'local','Cache restore must not switch to note search');
+
+    // Simulate a slow system reply. A question already in progress is private
+    // and must survive the late reply.
+    await page.evaluate(()=>{window.name='pending';});
+    await reload();
+    await page.evaluate(()=>{
+        const field=document.getElementById('gsi-question');
+        field.value='Keep my question';
+        field.dispatchEvent(new Event('input'));
+        nativeTest.finish('available');
+    });
+    await page.waitForFunction(()=>!document.getElementById('model-check').disabled);
+    assert.equal(await q('gsi-question').inputValue(),'Keep my question');
+    assert.equal(await q('gi-model').inputValue(),'standard');
+    assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
+    // Reverse the order. Explicit use of TinyBERT must survive Apple readiness.
+    await reload();
+    await page.evaluate(()=>window.finishRestore());
+    await q('gsi-download').filter({hasText:/Saved in this browser/}).waitFor({state:'attached'});
+    assert.equal(await q('gi-model').inputValue(),'standard');
+    await q('options-open').click();
+    await q('gsi-install').click();
+    await page.evaluate(()=>nativeTest.finish('available'));
+    await page.waitForFunction(()=>!document.getElementById('model-check').disabled);
+    assert.equal(await q('gi-model').inputValue(),'tinybert');
+    assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
+    console.log('PASS opt-in browser setup, native readiness, cached search, late reply and native text answers');
 });

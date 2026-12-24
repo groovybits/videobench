@@ -4,7 +4,7 @@ const run = require('./browser.cjs');
 run(async ({p, click, text, done, requests}) => {
   const other = await p.context().newPage();
   await other.goto(p.url());
-  await other.locator('#demo:enabled').waitFor();
+  await other.locator('#show-tapes:enabled').waitFor({state:'attached'});
   await other.evaluate(() => new Promise(resolve => {
     navigator.locks.request('ensomnia-videobench-comparison', () =>
       new Promise(release => { window.releaseSlot = release; resolve(); }));

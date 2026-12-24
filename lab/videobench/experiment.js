@@ -435,6 +435,8 @@ export function mountFindingPlan($,edit) {
     };
     rates.onclick=()=>{
         if(rates.hidden)return;
+        $('tab-report').click();
+        $('trial-drawer').open=true;
         $('gi-low').focus({preventScroll:true});
         $('gi-controls').scrollIntoView({block:'center'});
     };
@@ -503,9 +505,17 @@ export function mountModelSetup($) {
     const install=$('model-install'), meter=$('model-progress'), status=$('model-status');
     const labels=new Map([['available','ready'],['downloadable','download available'],
         ['downloading','downloading'],['unavailable','unavailable']]);
-    const native=!!modelBridge();
+    const native=!!modelBridge(), chooser=$('gi-model');
+    const local=chooser.querySelector('option[value="local"]');
+    let preferApple=native && chooser.value==='standard';
     if (native) {
-        $('gi-model').querySelector('option[value="local"]').textContent='Apple Intelligence';
+        local.textContent='Apple Intelligence';
+        local.hidden=local.disabled=true;
+        // A late readiness reply must never replace a choice or erase a draft.
+        const keepChoice=()=>{preferApple=false;};
+        chooser.addEventListener('change',keepChoice,{once:true});
+        $('gsi-question').addEventListener('input',keepChoice,{once:true});
+        $('gsi-install').addEventListener('click',keepChoice,{once:true});
         panel.querySelector('summary').textContent=nativeNotes?'Apple Intelligence · Check this device':'Apple Intelligence and Ollama';
     }
     $('model-help').textContent=native ?
@@ -579,11 +589,15 @@ export function mountModelSetup($) {
             clearTimeout(timeout);
             action.textContent='Device check '+number+' · '+(ready?(native?'Apple Intelligence ready':'Built-in text model ready'):request?'Download available':'Measured notes ready');
             result.setAttribute('aria-busy','false');
-            const local=$('gi-model').querySelector('option[value="local"]');
-            local.hidden=local.disabled=!native && !ready;
-            if(local.disabled && local.selected) {
-                $('gi-model').value='standard';
-                $('gi-model').dispatchEvent(new Event('change'));
+            local.hidden=local.disabled=!ready;
+            if (preferApple && ready && chooser.value==='standard' && !$('gsi-question').value) {
+                chooser.value='local';
+                chooser.dispatchEvent(new Event('change'));
+            } else if (local.disabled && local.selected) {
+                const draft=$('gsi-question').value;
+                chooser.value='standard';
+                chooser.dispatchEvent(new Event('change'));
+                $('gsi-question').value=draft;
             }
             use.hidden=false;
             use.textContent=ready?(native?'Use Apple Intelligence':'Use built-in model'):'Use measured notes';
@@ -600,6 +614,9 @@ export function mountModelSetup($) {
         status.textContent='Choose Done, then LLM AI 🧠.';
         result.scrollIntoView({block:'nearest'});
     };
+    // Native startup sends only {op: 'modelAvailability'}. It never asks for
+    // an answer, shares a report, starts a model session or installs a model.
+    if (native) void refresh();
     panel.addEventListener('toggle',()=>{if (panel.open && dialog.open) refresh();});
     check.onclick=()=>refresh('',true);
     $('model-open').onclick=()=>{

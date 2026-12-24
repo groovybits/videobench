@@ -67,7 +67,7 @@ async function run() {
             await p.screenshot({path:join(process.env.BENCH_SHOTS,name+(mobile?'-mobile':'')+'.png'),fullPage:true});
         };
         await p.goto(url);
-        await p.locator('#demo:enabled').waitFor();
+        await p.locator('#show-tapes:enabled').waitFor({state:'attached'});
         assert.equal(await p.locator('.q-example').count(),0);
         assert.equal(await p.locator('#count').textContent(),'');
         await snap('idle');
@@ -79,7 +79,7 @@ async function run() {
         await p.locator('#tab-scopes').press('ArrowRight');
         assert(await p.locator('#bay-streams').isVisible());
         await require('./test-card.cjs')(p);
-        await p.locator('#demo:enabled').waitFor();
+        await p.locator('#show-tapes:enabled').waitFor({state:'attached'});
         assert.equal(await p.locator('#count').textContent(),'23',[await p.locator('#status').innerText(), ...issues].join(' '));
         await tab('audio');
         const audio=p.locator('#audio-panel');
@@ -147,10 +147,10 @@ async function run() {
         }
         await p.setViewportSize({width:mobile?390:1366,height:900});
         await p.goto(url);
-        await p.locator('#demo:enabled').waitFor();
+        await p.locator('#show-tapes:enabled').waitFor({state:'attached'});
         for (const side of ['a','b']) await p.locator('#'+side).setInputFiles(join(dir,side+'.mp4'));
         await click('compare');
-        await p.locator('#demo:enabled').waitFor({timeout:60000});
+        await p.locator('#show-tapes:enabled').waitFor({state:'attached',timeout:60000});
         assert(Number(await p.locator('#count').textContent())>=40,await p.locator('#status').innerText());
         await tab('streams');
         assert.match(await p.locator('#streams-panel').innerText(),/256 × 144/);
@@ -190,7 +190,7 @@ async function run() {
         for (const kind of ['silent','video-only']) {
             await p.locator('#a').setInputFiles(join(dir,kind+'.mp4'));
             await click('inspect');
-            await p.locator('#demo:enabled').waitFor({timeout:30000});
+            await p.locator('#show-tapes:enabled').waitFor({state:'attached',timeout:30000});
             await tab('audio');
             assert.match(await audio.innerText(),/Deck B is empty/,kind+' inspection · '+await p.locator('#status').innerText());
             assert.equal(await audio.locator('.trace').count(),0);

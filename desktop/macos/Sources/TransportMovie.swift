@@ -64,11 +64,13 @@ final class TransportMovie {
 
     typealias Choose = (_ fileNumber: Int, _ choices: [String]) -> Int?
     typealias AllowPreview = (_ fileNumber: Int, _ program: Int) -> Bool
-    static func prepare(_ urls: [URL], task: VMAFJob, allowPreview: AllowPreview? = nil,
+    static func prepare(_ urls: [URL], task: VMAFJob, demo: Pick? = nil, allowPreview: AllowPreview? = nil,
                         choose: Choose = { _,_ in nil }) throws -> [Pick] {
         guard (1...6).contains(urls.count) else { throw Failure.input }
+        // The built-in TS grant keeps its private source alive for later packet reads.
+        if let demo, urls != [demo.url] { throw Failure.input }
         return try urls.enumerated().map { index, url in
-            guard url.isFileURL, let source = Pick(url) else { throw Failure.input }
+            guard url.isFileURL, let source = demo ?? Pick(url) else { throw Failure.input }
             guard url.pathExtension.lowercased() == "ts" else { return source }
             return try TransportMovie().copyTracks(source, number: index + 1, task: task,
                                                    allowPreview: allowPreview, choose: choose)

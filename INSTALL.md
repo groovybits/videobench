@@ -1,6 +1,6 @@
 # Install Perception Studio
 
-For a quick look, [open the player](https://ensomnia.net/lab/videobench/), choose **Run demo**, then **Play**. Local clips stay on your device.
+For a quick look, [open the player](https://ensomnia.net/lab/videobench/), choose **TapeDeck → Run reel**, then **Play**. Local clips stay on your device.
 
 For a local install, download the source from one [numbered suite release](https://github.com/groovybits/videobench/releases) and open a terminal in its top folder. Run the commands below from there. Each tool keeps its own version. This command lists the versions and revisions selected by [suite.json](suite.json) for that release.
 

@@ -79,7 +79,7 @@ async function run() {
             await q('gi-read').click();
             await page.locator('#gi-read:enabled').waitFor();
             const rows=q('gi-notes').locator('li');
-            await rows.nth(1).waitFor();
+            await rows.nth(1).waitFor({state:'attached'});
             return rows.allTextContents();
         };
 
@@ -120,8 +120,9 @@ async function run() {
         assert.deepEqual(await explain(),measured);
         assert.equal(await q('gi-advice').innerText(),answer);
         assert.equal(await q('gi-prompt').textContent(),question);
-        assert.deepEqual(await sources('gi-response').allTextContents(),['TS A · 137 packets','TS A · 37 trailing bytes']);
-        await sources('gi-response').nth(1).press('Enter');
+        assert.deepEqual(await sources('gi-references').allTextContents(),['TS A · 137 packets','TS A · 37 trailing bytes']);
+        await q('gi-reference-label').click();
+        await sources('gi-references').nth(1).press('Enter');
         await q('ts-finding').filter({hasText:/Deck A .*37/}).waitFor();
         assert.equal(await page.evaluate(()=>document.activeElement.id),'ts-finding');
         await q('tab-gsi').click();
@@ -152,7 +153,7 @@ async function run() {
         for (mode of ['bad','html','invented','oversized','remote','units','memory']) {
             const start=calls.length;
             assert.deepEqual(await explain(),measured);
-            assert.equal(await sources('gi-response').count(),0);
+            assert.equal(await sources('gi-references').count(),0);
             assert(!/bad|xxx|9876|137 packets\. Check/.test(await q('gi-advice').innerText()));
             if(mode==='units') assert.doesNotMatch(await q('gi-advice').innerText(),/137 programs/);
             if(mode==='memory'){
@@ -177,7 +178,7 @@ async function run() {
         release();
         await q('gi-cancel').waitFor({state:'hidden'});
         assert.notEqual(await q('gi-advice').innerText(),answer);
-        assert.equal(await sources('gi-response').count(),0);
+        assert.equal(await sources('gi-references').count(),0);
 
         const beforeMissing=calls.length;
         await q('gsi-question').fill('What is the audio drift?');
@@ -195,7 +196,7 @@ async function run() {
         await q('gsi-question').press('Enter');
         await q('gi-advice').filter({hasText:'There are 136 packets.'}).waitFor();
         assert.equal(await q('gi-notes').locator('li').count(),1);
-        assert.deepEqual(await sources('gi-response').allTextContents(),['TS A · 136 packets']);
+        assert.deepEqual(await sources('gi-references').allTextContents(),['TS A · 136 packets']);
         assert.equal(await sources('gi-history').count(),0);
         assert.match(calls.at(-1).body,/How many packets/);
         assert.doesNotMatch(calls.at(-1).body,/different-private|private-recording/);
@@ -240,7 +241,7 @@ async function run() {
         const previous=await sources('gi-overview').first().elementHandle();
         await q('ts-scan-a').setInputFiles({name:'replacement.ts',mimeType:'video/mp2t',buffer:buffer.subarray(0,136*188)});
         await page.waitForFunction(el=>!el.isConnected,previous);
-        assert.equal(await sources('gi-response').count(),0);
+        assert.equal(await sources('gi-references').count(),0);
         await q('tab-report').click();
         await previous.evaluate(el=>el.click());
         assert(await q('bay-report').isVisible());
@@ -272,7 +273,7 @@ async function run() {
         // No report yet. Check model readiness without sharing any media.
         await page.reload();
         await q('tab-gsi').click();
-        await q('gi-idle-action').filter({hasText:/demo/i}).waitFor();
+        await q('gi-idle-action').filter({hasText:/Choose reference/i}).waitFor();
         await q('gi-idle-models').click();
         await find.click();
         await select.selectOption(local.name);

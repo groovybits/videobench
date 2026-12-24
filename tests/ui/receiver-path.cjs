@@ -112,6 +112,7 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('tab-gsi').click();
     if(!await q('gi-review').evaluate(el=>el.open))await q('gi-review').locator('summary').click();
     await q('gi-read').click();
+    if (!await q('gi-references').evaluate(e=>e.open)) await q('gi-reference-label').click();
     const finding=q('gi-notes').locator('button').filter({hasText:/transport error flag set/});
     const evidence=await finding.textContent();
     assert(evidence.includes('packet '+fault.packet+' · byte '+fault.packet*188+' · PID 512'),evidence);

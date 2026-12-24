@@ -69,24 +69,20 @@ export function measuredSummary(question,{result,quality:q,mux={}}) {
 
 export function mountBrowserModel($,noteKey) {
     const mode=$('gi-model'), option=mode.querySelector('[value="tinybert"]');
-    const install=$('gsi-install'), quick=$('gsi-quick'), remove=$('gsi-remove');
+    const install=$('gsi-install'), remove=$('gsi-remove');
     const question=$('gsi-question');
-    const message=$('gsi-download'), report=$('gsi-quick-status'), meter=$('gsi-progress');
+    const message=$('gsi-download'), meter=$('gsi-progress');
     let worker=null, pending=null, state='idle', backend='', stored=false, generation=0;
     function info(text) {
         message.textContent=text;
-        report.textContent=state==='ready'?'':text;
-        report.hidden=!report.textContent;
     }
     function render(text) {
         const ready=state==='ready', loading=state==='loading';
         option.disabled=option.hidden=!ready;
         option.textContent='TinyBERT · '+(backend||'local');
-        quick.hidden=ready;
         install.hidden=ready && mode.value==='tinybert';
-        install.textContent=quick.textContent=loading?'Cancel':ready?'Use TinyBERT':
-            state==='failed'?'Retry model install':'Install model · 6 MB';
-        if (!ready && !loading && state!=='failed') quick.textContent='Install TinyBERT · 6 MB';
+        install.textContent=loading?'Cancel':ready?'Use TinyBERT':
+            state==='failed'?'Retry note search install':'Install TinyBERT · 6 MB';
         remove.hidden=!ready && !stored;
         remove.disabled=loading;
         meter.hidden=!loading;
@@ -162,7 +158,8 @@ export function mountBrowserModel($,noteKey) {
         stored=reply.stored;
         state='ready';
         render(status());
-        if (mode.value===initial && (action==='install' || initial==='standard')) select();
+        // Cached weights make search available, never the default answer mode.
+        if (action==='install' && mode.value===initial) select();
     }
     function click(e) {
         if (!e.isTrusted) return;
@@ -175,7 +172,7 @@ export function mountBrowserModel($,noteKey) {
         }
         load('install');
     }
-    install.onclick=quick.onclick=click;
+    install.onclick=click;
     remove.onclick=async e=>{
         if (!e.isTrusted || remove.disabled) return;
         close();
@@ -185,7 +182,7 @@ export function mountBrowserModel($,noteKey) {
         }
         state='idle';
         render('Removing the model…');
-        install.disabled=quick.disabled=remove.disabled=true;
+        install.disabled=remove.disabled=true;
         try {
             if (stored) await new Promise((resolve,reject)=>{
                 const request=indexedDB.deleteDatabase(cacheName);
@@ -197,13 +194,13 @@ export function mountBrowserModel($,noteKey) {
             render('Model removed from this browser. Your recordings and reports are unchanged.');
         } catch {
             render('Could not remove the saved model. Retry or clear this site’s model cache.');
-        } finally {install.disabled=quick.disabled=remove.disabled=false;}
+        } finally {install.disabled=remove.disabled=false;}
     };
     mode.addEventListener('change',()=>{
         if (state==='ready') render(status());
     });
     if (!globalThis.isSecureContext || !globalThis.WebAssembly || !globalThis.Worker || !globalThis.crypto?.subtle) {
-        install.hidden=quick.hidden=true;
+        install.hidden=true;
         info('The local model needs a secure connection, WebAssembly and browser workers.');
     } else {
         // A cache lookup never fetches files. An empty or evicted cache

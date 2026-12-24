@@ -32,7 +32,7 @@ require('./local-player.cjs')(async p=>{
         await p.waitForFunction(side=>document.getElementById('ts-video-'+side).value==='101:256',side);
     }
     await q('compare').click();
-    await p.locator('#demo:enabled').waitFor({state:'attached'});
+    await p.locator('#show-tapes:enabled').waitFor({state:'attached'});
 
     assert.equal(await q('count').textContent(),'24');
     await q('tab-gsi').click();
@@ -64,9 +64,11 @@ require('./local-player.cjs')(async p=>{
     assert.match(baseline.coverage,/24 pairs · A 0 of 24 unpaired · B 0 of 24 unpaired/);
     assert.deepEqual(downloads,[]);
     const install=async()=>{
-        await q('gsi-quick').click();
+        await q('model-open').click();
+        await q('gsi-install').click();
         await q('gsi-download').filter({hasText:'Saved in this browser'}).waitFor({state:'attached'});
         assert.equal(await q('gi-model').inputValue(),'tinybert');
+        await q('options-close').click();
     };
     await install();
     assert.deepEqual(await review(/Review canceled/,'cancel'),baseline);

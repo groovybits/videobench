@@ -41,7 +41,7 @@ final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHan
     private func waitForPage() {
         let ready = """
             !document.hidden && document.readyState === 'complete' &&
-            !!document.getElementById('demo') && !document.getElementById('demo').disabled
+            !!document.getElementById('show-tapes') && !document.getElementById('show-tapes').disabled
             """
         controller.web.evaluateJavaScript(ready) { value, _ in
             if value as? Bool == true {

@@ -7,7 +7,7 @@ const run=require('./local-player.cjs');
 async function compare(p,fixture) {
     const click = id => el(id).click();
     const text = id => el(id).innerText();
-    const done = () => p.waitForFunction(()=>!document.getElementById('demo').disabled,null,{timeout:70000});
+    const done = () => p.waitForFunction(()=>!document.getElementById('show-tapes').disabled,null,{timeout:70000});
     const el = id => p.locator('#'+id);
     const master = fixture('sound-a.mp4');
     const encodes = ['sound-b.mp4','sound-a.mp4','b.mp4','a.mp4','black.mp4','portrait.webm'].map(fixture);

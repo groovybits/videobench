@@ -5,7 +5,7 @@ const run=require('./local-player.cjs');
 run(async(p,fixture)=>{
     const click=id=>el(id).click();
     const text=id=>el(id).innerText();
-    const done=()=>p.waitForFunction(()=>!document.querySelector('#demo').disabled,null,{timeout:70000});
+    const done=()=>p.waitForFunction(()=>!document.querySelector('#show-tapes').disabled,null,{timeout:70000});
     const el=id=>p.locator('#'+id);
     const choose=(id,file)=>el(id).setInputFiles(file);
     const note=()=>text('saved-note');

@@ -65,7 +65,7 @@ async function check(browser, jobs) {
       await page.locator('#placeholder').filter({hasText:'Queued'}).waitFor();
       await counts(1, 1);
       await page.locator('#stop').click();
-      await page.locator('#demo:enabled').waitFor();
+      await page.locator('#show-tapes:enabled').waitFor({state:'attached'});
       await counts(1, 0);
       await post('release', held.ticket);
       await counts(0, 0);
@@ -73,7 +73,7 @@ async function check(browser, jobs) {
     }
     await page.locator('#tab-report').click();
     await page.locator('#count').filter({hasText:/^23$/}).waitFor();
-    await page.locator('#demo:enabled').waitFor();
+    await page.locator('#show-tapes:enabled').waitFor({state:'attached'});
     if (jobs === 2) {
       await counts(1, 0);
       assert.equal((await post('poll', held.ticket)).position, 0);

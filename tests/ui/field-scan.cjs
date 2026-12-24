@@ -8,7 +8,7 @@ const run = require('./local-player.cjs');
 process.exitCode=1;
 run(async (p,fixture) => {
     const el = id => p.locator('#'+id);
-    const done = () => p.waitForFunction(() => !document.getElementById('demo').disabled);
+    const done = () => p.waitForFunction(() => !document.getElementById('show-tapes').disabled);
     const cadence = async () => {
         if (!await el('bay-cadence').isVisible()) await el('tab-cadence').click();
     };
@@ -63,6 +63,7 @@ run(async (p,fixture) => {
             });
         }
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(m) {
+            if(m.op==='modelAvailability' && Object.keys(m).length===1)return 'unsupported';
             switch(m.op) {
                 case 'select': case 'begin': case 'end': case 'current': return true;
                 case 'inspect': return {width:320,height:180,durationUs:240000};
