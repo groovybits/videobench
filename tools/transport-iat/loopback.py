@@ -3,6 +3,7 @@
 """Generated H.264 TS, local loopback only. Pass the compiled CLI as argv[1]."""
 import json
 from pathlib import Path
+import select
 import socket
 import struct
 import subprocess
@@ -66,13 +67,39 @@ def check_timeline(info, mode):
     assert abs(mean - iat["mean_ns"]) < 1  # Allow sub-nanosecond rounding.
 
 
-for mode in ["udp", "rtp"]:
+def check_snapshots(report, progress):
+    assert report.endswith(b"\n") and HOST.encode() not in report
+    *snapshots, info = map(json.loads, report.splitlines())
+    assert info["stop"] == "deadline"
+    if not progress:
+        assert not snapshots
+        return info
+    assert 1 <= len(snapshots) <= 3
+    previous = 0
+    for row in snapshots:
+        assert row.keys() == info.keys() and row["stop"] == "progress"
+        assert previous + 250 <= row["elapsed_ms"] < 1000
+        previous = row["elapsed_ms"]
+        assert row["accepted"] <= info["accepted"]
+        assert row["timeline"]["window_ms"] == 250
+        bins = row["timeline"]["bins"]
+        assert 1 <= len(bins) <= 4
+        # The current bin may still receive data. Prior rows are immutable.
+        assert bins[:-1] == info["timeline"]["bins"][:len(bins)-1]
+        assert sum(b["datagrams"] for b in bins) == row["accepted"]
+        assert sum(b["intervals"] for b in bins) == row["iat"]["intervals"]
+    return info
+
+
+for mode, progress in [("udp", False), ("udp", True), ("rtp", True)]:
     with tempfile.TemporaryDirectory() as folder, udp() as sender, udp() as other:
         with udp() as reserve:
             target = reserve.getsockname()
         out = Path(folder)/"sample.ts"
         args = [binary, "--mode", mode, "--listen", "%s:%d" % target,
                 "--source", "%s:%d" % sender.getsockname(), "--seconds", "1", "--sample", out]
+        if progress:
+            args.extend(["--progress", "yes"])
         with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
             time.sleep(0.2)
             assert child.poll() is None, child.stderr.read()
@@ -87,7 +114,7 @@ for mode in ["udp", "rtp"]:
             report, error = child.communicate(timeout=4)
             assert child.returncode == 0 and not error, (child.returncode, error, report)
         assert HOST.encode() not in report and str(out).encode() not in report
-        info = json.loads(report)
+        info = check_snapshots(report, progress)
         assert info["sample_bytes"] == len(video) and out.read_bytes() == video
         assert info["invalid"] == info["filtered"] == 1
         assert info["continuity_errors"] == info["transport_errors"] == 0
@@ -96,5 +123,25 @@ for mode in ["udp", "rtp"]:
         check_timeline(info, mode)
         refusal = subprocess.run(args, capture_output=True, timeout=3)
         assert refusal.returncode == 1 and out.read_bytes() == video
-        print("PASS", mode, "loopback", len(groups), "datagrams,", len(video)//188,
+        print("PASS", mode, "progress" if progress else "default", "loopback", len(groups), "datagrams,", len(video)//188,
               "TS packets, four IAT windows, original sample bytes, peer filter and overwrite refusal")
+
+# An idle port still updates the live graph, then exits with no recording.
+with tempfile.TemporaryDirectory() as folder:
+    with udp() as reserve:
+        target = reserve.getsockname()
+    out = Path(folder)/"empty.ts"
+    args = [binary, "--mode", "udp", "--listen", "%s:%d" % target,
+            "--seconds", "1", "--progress", "yes", "--sample", out]
+    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0) as child:
+        assert select.select([child.stdout], [], [], 3)[0]
+        first = child.stdout.readline()
+        assert child.poll() is None and json.loads(first)["stop"] == "progress"
+        rest, error = child.communicate(timeout=4)
+        assert child.returncode == 2 and not error and not out.exists()
+    report = first + rest
+    assert str(out).encode() not in report
+    info = check_snapshots(report, True)
+    assert len(info["timeline"]["bins"]) == 4 and info["accepted"] == 0
+    assert all(b["mean_ns"] is None for b in info["timeline"]["bins"])
+    print("PASS idle progress before exit, four empty windows, no sample")

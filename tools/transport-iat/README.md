@@ -6,6 +6,7 @@ Build the standalone Rust receiver from this directory. It listens on a single I
 tmp=$(mktemp -d)
 rustc --edition=2021 -O main.rs -o "$tmp/transport-iat"
 "$tmp/transport-iat" --listen 127.0.0.1:5000 --mode udp --seconds 5
+"$tmp/transport-iat" --listen 127.0.0.1:5000 --mode udp --seconds 5 --progress yes
 "$tmp/transport-iat" --listen 127.0.0.1:5000 --mode rtp --sample example.ts
 ```
 
@@ -30,7 +31,11 @@ Exit 0 means at least one accepted datagram, 2 means none, and 1 signals a confi
 
 Each row counts accepted `datagrams` and `ts_packets`. Each interval belongs to the row of its second datagram, including the first arrival after a pause. When `intervals` is zero, `min_ns`, `mean_ns` and `max_ns` are null. Leave that part of the graph blank. An observed interval of zero is a real value. The first datagram contributes to traffic counts even though it has no preceding interval.
 
-Inspect `transport_errors`, `continuity_errors` and `rtp_gap_slots` separately. Raw UDP has no RTP sequence numbers, so `rtp_gap_slots` is null. To locate a window in the saved sample, sum the packet counts of all earlier windows and multiply by 188 for the byte offset. A pause alone cannot establish whether packets were lost. The CLI emits a single report when sampling ends.
+Inspect `transport_errors`, `continuity_errors` and `rtp_gap_slots` separately. Raw UDP has no RTP sequence numbers, so `rtp_gap_slots` is null. To locate a window in the saved sample, sum the packet counts of all earlier windows and multiply by 188 for the byte offset. A pause alone cannot establish whether packets were lost.
+
+By default the CLI emits one report when sampling ends. Add `--progress yes` to read one JSON object per line as the capture runs. Each intermediate line has `"stop":"progress"` and replaces the previous graph. All counts are cumulative, and the latest row may still be filling. Updates are at least 250 ms apart. They include quiet windows even if no valid packets arrive. A slow reader can miss intermediate snapshots, with at most one queued for writing. Read stdout continuously until EOF.
+
+The final line gives the stop reason (`deadline`, `input-limit` or `sample-limit`). For a saved recording, wait for that line and a successful exit before opening the file. During monitoring, `sample_bytes` only describes what is buffered. Configuration and I/O failures can interrupt the stream without a final line.
 
 ## Reuse the offline counter
 
@@ -54,4 +59,6 @@ rustc --edition=2021 --test -D warnings main.rs -o "$tmp/iat-test"
 "$tmp/iat-test"
 rustc --edition=2021 -O main.rs -o "$tmp/transport-iat"
 python3 -IB loopback.py "$tmp/transport-iat"
+# On systems with IPv4 multicast on loopback
+python3 -IB multicast.py "$tmp/transport-iat"
 ```

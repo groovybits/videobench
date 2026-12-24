@@ -40,6 +40,12 @@ def verify(app):
             raise SystemExit(f"Stale experiment tool {name}")
     if not (app / "Contents/MacOS/VideoBench").stat().st_mode & stat.S_IXUSR:
         raise SystemExit("Missing executable permission on VideoBench")
+    helper = app / "Contents/Helpers/transport-iat"
+    if helper.is_symlink() or not helper.is_file() or not helper.stat().st_mode & stat.S_IXUSR:
+        raise SystemExit("Missing live receiver")
+    architectures = subprocess.check_output(["lipo", "-archs", app / "Contents/MacOS/VideoBench"], text=True).split()
+    subprocess.run(["lipo", helper, "-verify_arch", *architectures], check=True)
+    subprocess.run(["codesign", "--verify", "--strict", helper], check=True)
     subprocess.run([sys.executable, ROOT / "scripts/stage-assets.py", "--check",
                     app / "Contents/Resources"], check=True)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)

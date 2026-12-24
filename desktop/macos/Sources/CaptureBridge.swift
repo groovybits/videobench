@@ -245,6 +245,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var activity: NSObjectProtocol?
     private var busy = false
     var isActive: Bool { activity != nil }
+    var canSwitchToLive: Bool {
+        !isActive && !busy && encoding == nil && quality == nil && transport == nil && preparation == nil
+    }
     // Available only to an explicit File menu command in this window.
     var experimentMaster: URL? {
         guard let master = decks["a"], master.current, !master.isPreviewProxy else { return nil }
@@ -473,7 +476,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping (Any?, String?) -> Void) {
-        guard let owner, message.webView === owner.web, message.frameInfo.isMainFrame,
+        guard let owner, !owner.isLive, message.webView === owner.web, message.frameInfo.isMainFrame,
               let url = message.frameInfo.request.url,
               owner.server.localPath(url) == "lab/videobench/index.html",
               let data = message.body as? [String: Any], let op = data["op"] as? String else {

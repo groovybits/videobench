@@ -14,7 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "14.0"
+BUILD = "15.1"
 PREVIEW_ID = IDENTIFIER + ".preview.b" + BUILD.replace(".", "-")
 MINIMUM = "14.0"
 
@@ -30,6 +30,28 @@ def strip_metadata(app):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def build_receiver(staging, contents, architectures):
+    """Compile from the same tree, outside the WebKit asset directory."""
+    source = ROOT.parents[1] / "tools/transport-iat/main.rs"
+    helper = contents / "Helpers/transport-iat"
+    helper.parent.mkdir(exist_ok=True)
+    slices = []
+    for arch in architectures:
+        target = {"arm64": "aarch64", "x86_64": "x86_64"}[arch] + "-apple-darwin"
+        # A standalone rustc installation may keep the cross target separate.
+        sysroot = os.environ.get("RUST_SYSROOT_" + arch.upper())
+        flags = ["--sysroot", sysroot] if sysroot else []
+        part = staging / ("transport-iat-" + arch)
+        run("rustc", "--target", target, *flags, "--edition=2021", "-O",
+            "-C", "strip=symbols", "-D", "warnings", source, "-o", part)
+        slices.append(part)
+    run("lipo", "-create", *slices, "-output", helper)
+    helper.chmod(0o755)
+    run("lipo", helper, "-verify_arch", *architectures)
+    run("codesign", "--force", "--sign", "-", "--timestamp=none", helper)
+    run("codesign", "--verify", "--strict", helper)
+
+
 def make_app(staging, architectures, preview, *, development_helper=None):
     # The normal build and --preview CLI never take a helper path. Separate
     # local development tooling can opt in while testing an unreleased CLI.
@@ -41,6 +63,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
     binary = contents / "MacOS/VideoBench"
     binary.parent.mkdir(parents=True)
     run(sys.executable, ASSETS, resources)
+    build_receiver(staging, contents, architectures)
     # Local experiment tools stay outside the assets served through WebKit.
     experiment = resources / "Experiment"
     experiment.mkdir()
@@ -69,6 +92,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
         "NSHighResolutionCapable": True,
         "NSPrincipalClass": "NSApplication",
         "NSSupportsAutomaticGraphicsSwitching": True,
+        "NSLocalNetworkUsageDescription": "Receive the video stream you select in Live mode and measure its arrival timing on this Mac.",
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
         "NSHumanReadableCopyright": "GroovyVideoBench by Christi Kennedy / Ensomnia Labs. "
                                     "FrameAlign LGPL-2.1-or-later. See bundled notices and source.",
@@ -79,7 +103,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
                 or not 0 < development_helper.stat().st_size <= 32 * 1024 * 1024):
             raise ValueError("Expected the trusted development FrameAlign executable")
         helper = contents / "Helpers/framealign"
-        helper.parent.mkdir()
+        helper.parent.mkdir(exist_ok=True)
         shutil.copyfile(development_helper, helper)
         helper.chmod(0o755)
         run("lipo", helper, "-verify_arch", "arm64")

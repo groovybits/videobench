@@ -352,9 +352,9 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Live inputs and archive storage**
 
-**15.1 · In progress · File or Live** · Start with native UDP unicast, multicast and RTP. Use [rscap](https://github.com/groovybits/rscap) and [rsllm](https://github.com/groovybits/rsllm) as Rust references for opt-in capture. Timestamp each datagram before splitting it into transport packets. Show inter-arrival time by flow separately from PCR spacing, continuity errors and capture drops. An ordinary TS recording cannot reconstruct network arrival times.
+**15.1 · Verified Mac preview · File or Live** · [Start a bounded UDP, multicast or RTP capture](desktop/macos/README.md#monitor-a-live-transport-stream). Inspect datagram arrivals in 250 ms windows and separate continuity errors, transport flags and RTP skips. Reopen the sample to read PCR spacing or play a compatible program. A recording alone cannot recover network timing. Generated loopback tests check the [receiver](desktop/macos/tests/live-receiver/) and [Mac controls](desktop/macos/tests/live-panel/).
 
-**15.2 · Receivers and load** · Add supported HLS, RTSP and SRT profiles. Expose build requirements and distinguish raw network timing from delivery through a player or receiver. Bound queues and memory, show skipped work, handle clock resets and reconnects, and keep credentials out of reports. Live mode disables VMAF. Save a completed sample for the full file pass.
+**15.2 · In progress · Receivers and load** · Add supported HLS, RTSP and SRT profiles. Expose build requirements and distinguish raw network timing from delivery through a player or receiver. Bound queues and memory, show skipped work, handle clock resets and reconnects, and keep credentials out of reports. Live mode disables VMAF. Save a completed sample for the full file pass.
 
 **15.3 · Primary and spare** · Use picture and optional audio evidence to estimate delay and drift. Show which feed to hold and when confidence falls. Rehearse switching, leaving the actual decision with the operator. Keep the FFmpeg alignment filter focused on synchronized outputs.
 

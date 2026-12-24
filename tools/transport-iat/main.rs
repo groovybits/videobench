@@ -9,9 +9,10 @@ use std::io::{ErrorKind, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
 use std::time::{Duration, Instant};
 
-const HELP: &str = "transport-iat --listen IPv4:PORT --mode udp|rtp [--interface IPv4] [--source IPv4:PORT] [--seconds 1..30] [--sample new.ts]\nUse a specific local address or a multicast group with a specific local interface. RTP expects MPEG-TS payload type 33. Default 5 seconds.";
+const HELP: &str = "transport-iat --listen IPv4:PORT --mode udp|rtp [--interface IPv4] [--source IPv4:PORT] [--seconds 1..30] [--sample new.ts] [--progress yes]\nUse a specific local address or a multicast group with a specific local interface. RTP expects MPEG-TS payload type 33. Default 5 seconds.";
 const TS: usize = 188;
 const MAX_SECONDS: u64 = 30;
 const WINDOW_MS: u64 = 250;
@@ -28,6 +29,7 @@ struct Config {
     rtp: bool,
     duration: Duration,
     sample: Option<PathBuf>,
+    progress: bool,
 }
 
 fn host(ip: &Ipv4Addr) -> bool {
@@ -67,6 +69,11 @@ fn parse(args: &[String]) -> Result<Config> {
         .parse()
         .map_err(|_| HELP)?;
     let sample = opts.remove("--sample").map(PathBuf::from);
+    let progress = match opts.remove("--progress") {
+        None => false,
+        Some("yes") => true,
+        _ => return Err(HELP),
+    };
     if !opts.is_empty()
         || !(1..=MAX_SECONDS).contains(&seconds)
         || listen.port() < 1024
@@ -91,6 +98,7 @@ fn parse(args: &[String]) -> Result<Config> {
         rtp,
         duration: Duration::from_secs(seconds),
         sample,
+        progress,
     })
 }
 
@@ -411,7 +419,34 @@ fn save(path: &Path, data: &[u8]) -> Result<()> {
         .map_err(|_| "Write failed. Discard the incomplete sample.")
 }
 
+fn write_report(line: &str) -> Result<()> {
+    let mut stdout = std::io::stdout().lock();
+    writeln!(stdout, "{line}")
+        .and_then(|_| stdout.flush())
+        .map_err(|_| "Cannot write the arrival report.")
+}
+
 fn run(config: Config) -> Result<bool> {
+    if !config.progress {
+        return capture(config, None);
+    }
+    // A slow graph must not stall recv_from or create an unbounded backlog.
+    // Skip an intermediate snapshot if the writer already has one waiting.
+    let (tx, rx) = sync_channel::<String>(1);
+    let writer = std::thread::spawn(move || {
+        for line in rx {
+            write_report(&line)?;
+        }
+        Ok(())
+    });
+    let result = capture(config, Some(tx));
+    writer
+        .join()
+        .map_err(|_| "Arrival report writer stopped.")??;
+    result
+}
+
+fn capture(config: Config, output: Option<SyncSender<String>>) -> Result<bool> {
     let socket =
         UdpSocket::bind(config.listen).map_err(|_| "Cannot bind the selected endpoint.")?;
     if let Some(interface) = config.interface {
@@ -425,13 +460,27 @@ fn run(config: Config) -> Result<bool> {
     let mut flow = Flow::new(&config);
     let mut buf = [0; 65535];
     let mut input = 0;
+    let period = Duration::from_millis(WINDOW_MS);
+    let mut next_update = period;
     let start = Instant::now();
     let reason = loop {
-        if start.elapsed() >= config.duration {
+        let elapsed = start.elapsed();
+        if elapsed >= config.duration {
             break "deadline";
         }
         if flow.stats.received >= MAX_DATAGRAMS || input > MAX_INPUT - buf.len() {
             break "input-limit";
+        }
+        if let Some(tx) = &output {
+            // The read timeout also advances the graph on a silent socket.
+            if elapsed >= next_update {
+                next_update = elapsed + period;
+                if let Err(TrySendError::Disconnected(_)) =
+                    tx.try_send(flow.report("progress", elapsed))
+                {
+                    return Err("Arrival report reader disconnected.");
+                }
+            }
         }
         match socket.recv_from(&mut buf) {
             Ok((n, SocketAddr::V4(peer))) => {
@@ -463,7 +512,14 @@ fn run(config: Config) -> Result<bool> {
             save(path, data)?;
         }
     }
-    println!("{}", flow.report(reason, elapsed));
+    let final_report = flow.report(reason, elapsed);
+    if let Some(tx) = output {
+        // Only the final report can wait for the writer, after socket close.
+        tx.send(final_report)
+            .map_err(|_| "Arrival report reader disconnected.")?;
+    } else {
+        write_report(&final_report)?;
+    }
     Ok(accepted)
 }
 

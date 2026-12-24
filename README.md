@@ -6,6 +6,8 @@ Use a master and a copy to find where an encode lost detail. Check a broadcast o
 
 [Open the bench](https://ensomnia.net/lab/videobench/) · [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Try a recipe](EXPERIMENTS.md#try-one-change-at-a-time) · [Open TapeDeck](https://ensomnia.net/lab/videobench/#shelf)
 
+**Mac preview 15.1** · [Inspect live UDP and RTP arrivals](desktop/macos/README.md#monitor-a-live-transport-stream) and reopen a completed sample in the file analyzer. The public web player stays on Beta 14.
+
 **Fueled by Groovy Super Intelligence (GSI 🇺🇸)**
 
 The [analyzers](ANALYZERS.md) show observations from your clips. Optional local models can flag packet error patterns or bring a relevant observation to the top. Open **Report → GSI 🇺🇸 → Explain results** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.

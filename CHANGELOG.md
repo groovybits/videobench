@@ -2,8 +2,9 @@
 
 ## Beta 15.1 development · UDP and RTP arrival timing
 
+* The [Mac preview](desktop/macos/README.md#monitor-a-live-transport-stream) adds File and Live inputs, a cancellable UDP, multicast or RTP capture, live timing and traffic graphs, and a separate way to open the finished sample for program playback or packet inspection. The original file window retains both decks. VMAF remains offline.
 * The native [transport sampler](tools/transport-iat/README.md#inspect-the-arrival-timeline) now reports quarter-second windows. Compare delivery timing with TS packet counts, transport errors, continuity errors and RTP sequence gaps. Empty intervals remain unknown.
-* [Generated loopback checks](tools/transport-iat/loopback.py) compare the window totals with the entire flow and verify the saved TS bytes. This step adds data for the live display. The public player remains on Beta 14.
+* [Generated loopback checks](tools/transport-iat/loopback.py) compare the window totals with the entire flow and verify the saved TS bytes. The public player remains on Beta 14.
 
 ## Beta 14 · Saved experiments and exports
 

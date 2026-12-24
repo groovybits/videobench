@@ -2,6 +2,8 @@
 
 **Your video lab. From signal to screen.** By Ensomnia Labs · The lab that never sleeps.
 
+**Development preview 15.1** adds [File and Live inputs](#monitor-a-live-transport-stream). The current numbered release is Beta 14.
+
 Mac build 14.0 brings the four Beta 14 development steps into one app. [Save both copies, rate them blind and check an export](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck). The in-app edit preview is silent. Rendering with audio requires the command-line helper and a supported master.
 
 This build also includes **Show gaps** and [GSI 🇺🇸 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
@@ -10,11 +12,23 @@ Open **Analyzers → Set up a local model** to check the Mac. On a supported Mac
 
 Use **Choose file** on each deck to select the desired transport program. The Mac makes a temporary playback copy, retaining compatible audio when possible. A re-encoded playback proxy cannot be used as an original in VMAF. **Scan A** and **Scan B** on Mac inspect raw packets only.
 
-Build 12.9 added a [two-bitrate experiment](../../EXPERIMENTS.md#test-two-bitrates) to the shared report. Local tapes can retain the cited pair and two rates. Earlier tapes open without a proposal. Open **File → New Encoding Experiment…** to [edit a recipe](../../EXPERIMENTS.md#first-run-on-a-mac), inspect [broadcast and streaming recordings](../../ANALYZERS.md) and keep local media in TapeDeck. The app retains the native encoder. It supports [portrait and rotated phone recordings for VMAF](../../NATIVE-VMAF.md#phone-recordings). It includes [scene review](../../ANALYZERS.md#review-markers), TapeDeck and [automatic analyzer defaults for TS recordings](../../ANALYZERS.md). The app uses the shared web player. The optional Candle CLI and live sampling commands run separately.
+Build 12.9 added a [two-bitrate experiment](../../EXPERIMENTS.md#test-two-bitrates) to the shared report. Local tapes can retain the cited pair and two rates. Earlier tapes open without a proposal. Open **File → New Encoding Experiment…** to [edit a recipe](../../EXPERIMENTS.md#first-run-on-a-mac), inspect [broadcast and streaming recordings](../../ANALYZERS.md) and keep local media in TapeDeck. The app retains the native encoder. It supports [portrait and rotated phone recordings for VMAF](../../NATIVE-VMAF.md#phone-recordings). It includes [scene review](../../ANALYZERS.md#review-markers), TapeDeck and [automatic analyzer defaults for TS recordings](../../ANALYZERS.md). The app uses the shared web player. The optional Candle CLI runs separately.
 
 The Mac app wraps the [shared GroovyVideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
 Use **TapeDeck** to open a local tape folder or save the active selection, just as in the File menu. **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
+
+## Monitor a live transport stream
+
+In the Mac preview, switch from **File** to **Live** in the title bar or choose **File → Live Input** (⌘L). File is the default. Switching modes pauses file playback and keeps the decks. No socket opens until you choose **Start capture**.
+
+1. Choose **UDP** or **RTP**. Enter the local IPv4 address and port receiving the feed, such as `127.0.0.1:5000`. For a multicast group, enter the group and port in that field and this Mac’s interface IPv4 address in the field that appears. Use a port from 1024 through 65535.
+2. To restrict the sender, enter its IPv4 address and source port. Otherwise the first valid sender wins. The receiver expects complete 188-byte TS packets. RTP requires payload type 33 and keeps one SSRC.
+3. Set 1–30 seconds. Choose **Start capture** on a feed you are authorized to receive. Cancel or return to File to discard a running capture. Each recording stops at the duration, 32 MiB sample limit or [receiver input limits](../../tools/transport-iat/README.md).
+4. Hover over a quarter-second window to see its mean and peak datagram spacing and traffic. Click to hold a window, use the arrow keys to step and choose **Latest** to follow. A blank interval means no timing measurement. A skipped RTP sequence number can still arrive late. The socket clock includes buffering and scheduling. Kernel drops are unknown.
+5. Choose **Open recording** for playback in a new File window or **Inspect packets** for raw MPEG-TS analysis, including PCR spacing. Program playback needs local FFmpeg and FFprobe plus a decodable keyframe. **Save TS** writes the accepted packets to a new local file. Save before replacing a sample or closing its window. The TS file alone cannot reconstruct the network arrival graph.
+
+Live has no VMAF path. Run VMAF only on compatible completed files. The browser player continues to work with recordings and never opens these sockets.
 
 ## Compare different sizes
 
@@ -185,7 +199,7 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 
 ## Build from a checkout or source archive
 
-Use macOS 14 or later, Apple Command Line Tools with Swift, and Python 3.9 or newer. Start at the repository root. No player downloads, website credentials or Git history are needed.
+Use macOS 14 or later, Apple Command Line Tools with Swift, Python 3.9 or newer and Rust 1.74 or newer. The universal build needs both Rust targets. With rustup, use `rustup target add aarch64-apple-darwin x86_64-apple-darwin`. A single-architecture preview only needs the matching Rust target. Start at the repository root. No player downloads, website credentials or Git history are needed.
 
 ```sh
 python3 desktop/macos/tests/test_assets.py
@@ -193,6 +207,8 @@ python3 desktop/macos/build.py
 python3 desktop/macos/scripts/test-server.py
 python3 desktop/macos/scripts/package-app.py
 ```
+
+The signed receiver is built from [transport-iat](../../tools/transport-iat/) and placed in `Contents/Helpers` outside the player. No Rust installation is required to launch a built copy. To check the receiver and controls, run `python3 -IB desktop/macos/tests/live-receiver/check.py` and `python3 -IB desktop/macos/tests/live-panel/check.py`. These checks use generated video, FFmpeg with libx264 and local loopback sockets.
 
 For a separate app identity that can coexist with an installed demo, run `python3 desktop/macos/build.py --preview --output-dir dist`. Package that copy with `python3 desktop/macos/scripts/package-app.py --app desktop/macos/dist/VideoBench.app`. Copy it as **VideoBench Preview.app** in your user Applications folder.
 

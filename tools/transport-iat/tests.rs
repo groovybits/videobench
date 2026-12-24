@@ -52,6 +52,32 @@ fn explicit_destination_and_limits() {
 }
 
 #[test]
+fn progress_requires_opt_in_and_never_drains_counters() {
+    let base = "--listen 127.0.0.1:5000 --mode udp";
+    assert!(!config(base).unwrap().progress);
+    assert!(config(&format!("{base} --progress yes")).unwrap().progress);
+    for bad in [
+        "--progress",
+        "--progress maybe",
+        "--progress yes --progress yes",
+    ] {
+        assert!(config(&format!("{base} {bad}")).is_err());
+    }
+    let mut f = flow("udp");
+    f.receive(peer(1), &packet(0), 1);
+    let first = f.report("progress", Duration::from_millis(250));
+    assert!(first.contains(r#""stop":"progress","elapsed_ms":250"#));
+    assert_eq!(first.matches(r#""datagrams":"#).count(), 1);
+    assert!(!first.contains("127.0.0.1"));
+    let idle = f.report("progress", Duration::from_millis(500));
+    assert!(idle.contains(r#""datagrams":0,"intervals":0,"min_ns":null"#));
+    f.receive(peer(1), &packet(1), 2 * WINDOW_NS + 1);
+    let last = f.report("deadline", Duration::from_secs(1));
+    assert!(last.contains(r#""accepted":2"#));
+    assert_eq!(f.stats.iat.window().min_ns, Some(2 * WINDOW_NS));
+}
+
+#[test]
 fn whole_datagrams_only() {
     let mut f = flow("udp");
     let data = [packet(0), packet(1)].concat();
