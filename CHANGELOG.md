@@ -1,5 +1,15 @@
 # Perception Studio changes
 
+## After 0.2.0
+
+* File checks start enabled where applicable. [Analyzers](ANALYZERS.md#set-up-your-checks) previews a preset or typed goal before applying it. Choose VMAF during a comparison or add it from the report. Live inputs skip offline scoring.
+* **GSI 🇺🇸** separates report review from MPEG-TS pattern detection. Device checks show a result on each attempt. Local installs can [start a small Ollama model](ANALYZERS.md#use-ollama) with Docker or Podman and use it to choose a first finding.
+* Controls show press, focus and busy states. Speaker level shows a percentage. Resetting a deck already at zero preserves the analysis. Gap notes open the pictures and CSV exports acknowledge the request.
+* WebKit can retry a supported SDR encode through the local decoder when the first path changes its color tags. The retry still has to pass color checks.
+
+* Browser encodes now keep a compatible AAC track from the original MOV or MP4, including its timing. Choose silent output under **Advanced settings**. Each result reports what happened to the audio. [See the limits and packet checks](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser).
+* The [feature guide](https://ensomnia.net/lab/features/) groups 12 tasks by what you want to check.
+
 ## 0.2.0 · First stable suite
 
 * [Open the player](https://ensomnia.net/lab/videobench/) to compare encodes, review gaps, score finished files and inspect MPEG transport recordings.

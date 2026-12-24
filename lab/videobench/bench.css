@@ -405,3 +405,58 @@ radial-gradient(circle at center,#0a1115 0 4px,#797963 4.5px,#fffced 5.5px,trans
 #analysis-range{grid-column:1/-1;grid-template-columns:auto minmax(72px,1fr) auto;--channel:#9cf1dc;margin:0;padding:10px 10px 0}
 #analysis-range input::placeholder{color:#c6d3df;opacity:1}
 @media(max-width:380px){#analysis-range label{max-width:82px}}
+
+/* Shared player and tools controls. Keep hit areas and image pixels fixed. */
+@media screen {
+  :is(button,select,summary,a[href],.select-file,.pick,label:has(input:is([type=checkbox],[type=radio]))) {
+    touch-action:manipulation;
+    -webkit-tap-highlight-color:#87e6cc33;
+  }
+  select:enabled,label:has(input:is([type=checkbox],[type=radio]):enabled){cursor:pointer}
+  :is(button,select,input,textarea,summary,a[href],[role=slider]):focus-visible {
+    outline:3px solid var(--channel,var(--aqua));outline-offset:2px;
+  }
+  /* Keep keyboard rings inside scrolling and clipped rails. */
+  :is(.pv-filmstrip,.bay ol,.selector) :is(button,summary):focus-visible {
+    outline:2px solid #fff;outline-offset:-3px;
+  }
+  .selector button[aria-selected=true]:focus-visible{outline-color:#103c36}
+  :is(button:enabled,select:enabled,.tool-links a,.open-bench):not([aria-disabled=true]):active {
+    box-shadow:inset 0 3px 6px #02090970;
+    transition:none;
+  }
+  :is(button,select):enabled:not([aria-disabled=true]):active:not(:focus-visible),
+  label:active input:is([type=checkbox],[type=radio]):enabled {
+    outline:2px solid currentColor;outline-offset:-2px;
+  }
+  :is(summary,a[href],.select-file):active{text-decoration:underline;text-underline-offset:.18em}
+  .pick:has(input:enabled:active),.pv-film-row button:enabled:active,
+  :is(.pv-chart,.pa-chart,.q-trace,.cd-rail,.seekable,.vm-trace,canvas[role=slider]):active {
+    outline:2px solid var(--channel,var(--aqua));outline-offset:-2px;
+  }
+  input[type=range]:enabled:not(#split){cursor:grab}
+  input[type=range]:enabled:not(#split):active{cursor:grabbing;accent-color:#fff;filter:drop-shadow(0 0 3px #87e6ccaa)}
+  #wipe:has(#split:is(:active,:focus-visible)) .divider i {
+    color:#092721;background:var(--aqua);box-shadow:0 0 0 2px #081816,0 0 8px var(--aqua);
+  }
+  :is(button,input,select,textarea):disabled,[aria-disabled=true],.pick:has(input:disabled) {
+    cursor:not-allowed;filter:saturate(.35);
+  }
+  #encoder-view [inert]{opacity:.62}
+  /* Busy work has its own cue. Leave Cancel available. */
+  :is(#ollama-find,#model-check,#model-install,#gap-model):disabled,
+  [aria-busy=true],#vmaf-feedback[data-state=busy],#encoder-view:has(#encoder-stop:not([hidden])) #encoder-progress,
+  .bench:has(#stop:not([hidden])) + #status:not(.problem) {
+    cursor:progress;box-shadow:inset 3px 0 var(--warm);filter:none;
+  }
+}
+@media screen and (hover:hover) and (pointer:fine) {
+  :is(button,select):enabled:not([aria-disabled=true]):not(:active):not(:focus-visible):hover {
+    outline:1px solid var(--channel,var(--aqua));outline-offset:-1px;
+  }
+  summary:hover{text-decoration:underline;text-underline-offset:.18em}
+}
+@media screen and (prefers-reduced-motion:reduce) {
+  .key:enabled:active,.scrub button:enabled:active,
+  :is(#quality-panel,#signals-panel) button:is(:active,[aria-pressed=true]){transform:none}
+}

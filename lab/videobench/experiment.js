@@ -358,7 +358,7 @@ export function modelOptions(images=false) {
 
 // Send only fixed categories to the Mac app. A new or unrecognized report
 // line leaves all measured notes in their original order.
-function nativeNoteKey(line) {
+export function nativeNoteKey(line) {
     if (typeof line!=='string') return null;
     if (line.startsWith('No matching pictures were accepted.')) return 'noPairs';
     if (/^\d+ preview pairs · \d+ unpaired range/.test(line)) return 'gap';
@@ -400,20 +400,29 @@ export function mountModelSetup($) {
         ['downloading','downloading'],['unavailable','unavailable']]);
     const native=!!globalThis.webkit?.messageHandlers?.videoBenchCapture;
     $('model-help').textContent=native ?
-        'Measured notes and gap pictures work without a model. Apple Intelligence can prioritize text notes on this Mac. Only the types of observations are used. The app cannot install the model or change your settings.' :
-        'Measured notes and gap pictures work without a model. A local model can prioritize notes or suggest what to inspect. Downloads can use several GB. Use an unmetered connection. Your clips stay on this device.';
-    let request=null;
-    async function refresh(message='') {
+        'Measured notes work without a model. Apple Intelligence can rank them by the type of finding on this Mac.' :
+        'Measured notes work on this device. Built-in models can suggest a first check. Optional downloads may use several GB.';
+    const result=$('model-result'), action=$('model-action'), use=$('model-use');
+    let request=null, attempts=0, ready=false;
+    async function refresh(message='',manual=false) {
         if (check.disabled) return;
+        const number=++attempts;
         check.disabled=true;
-        install.hidden=true;
+        check.textContent='Checking…';
+        result.setAttribute('aria-busy','true');
+        action.textContent='Device check '+number+' in progress…';
+        install.hidden=use.hidden=true;
+        ready=false;
+        let timeout;
         request=null;
         status.textContent=native?'Checking the on-device text model…':'Checking text and image support…';
         try {
+            if (manual) result.scrollIntoView({block:'nearest'});
             if (native) {
                 const state=await nativeModelRequest({op:'modelAvailability'});
+                ready=state==='available';
                 const messages=new Map([
-                    ['available','Text · ready. In Report, select Local language model to prioritize notes.'],
+                    ['available','Text · ready. Apple Intelligence can prioritize your findings.'],
                     ['disabled','Apple Intelligence is off. You can enable it in System Settings → Apple Intelligence & Siri.'],
                     ['preparing','The on-device model is not ready. Check again later.'],
                     ['ineligible','This Mac is not eligible for Apple Intelligence.'],
@@ -424,13 +433,21 @@ export function mountModelSetup($) {
             }
             const model=globalThis.LanguageModel;
             if (typeof model?.availability!=='function' || typeof model.create!=='function') {
-                status.textContent='The browser model API is unavailable here. For optional model help, try desktop Chrome on a supported computer.';
+                status.textContent='No built-in model here. Measured notes are ready. The browser model API is unavailable on this device.';
                 return;
             }
             const options=[modelOptions(),modelOptions(true)];
-            const states=await Promise.all(options.map(async config=>{
-                try {return await model.availability(config);} catch {return null;}
-            }));
+            const states=await Promise.race([
+                Promise.all(options.map(async config=>{
+                    try {return await model.availability(config);} catch {return null;}
+                })),
+                new Promise(resolve=>{timeout=setTimeout(()=>resolve(null),8000);})
+            ]);
+            if (!states) {
+                status.textContent='The browser did not respond. You can retry or keep using measured notes.';
+                return;
+            }
+            ready=states[0]==='available';
             const [text,image]=states.map(state=>labels.get(state) ?? 'could not check');
             status.textContent=message+'Text · '+text+'. Images · '+image+'.';
             // One explicit click authorizes one session. An image-capable
@@ -445,12 +462,31 @@ export function mountModelSetup($) {
             } else if (!states.includes('available')) {
                 status.textContent+=' Try desktop Chrome on a supported computer with enough free space.';
             }
-            if (states[0]==='available') status.textContent+=' In Report, select Local language model to prioritize notes.';
+            if (ready) status.textContent+=' You can use this model to prioritize findings.';
             if (states[1]==='available') status.textContent+=' Use Ask local vision model after inspecting a gap.';
-        } finally { check.disabled=false; }
+        } catch {
+            status.textContent='Unable to check model support. Retry or use measured notes.';
+        } finally {
+            clearTimeout(timeout);
+            action.textContent='Device check '+number+' · '+(ready?'Built-in text model ready':request?'Download available':'Measured notes ready');
+            result.setAttribute('aria-busy','false');
+            use.hidden=false;
+            use.textContent=ready?'Use built-in model':'Use measured notes';
+            check.textContent='Check again';
+            check.disabled=false;
+            if (manual && panel.open && dialog.open) result.scrollIntoView({block:'nearest'});
+        }
     }
+    use.onclick=()=>{
+        const mode=$('gi-model');
+        mode.value=ready?'local':'standard';
+        mode.dispatchEvent(new Event('change'));
+        action.textContent=ready?'Built-in model selected':'Measured notes selected';
+        status.textContent='Choose Done, then Report → GSI 🇺🇸 → Explain results.';
+        result.scrollIntoView({block:'nearest'});
+    };
     panel.addEventListener('toggle',()=>{if (panel.open && dialog.open) refresh();});
-    check.onclick=()=>refresh();
+    check.onclick=()=>refresh('',true);
     $('model-open').onclick=()=>{
         if (!dialog.open) $('options-open').click();
         if (!dialog.open) return;
@@ -464,6 +500,8 @@ export function mountModelSetup($) {
         const {model,options}=request;
         request=null;
         check.disabled=install.disabled=true;
+        use.hidden=true;
+        action.textContent='Preparing model…';
         meter.removeAttribute('value');
         meter.hidden=false;
         status.textContent='Waiting for the browser to prepare the model…';

@@ -24,7 +24,7 @@ Can a smaller file keep the detail in a camera pan?
 
 **Beta 14 development build.** Start with a master in A. Keep the original file. The player creates both copies before replacing B.
 
-1. **Browser** · In **Encode → Advanced settings**, enter a target and a different **Second target (kb/s)**. For example, try 1,500 and 4,000. Leave the second field empty for one copy. The two copies use the same picture size and the lower rate goes into B1. WebCodecs encodes the complete video without audio.
+1. **Browser** · In **Encode → Advanced settings**, enter a target and a different **Second target (kb/s)**. For example, try 1,500 and 4,000. Leave the second field empty for one copy. The two copies use the same picture size and the lower rate goes into B1. WebCodecs encodes the whole video. The player copies compatible AAC into both files without re-encoding it.
 2. **Mac** · In **Encode → Advanced settings**, set up one variant, choose **Add** and edit the second. Use two settings such as CRF 22 and CRF 28. The player keeps your chosen order. On either platform, you can also start from the [two-rate test](#test-two-bitrates).
 3. **Measure** · Run **Compare clips** on B1, switch the B selector to B2 and compare again. Check how many samples matched and how many were unpaired on each deck. You can save before comparing. The archive marks missing comparisons explicitly.
 4. **Save** · Choose **TapeDeck → Save both encodes**. Give the browser tape a name or choose a private folder on Mac. Each save makes a new copy of the master and both outputs. **Save active only** keeps just the current A/B selection. Two manually loaded files in B do not establish an encoder recipe.
@@ -113,10 +113,11 @@ In Beta 13, load a local master into A and an encode into B. Choose **Compare cl
 
 * Choose one completed, non-fragmented H.264 or HEVC MOV or MP4. The phone decoder handles progressive, square-pixel BT.709 SDR and limited BT.2020 HLG, up to 3840 × 2160 in either orientation. Mirrors and custom angles require an upright export. Missing SDR tags are reported as an assumption.
 * The browser needs HTTPS or localhost and WebCodecs H.264 encoding. The whole input must fit all three limits of 256 MiB, 120 seconds and 3,600 pictures. At 60 fps, 3,600 pictures cover one minute.
-* The output is a video-only 8-bit H.264 MP4 up to 64 MiB. Custom dimensions must be even, between 16 and 1,920 pixels, with at most 2,073,600 pixels total. The target range is 1–20,000 kb/s. Lower the target or shorten the recording if the file grows too large.
+* **Keep original audio when compatible (AAC)** is on by default. Turn it off under **Advanced settings** for a silent copy. One continuous, unencrypted mono or stereo AAC-LC track with a supported clock can pass through. The video targets exclude audio. The file size includes it. Each result says whether it kept the sound. If the source has multiple tracks, unsupported timing or audio that would push the file over 64 MiB, the player saves video only and explains why. Check the status before sharing a recording.
+* The output is an 8-bit H.264 MP4 up to 64 MiB. Custom dimensions must be even, between 16 and 1,920 pixels, with at most 2,073,600 pixels total. The target range is 1–20,000 kb/s. Lower the target or shorten the recording if the file grows too large.
 * **Run VMAF** is a separate step. The [HLG signal diagnostic](NATIVE-VMAF.md#phone-recordings) uses the base layer and omits dynamic HDR metadata. A successful encode can still have too few distinct pictures to match. In that case the player withholds the score.
 
-Run `node tests/ui/phone-encode.cjs` with Chrome, Playwright and FFmpeg to reproduce the [rotation, pixel, timing and color checks](tests/ui/phone-encode.cjs) on generated recordings.
+Run `node tests/ui/quick-codec.cjs` to compare the original AAC packets and their timing with each browser copy. Run `node tests/ui/phone-encode.cjs` with Chrome, Playwright and FFmpeg to reproduce the [rotation, pixel, timing and color checks](tests/ui/phone-encode.cjs) on generated recordings.
 
 ### Save a recipe for Mac or CLI
 

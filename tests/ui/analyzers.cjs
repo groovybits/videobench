@@ -20,12 +20,19 @@ require('./local-player.cjs')(async(page,fixture)=>{
     }
     assert(await q('auto-mux').isChecked());
     assert(!await q('auto-vmaf').isChecked());
-    assert(!await q('auto-audio').isChecked());
+    assert(await q('auto-audio').isChecked());
     await q('options-open').click();
+    assert(await q('auto-ai').isChecked());
+    await q('setup-request').fill('not sure');
+    assert(await q('setup-apply').isDisabled());
+    assert.match(await q('setup-proposal').textContent(),/Try Everything/);
+    await page.getByRole('button',{name:'Everything',exact:true}).click();
+    assert(await q('setup-apply').isEnabled());
+    assert.match(await q('setup-proposal').textContent(),/VMAF on/);
     await q('setup-request').fill('check audio sync and packet errors, skip VMAF');
-    await q('setup-suggest').click();
+    assert(await q('setup-apply').isEnabled());
     await q('setup-proposal').filter({hasText:/Audio on/}).waitFor();
-    assert(!await q('auto-audio').isChecked());
+    assert(await q('auto-audio').isChecked());
     await q('setup-apply').click();
     assert(await q('auto-audio').isChecked());
     assert(!await q('auto-vmaf').isChecked());
@@ -51,7 +58,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     for(let i=10;i<20;i++) bytes[188*i+1]|=128;
     await q('ts-scan-a').setInputFiles({name:'test.ts',mimeType:'video/mp2t',buffer:bytes});
     await q('pattern-a').filter({hasText:/GSI 🇺🇸/}).waitFor();
-    assert.match(await q('pattern-a').innerText(),/Cause unknown/);
+    assert.match(await q('pattern-a').innerText(),/of 96 sections by packet position.*Cause unknown/);
     await options({ai:false});
     assert(await q('ts-patterns').isHidden());
     await q('clear').click();
@@ -74,6 +81,23 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await page.locator('#gi-review summary').click();
     await q('gi-read').click();
     assert.match(await q('gi-notes').innerText(),/47 picture pairs contributed/);
+    await q('zero-a').click();
+    assert.match(await q('action-receipt').innerText(),/already at the beginning/);
+    await q('back-b').click();
+    assert.match(await q('action-receipt').innerText(),/Deck B/);
+    assert.match(await q('report-quality').innerText(),/47\/48/);
+    await q('speaker-level').focus();
+    await q('speaker-level').press('ArrowRight');
+    assert.equal(await page.locator('.speaker-percent').innerText(),'66%');
+    const file=page.waitForEvent('download');
+    await q('download').click();
+    assert.equal((await file).suggestedFilename(),'videobench-pairs.csv');
+    assert.match(await q('action-receipt').innerText(),/Download requested/);
+    const gap=q('gi-notes').locator('button').filter({hasText:/unpaired range/});
+    if (await gap.count()) {
+        await gap.first().click();
+        await q('gap-result').waitFor();
+    }
     await q('tab-picture').click();
     await page.locator('.pv-filmstrip summary').click();
     await page.locator(".pv-film-frame").first().waitFor();

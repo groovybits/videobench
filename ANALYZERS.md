@@ -8,22 +8,20 @@ In **Report → GSI 🇺🇸 → Explain results**, inspect the matched preview 
 
 ## Set up your checks
 
-Choose a recorded `.ts` on either deck. **Transport stream**, **Audio and A/V drift** and **GSI 🇺🇸 · TS error patterns** start enabled. An explicit change, including an applied suggestion, takes precedence for the rest of this session. Removing the last recording restores untouched defaults.
+1. Open [Analyzers](https://ensomnia.net/lab/videobench/#analyzers). For files, picture, timing and audio checks are ready. Transport scanning and packet pattern checks start on compatible TS recordings. You can change the switches for this session.
+2. Tap **Everything** to include automatic offline VMAF. Or type “Check everything except VMAF”. The four switch states update as you type. Read the preview and choose **Apply settings → Done**. Presets and recognized words work offline. You can also change individual switches.
+3. Load related clips and choose **Compare clips**. Unless you already chose a VMAF setting, eligible pairs offer **Add VMAF** or **Later**. You can add it during comparison or from the finished report. A one-time choice leaves your defaults unchanged. Use **Inspect** for a single clip.
 
-**MPEG-TS → VMAF** is optional. Check **VMAF after program selection** before loading the second file in the browser. On Mac, load both compatible recordings with **Choose file** and check **VMAF after Compare**. For an existing pair choose **Run VMAF** in MPEG-TS at any time after analysis. Scoring reads the full local files and requires one supported video track in each. A converted Mac preview cannot stand in for the original.
-
-Browser multiplex selections contain video only. Audio needs a playable soundtrack. Audio runs after Inspect or Compare on playable decks. The Mac **Scan A** and **Scan B** buttons inspect packets only. Use the deck pickers for audio or quality. URL inputs never start these offline passes.
-
-Open **Analyzers**. Try “check audio sync and packet errors, skip VMAF”. Choose **Suggest settings**, read the four switches, then choose **Apply** or set them yourself. This first guide recognizes keywords locally. It never sends instructions to an encoder, a social account or a remote model. Check the proposed switches before applying them.
+Browser multiplex selections contain video only. Audio needs a playable track. On Mac use the deck pickers for playback, audio and quality. **Scan A** and **Scan B** read packets only. Choose **VMAF after program selection** before a second compatible TS recording in the browser, or **VMAF after Compare** on Mac. HLS samples skip offline audio and VMAF. A completed direct file download in the browser can use both checks. Native scoring needs the original files.
 
 | Switch | What it reads | When it works |
 | --- | --- | --- |
 | Transport stream | Original packets, program tables and clocks | On by default for TS recordings. Uncheck to cancel or skip a scan. **Scan A** and **Scan B** still work. |
-| Audio and A/V drift | Available rendered soundtracks | On for TS recordings after Inspect or Compare on local files. Each track can take its playing time. Use **Audio** to cancel. Drift requires matching pictures and distinct shared sound. |
+| Audio and A/V drift | Available rendered soundtracks | On after Inspect or Compare for recordings with playable audio. Each track can take its playing time. Use **Audio** to cancel. Drift requires matching pictures and distinct shared sound. |
 | VMAF | Matched pictures from two completed local files | Optional after Compare or a browser TS scan. The [scoring profile](NATIVE-VMAF.md) applies to the full files. No live VMAF. |
 | GSI 🇺🇸 transport hints | Error counts by position in the recording | On for TS recordings. A [small model](tools/transport-ai/README.md) can flag clustered, recurring or distributed errors. It cannot diagnose the network. |
 
-The **Report** links to the available readings. Select **What should I check?** for plain-language notes. With two or more observations, an optional installed browser language model can suggest which one to read first. Only an existing note can be selected. No language model is downloaded. The standard order remains available on every supported browser. [Compare local selectors](tools/transport-ai/explain/README.md) on generated questions.
+The **Report** links to the available readings. Select **What should I check?** for plain-language notes. With two or more observations, an optional local language model can suggest which one to read first. Only an existing note can be selected. The player never downloads a language model automatically. The standard order remains available on every supported browser. [Compare local selectors](tools/transport-ai/explain/README.md) on generated questions.
 
 ## Choose a transport program
 
@@ -39,11 +37,30 @@ Run the generated [selector and clock check](tests/ts-video.mjs) with `node test
 
 ## Local model setup
 
-Open **Analyzers → Set up a local model**, or **Report → GSI 🇺🇸 → Set up a model**. Measured notes, picture checks and the small bundled TS classifier are ready without a language model. Text assistance can place one existing observation first. It cannot change a score, edit a tape or run an experiment.
+Open **Analyzers → Optional model for report review**, or **Report → GSI 🇺🇸 → Set up a model**. Measured notes, picture checks and the small bundled TS classifier are ready without a language model. Text assistance can place one existing observation first. It cannot change a score, edit a tape or run an experiment.
 
-* A browser with the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) checks text and image support separately. Choose **Download** only if offered. The browser manages the download and storage. It can require several GB. Then select **Local language model** and **Explain results**. The optional image check appears when inspecting a gap.
+* A browser with the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) checks text and image support separately. Choose **Download** only if offered. The browser manages the download and storage. It can require several GB. Then select **Use built-in model** and **Explain results**. The optional image check appears when inspecting a gap.
 * On an eligible Mac running macOS 26, the desktop app checks the [Apple on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel). If needed, enable Apple Intelligence in System Settings and check again after setup. Only predefined observation categories enter that model. Mac image comparisons use local measurements.
 * If the current phone or browser does not expose an eligible model, use **Measured notes**. Installing another app does not expose its model to a web page.
+
+## Use Ollama
+
+The Mac app and a local browser install can use a trusted Ollama service on the same computer. This is on [main](https://github.com/groovybits/videobench), after 0.2.0. The public site never looks for a local server. For mobile and public web, measured notes remain available.
+
+1. If you have Ollama running with local GGUF weights, skip setup. Otherwise start Docker or Podman. Run `./tools/start-local-model.sh` from the checkout. First use downloads a pinned [community CPU image](https://github.com/alpine-docker/ollama) and [Qwen 2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b), about 398 MB for the model. It keeps the weights in a named volume. See [Compose setup](compose.model.yaml) for the manual alternative.
+2. Open the Mac app or [start the player locally](HOME.md) from the same source. In **Analyzers → Optional model for report review**, choose **Find models**. Select a local text model. Choose **Done**.
+3. After analysis choose **Report → GSI 🇺🇸 → Explain results**. With at least two findings, the model can suggest which one to read first. The status names the source of the choice. One finding needs no ranking. Return to **Measured notes** to use the original order. The choice resets when you reload.
+4. Stop the optional helper with `podman stop perception-studio-model` or `docker stop perception-studio-model`. The next start reuses the model.
+
+The helper disables [Ollama cloud features](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features). For an existing service, verify its configuration yourself. The player contacts only the loopback service. It sends predefined categories such as “Unpaired preview pictures”. A response can only pick one listed finding. Model errors, timeout and unknown suggestions leave measured notes available. See the [controlled test](tests/ui/ollama.cjs).
+
+## What the packet model sees
+
+The MPEG-TS scanner reads each complete 188-byte packet in a supported recording. It checks continuity, transport error flags, table checksums and malformed packets. A packet may trigger several events. The graph divides the recording into 96 sections by packet position. With 96,000 packets each section covers 1,000. Duration can vary.
+
+The small bundled model looks at the distribution of those counts. It needs at least 960 packets and four errors to look for a cluster, separate bursts or a spread of errors. Its training examples are synthetic. Inspect the highlighted area for a visible hitch or a break in sound. This pattern cannot prove packet loss on a network. Arrival timing requires a live capture.
+
+**Report → GSI 🇺🇸** is the broader review. It draws on the available picture pairs, gaps, audio, transport and offline quality readings. Language models can help order these notes. They never set the scores.
 
 ## Inspect gap pictures
 

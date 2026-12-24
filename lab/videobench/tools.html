@@ -34,7 +34,7 @@
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench tools","description":"Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up VideoBench at home with Docker, Podman or Python.","url":"https://ensomnia.net/lab/videobench/tools.html","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and a modern browser.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260,"caption":"VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.","contentUrl":"https://ensomnia.net/lab/videobench-v1.jpg"},"headline":"VideoBench · Tools and setup | Perception Studio","publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."},"isAccessibleForFree":true,"featureList":["Local player setup","FFmpeg command builder","Quality report viewer","Signal report viewer"]}</script>
-<link rel="stylesheet" href="./bench.css?v=beta10">
+<link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./quality.css?v=stable020">
 <link rel="stylesheet" href="./cadence.css?v=console1">
@@ -91,7 +91,7 @@
       <p>In <b>Picture → Edit reference A</b>, set in and out points. Review each change before approving it. Play the silent preview and save an edit decision list for the <a href="https://github.com/groovybits/videobench/blob/suite-v0.2.0/EXPERIMENTS.md#render-an-approved-list-locally">local renderer</a>. Keep the list with the exact original.</p>
       <p>Try <b>Balanced</b> in the browser and save the MP4. Make a second copy with <b>Smaller file</b>. Compare each against the same master. Check which frames matched before comparing scores, then use the wipe to see whether the smaller file lost detail in motion.</p>
       <p>To repeat the test, edit the variants under <b>Encode → Advanced settings → Prepare a Mac or command-line recipe instead</b>. Export the settings and run the recipe on the Mac or with the <a href="https://github.com/groovybits/videobench/blob/main/EXPERIMENTS.md">experiment command</a>.</p>
-      <p>Today, <b>What should I check?</b> points to measured observations. Optional local models can flag packet error patterns or put an existing note first. You choose and edit the recipe.</p>
+      <p>In <a href="./#analyzers">Analyzers</a>, choose <b>Everything → Apply settings → Done</b> to include offline VMAF. Or decide when you compare. <b>Report → GSI 🇺🇸 → Explain results</b> reviews available measurements. A separate detector looks for bursts of errors in TS recordings. You can <a href="https://github.com/groovybits/videobench/blob/main/ANALYZERS.md#use-ollama">set up a local model</a> to suggest which finding to check first.</p>
       <p>Use the Mac app or container to capture a short sample from a live feed. Run VMAF on finished files. See the <a href="https://ensomnia.net/lab/roadmap/">release roadmap</a> for future work.</p>
     </details>
     <details><summary>Reading the comparison</summary>

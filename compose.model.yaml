@@ -1,0 +1,40 @@
+# Optional. For a one-step setup with or without Compose, run tools/start-local-model.sh.
+# Manual Compose setup (from this directory):
+#   docker compose -f compose.yaml -f compose.model.yaml up -d --wait model
+#   docker exec perception-studio-model ollama pull qwen2.5:0.5b
+services:
+  model:
+    # Ollama 0.40.25, community CPU-only package (github.com/alpine-docker/ollama).
+    # Multi-architecture index for linux/arm64 and linux/amd64. The helper reads this pin.
+    image: docker.io/alpine/ollama@sha256:7de3b6f4ff618a6002504219c42baa6155ea774793635577b77daf31f76a294a
+    container_name: perception-studio-model
+    labels:
+      net.ensomnia.perception-studio.model: "1"
+    ports:
+      - "127.0.0.1:11434:11434"
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: "1m"
+    volumes:
+      - model-data:/root/.ollama
+    networks: [model]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=128m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 192
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: "no"
+volumes:
+  model-data:
+    name: perception-studio-model-data
+    labels:
+      net.ensomnia.perception-studio.model: "1"
+networks:
+  model: {}

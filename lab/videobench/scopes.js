@@ -243,7 +243,10 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     // The demo tones peak near 0.66. Keep listening levels at the original
     // gentle 0.055 ceiling without scaling the samples sent to the graphs.
     const demoGain=()=>level()/12;
+    const percent=make('output',volume.value+'%','speaker-percent');
+    percent.htmlFor.add(volume.id);
     volume.oninput=()=>{
+        percent.textContent=volume.value+'%';
         source?.listen(sound, level());
         if(audio)audio.volume=level();
         if(toneSource)gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.012);
@@ -346,6 +349,14 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         toneSource.connect(gain);
         toneSource.start(0,sourceTime());
     }
+    function resumeAudio() {
+        const active=audio, stamp=token;
+        active.play().catch(()=>{
+            if (stamp!==token || active!==audio || !playing) return;
+            silence();
+            hint.textContent='Sound paused · select a speaker to retry';
+        });
+    }
     function startAudio() {
         silence();announce();
         if(sound==='off'||!playing)return;
@@ -407,7 +418,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         const target=sourceTime(), now=performance.now();
         if (Math.abs(audio.currentTime-target)>.105 && (shift>105000 || now-correctedAt>=350)) {
             cueAudio(target);
-            if(audio.paused&&playing)audio.play().catch(()=>{});
+            if(audio.paused&&playing)resumeAudio();
         }
     }
     function clock(i){
@@ -472,7 +483,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
                 else if (toneSource) {previous=idx();cueTone(toneSource.buffer)}
                 else if (audio && audio.readyState>=1) {
                     previous=idx();cueAudio(sourceTime());
-                    if(audio.paused)audio.play().catch(()=>{});
+                    if(audio.paused)resumeAudio();
                 } else startAudio();
             }
             else {stop();return}
@@ -539,7 +550,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     }
     for(const [id,title,text] of [['a','Listen to reference A','A'],['b','Listen to encode B','B'],['off','Mute both sources','Mute']])
         sources[id]=key(speaker,'sound-'+id,title,text,()=>listen(id),id==='off');
-    speaker.append(volume,hint);buttons.push(volume);
+    speaker.append(volume,percent,hint);buttons.push(volume);
     bank.append(video,speaker);document.querySelector('.transport').append(bank);
     for(const id of ['prev','next','timeline','jump','print'])el(id)?.addEventListener(id==='timeline'?'input':'click',stop,true);
     if (!macHost) document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});

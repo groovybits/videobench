@@ -47,3 +47,11 @@ assert.deepEqual(suggestedChecks('check live VMAF, audio and error patterns').ch
 assert.equal(suggestedChecks('VMAF',true).checks.vmaf,false);
 assert.equal(suggestedChecks('publish video quality'),null);
 assert.equal(suggestedChecks('not sure'),null);
+
+assert.deepEqual(suggestedChecks('check everything').checks,{mux:true,audio:true,vmaf:true,ai:true});
+assert.deepEqual(suggestedChecks('All but VMAF').checks,{mux:true,audio:true,vmaf:false,ai:true});
+assert.deepEqual(suggestedChecks('full analysis',true).checks,{mux:true,audio:false,vmaf:false,ai:true});
+
+assert.deepEqual(suggestedChecks('skip VMAF').checks,{mux:true,ai:true,audio:true,vmaf:false});
+assert.deepEqual(suggestedChecks('turn audio off',false,{audio:true,vmaf:true,mux:false,ai:false}).checks,
+    {mux:false,ai:false,audio:false,vmaf:true});

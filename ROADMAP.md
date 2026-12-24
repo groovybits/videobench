@@ -6,6 +6,32 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
+### 0.3 · One working studio
+
+**In development from 0.2.0.** Keep the stable suite available while everyday workflows come together on main. The steps below are work items for one coordinated release.
+
+1. **Make the controls tell you what happened.** Carry the Perception Studio identity through VideoBench and TapeDeck. Follow a moving edge or a spoken word from normal playback to frame steps, audio timing and transport evidence. Show enabled, busy, completed, unavailable and retry states on web, Mac and local installs. Keep the result when a control changes nothing.
+2. **GSI 🇺🇸.** Separate the [measurement guide](ANALYZERS.md) from optional model help. Show which model ran and what it saw. Check visible fallback, cold startup, cancellation and restart. Connect advice to a measured observation and offer an editable experiment. Require the operator to start jobs. Evaluate small local models against the same cases, including cases where the evidence is insufficient.
+3. **MPEG-TS analyzer.** Follow an SPTS or a selected MPTS service from the program and PID map to timing, continuity faults, captions and cues. Correlate packet positions with pictures and sound where timestamps permit. Distinguish live arrival timing from file timing. Verify a known fault and a clean recording.
+4. **TapeDeck content management.** Catalog masters, variants, tracks, recipes, reports and history under durable identifiers. Find a tape, reopen both the exact inputs and the result, then start a new experiment. Keep local storage simple. Add a shared S3-compatible backend with MinIO as the reference deployment. Verify checksums, interrupted transfers, access boundaries and recovery against isolated test storage.
+5. **Distributed encoding.** Turn one approved recipe into a durable queue with one job per variant. Start with two container workers. Display progress, retries, cancellation and failures. Use expiring job leases and verified outputs so a worker restart cannot create duplicate published renditions. Run requested VMAF only on finished files. Cloud fleet management is separate.
+
+**0.3 is ready when** a fresh install can ingest a recording, find a packet issue, queue four variants on two workers, lose one worker mid-job, finish without duplicate outputs and reopen every verified result in the same tape after restart. Run the workflow with and without a model. Keep the fixed alignment tests as regression checks.
+
+### 0.4 · Trust the pairs
+
+Improve FrameAlign and the FFmpeg filter together on representative frame-rate conversions, field order, low motion, repeated pictures and real gaps. Separate a confident pair, a known missing picture and an ambiguous or untested interval. Stop searching when there is too little evidence or the time budget runs out. Explain why the matcher stopped.
+
+**0.4 is ready when** both engines agree on the same inputs and settings, retain known good pairs and add no wrong or duplicate pairs on the fixed comparisons. Report recoverable misses, correct abstentions, unresolved cases and time spent separately. Publish the denominator and results for each condition. Keep rare and speculative cases outside this milestone.
+
+### 0.5 · Prepare the public release
+
+Make first run, installation, updates, recovery, accessibility, privacy, licenses and support clear across the website, desktop and containers. Rehearse a clean install and an upgrade that keep tapes intact. Verify published builds and documentation against the same revision. Start free. Explore the lowest-friction iOS route using the existing player and local file workflows. Decide whether a native app is practical before committing to a store submission. Leave room for optional paid capabilities later.
+
+**0.5 is ready when** a new user can complete an example, compare a personal recording, understand the limits of the report and recover saved work using only the public instructions. Record the supported mobile path and any outstanding store requirements.
+
+### 0.2.0 · Milestone history
+
 [Beta 14](#beta-14--saved-experiments-and-exports) keeps a master and two encodes together for blind picture review, reversible cuts and local export. [Beta 15](#beta-15--live-inputs-and-archive-storage) adds bounded live capture and storage. VMAF runs only on finished recordings.
 
 | Milestone | What changes |
@@ -213,7 +239,7 @@ See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable ex
 
 ## After stable
 
-**[App stores](STORE-READINESS.md)** · Decide whether to prioritize Mac App Store, iPhone, iPad and Android builds alongside the other post-release work. Finish the shared workflows, consistent branding and a stable bug-fix release first. VideoBench remains free.
+The 0.3, 0.4 and 0.5 milestones above set the priorities. The [store checklist](STORE-READINESS.md) supports the iOS decision in 0.5. Native distribution on other stores, full playout and managed cloud capacity remain later options.
 
 ### Optional local model research
 

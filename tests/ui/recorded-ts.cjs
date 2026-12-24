@@ -12,12 +12,12 @@ require('./local-player.cjs')(async(page,fixture)=>{
     for(const side of ['a','b'])execFileSync('ffmpeg',['-nostdin','-v','error','-n','-i',fixture('sound-'+side+'.mp4'),
         '-c','copy','-bsf:v','h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0',
         fixture(side+'.ts')]);
-    await settings(true,false,false);
+    await settings(true,true,true);
     await load('b');
     await q('ts-readings').waitFor();
     await settings(true,true,true);
     await q('eject-b').click();
-    await settings(true,false,false);
+    await settings(true,true,true);
 
     await load('a');
     await q('ts-readings').waitFor();
@@ -48,7 +48,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await coverage.waitFor();
     await q('vmaf-close').click();
     await q('clear').click();
-    await settings(true,false,false);
+    await settings(true,true,true);
 
     // Respect a pre-load opt-out, then preserve explicit choices across deck changes.
     await q('options-open').click();

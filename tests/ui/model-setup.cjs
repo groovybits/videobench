@@ -74,6 +74,13 @@ require('./local-player.cjs')(async page=>{
     await page.evaluate(()=>{delete globalThis.LanguageModel;});
     await check.click();
     await status(/browser model API is unavailable/);
+    const previous=await q('model-action').innerText();
+    await check.click();
+    assert.notEqual(await q('model-action').innerText(),previous);
+    assert.equal(await q('model-result').getAttribute('aria-busy'),'false');
+    await q('model-use').click();
+    assert.equal(await q('gi-model').inputValue(),'standard');
+    assert.match(await q('model-action').innerText(),/Measured notes selected/);
     assert(await install.isHidden());
     assert.match(await q('model-help').innerText(),/Measured notes/);
     await q('options-close').click();
@@ -100,6 +107,8 @@ require('./local-player.cjs')(async page=>{
     await page.evaluate(()=>{nativeTest.status='available';});
     await check.click();
     await status(/Text · ready/);
+    await q('model-use').click();
+    assert.equal(await q('gi-model').inputValue(),'local');
     assert(await install.isHidden());
     const indices=await page.evaluate(async()=>{
         const {rankNativeNotes}=await import('./experiment.js');

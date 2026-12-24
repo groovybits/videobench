@@ -146,20 +146,29 @@ export async function prioritizeNotes(items, engine=globalThis.LanguageModel) {
 
 // This local phrase matcher can only propose four switches. It does not
 // execute text, contact a service or take a publishing action.
-export function suggestedChecks(text,online=false) {
+export function suggestedChecks(text,online=false,current={mux:true,ai:true,audio:true,vmaf:false}) {
     const words=String(text).toLowerCase().replaceAll('’',"'");
     if (words.length>240 || /\b(?:send|post|publish|erase|remove|upload|download|delete|trim|cut|move|encode to)\b/.test(words))return null;
     const checks={mux:false,audio:false,vmaf:false,ai:false};
     let known=false, live=online || /\b(?:live|realtime|real-time|streaming input)\b/.test(words);
     const rules=[
-        ['mux',/\b(?:transport|packets?|pid[s]?|ts|mpegts|continuity|pcr|broadcast|mux|multicast|rtp|udp)\b/],
-        ['audio',/\b(?:audio|sync|drift|sound|lip|a\/v|av sync)\b/],
-        ['vmaf',/\b(?:vmaf|compression|quality|picture quality|distortion|banding)\b/],
+        ['mux',/\b(?:transport|packets?|pid[s]?|ts|mpegts|continuity|pcr|broadcast|mux|multicast|rtp|udp|srt|scte-?35|transmission|captions?)\b/],
+        ['audio',/\b(?:audio|sync|drift|sound|lip|lipsync|loudness|volume|music|speech|a\/v|av sync)\b/],
+        ['vmaf',/\b(?:vmaf|compression|quality|picture quality|distortion|banding|sharpness|blockiness)\b/],
         ['ai',/\b(?:patterns?|gsi|ai|bursts?|cluster[s]?)\b/]
     ];
-    for (const phrase of words.split(/[,.;]|\b(?:but|then)\b|(?=\b(?:no|without|skip|avoid|except|disable|exclude|don't|do not|not)\b)/)) {
+    const all=/\b(?:everything|all(?: (?:the )?(?:checks|analyzers|options|tests))?|full (?:analysis|check|report))\b/;
+    const requested=words.replace(/\b(?:everything|all(?: checks)?) but\b/g,'everything except');
+    for (const phrase of requested.split(/[,.;]|\b(?:but|then)\b|(?=\b(?:no|without|skip|avoid|except|disable|exclude|don't|do not|not)\b)/)) {
         const off=/\b(?:off|no|skip|avoid|without|except|disable|exclude|don't|do not|not)\b/.test(phrase);
-        if (/\b(?:fast|quick|alignment only|frames only|basic)\b/.test(phrase))known=true;
+        if (off && !known && rules.some(([,re])=>re.test(phrase))) {
+            for (const key of Object.keys(checks)) checks[key]=!!current[key];
+        }
+        if (all.test(phrase)) {
+            known=true;
+            for (const k of Object.keys(checks)) checks[k]=!off;
+        }
+        if (/\b(?:fast|quick|alignment|frames?|cadence|gaps?|jitter|drops?|freeze|basic|motion|stutters?|jerky|judder|skips?|pictures?|timing|matches|missing frames)\b/.test(phrase))known=true;
         for (const [k,re] of rules) if (re.test(phrase)) {
             known=true;
             checks[k]=!off;

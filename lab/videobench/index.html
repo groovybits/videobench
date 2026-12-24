@@ -35,12 +35,12 @@
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-preview-v3.jpg">
 <meta name="twitter:image:alt" content="VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","isPartOf":{"@type":"SoftwareApplication","name":"Ensomnia Labs Perception Studio"},"description":"Compare video encodes frame by frame, measure VMAF and check A/V drift. Inspect MPEG-TS timing, captions and metadata in Perception Studio.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-preview-v3.jpg","width":2400,"height":1260,"caption":"VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/videobench-preview-v3.jpg"},"headline":"VideoBench · Perception Studio | Ensomnia Labs","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export","Paired preview evidence and two-rate experiments"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
-<link rel="stylesheet" href="./bench.css?v=beta10">
+<link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=share144">
+<link rel="stylesheet" href="./console.css?v=audio020">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=stable020"></script>
+<script type="module" src="./bench.js?v=audio020"></script>
 </head>
 <body data-playback-limit-seconds="0" data-player-build="0.2.0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -54,34 +54,50 @@
 <main id="main">
   <dialog id="options-view" aria-labelledby="options-title">
     <div class="row"><h2 id="options-title">Analyzers</h2><button class="console-key" type="button" id="options-close">Done</button></div>
-    <p class="gi-brand">Fueled by GSI 🇺🇸</p>
+    <div class="setup-assist" id="analyzers">
+      <label for="setup-request">GSI 🇺🇸 · What do you want to check?</label>
+      <div class="goals">
+        <button type="button" class="console-key" data-goal="Check everything">Everything</button>
+        <button type="button" class="console-key" data-goal="Audio and sync only">Audio sync</button>
+        <button type="button" class="console-key" data-goal="Picture quality only">Picture quality</button>
+        <button type="button" class="console-key" data-goal="TS packets and error patterns">TS errors</button>
+      </div>
+      <textarea id="setup-request" rows="2" maxlength="240" autocomplete="off" aria-describedby="setup-proposal" placeholder="Or type a goal, like “Check everything except VMAF”"></textarea>
+      <p id="setup-proposal" role="status"></p>
+      <button class="console-key" type="button" id="setup-apply" disabled>Apply settings</button>
+      <small>Presets and keywords work offline. Applying can start a TS scan.</small>
+    </div>
     <details id="model-setup">
-      <summary>Set up a local model</summary>
+      <summary>Optional model for report review</summary>
       <p id="model-help"></p>
+      <div id="model-result" role="status" aria-atomic="true">
+        <strong id="model-action"></strong>
+        <p id="model-status"></p>
+      </div>
       <button type="button" class="console-key" id="model-check">Check this device</button>
       <button type="button" class="console-key" id="model-install" hidden>Download</button>
       <progress id="model-progress" aria-label="Model download" max="100" hidden></progress>
-      <p id="model-status" role="status"></p>
+      <button type="button" class="console-key" id="model-use" hidden>Use built-in model</button>
+      <div id="ollama-setup" hidden>
+        <b>Use Ollama on this computer</b>
+        <p>Find models on port 11434. Choose one to rank checks when you press Explain results. Only types of findings go to Ollama. Use a trusted local service with cloud features off.</p>
+        <a href="https://github.com/groovybits/videobench/blob/main/ANALYZERS.md#use-ollama" target="_blank" rel="noopener">Start a local model</a>
+        <button class="console-key" id="ollama-find" type="button">Find models</button>
+        <select id="ollama-model" aria-label="Ollama model" autocomplete="off" disabled><option value="">Choose a model…</option></select>
+        <p id="ollama-status" role="status"></p>
+      </div>
     </details>
     <p id="input-kind">Choose the checks to run on your recordings.</p>
-    <label><input type="checkbox" autocomplete="off" id="auto-mux" checked><span><b>Transport stream</b>Scan packets when you load a TS recording. Turn off to skip the scan. Scan A and Scan B still work manually.</span></label>
-    <label><input type="checkbox" autocomplete="off" id="auto-audio"><span><b>Audio and A/V drift</b>Measure available local soundtracks after Inspect or Compare. This can take the full playing time per deck.</span></label>
-    <label><input type="checkbox" autocomplete="off" id="auto-ai"><span><b>GSI 🇺🇸 · TS error patterns</b>Use only counts from 96 packet intervals. This experimental model learned from synthetic examples. It cannot determine the cause of a fault.</span></label>
-    <label for="ai-backend">Local model <select id="ai-backend" disabled autocomplete="off">
+    <label><input type="checkbox" autocomplete="off" id="auto-mux" checked><span><b>Transport stream</b>Read each MPEG-TS packet and check timing, continuity and program tables.</span></label>
+    <label><input type="checkbox" autocomplete="off" id="auto-audio" checked><span><b>Audio and A/V drift</b>Measure available soundtracks after Inspect or Compare. This can take the full playing time per deck.</span></label>
+    <label><input type="checkbox" autocomplete="off" id="auto-ai" checked><span><b>GSI 🇺🇸 · TS error patterns</b>Spot bursts of packet errors in a TS recording. The built-in model checks where errors occur. No language model needed.</span></label>
+    <label for="ai-backend">TS processing <select id="ai-backend" autocomplete="off">
       <option value="auto">Auto · WebGPU or CPU</option>
       <option value="wasm">CPU · WebAssembly</option>
       <option value="webgpu">WebGPU only</option>
     </select></label>
-    <label class="queue-quality"><input type="checkbox" autocomplete="off" id="auto-vmaf"><span><b id="queue-label">VMAF after Compare</b>Optional second pass on both full files. You can also run it later from VMAF.</span></label>
-    <p id="options-note">Live feeds and URL inputs skip offline audio and VMAF.</p>
-    <div class="setup-assist">
-      <label for="setup-request">What do you want to check?</label>
-      <textarea id="setup-request" rows="2" maxlength="240" autocomplete="off" spellcheck="false" placeholder="Check audio sync and packet errors, skip VMAF"></textarea>
-      <div><button class="console-key" type="button" id="setup-suggest">Suggest settings</button>
-      <button class="console-key" type="button" id="setup-apply" disabled>Apply</button></div>
-      <p id="setup-proposal" role="status"></p>
-      <small>Local keyword guide · No model download. Apply can start a TS scan for a loaded recording.</small>
-    </div>
+    <label class="queue-quality"><input type="checkbox" autocomplete="off" id="auto-vmaf"><span><b id="queue-label">VMAF after Compare</b>Automatically score both full files after comparison.</span></label>
+    <p id="options-note">Live feeds skip offline audio and VMAF.</p>
   </dialog>
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
   <div class="quick-tools" role="group" aria-label="TapeDeck, encoding and quality">
@@ -263,6 +279,11 @@
       <span id="blind-guide"></span>
     </div>
     <div id="report-run" aria-label="Two-encode experiment" hidden></div>
+    <div id="quality-offer" role="group" aria-labelledby="offer-label" hidden>
+      <span id="offer-label" aria-live="polite">Score both full files with VMAF?</span>
+      <button class="console-key" id="offer-add" type="button">Add VMAF</button>
+      <button class="console-key" id="offer-later" type="button">Later</button>
+    </div>
     <section id="extra-report" aria-label="Additional measurements" hidden>
       <div id="report-mux-a" hidden></div>
       <div id="report-mux-b" hidden></div>
@@ -272,11 +293,13 @@
     <details id="gi-review" hidden>
       <summary>GSI 🇺🇸 · What should I check?</summary>
       <label>Review mode <select id="gi-model" autocomplete="off">
-        <option value="standard">Measured notes</option><option value="local">Local language model</option>
+        <option value="standard">Measured notes</option><option value="local">Built-in language model</option>
+        <option value="ollama" disabled hidden>Ollama</option>
       </select></label>
       <button class="console-key" type="button" id="gi-read">Explain results</button>
       <button id="model-open" class="console-key" type="button">Set up a model</button>
-      <p>Measured notes work immediately. An optional local model can suggest what to check first.</p>
+      <p>Review picture gaps, sound, quality and transport together. A model can suggest which finding to check first.</p>
+      <small>Fueled by GSI 🇺🇸</small>
       <p id="gi-status" role="status"></p><ol id="gi-notes"></ol>
       <section id="gi-gap" aria-label="Visual gap review" hidden>
         <button id="gap-analyze" class="console-key" type="button">Inspect gap pictures</button>

@@ -389,7 +389,7 @@ See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable ex
 
 #### After stable
 
-**[App stores](STORE-READINESS.md)** · Decide whether to prioritize Mac App Store, iPhone, iPad and Android builds alongside the other post-release work. Finish the shared workflows, consistent branding and a stable bug-fix release first. VideoBench remains free.
+The [current roadmap](ROADMAP.md) puts product integration, GSI 🇺🇸, transport analysis, the TapeDeck CMS, MinIO and multi-worker encoding in 0.3. Frame pairing and uncertainty are the focus of 0.4. Public readiness and the [iOS assessment](STORE-READINESS.md) follow in 0.5. Publish the suite together at each major milestone.
 
 The [broadcast and streaming plan](ROADMAP.md#one-media-library-for-broadcast-and-streaming) covers shared scheduling, playout and conversion between MPEG-TS and HLS.
 
