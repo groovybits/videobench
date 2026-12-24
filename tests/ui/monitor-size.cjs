@@ -25,6 +25,19 @@ run(async ({p,click})=>{
     assert(Math.abs(boxes.strip.bottom-boxes.panel.bottom)<=1,JSON.stringify(boxes));
     assert(boxes.screen.height>=boxes.panel.height-1,'Strip must overlay the picture');
     assert(boxes.strip.width>=boxes.panel.width-1,'Transport should span the monitor');
+    // The same control nodes must remain reachable in each monitor layout.
+    const groups=await p.locator('.keybank [role="group"]').evaluateAll(rows=>rows.map(group=>{
+      const parent=group.getBoundingClientRect();
+      const keys=Array.from(group.querySelectorAll('button,select,input'));
+      const clipped=keys.filter(key=>{
+        const r=key.getBoundingClientRect();
+        return !r.width || !r.height || r.left<parent.left-1 || r.right>parent.right+1 ||
+          r.top<parent.top-1 || r.bottom>parent.bottom+1 ||
+          !key.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      });
+      return [group.getAttribute('aria-label'),keys.length,clipped.map(key=>key.id)];
+    }));
+    assert.deepEqual(groups,[['Playback',4,[]],['Video',4,[]],['Audio',4,[]]]);
     assert(await p.locator('.monitor-close svg').isVisible());
     assert(await p.locator('#enlarge svg').isVisible());
     assert(Math.abs(boxes.stage.width / boxes.stage.height-16/9)<.025, JSON.stringify(boxes));
@@ -45,11 +58,13 @@ run(async ({p,click})=>{
     Object.defineProperty(document,'fullscreenEnabled',{value:false,configurable:true});
     Object.defineProperty(document,'webkitFullscreenEnabled',{value:false,configurable:true});
   });
-  for(const [width,height] of [[1440,900],[1180,720],[840,560],[768,1024],[390,844],[320,568],[844,390],[667,375],[568,320]]){
+  for(const [width,height] of [[1440,900],[1180,720],[1051,710],[840,560],[768,1024],[390,844],[390,755],[320,568],[844,390],[667,375],[568,320],[544,320]]){
     await p.setViewportSize({width,height});
     await frame();
     await size.scrollIntoViewIfNeeded();
+    await p.locator('#monitor-full').click({trial:true});
     const scroll=await p.evaluate(()=>scrollY);
+    assert.equal(await p.locator('.keybank .playback-keys').evaluate(n=>getComputedStyle(n).display),'contents');
     const original=await p.locator('#stage').boundingBox();
     await click('enlarge');await view('wide');
     const big=await geometry();
@@ -67,6 +82,13 @@ run(async ({p,click})=>{
     assert.equal(await p.locator('#timeline').inputValue(),pos);
     assert.equal(await p.locator('#split').inputValue(),split);
     assert.equal(await p.locator('#demo').evaluate(n=>!!n.closest('[inert]')),false);
+    await click('monitor-full');await view('full');
+    await click('monitor-clean');
+    await p.waitForFunction(()=>document.querySelector('.review').classList.contains('quiet'));
+    if(desktop)await p.mouse.click(width/2,height/2);else await p.touchscreen.tap(width/2,height/2);
+    assert.equal(await monitor.evaluate(n=>n.classList.contains('quiet')),false);
+    assert.equal(await p.locator('#split').inputValue(),split);
+    await p.keyboard.press('Escape');await normal();
     await click('enlarge');await p.keyboard.press('Escape');await normal();
     await click('enlarge');await p.locator('.monitor-close').click();await normal();
   }

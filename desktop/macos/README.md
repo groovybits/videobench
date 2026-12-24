@@ -6,13 +6,13 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Mac build 20.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
 
-After comparing clips, choose **Report → GSI 🇺🇸 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
+After comparing clips, choose **LLM AI 🧠 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 
 Keep a master and two encodes together throughout an experiment. [Save both copies, rate them blind and check an export](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck). The in-app edit preview is silent. Rendering with audio requires the command-line helper and a supported master.
 
-This build also includes **Show gaps** and [GSI 🇺🇸 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
+This build also includes **Show gaps** and [LLM AI 🧠 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
 
-Open **Analyzers → Set up a local model** to check the Mac. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can explain a measured report in **Report → GSI 🇺🇸**. It receives your question and a short set of measurements. For an alternative local model, [choose Ollama](../../ANALYZERS.md#use-ollama). No model or Apple account is required for measurement.
+Open **LLM AI 🧠 → Models** after a comparison, or **Set up a model** before it. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can explain a measured report in **LLM AI 🧠**. It receives your question and a short set of measurements. Choose a writing style and use **Send** or **Summarize**. Enable automatic summaries to include a written interpretation in **Report**. With [local Ollama](../../ANALYZERS.md#use-ollama), use **Models → Download and use** to install a preset or custom model. No model or Apple account is required for measurement.
 
 Use **Choose file** on each deck to select the desired transport program. The Mac makes a temporary playback copy, retaining compatible audio when possible. A re-encoded playback proxy cannot be used as an original in VMAF. **Scan A** and **Scan B** on Mac inspect raw packets only.
 

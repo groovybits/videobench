@@ -31,7 +31,7 @@ async function run() {
         await context.route('**/*',async route=>{
             const r=route.request(), method=r.method(), path=r.url();
             if (path.startsWith(origin+'/') && method==='GET') return route.continue();
-            if (!['tags','show','chat'].some(op=>path===api+op)) {
+            if (!['tags','show','chat','pull'].some(op=>path===api+op)) {
                 issues.push(method+' '+path);
                 return route.abort();
             }
@@ -43,7 +43,14 @@ async function run() {
             if (mode==='wait' && op==='chat') await new Promise(resolve=>{release=resolve;});
             const response=mode==='bad'?{id:99}:mode==='html'?{answer:'<b>bad</b>'}:
                 mode==='invented'?{answer:'Lost 9876 frames.'}:mode==='oversized'?{answer:'x'.repeat(1201)}:mode==='one'?{answer:'There are 136 packets.'}:{answer};
-            const json=op==='tags'?{models:[local,{...local,name:'other:cloud'},
+            if(op==='pull'){
+                assert.deepEqual(r.postDataJSON(),{model:'qwen3:4b',stream:true});
+                return route.fulfill({headers,contentType:'application/x-ndjson',body:[
+                    {total:3000,completed:1210},{total:3000,completed:3000},{status:'success'}
+                ].map(event=>JSON.stringify(event)).join('\n')});
+            }
+            const more=calls.some(c=>c.op==='pull')?[{...local,name:'qwen3:4b'}]:[];
+            const json=op==='tags'?{models:[local,...more,{...local,name:'other:cloud'},
                 {...local,name:'alias:latest',...remote}]}:
                 op==='show'?{capabilities:['completion'],details:local.details,...(mode==='remote'?remote:{})}:
                 {done:true,message:{role:'assistant',content:JSON.stringify(response)}};
@@ -78,7 +85,7 @@ async function run() {
         for(let i=0;i<buffer.length;i+=188) buffer.set([0x47,0x1f,0xff,0x10],i);
         await q('ts-scan-a').setInputFiles({name:'private-recording.ts',mimeType:'video/mp2t',buffer});
         await q('report-mux-a').filter({hasText:/137 packets/}).waitFor({state:'attached'});
-        await q('tab-report').click();
+        await q('tab-gsi').click();
         await page.locator('#gi-review[open] #gi-model').waitFor();
         const measured=await explain();
         assert.equal(measured.length,2);
@@ -153,7 +160,7 @@ async function run() {
         mode='one';
         await q('ts-scan-a').setInputFiles({name:'different-private.ts',mimeType:'video/mp2t',buffer:buffer.subarray(0,136*188)});
         await q('report-mux-a').filter({hasText:/136 packets/}).waitFor({state:'attached'});
-        await q('tab-report').click();
+        await q('tab-gsi').click();
         if (!await q('gi-review').evaluate(el=>el.open)) await page.locator('#gi-review summary').click();
         await q('gsi-question').fill('How many packets?');
         await q('gsi-question').press('Enter');
@@ -162,13 +169,36 @@ async function run() {
         assert.match(calls.at(-1).body,/How many packets/);
         assert.doesNotMatch(calls.at(-1).body,/different-private|private-recording/);
         const afterManual=calls.length;
+        await q('gi-style').selectOption('scientific');
         await q('gi-auto-write').check();
+        await q('tab-report').click();
         await q('gi-written').filter({hasText:'There are 136 packets.'}).waitFor();
         assert.deepEqual(ops().slice(afterManual),['POST show','POST chat']);
         assert.doesNotMatch(calls.at(-1).body,/How many packets|private-recording|different-private/);
         assert.match(calls.at(-1).body,/Summarize the results/);
+        assert.match(JSON.parse(calls.at(-1).body).messages[0].content,/testable hypothesis/);
+        await q('tab-gsi').click();
         await q('gi-auto-write').uncheck();
         assert(await q('gi-written').isHidden());
+        await q('model-open').click();
+        const download=q('ollama-download');
+        const before=calls.length;
+        await q('ollama-choice').selectOption('custom');
+        for(const name of ['../bad:tag','https://example.invalid/bad:tag','x:cloud','host.invalid/path:tag','--bad']){
+            await q('ollama-tag').fill(name);
+            await download.click();
+            await q('ollama-update').filter({hasText:/Enter a local/}).waitFor();
+        }
+        await q('ollama-choice').selectOption('qwen3:4b');
+        await download.evaluate(b=>b.click());
+        assert.equal(calls.length,before,'synthetic clicks and malformed tags must not reach the registry');
+        await download.click();
+        await q('ollama-update').filter({hasText:/qwen3:4b is ready/}).waitFor();
+        assert.equal(await select.inputValue(),'qwen3:4b');
+        assert.deepEqual(ops().slice(before),['GET tags','POST pull','POST show','GET tags']);
+        await download.click();
+        await q('ollama-update').filter({hasText:/is ready/}).waitFor();
+        assert.equal(calls.filter(c=>c.op==='pull').length,1,'reuse installed tag without a download');
         for (const {headers} of calls)
             for (const name of ['authorization','cookie','referer']) assert.equal(headers[name],undefined,name);
         assert.deepEqual(issues,[]);

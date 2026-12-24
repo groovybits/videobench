@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const {webkit}=require('playwright');
-const {base,code}=JSON.parse(readFileSync(0,'utf8'));
+const {base,code,answers}=JSON.parse(readFileSync(0,'utf8'));
 let phase='startup';
 async function test() {
     assert(/^https:\/\/127\.0\.0\.1:\d+$/.test(base));
@@ -26,6 +26,15 @@ async function test() {
             }
             if(req.method()==='POST') {
                 posts.push(target.pathname);
+                if(target.pathname==='/videobench/_answer/') {
+                    const body=req.postDataJSON();
+                    const question=phase==='manual question'?'What needs checking?':'';
+                    if(!answers || !['manual question','manual summary'].includes(phase) ||
+                        Object.keys(body).sort().join(',')!=='evidence,question,style' ||
+                        body.question!==question || body.style!==(question?'broadcast':'scientific') ||
+                        !body.evidence.includes('137 packets') || /private\.ts|What needs checking/.test(body.evidence))
+                        issues.push('unexpected answer request');
+                }
                 if(target.pathname==='/videobench/_rank/') {
                     const body=req.postDataJSON();
                     if (phase==='held rank') {
@@ -75,6 +84,8 @@ async function test() {
         await status(/Paired for up to/);
         assert((await input.inputValue()).length===0);
         assert.equal(await q('gi-model').inputValue(),'paired');
+        const writer=q('gi-model').locator('option[value="paired-text"]');
+        assert.equal(await writer.evaluate(el=>el.hidden && el.disabled),!answers);
         assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/']);
         await q('options-close').click();
         phase='transport scan';
@@ -82,31 +93,60 @@ async function test() {
         for(let i=0;i<buffer.length;i+=188)buffer.set([0x47,0x1f,0xff,0x10],i);
         await q('ts-scan-a').setInputFiles({name:'private.ts',mimeType:'video/mp2t',buffer});
         await q('report-mux-a').filter({hasText:/137 packets/}).waitFor({state:'attached'});
-        await q('tab-report').click();
+        await q('tab-gsi').click();
         if(!await q('gi-review').evaluate(el=>el.open))await page.locator('#gi-review summary').click();
         phase='rank';
         assert(await q('paired-disclosure').isVisible());
         await q('gi-read').evaluate(el=>el.click());
         assert.equal(posts.length,2);
-        phase='held rank';
-        await q('gi-read').click();
-        const stalled=await held;
-        await q('gi-cancel').click();
-        await q('gi-status').filter({hasText:/Review canceled/}).waitFor();
-        assert.match(await q('gi-notes').locator('li').first().innerText(),/137 packets/);
-        phase='retry';
-        await q('gi-read').click();
-        await stalled.abort().catch(()=>{});
-        await q('gi-status').filter({hasText:/First check selected by/}).waitFor();
-        assert.match(await q('gi-notes').locator('li').first().innerText(),/37 extra bytes/);
+        if(answers){
+            phase='private writing controls';
+            await q('gi-model').selectOption('paired-text');
+            assert(await q('paired-disclosure').isHidden());
+            assert(await q('gi-disclosure').isVisible());
+            assert.match(await q('gi-disclosure').innerText(),/paired computer/);
+            assert(await q('gi-auto-write').isDisabled());
+            assert(await q('gi-auto-option').isHidden());
+            await q('gi-style').selectOption('broadcast');
+            await q('gsi-question').fill('What needs checking?');
+            await q('gi-read').evaluate(el=>el.click());
+            assert.equal(posts.length,2);
+            phase='manual question';
+            await q('gi-read').click();
+            await q('gi-status').filter({hasText:/Written by/}).waitFor();
+            assert.match(await q('gi-from').innerText(),/Broadcast briefing/);
+            assert.match(await q('gi-advice').innerText(),/Inspect the 37 trailing bytes/);
+            await q('gi-style').selectOption('scientific');
+            assert.equal(await q('gi-read').innerText(),'Summarize');
+            assert.equal(posts.length,3);
+            phase='manual summary';
+            await q('gi-read').click();
+            await q('gi-from').filter({hasText:/Scientific/}).waitFor();
+            assert.match(await q('gi-status').innerText(),/Written by/);
+        } else {
+            phase='held rank';
+            await q('gi-read').click();
+            const stalled=await held;
+            await q('gi-cancel').click();
+            await q('gi-status').filter({hasText:/Review canceled/}).waitFor();
+            assert.match(await q('gi-notes').locator('li').first().innerText(),/137 packets/);
+            phase='retry';
+            await q('gi-read').click();
+            await stalled.abort().catch(()=>{});
+            await q('gi-status').filter({hasText:/First check selected by/}).waitFor();
+            assert.match(await q('gi-notes').locator('li').first().innerText(),/37 extra bytes/);
+        }
         phase='disconnect';
         await q('model-open').click();
         await q('paired-disconnect').click();
         await status(/Disconnected\./);
         assert.equal(await q('gi-model').inputValue(),'standard');
-        assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/','/videobench/_rank/','/videobench/_rank/','/videobench/_unpair/']);
+        assert(await writer.evaluate(el=>el.hidden && el.disabled));
+        const action=answers?'/videobench/_answer/':'/videobench/_rank/';
+        assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/',action,action,'/videobench/_unpair/']);
         assert.deepEqual(issues,[]);
-        console.log('PASS WebKit static isolation, wrong code, pairing, cancel and retry, approved category ranking and disconnect');
+        console.log(answers?'PASS WebKit opt-in private questions, manual summaries, writing styles and disconnect':
+            'PASS WebKit static isolation, wrong code, pairing, cancel and retry, approved category ranking and disconnect');
     } finally {await browser.close();}
 }
 // Playwright action logs may contain typed input. Keep them off the console.

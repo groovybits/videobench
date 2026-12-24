@@ -342,11 +342,11 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Available in Beta 13** · Follow [measured notes](ANALYZERS.md) to a picture or packet interval and [test two bitrates](EXPERIMENTS.md#test-two-bitrates). Save a proposal with both clocks, paired samples and clips in TapeDeck. Optional local models can classify packet error patterns or prioritize an existing note. The measurements work independently.
 
-**13.1 · Analyzers** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local GSI 🇺🇸 hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
+**13.1 · Analyzers** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local LLM AI 🧠 hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
 
 **13.2 · Scene review** · [Inspect cuts, flashes, brief changes, repeats and possible breaks](ANALYZERS.md#review-markers). Keep unpaired samples on their own clock. Save the marker evidence and available partner times as CSV. The generated controls exercise short sampled sequences. No automatic cuts or changes to matching.
 
-**13.3 · GSI 🇺🇸 reports and experiments** · Inspect the largest paired preview difference with its sample coverage. Change the suggested rates, review before encoding and reopen the test from a tape. The initial proposal uses a fixed rule. The cause remains uncertain until you check the pictures and test a change.
+**13.3 · LLM AI 🧠 reports and experiments** · Inspect the largest paired preview difference with its sample coverage. Change the suggested rates, review before encoding and reopen the test from a tape. The initial proposal uses a fixed rule. The cause remains uncertain until you check the pictures and test a change.
 
 **13.4 · Start with the decks** · The idle Report shows which source is loaded and offers the next action. For a multiplex, jump to the video selector for the missing deck. Choose **TapeDeck** to reopen a saved test. [Run the deck checks](tests/ui/deck-guide.cjs) and [compare two programs](tests/ui/ts-video.cjs) using generated clips.
 
@@ -362,7 +362,7 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **14.3 · Reversible edits** · [Review ranges on the reference clock](EXPERIMENTS.md#review-a-cut-without-changing-the-master). Check repeats, candidate breaks and possible coverage of gaps by another tape. Keep, remove or reorder with approval and undo. Preview silently, export the decision list and render supported local originals with aligned sound using the CLI.
 
-**14.4 · Local renditions** · [Check two finished copies](EXPERIMENTS.md#check-an-export) for framing, size, audio, separate caption tracks, preview error and coverage. GSI 🇺🇸 uses local rules to suggest settings and draft text from measured facts. Review and approve the chosen MP4 and text before saving locally. Future posting requires approval of the exact media, text, account and audience.
+**14.4 · Local renditions** · [Check two finished copies](EXPERIMENTS.md#check-an-export) for framing, size, audio, separate caption tracks, preview error and coverage. LLM AI 🧠 uses local rules to suggest settings and draft text from measured facts. Review and approve the chosen MP4 and text before saving locally. Future posting requires approval of the exact media, text, account and audience.
 
 **Exit check** · Reopen a saved test, compare the two outcomes blind, undo a cut and verify a locally exported rendition. Confirm that cancelling sends nothing and changing the draft clears approval.
 
@@ -406,7 +406,7 @@ See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable ex
 
 #### After stable
 
-The [current roadmap](ROADMAP.md) puts product integration, GSI 🇺🇸, transport analysis, the TapeDeck CMS, MinIO and multi-worker encoding in 0.3. Frame pairing and uncertainty are the focus of 0.4. Public readiness and the [iOS assessment](STORE-READINESS.md) follow in 0.5. Publish the suite together at each major milestone.
+The [current roadmap](ROADMAP.md) puts product integration, LLM AI 🧠, transport analysis, the TapeDeck CMS, MinIO and multi-worker encoding in 0.3. Frame pairing and uncertainty are the focus of 0.4. Public readiness and the [iOS assessment](STORE-READINESS.md) follow in 0.5. Publish the suite together at each major milestone.
 
 The [broadcast and streaming plan](ROADMAP.md#one-media-library-for-broadcast-and-streaming) covers shared scheduling, playout and conversion between MPEG-TS and HLS.
 

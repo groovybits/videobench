@@ -104,7 +104,7 @@ require('./browser.cjs')(async ({p,fixture,click,done,requests})=>{
     await click('next');
     assert.equal(await slider.inputValue(),'6');
     await click('ts-side-a');
-    await click('tab-report');
+    await click('tab-gsi');
     await p.locator('#gi-review[open] #gi-model').waitFor();
     await click('gi-read');
     const fault=el('gi-notes').locator('button').filter({hasText:/transport error flag/});

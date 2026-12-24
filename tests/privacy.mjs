@@ -22,21 +22,21 @@ for (const [page, entry] of [['index.html', 'bench.js?v=studio040'], ['tools.htm
   const title=html.match(/<title>([^<]+)<\/title>/)[1];
   assert.equal(schema.headline,title);
   assert.equal(schema.publisher.name,'Ensomnia Labs');
-  assert(html.includes('Fueled by GSI 🇺🇸'));
+  assert(html.includes('Fueled by LLM AI 🧠'));
   assert(html.includes('Perception Studio'));
   assert.equal(schema.name, page === 'index.html' ? 'VideoBench' : 'VideoBench tools');
-  assert(!/\bGSI\b(?! 🇺🇸)/.test(html.replace('href="./engine/GSI-NOTICE.txt"', '')));
+  assert(!/\bGSI\b|🇺🇸|\bLLM AI\b(?! 🧠)/.test(html.replace('href="./engine/GSI-NOTICE.txt"', '')));
   for(const [property,expected] of [['title',title],['description',schema.description],['image',schema.image.url]]) {
     for (const network of ['twitter','og'])
       assert(html.includes('"'+network+':'+property+'" content="'+expected+'"'));
   }
-  if (page === 'index.html') assert(html.includes('./console.css?v=studio034'));
+  if (page === 'index.html') assert(html.includes('./console.css?v=studio040'));
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
     assert.match(html, /href="\.\/tools\.css\?v=vision13"/);
   }
 }
-assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=studio034['"]/);
+assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=studio040['"]/);
 for (const name of ['bench.js', 'experiment.js', 'report-model.js', 'packet-finding.js', 'gsi-browser.js', 'engine/gsi-worker.js', 'engine/gsi-gpu.js', 'engine/gsi-inference.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js','engine/capture-worker.js','engine/avc-clock.js','engine/avc-bounded.js']) {
   let source=file(name);
   if (name==='gsi-browser.js') source=source.replace('indexedDB.databases()', '').replace('indexedDB.deleteDatabase(cacheName)', '');

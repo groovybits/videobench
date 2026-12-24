@@ -1,4 +1,4 @@
-VideoBench GSI 🇺🇸 v1 | optional English relevance model
+VideoBench LLM AI 🧠 v1 | optional English relevance model
 Source: cross-encoder/ms-marco-TinyBERT-L2-v2
 https://huggingface.co/cross-encoder/ms-marco-TinyBERT-L2-v2/tree/81d1926f67cb8eee2c2be17ca9f793c7c3bd20cc
 Pretrained on MS MARCO passage ranking. Distributed under Apache License 2.0.

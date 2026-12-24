@@ -7,7 +7,40 @@ run(async ({p,click,fixture})=>{
     const monitor=p.locator('.review');
     const pos=async (id='timeline')=>Number(await q(id).inputValue());
     const right=()=>p.keyboard.press('ArrowRight');
+    await p.evaluate(()=>{
+        Object.defineProperty(document,'fullscreenEnabled',{value:false,configurable:true});
+        Object.defineProperty(document,'webkitFullscreenEnabled',{value:false,configurable:true});
+    });
+    await click('monitor-full');
+    assert.equal(await monitor.getAttribute('data-view'),'full');
+    await monitor.focus();
+    for(const [key,id] of [['1','a'],['2','b'],['d','delta'],['w','wipe']]){
+        await p.keyboard.press(key);
+        assert.equal(await q('mode-'+id).getAttribute('aria-pressed'),'true');
+        assert.equal(await q('sound-off').getAttribute('aria-pressed'),'true');
+    }
+    await p.keyboard.press('h');
+    assert.equal(await monitor.evaluate(n=>n.classList.contains('quiet')),true);
+    await p.keyboard.press('h');
+    assert.equal(await monitor.evaluate(n=>n.classList.contains('quiet')),false);
+    await p.keyboard.press('k');
+    assert.equal(await q('play').getAttribute('aria-pressed'),'true');
+    await p.keyboard.press('Space');
+    assert.equal(await q('play').getAttribute('aria-pressed'),'false');
+    await p.keyboard.press('f');
+    assert.equal(await monitor.getAttribute('data-view'),null);
+    await q('rewind').evaluate(b=>b.click());
+    await monitor.focus();
+    await p.keyboard.press('f');
+    assert.equal(await monitor.getAttribute('data-view'),'full');
+    await p.keyboard.press('.');
+    assert.equal(await pos(),2);
+    await p.keyboard.press(',');
+    assert.equal(await pos(),1);
+    await p.keyboard.press('Escape');
+    assert.equal(await monitor.getAttribute('data-view'),null);
     assert.equal(await q('next').textContent(),'+1 pair');
+    await click('next');
     await click('rewind');
     assert.equal(await pos(),1);
     await monitor.focus();
@@ -34,6 +67,22 @@ run(async ({p,click,fixture})=>{
     await click('jump');
     const gap=await pos('review-timeline');
     assert.match(await q('position').textContent(),/Unpaired/);
+    await click('monitor-full');
+    // The demo contains a single skipped picture. Both directions wrap to it.
+    for(const [id,step] of [['gap-next','prev'],['gap-prev','next']]){
+        await click(step);
+        assert.notEqual(await pos('review-timeline'),gap);
+        await click(id);
+        assert.equal(await pos('review-timeline'),gap);
+    }
+    await monitor.focus();
+    for(const [key,step] of [[']','ArrowLeft'],['[','ArrowRight']]){
+        await p.keyboard.press(step);
+        assert.notEqual(await pos('review-timeline'),gap);
+        await p.keyboard.press(key);
+        assert.equal(await pos('review-timeline'),gap);
+    }
+    await p.keyboard.press('Escape');
     await click('next');
     assert.equal(await pos('review-timeline'),gap+1);
     await click('prev');

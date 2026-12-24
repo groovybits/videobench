@@ -79,7 +79,7 @@ Run `node --test tests/quality/edit-plan.mjs` for the [source clock checks](test
 
 Read the two cards side by side. A shape warning means the file needs different framing. Checking a box cannot crop or re-encode it. Track presence cannot establish audible sound, caption timing or burned-in text. Play the file to review those. Preview RGB error uses positions that both comparisons matched. Missing measurements stay unknown.
 
-**GSI 🇺🇸 → Suggest a setting** uses local rules to identify the smallest eligible measured copy or suggest what to fix. Try a different bitrate under **Encode** and measure again to confirm. Drafting adds that copy’s dimensions and size to your description. Each copy has its own text while this window is open.
+**LLM AI 🧠 → Suggest a setting** uses local rules to identify the smallest eligible measured copy or suggest what to fix. Try a different bitrate under **Encode** and measure again to confirm. Drafting adds that copy’s dimensions and size to your description. Each copy has its own text while this window is open.
 
 Select B1 or B2 and review the file, text and target before checking approval. **Save video** saves those exact MP4 bytes. **Save review & text** creates a separate JSON file with the SHA-256 digest, measurements, warnings and text. Editing the choices or text clears approval. Closing discards the drafts. A local save remains available with warnings. No account is connected and nothing is posted.
 
@@ -87,7 +87,7 @@ The check reads two locally generated, unfragmented MP4s up to 64 MiB each. Test
 
 ## Test two bitrates
 
-In Beta 13, load a local master into A and an encode into B. Choose **Compare clips → Report → GSI 🇺🇸 → Summarize**. This experiment works without a language model. An available browser model can prioritize measured notes when requested.
+Load a local master into A and an encode into B. Choose **Compare clips → LLM AI 🧠 → Summarize**. This experiment works without a language model. An available browser model can prioritize measured notes when requested.
 
 1. Choose **Inspect pair**. The report points to the largest mean squared RGB difference among paired preview samples. It shows the pair number, both source times, hash distance and unpaired counts. Check the picture before attributing a difference to compression. Scaling, color conversion or a mistaken pairing can change the same reading.
 2. Set two increasing target bitrates from 1 to 20,000 kb/s. The starting values of 1,500 and 4,000 are example rates. Keep the source and interval fixed. A valid test requires at least three ordered pairs, a nonzero difference, reliable capture on both sides and separate local inputs. Warnings and approximate timing remain visible. A missing partner cannot contribute a quality reading.

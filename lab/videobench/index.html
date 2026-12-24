@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=studio034">
+<link rel="stylesheet" href="./console.css?v=studio040">
 <link rel="stylesheet" href="./cadence.css?v=console1">
 <script type="module" src="./bench.js?v=studio040"></script>
 </head>
@@ -55,7 +55,7 @@
   <dialog id="options-view" aria-labelledby="options-title">
     <div class="row"><h2 id="options-title">Analyzers</h2><button class="console-key" type="button" id="options-close">Done</button></div>
     <div class="setup-assist" id="analyzers">
-      <label for="setup-request">GSI 🇺🇸 · What do you want to check?</label>
+      <label for="setup-request">LLM AI 🧠 · What do you want to check?</label>
       <div class="goals">
         <button type="button" class="console-key" data-goal="Check everything">Everything</button>
         <button type="button" class="console-key" data-goal="Audio and sync only">Audio sync</button>
@@ -68,7 +68,7 @@
       <small>Presets and keywords work offline. Applying can start a TS scan.</small>
     </div>
     <section id="gsi" aria-labelledby="gsi-install-label">
-      <strong id="gsi-install-label">GSI 🇺🇸 · Find a report detail</strong>
+      <strong id="gsi-install-label">LLM AI 🧠 · Find a report detail</strong>
       <p>For written answers, open More models below. TinyBERT only searches existing notes about sound, picture or packets.</p>
       <button type="button" class="console-key" id="gsi-install">Install model · 6 MB</button>
       <progress id="gsi-progress" aria-label="TinyBERT installation" max="100" hidden></progress>
@@ -88,6 +88,7 @@
       <button type="button" class="console-key" id="model-install" hidden>Download</button>
       <progress id="model-progress" aria-label="Model download" max="100" hidden></progress>
       <button type="button" class="console-key" id="model-use" hidden>Use built-in model</button>
+      <p id="model-routes" hidden>For more models, use VideoBench with Ollama on a computer. On a phone, open your <a href="https://github.com/groovybits/videobench/blob/main/tools/PAIRED-NOTES.md" target="_blank" rel="noopener">private paired player</a>. This page cannot connect to your computer’s model library.</p>
       <div id="paired-setup" hidden>
         <b>Pair with this private computer</b>
         <p>Enter the code shown where you started VideoBench. When you choose Find notes, this computer receives only finding types such as “gap” or “audio”. Your media and question stay on this device.</p>
@@ -105,12 +106,41 @@
         <button class="console-key" id="ollama-find" type="button">Find models</button>
         <select id="ollama-model" aria-label="Ollama model" autocomplete="off" disabled><option value="">Choose a model…</option></select>
         <p id="ollama-status" role="status"></p>
+        <fieldset id="ollama-library">
+          <legend>Download a local model</legend>
+          <label for="ollama-choice">Model and approximate download</label>
+          <select id="ollama-choice" autocomplete="off">
+            <optgroup label="Small · quick answers">
+              <option value="qwen2.5:0.5b">Qwen 2.5 0.5B · 398 MB</option>
+              <option value="gemma3:1b">Gemma 3 1B · 806 MB</option>
+              <option value="qwen3:1.7b">Qwen 3 1.7B · 1.4 GB</option>
+            </optgroup>
+            <optgroup label="Medium · everyday reports">
+              <option value="qwen3:4b" selected>Qwen 3 4B · 2.5 GB</option>
+              <option value="gemma3:4b">Gemma 3 4B · 3.4 GB</option>
+            </optgroup>
+            <optgroup label="Large · more memory and time">
+              <option value="qwen3:8b">Qwen 3 8B · 5.2 GB</option>
+              <option value="gemma3:12b">Gemma 3 12B · 8.2 GB</option>
+            </optgroup>
+            <option value="custom">Other local model…</option>
+          </select>
+          <label for="ollama-tag" id="ollama-tag-label" hidden>Model tag · download size unknown
+            <input id="ollama-tag" type="text" autocomplete="off" spellcheck="false" autocapitalize="none" maxlength="160" placeholder="publisher/model:tag">
+          </label>
+          <p>Try Qwen for technical checks or Gemma for a narrative. Each can use any writing style. Only the chosen model downloads. Check free space and the publisher’s terms first.</p>
+          <button id="ollama-download" type="button" class="console-key">Download and use</button>
+          <button id="ollama-stop" type="button" class="console-key" hidden>Stop download</button>
+          <progress id="ollama-progress" aria-label="Ollama model download" hidden></progress>
+          <p id="ollama-update" role="status"></p>
+          <a href="https://ollama.com/library" target="_blank" rel="noopener">Browse the Ollama library ↗</a>
+        </fieldset>
       </div>
     </details>
     <p id="input-kind">Choose the checks to run on your recordings.</p>
     <label><input type="checkbox" autocomplete="off" id="auto-mux" checked><span><b>Transport stream</b>Read each MPEG-TS packet and check timing, continuity and program tables.</span></label>
     <label><input type="checkbox" autocomplete="off" id="auto-audio" checked><span><b>Audio and A/V drift</b>Measure available soundtracks after Inspect or Compare. This can take the full playing time per deck.</span></label>
-    <label><input type="checkbox" autocomplete="off" id="auto-ai" checked><span><b>GSI 🇺🇸 · TS error patterns</b>Spot bursts of packet errors in a TS recording. The built-in model checks where errors occur. No language model needed.</span></label>
+    <label><input type="checkbox" autocomplete="off" id="auto-ai" checked><span><b>LLM AI 🧠 · TS error patterns</b>Spot bursts of packet errors in a TS recording. The built-in model checks where errors occur. No language model needed.</span></label>
     <label for="ai-backend">TS processing <select id="ai-backend" autocomplete="off">
       <option value="auto">Auto · WebGPU or CPU</option>
       <option value="wasm">CPU · WebAssembly</option>
@@ -253,6 +283,10 @@
         <div class="row">
           <div class="identity" id="identity">VideoBench</div>
           <label id="gap-option" hidden><input type="checkbox" id="show-gaps"> Show gaps</label>
+          <div class="gap-cues" role="group" aria-label="Jump between gaps">
+            <button type="button" id="gap-prev" title="Previous gap ([)" aria-label="Previous gap" aria-keyshortcuts="[">‹</button>
+            <button type="button" id="gap-next" title="Next gap (])" aria-label="Next gap" aria-keyshortcuts="]">›</button>
+          </div>
           <div id="position">Pair —</div>
         </div>
         <div class="scrub">
@@ -273,6 +307,7 @@
     <button id="vmaf-open" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF</button></div>
   <div class="selector" role="tablist" aria-label="Bench instruments">
     <button type="button" role="tab" id="tab-report" aria-controls="bay-report" aria-selected="true">Report</button>
+    <button type="button" role="tab" id="tab-gsi" aria-controls="bay-gsi" aria-selected="false" tabindex="-1">LLM AI 🧠</button>
     <button type="button" role="tab" id="tab-scopes" aria-controls="bay-scopes" aria-selected="false" tabindex="-1">Scopes</button>
     <button type="button" role="tab" id="tab-streams" aria-controls="bay-streams" aria-selected="false" tabindex="-1">Streams</button>
     <button type="button" role="tab" id="tab-ts" aria-controls="bay-ts" aria-selected="false" tabindex="-1">MPEG-TS</button>
@@ -308,6 +343,8 @@
     <section id="gi-overview" aria-labelledby="gi-title" hidden>
       <b id="gi-title">Results at a glance</b>
       <p id="gi-facts"></p>
+      <p id="gi-written" role="status" hidden></p>
+      <button class="console-key" id="report-ask" type="button">Ask LLM AI 🧠 →</button>
     </section>
     <section id="extra-report" aria-label="Additional measurements" hidden>
       <div id="report-mux-a" hidden></div>
@@ -315,8 +352,37 @@
       <div id="report-sound" hidden></div>
       <div id="report-quality" hidden></div>
     </section>
+    <div id="ratings" hidden></div>
+    <section id="results" hidden aria-label="Analysis results">
+    <div class="paper-head row"><div><div class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</div><h2 id="report-name">Alignment report</h2></div>
+      <div class="paper-controls"><button type="button" id="download" disabled>Save CSV ↓</button><button id="save-signals" type="button" hidden>Save signals ↓</button><button type="button" id="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 13h12v8H6zM17 11h1"/></svg>Print</button></div>
+    </div>
+    <dl class="summary">
+      <div><dt>Matched pairs</dt><dd id="count"></dd><small id="grid"></small></div>
+      <div><dt>Reference coverage</dt><dd id="coverage-a"></dd><small id="unpaired-a"></small></div>
+      <div><dt>Encode coverage</dt><dd id="coverage-b"></dd><small id="unpaired-b"></small></div>
+      <div><dt>Preview PSNR</dt><dd id="quality"></dd><small>Pooled RGB · matched only</small></div>
+    </dl>
+    <div class="sample-map">
+      <div class="strip"><span>A</span><canvas id="strip-a" width="960" height="22" aria-label="Reference match map"></canvas></div>
+      <div class="strip"><span>B</span><canvas id="strip-b" width="960" height="22" aria-label="Encode match map"></canvas></div>
+      <div class="row legend"><div><span>Paired</span><span>Unpaired</span><span>Selected</span></div><button type="button" id="jump" hidden>Next gap →</button></div>
+    </div>
+    <p id="sampling-note" hidden></p>
+    <p id="details"></p>
+    <details id="gap-info"><summary id="gap-label">Unpaired samples</summary><ol id="gaps"></ol></details>
+    <details id="activity-info"><summary>Perceptual activity</summary><p id="activity-summary"></p></details>
+    <p class="paper-foot">VideoBench &nbsp;·&nbsp; Browser samples &nbsp;·&nbsp; Preview resolution</p>
+  </section>
+  </div>
+  <div class="bay" id="bay-gsi" role="tabpanel" aria-labelledby="tab-gsi" tabindex="0" hidden>
+    <div id="gi-idle" class="idle">
+      <strong>LLM AI 🧠 · Ask about a recording</strong>
+      <p>Inspect a deck, compare two videos or run the demo. Then ask about picture quality, gaps, audio or transport timing.</p>
+      <button class="console-key" id="gi-idle-models" type="button" aria-haspopup="dialog">Set up a model</button>
+    </div>
     <details id="gi-review" open hidden>
-      <summary>GSI 🇺🇸 <span>Ask about this report</span></summary>
+      <summary>LLM AI 🧠 <span>Ask about this report</span></summary>
       <div class="gi-source">
         <label for="gi-model">Answer source</label>
         <select id="gi-model" autocomplete="off">
@@ -324,17 +390,26 @@
           <option value="tinybert" disabled hidden>TinyBERT · local</option>
           <option value="ollama" disabled hidden>Ollama</option>
           <option value="paired" disabled hidden>Private Ollama</option>
+          <option value="paired-text" disabled hidden>Private computer · Explain</option>
         </select>
         <button id="model-open" class="console-key" type="button" aria-haspopup="dialog">Models</button>
       </div>
       <p id="paired-disclosure" hidden>Find notes sends only finding types to your paired computer. Your video stays here.</p>
       <div id="gi-local-controls" hidden>
+        <label for="gi-style">Writing style
+          <select id="gi-style" autocomplete="off">
+            <option value="plain">Plain English</option>
+            <option value="broadcast">Broadcast briefing</option>
+            <option value="scientific">Scientific</option>
+            <option value="literary">Literary</option>
+            <option value="playful">Playful</option>
+          </select>
+        </label>
         <p id="gi-disclosure"></p>
-        <label><input type="checkbox" id="gi-auto-write" autocomplete="off">Summarize each new analysis automatically</label>
+        <label id="gi-auto-option"><input type="checkbox" id="gi-auto-write" autocomplete="off">Summarize each new analysis automatically</label>
       </div>
       <p id="gsi-about"></p>
       <section id="gi-chat" aria-label="Questions about this report">
-        <p id="gi-written" role="status" hidden></p>
         <div id="gi-previous" hidden>
           <button type="button" id="gi-history-toggle" aria-controls="gi-history" aria-expanded="false">Earlier answers</button>
           <button type="button" id="gi-clear">Clear chat</button>
@@ -376,7 +451,7 @@
         <button class="console-key" type="button" id="gsi-quick">Install TinyBERT · 6 MB</button>
         <small id="gsi-quick-status" role="status" hidden></small>
       </div>
-      <small class="gi-signature">Fueled by GSI 🇺🇸</small>
+      <small class="gi-signature">Fueled by LLM AI 🧠</small>
       <section id="gi-gap" aria-label="Visual gap review" hidden>
         <button id="gap-analyze" class="console-key" type="button">Inspect gap pictures</button>
         <div id="gap-result" hidden>
@@ -411,28 +486,6 @@
         </div>
       </section>
     </details>
-    <div id="ratings" hidden></div>
-    <section id="results" hidden aria-label="Analysis results">
-    <div class="paper-head row"><div><div class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</div><h2 id="report-name">Alignment report</h2></div>
-      <div class="paper-controls"><button type="button" id="download" disabled>Save CSV ↓</button><button id="save-signals" type="button" hidden>Save signals ↓</button><button type="button" id="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 13h12v8H6zM17 11h1"/></svg>Print</button></div>
-    </div>
-    <dl class="summary">
-      <div><dt>Matched pairs</dt><dd id="count"></dd><small id="grid"></small></div>
-      <div><dt>Reference coverage</dt><dd id="coverage-a"></dd><small id="unpaired-a"></small></div>
-      <div><dt>Encode coverage</dt><dd id="coverage-b"></dd><small id="unpaired-b"></small></div>
-      <div><dt>Preview PSNR</dt><dd id="quality"></dd><small>Pooled RGB · matched only</small></div>
-    </dl>
-    <p id="activity-summary"></p>
-    <div class="sample-map">
-      <div class="strip"><span>A</span><canvas id="strip-a" width="960" height="22" aria-label="Reference match map"></canvas></div>
-      <div class="strip"><span>B</span><canvas id="strip-b" width="960" height="22" aria-label="Encode match map"></canvas></div>
-      <div class="row legend"><div><span>Paired</span><span>Unpaired</span><span>Selected</span></div><button type="button" id="jump" hidden>Next gap →</button></div>
-    </div>
-    <p id="sampling-note" hidden></p>
-    <p id="details"></p>
-    <details id="gap-info"><summary id="gap-label">Unpaired samples</summary><ol id="gaps"></ol></details>
-    <p class="paper-foot">VideoBench &nbsp;·&nbsp; Browser samples &nbsp;·&nbsp; Preview resolution</p>
-  </section>
   </div>
   <div class="bay" id="bay-scopes" role="tabpanel" aria-labelledby="tab-scopes" tabindex="0" hidden>
     <p class="idle">Waveform, vectorscope and pair data appear here after inspection.</p>
@@ -743,7 +796,7 @@
   <p>Checks separate audio and subtitle tracks. Burned-in and in-band captions need visual review. The profile checks your limits only.</p>
   <div class="delivery-grid">
     <label>Local copy<select id="delivery-slot"><option value="0">B1</option><option value="1">B2</option></select></label>
-    <button type="button" id="delivery-suggest">GSI 🇺🇸 · Suggest a setting</button>
+    <button type="button" id="delivery-suggest">LLM AI 🧠 · Suggest a setting</button>
   </div>
   <p id="delivery-advice" role="status"></p>
   <label>Post text · optional<textarea id="delivery-copy" rows="3" maxlength="600" autocomplete="off" spellcheck="false" placeholder="Your description of this clip"></textarea></label>

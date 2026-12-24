@@ -27,6 +27,21 @@ LABELS = {
 }
 PRIVATE = tuple(map(IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.1/32')))
 PAIR, RANK, UNPAIR = ('/videobench/_' + name + '/' for name in ('pair', 'rank', 'unpair'))
+ANSWER = '/videobench/_answer/'
+STYLES = {
+    'plain': 'Use plain, direct English.',
+    'scientific': 'Use precise technical terms and distinguish observations from hypotheses.',
+    'literary': 'Use flowing, descriptive prose while staying factual.',
+    'playful': 'Use a friendly, lightly playful tone while staying factual.',
+    'broadcast': 'Brief a master control operator. Lead with the most important reading.',
+}
+# Defense in depth for the player's measured report and operator question.
+# Nothing in these strings is ever opened, executed or used as an address.
+PRIVATE_TEXT = re.compile(
+    r'\b(?:https?|blob|file|data|s3|ftp|rtsp|srt|udp):|\\|//|(?:^|[^\w])(?:~/|/[\w.]|\.\.?/)'
+    r'|\.(?:mov|mp4|mkv|mxf|webm|ts|m2?ts|avi|wav|mp3)\b|[\x00-\x09\x0b-\x1f\x7f\ud800-\udfff]',
+    re.I)
+FIGURE = re.compile(r'[−+-]?\d+(?:,\d{3})*(?:\.\d+)?(?: ?%)?')
 
 
 def private_ip(value):
@@ -78,6 +93,7 @@ def check_model(model):
             or not isinstance(info.get('capabilities'), list) or 'completion' not in info['capabilities']
             or any(info.get(k) for k in ('remote_host', 'remote_model', 'cloud', 'remote'))):
         raise ValueError()
+    return info['capabilities']
 
 
 def rank(model, keys):
@@ -103,11 +119,65 @@ def rank(model, keys):
     return index
 
 
+def valid_request(data):
+    if set(data) != {'question', 'evidence', 'style'}:
+        return False
+    question, evidence, style = data['question'], data['evidence'], data['style']
+    return (isinstance(style, str) and style in STYLES
+            and isinstance(question, str) and len(question) <= 160
+            and isinstance(evidence, str) and len(evidence) <= 3200 and bool(evidence.strip())
+            and not PRIVATE_TEXT.search(question) and not PRIVATE_TEXT.search(evidence))
+
+
+def figures(text):
+    # Normalize display punctuation without rounding a measurement.
+    values = set()
+    for number in FIGURE.findall(text):
+        value = number.replace('−', '-').replace(',', '').rstrip(' %').lstrip('+')
+        if '.' in value:
+            value = value.rstrip('0').rstrip('.')
+        values.add(value + ('%' if number.endswith('%') else ''))
+    return values
+
+
+def answer(model, question, evidence, style):
+    capabilities = check_model(model)
+    response = ollama('chat', {
+        'model': model, 'stream': False, 'keep_alive': '2m',
+        'options': {'temperature': 0, 'num_predict': 200, 'num_ctx': 4096},
+        **({'think': False} if 'thinking' in capabilities else {}),
+        'messages': [
+            {'role': 'system', 'content':
+                'Explain this video report in two or three short sentences. ' + STYLES[style] +
+                ' Use only the supplied measurements. Quote figures exactly. Say what is unknown. '
+                'Preview gaps alone cannot prove frame loss. VMAF covers matched pictures only. '
+                'Do not claim to have seen the media. Suggest one useful check. No commands, markup or links.'},
+            {'role': 'user', 'content': 'Question: ' + (question.strip() or 'Summarize the results.') +
+                '\nMeasured evidence:\n' + evidence}],
+        'format': {'type': 'object', 'properties': {'answer': {'type': 'string'}},
+                   'required': ['answer'], 'additionalProperties': False}
+    })
+    message = response.get('message')
+    if (response.get('done') is not True or response.get('done_reason') == 'length'
+            or not isinstance(message, dict) or message.get('tool_calls')
+            or not isinstance(message.get('content'), str)):
+        raise ValueError()
+    result = object_json(message['content'].encode())
+    if set(result) != {'answer'} or not isinstance(result['answer'], str):
+        raise ValueError()
+    text = result['answer'].strip()
+    if (not text or len(text) > 1200 or '<' in text or '>' in text or PRIVATE_TEXT.search(text)
+            or not figures(text).issubset(figures(evidence))):
+        raise ValueError()
+    return text
+
+
 class Pairing:
     """One invitation per launch. Forget authorization on disconnect or expiry."""
 
-    def __init__(self, model, clock=time.monotonic):
+    def __init__(self, model, clock=time.monotonic, *, allow_answers=False):
         self.model = model_name(model)
+        self.allow_answers = allow_answers
         self.clock = clock
         self.lock = threading.Lock()
         self.code = f'{secrets.randbelow(100000000):08}'
@@ -139,14 +209,22 @@ class Pairing:
                 self.client, self.code = peer, None
                 self.token = secrets.token_urlsafe(32)
                 self.until = self.clock() + 1800
-                return 200, {'token': self.token, 'model': self.model}
+                result = {'token': self.token, 'model': self.model}
+                if self.allow_answers:
+                    result['answers'] = True
+                return 200, result
             if not self.valid(peer, auth):
                 return 401, {}
             if path == UNPAIR and not data:
                 self.token = None
                 return 200, {}
             keys = data.get('keys')
-            if (path != RANK or len(data) != 1 or not isinstance(keys, list) or not 2 <= len(keys) <= 7
+            if path == ANSWER:
+                if not self.allow_answers:
+                    return 404, {}
+                if not valid_request(data):
+                    return 400, {}
+            elif (path != RANK or len(data) != 1 or not isinstance(keys, list) or not 2 <= len(keys) <= 7
                     or not all(isinstance(key, str) and key in LABELS for key in keys)):
                 return 400, {}
             now = self.clock()
@@ -156,14 +234,15 @@ class Pairing:
             self.recent.append(now)
             self.busy = True
         try:
-            index = rank(self.model, keys)
+            result = ({'answer': answer(self.model, **data)} if path == ANSWER
+                      else {'index': rank(self.model, keys)})
         except (OSError, HTTPException, ValueError, RecursionError):
             return 503, {}
         finally:
             with self.lock:
                 self.busy = False
         with self.lock:
-            return (200, {'index': index}) if self.valid(peer, auth) else (401, {})
+            return (200, result) if self.valid(peer, auth) else (401, {})
 
 
 class PrivateHandler(Handler):
@@ -181,13 +260,14 @@ class PrivateHandler(Handler):
         if not self.allowed() or self.headers.get_all('Sec-Fetch-Site') not in (None, ['same-origin']):
             return self.reply(403)
         path = self.requestline.split()[1]
-        if path not in (PAIR, RANK, UNPAIR):
+        if path not in (PAIR, RANK, UNPAIR) and not (path == ANSWER and self.server.pairing.allow_answers):
             return self.reply(404)
+        limit = 16384 if path == ANSWER else 512
         lengths = self.headers.get_all('Content-Length', [])
         auth = self.headers.get_all('Authorization', [])
         if ('Transfer-Encoding' in self.headers or 'Content-Encoding' in self.headers or len(auth) > 1
                 or self.headers.get_all('Content-Type') != ['application/json']
-                or len(lengths) != 1 or not re.fullmatch('[0-9]{1,3}', lengths[0]) or int(lengths[0]) > 512):
+                or len(lengths) != 1 or not re.fullmatch('[0-9]{1,5}', lengths[0]) or int(lengths[0]) > limit):
             return self.reply(400)
         try:
             body = self.rfile.read(int(lengths[0]))
@@ -201,7 +281,7 @@ class PrivateHandler(Handler):
 
 
 class PrivateServer(ThreadingHTTPServer):
-    def __init__(self, address, port, cert, key, model):
+    def __init__(self, address, port, cert, key, model, *, allow_answers=False):
         address = private_ip(address)
         self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -215,7 +295,7 @@ class PrivateServer(ThreadingHTTPServer):
         page = page.replace(old, b'<meta name="videobench-queue" content="static">\n'
                                 b'<meta name="videobench-pairing" content="same-origin">')
         self.assets['/videobench/'] = self.assets['/videobench/index.html'] = (mime, page)
-        self.pairing = Pairing(model)
+        self.pairing = Pairing(model, allow_answers=allow_answers)
         super().__init__((address, port), PrivateHandler)
         self.host = address if self.server_port == 443 else f'{address}:{self.server_port}'
 
@@ -238,10 +318,12 @@ class PrivateServer(ThreadingHTTPServer):
 
 
 def main():
-    cli = argparse.ArgumentParser(description=__doc__)
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument('--bind', required=True, type=private_ip, help='One private IPv4 address or 127.0.0.1')
     cli.add_argument('--port', default=8443, type=int)
     cli.add_argument('--model', required=True, type=model_name)
+    cli.add_argument('--allow-answers', action='store_true',
+                     help='Let the paired browser manually send a question and measured report to the local model')
     cli.add_argument('--cert', required=True)
     cli.add_argument('--key', required=True)
     args = cli.parse_args()
@@ -254,8 +336,12 @@ def main():
     except (OSError, HTTPException, ValueError, RecursionError):
         cli.error('Check the local Ollama model. An installed GGUF text model is required.')
     try:
-        with PrivateServer(args.bind, args.port, args.cert, args.key, args.model) as server:
+        with PrivateServer(args.bind, args.port, args.cert, args.key, args.model,
+                           allow_answers=args.allow_answers) as server:
             print(f'https://{server.host}/videobench/#gsi', file=sys.stderr)
+            if args.allow_answers:
+                print('Answers enabled. This computer can receive the paired device’s questions and measurements.',
+                      file=sys.stderr)
             print(f'One-time code {server.pairing.code} · valid for 5 minutes. Stop with Control-C.', file=sys.stderr)
             server.serve_forever()
     except (OSError, ValueError):

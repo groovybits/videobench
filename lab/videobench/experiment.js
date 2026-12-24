@@ -587,7 +587,7 @@ export function mountModelSetup($) {
         mode.value=ready?'local':'standard';
         mode.dispatchEvent(new Event('change'));
         action.textContent=ready?'Built-in model selected':'Measured notes selected';
-        status.textContent='Choose Done, then Report → GSI 🇺🇸.';
+        status.textContent='Choose Done, then LLM AI 🧠.';
         result.scrollIntoView({block:'nearest'});
     };
     panel.addEventListener('toggle',()=>{if (panel.open && dialog.open) refresh();});

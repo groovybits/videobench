@@ -39,6 +39,7 @@ run(async (p,fixture)=>{
     assert.doesNotMatch(await q('sampling-note').textContent(),/Unresolved|Untested/);
     assert(await q('gi-overview').isVisible());
     assert.match(await q('gi-facts').innerText(),/average file bitrate.*1185 pairs/);
+    await q('tab-gsi').click();
     if(!await q('gi-review').evaluate(el=>el.open)) await p.locator('#gi-review summary').click();
     await q('gsi-question').fill('summarize the compression efficiency');
     await q('gsi-question').press('Enter');

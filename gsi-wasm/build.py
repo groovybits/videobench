@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Build the GSI TinyBERT package and freestanding SIMD module offline."""
+"""Build the LLM AI 🧠 TinyBERT package and freestanding SIMD module offline."""
 import argparse
 import hashlib
 import json
@@ -108,7 +108,7 @@ def main():
     model = pack(args.source)
     wasm = compile_module(args.cc)
     license_text = verified(args.source, "Apache-2.0.txt")
-    notice = f"""VideoBench GSI 🇺🇸 v1 | optional English relevance model
+    notice = f"""VideoBench LLM AI 🧠 v1 | optional English relevance model
 Source: cross-encoder/ms-marco-TinyBERT-L2-v2
 {SOURCE}
 Pretrained on MS MARCO passage ranking. Distributed under Apache License 2.0.

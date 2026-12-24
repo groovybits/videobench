@@ -35,9 +35,23 @@ enum NativeNoteModel {
         return "unsupported"
     }
 
+    // Only fixed wording reaches the instruction channel. Omit style for plain English.
+    enum AnswerStyle: String {
+        case scientific, literary, playful, broadcast
+
+        var instruction: String {
+            switch self {
+            case .scientific: return "Use precise technical terms and distinguish measured results from uncertainty."
+            case .literary: return "Use vivid, flowing prose without imagining scenes or causes."
+            case .playful: return "Use a light, friendly tone while keeping each finding and caveat clear."
+            case .broadcast: return "Write a concise control-room handoff with the key finding first."
+            }
+        }
+    }
+
     enum Request {
         case rank([String])
-        case answer(String, String)
+        case answer(String, String, AnswerStyle?)
 
         init?(_ message: [String: Any]) {
             switch message["op"] as? String {
@@ -46,12 +60,18 @@ enum NativeNoteModel {
                       (2...7).contains(keys.count) else { return nil }
                 self = .rank(keys)
             case "answerReport":
-                guard message.count == 3, let question = message["question"] as? String,
+                guard let question = message["question"] as? String,
                       let evidence = message["evidence"] as? String,
                       NativeNoteModel.validText(question, limit: 160),
                       NativeNoteModel.validText(evidence, limit: 3200),
                       !evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-                self = .answer(question, evidence)
+                if message.count == 3 {
+                    self = .answer(question, evidence, nil)
+                } else {
+                    guard message.count == 4, let name = message["style"] as? String,
+                          let style = AnswerStyle(rawValue: name) else { return nil }
+                    self = .answer(question, evidence, style)
+                }
             default: return nil
             }
         }
@@ -59,8 +79,8 @@ enum NativeNoteModel {
         @MainActor func response() async -> Any? {
             switch self {
             case .rank(let keys): return await NativeNoteModel.rank(keys)
-            case .answer(let question, let evidence):
-                return await NativeNoteModel.answer(question: question, evidence: evidence)
+            case .answer(let question, let evidence, let style):
+                return await NativeNoteModel.answer(question: question, evidence: evidence, style: style)
             }
         }
     }
@@ -73,11 +93,12 @@ enum NativeNoteModel {
         return text.range(of: excluded, options: .regularExpression) == nil
     }
 
-    private static func answer(question: String, evidence: String) async -> String? {
+    private static func answer(question: String, evidence: String, style: AnswerStyle?) async -> String? {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, macOS 26.0, *), !Task.isCancelled, availability == "available" {
             let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: """
-                Answer a question about a video comparison in two or three short sentences of plain English.
+                Answer a question about a video comparison in two or three short sentences.
+                \(style?.instruction ?? "Use plain English.")
                 Use only the measured evidence and quote numbers exactly. Say when evidence is missing.
                 Preview gaps alone do not prove lost frames. VMAF only covers matched pictures.
                 Suggest a useful check. No links, markup or commands.

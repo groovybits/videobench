@@ -37,12 +37,12 @@ require('./local-player.cjs')(async page=>{
     await q('options-close').click();
     await q('demo').click();
     await q('results').waitFor({timeout:30000});
-    await q('tab-report').click();
+    await q('tab-gsi').click();
     await page.locator('#gi-review[open] #gi-model').waitFor();
     assert.deepEqual(await calls(),[]);
     await q('model-open').click();
     await install.waitFor();
-    assert(await page.locator('#model-setup[open] summary').evaluate(el=>document.activeElement===el));
+    assert(await page.locator('#model-setup[open] > summary').evaluate(el=>document.activeElement===el));
     assert.match(await q('model-help').innerText(),/several GB/);
     const text={type:'text',languages:['en']};
     const note={expectedInputs:[text],expectedOutputs:[text]};
@@ -105,7 +105,7 @@ require('./local-player.cjs')(async page=>{
     await reload();
     await q('options-open').click();
     assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[]);
-    await page.locator('#model-setup summary').click();
+    await page.locator('#model-setup > summary').click();
     await status(/Apple Intelligence is off/);
     assert(await install.isHidden());
     await page.evaluate(()=>{nativeTest.status='available';});

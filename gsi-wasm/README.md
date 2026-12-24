@@ -1,4 +1,4 @@
-# GSI 🇺🇸 local passage ranker
+# LLM AI 🧠 local passage ranker
 
 The browser uses [MS MARCO TinyBERT-L2-v2](https://huggingface.co/cross-encoder/ms-marco-TinyBERT-L2-v2/tree/81d1926f67cb8eee2c2be17ca9f793c7c3bd20cc) to score how closely each short English passage matches a question. The caller supplies existing report categories. The model has no access to the media and performs no measurements. Higher raw scores indicate greater relevance within one question. They cannot establish severity, confidence or a diagnosis. Keep the underlying report available, including when a question yields a poor match.
 

@@ -58,7 +58,7 @@ run(async p=>{
             }
             await q('compare').click();
             await q('results').waitFor({timeout:45000});
-            await q('tab-report').click();
+            await q('tab-gsi').click();
             assert.equal(await q('count').textContent(),'120',
                 [j.id,await q('status').textContent(),await q('unpaired-a').textContent(),await q('unpaired-b').textContent()].join(' · '));
             assert.match(await q('status').textContent(),/Local FFmpeg decoder/);
@@ -90,7 +90,7 @@ run(async p=>{
         await q('ts-scan-'+side).setInputFiles({name:side+'.ts',mimeType:'video/mp2t',buffer});
         await q('report-mux-'+side).filter({hasText:(buffer.length/188).toLocaleString('en-US')+' packets'}).waitFor({state:'attached'});
     }
-    await q('tab-report').click();
+    await q('tab-gsi').click();
     if(!await q('gi-review').evaluate(d=>d.open))await p.locator('#gi-review summary').click();
     await q('gi-model').selectOption('tinybert');
     await q('gi-read').click();

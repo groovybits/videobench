@@ -5,12 +5,12 @@ const cls = 101, sep = 102, unknown = 100;
 
 function readModel(buffer) {
     const bytes = new Uint8Array(buffer);
-    if (bytes.length !== 5964368) throw new Error('Incomplete GSI 🇺🇸 model.');
+    if (bytes.length !== 5964368) throw new Error('Incomplete LLM AI 🧠 model.');
     const header = new DataView(bytes.buffer, bytes.byteOffset, 16);
     const length = header.getUint32(4, true);
     if (header.getUint32(0) !== 0x47534931 || length !== 5732844 ||
         header.getUint32(8, true) !== bytes.length - length - 16)
-        throw new Error('Incompatible GSI 🇺🇸 model.');
+        throw new Error('Incompatible LLM AI 🧠 model.');
     // Detect accidental corruption even in a context without Web Crypto.
     const table = new Uint32Array(256);
     for (let i = 0; i < 256; ++i) {
@@ -20,19 +20,19 @@ function readModel(buffer) {
     }
     let crc = -1;
     for (let i = 16; i < bytes.length; ++i) crc = table[(crc ^ bytes[i]) & 255] ^ (crc >>> 8);
-    if ((~crc >>> 0) !== header.getUint32(12, true)) throw new Error('Corrupt GSI 🇺🇸 data.');
+    if ((~crc >>> 0) !== header.getUint32(12, true)) throw new Error('Corrupt LLM AI 🧠 data.');
     const words = new TextDecoder('utf-8', {fatal: true}).decode(bytes.subarray(16 + length)).trimEnd().split('\n');
     const vocab = new Map();
     words.forEach((word, i) => vocab.set(word, i));
     if (vocab.size !== 30522 || words[cls] !== '[CLS]' || words[sep] !== '[SEP]' || words[unknown] !== '[UNK]')
-        throw new Error('Invalid GSI 🇺🇸 vocabulary.');
+        throw new Error('Invalid LLM AI 🧠 vocabulary.');
     return {weights: bytes.subarray(16, 16 + length), vocab};
 }
 
 // Uncased English BERT basic tokenization, then greedy longest-match WordPiece.
 // Literal [SEP] or [CLS] in user text is punctuation, never a control token.
 function pieces(text, vocab) {
-    if (typeof text !== 'string') throw new TypeError('GSI 🇺🇸 expects text.');
+    if (typeof text !== 'string') throw new TypeError('LLM AI 🧠 expects text.');
     const clean = text.slice(0, 4096).replace(/\s/gu, ' ').replace(/[\p{C}\uFFFD]/gu, '')
         .toLowerCase().normalize('NFD').replace(/\p{Mn}/gu, '')
         .replace(/([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e\p{P}\p{Script=Han}])/gu, ' $1 ');
@@ -72,17 +72,17 @@ function projection(e, stage) {
         const x = new Float32Array(memory, src, inputs * rows);
         const y = await accelerator(x, weights, bias);
         if (!(y instanceof Float32Array) || y.length !== rows * outputs || !y.every(Number.isFinite))
-            throw new Error('Invalid GSI 🇺🇸 accelerator result.');
+            throw new Error('Invalid LLM AI 🧠 accelerator result.');
         new Float32Array(memory, dst, y.length).set(y);
     };
 }
 
 export async function createRanker(modelArrayBuffer, wasmArrayBuffer, accelerator = null) {
-    if (accelerator !== null && typeof accelerator !== 'function') throw new TypeError('Invalid GSI 🇺🇸 accelerator.');
+    if (accelerator !== null && typeof accelerator !== 'function') throw new TypeError('Invalid LLM AI 🧠 accelerator.');
     const {weights, vocab} = readModel(modelArrayBuffer);
     const {instance} = await WebAssembly.instantiate(wasmArrayBuffer);
     const e = instance.exports;
-    if (e.weightBytes() !== weights.length) throw new Error('GSI 🇺🇸 weight layout mismatch.');
+    if (e.weightBytes() !== weights.length) throw new Error('LLM AI 🧠 weight layout mismatch.');
     new Uint8Array(e.memory.buffer, e.weights(), weights.length).set(weights);
     const tokens = new Uint32Array(e.memory.buffer, e.ids(), limit);
     const projections = accelerator ? Array.from({length: 8}, (_, i) => projection(e, i)) : null;
@@ -107,7 +107,7 @@ export async function createRanker(modelArrayBuffer, wasmArrayBuffer, accelerato
                 e.activate(i);
             }
             const score = e.logit();
-            if (!Number.isFinite(score)) throw new Error('Invalid GSI 🇺🇸 score.');
+            if (!Number.isFinite(score)) throw new Error('Invalid LLM AI 🧠 score.');
             scores.push(score);
         }
         return scores;
@@ -117,7 +117,7 @@ export async function createRanker(modelArrayBuffer, wasmArrayBuffer, accelerato
     let pending = Promise.resolve();
     return async (question, passages) => {
         if (!Array.isArray(passages) || passages.length < 1 || passages.length > 7)
-            throw new RangeError('GSI 🇺🇸 expects one to seven passages.');
+            throw new RangeError('LLM AI 🧠 expects one to seven passages.');
         const copy = [...passages];
         const result = pending.then(() => rank(question, copy));
         pending = result.then(() => {}, () => {});

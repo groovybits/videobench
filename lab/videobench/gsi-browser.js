@@ -125,7 +125,7 @@ export function mountBrowserModel($,noteKey) {
     }
     function status() {
         return 'TinyBERT · '+backend+(stored?' · Saved in this browser.':' · This tab only. Browser storage unavailable.')+
-            (mode.value==='tinybert'?' Open Report → GSI 🇺🇸.':'');
+            (mode.value==='tinybert'?' Open LLM AI 🧠.':'');
     }
     async function load(action) {
         close();

@@ -65,7 +65,8 @@ run(async ({p,click,text,requests}) => {
   await p.evaluate(()=>{window.smoothOps.labels=[];});
   await p.locator('#tab-report').press('ArrowRight');
   const afterArrow = await selected();
-  if (afterArrow !== 'tab-scopes') await click('tab-scopes');
+  assert.equal(afterArrow,'tab-gsi');
+  await p.locator('#tab-gsi').press('ArrowRight');
   await p.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const refreshed = await p.evaluate(clock => {
     window.restoreSmooth();
@@ -73,7 +74,7 @@ run(async ({p,click,text,requests}) => {
   },lastClock);
   console.log(JSON.stringify({initial,afterArrow,refreshed,lastClock,...probe}));
   assert.equal(initial,'tab-report');
-  assert.equal(afterArrow,'tab-scopes');
+  assert.equal(await selected(),'tab-scopes');
   assert.equal(probe.scopeWrites,0,'hidden scopes painted during playback');
   assert(refreshed,'scopes did not paint the latest selected clock on activation');
   assert(probe.stripFills<=2*probe.samples.length+2,'static strip was repainted for every sample');

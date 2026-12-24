@@ -73,6 +73,8 @@ async function run() {
         await snap('idle');
         assert(await p.locator('#bay-report').isVisible());
         await p.locator('#tab-report').press('ArrowRight');
+        assert(await p.locator('#bay-gsi').isVisible());
+        await p.locator('#tab-gsi').press('ArrowRight');
         assert(await p.locator('#bay-scopes').isVisible());
         await p.locator('#tab-scopes').press('ArrowRight');
         assert(await p.locator('#bay-streams').isVisible());

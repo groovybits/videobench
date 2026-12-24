@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 require('./browser.cjs')(async({p,click,done,requests})=>{
     const q=id=>p.locator('#'+id);
     const explain=async()=>{
-        await click('tab-report');
+        await click('tab-gsi');
         if (!await q('gi-review').evaluate(el=>el.open)) await p.locator('#gi-review summary').click();
         await click('gi-read');
     };
@@ -36,7 +36,7 @@ require('./browser.cjs')(async({p,click,done,requests})=>{
     await cc.click();
     assert.equal(await q('ts-meter').getAttribute('data-side'),'a');
     assert.match(await q('ts-traffic').getAttribute('aria-label'),/Selected section 5 of 96/);
-    await click('tab-report');
+    await click('tab-gsi');
     await note(/37 extra bytes/).click();
     assert.equal(await q('ts-meter').getAttribute('data-side'),'b');
     assert.match(await q('ts-finding').innerText(),/Partial packet 960 .*byte 180480/);

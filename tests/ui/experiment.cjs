@@ -17,7 +17,7 @@ localPlayer(async (page,file)=>{
     for(const side of ['a','b']) await q(side).setInputFiles(file(side+'.mp4'));
     await q('compare').click();
     await q('results').waitFor({timeout:30000});
-    await q('tab-report').click();
+    await q('tab-gsi').click();
     await page.locator('#gi-review[open] #gi-model').waitFor();
     await q('gi-read').click();
     const observed=await q('gi-observation').textContent();
@@ -347,7 +347,7 @@ localPlayer(async (page,file)=>{
     await q('delivery-slot').selectOption('0');
     await q('delivery-copy').fill('Initial draft');
     await q('delivery-suggest').click();
-    assert.match(await q('delivery-advice').innerText(),/GSI 🇺🇸 · Local rules/);
+    assert.match(await q('delivery-advice').innerText(),/LLM AI 🧠 · Local rules/);
     await q('delivery-draft').click();
     const firstCopy=await q('delivery-copy').inputValue();
     assert.match(firstCopy,/Initial draft[\s\S]*640 × 360/);

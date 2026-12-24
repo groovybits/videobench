@@ -17,7 +17,7 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 * **Compare an original and a copy.** [Check detail and color](https://ensomnia.net/lab/features/#picture), [find gaps](https://ensomnia.net/lab/features/#timing), [measure quality](https://ensomnia.net/lab/features/#quality) and [check audio drift](https://ensomnia.net/lab/features/#audio).
 * **Investigate a feed.** [Trace packet errors](https://ensomnia.net/lab/features/#transport), [record a live sample](https://ensomnia.net/lab/features/#live) or [rehearse a switch](https://ensomnia.net/lab/features/#handoff).
 * **Run an experiment.** [Encode two copies and rate them blind](https://ensomnia.net/lab/features/#encode), [review an export](https://ensomnia.net/lab/features/#export) and [save the test](https://ensomnia.net/lab/features/#tapedeck).
-* **Dig into a result.** [Review the evidence with GSI 🇺🇸](https://ensomnia.net/lab/features/#gsi) or [work from the command line](https://ensomnia.net/lab/features/#cli).
+* **Dig into a result.** [Review the evidence with LLM AI 🧠](https://ensomnia.net/lab/features/#gsi) or [work from the command line](https://ensomnia.net/lab/features/#cli).
 
 ## Get started
 
@@ -25,23 +25,36 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 
 **Step through a comparison.** Pause on a pair and use **−1 pair** or **+1 pair**, or press ← or → with the monitor focused. Turn on **Show gaps** to include unpaired preview frames. The previews can be sampled. Before analysis, **Play** moves by seconds.
 
-**Make the picture bigger.** Choose **Expand** in the playback controls, then **Full** for full screen. Choose **Back**, press Escape or choose **Bench** to restore the bench. Tap the picture or move the pointer to reveal hidden controls. The player uses the available window when the browser limits full screen.
+**Full screen.** Select the four corners beside the transport to go directly to full screen. The rectangular **Expand** control opens theater view first. Select **Hide** for an unobstructed paused picture and tap to restore controls. The player fills the available window when a browser denies system full screen.
+
+| With the monitor focused | Action |
+| --- | --- |
+| F / Escape | Toggle full screen / return to bench |
+| H | Hide or show the overlay in an enlarged view |
+| K | Play or pause |
+| ← / → or comma / period | Step back or forward by the unit printed on the keys |
+| 1 / 2 / W / D | Reference A, encode B, wipe or amplified difference |
+| [ / ] | Previous or next gap with **Show gaps** on in an enlarged view |
+
+Select audio A or B separately. Sliders keep their usual keys. A gap stays unscored even when both pictures are visible.
 
 **Live inputs** · Use the [player container](HOME.md#capture-a-feed) or [Mac app](desktop/macos/README.md#monitor-a-live-transport-stream) to sample UDP, RTP, SRT, RTSP or HLS. Check datagram timing for UDP and RTP, then [locate the arrival window](transport/README.md#network-timing) for a packet in the saved recording.
 
-**Fueled by GSI 🇺🇸**
+### Read the report and ask a question
 
-[Choose your checks](https://ensomnia.net/lab/videobench/#analyzers). Tap **Everything**, review the settings and choose **Apply settings → Done**. Compare two clips and open **Report**. **Results at a glance** appears automatically on phones and computers, even without a model. It shows how much of each preview matched and, when available, how many pairs contributed to VMAF.
+[Choose your checks](https://ensomnia.net/lab/videobench/#analyzers), compare two clips and open **Report**. **Results at a glance** shows how much of each preview matched and, when available, how many pairs contributed to VMAF. The measured results stay visible even without a model.
 
-**Did the smaller file keep the detail?** Open **Report → GSI 🇺🇸** and ask “How efficient was this encode?” An [installed browser text model](ANALYZERS.md#other-model-options), Apple Intelligence in the native app or [local Ollama](ANALYZERS.md#use-ollama) can write an answer from the measurements. [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) helps find an existing note. **Measurements** works without a model. Leave the box empty and choose **Summarize** or type a question and choose **Send**. TinyBERT and paired Ollama show **Find notes** instead.
+Open **LLM AI 🧠**, the second tab, and select an answer source. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**. For a written summary in **Report** after each comparison, turn on **Summarize each new analysis automatically** with a local writer.
 
-Choose **Summarize** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.
+* **Write an answer.** Choose an [installed browser model](ANALYZERS.md#other-model-options), Apple Intelligence in an eligible native app or [local Ollama](ANALYZERS.md#use-ollama). The writing styles are Plain English, Scientific, Literary, Playful and Broadcast briefing. To install Ollama weights on the Mac or localhost, start the service with `./tools/start-local-model.sh --serve`, then open **Models** and choose a preset or custom tag → **Download and use**.
+* **Find a note.** [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) searches existing findings. [Private HTTPS pairing](tools/PAIRED-NOTES.md) shares only finding categories by default. The computer owner can enable written answers with `--allow-answers`. Choose **Write with** to send a question and measured evidence to that computer.
+* **Work without a model.** Select **Measurements** to review the evidence, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save a recipe in TapeDeck.
 
-**Plan an experiment** appears when GSI 🇺🇸 has a finding to investigate. Choose a finding, read the suggested test and review the settings in **Edit in Analyzers** or **Edit two bitrates** when available. Opening the draft starts no jobs.
+**Plan an experiment** appears when LLM AI 🧠 has a finding to investigate. Choose a finding, read the suggested test and review the settings in **Edit in Analyzers** or **Edit two bitrates** when available. Opening the draft starts no jobs.
 
 With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **Analyzers → Open encoder workers** to track each variant, cancel a job or retry a failure. [Reopen the finished test](tools/QUEUE-TAPE.md#reopen-a-verified-comparison) in TapeDeck with its recipe and recorded evidence. The hosted player has no access to your workers.
 
-**Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
+**Show gaps** keeps unpaired previews on screen. Select **Next gap → LLM AI 🧠 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
 Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/tapedeck/blob/suite-v0.4.0/docs/native-storage.md). VMAF runs on completed recordings.
 
@@ -75,7 +88,7 @@ Choose **TapeDeck** to open the VideoBench archive. The web player can save and 
 
 Load a master in A and compare up to six encodes in B. Follow the picture and audio traces to a moment worth inspecting, then rate the result and export your observations.
 
-**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Compare clips** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **Analyzers → Optional model for report review** for optional help with [report notes](ANALYZERS.md#local-model-setup).
+**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Compare clips** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
 
 **Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.
 

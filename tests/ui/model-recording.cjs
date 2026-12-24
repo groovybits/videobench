@@ -35,7 +35,7 @@ require('./local-player.cjs')(async p=>{
     await p.locator('#demo:enabled').waitFor({state:'attached'});
 
     assert.equal(await q('count').textContent(),'24');
-    await q('tab-report').click();
+    await q('tab-gsi').click();
     if (!await q('gi-review').evaluate(e=>e.open))await p.locator('#gi-review summary').click();
     const review=async(pattern,mode)=>{
         if(mode)await p.evaluate(mode=>{window.hold=mode;},mode);

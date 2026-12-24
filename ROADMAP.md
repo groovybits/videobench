@@ -4,7 +4,7 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
-**[VideoBench 0.4.0](CHANGELOG.md#videobench-040)** · Compare an original and an encode. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the native results by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+**[VideoBench 0.4.0](CHANGELOG.md#videobench-040)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the native results by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
 
 ### 0.3.0 · One working studio
 
@@ -13,7 +13,7 @@
 | Start with | Follow through |
 | --- | --- |
 | [VideoBench](https://ensomnia.net/lab/videobench/) | Compare two clips. Follow packet findings into picture, sound, service and PID. [Receiver timing](transport/README.md#network-timing) links to the matching recording when its fingerprint and packet count agree. |
-| [GSI 🇺🇸](ANALYZERS.md) | Start from measured evidence. Select a finding, adjust the suggested experiment and run it when ready. Model ranking is optional. |
+| [LLM AI 🧠](ANALYZERS.md) | Start from measured evidence. Select a finding, adjust the suggested experiment and run it when ready. Model ranking is optional. |
 | [Encoder workers](tools/VARIANT-QUEUE.md) | Inspect local progress, cancel or retry work. [Replay an interruption](tests/queue/restart.py) with four encodes on two workers and [check the results](tests/ui/queue-review.cjs). |
 | [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.3.0) | Keep the master, encodes, recipe, tracks and review history together. Reopen the selected pair after restart. Private MinIO or S3 storage is optional. |
 | [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.3.0) and [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.3.0) | The 0.3.0 suite kept the [0.2.0 matching baseline](tests/suite/RC1.md). |
@@ -34,7 +34,7 @@ The Rust CLI and the FFmpeg `framealign` filter now check neighboring motion and
 
 Make first run, installation, updates, recovery, accessibility, privacy, licenses and support clear across the website, desktop and containers. Rehearse a clean install and an upgrade that keep tapes intact. Verify published builds and documentation against the same revision. Start free. Explore the lowest-friction iOS route using the existing player and local file workflows. Decide whether a native app is practical before committing to a store submission. Leave room for optional paid capabilities later.
 
-Two first-run improvements are planned. **GSI 🇺🇸** should link each written explanation directly to its supporting measurements and make local model setup easier. Require explicit consent for any hosted provider and show what would leave the device. **TapeDeck** should guide setup of a private library, a MinIO connection test and a verified backup and restore through the native service. Keep bucket credentials out of browser pages.
+**LLM AI 🧠** now has its own tab with [local model setup](ANALYZERS.md#use-ollama). Next, link each written explanation directly to its supporting measurements. Require explicit consent for any hosted provider and show what would leave the device. **TapeDeck** should guide setup of a private library, a MinIO connection test and a verified backup and restore through the native service. Keep bucket credentials out of browser pages.
 
 **0.5 is ready when** a new user can complete an example, compare a personal recording, understand the limits of the report and recover saved work using only the public instructions. Record the supported mobile path and any outstanding store requirements.
 
@@ -63,7 +63,7 @@ Two first-run improvements are planned. **GSI 🇺🇸** should link each writte
 | [FrameAlign](https://github.com/groovybits/framealign) | Rust frame matching for the CLI and shared engine. Keep matched pairs, gaps and source timestamps. |
 | [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign) | Use the Rust-backed `framealign` filter or the native `phalign` filter in a graph. Send synchronized outputs on to other filters. |
 
-GSI 🇺🇸 helps choose checks and explain evidence inside the bench. The bench uses local rules, a small optional packet classifier and, where available, an installed language model to explain measured observations. Use [Inspect gap pictures](ANALYZERS.md#inspect-gap-pictures) to review the unpaired previews and their verified boundaries. An installed image-capable browser model can suggest a visual check on request. The metrics and comparisons work without a model.
+LLM AI 🧠 helps choose checks and explain evidence inside the bench. The bench uses local rules, a small optional packet classifier and, where available, an installed language model to explain measured observations. Use [Inspect gap pictures](ANALYZERS.md#inspect-gap-pictures) to review the unpaired previews and their verified boundaries. An installed image-capable browser model can suggest a visual check on request. The metrics and comparisons work without a model.
 
 **The MVP is stable 0.2.0.** A user should be able to ask why an encode looks worse, review a measured explanation, try a change and save a reproducible comparison. The same project should reopen after an upgrade. Additional matching research belongs on separate branches after MVP.
 
@@ -189,11 +189,11 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Transport and local assistance** · [Choose a program](ANALYZERS.md#choose-a-transport-program) per tape for browser comparison and offline VMAF. Inspect gaps with the surrounding pictures. [Check local model availability](ANALYZERS.md#local-model-setup) before opting into help with report notes.
 
-**13.1 · Analyzers** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local GSI 🇺🇸 hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
+**13.1 · Analyzers** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local LLM AI 🧠 hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
 
 **13.2 · Scene review** · [Inspect cuts, flashes, brief changes, repeats and possible breaks](ANALYZERS.md#review-markers). Keep unpaired samples on their own clock. Save the marker evidence and available partner times as CSV. The generated controls exercise short sampled sequences. No automatic cuts or changes to matching.
 
-**13.3 · GSI 🇺🇸 reports and experiments** · Inspect the largest paired preview difference with its sample coverage. Change the suggested rates, review before encoding and reopen the test from a tape. The initial proposal uses a fixed rule. The cause remains uncertain until you check the pictures and test a change.
+**13.3 · LLM AI 🧠 reports and experiments** · Inspect the largest paired preview difference with its sample coverage. Change the suggested rates, review before encoding and reopen the test from a tape. The initial proposal uses a fixed rule. The cause remains uncertain until you check the pictures and test a change.
 
 **13.4 · Start with the decks** · The idle Report shows which source is loaded and offers the next action. For a multiplex, jump to the video selector for the missing deck. Choose **TapeDeck** to reopen a saved test. [Run the deck checks](tests/ui/deck-guide.cjs) and [compare two programs](tests/ui/ts-video.cjs) using generated clips.
 
@@ -207,7 +207,7 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **14.3 · Reversible edits** · [Review ranges on the reference clock](EXPERIMENTS.md#review-a-cut-without-changing-the-master). Check repeats, candidate breaks and possible coverage of gaps by another tape. Keep, remove or reorder with approval and undo. Preview silently, export the decision list and render supported local originals with aligned sound using the CLI.
 
-**14.4 · Local renditions** · [Check two finished copies](EXPERIMENTS.md#check-an-export) for framing, size, audio, separate caption tracks, preview error and coverage. GSI 🇺🇸 uses local rules to suggest settings and draft text from measured facts. Review and approve the chosen MP4 and text before saving locally. Future posting requires approval of the exact media, text, account and audience.
+**14.4 · Local renditions** · [Check two finished copies](EXPERIMENTS.md#check-an-export) for framing, size, audio, separate caption tracks, preview error and coverage. LLM AI 🧠 uses local rules to suggest settings and draft text from measured facts. Review and approve the chosen MP4 and text before saving locally. Future posting requires approval of the exact media, text, account and audience.
 
 **Exit check** · Reopen a saved test, compare the two outcomes blind, undo a cut and verify a locally exported rendition. Confirm that cancelling sends nothing and changing the draft clears approval.
 

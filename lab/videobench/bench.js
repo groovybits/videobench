@@ -1,14 +1,14 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio034';
-import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, measuredAnswer } from './gsi-browser.js?v=studio034';
-import { mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio034';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio040';
+import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, measuredAnswer } from './gsi-browser.js?v=studio040';
+import { mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio040';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
-import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio034';
+import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio040';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
-import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
+import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio040';
 import { mountConsole, readout } from './console.js?v=studio031';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio024';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio023';
@@ -125,9 +125,11 @@ const desk = mountConsole({files, saveRows, stop: () => player.stop(),
     },
     seek: i => { player.stop(); visit(i); }});
 $('print').addEventListener('click',()=>{
-    const gaps = $('gap-info'), before = gaps.open;
-    if(!gaps.hidden)gaps.open=true;
-    window.addEventListener('afterprint',()=>{gaps.open=before},{once:true});
+    const folded=['gap-info','activity-info'].map($).filter(node=>node && !node.hidden && !node.open);
+    for(const section of folded)section.open=true;
+    window.addEventListener('afterprint',()=>{
+        for(const section of folded)section.open=false;
+    },{once:true});
     window.print();
 });
 
@@ -1489,7 +1491,7 @@ function showArchivedTrial(draft) {
     trial.show(draft,true);
     $('gi-review').hidden=false;
     $('gi-review').open=true;
-    $('tab-report').click();
+    $('tab-gsi').click();
 }
 function explainPreview() {
     if (!result?.pairs.length) return;
@@ -1549,6 +1551,14 @@ let guideRevision=0, guideJob=null;
 const localService=nativeNotes ? null : mountLocalService($);
 const pairedService=mountPairedService($,nativeNoteKey);
 const browserModel=mountBrowserModel($,nativeNoteKey);
+$('model-routes').hidden=!!(pairedService || localService);
+$('gi-idle-models').onclick=()=>$('model-open').click();
+$('report-ask').onclick=()=>{
+    $('gi-review').open=true;
+    $('tab-gsi').click();
+    $('tab-gsi').focus({preventScroll:true});
+    $('tab-gsi').scrollIntoView({block:'nearest'});
+};
 const findingPlan=mountFindingPlan($,goal=>{
     if(task || extraOptions.open) {
         feedback('Finish the current task before editing checks.');
@@ -1572,14 +1582,20 @@ function stopWriting() {
     $('gi-written').textContent='';
 }
 function writerName() {
-    if ($('gi-model').value==='ollama') return $('gi-model').selectedOptions[0].textContent;
+    if (['ollama','paired-text'].includes($('gi-model').value)) return $('gi-model').selectedOptions[0].textContent;
     return desktop || nativeNotes?'Apple Intelligence':'the built-in browser model';
+}
+function writerMode(mode) {
+    return mode==='local' || mode==='ollama' || mode==='paired-text';
 }
 async function writeReport(question,facts,event,signal) {
     if (event ? !event.isTrusted : !$('gi-auto-write').checked || question!=='') return null;
-    if ($('gi-model').value==='ollama') return localService?.answer(question,facts,event,signal);
-    if ($('gi-model').value!=='local') return null;
-    return desktop || nativeNotes?appleAnswer(question,facts,signal):browserAnswer(question,facts,signal);
+    const mode=$('gi-model').value, style=$('gi-style').value;
+    // A paired computer must never receive an automatic summary request.
+    if (mode==='paired-text') return event ? pairedService?.answer(question,facts,event,signal,style) : null;
+    if (mode==='ollama') return localService?.answer(question,facts,event,signal,style);
+    if (mode!=='local') return null;
+    return desktop || nativeNotes?appleAnswer(question,facts,signal,style):browserAnswer(question,facts,signal,style);
 }
 function readings() {
     const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]));
@@ -1601,12 +1617,12 @@ function updateOverview() {
         if (guideJob) {autoWrite=null;return;}
         const note=$('gi-written');
         note.hidden=false;
-        const name=writerName();
+        const name=writerName(), style=$('gi-style').selectedOptions[0].textContent;
         note.textContent='Writing a summary with '+name+'…';
         const answer=await writeReport('',facts,null,job.controller.signal).catch(()=>null);
         if (autoWrite!==job || job.result!==result || job.controller.signal.aborted) return;
         job.done=true;
-        note.textContent=answer?'Written by '+name+' · '+answer:
+        note.textContent=answer?'Written by '+name+' · '+style+' · '+answer:
             'No usable summary from '+name+'. The measured results are above.';
     },500);
 }
@@ -1737,13 +1753,13 @@ async function explainReadings(event,rev,signal,question) {
     const facts=reportFacts(evidence);
     if (!items.length && !facts) { status.textContent='Inspect a recording or compare two clips for more evidence.';return; }
     const mode=$('gi-model').value;
-    const remote=mode==='paired', portable=mode==='tinybert', ollama=mode==='ollama';
+    const remote=mode==='paired', portable=mode==='tinybert';
     const overview=mode==='standard' && !question;
     const summary=overview?measuredSummary('summary',evidence):measuredAnswer(question,evidence);
     const assist=portable || remote;
     let source=remote?$('gi-model').selectedOptions[0].textContent:writerName();
     let first=null, written=null;
-    const writing=ollama || mode==='local';
+    const writing=writerMode(mode), style=$('gi-style').selectedOptions[0].textContent;
     if (writing && facts) {
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
@@ -1804,7 +1820,7 @@ async function explainReadings(event,rev,signal,question) {
         answer=i>=0?items[i]:fallback;
         status.textContent=i>=0?'From your measurements.':'No direct measured answer. Showing the report overview.';
     }
-    $('gi-from').textContent=written && !signal.aborted?'GSI 🇺🇸 · '+source:
+    $('gi-from').textContent=written && !signal.aborted?'LLM AI 🧠 · '+source+' · '+style:
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
     $('gi-evidence').hidden=!items.length;
@@ -1842,14 +1858,14 @@ async function askReport(event) {
     $('gi-answer').hidden=false;
     $('gi-advice').hidden=true;
     $('gi-status').hidden=false;
-    $('gi-from').textContent='GSI 🇺🇸';
+    $('gi-from').textContent='LLM AI 🧠';
     $('gi-status').textContent='Reviewing measurements…';
     try { await explainReadings(event,rev,controller.signal,question); }
     catch {
         if (rev===guideRevision) {
             $('gi-notes').replaceChildren();
             $('gi-advice').hidden=true;
-            $('gi-status').textContent='Could not review these measurements. Try again or open the report below.';
+            $('gi-status').textContent='Could not review these measurements. Try again or open Report.';
         }
     } finally {
         guideJob=null;
@@ -1863,7 +1879,7 @@ async function askReport(event) {
         }
         guideMode();
         if (rev===guideRevision && response.getClientRects().length &&
-            [document.body,$('bay-report'),button,response,$('gi-cancel')].includes(document.activeElement)) {
+            [document.body,$('bay-gsi'),button,response,$('gi-cancel')].includes(document.activeElement)) {
             response.focus({preventScroll:true});
             response.scrollIntoView({block:response.offsetHeight>innerHeight/2?'start':'center'});
         }
@@ -1874,10 +1890,14 @@ $('gsi-question').onkeydown=event=>{
     if (event.key==='Enter' && !event.shiftKey && !event.isComposing) {event.preventDefault();askReport(event);}
 };
 function guideMode() {
-    const mode=$('gi-model').value, writing=mode==='ollama' || mode==='local';
+    const mode=$('gi-model').value, writing=writerMode(mode), pairedText=mode==='paired-text';
     $('gi-local-controls').hidden=!writing;
+    $('gi-auto-option').hidden=$('gi-auto-write').disabled=pairedText;
+    $('gi-style').disabled=!writing;
     $('gsi-focus').hidden=mode==='paired';
-    $('gi-disclosure').textContent='Each request sends just this question and the measurements to '+writerName()+' on this device.';
+    $('gi-disclosure').textContent=pairedText?
+        'Send or Summarize shares your question, writing style and measurements with your paired computer. Your video stays here.':
+        'Each request sends your question, writing style and measurements to '+writerName()+' on this device.';
     $('gsi-question-label').textContent=mode==='tinybert'?'Search the notes':'Ask about your results';
     $('gsi-question').placeholder=mode==='tinybert'?'Find notes about timing…':'Ask about compression, gaps or sound…';
     $('gsi-about').textContent=writing?'Leave the question blank for a summary.':
@@ -1895,6 +1915,16 @@ $('gi-model').onchange=()=>{
     refreshGuide();
 };
 $('gi-auto-write').onchange=updateOverview;
+$('gi-style').onchange=()=>{
+    // Keep past answers and the draft. Explicit questions require another Send.
+    if (!writerMode($('gi-model').value)) return;
+    stopWriting();
+    if (guideJob) {
+        ++guideRevision;
+        guideJob.abort();
+        $('gi-status').textContent='Writing style changed. Send your question again or choose Summarize.';
+    } else if ($('gi-auto-write').checked) updateOverview();
+};
 $('gsi-question').addEventListener('input',updateComposer);
 
 function reportLine(id,text,tab) {
@@ -1944,7 +1974,7 @@ async function explainMux(side,d) {
         else {
             const labels={localized:'Errors cluster in one area',recurrent:'Errors appear in separate bursts',
                 distributed:'Errors span the recording',uncertain:'No clear pattern'};
-            text='GSI 🇺🇸 · '+labels[data.label]+' · '+(data.backend==='webgpu'?'WebGPU':'CPU / Wasm')+
+            text='LLM AI 🧠 · '+labels[data.label]+' · '+(data.backend==='webgpu'?'WebGPU':'CPU / Wasm')+
                 ' · '+data.total+' errors in '+d.errors.filter(Boolean).length+' of 96 sections by packet position. Trained on simulated faults. Cause unknown.';
         }
     } catch { /* An optional hint must never block or replace measurements. */ }
@@ -3778,6 +3808,7 @@ function stepLabels(unit) {
         const label=unit==='s'?(back?'Back':'Forward')+' one second':(back?'Previous ':'Next ')+item;
         key.querySelector('span').textContent=(back?'−1 ':'+1 ')+unit;
         key.setAttribute('aria-label',label);
+        key.setAttribute('aria-keyshortcuts',back?'ArrowLeft ,':'ArrowRight .');
         key.title=label+' ('+(back?'←':'→')+')'+(unit==='s'?' · Inspect or compare to step through previews':'');
     }
 }
@@ -3801,18 +3832,27 @@ monitorPanel.addEventListener('keydown',event=>{
     if(event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)return;
     // Leave all native range, select and other input shortcuts intact.
     if(event.target!==monitorPanel && !event.target.matches('button'))return;
-    const key=event.key==='ArrowLeft'?$('prev'):event.key==='ArrowRight'?$('next'):null;
+    const action=({'ArrowLeft':'prev',',':'prev','ArrowRight':'next','.':'next'})[event.key] ||
+        (review && monitorPanel.dataset.view && ({'[':'gap-prev',']':'gap-next'})[event.key]);
+    const key=action && $(action);
     if(!key)return;
     event.preventDefault();
     // Use the same capture-phase pause as a click, even during playback.
     if(!event.repeat && !key.disabled)key.click();
 });
+function cueGap(back){
+    if(!review?.gaps.length)return;
+    player.stop();
+    const pos=$('review-timeline').valueAsNumber-1;
+    const {gaps}=review;
+    const target=back ? gaps.findLast(i=>i<pos)??gaps.at(-1) : gaps.find(i=>i>pos)??gaps[0];
+    reviewVisit(target);
+}
+$('gap-prev').onclick=()=>cueGap(true);
+$('gap-next').onclick=()=>cueGap(false);
 $('jump').addEventListener('click', () => {
     if (!result?.pairs.length || !result.gaps.length) return;
-    if(review){
-        const pos=$('review-timeline').valueAsNumber;
-        return reviewVisit(review.gaps.find(i=>i>=pos)??review.gaps[0]);
-    }
+    if(review)return cueGap(false);
     const next = result.gaps.find(g => g.pos >= Number($('timeline').value)) || result.gaps[0];
     visit(next.pos);
     display('details', $('details').textContent + ' · Adjacent gap ' + next.label);

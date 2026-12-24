@@ -4,11 +4,11 @@ const run = require('./browser.cjs');
 const sizes = [[1601,902], [1280,720], [390,755], [768,900]];
 
 run(async ({p, click, text}) => {
-  const controls = ['ts','vmaf'];
+  const controls = ['gsi','ts','vmaf'];
   const buttons = p.locator('.selector').getByRole('tab');
   const tabs = await buttons.evaluateAll(nodes =>
     nodes.map(n => n.id.slice('tab-'.length)));
-  assert.deepEqual(tabs, ['report','scopes','streams','ts','picture','vmaf','cadence','audio','sync']);
+  assert.deepEqual(tabs, ['report','gsi','scopes','streams','ts','picture','vmaf','cadence','audio','sync']);
   async function select(tab) {
     const button = buttons.nth(tabs.indexOf(tab));
     assert.equal(await button.getAttribute('aria-controls'),'bay-'+tab);
@@ -17,6 +17,12 @@ run(async ({p, click, text}) => {
     const panel = p.getByRole('tabpanel').and(p.locator('#bay-'+tab));
     assert(await panel.isVisible(),tab);
     assert.equal(await panel.getAttribute('aria-labelledby'),'tab-'+tab);
+    if (tab==='gsi' && await panel.locator('#gi-idle').isVisible()) {
+      assert(await panel.locator('#gi-idle-models').isEnabled());
+    } else if (tab==='gsi') {
+      assert(await panel.locator('#gsi-question').isVisible());
+      assert(await panel.locator('#gi-read').isEnabled());
+    }
     if (controls.includes(tab))
       assert(await panel.getByRole('button',{disabled:false}).first().isVisible(),tab+' needs an available control');
   }
@@ -41,7 +47,7 @@ run(async ({p, click, text}) => {
       if (!expanded && innerWidth >= 1180 && box.bottom + scrollY > innerHeight+1)
         errors.push('demo below viewport by '+Math.ceil(box.bottom+scrollY-innerHeight)+' px');
       const targets = new Set();
-      for (const selector of ['section','button,input,select,summary','canvas','p,figcaption,dd']) {
+      for (const selector of ['section','button,input,select,textarea,summary','canvas','p,figcaption,dd']) {
         let lowest;
         for (const node of bay.querySelectorAll(selector)) {
           // Chromium can report a box for the collapsed body of a details element.
@@ -89,7 +95,7 @@ run(async ({p, click, text}) => {
       await inspect(tab);
       assert.deepEqual(await position(), paused, 'Switching to '+tab+' changed the monitor');
       if (tab === 'picture') {
-        const help = p.locator('#preview-panel summary');
+        const help = p.locator('#preview-panel summary').filter({hasText:'How to read these signals'});
         await help.click();
         assert(await p.locator('#preview-panel details[open] p').last().isVisible());
         await inspect(tab,'help open');
@@ -123,11 +129,14 @@ run(async ({p, click, text}) => {
   assert.notEqual(advanced[3],paused[3]);
   await click('tab-report');
   assert.deepEqual(await position(), advanced);
+  await click('report-ask');
+  assert(await p.locator('#bay-gsi #gi-review').isVisible());
+  assert.deepEqual(await position(),advanced);
   await click('clear');
   assert.equal(await text('count'),'');
   for (const tab of controls) {
     await select(tab);
     await inspect(tab,'without analysis');
   }
-  console.log('PASS all nine instrument tabs, TS and VMAF without analysis, expanded help, gap neighbors, resizing and playback on four viewports.');
+  console.log('PASS all ten instrument tabs, LLM AI 🧠, TS and VMAF without analysis, expanded help, gap neighbors, resizing and playback on four viewports.');
 });

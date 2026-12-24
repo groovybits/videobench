@@ -97,7 +97,7 @@ async function test(url,type) {
         for(let i=0;i<buffer.length;i+=188)buffer.set([0x47,0x1f,0xff,0x10],i);
         await q('ts-scan-a').setInputFiles({name:'synthetic.ts',mimeType:'video/mp2t',buffer});
         await q('report-mux-a').filter({hasText:/137 packets/}).waitFor({state:'attached'});
-        await q('tab-report').click();
+        await q('tab-gsi').click();
         if(!await q('gi-review').evaluate(el=>el.open)) await page.locator('#gi-review summary').click();
         const explain=async (question,single=false)=>{
             await q('gsi-question').fill(question);
@@ -175,7 +175,7 @@ async function test(url,type) {
         assert.equal(await q('gi-notes').locator('li').count(),2);
         await q('ts-scan-a').setInputFiles({name:'whole.ts',mimeType:'video/mp2t',buffer:buffer.subarray(0,136*188)});
         await q('report-mux-a').filter({hasText:/136 packets/}).waitFor({state:'attached'});
-        await q('tab-report').click();
+        await q('tab-gsi').click();
         if(!await q('gi-review').evaluate(el=>el.open)) await page.locator('#gi-review summary').click();
         const one=await explain('What was the PCR timing?',true);
         assert.equal(one.length,1);

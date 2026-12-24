@@ -59,7 +59,7 @@ await assert.rejects(createRanker(changed, wasm), /Corrupt/);
 const failed = await createRanker(model, wasm, async () => { throw Error('device failure'); });
 await assert.rejects(failed('a', ['b']), /device failure/);
 const invalid = await createRanker(model, wasm, async () => new Float32Array([NaN]));
-await assert.rejects(invalid('a', ['b']), /Invalid GSI 🇺🇸 accelerator/);
+await assert.rejects(invalid('a', ['b']), /Invalid LLM AI 🧠 accelerator/);
 
 // Exercise the accelerator ABI in plain Node. Deliberately yield between
 // projections and overlap two ranks to check isolation of the shared workspace.
@@ -88,4 +88,4 @@ const actual = await Promise.all(pairs.map(pair => hybrid(...pair)));
 for (let i = 0; i < pairs.length; ++i) assert.ok(Math.abs(expected[i][0] - actual[i][0]) < 0.0002);
 assert.equal(calls, 16);
 assert.equal(layers.size, 8);
-console.log('PASS GSI 🇺🇸 model integrity, CPU ranking, truncation, rejected inputs and async accelerator parity.');
+console.log('PASS LLM AI 🧠 model integrity, CPU ranking, truncation, rejected inputs and async accelerator parity.');

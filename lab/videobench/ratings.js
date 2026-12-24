@@ -1,4 +1,4 @@
-import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=share144';
+import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio040';
 
 // Personal observations stay in this tab unless saved or exported. Keep them out of the matcher,
 // the measured scores and the pair CSV. One explicit vote makes one record.
@@ -652,7 +652,7 @@ export function mountDelivery({$,stop,metadata}) {
                 ideas.push('Try a lower target bitrate and measure the new file');
             advice=ideas.length?ideas.join('. ')+'.':'Review the flagged items on each copy.';
         }
-        el('advice').textContent='GSI 🇺🇸 · Local rules · '+advice;
+        el('advice').textContent='LLM AI 🧠 · Local rules · '+advice;
     };
     el('draft').onclick=()=>{
         if (!rows) return;
@@ -665,7 +665,7 @@ export function mountDelivery({$,stop,metadata}) {
         const draft=copy.endsWith(fact)?copy:copy+'\n\n'+fact;
         if (draft.length>text.maxLength) {el('advice').textContent='Shorten your text to leave room for the measurements.';return;}
         text.value=draft;
-        el('advice').textContent='GSI 🇺🇸 · Draft from your words and measured file details. Review or edit it before saving.';
+        el('advice').textContent='LLM AI 🧠 · Draft from your words and measured file details. Review or edit it before saving.';
     };
     function receipt() {
         const i=Number(el('slot').value);

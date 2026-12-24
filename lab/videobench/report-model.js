@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // The local worker receives only a short question and selected numeric
-// observations. Private pairing below still sends category names only.
+// observations. Private pairing defaults to ranking categories. Written answers need a separate grant.
 const local = () => location.protocol==='http:' && ['127.0.0.1','localhost'].includes(location.hostname);
 const endpoint='http://127.0.0.1:11434/api/';
 const names={
@@ -10,12 +10,21 @@ const names={
     tail:'Incomplete final packet', qualityGap:'Quality score omits unmatched pictures',
     quality:'Quality score available'
 };
+const styles={
+    plain:'',
+    scientific:' Separate the observation from a testable hypothesis and name one way to check it. Use precise engineering terms.',
+    literary:' Write as a short, vivid narrative for a curious reader. Avoid invented scenes or dialogue.',
+    playful:' Write like a friendly lab partner. One light analogy is welcome. Keep the facts precise.',
+    broadcast:' Write an operator handoff. Lead with the signal condition, then the next check.'
+};
+const styleHint=style=>Object.hasOwn(styles,style)?styles[style]:'';
 function localName(name) {
-    return typeof name==='string' && /^[a-z0-9][a-z0-9._:/-]{0,126}$/i.test(name) &&
+    return typeof name==='string' && /^[a-z0-9][a-z0-9._:/-]{0,159}$/i.test(name) &&
         !/cloud|\.\.|\/\/|:.*:/i.test(name);
 }
 function weights(info) {
-    return info?.details?.format==='gguf' && !info.remote_host && !info.remote_model;
+    return ['gguf','safetensors'].includes(info?.details?.format?.toLowerCase()) &&
+        !info.remote_host && !info.remote_model;
 }
 async function api(path,body) {
     const response=await fetch(endpoint+path,{
@@ -36,7 +45,7 @@ async function api(path,body) {
 }
 async function available() {
     const {models}=await api('tags');
-    return [...new Set(models.filter(m=>weights(m) && m.size>0 && localName(m.name)).map(m=>m.name))].slice(0,64);
+    return [...new Set(models.filter(m=>weights(m) && m.size>0 && localName(m.name)).map(m=>m.name))].sort();
 }
 const privateText=/(?:\bhttps?:|\bblob:|\bdata:[^ ]|\bfile:\/|\/Users\/|\/home\/|[a-z]:\\|\.(?:mov|mp4|mkv|mxf|webm|ts|m2?ts|avi|wav|mp3)\b|[\x00-\x09\x0b-\x1f\x7f])/i;
 function validInput(question,evidence) {
@@ -50,7 +59,7 @@ function figures(text) {
     return (text.match(/[−+-]?\d+(?:,\d{3})*(?:\.\d+)?(?:\s?%)?/g) || []).map(x=>
         Number(x.replace(/[, %]/g,'').replace('−','-'))+(x.endsWith('%')?'%':''));
 }
-async function explain({model,question,evidence}) {
+async function explain({model,question,evidence,style='plain'}) {
     if (!localName(model) || !validInput(question,evidence)) return null;
     const info=await api('show',{model});
     if (!weights(info) || !Array.isArray(info.capabilities) || !info.capabilities.includes('completion')) return null;
@@ -80,7 +89,7 @@ async function explain({model,question,evidence}) {
     const reply=await api('chat',{
         model,stream:false,keep_alive:'2m',options:{temperature:0,num_predict:200,num_ctx:4096},
         ...(info.capabilities.includes('thinking')?{think:false}:{}),
-        messages:[{role:'system',content:prompt},
+        messages:[{role:'system',content:prompt+styleHint(style)},
             {role:'user',content:'Question: '+(question.trim() || 'Summarize the results.')+'\nMeasured evidence:\n'+facts}],
         format:{type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false}
     });
@@ -101,11 +110,60 @@ function checkedAnswer(answer,evidence) {
     return figures(text).every(n=>supplied.has(n)) ? text : null;
 }
 
+
+// Registry names only. A preset or manually entered tag can never select
+// another API endpoint, local path, custom protocol or cloud execution.
+export function downloadTag(name){
+    return typeof name==='string' && name.length<=160 &&
+        !/(^|[.:/_-])(cloud|remote|localhost)([.:/_-]|$)/i.test(name) &&
+        !/[^a-zA-Z0-9_.:/-]/.test(name) &&
+        /^((hf\.co\/)?[a-z0-9]+([_-][a-z0-9]+)*\/)?[a-z0-9]+([._-][a-z0-9]+)*:[a-z0-9]+([._-][a-z0-9]+)*$/i.test(name);
+}
+async function installModel(model){
+    if(!local() || !downloadTag(model))return null;
+    // Reuse installed weights. A normal install never updates an existing tag.
+    if(!(await available()).includes(model)){
+        const response=await fetch(endpoint+'pull',{
+            method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
+            headers:{'Content-Type':'application/json'},body:JSON.stringify({model,stream:true})
+        });
+        if(!response.ok || !response.body)return null;
+        const reader=response.body.getReader(), decoder=new TextDecoder();
+        let rest='',success=false,bytes=0;
+        function observe(line){
+            if(!line.trim())return;
+            const item=JSON.parse(line);
+            if(item.error)throw Error();
+            success=item.status==='success';
+            const {total,completed=0}=item;
+            if(Number.isSafeInteger(total) && total>0 && Number.isSafeInteger(completed) && completed>=0)
+                self.postMessage({progress:Math.min(100,Math.floor(completed*100/total)),total});
+        }
+        for(;;){
+            const {done,value}=await reader.read();
+            if(done)break;
+            bytes+=value.byteLength;
+            if(bytes>32*1024*1024)throw Error();
+            const lines=(rest+decoder.decode(value,{stream:true})).split('\n');
+            rest=lines.pop();
+            if(rest.length>16384)throw Error();
+            for(const line of lines)observe(line);
+        }
+        observe(rest+decoder.decode());
+        if(!success)return null;
+    }
+    const details=await api('show',{model});
+    if(!weights(details) || !details.capabilities?.includes('completion'))return {unsupported:true};
+    // Re-list so that the selector reflects the exact name used by Ollama.
+    const models=await available();
+    return models.includes(model)?{models}:null;
+}
+
 // The worker checks its own origin as well. A hosted player cannot discover
 // installed models, even if a link to its settings was shared.
 if (typeof DedicatedWorkerGlobalScope!=='undefined' && self instanceof DedicatedWorkerGlobalScope && local()) {
     self.onmessage=async ({data})=>{
-        try {self.postMessage(data.action==='list'?await available():data.action==='answer'?await explain(data):null);}
+        try {self.postMessage(data.action==='list'?await available():data.action==='install'?await installModel(data.model):data.action==='answer'?await explain(data):null);}
         catch {self.postMessage(null);}
     };
 }
@@ -116,6 +174,7 @@ export function mountPairedService($,noteKey) {
     if (location.protocol!=='https:' || location.pathname.split('/')[1]!=='videobench' ||
         !document.querySelector('meta[name="videobench-pairing"][content="same-origin"]')) return null;
     const mode=$('gi-model'), option=mode.querySelector('[value="paired"]');
+    const writer=mode.querySelector('[value="paired-text"]');
     const enter=$('paired-code'), connect=$('paired-connect'), leave=$('paired-disconnect');
     const status=$('paired-status'), notice=$('paired-disclosure');
     let token=null, ranking=null, expiry;
@@ -134,10 +193,16 @@ export function mountPairedService($,noteKey) {
         leave.hidden=option.disabled=option.hidden=notice.hidden=true;
         option.textContent='Private Ollama';
         status.textContent=message;
-        if (mode.value==='paired') mode.value='standard';
+        const selected=['paired','paired-text'].includes(mode.value);
+        writer.disabled=writer.hidden=true;
+        writer.textContent='Private computer · Explain';
+        if(selected){
+            mode.value='standard';
+            mode.dispatchEvent(new Event('change'));
+        }
     }
     async function post(path,data,key,controller=new AbortController()) {
-        const timer=setTimeout(()=>controller.abort(),path==='rank'?30000:9000);
+        const timer=setTimeout(()=>controller.abort(),path==='answer'?45000:path==='rank'?30000:9000);
         try {
             const headers={'Content-Type':'application/json'};
             if (key) headers.Authorization='Bearer '+key;
@@ -174,23 +239,39 @@ export function mountPairedService($,noteKey) {
         option.textContent='Private Ollama · '+reply.model;
         option.hidden=option.disabled=leave.hidden=false;
         connect.hidden=$('paired-label').hidden=true;
+        writer.hidden=writer.disabled=reply.answers!==true;
+        if(!writer.hidden)writer.textContent='Write with '+reply.model+' · paired';
         mode.value='paired';
         mode.dispatchEvent(new Event('change'));
-        status.textContent='Paired for up to 30 minutes in this tab. Choose Done, then choose Find notes in Report.';
+        status.textContent='Paired for up to 30 minutes in this tab. Open LLM AI 🧠 to find notes.'+
+            (writer.hidden?'':' Select Write with '+reply.model+' to share a question and measurements.');
         expiry=setTimeout(()=>reset('Session ended. Restart the private server for a new code.'),1800000);
     };
     leave.onclick=async event=>{
         if (!event.isTrusted || !token)return;
         const key=token;
         reset('Disconnecting…');
-        mode.dispatchEvent(new Event('change'));
         connect.disabled=true;
         const reply=await post('unpair',{},key);
         connect.disabled=false;
         status.textContent=reply && !reply.failure?'Disconnected. Restart the private server for a new code.':
             'Disconnected here. Stop the private server to end the session there.';
     };
-    return {cancel,async rank(items,event) {
+    return {cancel,async answer(question,evidence,event,signal,style='plain'){
+        if(!token || writer.disabled || mode.value!=='paired-text' || !event?.isTrusted || ranking ||
+            !(event.type==='click'||(event.type==='keydown' && event.key==='Enter')) ||
+            signal?.aborted || !validInput(question,evidence) || !Object.hasOwn(styles,style))return null;
+        const controller=ranking=new AbortController();
+        const stop=()=>controller.abort();
+        signal?.addEventListener('abort',stop,{once:true});
+        const reply=await post('answer',{question,evidence,style},token,controller);
+        signal?.removeEventListener('abort',stop);
+        if(ranking!==controller)return null;
+        ranking=null;
+        if(controller.signal.aborted || mode.value!=='paired-text')return null;
+        if(reply?.failure===401 || reply?.failure===410)reset('Pairing expired. Restart the private server for a new code.');
+        return checkedAnswer(reply?.answer,evidence);
+    },async rank(items,event) {
         if(!token || !event?.isTrusted || mode.value!=='paired' || ranking)return null;
         const keys=items.map(noteKey);
         if(keys.length<2 || keys.length>7 || !keys.every(k=>Object.hasOwn(names,k)))return null;
@@ -211,7 +292,7 @@ export function mountLocalService($) {
     const option=mode.querySelector('[value="ollama"]');
     $('ollama-setup').hidden=false;
     let cancel=null;
-    function request(data,ms,signal) {
+    function request(data,ms,signal,progress) {
         cancel?.();
         return new Promise(resolve=>{
             let worker;
@@ -230,7 +311,11 @@ export function mountLocalService($) {
             signal?.addEventListener('abort',stop,{once:true});
             try {
                 worker=new Worker(import.meta.url,{type:'module',credentials:'omit'});
-                worker.onmessage=event=>finish(event.data);
+                worker.onmessage=event=>{
+                    if(cancel!==stop)return;
+                    if(progress && Number.isInteger(event.data?.progress))progress(event.data);
+                    else finish(event.data);
+                };
                 worker.onerror=event=>{event.preventDefault();stop();};
                 worker.postMessage(data);
             } catch {stop();}
@@ -242,7 +327,7 @@ export function mountLocalService($) {
         if (picker.value) {
             option.textContent='Ollama · '+picker.value;
             mode.value='ollama';
-            status.textContent='Selected for this session. Choose Done, then Report → GSI 🇺🇸.';
+            status.textContent='Selected for this session. Choose Done, then LLM AI 🧠.';
         } else {
             if (mode.value==='ollama') mode.value='standard';
             status.textContent='Ollama off. Measured notes are ready.';
@@ -257,6 +342,57 @@ export function mountLocalService($) {
         status.textContent='Ollama off. Choose a model to use it again.';
     });
     picker.onchange=select;
+    const choices=$('ollama-choice'), custom=$('ollama-tag'), download=$('ollama-download');
+    const stopPull=$('ollama-stop'), meter=$('ollama-progress'), update=$('ollama-update');
+    let installing=null;
+    function choose(){
+        const other=choices.value==='custom';
+        $('ollama-tag-label').hidden=!other;
+        const name=other?custom.value.trim():choices.value;
+        const installed=picker.options && Array.from(picker.options).some(o=>o.value && o.value===name);
+        download.textContent=installed?'Use installed model':'Download and use';
+        update.textContent=other?'Use a trusted library tag. Check its size before downloading.':'';
+    }
+    choices.onchange=custom.oninput=choose;
+    stopPull.onclick=()=>installing?.abort();
+    $('options-view').addEventListener('close',()=>installing?.abort());
+    download.onclick=async event=>{
+        if(!event.isTrusted || installing || find.disabled || !$('options-view').open || !$('model-setup').open)return;
+        const model=choices.value==='custom'?custom.value.trim():choices.value;
+        if(!downloadTag(model)){
+            update.textContent='Enter a local model:tag, publisher/model:tag or hf.co/author/model:tag. No URLs or cloud models.';
+            return;
+        }
+        const controller=installing=new AbortController();
+        const wasDisabled=picker.disabled;
+        picker.disabled=download.disabled=find.disabled=choices.disabled=custom.disabled=true;
+        meter.hidden=stopPull.hidden=false;
+        meter.removeAttribute('value');
+        update.textContent='Checking '+model+' in Ollama… Keep this window open.';
+        const result=await request({action:'install',model},1800000,controller.signal,({progress,total})=>{
+            meter.value=progress;
+            update.textContent=model+' · '+progress+'% of this '+Math.ceil(total/1e6)+' MB layer';
+        });
+        installing=null;
+        picker.disabled=wasDisabled;
+        download.disabled=find.disabled=choices.disabled=custom.disabled=false;
+        meter.hidden=stopPull.hidden=true;
+        if(controller.signal.aborted || !$('options-view').open){
+            update.textContent='Stopped waiting. Ollama may retain partial files. Use Find models to check.';
+        }else if(result?.unsupported){
+            update.textContent='This model cannot write local text answers. Choose a text generation model.';
+        }else if(!result?.models?.includes(model)){
+            update.textContent='Could not load this model. Check the local Ollama service, tag, network and free space. Your existing choice is unchanged.';
+        }else{
+            picker.replaceChildren(new Option('Choose a model…',''));
+            for(const name of result.models)picker.add(new Option(name,name));
+            picker.disabled=false;
+            picker.value=model;
+            select();
+            choose();
+            update.textContent=model+' is ready. Choose Done to use it.';
+        }
+    };
     find.onclick=async event=>{
         if (!event.isTrusted || find.disabled || !$('options-view').open || !$('model-setup').open) return;
         picker.replaceChildren(new Option('Choose a model…',''));
@@ -274,18 +410,19 @@ export function mountLocalService($) {
         } else {
             for (const name of models) picker.add(new Option(name,name));
             picker.disabled=false;
+            choose();
             status.textContent='Found '+models.length+(models.length===1?' model.':' models.')+' Choose one for this session.';
         }
         if ($('options-view').open) status.scrollIntoView({block:'nearest'});
     };
     return {
         cancel:()=>cancel?.(),
-        async answer(question,evidence,event,signal) {
+        async answer(question,evidence,event,signal,style='plain') {
             const manual=event?.isTrusted && (event.type==='click' || (event.type==='keydown' && event.key==='Enter'));
             const automatic=event===null && question==='' && $('gi-auto-write')?.checked;
             const model=picker.value;
             if ((!manual && !automatic) || !model || mode.value!=='ollama' || !validInput(question,evidence)) return null;
-            const reply=await request({action:'answer',model,question,evidence},45000,signal);
+            const reply=await request({action:'answer',model,question,evidence,style},90000,signal);
             return !signal?.aborted && mode.value==='ollama' && model===picker.value &&
                 (!automatic || $('gi-auto-write')?.checked) && typeof reply==='string' ? reply : null;
         }
@@ -294,7 +431,7 @@ export function mountLocalService($) {
 
 // Use the browser's already installed text model. Installation is a separate
 // user action in Model settings. Never hand off a failed prompt to a server.
-export async function browserAnswer(question,evidence,signal) {
+export async function browserAnswer(question,evidence,signal,style='plain') {
     const engine=globalThis.LanguageModel;
     if (!engine || signal?.aborted || !validInput(question,evidence)) return null;
     const controller=new AbortController(), stop=()=>controller.abort();
@@ -309,14 +446,14 @@ export async function browserAnswer(question,evidence,signal) {
             session=null;
         }
         try {
-            const {modelOptions}=await import('./experiment.js?v=studio034');
+            const {modelOptions}=await import('./experiment.js?v=studio040');
             const options=modelOptions();
             if (signal.aborted || await engine.availability(options)!=='available' || signal.aborted) return null;
             session=await engine.create({...options,signal,initialPrompts:[{role:'system',content:
                 'Explain a video comparison in two or three short sentences of plain English. '+
                 'Use only the supplied measurements. Quote numbers exactly. State what is unknown. '+
                 'Preview gaps alone cannot establish lost frames. VMAF covers matched pictures only. '+
-                'Suggest a useful check. No markup, links or commands.'}]});
+                'Suggest a useful check. No markup, links or commands.'+styleHint(style)}]});
             if (signal.aborted) return null;
             signal.addEventListener('abort',dispose,{once:true});
             const reply=await session.prompt('Measured evidence:\n'+evidence+'\nQuestion: '+
@@ -338,9 +475,9 @@ export async function browserAnswer(question,evidence,signal) {
 }
 
 
-export async function appleAnswer(question,evidence,signal) {
+export async function appleAnswer(question,evidence,signal,style='plain') {
     if (signal?.aborted || !validInput(question,evidence)) return null;
-    const {nativeModelRequest}=await import('./experiment.js?v=studio034');
-    const text=await nativeModelRequest({op:'answerReport',question,evidence},signal);
+    const {nativeModelRequest}=await import('./experiment.js?v=studio040');
+    const text=await nativeModelRequest({op:'answerReport',question,evidence,...(styleHint(style)?{style}:{})},signal);
     return signal?.aborted?null:checkedAnswer(text,evidence);
 }

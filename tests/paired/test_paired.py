@@ -19,6 +19,10 @@ MODEL = 'test:latest'
 KEYS = {'keys': ['muxClear', 'tail']}
 SHOW = {'details': {'format': 'gguf'}, 'capabilities': ['completion']}
 CHAT = {'done': True, 'message': {'content': '{"index":1}'}}
+QUESTION = {'question': 'How did the encode compare?', 'evidence': '1,250 pairs.\n80.0% coverage.',
+            'style': 'broadcast'}
+REPLY = {'answer': 'Check the gaps. Preview coverage was 80% over 1250 pairs.'}
+TEXT = {'done': True, 'message': {'content': json.dumps(REPLY)}}
 
 
 def certificate(root):
@@ -31,6 +35,76 @@ def certificate(root):
 
 
 class TestPrivate(unittest.TestCase):
+    @patch.object(paired, 'ollama')
+    def test_answers_are_optional(self, api):
+        session = paired.Pairing(MODEL)
+        _, result = session.dispatch(LOCAL, paired.PAIR, '', {'code': session.code})
+        self.assertNotIn('answers', result)
+        auth = 'Bearer ' + result['token']
+        self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, auth, QUESTION), (404, {}))
+        session = paired.Pairing(MODEL, allow_answers=True)
+        _, result = session.dispatch(LOCAL, paired.PAIR, '', {'code': session.code})
+        self.assertIs(result['answers'], True)
+        auth = 'Bearer ' + result['token']
+        self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, '', QUESTION), (401, {}))
+        self.assertEqual(session.dispatch('10.0.0.1', paired.ANSWER, auth, QUESTION), (401, {}))
+        for bad in ({'model': 'other'}, {'tools': []}, {'question': 'a' * 161}, {'question': None},
+                    {'style': 'custom'}, {'style': []}, {'evidence': 'a' * 3201}, {'evidence': '\n '},
+                    {'question': 'file:///clip'}, {'question': '/Users/test/private'}, {'question': 'clip.ts'},
+                    {'question': 'https://invalid.example'}, {'evidence': '\0'}, {'question': '\udc00'}):
+            self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, auth, {**QUESTION, **bad}), (400, {}))
+        api.assert_not_called()
+        api.side_effect = [SHOW, TEXT]
+        self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, auth, QUESTION), (200, REPLY))
+        self.assertEqual(api.call_args_list[0].args, ('show', {'model': MODEL}))
+        op, payload = api.call_args.args
+        self.assertEqual((op, payload['model'], payload['stream']), ('chat', MODEL, False))
+        self.assertNotIn('tools', payload)
+        system, user = payload['messages']
+        self.assertIn('master control', system['content'])
+        self.assertIn(QUESTION['question'], user['content'])
+        self.assertIn(QUESTION['evidence'], user['content'])
+        self.assertNotIn(result['token'], str(payload))
+        api.side_effect = [SHOW, TEXT]
+        self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, auth, {**QUESTION, 'question': ''}), (200, REPLY))
+        self.assertIn('Summarize the results', api.call_args.args[1]['messages'][1]['content'])
+
+    @patch.object(paired, 'ollama')
+    def test_bad_answer_or_remote_model(self, api):
+        api.return_value = {**SHOW, 'remote_host': 'remote.invalid'}
+        with self.assertRaises(ValueError):
+            paired.answer(MODEL, **QUESTION)
+        api.assert_called_once_with('show', {'model': MODEL})
+        for text in ('', 'x' * 1201, '81%', '80 packets', '<p>Hi</p>', 'https://invalid.example', 'clip.mov'):
+            api.side_effect = [SHOW, {'done': True, 'message': {'content': json.dumps({'answer': text})}}]
+            with self.assertRaises(ValueError):
+                paired.answer(MODEL, **QUESTION)
+        for response in (CHAT, {**TEXT, 'done_reason': 'length'}, {**TEXT, 'done': False},
+                         {'done': True, 'message': {**TEXT['message'], 'tool_calls': [{'name': 'write'}]}}):
+            api.side_effect = [SHOW, response]
+            with self.assertRaises(ValueError):
+                paired.answer(MODEL, **QUESTION)
+
+    def test_answers_and_rankings_share_limits(self):
+        now = 0
+        session = paired.Pairing(MODEL, lambda: now, allow_answers=True)
+        _, result = session.dispatch(LOCAL, paired.PAIR, '', {'code': session.code})
+        auth = 'Bearer ' + result['token']
+        with patch.object(paired, 'rank', return_value=1):
+            for _ in range(10):
+                self.assertEqual(session.dispatch(LOCAL, paired.RANK, auth, KEYS), (200, {'index': 1}))
+        self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, auth, QUESTION), (429, {}))
+        now += 60
+
+        def revoke(*args, **kwargs):
+            self.assertEqual(session.dispatch(LOCAL, paired.RANK, auth, KEYS), (429, {}))
+            self.assertEqual(session.dispatch(LOCAL, paired.UNPAIR, auth, {}), (200, {}))
+            return REPLY['answer']
+
+        with patch.object(paired, 'answer', side_effect=revoke) as generated:
+            self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, auth, QUESTION), (401, {}))
+            generated.assert_called_once()
+
     def test_model_and_bind(self):
         for addr in ('0.0.0.0', '::', 'public.example', '203.0.113.1', '169.254.0.1'):
             with self.assertRaises(ValueError):
@@ -146,6 +220,7 @@ class TestPrivate(unittest.TestCase):
         result = call(paired.PAIR, 200, code)
         self.assertEqual(result['model'], MODEL)
         token = result['token']
+        call(paired.ANSWER, 404, QUESTION, token)
         self.assertEqual(len(token), 43)
         call(paired.PAIR, 410, code)
         with patch.object(paired, 'ollama', side_effect=[SHOW, CHAT]) as api:
@@ -164,6 +239,21 @@ class TestPrivate(unittest.TestCase):
             self.assertEqual(call(paired.RANK, 503, KEYS, token), {})
         self.assertEqual(call(paired.UNPAIR, 200, {}, token), {})
         call(paired.RANK, 401, KEYS, token)
+
+        # New invitation with answer sharing enabled. Never contact a live model.
+        server.pairing = paired.Pairing(MODEL, allow_answers=True)
+        result = call(paired.PAIR, 200, {'code': server.pairing.code})
+        self.assertIs(result['answers'], True)
+        token = result['token']
+        call(paired.ANSWER, 403, QUESTION, token, Origin='https://other.invalid')
+        call(paired.ANSWER, 401, QUESTION)
+        call(paired.ANSWER, 400, b' ' * 16385, token)
+        call(paired.ANSWER, 400, b'{"question":"","question":""}', token)
+        with patch.object(paired, 'ollama', side_effect=[SHOW, TEXT]):
+            data = {**QUESTION, 'evidence': QUESTION['evidence'].ljust(3200)}
+            self.assertEqual(call(paired.ANSWER, 200, data, token), REPLY)
+        call(paired.UNPAIR, 200, {}, token)
+        call(paired.ANSWER, 401, QUESTION, token)
 
 
 if __name__ == '__main__':

@@ -109,6 +109,7 @@ require('./local-player.cjs')(async(page,file)=>{
     await compare(48);
     await q('next').click();
     const pair=await q('timeline').inputValue();
+    await q('tab-gsi').click();
     if(!await q('gi-review').evaluate(el=>el.open))await q('gi-review').locator('summary').click();
     await q('gi-read').click();
     const finding=q('gi-notes').locator('button').filter({hasText:/transport error flag set/});

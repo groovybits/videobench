@@ -252,17 +252,49 @@ function monitorSize(monitor, row) {
     close.type='button';
     close.title='Return to bench';
     close.setAttribute('aria-label',close.title);
-    monitor.querySelector('.bar').append(close);
-    row.append(size);
+    const direct=make('button',null,'monitor-full');
+    direct.type='button';
+    direct.id='monitor-full';
+    direct.title='Full screen (F)';
+    direct.setAttribute('aria-label','Full screen');
+    direct.setAttribute('aria-keyshortcuts','F');
+    icon(direct,'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6');
+    const clean=make('button',null,'monitor-clean');
+    clean.type='button';
+    clean.id='monitor-clean';
+    clean.title='Hide controls (H) · Tap the picture to restore';
+    clean.setAttribute('aria-label','Hide controls');
+    clean.setAttribute('aria-keyshortcuts','H');
+    icon(clean,'M3 3l18 18M9 5.4A10 10 0 0 1 12 5c5 0 9 7 9 7l-2.4 3.2M15 18.6A10 10 0 0 1 12 19C7 19 3 12 3 12l2.4-3.2M10 10a3 3 0 0 0 4 4');
+    clean.append('Hide');
+    monitor.querySelector('.bar').append(clean,close);
+    // Keep full screen next to the transport even when the caption is folded.
+    row.append(size,direct);
     const native=()=>document.fullscreenElement===monitor || document.webkitFullscreenElement===monitor;
-    let suspended=[], pending=false, scroll, timer;
+    let suspended=[], pending=false, scroll, timer, returnKey=size;
     // Controls stay visible during pause, keyboard operation and pointer drags.
     // Follow the transport state even when playback ends without a click.
     const play=row.querySelector('#play');
     const running=()=>play.getAttribute('aria-pressed')==='true';
-    function showControls() {
+    function hideControls(){
+        if(!monitor.dataset.view)return;
         clearTimeout(timer);
-        monitor.classList.remove('quiet');
+        monitor.focus({preventScroll:true});
+        monitor.classList.add('quiet','clean-view');
+    }
+    clean.onclick=hideControls;
+    function showControls(event) {
+        if(event?.type==='click' && clean.contains(event.target))return;
+        // A deliberate still-picture inspection lasts until the next tap or key.
+        // A moving pointer on its way to the picture must not expose the wipe.
+        if(event?.type?.startsWith('pointer') && monitor.classList.contains('clean-view'))return;
+        if(event?.type==='keydown' && event.key.toLowerCase()==='h' &&
+           monitor.classList.contains('quiet')){
+            // Restoring the controls must not immediately hide them again.
+            event.preventDefault();
+        }
+        clearTimeout(timer);
+        monitor.classList.remove('quiet','clean-view');
         if(monitor.dataset.view && running())timer=setTimeout(()=>{
             if(running() && !monitor.querySelector(':focus-visible, :active'))
                 monitor.classList.add('quiet');
@@ -289,13 +321,15 @@ function monitorSize(monitor, row) {
             for(const node of suspended)node.inert=false;
             suspended=[];
             if(scroll){
-                size.focus({preventScroll:true});
+                direct.hidden=false;
+                returnKey.focus({preventScroll:true});
                 window.scrollTo({left:scroll[0],top:scroll[1],behavior:'instant'});
                 scroll=null;
             }
         }
         showControls();
-        close.hidden=!next;
+        direct.hidden=!!next;
+        close.hidden=clean.hidden=!next;
         const [label,title]=!next ? ['Expand','Expand picture monitor'] :
             next==='wide' ? ['Full','Enter full screen'] : ['Back','Restore bench layout'];
         size.replaceChildren();
@@ -315,10 +349,10 @@ function monitorSize(monitor, row) {
         }
         view(null);
     }
-    size.onclick=async()=>{
+    async function toggleFull() {
         if(pending)return;
-        if(!monitor.dataset.view)return view('wide');
-        if(monitor.dataset.view!=='wide')return restore();
+        if(monitor.dataset.view==='full')return restore();
+        if(!monitor.dataset.view) returnKey=direct;
         // Keep the wipe, transport and sound controls on phones where
         // the system video player can only show one source at a time.
         const request=monitor.requestFullscreen || monitor.webkitRequestFullscreen;
@@ -329,8 +363,46 @@ function monitorSize(monitor, row) {
             finally { pending=false; }
         }
         view('full');
+        if (!monitor.contains(document.activeElement) || document.activeElement===direct)
+            monitor.focus({preventScroll:true});
+    }
+    direct.onclick=toggleFull;
+    size.onclick=()=>{
+        if(pending)return;
+        if(monitor.dataset.view)return toggleFull();
+        returnKey=size;
+        view('wide');
     };
     close.onclick=restore;
+    const pictureKeys={'1':'a','2':'b',w:'wipe',d:'delta'};
+    // Shortcuts belong to this monitor only. Never take keystrokes from
+    // the report composer, a dialog, a slider, or another form control.
+    monitor.addEventListener('keydown',event=>{
+        if(event.defaultPrevented || event.repeat || event.isComposing || event.altKey ||
+           event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector('dialog[open]'))return;
+        if(event.target!==monitor && !event.target.matches('button'))return;
+        const key=event.key.toLowerCase();
+        if(key==='h' && monitor.dataset.view){
+            event.preventDefault();
+            hideControls();
+        } else if(key==='f') {
+            event.preventDefault();
+            toggleFull();
+        } else if(Object.hasOwn(pictureKeys,key)){
+            event.preventDefault();
+            row.querySelector('#mode-'+pictureKeys[key]).click();
+        } else if((key==='k' || (key===' ' && event.target===monitor)) && !play.disabled){
+            event.preventDefault();
+            play.click();
+        }
+    });
+    play.setAttribute('aria-keyshortcuts','K');
+    // Keep the active picture bus independent of the selected audio bus.
+    for(const [key,mode] of Object.entries(pictureKeys)){
+        const button=row.querySelector('#mode-'+mode);
+        button.setAttribute('aria-keyshortcuts',key.toUpperCase());
+        button.title+=' ('+key.toUpperCase()+')';
+    }
     function fullscreenChanged() {
         if(native())view('full');
         else if(monitor.dataset.view==='full')view(null);
@@ -350,6 +422,14 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     const el=id=>document.getElementById(id);
     const bank=make('div',null,'keybank');
     const video=make('div',null,'vb-group'), speaker=make('div',null,'vb-group soundkeys');
+    // Keep one set of controls and the same tab order at all monitor sizes.
+    const playback=make('div',null,'keyset playback-keys');
+    const picture=make('div',null,'keyset picture-keys');
+    for(const [group,name] of [[playback,'Playback'],[picture,'Video'],[speaker,'Audio']]){
+        group.setAttribute('role','group');
+        group.setAttribute('aria-label',name);
+    }
+    video.append(playback,picture);
     const label=make('span','Speaker');
     const volume=make('input');
     volume.type='range';volume.id='speaker-level';volume.min='0';volume.max='100';volume.value='65';
@@ -634,9 +714,9 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         play.textContent='Ⅱ';labelControls();
         play.setAttribute('aria-pressed','true');startAudio();timer=playbackFrame(step);
     }
-    const home=key(video,'rewind','Return to first pair','↤',()=>{stop();if(source)source.seek(0);else seek(0)});
-    const play=key(video,'play','Play matched pairs','▶',toggle,false);
-    const repeat=key(video,'loop','Loop matched pairs','Loop',()=>{loop=!loop;repeat.setAttribute('aria-pressed',String(loop))},false);
+    const home=key(playback,'rewind','Return to first pair','↤',()=>{stop();if(source)source.seek(0);else seek(0)});
+    const play=key(playback,'play','Play matched pairs','▶',toggle,false);
+    const repeat=key(playback,'loop','Loop matched pairs','Loop',()=>{loop=!loop;repeat.setAttribute('aria-pressed',String(loop))},false);
     const speed=make('select',null,'tv-key');speed.id='speed';speed.setAttribute('aria-label','Playback speed');
     for (const v of [.25,.5,1,2])speed.add(new Option(v+'×',String(v)));
     speed.value='1';speed.onchange=()=>{
@@ -644,7 +724,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         if(audio)audio.playbackRate=rate;
         if(toneSource)toneSource.playbackRate.value=rate;
     };
-    buttons.push(speed);video.append(speed);
+    buttons.push(speed);playback.append(speed);
     const views={};
     function setMode(name) {
         mode=name;lights(views,mode);
@@ -665,7 +745,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         wipe();
     }
     for(const [id,title,text] of [['a','Reference picture','A'],['wipe','Wipe comparison','Wipe'],['b','Encoded picture','B'],['delta','Absolute difference, eight times gain','Δ×8']])
-        views[id]=key(video,'mode-'+id,title,text,()=>changeMode(id),id==='wipe');
+        views[id]=key(picture,'mode-'+id,title,text,()=>changeMode(id),id==='wipe');
     monitorSize(document.querySelector('.review'),video);
     const sources={};speaker.append(label);
     function listen(id){

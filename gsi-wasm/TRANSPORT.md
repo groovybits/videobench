@@ -1,4 +1,4 @@
-# GSI 🇺🇸 · Picking a report note
+# LLM AI 🧠 · Picking a report note
 
 **All three models picked the intended note for 23 of 24 questions (95.8%).** Neither larger model improved the result, so this experiment supports keeping TinyBERT. The test measures how well a ranker directs readers to an existing finding. It cannot tell us whether a transport measurement, frame match or diagnosis is correct.
 

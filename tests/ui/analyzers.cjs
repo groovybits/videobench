@@ -57,7 +57,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     const bytes=Buffer.concat(Array(blocks).fill(input));
     for(let i=10;i<20;i++) bytes[188*i+1]|=128;
     await q('ts-scan-a').setInputFiles({name:'test.ts',mimeType:'video/mp2t',buffer:bytes});
-    await q('pattern-a').filter({hasText:/GSI 🇺🇸/}).waitFor();
+    await q('pattern-a').filter({hasText:/LLM AI 🧠/}).waitFor();
     assert.match(await q('pattern-a').innerText(),/of 96 sections by packet position.*Cause unknown/);
     await options({ai:false});
     assert(await q('ts-patterns').isHidden());
@@ -78,9 +78,11 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('tab-report').click();
     assert.match(await q('report-quality').innerText(),/47\/48.*47\/47/);
     assert.match(await q('report-sound').innerText(),/Audio measured · A \+ B/);
+    await q('tab-gsi').click();
     await page.locator('#gi-review[open] #gi-model').waitFor();
     await q('gi-read').click();
     assert.match(await q('gi-notes').innerText(),/47 picture pairs contributed/);
+    await q('tab-report').click();
     await q('zero-a').click();
     assert.match(await q('action-receipt').innerText(),/already at the beginning/);
     await q('back-b').click();
@@ -95,6 +97,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.match(await q('action-receipt').innerText(),/Download requested/);
     const gap=q('gi-notes').locator('button').filter({hasText:/unpaired range/});
     if (await gap.count()) {
+        await q('tab-gsi').click();
         await gap.first().click();
         await q('gap-result').waitFor();
     }
@@ -104,6 +107,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.equal(await page.locator('.pv-film-frame').count(),2);
     await q('clear').click();
     assert(await q('extra-report').isHidden());
+    await q('tab-gsi').click();
     assert(await q('gi-review').isHidden());
     console.log('PASS analyzer options, independent TS scan, local AI on and off, automatic audio and VMAF, gap, filmstrip and clear.');
 });

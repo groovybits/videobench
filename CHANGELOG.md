@@ -4,8 +4,11 @@
 
 ### VideoBench 0.4.0
 
+* **Full screen.** Use the corner icon or press F in the monitor. Separate Playback, Video and Audio controls let you switch the picture while listening to the same deck. Select Hide to inspect a paused picture. Tap to restore controls.
 * **Check the pictures behind a gap.** Choose **Show gaps** and **Next gap**. The report distinguishes unresolved pictures from samples outside completed matching windows. A gap alone cannot establish a dropped frame.
-* The suite includes the 0.3.1–0.3.3 player changes below, including local report summaries, the expandable monitor and video-only browser encoding from a selected progressive MPEG-TS program. The Mac build number is 20.0. TapeDeck stays at 0.3.0.
+* **Review measurements in Report.** The second tab, **LLM AI 🧠**, holds questions, answers and model setup. Choose Plain English, Scientific, Literary, Playful or Broadcast briefing. Local writers can add an optional automatic summary to Report.
+* **Choose a local model.** Start Podman or Docker with [the helper](ANALYZERS.md#use-ollama) and `--serve`. On localhost or Mac, open **Models**, pick a Qwen or Gemma preset or a custom local model, then choose **Download and use**. [Private HTTPS pairing](tools/PAIRED-NOTES.md) ranks finding categories by default. Written answers require `--allow-answers` and an explicit request.
+* The suite includes the 0.3.1–0.3.4 player changes below, including local report summaries, the expandable monitor and video-only browser encoding from a selected progressive MPEG-TS program. The Mac build number is 20.0. TapeDeck stays at 0.3.0.
 
 ### Native frame matching
 
@@ -15,7 +18,7 @@
 
 ## VideoBench 0.3.4
 
-* **Ask about your report.** The measurements appear first. GSI 🇺🇸 opens with a single action. Choose **Summarize** or type a question and choose **Send**. TinyBERT and paired Ollama offer **Find notes**. Read earlier answers and open supporting measurements without leaving the report. Only the current question and measured facts go to a selected on-device writer.
+* **Ask about your report.** The measurements appear first. LLM AI 🧠 opens with a single action. Choose **Summarize** or type a question and choose **Send**. TinyBERT and paired Ollama offer **Find notes**. Read earlier answers and open supporting measurements without leaving the report. Only the current question and measured facts go to a selected on-device writer.
 * **Step through previews.** Use the labeled buttons or focus the monitor and press ← or →. Each step pauses playback. Step by matched pair or include gaps to see each retained sample. Before inspection the original playback controls step in seconds.
 * **Expand** puts the controls over the picture and fades them during playback. Pause to keep them visible. **Full** enters full screen and **Bench** restores the console. Mac build 19.4 includes the same player. Suite packages remain at 0.3.0.
 
@@ -35,7 +38,7 @@
 
 * **Compare a phone recording with its encode.** The browser reads local MOV pairs and copies made in the player using the same FFmpeg decoder and picture fingerprints used by the offline quality check. This avoids gaps caused by missed screen updates. Both decks return to playback together if direct decoding is unavailable. The report identifies the fallback. VMAF remains optional.
 * **Read the overview.** Report automatically summarizes the measurements, including preview coverage, comparable file bitrates and any full-file VMAF results. **Summarize report** works without a model.
-* **Ask about the encode.** In **Report → GSI 🇺🇸**, an installed browser text model, Apple Intelligence in the native app or [local Ollama](ANALYZERS.md#use-ollama) can answer a question even with one finding. Local Ollama can also write summaries automatically if you opt in. TinyBERT searches existing findings. Measured notes remain available if a model fails.
+* **Ask about the encode.** In **LLM AI 🧠**, an installed browser text model, Apple Intelligence in the native app or [local Ollama](ANALYZERS.md#use-ollama) can answer a question even with one finding. Local Ollama can also write summaries automatically if you opt in. TinyBERT searches existing findings. Measured notes remain available if a model fails.
 * **Find your tapes.** Open TapeDeck → **Where are my tapes?** for instructions on browser storage, Mac folders and [private MinIO backups](INSTALL.md#choose-where-to-keep-a-tape).
 * [Repeat the portrait, missing picture and HLG checks](tests/ui/phone-compare.cjs) with generated clips. Browser testing uses Chromium and WebKit. The Mac app uses the same interface and retains native decoding. The suite download stays at 0.3.0.
 
@@ -62,7 +65,7 @@ Start with **Run demo**. Watch the moving targets on the vintage test card. The 
 * **Share the player.** The preview now shows the timed test card and live scopes from the demo. Search and social metadata use the same versioned image.
 
 * **Inspect a recording.** See all PID traces together and follow a packet error into the picture and audio. Open the corresponding UDP or RTP arrival report. VideoBench links receiver timing to a recording only when the packet count and SHA-256 match. On Mac, use **Save IAT** to keep the timing report.
-* **Plan the next test.** Choose **Report → GSI 🇺🇸 → Explain results → Plan an experiment**. Review the measurements, edit the settings and decide whether to run the test. A local model can rank findings. The measurements also work without it.
+* **Plan the next test.** Choose **LLM AI 🧠 → Summarize → Plan an experiment**. Review the measurements, edit the settings and decide whether to run the test. A local model can rank findings. The measurements also work without it.
 * **Run the batch.** Open **Workers** on a local queue server. Check progress, cancel or retry an encode and reopen completed variants with their recipe, tracks and cues in [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.2.3). Each revision keeps its own files. Browser saves stay in their original profile.
 
 [Run the worker interruption test](tests/queue/restart.py) · [Verify recovered pairs](tests/ui/queue-review.cjs) · [Check receiver timing](tests/ui/arrival-report.cjs)
@@ -80,7 +83,7 @@ Start with **Run demo**. Watch the moving targets on the vintage test card. The 
 ### VideoBench 0.2.1
 
 * [Checking a file against itself](tests/ui/identical.cjs) now verifies the entire local file in chunks even above 256 MiB. When preparation and start times agree, both decks use the same captured samples, including repeats. The report still discloses skipped capture frames.
-* [GSI 🇺🇸 on phones](tests/ui/gsi-browser.cjs) brings the answer and the first measurement into view. The report explains when a single finding needs no model to rank it.
+* [LLM AI 🧠 on phones](tests/ui/gsi-browser.cjs) brings the answer and the first measurement into view. The report explains when a single finding needs no model to rank it.
 
 * The player badge shows the update number and short Git revision on the Labs site and in the staged Mac app. Downloads still identify their coordinated suite.
 * [Follow report findings](ANALYZERS.md#follow-a-finding) to the affected PID, packet or audio drift peak. Picture navigation requires a verified link. [Packet and picture check](tests/ui/transport-mac.cjs) · [Report navigation check](tests/ui/finding-navigation.cjs)
@@ -94,7 +97,7 @@ Start with **Run demo**. Watch the moving targets on the vintage test card. The 
 * Share the Apple model availability and ranking code between macOS 26 and iOS 26 targets. There is no App Store release yet.
 
 * File checks start enabled where applicable. [Analyzers](ANALYZERS.md#set-up-your-checks) previews a preset or typed goal before applying it. Choose VMAF during a comparison or add it from the report. Live inputs skip offline scoring.
-* **GSI 🇺🇸** separates report review from MPEG-TS pattern detection. Device checks show a result on each attempt. Local installs can [start a small Ollama model](ANALYZERS.md#use-ollama) with Docker or Podman and use it to choose a first finding.
+* **LLM AI 🧠** separates report review from MPEG-TS pattern detection. Device checks show a result on each attempt. Local installs can [start a small Ollama model](ANALYZERS.md#use-ollama) with Docker or Podman and use it to choose a first finding.
 * Controls show press, focus and busy states. Speaker level shows a percentage. Resetting a deck already at zero preserves the analysis. Gap notes open the pictures and CSV exports acknowledge the request.
 * WebKit can retry a supported SDR encode through the local decoder when the first path changes its color tags. The retry still has to pass color checks.
 
@@ -137,7 +140,7 @@ The browser and Mac build 14.0 include the four development steps below. The und
 ## Beta 14.4 development · Check a rendition before saving
 
 * [Compare finished copies](EXPERIMENTS.md#check-an-export) against shape, size, audio and separate caption track requirements. Show measured coverage and preview error alongside missing evidence.
-* Keep draft text separate for each copy. GSI 🇺🇸 uses local rules to suggest a setting and add measured details to a draft.
+* Keep draft text separate for each copy. LLM AI 🧠 uses local rules to suggest a setting and add measured details to a draft.
 * Require fresh approval after changes. Save the chosen MP4 and a separate review with its digest. No external posting.
 
 ## Beta 14.3 development · Reversible decisions
@@ -174,7 +177,7 @@ The coordinated release includes the browser and Mac changes below. [Inspect unp
 
 ## Beta 13 development · Visual gap review and Mac 12.11
 
-* [Inspect a gap](ANALYZERS.md#inspect-gap-pictures) on the web and Mac. GSI 🇺🇸 shows the selected preview, its verified neighbors, the largest regional luma changes and the shift in deck timing.
+* [Inspect a gap](ANALYZERS.md#inspect-gap-pictures) on the web and Mac. LLM AI 🧠 shows the selected preview, its verified neighbors, the largest regional luma changes and the shift in deck timing.
 * Ask an installed image-capable browser model for a separate suggestion. The original measurements stay visible if no model is available. Changing pictures discards any pending suggestion.
 
 ## Beta 13 development · Unpaired playback and Mac 12.10
@@ -185,7 +188,7 @@ The coordinated release includes the browser and Mac changes below. [Inspect unp
 
 ## Beta 13 development · Two-bitrate experiments and Mac 12.9
 
-* Open **Report → GSI 🇺🇸 → Explain results** to inspect the largest paired preview RGB difference, both timestamps, hash distance and coverage. Capture warnings prevent a proposed test. Unpaired samples remain visible.
+* Open **LLM AI 🧠 → Summarize** to inspect the largest paired preview RGB difference, both timestamps, hash distance and coverage. Capture warnings prevent a proposed test. Unpaired samples remain visible.
 * [Review two rates](EXPERIMENTS.md#test-two-bitrates) and choose when to run. The browser handles full files. Mac and CLI recipes also support whole-second intervals. Each copy has its own download button.
 * Save the measured pair and both rates with a local tape. Reopen it to review the recorded evidence or export a recipe. Old tapes stay readable. [Browser checks](tests/ui/experiment.cjs) and [Mac tape checks](desktop/macos/tests/tapes/main.swift) use generated controls.
 
@@ -213,7 +216,7 @@ The coordinated release includes the browser and Mac changes below. [Inspect unp
 
 ## Beta 13 development · Recorded transport defaults and Mac 12.4
 
-* Turn on packet analysis, audio and drift checks, and GSI 🇺🇸 error hints for local TS recordings. Respect manual choices for the rest of the session. Audio requires a playable track.
+* Turn on packet analysis, audio and drift checks, and LLM AI 🧠 error hints for local TS recordings. Respect manual choices for the rest of the session. Audio requires a playable track.
 * In MPEG-TS, queue optional full-file VMAF with a browser scan or a Mac comparison, or choose **Run VMAF** afterward. A browser packet scan can score two compatible originals even without preview playback. Live inputs never start VMAF.
 
 ## Beta 13 development · TapeDeck and Mac 12.3
@@ -225,7 +228,7 @@ The coordinated release includes the browser and Mac changes below. [Inspect unp
 
 * [Choose analyzers](ANALYZERS.md) before comparing clips. Review suggested switches, skip scans, measure audio or run a separate offline VMAF pass. Show available readings together in Report.
 * Navigate recorded program PIDs, packet counts, clock-based rates and transport flags. Review 10-second preview thumbnails and inspect sampled cuts and flashes.
-* Add optional GSI 🇺🇸 transport hints and evidence-based notes. Compare local model choices on generated fixtures.
+* Add optional LLM AI 🧠 transport hints and evidence-based notes. Compare local model choices on generated fixtures.
 * Sample one explicitly chosen feed with the native [UDP/RTP](tools/transport-iat/README.md) or [HLS, RTSP and SRT](tools/live-sample/README.md) command. These tools preserve TS payloads within their documented profiles. The suite tag remains Beta 12.
 
 ## Beta 12 player update · Mac 12.1 and browser

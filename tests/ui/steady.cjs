@@ -13,7 +13,7 @@ run(async ({p}) => {
       const slider = at('#timeline');
       const out = [];
       const changed = new Set();
-      for (const name of ['picture','levels','cadence','sync','audio','scopes','streams','report']) {
+      for (const name of ['picture','levels','cadence','sync','audio','scopes','streams','gsi','report']) {
         at(name === 'levels' ? '.pv-picture' : '#tab-'+name).click();
         window.scrollTo(0,0);
         await frame();
