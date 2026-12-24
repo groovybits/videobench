@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 14.3 development · Reversible decisions
+
+* [Edit reference A](EXPERIMENTS.md#review-a-cut-without-changing-the-master) with measured cues, explicit approval, undo and a silent preview. Review candidate breaks and possible B coverage of an A gap before making a decision.
+* Export an approved local timing list. [Render a new MOV](tools/render-edits.py) from a supported master with exact video and audio boundaries. The original is never rewritten.
+* [End-to-end fixture](tests/ui/edit-render.cjs) verifies 24 reordered pictures and 44,100 audio samples. [Safety checks](tests/quality/render-edits.py) cover uncertain edits, existing destinations and interrupted writes.
+
 ## Beta 14.2 development · Blind picture review
 
 * [Compare blind](EXPERIMENTS.md#compare-blind) in the shared web and Mac player. Review two measured copies of the same reference picture, score each from one to five, keep ties, add notes, repeat with randomized labels and reveal when ready.

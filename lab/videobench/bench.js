@@ -4,7 +4,7 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gap133';
-import { mountPreview, prepareActivity } from './preview.js?v=markers132';
+import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview } from './ratings.js?v=blind142';
 import { mountConsole, readout } from './console.js?v=gap133';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';

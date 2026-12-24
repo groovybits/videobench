@@ -85,6 +85,8 @@ The preview uses 8-bit sRGB. The test checks motion and step order on synthetic 
 
 ## Local tapes on the Mac
 
+**Build 14.3 preview** · In **Picture → Edit reference A**, preview an edit, approve or undo each operation and export a decision list. The monitor plays a silent preview. Use the [local renderer](../../EXPERIMENTS.md#render-an-approved-list-locally) from the checkout for a supported master with sound.
+
 **Build 14.2 preview** · After measuring both copies or reopening a measured pair, choose **Report → Compare blind**. Rate X and Y, repeat, then reveal both identities. [Save the review](../../EXPERIMENTS.md#compare-blind) to keep notes outside the measurement report. New paired jobs retain the elapsed FFmpeg time. Earlier tapes can leave it unknown.
 
 **Build 14.1 preview** · [Save a two-encode run](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck) from **TapeDeck → Save both encodes…**. Choose a private folder with space for all three files. This action is available for a verified two-copy job created in the player or a reopened two-copy tape. **Open local tape** checks the files before loading both slots in a new window. To make a new branch, change the cue, compare again and save to another tape. Earlier builds can still read ordinary active-only tapes.

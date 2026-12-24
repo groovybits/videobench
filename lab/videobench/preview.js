@@ -298,8 +298,29 @@ export function markerRows(markers) {
     return rows;
 }
 
+// Only offer a look at B when matching pictures bracket a real A clock
+// gap and continuous B samples cross the same elapsed interval. An extra B
+// picture in an ordinary rate conversion alone does not imply a missing A.
+export function alternateRange(columns,m,result) {
+    if (m.kind!=='unpaired' || m.deck!=='b' || result.seek ||
+        result.metadata?.some(t=>t?.overview) || result.skipped?.[1] || result.partial?.some(Boolean)) return null;
+    const left=columns[m.first-1], right=columns[m.last+1];
+    if (!Number.isInteger(left?.pair) || right?.pair!==left.pair+1 ||
+        right.a.number!==left.a.number+1 || right.a.gap!=='clock' ||
+        left.a.timeUs>=right.a.timeUs || left.b.timeUs>=right.b.timeUs) return null;
+    const elapsed=right.a.timeUs-left.a.timeUs;
+    for (let i=m.first;i<=m.last+1;i++) {
+        const c=columns[i], b=c.b;
+        if (!b || (i<=m.last && c.a) || interrupted(b) || b.irregular ||
+            b.number!==columns[i-1].b.number+1 || b.timeUs<=columns[i-1].b.timeUs) return null;
+    }
+    if (Math.abs(right.b.timeUs-left.b.timeUs-elapsed)>Math.max(2,elapsed*.02)) return null;
+    return {beforeUs:left.a.timeUs,afterUs:right.a.timeUs,available:m.last-m.first+1};
+}
+
 function markerPanel(panel, columns, result, seek, saveRows) {
     const markers = previewMarkers(columns,result.sequences);
+    editPanel(panel,markers,columns,result,seek,saveRows);
     if (!markers.length) return;
     const labels = {repeat:'Possible repeat',break:'Possible break',insert:'Brief change',
         flash:'Flash cue',cut:'Cut cue',gap:'Sampling gap',unpaired:'Unpaired'};
@@ -351,6 +372,9 @@ function markerPanel(panel, columns, result, seek, saveRows) {
         info.replaceChildren();
         add(info,'strong','',(i+1)+' / '+list.length+' · '+labels[m.kind]+' · '+m.deck.toUpperCase());
         add(info,'p','',time(m.startUs,m.lastUs)+' · '+m.evidence);
+        const alternate=alternateRange(columns,m,result);
+        if (alternate) add(info,'p','', 'Check B for the gap in A between '+seconds(alternate.beforeUs)+
+            ' and '+seconds(alternate.afterUs)+'. '+alternate.available+' extra B previews lie between two matches. Verify the originals before using any replacement.');
         if (m.earlier) add(info,'p','','Earlier shot · '+time(m.earlier.startUs,m.earlier.lastUs));
         if (result.pairs.length) {
             add(info,'p','',(m.deck==='a'?'B':'A')+' endpoints · '+time(m.otherStartUs,m.otherLastUs));
@@ -1032,4 +1056,301 @@ export function mountPreview(panel, save, saveRows) {
         return result.sequences.map((samples,i) => samples.length ? activitySummary(i ? 'b':'a', scan(samples)) : '').filter(Boolean);
     }
     return {clear, show, summary, exportRows, update:pair => render?.(pair)};
+}
+
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Local decisions only. All intervals are [startUs, endUs) on the master.
+// The same output clock drives picture and sound, including at every splice.
+const editTick = n => Number.isSafeInteger(n) && n >= 0;
+const editSpan = (startUs,endUs) => Object.freeze({startUs,endUs});
+const editLength = segments => segments.reduce((n,s)=>n+(s.endUs-s.startUs),0);
+
+export function createEditPlan(startUs,endUs) {
+    if (!editTick(startUs) || !editTick(endUs) || startUs>=endUs) throw new RangeError('Invalid master range');
+    return Object.freeze({startUs,endUs,durationUs:endUs-startUs,
+        segments:Object.freeze([editSpan(startUs,endUs)]),history:Object.freeze([])});
+}
+
+// A preview marker ends on an inclusive picture. Require the next verified source
+// boundary (or known end of stream). Never infer a frame duration from a rate.
+export function markerRange(marker,nextUs) {
+    if (marker?.deck!=='a' || !['break','repeat','insert'].includes(marker.kind) ||
+        !editTick(marker.startUs) || !editTick(marker.lastUs) || marker.startUs>marker.lastUs ||
+        !editTick(nextUs) || nextUs<=marker.lastUs) return null;
+    return editSpan(marker.startUs,nextUs);
+}
+
+class EditDraft {
+    constructor(base,kind,segments) {
+        this.base=base;
+        this.kind=kind;
+        this.segments=Object.freeze(segments);
+        this.durationUs=editLength(segments);
+        Object.freeze(this);
+    }
+}
+
+export function proposeEdit(plan,{kind,startUs,endUs,from,to}) {
+    const rows=plan.segments;
+    let next=[];
+    if (kind==='move') {
+        // "to" is the final index, including when moving forward.
+        if (![from,to].every(i=>editTick(i) && i<rows.length)) throw new RangeError('Unknown segment');
+        next=rows.slice();
+        next.splice(to,0,...next.splice(from,1));
+    } else if (kind==='split') {
+        if (!editTick(startUs)) throw new RangeError('Invalid split');
+        for (const s of rows) {
+            if (s.startUs<startUs && startUs<s.endUs) next.push(editSpan(s.startUs,startUs),editSpan(startUs,s.endUs));
+            else next.push(s);
+        }
+    } else {
+        if (!['keep','remove'].includes(kind)) throw new RangeError('Choose an edit explicitly');
+        if (!editTick(startUs) || !editTick(endUs) || startUs>=endUs || startUs<plan.startUs || endUs>plan.endUs)
+            throw new RangeError('Outside the master range');
+        // Trim only surviving pieces, preserving their current order.
+        for (const s of rows) {
+            const left=Math.max(startUs,s.startUs), right=Math.min(endUs,s.endUs);
+            if (kind==='keep') {
+                if (left<right) next.push(editSpan(left,right));
+            } else if (left>=right) next.push(s);
+            else {
+                if (s.startUs<left) next.push(editSpan(s.startUs,left));
+                if (right<s.endUs) next.push(editSpan(right,s.endUs));
+            }
+        }
+    }
+    if (next.length>64) throw new RangeError('Keep up to 64 segments per edit.');
+    if (!next.length) throw new RangeError('This edit would remove the entire tape');
+    if (next.length===rows.length && next.every((s,i)=>s.startUs===rows[i].startUs && s.endUs===rows[i].endUs))
+        throw new RangeError('No change to the tape');
+    return new EditDraft(plan,kind,next);
+}
+
+export function confirmEdit(plan,draft) {
+    if (!(draft instanceof EditDraft) || draft.base!==plan) throw new RangeError('Review this edit again');
+    return Object.freeze({...plan,segments:draft.segments,durationUs:draft.durationUs,
+        history:Object.freeze([...plan.history.slice(-63),plan.segments])});
+}
+
+export function undoEdit(plan) {
+    if (!plan.history.length) return plan;
+    const segments=plan.history.at(-1);
+    return Object.freeze({...plan,segments,durationUs:editLength(segments),
+        history:Object.freeze(plan.history.slice(0,-1))});
+}
+
+export function sourceAt(plan,outputUs) {
+    if (!editTick(outputUs) || outputUs>=plan.durationUs) return null;
+    for (const {startUs,endUs} of plan.segments) {
+        if (outputUs<endUs-startUs) return startUs+outputUs;
+        outputUs-=endUs-startUs;
+    }
+    return null;
+}
+
+// Keep approved decisions through panel rebuilds. A new result starts clean.
+const editPlans = new WeakMap();
+function editPanel(panel,markers,columns,result,seek,saveRows) {
+    const samples=result.sequences[0];
+    if (!samples?.length || !columns.some(c=>c.a)) return;
+    const box=add(panel,'details','pv-review pv-edits');
+    box.id='pv-edits';
+    add(box,'summary','','Edit reference A · Keep, remove or reorder');
+    // No preview canvases or controls allocated until the panel is opened.
+    box.addEventListener('toggle',function open() {
+        if (!box.open) return;
+        box.removeEventListener('toggle',open);
+        const at=[];
+        columns.forEach((c,i)=>{if (c.a) at.push(i);});
+        const t=i=>samples[i]?.timeUs;
+        const edge=i=>columns[at[i]]?.a;
+        const clean=i=>i>0 && edge(i) && !edge(i).irregular && !interrupted(edge(i)) &&
+            samples[i].image.width===samples[i-1].image.width && samples[i].image.height===samples[i-1].image.height;
+        // Use the next observed A time as an exclusive out point. Never
+        // invent the last picture's duration from a nominal frame rate.
+        let last=at.length-1;
+        while (last>0 && !clean(last)) --last;
+        if (last<1 || at.length!==samples.length || at.some((_,i)=>!editTick(t(i)) ||
+            edge(i).number!==i+1 || edge(i).timeUs!==t(i) || (i && t(i)<=t(i-1)))) {
+            add(box,'p','','No reliable adjacent A timestamps for a cut. Compare a continuous excerpt.');
+            return;
+        }
+        // The immutable pair array survives parking and rehydrating a B
+        // variant even when a large preview has to spill to Blob storage.
+        const key=result.pairs;
+        let plan=editPlans.get(key) || createEditPlan(t(0),t(last)), draft=null;
+        const stamp=n=>(n/1e6).toFixed(6)+' s';
+        const interval=s=>stamp(s.startUs)+' – '+stamp(s.endUs);
+        const discontinuity=at.some((_,i)=>i>0 && i<=last && !clean(i));
+        const uncertain=result.seek || result.metadata?.[0]?.overview || result.skipped?.[0] || discontinuity;
+        add(box,'p','','Sampled A only · '+interval(plan)+'. Out is the first excluded picture. The last picture has no verified end. Edits stay with this comparison until cleared.');
+        if (uncertain || result.partial?.[0] || result.truncated?.[0])
+            add(box,'p','edit-warning','Limited or approximate capture. Check every boundary on the original before cutting.');
+        function button(parent,id,text,action) {
+            const b=add(parent,'button','',text);
+            b.type='button'; b.id=id; b.onclick=action;
+            return b;
+        }
+        const candidates=add(box,'select');
+        candidates.id='edit-candidate';
+        candidates.setAttribute('aria-label','Load a suggested range on A');
+        add(candidates,'option','','Choose a possible range…').value='';
+        for (const m of markers) {
+            const i=m.firstSample-1, j=m.lastSample;
+            if (m.deck!=='a' || j>last || i<0 || i>=j || m.startUs!==t(i) || m.lastUs!==t(j-1) ||
+                !markerRange(m,t(j)) || uncertain || !clean(j)) continue;
+            let k=i+1;
+            while (k<j && clean(k)) k++;
+            if (k===j) add(candidates,'option','','Possible '+m.kind+' · '+stamp(t(i))).value=i+','+j;
+        }
+        candidates.hidden=candidates.options.length===1;
+        function slider(id,label,min,max) {
+            const field=add(box,'label','edit-field');
+            const tag=add(field,'span','',label);
+            const input=add(field,'input');
+            input.type='range'; input.id=id; input.setAttribute('aria-label',label);
+            input.min=min; input.max=max; input.step=1; input.value=min;
+            input.labelTime=n=>{tag.textContent=label+' · '+stamp(n);input.setAttribute('aria-valuetext',stamp(n));};
+            return input;
+        }
+        const start=slider('edit-in','A in',0,last-1), end=slider('edit-out','A out',1,last);
+        end.value=last;
+        const actions=add(box,'div','pa-controls');
+        const review=add(box,'p','edit-warning');
+        review.setAttribute('role','status');
+        const decisions=add(box,'div','pa-controls');
+        const approve=button(decisions,'edit-approve','Approve edit',()=>apply(confirmEdit(plan,draft),'Edit approved.'));
+        button(decisions,'edit-cancel','Cancel',()=>reset('Draft discarded.'));
+        const summary=add(box,'strong');
+        const parts=add(box,'ol');
+        parts.id='edit-segments';
+        const canvas=add(box,'canvas');
+        canvas.id='edit-preview';
+        canvas.setAttribute('aria-label','Silent picture preview of the reference edit');
+        const caption=add(box,'p');
+        const clock=slider('edit-clock','Output',0,plan.durationUs-1);
+        const tools=add(box,'div','pa-controls');
+        const play=button(tools,'edit-play','Play edit',togglePlay);
+        const undo=button(tools,'edit-undo','Undo',()=>apply(undoEdit(plan),'Restored previous edit.'));
+        const download=button(tools,'edit-export','Save EDL CSV',()=>{
+            if (draft || !saveRows || !plan.history.length) return;
+            const rows=['segment,source_a_in_us,source_a_out_exclusive_us,output_in_us,output_out_exclusive_us,seek_preview,overview,capture_warning,partial,truncated'];
+            let cursor=0;
+            plan.segments.forEach(({startUs,endUs},i)=>{
+                const next=cursor+(endUs-startUs);
+                rows.push([i+1,startUs,endUs,cursor,next,...[result.seek,result.metadata?.[0]?.overview,
+                    result.skipped?.[0] || discontinuity,result.partial?.[0],result.truncated?.[0]].map(f=>Number(!!f))].join(','));
+                cursor=next;
+            });
+            saveRows(rows,'videobench-edits.csv');
+        });
+        add(box,'p','','Silent preview from sampled pictures. Save the approved timing list before leaving. The original video and audio stay untouched.');
+
+        // Display by presentation time, never frame count. Blank a discontinuous
+        // interval rather than holding a picture across a missing sample.
+        let animation=null;
+        function pause() {
+            if (animation!==null) cancelAnimationFrame(animation);
+            animation=null;
+            play.textContent='Play edit';
+        }
+        function picture(i,missing=false) {
+            const image=samples[i].image;
+            if (canvas.width!==image.width || canvas.height!==image.height) {
+                canvas.width=image.width; canvas.height=image.height;
+            }
+            const ctx=canvas.getContext('2d');
+            if (missing) ctx?.clearRect(0,0,canvas.width,canvas.height);
+            else ctx?.putImageData(image,0,0);
+            caption.textContent=missing?'Uncertain interval · No picture held':
+                'A · '+stamp(t(i))+(unpaired(columns[at[i]])?' · Unpaired':'');
+        }
+        function showOutput(us) {
+            const source=sourceAt(draft || plan,us);
+            if (source===null) return;
+            let i=0, hi=last;
+            while (hi-i>1) {
+                const mid=(i+hi)>>1;
+                if (t(mid)<=source) i=mid; else hi=mid;
+            }
+            picture(i,source!==t(i) && !clean(i+1));
+            clock.value=us; clock.labelTime(us);
+        }
+        function togglePlay() {
+            if (animation!==null) return pause();
+            const max=(draft || plan).durationUs-1;
+            const offset=clock.valueAsNumber===max?0:clock.valueAsNumber;
+            const zero=performance.now();
+            play.textContent='Pause edit';
+            function tick(now) {
+                if (!box.isConnected || !box.open || !box.getClientRects().length || document.hidden) return pause();
+                const us=Math.min(max,offset+Math.max(0,Math.floor((now-zero)*1000)));
+                showOutput(us);
+                if (us<max) animation=requestAnimationFrame(tick); else pause();
+            }
+            animation=requestAnimationFrame(tick);
+        }
+        box.addEventListener('toggle',pause);
+        clock.oninput=()=>{pause();showOutput(clock.valueAsNumber);};
+        function jump(i) { pause(); seek(at[i]); picture(i); }
+        function render(message) {
+            pause();
+            const current=draft || plan;
+            decisions.hidden=!draft;
+            review.textContent=message;
+            undo.disabled=!!draft || !plan.history.length;
+            download.disabled=undo.disabled || !saveRows;
+            summary.textContent=(draft?'Draft':'Output')+' · '+stamp(current.durationUs);
+            parts.replaceChildren();
+            current.segments.forEach((s,i)=>{
+                const item=add(parts,'li','',interval(s));
+                const controls=add(item,'div','pa-controls');
+                button(controls,'','Show',()=>jump(samples.findIndex(v=>v.timeUs===s.startUs)));
+                for (const delta of [-1,1]) {
+                    const to=i+delta;
+                    const move=button(controls,'',delta<0?'Earlier':'Later',()=>
+                        propose({kind:'move',from:i,to},'Move segment '+(i+1)+' to '+(to+1)));
+                    move.disabled=!!draft || to<0 || to>=current.segments.length;
+                }
+            });
+            clock.max=current.durationUs-1;
+            showOutput(0);
+        }
+        function reset(text='') { draft=null; render(text); }
+        function apply(next,text) { plan=next; editPlans.set(key,next); reset(text); }
+        function propose(action,label) {
+            try {
+                draft=proposeEdit(plan,action);
+                render(label+'? Review the draft below.');
+            } catch (error) { reset(error.message); }
+        }
+        for (const [kind,label] of [['keep','Keep'],['remove','Remove'],['split','Split at in']]) {
+            button(actions,'edit-'+kind,label,()=>{
+                const i=start.valueAsNumber, j=end.valueAsNumber;
+                const range={startUs:t(i),endUs:t(j)};
+                if ((kind!=='split' && !clean(j)) || (i && !clean(i)))
+                    return reset('Choose a boundary with adjacent samples on A.');
+                propose({kind,...range},label+' · '+(kind==='split'?stamp(t(i)):interval(range)));
+            });
+        }
+        function selection(source) {
+            start.labelTime(t(start.valueAsNumber)); end.labelTime(t(end.valueAsNumber));
+            if (draft) reset();
+            if (source!==undefined) {
+                review.textContent='';
+                jump(source);
+            }
+        }
+        start.oninput=end.oninput=e=>{candidates.value='';selection(e.target.valueAsNumber);};
+        candidates.onchange=()=>{
+            if (!candidates.value) return reset();
+            const [i,j]=candidates.value.split(',').map(Number);
+            start.value=i; end.value=j;
+            selection(i);
+            review.textContent='Possible range only. Check both ends and choose an action.';
+        };
+        selection();
+        reset();
+    });
 }

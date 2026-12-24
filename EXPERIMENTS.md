@@ -42,6 +42,28 @@ Use **Mark scene start** at a reference picture to split the report for review. 
 
 The [clock tests](tests/quality/blind.mjs), [browser round trip](tests/ui/experiment.cjs) and [hidden Mac test](desktop/macos/tests/tapes/run.py) use generated media or synthetic reports. Run the first two from the repository root with `node tests/quality/blind.mjs` and `node tests/ui/experiment.cjs`. On macOS, pass a matching preview build to `python3 -B desktop/macos/tests/tapes/run.py /path/to/VideoBench.app`.
 
+## Review a cut without changing the master
+
+**Beta 14.3 development** · Open **Picture → Edit reference A** after comparing two clips or inspecting A. The first frame of a range is included. The out point is the first excluded picture. The last sampled picture supplies a boundary when its own end time is unknown.
+
+1. Set **A in** and **A out** or choose a suggested range. Possible breaks, inserts and repeats are clues. Nothing is cut automatically. To check a possible gap in A, open **Review markers → Unpaired**. A hint appears for continuous B samples bracketed by matches across a comparable gap in A’s clock. Inspect both originals before using that material. B is never inserted automatically.
+2. Choose **Keep**, **Remove** or **Split at in**. Review the draft and its duration. **Cancel** or moving either cue discards the draft. **Approve edit** applies just the operation shown. Select **Earlier** or **Later** to propose a new order. **Undo** restores the previous approved list.
+3. **Play edit** previews the sampled pictures silently. **Save EDL CSV** keeps an edit decision list of approved intervals on the source and output clocks. The output uses up to 64 segments. Export before leaving this comparison. The list contains no media, file identity or filenames. Keep it with the exact original A.
+
+### Render an approved list locally
+
+Run this from the source checkout with Python 3, FFmpeg with libx264 and FFprobe installed.
+
+```sh
+python3 tools/render-edits.py master.mp4 --edl videobench-edits.csv cut.mov
+```
+
+The tool reads the local MP4 or MOV master in the approved order and creates a new H.264 MOV with 16-bit PCM when sound is present. It checks the output clocks and refuses an existing destination. Choose the original master yourself. The list cannot identify it. Rendering is a separate command in this preview.
+
+This first renderer accepts continuous, zero-based progressive H.264, square pixels, 8-bit SDR 4:2:0, up to 2,073,600 pixels, constant frame rate up to 60 fps, two minutes and 512 MiB. One optional mono or stereo AAC or 16-bit PCM track must match the picture duration at 44.1 or 48 kHz. Each cut must land on exact picture and audio boundaries. High resolutions can reduce the segment limit. The renderer rejects approximate seeks, overview sampling, capture warnings, partial comparisons and clock changes that would shift a splice. A clean window with known edges can be used.
+
+Run `node --test tests/quality/edit-plan.mjs` for the [source clock checks](tests/quality/edit-plan.mjs), `node tests/ui/scene-markers.cjs` for [approval, preview and undo](tests/ui/scene-markers.cjs), and `node tests/ui/edit-render.cjs` for [browser decisions through MOV output](tests/ui/edit-render.cjs). The [renderer checks](tests/quality/render-edits.py) accept the generated sound-a.mp4 fixture and also exercise invalid lists, rollback and overwrite protection.
+
 ## Test two bitrates
 
 In Beta 13, load a local master into A and an encode into B. Choose **Compare clips → Report → GSI 🇺🇸 → Explain results**. This experiment works without a language model. An available browser model can prioritize measured notes when requested.

@@ -136,3 +136,13 @@
 .pv-review button[hidden]{display:none}
 .pv-review .pv-unpaired{margin:8px 0;color:var(--aqua);font:600 .76rem/1.4 var(--mono)}
 .pv-review .pv-unpaired canvas{display:block;max-width:100%;height:auto;margin:0 0 4px}
+
+#pv-edits .edit-field{display:grid;gap:2px;margin:5px 0;font:600 .75rem/1.4 var(--mono);color:#cde0e1}
+#pv-edits input[type=range]{width:100%;min-width:0;height:26px;margin:0;accent-color:var(--aqua)}
+#pv-edits .edit-warning{color:#ffd299;overflow-wrap:anywhere}
+#pv-edits select{width:100%}
+#pv-edits [hidden]{display:none}
+#edit-segments{max-height:10rem;overflow:auto;padding-left:1.7rem;margin:.4rem 0;font:500 .75rem/1.4 var(--mono)}
+#edit-preview{display:block;width:100%;height:auto;max-height:25vh;object-fit:contain;background:#061115;border-radius:4px}
+#preview-panel #edit-approve{background:var(--aqua);color:#0b2020;font-weight:700}
+@media(max-width:540px){#pv-edits input[type=range]{height:36px}}

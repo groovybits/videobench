@@ -12,7 +12,7 @@ The [analyzers](ANALYZERS.md) show observations from your clips. Optional local 
 
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
-The [Beta 13 release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13) includes the web player and Mac build 13.0 source. This branch includes the [Mac 14.2 preview](desktop/macos/README.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
+The [Beta 13 release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13) includes the web player and Mac build 13.0 source. This branch includes the [Mac 14.3 preview](desktop/macos/README.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
 
 ## Try your first comparison
 
@@ -47,6 +47,8 @@ Load a master in A and compare up to six encodes in B. Follow the picture and au
 **Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Compare clips** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **Analyzers → Set up a local model** for optional help with [report notes](ANALYZERS.md#local-model-setup).
 
 **Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.
+
+**Beta 14.3 development** · [Review an edit](EXPERIMENTS.md#review-a-cut-without-changing-the-master) from Picture. Approve and undo cuts, reorder clips, export a decision list and render supported originals with sound from the command line.
 
 **Beta 14.2 development** · [Compare blind](EXPERIMENTS.md#compare-blind). Rate two copies of the same picture without seeing their settings, repeat a round and reveal the file choices. Review scene coverage and measured quality alongside your notes.
 

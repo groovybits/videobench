@@ -172,9 +172,9 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **14.2 · Compare blind** · [Rate two encodes](EXPERIMENTS.md#compare-blind) at shared reference positions. Randomize X and Y, repeat a round, reveal the identities and save individual votes and notes. Review scene coverage and preview error separately from whole-file size, rate and runtime. Check a proposed setting against the measured result and leave missing evidence unknown.
 
-**14.3 · In progress · Reversible edits** · Index scene fingerprints and repeated segments. Keep candidate breaks separate from confirmed markers. Choose ranges to keep, remove or reorder on source clocks. Preserve the master and audio sync. Show where another aligned tape might fill a gap. Every cut requires approval.
+**14.3 · Reversible edits** · [Review ranges on the reference clock](EXPERIMENTS.md#review-a-cut-without-changing-the-master). Check repeats, candidate breaks and possible coverage of gaps by another tape. Keep, remove or reorder with approval and undo. Preview silently, export the decision list and render supported local originals with aligned sound using the CLI.
 
-**14.4 · Social renditions** · Compare framing, captions, audio, size, quality and coverage for each destination. Let Groovy Super Intelligence (GSI 🇺🇸) suggest settings and draft copy from approved material. Confirm by encoding and measuring. Export locally first. Require approval of the exact media, text, account and audience before publishing.
+**14.4 · In progress · Social renditions** · Compare framing, captions, audio, size, quality and coverage for each destination. Let Groovy Super Intelligence (GSI 🇺🇸) suggest settings and draft copy from approved material. Confirm by encoding and measuring. Export locally first. Require approval of the exact media, text, account and audience before publishing.
 
 **Exit check** · Reopen a saved test, compare the two outcomes blind, undo a cut and verify a locally exported rendition. Confirm that cancelling a post sends nothing.
 
