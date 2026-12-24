@@ -110,7 +110,7 @@ let review=null, gapStep=null;
 const player=transport({getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=phone021');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio033');
     return renditionMetadata(file,signal);
 }});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
@@ -2533,7 +2533,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         }
         return image;
     }
-    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio031',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio033',import.meta.url),{type:'module'});
     async function pull(request) {
         let stop,timer;
         try {
@@ -2640,7 +2640,10 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
     // Phone playback may skip different frames on each deck. Use the local
     // decoder for MOV and locally encoded comparisons, including rotated HLG.
     // On failure discard both partial clocks. Never combine unlike captures.
-    const movie=bounded && !queue && !inspect && !recordings.a && !recordings.b &&
+    // A selected TS and its new MP4 must use the same presentation clock
+    // and picture sampling. Playback callbacks can miss 60 fps pictures.
+    const transportCopy=bounded && recordings.a?.video===localFiles.a && localEncodes.has(localFiles.b);
+    const movie=bounded && !queue && !inspect && (!recordings.a || transportCopy) && !recordings.b &&
         !(trustedPreview && $('avc-control').checked) && sides.some(side=>
             localEncodes.has(localFiles[side]) || localFiles[side].type==='video/quicktime' || /\.(mov|qt)$/i.test(localFiles[side].name));
     for (const side of sides) {
@@ -2682,13 +2685,14 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
                         display('help',(us/1e6).toFixed(1)+' s · Local decoder');
                     }});
                 check(signal);
+                if (movie && isTS) clip.metadata.ts=true;
                 if (movie && side==='b' && clip.metadata.hlg!==clips[0].metadata.hlg)
                     throw new ClipError('The two files use different transfer functions.');
                 clips.push(clip);
                 continue;
             } catch (error) {
                 check(signal);
-                if (queue || movie) {
+                if (queue || (movie && !transportCopy)) {
                     clips.length=0;
                     display('help','Switching both decks to browser playback…');
                     const fallback=await localClips(signal,starts,inspect,job,true);
@@ -4271,13 +4275,14 @@ function mountEncoderEditor(selectDeckFiles) {
 
     const web=()=>!desktop && !plan.checked;
     const local=()=>localFiles.a && !fromURL.a;
+    const selectedTS=()=>!!localFiles.a && recordings.a?.video===localFiles.a;
     function refresh() {
         source.lastChild.textContent=local() ? localFiles.a.name : 'Choose reference video';
         source.title=local() ? 'Replace '+localFiles.a.name : 'Load deck A';
         $('encoder-title').textContent=proposal?'Review two encodes':'Encode a copy';
         source.disabled=!!proposal;
         advanced.hidden=!!proposal;
-        keepSound.hidden=!web();
+        keepSound.hidden=!web() || selectedTS();
         trialExport.hidden=!proposal;
         trialExport.disabled=!!job;
         if (proposal) {
@@ -4287,7 +4292,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 ' kb/s · A from '+offset+' s '+(seconds==='end'?'to end':'for '+seconds+' s');
             hint.textContent=!runnable()?'The browser only encodes whole files. Export this exact interval for Mac or CLI.':
                 (desktop?'Mac and CLI use x264 fast at source size, video only.':
-                    'Browser copies use WebCodecs up to HD. '+(copyAudio.checked?'Compatible AAC is copied.':'Audio copy is off.')+
+                    'Browser copies use WebCodecs up to HD. '+(selectedTS()?'Selected TS video only.':copyAudio.checked?'Compatible AAC is copied.':'Audio copy is off.')+
                     ' Exported settings use x264 fast at source size, video only.')+
                 ' This replaces B after both copies finish. Save your current tape first to keep the original comparison.';
             direct.hidden=!runnable() || !!job || !done.hidden;
@@ -4316,13 +4321,14 @@ function mountEncoderEditor(selectDeckFiles) {
         const size=v.width.value && v.height.value ? v.width.value+' × '+v.height.value : web()?'Auto · up to HD':'Source size';
         const setting=mode==='crf'?'CRF '+target:(twoRates?[target,Number(second.value)].sort((a,b)=>a-b).join(' / '):target)+' kb/s';
         label.textContent=[web()||v.codec.value==='libx264'?'H.264':'HEVC',size,setting,
-            web()?(copyAudio.checked?'Keep compatible AAC':'Video only'):
+            web()?(copyAudio.checked && !selectedTS()?'Keep compatible AAC':'Video only'):
                 !v.audio_kbps.value?'Video only':'AAC '+v.audio_kbps.value+' kb/s'].join(' · ');
         direct.hidden=plan.checked || !!job || !done.hidden;
         direct.disabled=!local() || !!task || isTransportPreview(localFiles.a);
         direct.textContent=(files.b?'Replace B':'Encode to B')+(count>1?' · '+count+' copies':'');
         hint.textContent=isTransportPreview(localFiles.a)?'This is a converted TS preview. Choose a source movie to encode.':
             plan.checked?'Export a recipe to use with the Mac experiment editor.':
+            web() && selectedTS()?'Selected TS video → H.264 MP4, video only. Use a progressive program up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
             web()?(twoRates?'B1 uses the lower rate. Save both copies in TapeDeck. ':'')+
                 'MOV or MP4 · H.264, HEVC base layer or ProRes 422. Use BT.709 SDR or limited BT.2020 HLG. Auto rotates phone video and can step down to 720p. Up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
             'Your reference stays in A. '+(count>1?'Switch between copies in B.':'The copy loads into B.')+' Up to 48 MiB of output.';
@@ -4515,7 +4521,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=phone021');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio033');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;
@@ -4523,7 +4529,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (!currentRun()) return;
                     const started=performance.now();
                     const copy=await encodeBrowser(ref,{
-                        kbps,width,height,copyAudio:copyAudio.checked,
+                        kbps,width,height,transport:selectedTS(),copyAudio:copyAudio.checked,
                         onVerified:track=>verified.push(track),onAudio:info=>{sound[i]=info;}
                     },signal,(n,total)=>{
                         if(currentRun()) meter.show(n===total?'loading':'encoding','Frame '+n+' of '+total,n/total,i+1,count);

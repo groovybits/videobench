@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.3.3
+
+* **Encode a program from MPEG-TS.** Load a recording in A. For a multiplex, select the program and video PID, then choose **Encode to B**. The browser makes a video-only H.264 MP4 from the selected progressive video. Audio and transport measurements stay with the original recording.
+* The encoder now reads presentation timestamps from the selected program instead of looking for an MP4 sample table. It checks the timestamps again during encoding and estimates only the final picture’s duration from the median interval. Compare reads both files directly so the browser display rate cannot skip pictures.
+* [Check single-program and multiplexed inputs](tests/ui/ts-encode.cjs). Mac build 19.3 bundles this player and keeps its native encoder. Suite downloads remain at 0.3.0.
+
 ## VideoBench 0.3.2
 
 * **Expand → Full → Back** changes the monitor size in place. Keep the same frame, playback speed, wipe position and sound selection. Tap or move the pointer to reveal hidden controls. Escape and × restore the bench. Where system full screen is unavailable, the player fills the browser window.

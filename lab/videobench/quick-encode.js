@@ -395,9 +395,20 @@ export async function renditionMetadata(file,signal) {
     return {width,height,hasAudio,hasCaptions};
 }
 
-function readPicture(worker,request) {
+// TS has no final sample duration table. Estimate only the last picture's
+// hold from the median cadence. Every picture's start remains its decoded PTS.
+function programClock(times) {
+    const intervals=times.slice(1).map((time,i)=>time-times[i]).sort((a,b)=>a-b);
+    const ticks=times.at(-1)+intervals[Math.floor(intervals.length/2)];
+    check(Number.isSafeInteger(ticks) && ticks>times.at(-1),'Invalid TS presentation times.');
+    checkLength(times.length,ticks/1000000);
+    return {count:times.length,times,hz:1000000,ticks,order:[],deltas:[],range709:false};
+}
+
+function readPicture(worker,request,onScan) {
     return new Promise((resolve,reject)=>{
         worker.onmessage=({data})=>{
+            if (data.scanned) { onScan?.(data.scanned); return; }
             if (!data.error) return resolve(data);
             const reason=data.error.startsWith('The color profile is unsupported.') ?
                 'Color tags are incomplete, conflicting or unsupported. Use the original BT.709 SDR or limited BT.2020 HLG recording.' :
@@ -417,6 +428,7 @@ function fitHD(w,h,long=1920,short=1080) {
 // Copy elementary AAC packets only. Never carry a source trak, URL, arbitrary
 // descriptor, private metadata or padding between chunks into the new file.
 const audioNotes={
+    transport:'Video only. TS audio stays in the original recording.',
     copied:'Original AAC copied without re-encoding.',
     absent:'Video only. No audio track in A.',
     disabled:'Video only. Audio copy is off.',
@@ -706,7 +718,7 @@ export async function encodeBrowser(file, settings, signal, onProgress = () => {
     }
 }
 
-async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,onAudio}, signal, onProgress, onStage, originalPlanes) {
+async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,onAudio,transport=false}, signal, onProgress, onStage, originalPlanes) {
     signal?.throwIfAborted();
     check(globalThis.isSecureContext && globalThis.VideoEncoder && globalThis.VideoFrame,
         'H.264 encoding requires a secure browser with VideoEncoder and VideoFrame support.');
@@ -747,7 +759,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         const auto=width==null && height==null;
         // The AVC fast path understands only AVC in MP4. MOV and phones
         // without a native decoder use the bounded local decoder directly.
-        const local=originalPlanes || /[.]mov$/i.test(file.name) || file.type==='video/quicktime' ||
+        const local=transport || originalPlanes || /[.]mov$/i.test(file.name) || file.type==='video/quicktime' ||
             !globalThis.VideoDecoder || !globalThis.EncodedVideoChunk;
         if (!local) try { track = await wait(() => readTrack(file, job)); }
         catch (error) {
@@ -767,13 +779,26 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
             }
         }
         if (!nativeDecode) {
-            clock=await wait(()=>phoneClock(file,job));
+            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio033',import.meta.url),{type:'module'});
+            if (transport) {
+                onStage('timing','Reading the selected TS video');
+                heartbeat(true);
+                worker=startWorker();
+                const {times}=await wait(()=>readPicture(worker,{transportClock:file},n=>{
+                    heartbeat();
+                    onStage('timing','Read '+n+' TS pictures');
+                }));
+                worker.terminate();
+                worker=null;
+                clock=programClock(times);
+            } else clock=await wait(()=>phoneClock(file,job));
             onStage('decoding',originalPlanes?'Preserving the original color range':'Opening the recording on this device');
             heartbeat(true);
-            worker=new Worker(new URL('./engine/quality-worker.js?v=encode132',import.meta.url),{type:'module'});
+            worker=startWorker();
             try { picture=await wait(()=>readPicture(worker,{encode:file})); }
             catch(error) {
                 job.throwIfAborted();
+                if (transport) throw error;
                 throw Error(codecs.get(clock.codec)+' ('+clock.codec+') · '+error.message);
             }
             heartbeat();
@@ -858,6 +883,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
                     finally { wake=undefined; }
                 }
                 const {us,bytes}=picture;
+                if (transport) check(us===clock.times[decoded],'The TS picture times changed between reads. Reopen the program.');
                 check(decoded<count && picture.width===w && picture.height===h && picture.hlg===clock.hlg &&
                     Number.isSafeInteger(us) && us<clock.ticks && (decoded ? us>order.at(-1).us : us===0),badClock);
                 // Leave unspecified SDR color tags unset in the copy too.
@@ -908,7 +934,8 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         onStage('checking');
         if (worker) description=pictureHeaders(description,clock);
         let audio, status='disabled';
-        if(copyAudio) {
+        if(transport) status='transport';
+        else if(copyAudio) {
             try {
                 audio=await wait(()=>audioTrack(file,job,clock));
                 status=audio?'copied':'absent';

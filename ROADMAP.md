@@ -4,7 +4,7 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
-**Player update · [VideoBench 0.3.2](CHANGELOG.md#videobench-032)** · Expand the preview or use full screen. Distinguish unresolved pictures from samples outside the matching windows. Compare phone recordings from file timestamps. Read an automatic overview, [ask a local model](ANALYZERS.md#use-ollama) about the encode and locate saved tapes directly in the player.
+**Player update · [VideoBench 0.3.3](CHANGELOG.md#videobench-033)** · Encode the selected video program in a transport recording to a video-only MP4 in the browser. Expand the preview or use full screen. Distinguish unresolved pictures from samples outside the matching windows. Compare phone recordings from file timestamps. Read an automatic overview, [ask a local model](ANALYZERS.md#use-ollama) about the encode and locate saved tapes directly in the player.
 
 ### 0.3.0 · One working studio
 

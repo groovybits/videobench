@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // One local job per worker, either an encode input or a VMAF pair.
 import {readTrack} from './avc-clock.js?v=beta10';
-import {checkScoringFile} from '../quick-encode.js?v=encode132';
+import {checkScoringFile} from '../quick-encode.js?v=studio033';
 import {createScorer} from './vmaf-wasm.js?v=phone132';
 
 const budget=134217728;
@@ -21,7 +21,7 @@ const reasons=[
     'Choose one video track. For MPEG-TS, select the program and video PID on the deck.',
     'The local decoder does not support this codec or pixel format.',
     'Use even dimensions from 320 × 180 to 3840 × 2160 in either orientation, up to a 4:1 aspect ratio.',
-    'Deinterlace fields before measuring picture quality.',
+    'This video is interlaced. Choose a progressive program or deinterlace it first.',
     'The color profile is unsupported. Use BT.709 SDR or two limited-range BT.2020 HLG clips.',
     'Missing color tags. Confirm limited BT.709 SDR only if known, then retry.',
     'The video needs distinct, increasing presentation times up to 120 fps.',
@@ -403,6 +403,28 @@ async function score(decks,pairs) {
         alignment:{reference_count:counts[0],candidate_count:counts[1],pairs}};
 }
 
+// A selected MPEG-TS video has no MP4 sample table. Walk decoded frames in
+// presentation order once and retain only their relative timestamps. The
+// writer checks every timestamp on the second pass, including reordered AVC.
+async function transportClock(file) {
+    const e=await openLocal(file,true);
+    const times=[];
+    let origin;
+    try {
+        while (checked(e.video_next())) {
+            const pts=e.video_time_us();
+            origin ??=pts;
+            const us=pts-origin;
+            check(Number.isSafeInteger(us) && (!times.length || us>times.at(-1)),reasons[9]);
+            check(times.length<3600 && us<120000000,'Choose a shorter TS program (up to 3,600 frames and 120 seconds).');
+            times.push(us);
+            if(times.length%30===0) self.postMessage({scanned:times.length});
+        }
+        check(times.length>=2,'The TS program needs at least two complete pictures with distinct times.');
+        self.postMessage({times});
+    } finally { e.video_close(); }
+}
+
 // Decode upright pictures for the MP4 writer or a local TS preview.
 // Each request grants one frame. The caller terminates this worker on cancel.
 async function pictureSource(file,preview=false,movie=false) {
@@ -448,7 +470,10 @@ async function pictureSource(file,preview=false,movie=false) {
 let inputs;
 self.onmessage=async ({data})=>{
     try {
-        if ((data.encode instanceof File || data.tsPreview instanceof File) && !inputs) {
+        if (data.transportClock instanceof File && !inputs) {
+            self.onmessage=null;
+            await transportClock(data.transportClock);
+        } else if ((data.encode instanceof File || data.tsPreview instanceof File) && !inputs) {
             self.onmessage=null;
             await pictureSource(data.encode ?? data.tsPreview, data.tsPreview instanceof File, data.movie===true && data.tsPreview instanceof File);
         } else if (data.files && !inputs) {
