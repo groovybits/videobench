@@ -392,6 +392,8 @@ Promote one coordinated set only after checking the actual downloads, registry v
 
 The [broadcast and streaming plan](ROADMAP.md#one-media-library-for-broadcast-and-streaming) covers shared scheduling, playout and conversion between MPEG-TS and HLS.
 
+The [AWS cloud encoding phase](ROADMAP.md#aws-cloud-encoding) adds optional temporary EC2 encoder fleets after stable. Start only after approval of the inputs, recipe and limits. Bring renditions and measurements back into TapeDeck and stop the workers after completion or cancellation.
+
 Keep edge-case recovery research and new matching methods on separate branches after MVP. Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
 
 ### Broadcast input and production roadmap

@@ -229,4 +229,15 @@ The goal is one media management system for recording, scheduling, playback and 
 3. **Build broadcast outputs.** Select an HLS rendition and its associated tracks for a single-program TS, or multiplex several services into an MPTS. Recreate program tables, PIDs, timestamps, PCR and bitrate pacing. Map supported SCTE-35 and timed metadata in each direction. Retain unmapped data with the source and report any omissions. Validate A/V sync, captions, cues, discontinuities and picture coverage on a round trip. Preserve the source for exact restoration.
 4. **Rehearse live delivery and cloud operation.** Start with file conversion, then test bounded live pipelines in both directions with reconnects, overload and failover. Measure sustained speed, latency and clock drift for each profile before claiming real-time support. VMAF stays offline. Reuse the local and S3 archives, with AWS as the first cloud deployment target. Keep storage, processing and public distribution separately controlled.
 
+### AWS cloud encoding
+
+Keep encoding local by default. After the optional S3 archive works, add a separate, opt-in AWS execution mode for large experiments. An S3 save alone must never launch an encoder.
+
+1. **Review the job.** Select approved inputs and a TapeDeck recipe. Show the region, expected compute, transfer and storage costs, worker cap, time limit and budget before asking to run it.
+2. **Run the ladder in parallel.** Queue one job per rendition and launch a temporary fleet of Amazon EC2 workers. Pin the suite, encoder and model versions. Give each worker access only to its job’s inputs and output location. Start with whole-file encodes. Consider splitting one rendition only after verifying joins, clocks, captions, audio and keyframes.
+3. **Collect the evidence.** Return the output, actual settings, bytes, elapsed time, cost and checksums to the original experiment. Compare the same reference times. Run VMAF only on completed files when requested. Missing or failed results stay unscored.
+4. **Stop cleanly.** Bound retries and avoid duplicate outputs. Stop scheduling at the budget threshold. On cancellation or timeout, preserve finished work and terminate remaining workers. After completion, scale the fleet to zero and report ongoing storage charges.
+
+**Acceptance check** · Compare a local and cloud recipe, interrupt one worker and resume only the missing work. Reopen the verified results from TapeDeck. Check that completion, cancellation and timeout all leave zero running workers and that no other experiment’s media is accessible.
+
 Keep edge-case recovery research and new matching methods on separate branches after MVP. Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
