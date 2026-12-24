@@ -1,19 +1,19 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio065';
-import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio065';
-import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio065';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio067';
+import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio067';
+import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio067';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
 import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio066';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
-import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio065';
+import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio067';
 import { mountConsole, readout } from './console.js?v=studio063';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, measuredTapeSettings, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio066';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio056';
-import { mountVmaf } from './quality.js?v=studio066';
+import { mountVmaf } from './quality.js?v=studio067';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -178,7 +178,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio0510');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio067');
     return renditionMetadata(file,signal);
 }});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
@@ -1669,6 +1669,9 @@ const pairedService=mountPairedService($,nativeNoteKey);
 const browserModel=mountBrowserModel($,nativeNoteKey);
 $('model-routes').hidden=!!(pairedService || localService);
 const nativeWriter=!!(desktop || nativeNotes);
+// A browser cannot probe the system Writing Tools menu. Show its text
+// handoff on Apple platforms, independently of native model availability.
+const appleWeb=!nativeWriter && (/iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.platform));
 const browserWriter=typeof globalThis.LanguageModel?.availability==='function' &&
     typeof globalThis.LanguageModel?.create==='function';
 const writerOption=$('gi-model').querySelector('option[value="local"]');
@@ -2071,6 +2074,56 @@ function mountReview() {
     return clear;
 }
 
+// Select an editable copy synchronously in the original tap. Nothing is
+// sent to a service and OS edits never become measurements or model input.
+function mountWritingTools() {
+    const panel=$('apple-tools'), select=$('apple-select'), editor=$('apple-copy');
+    const text=$('apple-text'), message=$('apple-status'), copy=$('apple-copy-text');
+    let revision=0;
+    function reset() {
+        ++revision;
+        editor.hidden=true;
+        text.value=message.textContent='';
+        select.setAttribute('aria-expanded','false');
+        select.textContent='Select for Writing Tools';
+    }
+    function highlight() {
+        text.focus();
+        text.select();
+        text.setSelectionRange(0,text.value.length);
+        text.scrollIntoView({block:'nearest'});
+    }
+    select.onclick=event=>{
+        if (!event.isTrusted || panel.hidden || $('gi-review').hidden) return;
+        if (editor.hidden) {
+            text.value=reportFacts(readings());
+            editor.hidden=false;
+            select.setAttribute('aria-expanded','true');
+            select.textContent='Select text';
+        }
+        message.textContent='If Writing Tools is missing, copy this text into Notes and select it there.';
+        highlight();
+    };
+    copy.onclick=async event=>{
+        if (!event.isTrusted || editor.hidden) return;
+        const active=++revision;
+        try {
+            await navigator.clipboard.writeText(text.value);
+            if (active===revision) message.textContent='Copied. Paste into Notes, select the text and choose Writing Tools.';
+        } catch {
+            if (active!==revision) return;
+            message.textContent='Choose Copy in the selection menu.';
+            highlight();
+        }
+    };
+    text.oninput=()=>{++revision;message.textContent='Only this copy has changed. Done closes it without saving.';};
+    $('apple-done').onclick=()=>{reset();select.focus();};
+    return ()=>{
+        reset();
+        panel.hidden=!appleWeb || $('gi-review').hidden || !reportFacts(readings());
+    };
+}
+const refreshWritingTools=mountWritingTools();
 const clearExternalReview=mountReview();
 function updateOverview() {
     updatePromptPreview();
@@ -2125,6 +2178,7 @@ function refreshGuide() {
     guideJob?.abort();
     resetChat();
     $('gi-review').hidden=!trial.saved && !result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
+    refreshWritingTools();
     if (!$('gi-review').hidden) localService?.cancelTest();
     guideIdle();
     if ($('gi-review').hidden) $('gsi-question').value='';
@@ -2431,9 +2485,9 @@ $('gsi-question').onkeydown=event=>{
 function guideMode() {
     const mode=$('gi-model').value, writing=writerMode(mode), pairedText=mode==='paired-text';
     const route=$('answer-route');
-    route.hidden=writing || mode==='paired';
+    route.hidden=writing || mode==='paired' || (appleWeb && mode==='standard');
     if(!route.hidden) {
-        route.textContent=mode==='tinybert'?'Search ranks notes. Choose a writer in Models for explanations.':
+        route.textContent=mode==='tinybert'?'TinyBERT searches notes only. Choose Measurements for a summary or Models to connect a writer.':
             nativeWriter?'Measured answers only. Check Models for Apple Intelligence or Ollama.':
             pairedService?'Measured answers only. Pair a writer in Models or use Writing Tools below.':
             'Measured answers only. Open Models for a writer.';
@@ -2606,6 +2660,9 @@ function autoTransport(side,file,selection) {
 $('options-open').onclick=()=>{extraOptions.showModal();extraOptions.scrollTop=0;};
 $('options-close').onclick=()=>extraOptions.close();
 mountModelSetup($);
+// iOS can expose even hidden <option>s as grey rows. Each provider keeps
+// its own option and adds it back when it becomes available.
+for (const option of $('gi-model').querySelectorAll('option:disabled')) option.remove();
 $('auto-mux').onchange=()=>{
     for (const side of sides) {
         if (!recordings[side]) continue;
@@ -3190,7 +3247,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio0510');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio067');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -3252,7 +3309,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         }
         return image;
     }
-    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio033',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio067',import.meta.url),{type:'module'});
     async function pull(request) {
         let stop,timer;
         try {
@@ -5800,7 +5857,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio0510');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio067');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;

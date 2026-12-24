@@ -500,6 +500,8 @@ export function mountPairedService($,noteKey) {
         const selected=['paired','paired-text'].includes(mode.value);
         writer.disabled=writer.hidden=true;
         writer.textContent='Private computer · Explain';
+        option.remove();
+        writer.remove();
         if(selected){
             mode.value='standard';
             mode.dispatchEvent(new Event('change'));
@@ -557,6 +559,8 @@ export function mountPairedService($,noteKey) {
         connect.hidden=$('paired-label').hidden=true;
         writer.hidden=writer.disabled=reply.answers!==true;
         if(!writer.hidden)writer.textContent='Write with '+reply.model+' · paired';
+        mode.add(option);
+        if (!writer.hidden) mode.add(writer);
         mode.value=writer.hidden?'paired':'paired-text';
         mode.dispatchEvent(new Event('change'));
         status.textContent='Paired for up to 30 minutes in this tab. '+(writer.hidden?
@@ -653,10 +657,12 @@ export function mountLocalService($) {
         option.hidden=option.disabled=!picker.value;
         if (picker.value) {
             option.textContent='Ollama · '+picker.value;
+            if (!option.isConnected) mode.add(option);
             mode.value='ollama';
             status.textContent='Selected for this session. Test with sample data or choose Done, then LLM AI 🧠.';
         } else {
             if (mode.value==='ollama') mode.value='standard';
+            option.remove();
             status.textContent='Ollama off. Measured notes are ready.';
         }
         mode.dispatchEvent(new Event('change'));
@@ -669,6 +675,7 @@ export function mountLocalService($) {
         cancel?.();
         picker.value='';
         option.hidden=option.disabled=true;
+        option.remove();
         status.textContent='Ollama off. Choose a model to use it again.';
     });
     picker.onchange=select;
@@ -813,7 +820,7 @@ export async function browserAnswer(question,evidence,signal,style='plain',instr
             session=null;
         }
         try {
-            const {modelOptions}=await import('./experiment.js?v=studio065');
+            const {modelOptions}=await import('./experiment.js?v=studio067');
             const options=modelOptions();
             if (signal.aborted || await engine.availability(options)!=='available' || signal.aborted) return null;
             session=await engine.create({...options,signal,initialPrompts:[{role:'system',content:
@@ -846,7 +853,7 @@ export async function browserAnswer(question,evidence,signal,style='plain',instr
 export async function appleAnswer(question,evidence,signal,style='plain',instructions='') {
     if (!validGuidance(instructions))return null;
     if (signal?.aborted || !validInput(question,evidence)) return null;
-    const {nativeModelRequest}=await import('./experiment.js?v=studio065');
+    const {nativeModelRequest}=await import('./experiment.js?v=studio067');
     const request=localPrompt(question,evidence,instructions);
     const text=await nativeModelRequest({op:'answerReport',question:request.question,evidence:request.evidence,...(instructions?{instructions}:{}),...(styleHint(style)?{style}:{})},signal);
     return signal?.aborted?null:localReply(text,request);

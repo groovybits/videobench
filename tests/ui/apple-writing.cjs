@@ -1,0 +1,81 @@
+// The web app can select text, never invoke a system model by itself.
+// Run with Chromium and with VIDEOBENCH_WEBKIT=1 on an isolated origin.
+const assert=require('node:assert/strict');
+require('./local-player.cjs')(async p=>{
+    const q=id=>p.locator('#'+id);
+    await p.setViewportSize({width:390,height:844});
+    await p.addInitScript(()=>{
+        Object.defineProperty(navigator,'platform',{value:'iPhone'});
+        Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 CriOS/154 Mobile'});
+        Object.defineProperty(window,'LanguageModel',{value:undefined});
+        Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.copied=s;}}});
+    });
+    await p.reload();
+    const packets=async count=>{
+        const buffer=Buffer.alloc(count*188,255);
+        for(let i=0;i<buffer.length;i+=188)buffer.set([0x47,0x1f,0xff,0x10],i);
+        await q('ts-scan-a').setInputFiles({name:'private-program.ts',mimeType:'video/mp2t',buffer});
+        await q('report-mux-a').filter({hasText:count+' packets'}).waitFor({state:'attached'});
+        await q('tab-gsi').click();
+    };
+    await packets(137);
+    assert(await q('apple-tools').isVisible());
+    assert.deepEqual(await q('gi-model').locator('option').allTextContents(),['Measurements']);
+    assert.equal(await q('gi-model').locator('option:disabled').count(),0);
+    if(process.env.APPLE_PROOF)await q('gi-review').screenshot({path:process.env.APPLE_PROOF});
+    await q('apple-select').evaluate(el=>el.click());
+    assert(await q('apple-copy').isHidden());
+    await q('gsi-question').fill('An unsent private question');
+    await q('apple-select').click();
+    const selected=()=>q('apple-text').evaluate(el=>document.activeElement===el && el.selectionStart===0 && el.selectionEnd===el.value.length);
+    assert(await selected());
+    const original=await q('apple-text').inputValue();
+    assert.match(original,/137 packets/);
+    assert.doesNotMatch(original,/private|\.ts|https?:|blob:|file:/i);
+    assert.equal(await p.evaluate(()=>window.copied),undefined);
+    await q('apple-text').fill('My edited description');
+    await q('apple-copy-text').click();
+    assert.equal(await p.evaluate(()=>window.copied),'My edited description');
+    await q('apple-done').click();
+    assert.equal(await q('apple-text').inputValue(),'');
+    assert.equal(await q('gsi-question').inputValue(),'An unsent private question');
+    await q('apple-select').click();
+    assert.equal(await q('apple-text').inputValue(),original);
+    assert(await selected());
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await packets(138);
+    assert(await q('apple-copy').isHidden());
+    assert.equal(await q('apple-text').inputValue(),'');
+    await q('apple-select').click();
+    assert.match(await q('apple-text').inputValue(),/138 packets/);
+    // The iOS bridge supplies answers directly. Search installation should
+    // neither change this choice nor discard an in-progress question.
+    await p.addInitScript(()=>{
+        window.nativeCalls=[];
+        Object.defineProperty(window,'webkit',{configurable:true,value:{messageHandlers:{
+            videoBenchNotes:{async postMessage(request){
+                window.nativeCalls.push(request.op);
+                if (request.op==='modelAvailability')return 'available';
+                if (request.op==='answerReport')return 'Check the transport timing.';
+            }}
+        }}});
+    });
+    await p.reload();
+    await packets(137);
+    assert(await q('apple-tools').isHidden());
+    assert.equal(await q('gi-model').inputValue(),'local');
+    assert.equal(await q('gi-model').locator('option:checked').textContent(),'Apple Intelligence');
+    await q('gsi-question').fill('What should I check first?');
+    await q('model-open').click();
+    await q('gsi-install').click();
+    await q('gsi-download').filter({hasText:/Saved in this browser|This tab only/}).waitFor({state:'attached',timeout:20000});
+    await q('options-close').click();
+    assert.equal(await q('gi-model').inputValue(),'local');
+    assert.equal(await q('gsi-question').inputValue(),'What should I check first?');
+    assert(!(await p.evaluate(()=>nativeCalls.includes('answerReport'))));
+    await q('gi-read').click();
+    await q('gi-status').filter({hasText:/Apple Intelligence · Verify in Report/}).waitFor();
+    assert.equal(await p.evaluate(()=>nativeCalls.filter(op=>op==='answerReport').length),1);
+    console.log('PASS simulated native Apple Intelligence, preserved draft and explicit answer');
+    console.log('PASS iPhone web selection, scoped report copy, draft isolation, source reset and offline controls');
+},'empty');

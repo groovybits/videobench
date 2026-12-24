@@ -2053,3 +2053,27 @@ header nav a{white-space:nowrap}
  .rack .controller:has(#watch:not([hidden])) #clear{grid-column:2}
  .rack .controller #stop{color:#402314;background:linear-gradient(#ffcfab,#f7a570)}
 }
+
+/* A local text selection for the system menu, separate from chat providers. */
+#gi-review #apple-tools {
+  margin:0 0 10px;padding:9px 10px;border:1px solid #69868c;border-radius:5px;
+  background:linear-gradient(120deg,#20383f,#14242e 80%);box-shadow:inset 0 1px #ffffff1a;
+}
+#apple-tools .apple-tools-bar {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px}
+#gi-review #apple-tools strong {font:600 .93rem/1.35 system-ui;color:#fff;letter-spacing:normal}
+#gi-review #apple-tools button {
+  margin:0;padding:7px 10px;min-height:44px;border:1px solid #10212b;border-radius:4px;
+  font:600 .9rem/1.3 system-ui;color:#122729;background:linear-gradient(#c6fbed,#84d8c4);
+}
+#gi-review #apple-tools button:active {box-shadow:inset 0 2px 4px #0006}
+#gi-review #apple-tools p {margin:5px 0 0;padding:0;color:#dceaf2;font:400 .86rem/1.4 system-ui}
+#gi-review #apple-text {
+  display:block;box-sizing:border-box;width:100%;resize:vertical;max-width:100%;min-height:96px;
+  background:#f2f6f8;color:#12202a;padding:8px 10px;border-radius:4px;margin:8px 0;
+  font:400 16px/1.4 system-ui;user-select:text;-webkit-user-select:text;
+}
+#gi-review #apple-copy button {background:var(--alloy);flex:1}
+#gi-review #apple-status:empty {display:none}
+@container (max-width:370px) {
+  #gi-review #apple-select {width:100%}
+}

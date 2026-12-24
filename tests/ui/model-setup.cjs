@@ -73,7 +73,7 @@ require('./local-player.cjs')(async page=>{
     assert(await install.isHidden());
     await page.evaluate(()=>{delete globalThis.LanguageModel;});
     await check.click();
-    await status(/browser model API is unavailable/);
+    await status(/This browser cannot answer directly.*Select for Writing Tools/);
     const previous=await q('model-action').innerText();
     await check.click();
     assert.notEqual(await q('model-action').innerText(),previous);

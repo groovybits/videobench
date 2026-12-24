@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 0.6.7 · Perception Studio 0.6.0
+
+* On iPhone, open **LLM AI 🧠 → Select for Writing Tools** to summarize a copy of the report with Apple Intelligence. The source menu lists usable choices. Installing TinyBERT leaves your writer and draft alone.
+* A selected MPEG-TS program can start AAC up to one audio packet after its picture. MP4 copies preserve that delay, even on a second encode.
+
 ## VideoBench 0.6.6 · Perception Studio 0.6.0
 
 * Load one local clip for automatic inspection or add a second to compare. **Play both** takes priority. Use **Analyze** to apply changes. Turn off **Analyze on load** in Analyzers for manual operation. VMAF stays optional.

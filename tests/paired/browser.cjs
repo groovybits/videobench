@@ -110,7 +110,7 @@ async function test() {
         assert((await input.inputValue()).length===0);
         assert.equal(await q('gi-model').inputValue(),answers?'paired-text':'paired');
         const writer=q('gi-model').locator('option[value="paired-text"]');
-        assert.equal(await writer.evaluate(el=>el.hidden && el.disabled),!answers);
+        assert.equal(await writer.count(),answers?1:0);
         assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/']);
         await q('options-close').click();
         phase='transport scan';
@@ -138,7 +138,7 @@ async function test() {
             assert.equal(posts.length,2);
             phase='manual question';
             await q('gi-read').click();
-            await q('gi-status').filter({hasText:/Written by/}).waitFor();
+            await q('gi-status').filter({hasText:/^Write with .+ · paired · Verify in Report\./}).waitFor();
             assert.match(await q('gi-from').innerText(),/Broadcast briefing/);
             assert.match(await q('gi-advice').innerText(),/Inspect the 37 trailing bytes/);
             await q('gi-style').selectOption('scientific');
@@ -147,7 +147,7 @@ async function test() {
             phase='manual summary';
             await q('gi-read').click();
             await q('gi-from').filter({hasText:/Scientific/}).waitFor();
-            assert.match(await q('gi-status').innerText(),/Written by/);
+            assert.match(await q('gi-status').innerText(),/^Write with .+ · paired · Verify in Report\./);
         } else {
             phase='held rank';
             await q('gi-read').click();
@@ -166,7 +166,7 @@ async function test() {
         await q('paired-disconnect').click();
         await status(/Disconnected\./);
         assert.equal(await q('gi-model').inputValue(),'standard');
-        assert(await writer.evaluate(el=>el.hidden && el.disabled));
+        assert.equal(await writer.count(),0);
         const action=answers?'/videobench/_answer/':'/videobench/_rank/';
         assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/',action,action,'/videobench/_unpair/']);
         assert.deepEqual(issues,[]);

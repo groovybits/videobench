@@ -85,7 +85,7 @@ async function test(url,type) {
         await wait(/Saved in this browser/);
         console.log(type.name(),await q('gsi-download').textContent());
         assert.equal(requests.length,2);
-        assert.equal(await q('gi-model').inputValue(),'tinybert');
+        assert.equal(await q('gi-model').inputValue(),'standard','Installing note search must not switch sources');
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         if(out) await page.screenshot({path:join(out,type.name()+'-setup.png')});
         loseGPU=type===chromium;

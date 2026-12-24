@@ -94,6 +94,17 @@ assert.equal(cut.videoSpan,16000);
 assert.throws(()=>programAudioTrack(audio,{...clock,originUs:-20000}),RangeError);
 assert.throws(()=>programAudioTrack(audio,{...clock,ticks:50000}),RangeError);
 assert.throws(()=>programAudioTrack(audio,{...clock,originUs:undefined}),RangeError);
+// The built-in second service is 1,200 ticks late at 90 kHz (640 AAC
+// samples). Preserve that delay, including when the clocks cross the wrap.
+const lateClock={hz:1000000,originUs:0,ticks:60000};
+for(const [pts,videoPTS] of [[1200,0],[900,wrap-300]]) {
+    const late=programAudioTrack({...audio,pts},{...lateClock,originUs:Math.round(videoPTS*100/9)});
+    assert.deepEqual(late.edit,{delay:13333,start:0,span:46667});
+    assert.equal(late.span,lateClock.ticks);
+    assert.deepEqual(late.bytes,audio.bytes);
+}
+assert.throws(()=>programAudioTrack({...audio,pts:1921},lateClock),RangeError,'late by more than one AAC block');
+assert.throws(()=>programAudioTrack({...audio,pts:1200},{...lateClock,ticks:80000}),RangeError,'missing AAC tail');
 const unsafe={name:'TransportAudioError'};
 await assert.rejects(read(mux,{...first,video:second.video}),unsafe,'video belongs to another program');
 await assert.rejects(read(mux,{...first,program:8}),unsafe,'missing service');

@@ -79,10 +79,12 @@ export function mountBrowserModel($,noteKey) {
     function render(text) {
         const ready=state==='ready', loading=state==='loading';
         option.disabled=option.hidden=!ready;
-        option.textContent='TinyBERT · '+(backend||'local');
+        option.textContent='Search notes · TinyBERT';
+        if (!ready) option.remove();
+        else if (!option.isConnected) mode.add(option);
         install.hidden=ready && mode.value==='tinybert';
-        install.textContent=loading?'Cancel':ready?'Use TinyBERT':
-            state==='failed'?'Retry note search install':'Install TinyBERT · 6 MB';
+        install.textContent=loading?'Cancel':ready?'Search notes with TinyBERT':
+            state==='failed'?'Retry note search install':'Install note search · 6 MB';
         remove.hidden=!ready && !stored;
         remove.disabled=loading;
         meter.hidden=!loading;
@@ -136,7 +138,6 @@ export function mountBrowserModel($,noteKey) {
     async function load(action) {
         close();
         const id=generation;
-        const initial=mode.value;
         state='loading';
         meter.removeAttribute('value');
         render(action==='restore'?'Opening the saved model…':'Starting the download…');
@@ -158,8 +159,7 @@ export function mountBrowserModel($,noteKey) {
         stored=reply.stored;
         state='ready';
         render(status());
-        // Cached weights make search available, never the default answer mode.
-        if (action==='install' && mode.value===initial) select();
+        // Installing a search index must never change a writer or clear a draft.
     }
     function click(e) {
         if (!e.isTrusted) return;
@@ -172,6 +172,7 @@ export function mountBrowserModel($,noteKey) {
         }
         load('install');
     }
+    option.remove();
     install.onclick=click;
     remove.onclick=async e=>{
         if (!e.isTrusted || remove.disabled) return;

@@ -372,7 +372,7 @@ export async function renditionMetadata(file,signal) {
         check(dref.byteLength===20 && dref.getUint32(4)===1 && single(dref,'url ',8).getUint32(0)===1,badClock);
         const edits=boxes(track,'edts');
         let span;
-        if(edits.length) {
+        if(edits.length && type!=='soun') {
             const list=single(edits[0],'elst'), wide=list.getUint8(0);
             check(edits.length===1 && wide<=1 && list.getUint32(4)===1 &&
                 list.byteLength===(wide?28:20) && list.getInt32(wide?16:12)>=0 &&
@@ -400,6 +400,7 @@ export async function renditionMetadata(file,signal) {
         }
         const mdhd=single(media,'mdhd'), wide=mdhd.getUint8(0);
         const {count,hz,duration}=sampleClock(mdhd,table,100000,subtitle);
+        if(type==='soun') sourceEdit(track,hz,movieHz);
         check(wide<=1 && duration===(wide?Number(mdhd.getBigUint64(24)):mdhd.getUint32(16)),badClock);
         if(type==='vide' && span!==undefined) check(Math.abs(span-duration/hz*movieHz)<=1,badClock);
         collectChunks(table,count,chunks);
@@ -489,9 +490,20 @@ function aacConfig(table,hz) {
     return {channels,config:new Uint8Array(config.buffer,config.byteOffset,config.byteLength).slice()};
 }
 
-function sourceEdit(track) {
+function sourceEdit(track,hz=0,movieHz=0) {
     if(!boxes(track,'edts').length) return null;
     const edits=single(single(track,'edts'),'elst'), wide=edits.getUint8(0);
+    // Only AAC may start with a short empty edit. Keep both rates at 1,
+    // play from sample zero and reject gaps inside the track.
+    if(hz && movieHz && edits.getUint32(4)===2) {
+        check(edits.byteLength===32 && edits.getUint32(0)===0 &&
+            edits.getInt32(12)===-1 && edits.getUint32(16)===65536 &&
+            edits.getInt32(24)===0 && edits.getUint32(28)===65536,badClock);
+        const delay=edits.getUint32(8), span=edits.getUint32(20);
+        check(delay>0 && delay<=Math.round(1024*movieHz/hz) &&
+            Math.round(span*hz/movieHz)>=1024 && delay+span<0xffffffff,badClock);
+        return {delay,span,start:0};
+    }
     check(wide<=1 && edits.getUint32(4)===1 && edits.byteLength===(wide?28:20) &&
         edits.getUint32(wide?24:16)===65536,badClock);
     const span=wide?Number(edits.getBigUint64(8)):edits.getUint32(8);
@@ -581,9 +593,10 @@ async function audioTrack(file,signal,clock) {
         const {hz,duration}=sampleClock(mdhd,table,6000), {channels,config}=aacConfig(table,hz);
         check(wide<=1 && duration===(wide?Number(mdhd.getBigUint64(24)):mdhd.getUint32(16)) &&
             duration<=hz*120+4096,badClock);
-        const edit=sourceEdit(track);
-        const span=edit?.span??Math.round(duration/hz*movieHz);
-        const tail=duration-(edit?.start??0)-span/movieHz*hz;
+        const edit=sourceEdit(track,hz,movieHz);
+        const mediaSpan=edit?.span??Math.round(duration/hz*movieHz);
+        const span=mediaSpan+(edit?.delay??0);
+        const tail=duration-(edit?.start??0)-mediaSpan/movieHz*hz;
         check(span>0 && span<0xffffffff && (edit?.start??0)<=4096 && (edit?.start??0)<duration &&
             tail>=-Math.ceil(hz/movieHz) && tail<=2048+Math.ceil(hz/movieHz),badClock);
         const stts=single(table,'stts'), runs=[];
@@ -597,7 +610,7 @@ async function audioTrack(file,signal,clock) {
         check(sizes.every(n=>n>=2 && n<=768*channels),badClock);
         audio={movieHz,hz,duration,edit,span,channels,config,sizes,runs,parts:chunks.slice(start)};
     }
-    check(audio && videoSpan,badClock);
+    check(audio && videoSpan && (!audio.edit?.delay || audio.span===videoSpan),badClock);
     let last=0;
     for(const chunk of chunks.sort((a,b)=>a.start-b.start)) {
         check(chunk.start>=last && ranges.some(r=>chunk.start>=r.start && chunk.end<=r.end),badClock);
@@ -628,20 +641,22 @@ export function programAudioTrack(audio,clock) {
     const {hz,pts}=audio, wrap=2**33;
     const v=Math.round(clock.originUs*90000/clock.hz);
     const delta=(((v-pts)%wrap+wrap+wrap/2)%wrap)-wrap/2;
-    const lead=Math.round(delta*hz/90000);
-    const samples=Math.round(clock.ticks*hz/clock.hz);
+    const delay=delta<0?Math.round(-delta*clock.hz/90000):0;
+    const lead=Math.max(0,Math.round(delta*hz/90000));
+    const samples=Math.round((clock.ticks-delay)*hz/clock.hz);
     const end=lead+samples;
     check(Number.isSafeInteger(v) && lead>=0 && samples>0 &&
+        (delta>=0 || (delay>0 && -delta*hz<=1024*90000 && samples>=1024 && end<=audio.sizes.length*1024)) &&
         end<=audio.sizes.length*1024+1023,badClock);
     const first=Math.max(0,Math.floor(lead/1024)-1);
     const sizes=audio.sizes.slice(first,Math.ceil(end/1024));
     const start=lead-first*1024, duration=sizes.length*1024;
-    const span=Math.min(clock.ticks,Math.round((duration-start)*clock.hz/hz));
-    check(span>0,badClock);
+    const span=Math.min(clock.ticks-delay,Math.round((duration-start)*clock.hz/hz));
+    check(span>0 && (!delay || delay+span===clock.ticks),badClock);
     const sum=(a,b)=>a+b;
     const offset=audio.sizes.slice(0,first).reduce(sum,0);
     const bytes=audio.bytes.subarray(offset,offset+sizes.reduce(sum,0));
-    return {...audio,bytes,sizes,duration,span,edit:{start,span},movieHz:clock.hz,
+    return {...audio,bytes,sizes,duration,span:span+delay,edit:delay?{start,span,delay}:{start,span},movieHz:clock.hz,
         videoSpan:clock.ticks,runs:[sizes.length,1024]};
 }
 
@@ -699,7 +714,8 @@ function mux({width,height,bitrate}, {hz,ticks,deltas,range709,hlg}, description
             full('hdlr',0,zero(4),text('soun'),zero(12),text('Audio'),zero(1)),
             box('minf',full('smhd',0,zero(4)),dinf,table));
         const track=full('tkhd',7,words(0,0,2,0,span),zero(12),u16(256),zero(2),identity,zero(8));
-        const edits=edit?box('edts',full('elst',0,words(1,span,edit.start,65536))):zero(0);
+        const edits=edit?box('edts',full('elst',0,edit.delay?
+            words(2,edit.delay,0xffffffff,65536,edit.span,0,65536):words(1,span,edit.start,65536))):zero(0);
         return box('trak',track,edits,media);
     }
     const moov = box('moov', mvhd, box('trak', tkhd, box('mdia', mdhd, handler, minf)),audio?sound(audio):zero(0));
@@ -837,7 +853,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
             }
         }
         if (!nativeDecode) {
-            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio033',import.meta.url),{type:'module'});
+            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio067',import.meta.url),{type:'module'});
             if (transport) {
                 onStage('timing','Reading the selected TS video');
                 heartbeat(true);

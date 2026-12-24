@@ -20,6 +20,8 @@ globalThis.location=new URL('https://example.invalid/videobench/');
 assert.equal(mountLocalService($),null,'public pages must not initiate local requests');
 globalThis.location=new URL('http://127.0.0.1:8383/videobench/');
 $('gi-model').querySelector=()=>$('option');
+$('gi-model').add=option=>{option.isConnected=true;};
+$('option').remove=()=>{$('option').isConnected=false;};
 const service=mountLocalService($);
 let changes=0;
 $('gi-model').addEventListener('change',()=>{changes++;});

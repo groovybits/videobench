@@ -85,7 +85,7 @@ Choose **Show gaps**, pick speaker **A** or **B** and press **Play**. The chosen
 
 ### Search a report on your phone
 
-1. Open [model setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. Open **LLM AI 🧠 → Models** to find TinyBERT. Choose it to search for existing notes. Reopening the player with a cached copy leaves your writer selection alone.
+1. Open [model setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install note search · 6 MB**. Open **LLM AI 🧠 → Models** to find TinyBERT. Choose **Search notes with TinyBERT** to switch to search. Installing it leaves your current answer source in place. Reopening the player with a cached copy leaves your writer selection alone.
 2. Inspect a file or compare recordings. In **LLM AI 🧠**, ask an English question such as “Does the file end with an incomplete packet?” and tap **Find notes**. With two or more findings, the closest matching category comes first. With an empty question, measured anomalies take priority. With one finding, there is nothing to reorder.
 3. Tap a finding to inspect its evidence. Switch to **Measurements** for the original order. Use **Analyzers → Remove model** to free its storage.
 
@@ -130,7 +130,7 @@ Apple, paired computers and browser models keep their own runtime limits. TinyBE
 
 After an analysis, open **LLM AI 🧠 → Apple Writing Tools & ChatGPT**. Choose an **Analysis task**, edit **Question and instructions** and check **Measurements to share**. For a visual question, pause on a pair or gap and select **Prepare preview pictures for separate download or API review**. After moving to a different picture, choose **Refresh from playhead** and check both clocks.
 
-**Summarize on an iPhone.** Choose **Select for Writing Tools**. Tap the selected text and choose **Writing Tools → Summarize** or **Key Points**. If the menu is missing, copy the report into Notes and select it there. [Apple Writing Tools](https://support.apple.com/guide/iphone/iph6f08da1d2/ios) works on supported devices and languages. Editing the draft leaves the original readings intact. The website cannot invoke the native model directly.
+**Summarize on an iPhone.** In **LLM AI 🧠**, choose **Select for Writing Tools** next to **Apple Intelligence** to select a text copy of the current report. Tap the selected text and choose **Writing Tools → Summarize** or **Key Points**. If the menu is missing, copy the report into Notes and select it there. [Apple Writing Tools](https://support.apple.com/guide/iphone/iph6f08da1d2/ios) works on supported devices and languages. Editing the draft leaves the original readings intact. The website cannot invoke the native model directly.
 
 **Use your own chat.** Choose **Copy report → Open ChatGPT**, then paste and send in your chat. Alternatively choose **Share text…** if your browser offers it. Check the text before sharing. The answer stays in the other app. Direct API requests below are separate and always use the reviewed original question and readings, without draft edits.
 

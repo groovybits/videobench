@@ -67,6 +67,8 @@ require('./local-player.cjs')(async p=>{
         await q('model-open').click();
         await q('gsi-install').click();
         await q('gsi-download').filter({hasText:'Saved in this browser'}).waitFor({state:'attached'});
+        assert.equal(await q('gi-model').inputValue(),'standard');
+        await q('gsi-install').click();
         assert.equal(await q('gi-model').inputValue(),'tinybert');
         await q('options-close').click();
     };

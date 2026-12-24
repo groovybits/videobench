@@ -515,7 +515,6 @@ export function mountModelSetup($) {
         const keepChoice=()=>{preferApple=false;};
         chooser.addEventListener('change',keepChoice,{once:true});
         $('gsi-question').addEventListener('input',keepChoice,{once:true});
-        $('gsi-install').addEventListener('click',keepChoice,{once:true});
         panel.querySelector('summary').textContent=nativeNotes?'Apple Intelligence · Check this device':'Apple Intelligence and Ollama';
     }
     $('model-help').textContent=native ?
@@ -552,7 +551,7 @@ export function mountModelSetup($) {
             }
             const model=globalThis.LanguageModel;
             if (typeof model?.availability!=='function' || typeof model.create!=='function') {
-                status.textContent='The browser model API is unavailable here. On iPhone, go to LLM AI 🧠 → Apple Writing Tools & ChatGPT → Select for Writing Tools. Tap the selection and choose Writing Tools. The Mac app also offers Apple Intelligence directly.';
+                status.textContent='This browser cannot answer directly. On iPhone, open LLM AI 🧠 → Select for Writing Tools. Tap the selection and choose Writing Tools → Summarize. The native Mac app can use Apple Intelligence directly.';
                 return;
             }
             const options=[modelOptions(),modelOptions(true)];
@@ -590,6 +589,7 @@ export function mountModelSetup($) {
             action.textContent='Device check '+number+' · '+(ready?(native?'Apple Intelligence ready':'Built-in text model ready'):request?'Download available':'Measured notes ready');
             result.setAttribute('aria-busy','false');
             local.hidden=local.disabled=!ready;
+            if (ready && !local.isConnected) chooser.add(local);
             if (preferApple && ready && chooser.value==='standard' && !$('gsi-question').value) {
                 chooser.value='local';
                 chooser.dispatchEvent(new Event('change'));
@@ -599,6 +599,7 @@ export function mountModelSetup($) {
                 chooser.dispatchEvent(new Event('change'));
                 $('gsi-question').value=draft;
             }
+            if (!ready) local.remove();
             use.hidden=false;
             use.textContent=ready?(native?'Use Apple Intelligence':'Use built-in model'):'Use measured notes';
             check.textContent='Check again';
@@ -616,6 +617,7 @@ export function mountModelSetup($) {
     };
     // Native startup sends only {op: 'modelAvailability'}. It never asks for
     // an answer, shares a report, starts a model session or installs a model.
+    if (local.disabled) local.remove();
     if (native) void refresh();
     panel.addEventListener('toggle',()=>{if (panel.open && dialog.open) refresh();});
     check.onclick=()=>refresh('',true);
