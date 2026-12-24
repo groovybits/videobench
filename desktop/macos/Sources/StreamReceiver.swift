@@ -11,6 +11,14 @@ struct StreamReceipt: Decodable, Sendable {
     let overload: Bool
     let packets, bytes: Int?
     let duration: Double?
+    func shortSRTMessage(window: Int) -> String? {
+        guard status == 0, protocolName == "srt", let duration, duration < Double(window) else {
+            return nil
+        }
+        let prefix = retries == 0 ? "Captured" : "Reconnected. The new stream provided"
+        return "\(prefix) \(duration) s in a \(window) s window. A short clip can mean a quiet source or an interruption. Try a longer window."
+    }
+
     private let format: String?
     private let remux: Bool?
 

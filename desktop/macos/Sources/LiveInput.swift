@@ -83,12 +83,17 @@ final class LiveInput: ObservableObject {
         case .failure(let error):
             warning = true
             receipt = (error as? StreamFailure)?.receipt
-            message = error.localizedDescription
+            if receipt?.protocolName == "hls" && receipt?.stop == "duration" {
+                message = "Could not verify that the whole HLS segments fit. Audio may start before the picture. Try a longer capture."
+            } else {
+                message = error.localizedDescription
+            }
         case .success(let data):
-            warning = false
+            let short = data.shortSRTMessage(window: duration)
+            warning = short != nil
             receipt = data
-            message = data.retries == 0 ? "Recording verified. Open it for file analysis." :
-                "Reconnected. Only the second attempt contributed to the verified recording."
+            message = short ?? (data.retries == 0 ? "Recording verified. Open it for file analysis." :
+                "Reconnected. Only the second attempt contributed to the verified recording.")
         }
     }
 
@@ -302,7 +307,7 @@ struct LivePanel: View {
                 if live.isClient {
                     entry("Stream address · no sign-in or query parameters", placeholder, $live.endpoint)
                     Toggle("Retry once", isOn: $live.retryOnce).toggleStyle(.checkbox)
-                        .help("Allow one new session after a disconnect or timeout. Never combine attempts.")
+                        .help("Try once more after a disconnect, timeout or expired live segment. Save only the new attempt.")
                 } else {
                     entry(live.multicast ? "Multicast group · IPv4:port" : "Local or multicast IPv4:port",
                           "127.0.0.1:5000", $live.address)
@@ -453,8 +458,9 @@ private struct DeliveryReadout: View {
                             .monospacedDigit()
                     }
                 } else if let data {
-                    Text(data.status == 0 ? "Verified locally" : "No usable sample")
-                        .foregroundStyle(data.status == 0 ? mint : .orange)
+                    let short = data.shortSRTMessage(window: live.duration) != nil
+                    Text(data.status != 0 ? "No usable sample" : short ? "Short sample" : "Verified locally")
+                        .foregroundStyle(data.status == 0 && !short ? mint : .orange)
                 }
             }
             HStack {
@@ -478,7 +484,7 @@ private struct DeliveryReadout: View {
                 }
             } else {
                 Text(live.running ? "Receiving and verifying the sample locally…" :
-                        "Retry once opens a fresh session after a timeout or disconnect. Attempts stay separate.")
+                        "Retry once can reopen an interrupted feed. Only the new attempt supplies the recording.")
             }
             Text(guidance).fixedSize(horizontal: false, vertical: true)
             Text("This receiver delivers media without packet arrival timestamps. Open the recording to inspect its program clocks and continuity counters.")

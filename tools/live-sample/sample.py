@@ -82,7 +82,7 @@ def endpoint(kind, text):
 
 def hls(u, seconds, limit):
     # Fetch once. Never give an untrusted manifest or its URLs to FFmpeg.
-    def fetch(path, cap):
+    def fetch(path, cap, *, rolling_segment=False):
         cls = http.client.HTTPSConnection if u.scheme == 'https' else http.client.HTTPConnection
         conn = cls(u.hostname, u.port, timeout=3)
         try:
@@ -91,6 +91,10 @@ def hls(u, seconds, limit):
             # Respect throttling. Never follow a redirect or a retry URL.
             if r.status in (429, 503) or (r.status >= 400 and r.getheader('Retry-After') is not None):
                 raise Stop(BUSY)
+            # A listed segment may age out while we read a live window.
+            # Let the existing retry policy reopen the playlist once.
+            if rolling_segment and r.status in (404, 410):
+                raise Stop(DISCONNECT)
             require(r.status not in (408, 504), TIMEOUT)
             require(r.status != 502, DISCONNECT)
             require(r.status == 200 and not r.getheader('Content-Encoding'), 4)
@@ -129,8 +133,9 @@ def hls(u, seconds, limit):
         seconds -= duration
         chosen.append(name)
     require(chosen, 4)
+    rolling = not any(line == '#EXT-X-ENDLIST' or line.startswith('#EXT-X-PLAYLIST-TYPE:') for line in lines)
     for name in reversed(chosen):
-        data = fetch(u.path.rpartition('/')[0] + '/' + name, limit)
+        data = fetch(u.path.rpartition('/')[0] + '/' + name, limit, rolling_segment=rolling)
         require(data and len(data) % 188 == 0, 6)
         limit -= len(data)
         yield data
@@ -151,6 +156,8 @@ def rtsp(u, seconds):
             fields = {}
             for _ in range(48):
                 raw = f.readline(2048)
+                # A read shorter than the cap without a newline means EOF.
+                require(raw and (len(raw) == 2048 or raw.endswith(b'\n')), DISCONNECT)
                 if raw == b'\r\n':
                     break
                 key, sep, val = raw.decode('ascii').partition(':')
@@ -179,7 +186,11 @@ def rtsp(u, seconds):
         session = setup.get('session', '').partition(';')[0]
         require(params[0] == 'rtp/avp/tcp' and 'interleaved=0-1' in params and 'unicast' in params and
                 re.fullmatch(r'[a-zA-Z0-9_.-]{1,128}', session), 5)
-        request(3, 'PLAY', uri, 'Session: ' + session)
+        play, _ = request(3, 'PLAY', uri, 'Session: ' + session)
+        # Only an explicitly live, open-ended feed promises to keep sending.
+        # Respect PLAY and track ranges ahead of a session-level default.
+        advertised = next((line[8:] for line in reversed(lines) if line.startswith('a=range:')), '')
+        live = play.get('range', advertised).strip().lower() == 'npt=now-'
         start, source, stamp = time.monotonic(), None, None
         while time.monotonic() < start + seconds:
             sock.settimeout(max(.001, min(3, start + seconds - time.monotonic())))
@@ -190,7 +201,7 @@ def rtsp(u, seconds):
                     return
                 raise
             if not header:
-                require(source is not None, DISCONNECT)
+                require(source is not None and (not live or time.monotonic() >= start + seconds), DISCONNECT)
                 return
             require(len(header) == 4, DISCONNECT)
             require(header[0] == 36 and header[1] in (0, 1), 5)
@@ -212,7 +223,11 @@ def rtsp(u, seconds):
             if source is None:
                 source, stamp = raw[8:12], now
             require(raw[8:12] == source, 5)
-            if (now - stamp) % 2**32 >= seconds * 90000:
+            elapsed = (now - stamp) % 2**32
+            # A backwards step before the start is not a completed sample.
+            # A genuine 32-bit wrap still has a small forward delta.
+            require(elapsed < 2**31, 5)
+            if elapsed >= seconds * 90000:
                 return
             yield raw[pos:size]
 
@@ -292,13 +307,24 @@ def srt(u, seconds):
         check(av.avio_open2(c.byref(ctx), url.encode('ascii'), 1, None, c.byref(opts)))
         end = time.monotonic() + seconds
         buf = c.create_string_buffer(4096)
+        # A peer closing an established SRT stream can surface as EIO.
+        # Only reclassify a read after a complete TS prefix. Configuration,
+        # open errors and invalid input must not trigger another connection.
+        prefix = bytearray()
         while time.monotonic() < end:
             n = av.avio_read_partial(ctx, buf, len(buf))
-            if n == -541478725 or time.monotonic() >= end:  # AVERROR_EOF or duration.
+            if time.monotonic() >= end:
                 break
+            # AVERROR_EOF is an early end for this live-only receiver. The
+            # socket timeout alone cannot distinguish inactivity from loss.
+            if n in (-541478725, -errno.EIO) and len(prefix) == 3*188 and prefix[::188] == b'\x47'*3:
+                raise Stop(DISCONNECT)
             check(n)
             require(n > 0, DISCONNECT)
-            yield buf.raw[:n]
+            chunk = buf.raw[:n]
+            if len(prefix) < 3*188:
+                prefix.extend(chunk[:3*188-len(prefix)])
+            yield chunk
     finally:
         av.avio_closep(c.byref(ctx))
         av.av_dict_free(c.byref(opts))
@@ -438,6 +464,11 @@ def main():
         status = 8
     except Exception:
         status = 2
+    if args.protocol == 'srt' and not status:
+        # The socket timeout may arrive after the receive window. A verified
+        # sample proves playability, not that the peer stayed up throughout.
+        receipt.update(requested_seconds=args.seconds,
+                       shorter_than_window=receipt['duration'] < args.seconds)
     receipt.update(status=status, stop=reason or REASONS[status], attempts=attempts,
                    retries=max(0, len(attempts)-1),
                    timeouts=attempts.count('timeout') + int(reason in ('deadline', 'probe-timeout')),

@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.5.7 · Perception Studio 0.5.0
+
+* In **File → Live Input** on Mac, enable **Retry once** to reopen a feed after an early SRT close, an expired rolling HLS segment or a confirmed interruption on an explicitly live RTSP stream. The [command-line receiver](tools/live-sample/README.md) uses the same rules. Only the new attempt supplies the recording.
+* Check **Media length** when the app flags a short SRT sample. A quiet source and an interrupted feed can produce the same short recording. Try a longer window for more time to detect interruptions.
+* Reject an RTSP clock that jumps behind the start of the recording. Normal 32-bit timestamp wrap remains supported.
+
 ## VideoBench 0.5.6 · Perception Studio 0.5.0
 
 * Keep compatible AAC when exporting an H.264 transport program to MP4 in the browser. The completion message identifies the program and audio PID or explains why the copy has video only.

@@ -74,6 +74,7 @@ def main():
         assert report['timeouts'] == report['retries'] == 0 and not report['overload']
         assert report['network_iat'] is None and report['remux'] is False
         assert report['format'] == 'mpegts' and report['duration'] == 1
+        assert report['requested_seconds'] == 2 and report['shorter_than_window'] is True
         assert report['packets'] * PACKET == report['bytes'] == len(data)
         assert out.stat().st_mode & 0o777 == 0o600 and out.read_bytes() == data
         print('PASS SRT loopback', report['packets'], 'packets,', len(data),

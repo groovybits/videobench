@@ -4,6 +4,17 @@ import Foundation
 try MainActor.assumeIsolated {
     let args = CommandLine.arguments
     let kind = args[2], expected = args[3]
+    let shortReceipt: [String: Any] = [
+        "schema": "live-sample/1", "protocol": "srt", "status": 0, "stop": "saved",
+        "retries": 1, "timeouts": 0, "attempts": ["disconnected", "received"],
+        "overload": false, "packets": 7, "bytes": 1316, "duration": 1.0,
+        "network_iat": NSNull(), "format": "mpegts", "remux": false
+    ]
+    let short = try StreamReceipt.verify(JSONSerialization.data(withJSONObject: shortReceipt),
+        exitCode: 0, kind: "srt", seconds: 2, retry: true)
+    let message = short.shortSRTMessage(window: 2)
+    precondition(message?.contains("1.0 s in a 2 s window") == true && message?.contains("Reconnected") == true)
+    precondition(short.shortSRTMessage(window: 1) == nil)
     let receiver = StreamReceiver()
     let endpoint = readLine()!
     var result: Result<StreamReceipt, Error>?
@@ -42,6 +53,7 @@ try MainActor.assumeIsolated {
         let original = try Data(contentsOf: URL(fileURLWithPath: args[1]))
         let sample = receiver.sampleURL!
         precondition(receipt.protocolName == kind && receipt.duration == 1)
+        precondition(receipt.shortSRTMessage(window: 2) == nil)
         precondition(receipt.bytes == original.count && receipt.packets == original.count / 188)
         precondition(receipt.attempts == (expected == "recovered" ? ["disconnected", "received"] : ["received"]))
         do {

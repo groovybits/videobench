@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Local loopback tests only. Generate one small MPEG-TS recording in memory."""
 import contextlib
+import errno
 import http.server
 import json
 from pathlib import Path
@@ -69,11 +70,16 @@ class Camera(socketserver.StreamRequestHandler):
                 pass
             headers = 'Session: test\r\nTransport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n'
             body = b''
+            if seq == 1 and b'/short-header' in first and len(self.server.calls) == 1:
+                self.wfile.write(b'RTSP/1.0 200 OK\r\nCSeq: 1\r\n')
+                return
             if seq == 1:
                 if b'/redirect' in first:
                     self.wfile.write(b'RTSP/1.0 302 Found\r\nLocation: rtsp://127.0.0.1:1/other\r\n\r\n')
                     return
                 body = b'v=0\r\nm=video 0 RTP/AVP 33\r\na=control:trackID=0\r\n'
+                if b'/live' in first:
+                    body += b'a=range:npt=now-\r\n'
                 if b'/other' in first:
                     body = body.replace(b'trackID=0', b'rtsp://127.0.0.1:1/other')
                 headers = 'Content-Type: application/sdp\r\n'
@@ -83,11 +89,22 @@ class Camera(socketserver.StreamRequestHandler):
                 return
         self.wfile.write(b'$\x01\x00\x04RTCP')
         for n, pos in enumerate(range(0, len(TS), 1316)):
-            rtp = struct.pack('!BBHII',128,33,n,n*500,123) + TS[pos:pos+1316]
+            stamp = n*500
+            if b'/clock-reset' in first and n == 1:
+                stamp = 2**32 - 1
+            rtp = struct.pack('!BBHII',128,33,n,stamp,123) + TS[pos:pos+1316]
             self.wfile.write(struct.pack('!BBH',36,0,len(rtp)) + rtp)
+            if n == 1 and b'/clock-reset' in first:
+                return
+            if pos == 0 and b'/live' in first and (len(self.server.calls) == 3 or b'/live-twice' in first):
+                return
             if pos == 0 and b'/drop' in first and len(self.server.calls) == 3:
                 self.wfile.write(b'$\x00\x00\x20partial')
                 return
+        if b'/live' in first:
+            # Packet at the end marker is outside the capture window.
+            rtp = struct.pack('!BBHII',128,33,n+1,90000,123) + TS[:188]
+            self.wfile.write(struct.pack('!BBH',36,0,len(rtp)) + rtp)
 
 
 class Unstable(Media):
@@ -136,6 +153,48 @@ def generated(seconds):
 
 
 class Tests(unittest.TestCase):
+    def test_srt_disconnect_requires_established_media(self):
+        app = runpy.run_path(str(APP))
+        endpoint = app['urlsplit']('srt://127.0.0.1:4567')
+        packet = b'\x47' + bytes(187)
+        def read(chunks, *, opened=0, after=False, terminal=-errno.EIO):
+            av = mock.Mock()
+            av.avformat_network_init.return_value = 0
+            av.av_dict_set.return_value = 0
+            av.avio_open2.return_value = opened
+            def receive(ctx, buf, size):
+                if not chunks:
+                    return terminal
+                data = chunks.pop(0)
+                buf[:len(data)] = data
+                return len(data)
+            av.avio_read_partial.side_effect = receive
+            # One time to form the deadline, then two checks per read.
+            clock = [0] * (2 + 2 * len(chunks)) + [5 if after else 1]
+            with mock.patch.dict(app['srt'].__globals__, avio=lambda: av,
+                                 time=mock.Mock(monotonic=mock.Mock(side_effect=clock))):
+                return list(app['srt'](endpoint, 4))
+
+        for data, opened, expected in [
+            ([], -errno.EIO, 8),
+            ([], 0, 8),
+            ([packet * 2], 0, 8),
+            ([packet + bytes(188) + packet], 0, 8),
+            ([packet * 7], 0, app['DISCONNECT']),
+            ([packet[:17], packet[17:] + packet * 2], 0, app['DISCONNECT']),
+        ]:
+            with self.subTest(chunks=len(data), opened=opened), self.assertRaises(app['Stop']) as error:
+                read(data, opened=opened)
+            self.assertEqual(error.exception.args[0], expected)
+        for code in (-541478725, -errno.EIO, -errno.ETIMEDOUT):
+            with self.subTest(terminal=code):
+                # A late read cannot invalidate a completed window.
+                self.assertEqual(read([packet * 7], after=True, terminal=code), [packet * 7])
+                with self.assertRaises(app['Stop']) as error:
+                    read([packet * 7], terminal=code)
+                expected = 'TIMEOUT' if code == -errno.ETIMEDOUT else 'DISCONNECT'
+                self.assertEqual(error.exception.args[0], app[expected])
+
     def test_srt_library_selection(self):
         app = runpy.run_path(str(APP))
         full = Path('/opt/homebrew/Cellar/ffmpeg-full/9/lib/libavformat.63.1.101.dylib')
@@ -271,6 +330,36 @@ class Tests(unittest.TestCase):
             self.assertEqual(calls, ['/index.m3u8'])
             self.assertLess(time.monotonic()-start, 9)
 
+    def test_hls_expired_segment(self):
+        class Rolling(Media):
+            code = 404
+            def do_GET(self):
+                if self.path == '/rolling.m3u8':
+                    self.server.calls.append(self.path)
+                    updated = self.server.calls.count(self.path) > 1
+                    number = 2 if updated else 0
+                    parts = ['first.ts', 'second.ts' if updated else 'expired.ts']
+                    text = f'#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:{number}\n'
+                    data = (text + ''.join('#EXTINF:0.5,\n' + part + '\n' for part in parts)).encode()
+                    self.send_response(200)
+                    self.send_header('Content-Length', str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                elif self.path == '/expired.ts':
+                    self.server.calls.append(self.path)
+                    self.send_response(self.code)
+                    self.end_headers()
+                else:
+                    super().do_GET()
+
+        for code in (404, 410):
+            Rolling.code = code
+            with serve(Rolling) as (host, calls):
+                index = '/rolling.m3u8'
+                result = self.request('hls', f'http://{host}{index}', 0, RETRY)
+                self.assertEqual(calls, [index, '/first.ts', '/expired.ts', index, '/first.ts', '/second.ts'])
+                self.assertEqual(result['attempts'], ['disconnected', 'received'])
+
     def test_hls(self):
         with serve(Media) as (host,calls):
             self.request('hls',f'http://{host}/index.m3u8',0)
@@ -290,6 +379,20 @@ class Tests(unittest.TestCase):
                 calls.clear()
                 self.request('rtsp',f'rtsp://{host}/{path}',5)
                 self.assertEqual(calls,['DESCRIBE'])
+
+    def test_rtsp_live_eof_and_clock(self):
+        with serve(Camera) as (host,calls):
+            for path, code, attempts in [
+                ('live', 0, ['disconnected', 'received']),
+                ('live-twice', 8, ['disconnected', 'disconnected']),
+                ('short-header', 0, ['disconnected', 'received']),
+                ('clock-reset', 5, ['rtsp-profile']),
+            ]:
+                with self.subTest(path=path):
+                    calls.clear()
+                    receipt = self.request('rtsp', f'rtsp://{host}/{path}', code, RETRY)
+                    self.assertEqual(receipt['attempts'], attempts)
+                    self.assertEqual(calls.count('DESCRIBE'), len(attempts))
 
     def test_preflight(self):
         with serve(Media) as (host,calls):
