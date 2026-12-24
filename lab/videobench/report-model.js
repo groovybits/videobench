@@ -122,7 +122,7 @@ function ollamaPrompt({model,question,evidence,style,instructions},size=''){
         'Do not restate the report, name the decks, cite numbers, predict quality or claim you saw the video.':
         'Explain this video report in plain English. Answer the question in two or three short sentences. '+
         'Quote the supplied measurements exactly. Do not invent numbers, causes, playback observations or test results. '+
-        'Preview gaps alone cannot establish lost frames. VMAF covers matched pictures only. '+
+        'Preview gaps alone cannot establish lost frames. VMAF compares corresponding pictures even when compression changes their pixels. '+
         'If evidence is missing say what is unknown. End with a useful check. No commands, markup or links.';
     const facts=transport?[
         'The measured counts are displayed separately.',
@@ -154,7 +154,8 @@ function localPrompt(question,evidence,instructions) {
     if (lead.includes('Preview matched')) context.push(lead.includes('Preview matched 0 pairs')?
         'The preview had no verified matches.':'The preview has aligned pictures.');
     if (lead.includes('Unpaired pictures')) context.push('Some pictures have no verified partner. The cause is unknown.');
-    if (lead.includes('VMAF NEG averaged')) context.push('The quality measurement covers matched pictures only.');
+    if (lead.includes('VMAF NEG averaged')) context.push('The quality measurement compares corresponding pictures, including pictures changed by compression.');
+    else if (lead.includes('No VMAF score')) context.push('No quality score is available. Focus on the preview or timing.');
     if (lead.includes('Relative A/V drift estimate.')) context.push('The audio and picture comparison measures relative timing changes between the recordings.');
     if (lead.includes('MPEG-TS ')) context.push('The transport scan includes packet counts.');
     if (!context.length) return {question,evidence};
@@ -201,6 +202,11 @@ function checkedAnswer(answer,evidence) {
     const text=answer.trim();
     if (!text || text.length>1200 || /[<>]/.test(text) || privateText.test(text)) return null;
     // Guard common misreadings even if the model copied every digit.
+    // A writer can mistake a verified pairing for a pixel identity check.
+    // Keep legitimate identity controls and negated statements intact.
+    const identityOnly=/\bonly (?:pixel[- ]?)?identical (?:pictures?|frames?|images?|videos?)[^.!?]{0,90}\bVMAF\b/i;
+    const requiresIdentity=/\bVMAF (?:requires?|needs?|only (?:scores?|compares?|works (?:on|with))) (?:pixel[- ]?)?identical (?:pictures?|frames?|images?|videos?)\b/i;
+    if (identityOnly.test(text) || requiresIdentity.test(text)) return null;
     if (/\b(?:frame ?rate|fps)\b.{0,50}\b(?:ms|milliseconds?)\b|\b(?:ms|milliseconds?)\b.{0,50}\b(?:fps|frame ?rate)\b/i.test(text) ||
         (/relative (?:timing|a\/v drift)/i.test(evidence) && /\b(?:frame ?rate|fps)\b/i.test(text))) return null;
     if (/\b(?:bitrate|file size)\b/i.test(evidence) &&
@@ -687,7 +693,7 @@ export async function browserAnswer(question,evidence,signal,style='plain',instr
             session=await engine.create({...options,signal,initialPrompts:[{role:'system',content:
                 'Explain a video comparison in two or three short sentences of plain English. '+
                 'Use only the supplied measurements. Quote numbers exactly. State what is unknown. '+
-                'Preview gaps alone cannot establish lost frames. VMAF covers matched pictures only. '+
+                'Preview gaps alone cannot establish lost frames. Discuss VMAF only if requested or scored. It compares corresponding pictures even when their pixels differ. '+
                 'Suggest a useful check. No markup, links or commands.'+styleHint(style)+guidance(instructions)}]});
             if (signal.aborted) return null;
             signal.addEventListener('abort',dispose,{once:true});

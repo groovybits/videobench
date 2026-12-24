@@ -1,7 +1,7 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio051';
-import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio051';
-import { missingReading, previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio053';
+import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio054';
+import { missingReading, previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio054';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
@@ -2191,7 +2191,9 @@ async function explainReadings(event,rev,signal,question) {
     const key=items.length?nativeNoteKey(items[order[0]]):null;
     let answer=guideAdvice[key] || fallback;
     if (!signal.aborted && unavailable) {
-        answer=unavailable;
+        // Retain available answers when only part of a question lacks evidence.
+        answer=summary && /\b(?:pairs?|matched|matches|unpaired|alignment)\b/i.test(question)
+            ?summary+' '+unavailable:unavailable;
         status.textContent='Reading unavailable. No model request was sent.';
     } else if (!signal.aborted && writing) {
         answer=written || fallback;

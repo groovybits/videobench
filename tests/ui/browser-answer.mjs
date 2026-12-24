@@ -58,6 +58,17 @@ assert.equal(await browserAnswer('',demo),null);
 assert.equal(await browserAnswer('Explain the drift.',demo),null);
 reply='Check the relative timing of the soundtracks at the beginning and end.';
 assert.equal(await browserAnswer('',demo+'\nAdditional report detail.'),demo+' '+reply);
+// Real browser summary on the moving test card. Correspondence does not
+// require pixel identity, or compressed pictures could never be scored.
+reply='Only identical picture pairs can be directly compared using VMAF.';
+assert.equal(await browserAnswer('',demo),null);
+reply='VMAF requires identical frames.';
+assert.equal(await browserAnswer('What can I compare?',demo),null);
+for (reply of ['VMAF does not require identical pictures.',
+    'VMAF compares aligned pictures even when compression changes the pixels.',
+    'Use identical frames as a control for VMAF.']) {
+    assert.equal(await browserAnswer('What can I compare?',demo),reply);
+}
 reply='Unpaired pictures do not prove dropped frames.';
 assert.equal(await browserAnswer('What do these gaps mean?','Unpaired pictures.'),reply);
 reply=answer;

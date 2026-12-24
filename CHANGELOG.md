@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 0.5.4 · Perception Studio 0.5.0
+
+* Keep picture coverage and relative audio timing together when a question asks for both and the writer falls back to measurements.
+* Explain that VMAF compares corresponding pictures, including compressed copies. Filter a misleading claim from the browser model that only identical frames qualify.
+
 ## VideoBench 0.5.3 · Perception Studio 0.5.0
 
 * Default summaries keep the measured values and ask the built-in browser or Apple writer for an interpretation and a suggested check. A custom prompt or a typed question still uses the complete set of report readings.

@@ -385,6 +385,15 @@ export function reportSources({result:r,quality:q,mux,timing}={}) {
 
 export function measuredAnswer(question,data) {
     const overview=reportOverview(data);
+    // A single question can ask about both picture coverage and sound.
+    // The first matching topic must not hide the other measurement.
+    const sound=/\b(?:audio|sync|drift|sound|late|timing)\b/i.test(question);
+    if (sound && /\b(?:pairs?|matched|matches|unpaired|alignment)\b/i.test(question)) {
+        const missing=overview.includes('Preview matched')?'':'Preview pair count is unavailable.';
+        const timing=data.timing?'Timing is relative between decks. Absolute lip sync is unknown.':
+            'Relative A/V timing is unavailable. Measure both soundtracks to check it.';
+        return [overview,missing,timing].filter(Boolean).join(' ');
+    }
     if (/\b(?:programs?|services?|pids?|packets?|mpts|spts|mux|transport|mpeg[- ]ts)\b/i.test(question) &&
         ['a','b'].some(side=>data.mux?.[side]?.packets)) {
         return measuredSummary('summary',{mux:data.mux});
@@ -397,7 +406,7 @@ export function measuredAnswer(question,data) {
             'Run VMAF on the two files to check how much picture detail the encode preserved.';
         return lead+overview+' '+advice;
     }
-    if (data.timing && /\b(?:audio|sync|drift|sound|late)\b/i.test(question))
+    if (data.timing && sound)
         return 'Relative A/V drift estimate. '+data.timing+' This measures changes in timing between decks, not absolute lip sync.';
     return measuredSummary(question,data);
 }
