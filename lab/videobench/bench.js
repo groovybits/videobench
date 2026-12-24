@@ -1,11 +1,11 @@
 // GroovyVideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes } from './experiment.js?v=pair141';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes } from './experiment.js?v=blind142';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gap133';
 import { mountPreview, prepareActivity } from './preview.js?v=markers132';
-import { mountRatings } from './ratings.js?v=patch81';
+import { mountRatings, mountBlindReview } from './ratings.js?v=blind142';
 import { mountConsole, readout } from './console.js?v=gap133';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=ts133';
@@ -92,6 +92,7 @@ const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
 // exports, ratings, saved evidence and the analyzer graphs.
 let review=null, gapStep=null;
 const player=transport({getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review});
+const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
     inspectGap: (side,sample) => {
         if(!result?.pairs.length)return;
@@ -388,13 +389,14 @@ function invalidateComparisons(side,keepEvidence=false) {
         labelVariant(item,false);
     }
 }
-function markComplete(settings, votes) {
+function markComplete(settings, votes, parked=false) {
     const originals=comparisonFiles();
     if (!originals || !settings || result.partial.some(Boolean) || !sameComparison(result,settings)) return;
     completed = {...settings, files:originals};
     // Preserve numbers when the pixels are parked, replayed or discarded.
     // Inspect, cancellation and failed comparisons never create evidence.
-    if (encodePair && variants[activeVariant]?.file===originals.b) {
+    // Restoring the same in-window pixels leaves the paired review intact.
+    if (!parked && encodePair && variants[activeVariant]?.file===originals.b) {
         variants[activeVariant].outcome=desktop ? {
             preview:nativePreview(result), readings:result.pairs.map(p=>[p.distance,p.mse])
         } : {...tapeReport(), startUs:sides.map(k=>result.starts[k]),
@@ -405,7 +407,7 @@ function markComplete(settings, votes) {
 }
 // Only for a validated saved result and the selected original files. Keep
 // navigation and CSV in the same display path as a freshly finished run.
-function showComparison(snapshot) {
+function showComparison(snapshot,parked=false) {
     const data=snapshot?.result;
     if (task || !comparisonFiles() || !data || data.partial.some(Boolean) || data.tones ||
         data.metadata.some(m=>!m || m.remote) || !sameComparison(data,snapshot)) return false;
@@ -423,7 +425,7 @@ function showComparison(snapshot) {
     meter.update(picturePosition);
     desk.update(picturePosition,true);
     signals.update(picturePosition);
-    markComplete(comparisonSettings(),snapshot.ratings);
+    markComplete(comparisonSettings(),snapshot.ratings,parked);
     sync();
     desk.refresh();
     return true;
@@ -511,7 +513,7 @@ async function switchVariant(index) {
                 task=null;
             }
             files.b=saved.blob;
-            if (showComparison(snapshot)) {
+            if (showComparison(snapshot,true)) {
                 item.saved=null;
                 return;
             }
@@ -3270,6 +3272,13 @@ function pairSummary() {
     });
 }
 function updatePairSummary() {
+    blind.update(encodePair && variants.length===2 && localFiles.a && localFiles.b===variants[activeVariant]?.file ?
+        variants.map((item,i)=>{
+            const v=desktop?encodePair.recipe.variants[i]:encodePair.tracks[i];
+            const rate=desktop?v.bitrate_kbps:v.targetKbps;
+            return {file:item.file,outcome:item.outcome,elapsedMs:desktop?item.elapsedMs:v.elapsedMs,
+                setting:rate?rate+' kb/s target':'CRF '+v.crf};
+        }):null,!!task);
     const row=$('report-run');
     row.hidden=!encodePair;
     if (!encodePair) {row.replaceChildren();return;}
@@ -3379,7 +3388,10 @@ function mountMacTapes() {
         $('span').value=settings.lengthMs==null?'':String(settings.lengthMs/1000);
         if (run) {
             encodePair={recipe:run.recipe};
-            run.tracks.forEach(({preview,readings},i)=>{variants[i].outcome=preview?{preview,readings}:null;});
+            run.tracks.forEach(({preview,readings,elapsedMs},i)=>{
+                variants[i].outcome=preview?{preview,readings}:null;
+                variants[i].elapsedMs=elapsedMs;
+            });
             sync();
             status('Both encodes reopened · B'+(run.active+1)+' selected. Review saved counts in Report or compare again.');
             return;
@@ -3943,7 +3955,7 @@ function mountEncoderEditor(selectDeckFiles) {
         try {
             actions.scrollIntoView({block:'nearest'});
             let outputs, nativePair=false;
-            const verified=[];
+            const verified=[],timings=[];
             if (desktop) {
                 if(!await selected.a) throw Error('Use the A button above to choose the original on this Mac.');
                 if (!currentRun()) return;
@@ -3958,6 +3970,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 meter.show('loading');
                 nativePair=reply.canSavePair===true;
                 outputs=reply.files.map(f=>{
+                    timings.push(f.elapsedMs);
                     if(!Number.isSafeInteger(f.size) || f.size<=0 || f.size>48*1024*1024 ||
                         typeof f.base64!=='string' || f.base64.length!==4*Math.ceil(f.size/3))
                         throw Error('The encoder returned an incomplete movie.');
@@ -3973,6 +3986,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 const count=config.variants.length;
                 for (const [i,{bitrate_kbps:kbps,width,height}] of config.variants.entries()) {
                     if (!currentRun()) return;
+                    const started=performance.now();
                     const copy=await encodeBrowser(ref,{kbps,width,height,onVerified:track=>verified.push(track)},signal,(n,total)=>{
                         if(currentRun()) meter.show(n===total?'loading':'encoding','Frame '+n+' of '+total,n/total,i+1,count);
                     },(stage,details)=>{
@@ -3980,6 +3994,7 @@ function mountEncoderEditor(selectDeckFiles) {
                         if(details) copyDetails=' · '+details;
                         meter.show(stage,details,null,i+1,count);
                     });
+                    if (verified[i]) verified[i].elapsedMs=Math.round(performance.now()-started);
                     outputs.push(copy);
                 }
             }
@@ -3990,6 +4005,7 @@ function mountEncoderEditor(selectDeckFiles) {
             done.replaceChildren(compare,quality);
             if (outputs.length===2 && (nativePair || verified.length===2)) {
                 encodePair=desktop ? {recipe:config} : {version:document.body.dataset.playerBuild,tracks:verified};
+                if (desktop) timings.forEach((ms,i)=>{variants[i].elapsedMs=ms;});
                 const keep=button('Save both in TapeDeck…');
                 keep.onclick=()=>{ dialog.close(); $('show-tapes').click(); $(desktop?'mac-save-pair':'tape-title').focus(); };
                 done.append(keep);

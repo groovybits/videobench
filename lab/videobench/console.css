@@ -1063,3 +1063,50 @@ header nav a{white-space:nowrap}
   main:has(#deck-setup[aria-expanded=false]) .review:not(:fullscreen)>.bar{display:none}
   main:has(#deck-setup[aria-expanded=false]) .review:not(:fullscreen){padding-top:5px}
 }
+
+/* Keep identity and instrument readouts outside the blind viewing surface. */
+#blind-entry:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;background:#10242b;padding:8px 10px;border-radius:6px;color:#cce6e4;font:500 .8rem/1.35 system-ui}
+#blind-entry span{flex:1 1 110px}
+#blind-review::backdrop{background:rgb(7,13,18)}
+#blind-review{margin:auto;padding:0 clamp(12px,2.2vw,24px) 15px;width:min(1140px,96vw);max-width:96vw;max-height:95dvh;overflow:auto;background:#101c24;color:#eef5fa;border:1px solid #455d6b;border-radius:14px;font:500 .94rem/1.45 system-ui;box-shadow:0 18px 60px #0008;font-variant-numeric:tabular-nums}
+#blind-review :is(button,select,input[type=number],textarea),#blind-open{min-height:40px;padding:7px 11px;background:#21323e;color:#e0eff4;font:600 .9rem system-ui;border-radius:6px;border:1px solid #4c6574;min-width:0}
+#blind-review button:hover:enabled{border-color:#91efdc}
+#blind-review button[aria-pressed=true],#blind-open,#blind-review :is(#blind-save,#blind-export){color:#082622;background:var(--aqua);border-color:#abf9e5}
+#blind-review .blind-head{position:sticky;top:0;z-index:1;background:#101c24;padding:12px 0;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#blind-review h2{font:bold 1.24rem/1.2 system-ui;letter-spacing:-.02em;text-transform:none}
+.blind-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,32%);gap:clamp(12px,2vw,24px)}
+.blind-view,.blind-votes{min-width:0}
+.blind-display{display:grid;position:relative;place-items:center;height:min(50dvh,39vw);border-radius:8px;background:#030809;overflow:hidden;border:1px solid #38444a}
+#blind-screen{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.blind-readout{display:flex;align-items:center;justify-content:space-between;gap:4px}
+#blind-badge{color:var(--aqua);font:bold 1rem var(--mono)}
+.blind-controls,.blind-position,.blind-votes [role=group]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:6px;margin:8px 0}
+.blind-position{grid-template-columns:42px 1fr 42px}
+#blind-review .blind-position button{font-size:1.3rem;padding:0}
+#blind-strip{display:block;width:100%;height:6px;border-radius:2px}
+#blind-scrub{width:100%;min-width:0;accent-color:var(--aqua);margin:0}
+#blind-clock,#blind-round{font:600 .92rem/1.5 var(--mono);color:var(--aqua)}
+#blind-coverage,.blind-hint,.blind-key,#blind-results small{font-size:.83rem;color:#b6cdd7}
+#blind-review :is(#blind-skip,#blind-mark){margin-top:6px;min-height:34px;font-size:.8rem}
+#blind-instruction{min-height:3.15em;margin-top:6px;color:#d8e4ec}
+.blind-votes [role=group]{grid-template-columns:18px repeat(5,minmax(0,1fr))}
+.blind-votes [role=group] button{padding-inline:0}
+.blind-key{display:flex;justify-content:space-between;margin:0 2px 14px 23px}
+#blind-review textarea{margin-top:5px;display:block;resize:vertical;width:100%;background:#091319;cursor:text;font:400 1rem/1.4 system-ui}
+#blind-save{width:100%;margin-top:12px}
+.blind-hint{margin-top:8px;overflow-wrap:anywhere}
+#blind-results{overflow-wrap:anywhere}
+#blind-results h3{font:650 1rem/1.4 system-ui;margin:15px 0 6px;color:var(--aqua)}
+#blind-results article{background:#182933;padding:10px 13px;border:1px solid #314653;border-radius:7px;margin:6px 0;line-height:1.6}
+#blind-results .blind-comment{white-space:pre-wrap;color:#f3c8a6}
+#blind-export{margin-top:14px}
+@media(max-width:760px){
+ .blind-top{grid-template-columns:minmax(0,1fr);gap:10px}
+ .blind-display{height:min(47vw,30dvh)}
+ #blind-review .blind-head{padding:8px 0}
+ #blind-review :is(button,select,input[type=number]){font-size:.84rem;padding:6px}
+ #blind-instruction{min-height:0}
+ .blind-key{margin-bottom:8px}
+ #blind-clock,#blind-round{font-size:.82rem}
+}
+@media print{#blind-review,#blind-entry{display:none!important}}

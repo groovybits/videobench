@@ -1,3 +1,5 @@
+import { blindTimeline, blindSummary } from './experiment.js?v=blind142';
+
 // Personal observations stay in this tab unless saved or exported. Keep them out of the matcher,
 // the measured scores and the pair CSV. One explicit vote makes one record.
 const limit = 128;
@@ -162,4 +164,360 @@ export function mountRatings(host, saveRows) {
     }
     clear();
     return {show,hide,clear,snapshot};
+}
+
+// Blind trials have their own ledger. Only the two current, measured files
+// can provide pictures. The main player never switches decks during a trial.
+
+function blindSource(file,mime) {
+    const video=document.createElement('video');
+    video.muted=video.playsInline=true;
+    video.preload='auto';
+    const url=URL.createObjectURL(file.slice(0,file.size,mime));
+    video.src=url;
+    function waitFor(event,signal) {
+        return new Promise((resolve,reject)=>{
+            const done=()=>{
+                clearTimeout(timer);
+                signal.removeEventListener('abort',fail);
+                video.removeEventListener('error',fail);
+                video.removeEventListener(event,pass);
+            };
+            const fail=()=>{done();reject(new Error('Preview unavailable'));};
+            const pass=()=>{done();resolve();};
+            const timer=setTimeout(fail,10000);
+            video.addEventListener(event,pass);
+            video.addEventListener('error',fail);
+            signal.addEventListener('abort',fail);
+            if (signal.aborted || video.error) fail();
+        });
+    }
+    return {
+        video,
+        async seek(us,signal) {
+            if (video.readyState<1) await waitFor('loadedmetadata',signal);
+            const t=us/1e6;
+            if (signal.aborted || !Number.isFinite(video.duration) || t>=video.duration) throw Error();
+            // MP4 timestamps can be rounded by a fraction of a microsecond.
+            // Seek just inside this picture, without changing the saved map.
+            const target=t+Math.min(.0001,(video.duration-t)/2);
+            video.currentTime=target;
+            if (video.seeking) await waitFor('seeked',signal);
+            if (video.readyState<2) await waitFor('loadeddata',signal);
+            if (video.seeking || signal.aborted || !video.videoWidth || !video.videoHeight ||
+                Math.abs(video.currentTime-target)>.002) throw Error();
+        },
+        release() {
+            video.removeAttribute('src');
+            video.load();
+            URL.revokeObjectURL(url);
+        }
+    };
+}
+
+const clockText=us=>(us/1e6).toFixed(6)+' s';
+const msText=ms=>ms===null?'unknown':(ms/1000).toFixed(3)+' s';
+const errorText=n=>n===null?'unknown':n.toFixed(3);
+const scoreText=v=>v.label+' → B'+v.slot+' · '+v.score+'/5';
+
+// Each boundary is on the original timeline. Saved votes are associated
+// with that timeline even if the reviewer later moves a boundary.
+export function reviewScenes(rows,marks) {
+    const scenes=[];
+    let start=0;
+    for (let i=1;i<=rows.length;i++) {
+        if (i<rows.length && !marks.has(rows[i].a)) continue;
+        const section=rows.slice(start,i);
+        scenes.push({firstUs:section[0].a,lastUs:section.at(-1).a,tracks:blindSummary(section)});
+        start=i;
+    }
+    return scenes;
+}
+
+function revealReview(host,review) {
+    host.replaceChildren();
+    add(host,'h3','','Your ratings');
+    for (let i=0;i<review.votes.length;i+=2) {
+        const x=review.votes[i],y=review.votes[i+1];
+        const card=add(host,'article');
+        add(card,'strong','','Round '+x.round+' · Reference '+clockText(x.aUs));
+        add(card,'div','',scoreText(x)+'  /  '+scoreText(y)+(x.score===y.score?' · Tie':''));
+        if (x.note) add(card,'p','blind-comment',x.note);
+    }
+    add(host,'h3','','Measured outputs');
+    for (const [i,t] of review.tracks.entries()) {
+        const card=add(host,'article');
+        add(card,'strong','','B'+(i+1)+' · '+t.setting);
+        add(card,'div','',t.bytes.toLocaleString()+' bytes · '+(t.fileKbps===null?'Unknown rate':
+            t.fileKbps.toFixed(1)+' kb/s overall')+' · Encode time '+msText(t.elapsedMs));
+    }
+    add(host,'p','blind-hint','Size, file bitrate and time describe each whole encode. Browser time includes local decoding and verification. Mac time covers the FFmpeg job.');
+    add(host,'h3','','Scene measurements');
+    for (const [i,scene] of review.scenes.entries()) {
+        const card=add(host,'article');
+        add(card,'strong','','Scene '+(i+1)+' · '+clockText(scene.firstUs)+' – '+clockText(scene.lastUs));
+        for (const [j,t] of scene.tracks.entries())
+            add(card,'div','','B'+(j+1)+' · '+t.matched+'/'+t.total+' covered · RGB MSE '+errorText(t.mse));
+        add(card,'small','',scene.tracks[0].common+' shared reference positions');
+    }
+    add(host,'p','blind-hint','Coverage counts matched pictures on the combined reference timeline. Lower preview RGB mean squared error is better. Only shared pictures contribute. '+(review.warnings?'Check capture warnings before interpreting these values.':''));
+    add(host,'h3','','Check a budget');
+    const form=add(host,'div','blind-controls');
+    const mode=add(form,'select');
+    mode.setAttribute('aria-label','Measurement to limit');
+    for (const [name,key] of [['File rate · kb/s','fileKbps'],['Encode time · s','seconds'],['Preview RGB MSE','mse']])
+        add(mode,'option','',name).value=key;
+    const max=add(form,'input');
+    Object.assign(max,{type:'number',min:'0',step:'any',placeholder:'Maximum'});
+    max.setAttribute('aria-label','Maximum acceptable value');
+    const check=add(host,'p','blind-hint');
+    check.setAttribute('role','status');
+    function assess() {
+        const bound=max.valueAsNumber;
+        review.budget=Number.isFinite(bound) && bound>=0?{measurement:mode.value,maximum:bound}:null;
+        check.textContent=!(Number.isFinite(bound) && bound>=0)?'Enter a limit to check these two measured encodes.':
+            review.tracks.map((t,i)=>{
+                const value=mode.value==='seconds' ? (t.elapsedMs===null?null:t.elapsedMs/1000) : t[mode.value];
+                return 'B'+(i+1)+' · '+(value===null?'Unknown':value<=bound?'Meets limit':'Over limit');
+            }).join('   /   ');
+    }
+    if (review.budget) {
+        mode.value=review.budget.measurement;
+        max.value=String(review.budget.maximum);
+    }
+    mode.onchange=()=>{max.value='';assess();};
+    max.oninput=assess;
+    assess();
+}
+
+export function mountBlindReview({$,identify,stop}) {
+    const el=id=>$('blind-'+id);
+    const dialog=el('review'), monitor=el('screen'), scrub=el('scrub');
+    const labels=['x','y'];
+    const scales=labels.map((key,i)=>{
+        const scale=el('score-'+key);
+        add(scale,'strong','',key.toUpperCase());
+        return grades.map((name,j)=>{
+            const option=button(scale,String(j+1),()=>{scores[i]=j+1;controls();});
+            option.setAttribute('aria-label',key.toUpperCase()+' · '+(j+1)+' '+name);
+            return option;
+        });
+    });
+    let tracks=null, timeline=null, votes=[], sources=[], marks=new Set(), revealed=null;
+    let position=0, shared=0, order, seen, scores, request, ready=false, saved=false;
+    let durations=[null,null];
+    function release() {
+        request?.abort();
+        for (const source of sources) source.release();
+        sources=[];
+        monitor.width=0;
+        el('note').value='';
+        el('results').replaceChildren();
+    }
+    function update(pair,busy) {
+        el('entry').hidden=!pair;
+        if (!tracks && !pair) return;
+        el('open').disabled=true;
+        if (!pair || !tracks || pair.some((t,i)=>t.file!==tracks[i].file || t.outcome!==tracks[i].outcome)) {
+            if (dialog.open) dialog.close();
+            release();
+            tracks=pair;
+            durations=[null,null];
+            timeline=pair && blindTimeline(pair.map(t=>t.outcome));
+            votes=[];
+            marks=new Set();
+            revealed=null;
+            position=timeline?.rows.findIndex(r=>r.common) ?? -1;
+            shared=timeline?.rows.filter(r=>r.common).length ?? 0;
+        }
+        if (!pair) return;
+        el('open').disabled=busy || !shared;
+        el('open').textContent=revealed?'Review scores':'Compare blind';
+        const missing=pair.flatMap((t,i)=>t.outcome?[]:['B'+(i+1)]);
+        el('guide').textContent=missing.length?'Compare '+missing.join(' and ')+' with A first.':
+            !timeline?'Recheck both encodes to refresh their measurements.':
+            !shared?'No shared reference pictures. Check start times.':
+            shared+' shared pictures · '+(votes.length?votes.length/2+(votes.length===2?' round saved':' rounds saved'):'Rate X and Y');
+    }
+    function controls() {
+        const full=votes.length>=limit;
+        for (const [i,key] of labels.entries()) {
+            el(key).disabled=!ready;
+            scales[i].forEach((btn,j)=>{
+                btn.disabled=!ready || !seen[i] || saved || full;
+                btn.setAttribute('aria-pressed',String(scores[i]===j+1));
+            });
+        }
+        el('note').disabled=!ready || saved || full;
+        el('save').disabled=!ready || saved || full || !scores.every(Boolean);
+        el('repeat').disabled=!saved || full;
+        el('reveal').disabled=!votes.length || (!saved && (scores.some(Boolean) || !!el('note').value));
+        el('round').textContent='Round '+(votes.length/2+(saved || full?0:1))+' · '+votes.length/2+' saved';
+        if (ready) el('instruction').textContent=full?'Review limit reached. Reveal and export your ratings.':
+            saved?'Ratings saved. Repeat, move to another picture or reveal.':
+            !seen[1]?'View Y too, then score both pictures.':'Rate each picture from 1 to 5.';
+    }
+    function display(i) {
+        if (!ready) return;
+        const video=sources[order[i]].video;
+        const factor=Math.min(1,1920/Math.max(video.videoWidth,video.videoHeight));
+        monitor.width=Math.round(factor*video.videoWidth);
+        monitor.height=Math.round(factor*video.videoHeight);
+        monitor.getContext('2d',{alpha:false}).drawImage(video,0,0,monitor.width,monitor.height);
+        seen[i]=true;
+        el('badge').textContent=labels[i].toUpperCase();
+        labels.forEach((key,j)=>el(key).setAttribute('aria-pressed',String(i===j)));
+        controls();
+    }
+    async function move(index) {
+        const row=timeline?.rows[index];
+        if (!row) return;
+        request?.abort();
+        request=new AbortController();
+        const {signal}=request;
+        position=index;
+        scrub.value=String(index);
+        saved=ready=false;
+        seen=[false,false];
+        scores=[0,0];
+        order=crypto.getRandomValues(new Uint8Array(1))[0]&1?[1,0]:[0,1];
+        el('note').value='';
+        el('badge').textContent='';
+        monitor.width=0;
+        el('clock').textContent='Reference '+clockText(row.a)+' · '+(index+1)+' / '+timeline.rows.length;
+        scrub.setAttribute('aria-valuetext',clockText(row.a));
+        el('prev').disabled=index===0;
+        el('next').disabled=index===timeline.rows.length-1;
+        el('skip').hidden=row.common;
+        el('mark').disabled=!index || (marks.size>=64 && !marks.has(row.a));
+        el('mark').textContent=marks.has(row.a)?'Remove scene start':'Mark scene start';
+        labels.forEach(k=>el(k).setAttribute('aria-pressed','false'));
+        controls();
+        if (!row.common) {
+            el('instruction').textContent='No shared match here. This point cannot be scored.';
+            return;
+        }
+        el('instruction').textContent='Loading both pictures…';
+        try {
+            if (!sources.length) {
+                const types=await Promise.all(tracks.map(t=>identify(t.file,'Encode')));
+                if (signal.aborted) return;
+                sources=tracks.map((t,i)=>blindSource(t.file,types[i]));
+            }
+            await Promise.all(sources.map((s,i)=>s.seek(row.b[i],signal)));
+            if (signal.aborted) return;
+            durations=sources.map(s=>s.video.duration);
+            ready=true;
+            display(0);
+        } catch {
+            if (signal.aborted) return;
+            ready=false;
+            el('instruction').textContent='Could not show both pictures here. Try another position or a supported local encode.';
+            controls();
+        }
+    }
+    function strip() {
+        const chart=el('strip'), ctx=chart.getContext('2d');
+        const w=chart.width, dx=w/timeline.rows.length;
+        ctx.fillStyle='#519987';
+        ctx.fillRect(0,0,w,chart.height);
+        for (const [i,r] of timeline.rows.entries()) if (!r.common) {
+            ctx.fillStyle='#ffac71';
+            ctx.fillRect(Math.floor(i*dx),0,Math.ceil(dx),chart.height);
+        }
+        for (const [i,r] of timeline.rows.entries()) if (marks.has(r.a)) {
+            ctx.fillStyle='#fff';
+            ctx.fillRect(Math.floor(i*dx),0,4,chart.height);
+        }
+    }
+    function showResults() {
+        el('session').hidden=true;
+        el('results').hidden=el('again').hidden=el('export').hidden=false;
+        el('again').textContent='New review';
+        revealReview(el('results'),revealed);
+        dialog.scrollTop=0;
+    }
+    el('open').onclick=()=>{
+        if (dialog.open || !shared || el('open').disabled) return;
+        stop();
+        el('session').hidden=!!revealed;
+        el('results').hidden=el('again').hidden=el('export').hidden=!revealed;
+        dialog.showModal();
+        dialog.scrollTop=0;
+        if (revealed) return showResults();
+        scrub.max=String(timeline.rows.length-1);
+        el('coverage').textContent=shared+' shared · '+(timeline.rows.length-shared)+' without a shared match'+
+            (timeline.warnings?' · Capture warning':'');
+        strip();
+        move(position);
+    };
+    el('close').onclick=()=>dialog.close();
+    dialog.onclose=()=>{
+        if (dialog.open) return;
+        release();
+        if (tracks) update(tracks,el('open').disabled);
+    };
+    for (const [i,key] of labels.entries()) el(key).onclick=()=>display(i);
+    el('prev').onclick=()=>move(position-1);
+    el('next').onclick=()=>move(position+1);
+    scrub.oninput=()=>move(scrub.valueAsNumber);
+    el('note').oninput=controls;
+    el('skip').onclick=()=>{
+        const next=timeline.rows.findIndex((r,i)=>r.common && i>position);
+        move(next<0?timeline.rows.findIndex(r=>r.common):next);
+    };
+    el('mark').onclick=()=>{
+        const a=timeline.rows[position].a;
+        if (marks.has(a)) marks.delete(a);
+        else marks.add(a);
+        strip();
+        el('mark').textContent=marks.has(a)?'Remove scene start':'Mark scene start';
+    };
+    el('save').onclick=()=>{
+        if (el('save').disabled) return;
+        const row=timeline.rows[position],round=votes.length/2+1;
+        for (const [i,slot] of order.entries()) votes.push({round,label:labels[i].toUpperCase(),
+            slot:slot+1,aUs:row.a,bUs:row.b[slot],score:scores[i],note:el('note').value.trim().slice(0,400)});
+        saved=true;
+        controls();
+    };
+    el('repeat').onclick=()=>move(position);
+    el('reveal').onclick=()=>{
+        if (el('reveal').disabled) return;
+        const totals=blindSummary(timeline.rows);
+        revealed={format:'groovy-blind/1',votes,warnings:timeline.warnings,
+            scenes:reviewScenes(timeline.rows,marks),tracks:tracks.map((t,i)=>{
+                const duration=durations[i];
+                return {...totals[i],slot:i+1,setting:t.setting,bytes:t.file.size,
+                    elapsedMs:integer(t.elapsedMs)?t.elapsedMs:null,
+                    fileKbps:Number.isFinite(duration) && duration>0?t.file.size*.008/duration:null};
+            })};
+        release();
+        showResults();
+    };
+    el('again').onclick=()=>{
+        if (!revealed || !dialog.open) return;
+        // Begin again only after the reviewer has chosen what to keep.
+        if (el('again').textContent!=='Discard and restart') {
+            el('again').textContent='Discard and restart';
+            return;
+        }
+        votes=[];
+        revealed=null;
+        el('results').replaceChildren();
+        el('results').hidden=el('again').hidden=el('export').hidden=true;
+        el('session').hidden=false;
+        dialog.scrollTop=0;
+        move(position);
+    };
+    el('export').onclick=()=>{
+        if (!revealed) return;
+        el('again').textContent='New review';
+        const link=document.createElement('a');
+        link.href=URL.createObjectURL(new Blob([JSON.stringify(revealed,null,2)+'\n'],{type:'application/json'}));
+        link.download='groovy-blind-review.json';
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    };
+    return {update};
 }

@@ -1,5 +1,12 @@
 # GroovyVideoBench changes
 
+## Beta 14.2 development · Blind picture review
+
+* [Compare blind](EXPERIMENTS.md#compare-blind) in the shared web and Mac player. Review two measured copies of the same reference picture, score each from one to five, keep ties, add notes, repeat with randomized labels and reveal when ready.
+* Leave missing and unsampled positions visible. Keep review votes independent of the matcher and export them separately. Switching slots preserves the session. Updating a measurement retires the previous review.
+* Compare coverage and preview error by marked scene. Check measured file bitrate, runtime or preview error against a limit. Existing tapes without elapsed time remain readable.
+* [Generated browser checks](tests/ui/experiment.cjs), [Mac checks](desktop/macos/tests/tapes/run.py) and [clock tests](tests/quality/blind.mjs) cover score disclosure, incomplete inputs, local tape recall and exact reference alignment.
+
 ## Beta 14.1 development · Paired TapeDeck experiments
 
 * Start with a master and choose two target rates in the browser, or set up two variants on Mac. [Keep both copies](EXPERIMENTS.md#keep-both-encodes-in-tapedeck) with their actual settings, sizes, start points and preview measurements.

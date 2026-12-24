@@ -126,6 +126,7 @@ localPlayer(async (page,file)=>{
     assert.equal(await q('span').inputValue(),'1');
     assert.equal(await q('start-b').inputValue(),'0.375');
     assert.match(await q('name-b').innerText(),/1250k/);
+    assert(await q('blind-open').isDisabled(),'Two encodes alone have no shared measurements');
     await q('variant').selectOption('0');
     assert.equal(await q('start-b').inputValue(),'0.25');
     assert.match(await q('name-b').innerText(),/610k/);
@@ -153,7 +154,19 @@ localPlayer(async (page,file)=>{
         await q('variant').selectOption(slot);
         await q('compare').click();
         await q('results').waitFor({timeout:30000});
+        if (slot==='0') assert(await q('blind-open').isDisabled(),'One measured encode is insufficient');
     }
+    // Park and restore a measured B before saving. The blind votes should
+    // survive a plain slot change just as the original measurements do.
+    await q('blind-open').click();
+    await q('blind-y').click();
+    await q('blind-score-x').locator('button').nth(3).click();
+    await q('blind-score-y').locator('button').nth(2).click();
+    await q('blind-save').click();
+    await q('blind-close').click();
+    await q('variant').selectOption('0');
+    await q('variant').selectOption('1');
+    assert.match(await q('blind-guide').textContent(),/1 round/);
     const measured=await saveBoth('Measured pair');
     assert.equal(measured.run.active,1);
     assert.equal(measured.run.version,await page.locator('body').getAttribute('data-player-build'));
@@ -165,6 +178,7 @@ localPlayer(async (page,file)=>{
         c=>{ c.run.tracks[0].report.sampleTimesUs[0][0]=0; },
         c=>{ c.run.tracks[0].report.capture[0].retained--; },
         c=>{ c.run.tracks[0].cue='0.2'; },
+        c=>{ c.run.tracks[0].elapsedMs=-1; },
         c=>{ c.a='0.5'; },
         c=>{ c.span='0.5'; },
         c=>{ c.run.tracks[1].frames=3601; },
@@ -199,7 +213,106 @@ localPlayer(async (page,file)=>{
         .getByRole('button',{name:'Load',exact:true}).click();
     await q('tape-window').waitFor({state:'hidden'});
     assert.equal(await q('variant').inputValue(),'1');
+    // No live result or retained preview pixels on this fresh page. Wait for
+    // actual controls as each picture becomes available, never a fixed delay.
+    await q('blind-open').click();
+    const blind=q('blind-review');
+    await blind.waitFor();
+    assert(await blind.evaluate(el=>el.matches(':modal') &&
+        /^rgb\(/.test(getComputedStyle(el,'::backdrop').backgroundColor)),
+        'The ordinary deck labels must be behind a fully opaque backdrop');
+    const phoneFit=async()=>{
+        assert.equal(page.viewportSize().width,390);
+        assert(await blind.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+            el.getBoundingClientRect().width<=innerWidth+1),'Blind review should fit a narrow viewport');
+    };
+    const concealed=async()=>{
+        const accessible=await blind.locator('[title]:visible,[aria-label]:visible,[alt]:visible')
+            .evaluateAll(nodes=>nodes.map(n=>[n.title,n.getAttribute('aria-label'),n.getAttribute('alt')].join(' ')).join(' '));
+        assert.doesNotMatch(await blind.innerText()+' '+accessible,
+            /\.mp4\b|\bB[12]\b|\b(?:610|1,?250)\s*k|\b(?:0\.61|1\.25)\s*Mb/i);
+        assert(await q('blind-export').isHidden() || await q('blind-export').isDisabled());
+        await phoneFit();
+    };
+    const missing=measured.run.tracks.map(t=>new Set(t.report.pairs.map(row=>row[2])));
+    const absent=clocks=>clocks.findIndex(us=>missing.some(clock=>!clock.has(us)));
+    const gapIndex=absent(measured.run.tracks[0].report.sampleTimesUs[0]);
+    assert(gapIndex>=0);
+    await q('blind-scrub').fill(String(gapIndex));
+    assert(await q('blind-save').isDisabled());
+    assert(await q('blind-y').isDisabled());
+    assert.match(await q('blind-instruction').textContent(),/No shared match/);
+    if (gapIndex>0) await q('blind-mark').click();
+    await q('blind-skip').click();
+    if (!gapIndex) await q('blind-mark').click();
+    const trials=[
+        {X:1,Y:5,note:'<b data-test-note>Fine detail</b>'},
+        {X:3,Y:3,note:'Both look equally good.'}
+    ];
+    for (const [i,trial] of trials.entries()) {
+        if (i) await q('blind-repeat').click();
+        assert(await q('blind-save').isDisabled());
+        for (const label of ['x','y']) {
+            await q('blind-'+label).click({timeout:15000});
+            const scale=q('blind-score-'+label).locator('button');
+            assert.equal(await scale.count(),5);
+            await scale.nth(trial[label.toUpperCase()]-1).click({timeout:15000});
+            if (label==='x') assert(await q('blind-save').isDisabled(),'A single vote must not finish a trial');
+            await concealed();
+        }
+        if (!i && process.env.BENCH_REVIEW_DIR) {
+            const capture=async name=>blind.screenshot({path:process.env.BENCH_REVIEW_DIR+'/blind-'+name+'.png'});
+            await capture('phone');
+            await page.setViewportSize({width:1440,height:900});
+            await capture('desktop');
+            await page.setViewportSize({width:390,height:844});
+        }
+        await q('blind-note').fill(trial.note);
+        await q('blind-save').click();
+        await concealed();
+    }
+    await q('blind-reveal').click();
+    const revealed=q('blind-results');
+    await revealed.waitFor();
+    const text=await revealed.innerText();
+    for (const name of ['B1','B2',trials[0].note]) assert(text.includes(name),text);
+    assert.equal(await blind.locator('[data-test-note]').count(),0,'Notes must remain plain text');
+    await phoneFit();
+    const budget=blind.getByLabel('Maximum acceptable value');
+    const kind=blind.getByLabel('Measurement to limit');
+    for (const field of ['fileKbps','seconds','mse']) {
+        await kind.selectOption(field);
+        await budget.fill('100000');
+        assert.equal(((await revealed.innerText()).match(/Meets limit/g)||[]).length,2);
+    }
+    const review=await download(q('blind-export'));
+    assert.deepEqual(review.budget,{measurement:'mse',maximum:100000});
+    assert.equal(review.scenes.length,2);
+    assert(review.tracks.every(t=>t.elapsedMs>0 && t.mse>=0 && t.fileKbps>0));
+    assert(!JSON.stringify(review).includes('.mp4'));
+    assert.equal(review.format,'groovy-blind/1');
+    assert.equal(review.votes.length,4);
+    assert.equal(new Set(review.votes.map(v=>v.aUs)).size,1,'Both rounds must review the same reference picture');
+    for (const [i,trial] of trials.entries()) {
+        const votes=review.votes.filter(v=>v.round===i+1);
+        assert.deepEqual(votes.map(v=>v.slot).sort(),[1,2]);
+        assert.deepEqual(votes.map(v=>v.label).sort(),['X','Y']);
+        for (const v of votes) {
+            assert.equal(v.score,trial[v.label]);
+            assert.equal(v.note,trial.note);
+            const pair=measured.run.tracks[v.slot-1].report.pairs.find(row=>row[2]===v.aUs);
+            assert(pair,'Only a measured reference position can receive a vote');
+            assert.equal(v.bUs,pair[3]);
+        }
+    }
+    await q('blind-close').click();
+    await blind.waitFor({state:'hidden'});
+    assert.equal(await q('variant').inputValue(),'1','Blind review must leave the selected encode alone');
     await q('variant').selectOption('0');
+    assert.equal(await q('blind-open').innerText(),'Review scores');
+    await q('blind-open').click();
+    assert.deepEqual(await download(q('blind-export')),review);
+    await q('blind-close').click();
     const lines=await q('report-run').innerText();
     assert.match(lines,/B1 selected/);
     assert.equal(lines.match(/unpaired/g)?.length,4);
@@ -212,6 +325,7 @@ localPlayer(async (page,file)=>{
     assert.deepEqual(await readTape(measured.title),measured);
 
     await q('start-b').fill('0.5');
+    assert(await q('blind-open').isDisabled(),'Reject stale results after a cue edit');
     const edited=await saveBoth('Changed B1 cue');
     assert.deepEqual(edited.run.tracks.map(t=>!!t.report),[false,true],'Only B1 changed');
     assert.deepEqual(edited.run.tracks[0],{...measured.run.tracks[0],cue:'0.5',report:null});
@@ -243,5 +357,5 @@ localPlayer(async (page,file)=>{
     const direct=await saveBoth('Master to two copies');
     assert.deepEqual(direct.run.tracks.map(t=>t.targetKbps),[750,4000]);
     assert.deepEqual(direct.run.tracks.map(t=>t.report),[null,null]);
-    console.log('PASS pair evidence, gap disclosure, validated rates, tape round-trip, review, two-output save, exact media, cues, measured resave, active-only and invalidation');
+    console.log('PASS pair evidence, gap disclosure, validated rates, tape round-trip, blind repeat and tied votes, reveal, mapped export, two-output save, exact media, cues, measured resave, active-only and invalidation');
 });

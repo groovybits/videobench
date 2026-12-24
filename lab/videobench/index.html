@@ -38,16 +38,16 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=markers132">
-<link rel="stylesheet" href="./console.css?v=pair141">
+<link rel="stylesheet" href="./console.css?v=blind142">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=pair141"></script>
+<script type="module" src="./bench.js?v=blind142"></script>
 </head>
-<body data-playback-limit-seconds="0" data-player-build="0.2.0-beta.14.1-dev">
+<body data-playback-limit-seconds="0" data-player-build="0.2.0-beta.14.2-dev">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em><small class="lab-motto">The lab that never sleeps.</small></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13" title="View the previous coordinated Beta 13 release">Beta 14.1 dev</a></div><div class="bench-name"><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1><small class="bench-motto">Your video lab. From signal to screen.</small></div></div>
+    <div><div class="eyebrow"><a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13" title="View the previous coordinated Beta 13 release">Beta 14.2 dev</a></div><div class="bench-name"><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1><small class="bench-motto">Your video lab. From signal to screen.</small></div></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" title="Open TapeDeck to save or reopen local tests" aria-haspopup="dialog" aria-controls="tape-window">TapeDeck</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener" aria-label="Tools and setup">Tools<span> &amp; setup</span> ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
@@ -256,6 +256,10 @@
       </div>
       <p id="report-guide">Load a reference in A and a copy in B, or try the demo.</p>
       <button type="button" id="report-action" hidden></button>
+    </div>
+    <div id="blind-entry" hidden>
+      <button id="blind-open" type="button" aria-haspopup="dialog" aria-controls="blind-review" disabled>Compare blind</button>
+      <span id="blind-guide"></span>
     </div>
     <div id="report-run" aria-label="Two-encode experiment" hidden></div>
     <section id="extra-report" aria-label="Additional measurements" hidden>
@@ -577,6 +581,51 @@
   <button type="button" class="console-key" id="forget-results">Delete saved results…</button>
 </dialog>
 <footer><a href="../about/">Christi Kennedy · Ensomnia Labs</a><a href="https://ensomnia.net/lab/roadmap/">Release roadmap</a><a href="https://github.com/groovybits/videobench">Source on GitHub</a><a href="./engine/NOTICE.txt">FrameAlign · LGPL-2.1-or-later</a><a href="./engine/source.zip">Matcher source ↓</a></footer>
+<dialog id="blind-review" aria-labelledby="blind-heading">
+  <div class="blind-head"><h2 id="blind-heading">Blind comparison</h2>
+    <button id="blind-close" type="button">Close</button>
+  </div>
+  <div id="blind-session">
+    <div class="blind-top">
+      <div class="blind-view">
+        <div class="blind-display"><canvas id="blind-screen" aria-label="Comparison monitor"></canvas></div>
+        <div class="blind-controls">
+          <button id="blind-x" type="button">View X</button>
+          <button id="blind-y" type="button">View Y</button>
+        </div>
+        <canvas id="blind-strip" width="1000" height="10" role="img" aria-label="Green shared pictures, orange missing matches and white scene starts"></canvas>
+        <div class="blind-position">
+          <button id="blind-prev" type="button" aria-label="Previous reference position">‹</button>
+          <input id="blind-scrub" aria-label="Reference position" type="range" min="0" step="1">
+          <button id="blind-next" type="button" aria-label="Next reference position">›</button>
+        </div>
+        <div class="blind-readout"><span id="blind-clock"></span> <span id="blind-badge"></span></div>
+        <div id="blind-coverage"></div>
+        <button id="blind-skip" type="button" hidden>Next shared picture</button>
+        <button id="blind-mark" type="button">Mark scene start</button>
+      </div>
+      <div class="blind-votes">
+        <div id="blind-round"></div>
+        <p id="blind-instruction" role="status"></p>
+        <div id="blind-score-x" role="group" aria-label="Rate X"></div>
+        <div id="blind-score-y" role="group" aria-label="Rate Y"></div>
+        <div class="blind-key"><span>1 · Bad</span><span>3 · Fair</span><span>5 · Excellent</span></div>
+        <label for="blind-note">Notes · optional</label>
+        <textarea id="blind-note" maxlength="400" rows="2" placeholder="What caught your eye?" autocomplete="off" spellcheck="false"></textarea>
+        <button id="blind-save" type="button" disabled>Save both ratings</button>
+        <div class="blind-controls">
+          <button id="blind-repeat" type="button">Repeat blind</button>
+          <button id="blind-reveal" type="button">Reveal results</button>
+        </div>
+      </div>
+    </div>
+    <p class="blind-hint">Rate the picture at this moment. Ties are fine. Moving the slider clears unfinished scores. Reveal ends this review.</p>
+  </div>
+  <div id="blind-results" hidden></div>
+  <button id="blind-export" type="button" hidden>Save review &amp; notes ↓</button>
+  <button id="blind-again" type="button" hidden>New review</button>
+  <p class="blind-hint">Saved rounds stay with this pair in this window. Export after reveal before changing the comparison or closing the app.</p>
+</dialog>
 <dialog id="tape-window" aria-labelledby="shelf-heading">
   <div class="shelf-head"><h2 id="shelf-heading">TapeDeck</h2>
     <button id="close-tapes" type="button">Back to decks ×</button></div>

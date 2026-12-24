@@ -170,9 +170,9 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **14.1 · Keep both results in TapeDeck** · [Development build and checks](EXPERIMENTS.md#keep-both-encodes-in-tapedeck). Save a master and two encodes with their settings, sizes, versions, measurements and unpaired counts. Reopen either copy at its saved start, then save a new tape without overwriting the original.
 
-**14.2 · In progress · Compare blind** · Randomize the labels, rate both encodes at the same reference positions, repeat and reveal. Keep reviewer notes and individual ratings separate from scores. Compare quality, size, speed and coverage by scene. Test a proposed setting with a confirming encode under the chosen bitrate, quality or time budget. Missing evidence stays unknown.
+**14.2 · Compare blind** · [Rate two encodes](EXPERIMENTS.md#compare-blind) at shared reference positions. Randomize X and Y, repeat a round, reveal the identities and save individual votes and notes. Review scene coverage and preview error separately from whole-file size, rate and runtime. Check a proposed setting against the measured result and leave missing evidence unknown.
 
-**14.3 · Reversible edits** · Index scene fingerprints and repeated segments. Keep candidate breaks separate from confirmed markers. Choose ranges to keep, remove or reorder on source clocks. Preserve the master and audio sync. Show where another aligned tape might fill a gap. Every cut requires approval.
+**14.3 · In progress · Reversible edits** · Index scene fingerprints and repeated segments. Keep candidate breaks separate from confirmed markers. Choose ranges to keep, remove or reorder on source clocks. Preserve the master and audio sync. Show where another aligned tape might fill a gap. Every cut requires approval.
 
 **14.4 · Social renditions** · Compare framing, captions, audio, size, quality and coverage for each destination. Let Groovy Super Intelligence (GSI 🇺🇸) suggest settings and draft copy from approved material. Confirm by encoding and measuring. Export locally first. Require approval of the exact media, text, account and audience before publishing.
 

@@ -5,6 +5,11 @@ import Foundation
 // the originals. All destructive checks affect only the scratch archive.
 func checkPair(master: Pick, outputs: [Pick], recipe: Data) throws {
     let grant = try Tape.PairGrant(master:master, outputs:outputs, settings:recipe)
+    let workerURL = outputs[0].url.deletingLastPathComponent().appendingPathComponent("manifest.json")
+    let worker = try JSONSerialization.jsonObject(with:Data(contentsOf:workerURL)) as! [String:Any]
+    let timings = (worker["variants"] as! [[String:Any]]).map { $0["elapsed_ms"] as! Int }
+    precondition(timings.count == 2 && timings.allSatisfy { $0 > 0 })
+    precondition(grant.run.tracks.map(\.elapsedMs) == timings)
     let fm = FileManager.default
     let library = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory:true)
     try fm.createDirectory(at:library, withIntermediateDirectories:false)
@@ -13,7 +18,7 @@ func checkPair(master: Pick, outputs: [Pick], recipe: Data) throws {
     let data = Data("""
         {"sides":["a","b"],"startMs":[125,250],"lengthMs":300,"preview":null,
          "run":{"active":1,"version":"not-from-page","recipe":{"command":"discard"},
-         "tracks":[{"cueMs":0,"preview":{"timesUs":[[125000],[0]],"pairs":[[0,0]],
+         "tracks":[{"cueMs":0,"elapsedMs":-1,"preview":{"timesUs":[[125000],[0]],"pairs":[[0,0]],
          "partial":[false,false],"truncated":[true,true],"skipped":[false,true],"seek":false},
          "readings":[[0,0]]},{"cueMs":250,"preview":{"timesUs":[[125000],[250000]],"pairs":[[0,0]],
          "partial":[false,false],"truncated":[true,true],"skipped":[false,false],"seek":false},
@@ -64,6 +69,20 @@ func checkPair(master: Pick, outputs: [Pick], recipe: Data) throws {
     precondition(opened.manifest.format == "groovy-tape/2" && saved.startMs == [125,250] && saved.lengthMs == 300)
     precondition(opened.picks.map { $0.url.lastPathComponent } == ["A.mp4","B1.mp4","B2.mp4"])
     precondition(run.active == 1 && run.tracks.map(\.cueMs) == [0,250])
+    precondition(run.tracks.map(\.elapsedMs) == timings) // Page-supplied timing ignored.
+    func validWithTiming(_ elapsed: Any?) throws -> Bool {
+        var track = try JSONSerialization.jsonObject(with:JSONEncoder().encode(run.tracks[0])) as! [String:Any]
+        track["elapsedMs"] = elapsed
+        let data = try JSONSerialization.data(withJSONObject:track)
+        return (try? JSONDecoder().decode(Tape.Run.Track.self, from:data))?.valid == true
+    }
+    let legacy = try validWithTiming(nil)
+    precondition(legacy)
+    for invalid in [-1, 1.5, true, 9_007_199_254_740_992] as [Any] {
+        let accepted = try validWithTiming(invalid)
+        precondition(!accepted)
+    }
+    print("PASS native encode elapsed milliseconds",timings,"and optional legacy timing")
     precondition(run.tracks[0].preview?.skipped == [false,true] && run.tracks[0].readings == [[0,0]])
     precondition(run.tracks[1].readings == [[64,123.5]] && run.tracks[1].preview?.timesUs[1] == [250000])
     precondition(run.tracks.allSatisfy { $0.width == 1920 && $0.height == 1080 && $0.frames == 16 && $0.codec == "h264" })

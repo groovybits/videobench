@@ -54,6 +54,35 @@ async function checkPair(index) {
     if (el('mac-save-pair').hidden || el('mac-save-pair').disabled) throw Error('Cannot save pair');
     el('close-tapes').click();
 }
+async function blindReview() {
+    const enabled=id=>el(id) && !el(id).disabled && el(id).getClientRects().length;
+    await wait(()=>enabled('blind-open'),'blind review unavailable on reopened tape');
+    el('blind-open').click();
+    await wait(()=>el('blind-review')?.open,'open blind review');
+    const dialog=el('blind-review');
+    for (const side of ['x','y']) {
+        await wait(()=>enabled('blind-'+side),'preview '+side);
+        el('blind-'+side).click();
+    }
+    for (const [side,grade] of [['x',4],['y',2]]) {
+        const choices=()=>el('blind-score-'+side).querySelectorAll('button');
+        await wait(()=>choices().length===5 && !choices()[grade-1].disabled,'rate '+side);
+        if (/\bB[12]\b|\.mp4\b|\bCRF\s*\d/i.test(dialog.innerText))
+            throw Error('Encode identity visible before blind reveal');
+        choices()[grade-1].click();
+    }
+    const note=el('blind-note');
+    note.value='Check the moving edge';
+    note.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(()=>enabled('blind-save'),'save blind round');
+    el('blind-save').click();
+    await wait(()=>enabled('blind-reveal'),'reveal blind round');
+    el('blind-reveal').click();
+    await wait(()=>['B1','B2'].every(slot=>el('blind-results').innerText.includes(slot)) &&
+        el('blind-results').getClientRects().length,'both identities after reveal');
+    el('blind-close').click();
+    await wait(()=>!dialog.open,'close blind review');
+}
 async function pair() {
     if (phase==='savePair') {
         await pick('a');
@@ -74,6 +103,8 @@ async function pair() {
         await checkPair(1);
     } else {
         await wait(()=>el('variant').options.length===2 && !el('report-run').hidden,'open both');
+        await checkPair(1);
+        await blindReview();
         await checkPair(1);
         switchTo(0);
         await checkPair(0);

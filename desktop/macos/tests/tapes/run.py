@@ -50,7 +50,7 @@ def reopen_pair(app, folder, tape, data):
     verify(json.loads((saved / 'Tape.json').read_bytes()) == data, 'lost settings or measurements')
     for filename in ['A.mp4','B1.mp4','B2.mp4']:
         verify((saved / filename).read_bytes() == (tape / filename).read_bytes(), 'lost media')
-    print('PASS native encode, measure both, reopen B2, switch to B1, resave all media and both reports')
+    print('PASS native encode, measure both, reopen B2, rate X/Y blind, reveal, switch to B1, resave all media and both reports')
 
 
 def main():

@@ -13,7 +13,7 @@ Can a smaller file keep the detail in a camera pan?
 
 ## Keep both encodes in TapeDeck
 
-**Beta 14.1 development build.** Start with a master in A. Keep the original file. The player creates both copies before replacing B.
+**Beta 14 development build.** Start with a master in A. Keep the original file. The player creates both copies before replacing B.
 
 1. **Browser** · In **Encode → Advanced settings**, enter a target and a different **Second target (kb/s)**. For example, try 1,500 and 4,000. Leave the second field empty for one copy. The two copies use the same picture size and the lower rate goes into B1. WebCodecs encodes the complete video without audio.
 2. **Mac** · In **Encode → Advanced settings**, set up one variant, choose **Add** and edit the second. Use two settings such as CRF 22 and CRF 28. The player keeps your chosen order. On either platform, you can also start from the [two-rate test](#test-two-bitrates).
@@ -24,6 +24,23 @@ Can a smaller file keep the detail in a camera pan?
 The tape records target settings, output sizes, frame counts, versions and numeric preview evidence including both clocks, hash distances and RGB error. WebCodecs identifies the codec and player build. The Mac keeps the worker and FFmpeg versions with the recipe. Browser downloads and Mac tape folders are separate. Keep VMAF results and ratings separately. Reopening a tape never launches an encode or a quality pass.
 
 **Reproduce** · Run `node tests/ui/experiment.cjs` with Playwright, Chrome and FFmpeg or follow the [Mac tape checks](desktop/macos/README.md#test-the-mac-tape-workflow). Both use generated clips.
+
+## Compare blind
+
+**Beta 14.2 development** · Which encode do you prefer before you see its settings? Make two copies together or open a [paired tape](#keep-both-encodes-in-tapedeck). Compare each with the same reference. A tape that already contains both reports is ready to review.
+
+1. In **Report**, choose **Compare blind**. The ordinary decks and their filenames, rates and scores disappear behind an opaque monitor. The app randomly assigns the two encodes to X and Y. No extra encode or quality job starts.
+2. Use **View X** and **View Y**. Select a grade from 1 (bad) to 5 (excellent) for each. A tie is valid. Add a note and choose **Save both ratings**. These are individual opinions. They cannot change FrameAlign pairs, VMAF or the measurement CSV.
+3. **Repeat blind** draws a fresh random order at the same reference time. The order can be the same by chance. Use the arrows or slider to change the reference picture. A move discards any unfinished vote. Green indicates shared matches, orange indicates missing matches, and a white line marks a scene start you added. **Next shared picture** skips an unscored point without filling it in.
+4. Choose **Reveal results** when finished. Each round shows the mapping, grades and note. **Save review & notes** exports a separate local JSON file with those votes, sample times, scene summaries, budget and measurements. Export before replacing a measurement, changing a cue, reopening a tape, starting over or closing the window. Switching between the same two measured encodes keeps the review in this window.
+
+**What the numbers mean.** The two reports must identify the same reference timestamp in integer microseconds. Each copy then seeks to its own matched time. The monitor uses the local video decoder and shows still pictures. Its seek and display precision depend on the decoder. This is a personal picture review, without audio, continuous motion testing or a population mean opinion score.
+
+Use **Mark scene start** at a reference picture to split the report for review. Each scene shows how many reference positions each encode covers out of all distinct reference positions observed in either run. Only positions with two matches enter the preview RGB mean squared error. Lower values indicate closer preview pixels. Unmatched positions and absent measurements never count as zero error.
+
+**Confirm a proposed setting.** Run [two actual encodes](#test-two-bitrates) and compare both before checking a maximum overall file bitrate, preview RGB error or elapsed time on the reveal screen. An encoder target alone cannot confirm a bitrate. The measured file rate includes the container and any audio. Size, rate and runtime apply to the complete output. Browser time includes local decode and verification, while Mac time measures the FFmpeg job. Older runs can show unknown time. Use the same encoder and machine to compare runtimes. A limit checks measured work and never starts a new job.
+
+The [clock tests](tests/quality/blind.mjs), [browser round trip](tests/ui/experiment.cjs) and [hidden Mac test](desktop/macos/tests/tapes/run.py) use generated media or synthetic reports. Run the first two from the repository root with `node tests/quality/blind.mjs` and `node tests/ui/experiment.cjs`. On macOS, pass a matching preview build to `python3 -B desktop/macos/tests/tapes/run.py /path/to/VideoBench.app`.
 
 ## Test two bitrates
 
@@ -39,7 +56,7 @@ In Beta 13, load a local master into A and an encode into B. Choose **Compare cl
 
 **Mac and command line.** Use the same two-rate recipe with x264 fast, 8-bit 4:2:0, video only and source size. Start A and length use whole seconds. Leave the length blank to encode from the start cue to the end. The browser and x264 can give different results at the same target rate. Keep comparisons within one encoder. To use the exported settings on a trusted master from the checkout, run `tools/framealign-lab --config settings.json --out run-01 master.mp4`.
 
-**Evidence.** The [generated example](tests/ui/experiment.cjs) drops one picture from a 48-picture control. It verifies the selected pair against the saved map, keeps the missing picture in the report, reopens the recipe and downloads both distinct outputs. The [numeric checks](tests/experiment.mjs) also exercise the actual CLI parser. The [Mac bridge test](tests/ui/mac-experiment.cjs) checks the requested interval and authorization boundary using a simulated host. Rating the two copies is a separate step. Automatic blind ordering and storing both outcomes together are [planned for Beta 14](ROADMAP.md#beta-14--saved-experiments-and-exports).
+**Evidence.** The [generated example](tests/ui/experiment.cjs) drops one picture from a 48-picture control. It verifies the selected pair against the saved map, keeps the missing picture in the report, reopens the recipe and downloads both distinct outputs. The [numeric checks](tests/experiment.mjs) also exercise the actual CLI parser. The [Mac bridge test](tests/ui/mac-experiment.cjs) checks the requested interval and authorization boundary using a simulated host. For the paired development build, [rate both copies blind](#compare-blind).
 
 ## Plan encodes from a phone or browser
 

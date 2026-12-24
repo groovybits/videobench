@@ -143,8 +143,13 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         if self.encoding === task { self.progress = reader }
                     }
                 }
-                let files = try batch.run(master: master, settings: recipe, directory: directory, task: task)
+                var files = try batch.run(master: master, settings: recipe, directory: directory, task: task)
                 let pair = try? Tape.PairGrant(master:master, outputs:batch.files, settings:recipe)
+                if let pair {
+                    for (i,track) in pair.run.tracks.enumerated() {
+                        if let ms = track.elapsedMs { files[i]["elapsedMs"] = ms }
+                    }
+                }
                 return (batch, files, pair)
             }
             DispatchQueue.main.async {

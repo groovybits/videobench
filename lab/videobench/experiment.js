@@ -84,6 +84,7 @@ export function validBrowserPair(card) {
     const lengthUs=card.span===''?null:Math.round(Number(card.span)*1e6);
     for (const track of run.tracks) {
         if (!track || !validTime(track.cue) || typeof track.codec!=='string' ||
+            (track.elapsedMs!==undefined && !bounded(track.elapsedMs,Number.MAX_SAFE_INTEGER)) ||
             !/^avc1\.[0-9a-f]{6}$/i.test(track.codec) || !positive(track.targetKbps,20000) ||
             ![track.width,track.height].every(n=>bounded(n,1920) && n>=16 && n%2===0) ||
             track.width*track.height>2073600 || !positive(track.frames,3600) ||
@@ -525,4 +526,83 @@ export async function askGapModel(grid,signal,model=globalThis.LanguageModel) {
         signal.removeEventListener('abort',cancel);
         try{session?.destroy?.()}catch{}
     }
+}
+
+// The caller binds both outcomes to one master and its two encoded files.
+// Expand the Mac index pairs into the same six numeric columns the browser
+// stores. A missing measurements array cannot stand in for zero error.
+function blindTrack(outcome) {
+    const native = outcome?.format === undefined;
+    const p = native ? outcome?.preview : outcome;
+    if (!p || typeof p.seek !== 'boolean' ||
+        ![p.partial,p.skipped,p.truncated].every(flags=>both(flags) &&
+            typeof flags[0]==='boolean' && typeof flags[1]==='boolean') || p.partial.some(Boolean))
+        return null;
+    let report = p;
+    if (native) {
+        const {timesUs:clocks,pairs} = p, {readings} = outcome;
+        if (!both(clocks) || !Array.isArray(clocks[0]) || !Array.isArray(clocks[1]) ||
+            !Array.isArray(pairs) || pairs.length>16000 ||
+            !Array.isArray(readings) || readings.length!==pairs.length) return null;
+        const rows = [];
+        for (const [i,pair] of pairs.entries()) {
+            if (!both(pair) || !both(readings[i]) ||
+                !bounded(pair[0],clocks[0].length-1) || !bounded(pair[1],clocks[1].length-1)) return null;
+            const [a,b] = pair;
+            rows.push([a,b,clocks[0][a],clocks[1][b],...readings[i]]);
+        }
+        report = {format:'groovy-preview/1',columns,sampleTimesUs:clocks,
+            samples:clocks.map(seq=>seq.length),pairs:rows};
+    }
+    // Both paths validate clock order, pair order, hash distance and RGB MSE.
+    const checked = previewEvidence(report);
+    if (!checked || checked.samples.includes(0)) return null;
+    if (!native && (typeof p.identical !== 'boolean' || !both(p.capture) ||
+        checked.samples.some((count,i)=>{
+            const c=p.capture[i];
+            return !bounded(c?.retained,16000) || c.retained<count ||
+                (c.retained!==count && !(p.seek && !c.seek));
+        }))) return null;
+    return {clock:report.sampleTimesUs[0],pairs:report.pairs,
+        warnings:native ? p.seek || p.skipped.some(Boolean) : checked.warnings};
+}
+
+// Union of measured A clocks, in integer microseconds. Only exact shared A
+// positions qualify for blind scoring. Keep both unpaired and unsampled
+// positions visible without inserting a nearby frame or assuming a drop.
+export function blindTimeline(outcomes) {
+    if (!both(outcomes)) return null;
+    const byTime = new Map();
+    let warnings = false;
+    for (const [slot,outcome] of outcomes.entries()) {
+        const track = blindTrack(outcome);
+        if (!track) return null;
+        warnings ||= track.warnings;
+        for (const a of track.clock) {
+            if (!byTime.has(a)) byTime.set(a,{a,b:[null,null],mse:[null,null],common:false});
+        }
+        for (const [,,a,b,,mse] of track.pairs) {
+            const row = byTime.get(a);
+            row.b[slot] = b;
+            row.mse[slot] = mse;
+            row.common = row.b[0]!==null && row.b[1]!==null;
+        }
+    }
+    return {rows:Array.from(byTime.values()).sort((x,y)=>x.a-y.a),warnings};
+}
+
+// Supply the timeline rows or a scene slice. Coverage uses the same union
+// denominator for each slot. Average only over mutually matched positions.
+export function blindSummary(rows) {
+    return [0,1].map(slot=>{
+        let matched=0, common=0, sum=0;
+        for (const row of rows) {
+            if (row.b[slot]!==null) ++matched;
+            if (row.common) {
+                ++common;
+                sum+=row.mse[slot];
+            }
+        }
+        return {matched,total:rows.length,common,mse:common ? sum/common : null};
+    });
 }

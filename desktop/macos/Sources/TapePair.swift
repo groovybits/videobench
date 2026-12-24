@@ -50,12 +50,16 @@ extension Tape {
         struct Track: Codable {
             let width, height, frames: Int
             let codec, sha256: String
+            // Per-output wall time of the FFmpeg encode. Older tapes have no
+            // timing. Never infer it from progress (a media clock) or frame rate.
+            let elapsedMs: Int?
             var cueMs = 0
             var preview: Preview?
             var readings: [[Double]]?
 
             var valid: Bool {
                 guard (0...9007199254740).contains(cueMs), (1...100000).contains(frames),
+                      elapsedMs.map({ (0...9_007_199_254_740_991).contains($0) }) ?? true,
                       (1...8294400).contains(width), (1...8294400).contains(height), width*height <= 8294400,
                       sha256.count == 64, preview?.valid ?? true else { return false }
                 guard let readings else { return true }
@@ -107,6 +111,7 @@ extension Tape {
                 struct Output: Decodable {
                     let file, sha256, codec: String
                     let bytes, width, height, window_pictures: Int
+                    let elapsed_ms: Int?
                 }
                 let schema, tool_version, ffmpeg_version: String
                 let source: Source
@@ -123,7 +128,7 @@ extension Tape {
             let tracks = try zip(outputs,worker.variants).map { pick, item in
                 guard pick.label == item.file, pick.size == item.bytes else { throw Failure.changed }
                 return Run.Track(width:item.width, height:item.height, frames:item.window_pictures,
-                                 codec:item.codec, sha256:item.sha256)
+                                 codec:item.codec, sha256:item.sha256, elapsedMs:item.elapsed_ms)
             }
             run = Run(version:worker.tool_version, ffmpegVersion:worker.ffmpeg_version,
                       sourceSHA256:worker.source.sha256, recipe:recipe, active:0, tracks:tracks)
