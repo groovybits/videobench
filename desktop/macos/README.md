@@ -6,7 +6,7 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Mac build 20.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
 
-After comparing clips, choose **Report → GSI 🇺🇸 → Explain results**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
+After comparing clips, choose **Report → GSI 🇺🇸 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 
 Keep a master and two encodes together throughout an experiment. [Save both copies, rate them blind and check an export](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck). The in-app edit preview is silent. Rendering with audio requires the command-line helper and a supported master.
 

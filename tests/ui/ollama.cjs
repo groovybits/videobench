@@ -79,7 +79,7 @@ async function run() {
         await q('ts-scan-a').setInputFiles({name:'private-recording.ts',mimeType:'video/mp2t',buffer});
         await q('report-mux-a').filter({hasText:/137 packets/}).waitFor({state:'attached'});
         await q('tab-report').click();
-        await page.locator('#gi-review summary').click();
+        await page.locator('#gi-review[open] #gi-model').waitFor();
         const measured=await explain();
         assert.equal(measured.length,2);
         assert.match(measured[0],/137 packets/);
@@ -99,7 +99,9 @@ async function run() {
         await q('options-close').click();
         assert(await q('gsi-question').isVisible(),'selecting Ollama should reveal the question');
         assert(!await q('gi-auto-write').isChecked(),'background questions require explicit opt-in');
+        assert.equal(await q('gi-read').innerText(),'Summarize');
         await q('gsi-question').fill(question);
+        assert.equal(await q('gi-read').innerText(),'Send');
         await q('gi-read').evaluate(b=>b.click());
         assert.equal(await page.evaluate(()=>window.modelWorkers),1,'synthetic click must not ask the model');
         assert.deepEqual(ops(),['GET tags']);
@@ -107,6 +109,10 @@ async function run() {
 
         assert.deepEqual(await explain(),measured);
         assert.equal(await q('gi-advice').innerText(),answer);
+        assert.equal(await q('gi-prompt').textContent(),question);
+        assert.equal(await q('gsi-question').inputValue(),'');
+        await q('gsi-question').fill('Check the same measurements');
+        assert.equal(await q('gi-advice').innerText(),answer,'drafting must leave the last answer visible');
         assert.match(await q('gi-status').innerText(),/Ollama/);
         assert.deepEqual(ops(),['GET tags','POST show','POST chat']);
         assert.deepEqual(JSON.parse(calls[1].body),{model:local.name});
@@ -127,6 +133,13 @@ async function run() {
             assert(!/bad|xxx|9876|137 packets\. Check/.test(await q('gi-advice').innerText()));
             assert.deepEqual(ops().slice(start),mode==='remote'?['POST show']:['POST show','POST chat']);
         }
+        assert.doesNotMatch(calls.filter(c=>c.op==='chat').at(-1).body,new RegExp(question.replace(/[^a-z ]/gi,''),'i'),'do not send prior questions');
+        await q('gi-history-toggle').click();
+        assert(await q('gi-history').isVisible());
+        await q('gi-clear').click();
+        assert.equal(await q('gi-history').textContent(),'');
+        assert.equal(await q('gi-prompt').textContent(),'');
+        assert(await q('gi-answer').isHidden());
         mode='wait';
         await q('gi-read').click();
         for (let i=0;i<100 && !release;i++) await new Promise(resolve=>setTimeout(resolve,50));

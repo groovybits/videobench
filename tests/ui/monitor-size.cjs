@@ -12,7 +12,7 @@ run(async ({p,click})=>{
     const boxes=await p.evaluate(()=>{
       const get=q=>document.querySelector(q).getBoundingClientRect().toJSON();
       return {innerWidth,innerHeight,panel:get('.review'),screen:get('#screen'),stage:get('#stage'),
-        key:get('#enlarge'),volume:get('#speaker-level'),bar:get('.monitor-close'),
+        strip:get('.review .transport'),key:get('#enlarge'),volume:get('#speaker-level'),bar:get('.monitor-close'),
         scroll:document.querySelector('.review').scrollHeight,
         client:document.querySelector('.review').clientHeight};
     });
@@ -22,6 +22,11 @@ run(async ({p,click})=>{
         r.left>=-1 && r.right<=boxes.innerWidth+1,k+' '+JSON.stringify(boxes));
     }
     assert(boxes.scroll<=boxes.client+1,JSON.stringify(boxes));
+    assert(Math.abs(boxes.strip.bottom-boxes.panel.bottom)<=1,JSON.stringify(boxes));
+    assert(boxes.screen.height>=boxes.panel.height-1,'Strip must overlay the picture');
+    assert(boxes.strip.width>=boxes.panel.width-1,'Transport should span the monitor');
+    assert(await p.locator('.monitor-close svg').isVisible());
+    assert(await p.locator('#enlarge svg').isVisible());
     assert(Math.abs(boxes.stage.width / boxes.stage.height-16/9)<.025, JSON.stringify(boxes));
     return boxes;
   };
@@ -40,7 +45,7 @@ run(async ({p,click})=>{
     Object.defineProperty(document,'fullscreenEnabled',{value:false,configurable:true});
     Object.defineProperty(document,'webkitFullscreenEnabled',{value:false,configurable:true});
   });
-  for(const [width,height] of [[1440,900],[1180,720],[840,560],[390,844],[320,568],[844,390],[667,375]]){
+  for(const [width,height] of [[1440,900],[1180,720],[840,560],[768,1024],[390,844],[320,568],[844,390],[667,375],[568,320]]){
     await p.setViewportSize({width,height});
     await frame();
     await size.scrollIntoViewIfNeeded();
@@ -48,9 +53,11 @@ run(async ({p,click})=>{
     const original=await p.locator('#stage').boundingBox();
     await click('enlarge');await view('wide');
     const big=await geometry();
+    assert.equal(await size.getAttribute('aria-label'),'Enter full screen');
     assert(big.stage.width>original.width,JSON.stringify([original,big]));
     await click('enlarge');await view('full');
     const full=await geometry();
+    assert.equal(await size.getAttribute('aria-label'),'Restore bench layout');
     assert(full.stage.width>big.stage.width,JSON.stringify([big,full]));
     console.log(width,height,...[original,big.stage,full.stage].map(b=>Math.round(b.width)));
     if(process.env.SHOT_DIR && [1440,390,844].includes(width))
@@ -68,7 +75,21 @@ run(async ({p,click})=>{
     Object.defineProperty(document,'fullscreenEnabled',{value:true});
     document.querySelector('.review').requestFullscreen=()=>Promise.reject(new Error('Denied'));
   });
-  await click('loop');await click('play');await click('enlarge');await click('enlarge');await view('full');
+  // Paused review must leave the controls available. In theater, playback
+  // hides them without shifting the picture. Focus and pause restore them.
+  await click('loop');await click('enlarge');await view('wide');
+  await frame();
+  const paused=await p.locator('#stage').boundingBox();
+  await p.waitForTimeout(2600);
+  assert.equal(await monitor.evaluate(n=>n.classList.contains('quiet')),false);
+  await click('play');
+  await p.waitForFunction(()=>document.querySelector('.review').classList.contains('quiet'));
+  assert.deepEqual(await p.locator('#stage').boundingBox(),paused);
+  await p.keyboard.press('Tab');
+  assert.equal(await monitor.evaluate(n=>n.classList.contains('quiet')),false);
+  await click('play');
+  assert.equal(await p.locator('#play').getAttribute('aria-pressed'),'false');
+  await click('play');await click('enlarge');await view('full');
   await p.waitForFunction(()=>getComputedStyle(document.querySelector('.review .transport')).opacity==='0');
   // The transparent cover takes this first tap so the wipe cannot move.
   if(desktop)await p.mouse.click(640,400);else await p.touchscreen.tap(640,400);

@@ -176,7 +176,7 @@ export function mountPairedService($,noteKey) {
         connect.hidden=$('paired-label').hidden=true;
         mode.value='paired';
         mode.dispatchEvent(new Event('change'));
-        status.textContent='Paired for up to 30 minutes in this tab. Choose Done, then Explain results in Report.';
+        status.textContent='Paired for up to 30 minutes in this tab. Choose Done, then choose Find notes in Report.';
         expiry=setTimeout(()=>reset('Session ended. Restart the private server for a new code.'),1800000);
     };
     leave.onclick=async event=>{
@@ -242,7 +242,7 @@ export function mountLocalService($) {
         if (picker.value) {
             option.textContent='Ollama · '+picker.value;
             mode.value='ollama';
-            status.textContent='Selected for this session. Choose Done, then Report → GSI 🇺🇸 → Explain results.';
+            status.textContent='Selected for this session. Choose Done, then Report → GSI 🇺🇸.';
         } else {
             if (mode.value==='ollama') mode.value='standard';
             status.textContent='Ollama off. Measured notes are ready.';
@@ -309,7 +309,7 @@ export async function browserAnswer(question,evidence,signal) {
             session=null;
         }
         try {
-            const {modelOptions}=await import('./experiment.js?v=studio031');
+            const {modelOptions}=await import('./experiment.js?v=studio034');
             const options=modelOptions();
             if (signal.aborted || await engine.availability(options)!=='available' || signal.aborted) return null;
             session=await engine.create({...options,signal,initialPrompts:[{role:'system',content:
@@ -340,7 +340,7 @@ export async function browserAnswer(question,evidence,signal) {
 
 export async function appleAnswer(question,evidence,signal) {
     if (signal?.aborted || !validInput(question,evidence)) return null;
-    const {nativeModelRequest}=await import('./experiment.js?v=studio031');
+    const {nativeModelRequest}=await import('./experiment.js?v=studio034');
     const text=await nativeModelRequest({op:'answerReport',question,evidence},signal);
     return signal?.aborted?null:checkedAnswer(text,evidence);
 }

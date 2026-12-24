@@ -13,6 +13,12 @@
 * On [210 evaluation cases](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md), coverage rose from 10,675 to 11,704 of 18,354 eligible pairs (58.16% to 63.77%). The 176 development cases gained another 1,399 pairs.
 * Across all 386 comparisons, both tools kept the 20,412 earlier matches and added 2,428 with no wrong or duplicate pairs. All 70 cases with no targets returned no pairs. Of 33,719 eligible pairs, 10,879 remain unmatched. [Review the limits, CPU time and remaining misses](RELEASE.md#verification-scope).
 
+## VideoBench 0.3.4
+
+* **Ask about your report.** The measurements appear first. GSI 🇺🇸 opens with a single action. Choose **Summarize** or type a question and choose **Send**. TinyBERT and paired Ollama offer **Find notes**. Read earlier answers and open supporting measurements without leaving the report. Only the current question and measured facts go to a selected on-device writer.
+* **Step through previews.** Use the labeled buttons or focus the monitor and press ← or →. Each step pauses playback. Step by matched pair or include gaps to see each retained sample. Before inspection the original playback controls step in seconds.
+* **Expand** puts the controls over the picture and fades them during playback. Pause to keep them visible. **Full** enters full screen and **Bench** restores the console. Mac build 19.4 includes the same player. Suite packages remain at 0.3.0.
+
 ## VideoBench 0.3.3
 
 * **Encode a program from MPEG-TS.** Load a recording in A. For a multiplex, select the program and video PID, then choose **Encode to B**. The browser makes a video-only H.264 MP4 from the selected progressive video. Audio and transport measurements stay with the original recording.

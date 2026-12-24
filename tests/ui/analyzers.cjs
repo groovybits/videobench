@@ -78,7 +78,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('tab-report').click();
     assert.match(await q('report-quality').innerText(),/47\/48.*47\/47/);
     assert.match(await q('report-sound').innerText(),/Audio measured · A \+ B/);
-    await page.locator('#gi-review summary').click();
+    await page.locator('#gi-review[open] #gi-model').waitFor();
     await q('gi-read').click();
     assert.match(await q('gi-notes').innerText(),/47 picture pairs contributed/);
     await q('zero-a').click();

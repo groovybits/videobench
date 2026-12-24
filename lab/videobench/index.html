@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=studio032">
+<link rel="stylesheet" href="./console.css?v=studio034">
 <link rel="stylesheet" href="./cadence.css?v=console1">
 <script type="module" src="./bench.js?v=studio040"></script>
 </head>
@@ -90,7 +90,7 @@
       <button type="button" class="console-key" id="model-use" hidden>Use built-in model</button>
       <div id="paired-setup" hidden>
         <b>Pair with this private computer</b>
-        <p>Enter the code shown where you started VideoBench. When you press Explain results, this computer receives only finding types such as “gap” or “audio”. Your media and question stay on this device.</p>
+        <p>Enter the code shown where you started VideoBench. When you choose Find notes, this computer receives only finding types such as “gap” or “audio”. Your media and question stay on this device.</p>
         <label id="paired-label">One-time code
           <input id="paired-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8 digits" spellcheck="false">
         </label>
@@ -232,7 +232,7 @@
         </div>
       </div>
     </section>
-    <section class="review" aria-label="Video preview monitor">
+    <section class="review" tabindex="0" aria-label="Video preview monitor">
       <div class="bar row"><h2><i aria-hidden="true"></i> Picture monitor</h2><div class="grille" aria-hidden="true"></div><span class="screen-mode">A / B &nbsp; WIPE</span></div>
       <div class="bezel">
       <div class="screen" id="screen">
@@ -256,10 +256,10 @@
           <div id="position">Pair —</div>
         </div>
         <div class="scrub">
-          <button id="prev" type="button" disabled aria-label="Previous matched pair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5 9 12l9 7z"/></svg></button>
+          <button id="prev" type="button" disabled aria-label="Previous matched pair" aria-keyshortcuts="ArrowLeft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5 9 12l9 7z"/></svg><span aria-hidden="true">−1 pair</span></button>
           <input type="range" id="timeline" min="1" max="1" value="1" aria-label="Matched pair" disabled>
           <input type="range" id="review-timeline" min="1" max="1" value="1" aria-label="Preview including unpaired pictures" hidden>
-          <button id="next" type="button" disabled aria-label="Next matched pair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
+          <button id="next" type="button" disabled aria-label="Next matched pair" aria-keyshortcuts="ArrowRight"><span aria-hidden="true">+1 pair</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
         </div>
         <button type="button" class="key" id="cue-now" hidden>Set starts here</button>
         <div class="row clocks"><span id="clock-a">A &nbsp;—</span><span id="clock-b">B &nbsp;—</span></div>
@@ -308,7 +308,6 @@
     <section id="gi-overview" aria-labelledby="gi-title" hidden>
       <b id="gi-title">Results at a glance</b>
       <p id="gi-facts"></p>
-      <p id="gi-written" role="status" hidden></p>
     </section>
     <section id="extra-report" aria-label="Additional measurements" hidden>
       <div id="report-mux-a" hidden></div>
@@ -316,30 +315,50 @@
       <div id="report-sound" hidden></div>
       <div id="report-quality" hidden></div>
     </section>
-    <details id="gi-review" hidden>
-      <summary>GSI 🇺🇸 · Ask about these results</summary>
-      <label>Review mode <select id="gi-model" autocomplete="off">
-        <option value="standard">Measured answers</option><option value="local">Built-in language model</option>
-        <option value="tinybert" disabled hidden>TinyBERT · local</option>
-        <option value="ollama" disabled hidden>Ollama</option>
-        <option value="paired" disabled hidden>Private Ollama</option>
-      </select></label>
-      <p id="paired-disclosure" hidden>Explain results sends finding types to your paired computer. Your videos and questions stay here.</p>
-      <div id="gi-local-controls" hidden>
-        <p id="gi-disclosure">Your question and measured facts go to the selected model. Leave out personal details.</p>
-        <label><input type="checkbox" id="gi-auto-write" autocomplete="off">Write a summary after each analysis</label>
+    <details id="gi-review" open hidden>
+      <summary>GSI 🇺🇸 <span>Ask about this report</span></summary>
+      <div class="gi-source">
+        <label for="gi-model">Answer source</label>
+        <select id="gi-model" autocomplete="off">
+          <option value="standard">Measurements</option><option value="local">Built-in language model</option>
+          <option value="tinybert" disabled hidden>TinyBERT · local</option>
+          <option value="ollama" disabled hidden>Ollama</option>
+          <option value="paired" disabled hidden>Private Ollama</option>
+        </select>
+        <button id="model-open" class="console-key" type="button" aria-haspopup="dialog">Models</button>
       </div>
-      <label id="gsi-focus"><span id="gsi-question-label">Ask about a measurement</span>
-        <input id="gsi-question" type="text" maxlength="160" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" placeholder="How efficient was the compression?">
-      </label>
-      <button class="console-key" type="button" id="gi-summary" aria-controls="gi-answer">Summarize report</button>
-      <button class="console-key" type="button" id="gi-read" aria-controls="gi-answer">Explain results</button>
-      <button class="console-key" type="button" id="gi-cancel" hidden>Cancel review</button>
-      <section id="gi-answer" aria-label="Review of measurements" hidden>
-        <div id="gi-response" tabindex="-1" role="status" aria-atomic="true">
-          <p id="gi-advice" hidden></p>
-          <p id="gi-status"></p>
+      <p id="paired-disclosure" hidden>Find notes sends only finding types to your paired computer. Your video stays here.</p>
+      <div id="gi-local-controls" hidden>
+        <p id="gi-disclosure"></p>
+        <label><input type="checkbox" id="gi-auto-write" autocomplete="off">Summarize each new analysis automatically</label>
+      </div>
+      <p id="gsi-about"></p>
+      <section id="gi-chat" aria-label="Questions about this report">
+        <p id="gi-written" role="status" hidden></p>
+        <div id="gi-previous" hidden>
+          <button type="button" id="gi-history-toggle" aria-controls="gi-history" aria-expanded="false">Earlier answers</button>
+          <button type="button" id="gi-clear">Clear chat</button>
         </div>
+        <div id="gi-history" hidden></div>
+        <section id="gi-answer" aria-label="Latest answer" hidden>
+          <p id="gi-prompt"></p>
+          <div id="gi-response" tabindex="-1" role="status" aria-atomic="true">
+            <b id="gi-from"></b>
+            <p id="gi-advice" hidden></p>
+            <p id="gi-status"></p>
+          </div>
+        </section>
+        <div id="gi-compose">
+          <label id="gsi-focus"><span id="gsi-question-label">Your question</span>
+            <textarea id="gsi-question" rows="1" maxlength="160" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="send" placeholder="How efficient was the compression?"></textarea>
+          </label>
+          <button class="console-key" type="button" id="gi-read" aria-controls="gi-answer">Summarize</button>
+          <button class="console-key" type="button" id="gi-cancel" hidden>Stop</button>
+        </div>
+      </section>
+      <section id="gi-evidence" aria-label="Supporting measurements" hidden>
+        <h3>Supporting measurements</h3>
+        <ol id="gi-notes"></ol>
         <button class="console-key" type="button" id="gi-plan-toggle" aria-controls="gi-plan" aria-expanded="false" hidden>Plan an experiment</button>
         <section id="gi-plan" aria-label="Experiment draft" hidden>
           <label>Finding <select id="gi-pick" autocomplete="off"></select></label>
@@ -352,13 +371,12 @@
           <button class="console-key" type="button" id="gi-rates" hidden>Edit two bitrates</button>
           <small id="gi-limits"></small>
         </section>
-        <ol id="gi-notes"></ol>
       </section>
-      <button class="console-key" type="button" id="gsi-quick">Install TinyBERT · 6 MB</button>
-      <small id="gsi-quick-status" role="status" hidden></small>
-      <button id="model-open" class="console-key" type="button">Model settings</button>
-      <p id="gsi-about">Review measured notes or install TinyBERT to find the closest match to an English question. Scores stay unchanged.</p>
-      <small>Fueled by GSI 🇺🇸</small>
+      <div class="gi-install">
+        <button class="console-key" type="button" id="gsi-quick">Install TinyBERT · 6 MB</button>
+        <small id="gsi-quick-status" role="status" hidden></small>
+      </div>
+      <small class="gi-signature">Fueled by GSI 🇺🇸</small>
       <section id="gi-gap" aria-label="Visual gap review" hidden>
         <button id="gap-analyze" class="console-key" type="button">Inspect gap pictures</button>
         <div id="gap-result" hidden>
