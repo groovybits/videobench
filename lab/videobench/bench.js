@@ -1,7 +1,7 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes, nativeNoteKey, nativeNotes } from './experiment.js?v=studio023';
-import { mountBrowserModel, measuredSummary } from './gsi-browser.js?v=studio031';
-import { mountLocalService, mountPairedService } from './report-model.js?v=studio023';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio031';
+import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, measuredAnswer } from './gsi-browser.js?v=studio031';
+import { mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio031';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
@@ -1528,7 +1528,7 @@ $('gap-analyze').onclick=()=>{
     display('gap-change',evidence.changes);
     display('gap-check','Check next · '+evidence.check);
     show('gap-model',!desktop && !nativeNotes);
-    display('gap-hint',desktop || nativeNotes?'These observations use picture and timing measurements. The Apple model ranks text notes only.':
+    display('gap-hint',desktop || nativeNotes?'These observations use picture and timing measurements. The Apple model receives text only.':
         'Optional. Only this preview grid goes to an installed on-device model. No upload or download.');
     $('gap-model').disabled=false;
     show('gap-result',true);
@@ -1547,7 +1547,7 @@ $('gap-model').onclick=async()=>{
 };
 
 let guideRevision=0, guideJob=null;
-const localService=nativeNotes ? null : mountLocalService($,refreshGuide,nativeNoteKey);
+const localService=nativeNotes ? null : mountLocalService($);
 const pairedService=mountPairedService($,nativeNoteKey);
 const browserModel=mountBrowserModel($,nativeNoteKey);
 const findingPlan=mountFindingPlan($,goal=>{
@@ -1562,7 +1562,57 @@ const findingPlan=mountFindingPlan($,goal=>{
     setupRequest.focus({preventScroll:true});
     setupRequest.scrollIntoView({block:'nearest'});
 });
+let autoWrite=null;
+function stopWriting() {
+    if (autoWrite) {
+        clearTimeout(autoWrite.timer);
+        autoWrite.controller.abort();
+        autoWrite=null;
+    }
+    $('gi-written').hidden=true;
+    $('gi-written').textContent='';
+}
+function writerName() {
+    if ($('gi-model').value==='ollama') return $('gi-model').selectedOptions[0].textContent;
+    return desktop || nativeNotes?'Apple Intelligence':'the built-in browser model';
+}
+async function writeReport(question,facts,event,signal) {
+    if (event ? !event.isTrusted : !$('gi-auto-write').checked || question!=='') return null;
+    if ($('gi-model').value==='ollama') return localService?.answer(question,facts,event,signal);
+    if ($('gi-model').value!=='local') return null;
+    return desktop || nativeNotes?appleAnswer(question,facts,signal):browserAnswer(question,facts,signal);
+}
+function readings() {
+    const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]));
+    return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:desk.timingFinding()?.text};
+}
+function updateOverview() {
+    const data=readings();
+    const text=$('gi-review').hidden?'':reportOverview(data);
+    $('gi-overview').hidden=!text;
+    $('gi-facts').textContent=text;
+    if (!text || !['ollama','local'].includes($('gi-model').value) ||
+        !$('gi-auto-write').checked || extraRun || hasLiveInput()) return stopWriting();
+    const facts=reportFacts(data);
+    if (autoWrite?.result===result && autoWrite?.facts===facts) return;
+    stopWriting();
+    const job=autoWrite={controller:new AbortController(),facts,result};
+    job.timer=setTimeout(async()=>{
+        if (autoWrite!==job) return;
+        if (guideJob) {autoWrite=null;return;}
+        const note=$('gi-written');
+        note.hidden=false;
+        const name=writerName();
+        note.textContent='Writing a summary with '+name+'…';
+        const answer=await writeReport('',facts,null,job.controller.signal).catch(()=>null);
+        if (autoWrite!==job || job.result!==result || job.controller.signal.aborted) return;
+        job.done=true;
+        note.textContent=answer?'Written by '+name+' · '+answer:
+            'No usable summary from '+name+'. The measured results are above.';
+    },500);
+}
 function refreshGuide(hint) {
+    queueMicrotask(updateOverview);
     ++guideRevision;
     guideJob?.abort();
     findingPlan.clear();
@@ -1577,8 +1627,7 @@ function refreshGuide(hint) {
         $('gi-advice').textContent=(typeof hint==='string'?hint:'Measurements changed.')+' Choose Explain results again.';
     }
 }
-// Explanations are tied to measured conditions. A model can choose which
-// one comes first, never invent a cause or supply a new measurement.
+// These fixed notes and their links stay available separately from generated text.
 const guideAdvice={
     noPairs:'The previews have no confirmed match. Check that the two clips cover the same scene.',
     gap:'An unpaired preview can come from sampling. Check the pictures on both sides before concluding a frame is missing.',
@@ -1655,23 +1704,32 @@ async function explainReadings(event,rev,signal) {
     const list=$('gi-notes'), status=$('gi-status');
     list.replaceChildren();
     if (!items.length && trial.saved) { status.textContent='Saved evidence. Compare again for a fresh report.';return; }
-    if (!items.length) { status.textContent='Inspect a recording or compare two clips for more evidence.';return; }
-    const remote=$('gi-model').value==='paired';
-    const ollama=remote || $('gi-model').value==='ollama';
-    const portable=$('gi-model').value==='tinybert';
+    const evidence=readings();
+    const facts=reportFacts(evidence);
+    if (!items.length && !facts) { status.textContent='Inspect a recording or compare two clips for more evidence.';return; }
+    const mode=$('gi-model').value;
+    const remote=mode==='paired', portable=mode==='tinybert', ollama=mode==='ollama';
     const overview=event.currentTarget===$('gi-summary');
-    const evidence={result, quality:q, mux:muxReadings};
-    const summary=overview ? measuredSummary('summary',evidence) : portable && browserModel.summary(evidence);
-    const assist=portable || ollama || $('gi-model').value==='local';
-    let source=ollama?$('gi-model').selectedOptions[0].textContent:
-        (desktop || nativeNotes)?'Apple Intelligence':'the built-in browser model';
-    let first=null;
-    if (assist && !overview && !summary && items.length>=2) {
+    const question=overview?'':$('gsi-question').value.trim();
+    const summary=overview?measuredSummary('summary',evidence):measuredAnswer(question,evidence);
+    const assist=portable || remote;
+    let source=remote?$('gi-model').selectedOptions[0].textContent:writerName();
+    let first=null, written=null;
+    const writing=(ollama || mode==='local') && !overview;
+    if (writing && facts) {
         $('gi-cancel').hidden=false;
-        status.textContent=portable?'Finding relevant notes with TinyBERT…':ollama?'Asking Ollama to choose the first check…':'Checking for an on-device text model…';
-        const service=remote?pairedService:localService;
+        status.textContent='Asking '+source+' about these results…';
+        if (event.isTrusted) {
+            try {
+                if (autoWrite && !autoWrite.done) stopWriting();
+                written=await writeReport(question,facts,event,signal);
+            } catch { /* Keep the measurements visible even if the service stops. */ }
+        }
+    } else if (assist && !overview && !summary && items.length>=2) {
+        $('gi-cancel').hidden=false;
+        status.textContent=portable?'Finding relevant notes with TinyBERT…':'Asking paired Ollama to choose the first check…';
         const canceled=new Promise(resolve=>signal.addEventListener('abort',()=>{
-            if(ollama)service?.cancel();
+            if(remote)pairedService?.cancel();
             resolve(null);
         },{once:true}));
         async function rank() {
@@ -1680,17 +1738,7 @@ async function explainReadings(event,rev,signal) {
                 if (choice) source='TinyBERT · '+choice.backend;
                 return choice?.index;
             }
-            if (ollama) return service?.rank(items,event);
-            if (desktop || nativeNotes) return rankNativeNotes(items,signal);
-            if (globalThis.LanguageModel) {
-                const {prioritizeNotes}=await import('./transport-ai.js?v=studio023');
-                if(signal.aborted)return null;
-                const model=globalThis.LanguageModel;
-                return prioritizeNotes(items,{
-                    availability:()=>model.availability(modelOptions()),
-                    create:settings=>model.create({...modelOptions(),...settings})
-                },signal);
-            }
+            if (remote) return pairedService?.rank(items,event);
         }
         try {first=await Promise.race([rank(),canceled]);}
         catch { /* The measured notes are complete without inference. */ }
@@ -1702,16 +1750,31 @@ async function explainReadings(event,rev,signal) {
         assist && items.length<2?'One finding. '+(portable?'TinyBERT':'The model')+' was not needed to rank it.':
         portable?'TinyBERT could not prioritize these findings. Showing measured notes.':
         remote?'Private Ollama unavailable. Check pairing in Model settings. Showing measured notes.':
-        ollama?'Ollama could not select a check. Showing measured notes in standard order.':
-        assist?'Local model unavailable. Showing measured notes in standard order.':'Based on the available measurements.';
+        'Based on the available measurements.';
     const order=items.map((_,i)=>i);
     if(first!==null)order.unshift(...order.splice(first,1));
-    $('gi-advice').textContent=guideAdvice[nativeNoteKey(items[order[0]])] || 'Open a finding to inspect its measurements.';
-    if (summary) {
-        $('gi-advice').textContent=summary;
+    const fallback=summary || reportOverview(evidence) || facts;
+    const key=items.length?nativeNoteKey(items[order[0]]):null;
+    let answer=guideAdvice[key] || fallback;
+    if (!signal.aborted && writing) {
+        answer=written || fallback;
+        const lead=reportOverview(evidence);
+        const label=lead && written?.startsWith(lead+' ')?'Measured results with a suggested check by ':'Written by ';
+        status.textContent=written?label+source+'. Check the interpretation against the measured report.':
+            'No usable answer from '+source+'. Showing measurements. Check Model settings or try a shorter question.';
+    } else if (!signal.aborted && summary) {
+        answer=summary;
         status.textContent=overview ? 'From your measurements · No model or upload needed.' :
-            'Summary from measurements. TinyBERT ranks specific questions.';
+            'Summary from measurements. No model was needed.';
+    } else if (mode==='standard' && question) {
+        const topic=[[/audio|sound|sync|drift/,'sync'],[/vmaf|score|quality/,'vmaf'],
+            [/packet|transport|mux|pcr/,'ts'],[/gap|miss|drop|align|frame|pair/,'report']]
+            .find(([match])=>match.test(question.toLowerCase()))?.[1];
+        const i=links.findIndex(l=>l.tab===topic);
+        answer=i>=0?items[i]:fallback;
+        status.textContent=i>=0?'From your measurements.':'No direct measured answer. Showing the report overview.';
     }
+    $('gi-advice').textContent=answer;
     $('gi-advice').hidden=false;
     findingPlan.show(order.map(i=>items[i]));
     for(const i of order) {
@@ -1722,8 +1785,8 @@ async function explainReadings(event,rev,signal) {
     }
 }
 $('gi-cancel').onclick=()=>guideJob?.abort();
-$('gi-summary').onclick=$('gi-read').onclick=async event=>{
-    const button=event.currentTarget, label=button.textContent;
+async function askReport(event) {
+    const button=event.currentTarget===$('gi-summary')?$('gi-summary'):$('gi-read'), label=button.textContent;
     if (button.disabled) return;
     const rev=++guideRevision, response=$('gi-response');
     const controller=guideJob=new AbortController();
@@ -1744,6 +1807,7 @@ $('gi-summary').onclick=$('gi-read').onclick=async event=>{
         }
     } finally {
         guideJob=null;
+        if (!autoWrite && $('gi-auto-write').checked) queueMicrotask(updateOverview);
         $('gi-cancel').hidden=true;
         $('gi-read').disabled=$('gi-summary').disabled=false;
         button.textContent=label;
@@ -1756,7 +1820,35 @@ $('gi-summary').onclick=$('gi-read').onclick=async event=>{
         }
     }
 };
-$('gi-model').onchange=()=>refreshGuide('Review mode changed.');
+$('gi-summary').onclick=$('gi-read').onclick=askReport;
+$('gsi-question').onkeydown=event=>{
+    if (event.key==='Enter' && !event.isComposing) { event.preventDefault();askReport(event); }
+};
+function guideMode() {
+    const mode=$('gi-model').value, ollama=mode==='ollama';
+    const writing=ollama || mode==='local';
+    $('gi-local-controls').hidden=!writing;
+    $('gi-summary').textContent=writing?'Measured summary':'Summarize report';
+    $('gi-read').classList.toggle('primary-answer',writing);
+    $('gi-disclosure').textContent='Your question and measured facts go to '+writerName()+
+        ' on this device. Leave out personal details.';
+    $('gsi-question-label').textContent=writing?'Ask a question or leave blank for a summary':
+        mode==='tinybert'?'Search notes or ask about compression':'Ask about a measurement';
+    $('gsi-about').textContent=writing?
+        'Explain results asks the selected model. Measured summary works without a model.':
+        mode==='tinybert'?'TinyBERT finds relevant notes. Summaries and bitrate comparisons use your measurements.':
+        mode==='standard'?'Get measured answers about compression, gaps, audio or VMAF. Open Model settings for a written interpretation where available.':
+        'This mode prioritizes existing notes. Summaries use the measured results.';
+}
+guideMode();
+$('gi-model').onchange=()=>{
+    stopWriting();
+    $('gi-auto-write').checked=false;
+    $('gsi-question').value='';
+    guideMode();
+    refreshGuide('Review mode changed.');
+};
+$('gi-auto-write').onchange=updateOverview;
 $('gsi-question').addEventListener('input',()=>{
     if (!$('gi-answer').hidden) refreshGuide('Question changed.');
 });
@@ -1925,7 +2017,7 @@ async function afterMeasurement(data,inspect) {
                 reportLine('report-quality','VMAF incomplete · Check the VMAF panel','vmaf');
         }
     } finally {
-        if (extraRun===run) extraRun=null;
+        if (extraRun===run) { extraRun=null; updateOverview(); }
     }
 }
 const meter = mountPacketMonitor(desktop, {

@@ -173,10 +173,9 @@ private final class NoteBridge: NSObject, WKScriptMessageHandlerWithReply {
             reply(NativeNoteModel.availability, nil)
             return
         }
-        guard op == "rankNotes", data.count == 2, let keys = data["keys"] as? [String],
-              (2...7).contains(keys.count), ranking == nil else { reply(NSNull(), nil); return }
+        guard ranking == nil, let request = NativeNoteModel.Request(data) else { reply(NSNull(), nil); return }
         ranking = Task { @MainActor [weak self] in
-            let result = await NativeNoteModel.rank(keys)
+            let result = await request.response()
             guard !Task.isCancelled, let self else { reply(NSNull(), nil); return }
             self.ranking = nil
             if let result { reply(result, nil) } else { reply(NSNull(), nil) }

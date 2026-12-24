@@ -88,11 +88,15 @@ require('./local-player.cjs')(async page=>{
     await page.locator('#gi-notes li').first().waitFor();
     assert.equal((await calls()).filter(c=>c.create).length,2);
 
-    // The Mac branch must never offer the browser download or send any
-    // actual note text. The native model can supply just one in-range index.
+    // Native setup must not download browser weights. Text explanations and
+    // fixed-category ranking use separate reply shapes.
     await page.addInitScript(()=>{
         const state=window.nativeTest={calls:[],status:'disabled',choice:1};
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(message) {
+            if (message.op==='answerReport') {
+                state.input=message;
+                return 'Check the bitrate of both files.';
+            }
             if (!['modelAvailability','rankNotes'].includes(message.op)) return false;
             state.calls.push(message);
             return message.op==='modelAvailability'?state.status:state.choice;
@@ -121,5 +125,15 @@ require('./local-player.cjs')(async page=>{
     const capability={op:'modelAvailability'}, rank={op:'rankNotes',keys:['gap','muxError']};
     assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability,capability,rank,rank]);
     assert.deepEqual(await calls(),[]);
-    console.log('PASS opt-in setup, progress, refresh, failure, measured fallback and native text-only ranking');
+    await q('options-close').click();
+    const textAnswer=await page.evaluate(async()=>{
+        const {appleAnswer}=await import('./report-model.js');
+        const ask=q=>appleAnswer(q,'A used 20 kb/s.',new AbortController().signal);
+        return [await ask('What should I compare?'),await ask('private.mov')];
+    });
+    assert.deepEqual(textAnswer,['Check the bitrate of both files.',null]);
+    assert.deepEqual(await page.evaluate(()=>nativeTest.input),{
+        op:'answerReport',question:'What should I compare?',evidence:'A used 20 kb/s.'
+    });
+    console.log('PASS opt-in setup, progress, refresh, failure, measured fallback and native text answers');
 });

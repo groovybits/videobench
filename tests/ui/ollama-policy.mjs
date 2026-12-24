@@ -1,0 +1,93 @@
+// Local service boundary. A fake worker records only calls authorized by
+// the page. The companion browser test intercepts all actual HTTP requests.
+import assert from 'node:assert/strict';
+import {mountLocalService} from '../../lab/videobench/report-model.js';
+
+const controls=new Map();
+function $(id) {
+    if(!controls.has(id)) controls.set(id,new EventTarget());
+    return controls.get(id);
+}
+let requests=0,stopped=0;
+globalThis.Worker=class {
+    postMessage(data) {
+        requests++;
+        if (data.question!=='wait') queueMicrotask(()=>this.onmessage({data:'A reply'}));
+    }
+    terminate(){stopped++;}
+};
+globalThis.location=new URL('https://example.invalid/videobench/');
+assert.equal(mountLocalService($),null,'public pages must not initiate local requests');
+globalThis.location=new URL('http://127.0.0.1:8383/videobench/');
+$('gi-model').querySelector=()=>$('option');
+const service=mountLocalService($);
+let changes=0;
+$('gi-model').addEventListener('change',()=>{changes++;});
+$('ollama-model').value='mock:latest';
+$('ollama-model').onchange();
+assert.equal(changes,1);
+assert.equal($('gi-model').value,'ollama');
+
+const click={type:'click',isTrusted:true};
+const evidence='A 50 MB, B 25 MB. B is 50% smaller.';
+for(const [question,userEvent] of [['',null],['',undefined],['anything',null],['foo',{type:'click',isTrusted:false}],
+    ['foo',{type:'keydown',key:'x',isTrusted:true}],['q'.repeat(161),click],['/Users/example/demo.ts',click]]) {
+    assert.equal(await service.answer(question,evidence,userEvent),null);
+}
+for (const invalid of ['','x'.repeat(3201),'https://example.invalid/','private.mov','file:///home/test/foo.mp4']) {
+    assert.equal(await service.answer('summarize',invalid,click),null);
+}
+$('gi-auto-write').checked=true;
+assert.equal(await service.answer('do not send this',evidence,null),null);
+assert.equal(await service.answer('',evidence,{type:'click',isTrusted:false}),null);
+assert.equal(requests,0);
+assert.equal(await service.answer('',evidence,null),'A reply');
+$('gi-auto-write').checked=false;
+const abort=new AbortController();
+const active=service.answer('wait',evidence,click,abort.signal);
+abort.abort();
+assert.equal(await active,null);
+assert.equal(await service.answer('wait',evidence,click,abort.signal),null);
+const pending=service.answer('wait',evidence,click);
+$('gi-model').value='standard';
+$('gi-model').dispatchEvent(new Event('change'));
+assert.equal(await pending,null);
+assert.equal(await service.answer('question',evidence,click),null);
+assert.equal(requests,3);
+assert.equal(stopped,requests);
+console.log('PASS local-only Ollama consent, automatic mode, input limits, abort and model switch');
+
+// Exercise the real worker with intercepted, synthetic loopback responses.
+globalThis.DedicatedWorkerGlobalScope=class {};
+globalThis.self=new DedicatedWorkerGlobalScope();
+let offered,submitted,reply;
+self.postMessage=value=>{reply=value;};
+globalThis.fetch=async(url,options)=>{
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    if(url==='http://127.0.0.1:11434/api/show')
+        return Response.json({details:{format:'gguf'},capabilities:['completion']});
+    assert.equal(url,'http://127.0.0.1:11434/api/chat');
+    submitted=JSON.parse(options.body).messages[1].content;
+    return Response.json({done:true,message:{content:JSON.stringify({answer:offered})}});
+};
+await import('../../lab/videobench/report-model.js?policy-worker');
+const lead='B’s average file bitrate is 50% lower than A’s. No VMAF score is available for this comparison.';
+const facts=lead+'\nWhole-file rates in kb/s. A 1000, B 500.';
+const run=async(question,answer,model='qwen2.5:0.5b')=>{
+    offered=answer;
+    await self.onmessage({data:{action:'answer',model,question,evidence:facts}});
+    return reply;
+};
+const tip='Inspect fine texture in motion.';
+assert.equal(await run('',tip),tip);
+assert.equal(await run('Summarize compression efficiency',tip),lead+' '+tip);
+assert.equal(await run('Summarize compression efficiency','A is 50% lower.'),null);
+for (const question of ['Summarize the audio drift','What would I change in the encoder?']) {
+    assert.equal(await run(question,tip),tip);
+    assert(submitted.includes(facts) && submitted.includes(question));
+}
+assert.equal(await run('Summarize the compression efficiency',tip,'larger:8b'),tip);
+assert(submitted.includes(facts));
+assert.equal(await run('Was there loss?','VMAF was 99.0.'),null);
+console.log('PASS small-model compression check, automatic report and unrestricted technical questions');

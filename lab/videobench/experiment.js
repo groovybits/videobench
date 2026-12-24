@@ -461,25 +461,25 @@ export function mountFindingPlan($,edit) {
     }};
 }
 
-// The iOS target exposes model ranking alone. Do not use this capability
+// The iOS target exposes a text-only model bridge. Do not use this capability
 // check to enable any desktop-only media or filesystem operations.
 export const nativeNotes=globalThis.webkit?.messageHandlers?.videoBenchNotes;
 function modelBridge() {
     return nativeNotes || globalThis.webkit?.messageHandlers?.videoBenchCapture;
 }
-async function nativeModelRequest(request,signal) {
+export async function nativeModelRequest(request,signal) {
     const bridge=modelBridge();
     if (!bridge || signal?.aborted) return null;
     let timer,stop;
     try {
         const timeout=new Promise(resolve=>{
             stop=()=>{
-                if (request.op==='rankNotes') {
+                if (request.op==='rankNotes' || request.op==='answerReport') {
                     try { Promise.resolve(bridge.postMessage({op:'cancelRank'})).catch(()=>{}); } catch {}
                 }
                 resolve(null);
             };
-            timer=setTimeout(stop,12000);
+            timer=setTimeout(stop,request.op==='answerReport'?30000:12000);
             signal?.addEventListener('abort',stop,{once:true});
         });
         return await Promise.race([bridge.postMessage(request),timeout]);
@@ -505,8 +505,8 @@ export function mountModelSetup($) {
         ['downloading','downloading'],['unavailable','unavailable']]);
     const native=!!modelBridge();
     $('model-help').textContent=native ?
-        'Measured notes work without a model. Apple Intelligence can rank them by the type of finding on this device.' :
-        'Measured notes work on this device. Built-in models can suggest a first check. Optional downloads may use several GB.';
+        'Measured notes work without a model. Apple Intelligence can answer questions using measured facts on this device.' :
+        'Measured notes work on this device. A supported built-in text model can answer questions about the report. Optional downloads may use several GB.';
     const result=$('model-result'), action=$('model-action'), use=$('model-use');
     let request=null, attempts=0, ready=false;
     async function refresh(message='',manual=false) {
@@ -527,7 +527,7 @@ export function mountModelSetup($) {
                 const state=await nativeModelRequest({op:'modelAvailability'});
                 ready=state==='available';
                 const messages=new Map([
-                    ['available','Text · ready. Apple Intelligence can prioritize your findings.'],
+                    ['available','Text · ready. Apple Intelligence can explain your measurements.'],
                     ['disabled','Apple Intelligence is off. You can enable it in '+(nativeNotes?'Settings':'System Settings')+' → Apple Intelligence & Siri.'],
                     ['preparing','The on-device model is not ready. Check again later.'],
                     ['ineligible','This device is not eligible for Apple Intelligence.'],
@@ -538,7 +538,7 @@ export function mountModelSetup($) {
             }
             const model=globalThis.LanguageModel;
             if (typeof model?.availability!=='function' || typeof model.create!=='function') {
-                status.textContent='The browser model API is unavailable here. This check cannot detect Apple Intelligence on an iPhone. Use TinyBERT above or keep measured notes.';
+                status.textContent='The browser model API is unavailable here. This check cannot detect Apple Intelligence on an iPhone. Use measured answers for summaries and bitrate comparisons. TinyBERT can search notes.';
                 return;
             }
             const options=[modelOptions(),modelOptions(true)];
@@ -567,7 +567,7 @@ export function mountModelSetup($) {
             } else if (!states.includes('available')) {
                 status.textContent+=' Try desktop Chrome on a supported computer with enough free space.';
             }
-            if (ready) status.textContent+=' You can use this model to prioritize findings.';
+            if (ready) status.textContent+=' You can use this model to explain the results.';
             if (states[1]==='available') status.textContent+=' Use Ask local vision model after inspecting a gap.';
         } catch {
             status.textContent='Unable to check model support. Retry or use measured notes.';

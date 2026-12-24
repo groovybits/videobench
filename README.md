@@ -2,7 +2,7 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.3.0](CHANGELOG.md#videobench-030)** · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.3.1](CHANGELOG.md#videobench-031)** · [Suite downloads 0.3.0](CHANGELOG.md#perception-studio-030) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
@@ -25,11 +25,11 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 
 **Fueled by GSI 🇺🇸**
 
-[Choose your checks](https://ensomnia.net/lab/videobench/#analyzers). Tap **Everything**, read the proposed settings and choose **Apply settings → Done**. Look for a hitch in motion, a late sound or a change in detail, then inspect the corresponding measurements. No model setup is needed. On the current main branch, you can also [use a local Ollama model](ANALYZERS.md#use-ollama) in the Mac app or a local browser installation.
+[Choose your checks](https://ensomnia.net/lab/videobench/#analyzers). Tap **Everything**, review the settings and choose **Apply settings → Done**. Compare two clips and open **Report**. **Results at a glance** appears automatically on phones and computers, even without a model. It shows how much of each preview matched and, when available, how many pairs contributed to VMAF.
 
-**On your phone or computer** open [GSI 🇺🇸 setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. VideoBench verifies TinyBERT and selects it automatically. After a comparison, ask a question in **Report → GSI 🇺🇸**, then tap **Explain results**. The model finds the closest report entry. For an overview, choose **Summarize report**. It uses the measured results and works without a model.
+**Did the smaller file keep the detail?** Open **Report → GSI 🇺🇸** and ask “How efficient was this encode?” An [installed browser text model](ANALYZERS.md#other-model-options), Apple Intelligence in the native app or [local Ollama](ANALYZERS.md#use-ollama) can write an answer from the measurements. [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) helps find an existing note. **Summarize report** works without a model.
 
-The [analyzers](ANALYZERS.md) show observations from your clips. Optional local models can flag packet error patterns or bring a relevant observation to the top. Open **Report → GSI 🇺🇸 → Explain results** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.
+Choose **Explain results** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.
 
 **Plan an experiment** appears when GSI 🇺🇸 has a finding to investigate. Choose a finding, read the suggested test and review the settings in **Edit in Analyzers** or **Edit two bitrates** when available. Opening the draft starts no jobs.
 

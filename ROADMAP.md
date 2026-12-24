@@ -4,7 +4,7 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
-**Player update · [VideoBench 0.3.1](CHANGELOG.md#videobench-031)** · Compare phone recordings from file timestamps. Summarize measurements and locate saved tapes directly in the player.
+**Player update · [VideoBench 0.3.1](CHANGELOG.md#videobench-031)** · Compare phone recordings from file timestamps. Read an automatic overview, [ask a local model](ANALYZERS.md#use-ollama) about the encode and locate saved tapes directly in the player.
 
 ### 0.3.0 · One working studio
 
@@ -34,7 +34,7 @@ Improve FrameAlign and the FFmpeg filter together on representative frame-rate c
 
 Make first run, installation, updates, recovery, accessibility, privacy, licenses and support clear across the website, desktop and containers. Rehearse a clean install and an upgrade that keep tapes intact. Verify published builds and documentation against the same revision. Start free. Explore the lowest-friction iOS route using the existing player and local file workflows. Decide whether a native app is practical before committing to a store submission. Leave room for optional paid capabilities later.
 
-Two first-run improvements are planned. **GSI 🇺🇸** should answer a question from selected measurements and point to the supporting evidence. Start with a local generative model. Require explicit consent for any hosted provider and show what would leave the device. **TapeDeck** should guide setup of a private library, a MinIO connection test and a verified backup and restore through the native service. Keep bucket credentials out of browser pages.
+Two first-run improvements are planned. **GSI 🇺🇸** should link each written explanation directly to its supporting measurements and make local model setup easier. Require explicit consent for any hosted provider and show what would leave the device. **TapeDeck** should guide setup of a private library, a MinIO connection test and a verified backup and restore through the native service. Keep bucket credentials out of browser pages.
 
 **0.5 is ready when** a new user can complete an example, compare a personal recording, understand the limits of the report and recover saved work using only the public instructions. Record the supported mobile path and any outstanding store requirements.
 
@@ -63,7 +63,7 @@ Two first-run improvements are planned. **GSI 🇺🇸** should answer a questio
 | [FrameAlign](https://github.com/groovybits/framealign) | Rust frame matching for the CLI and shared engine. Keep matched pairs, gaps and source timestamps. |
 | [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign) | Use the Rust-backed `framealign` filter or the native `phalign` filter in a graph. Send synchronized outputs on to other filters. |
 
-GSI 🇺🇸 helps choose checks and explain evidence inside the bench. The bench uses local rules, a small optional packet classifier and, where available, an installed language model to prioritize measured observations. Use [Inspect gap pictures](ANALYZERS.md#inspect-gap-pictures) to review the unpaired previews and their verified boundaries. An installed image-capable browser model can suggest a visual check on request. The metrics and comparisons work without a model.
+GSI 🇺🇸 helps choose checks and explain evidence inside the bench. The bench uses local rules, a small optional packet classifier and, where available, an installed language model to explain measured observations. Use [Inspect gap pictures](ANALYZERS.md#inspect-gap-pictures) to review the unpaired previews and their verified boundaries. An installed image-capable browser model can suggest a visual check on request. The metrics and comparisons work without a model.
 
 **The MVP is stable 0.2.0.** A user should be able to ask why an encode looks worse, review a measured explanation, try a change and save a reproducible comparison. The same project should reopen after an upgrade. Additional matching research belongs on separate branches after MVP.
 

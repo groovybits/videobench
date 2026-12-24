@@ -962,6 +962,14 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #options-view #ai-backend{min-width:0;flex:1;padding:6px;border-radius:4px;border:1px solid #526a72;background:#102329;color:#dcf7f3;font:600 .84rem/1.3 system-ui}
 #ts-patterns p{margin:6px 0;border-left:2px solid var(--aqua);background:#0d242a;padding:8px 10px;font:500 .8rem/1.45 system-ui;color:#c8efe9}
 #ts-patterns #pattern-b{border-color:#ffb385}
+#gi-overview{padding:10px 12px;margin:0 0 7px;border:1px solid #45636a;border-left:3px solid var(--aqua);border-radius:5px;background:#0f2129;color:#e0eff2;font:500 .84rem/1.45 system-ui;overflow-wrap:anywhere}
+#gi-overview b{color:var(--aqua)}
+#gi-overview p{margin:4px 0 0}
+#gi-overview #gi-written{border-top:1px solid #42616a;padding-top:6px}
+#gi-overview[hidden],#gi-overview [hidden],#gi-review #gi-local-controls[hidden],#gi-review #gsi-about[hidden]{display:none}
+#gi-review #gi-local-controls label{display:grid;grid-template-columns:auto 1fr;min-height:36px}
+#gi-review #gi-read.primary-answer{background:var(--aqua);color:#102626;text-shadow:none}
+#gi-review #gi-auto-write{width:18px;height:18px;accent-color:var(--aqua)}
 #gi-review{background:#0f2129;color:#d8e4e8;border:1px solid #45636a;border-radius:5px;padding:8px 10px;margin:0 0 7px;font:500 .8rem/1.42 system-ui}
 #gi-review[hidden]{display:none}
 #gi-review summary{font:650 .8rem/1.55 var(--mono);color:var(--aqua);cursor:pointer}

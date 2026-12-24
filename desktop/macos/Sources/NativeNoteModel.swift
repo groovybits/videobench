@@ -5,8 +5,8 @@ import FoundationModels
 #endif
 
 // Share this file directly between native macOS and iOS targets.
-// Only these measured conditions can reach the on-device model. Page text,
-// media, paths and user prompts are never part of a request.
+// Ranking accepts fixed categories. Explanations use only the short question
+// and the player's numeric evidence. Never pass media or a deck object.
 enum NativeNoteModel {
     private static let notes = [
         "noPairs": "No matching pictures were accepted.",
@@ -33,6 +33,67 @@ enum NativeNoteModel {
         }
         #endif
         return "unsupported"
+    }
+
+    enum Request {
+        case rank([String])
+        case answer(String, String)
+
+        init?(_ message: [String: Any]) {
+            switch message["op"] as? String {
+            case "rankNotes":
+                guard message.count == 2, let keys = message["keys"] as? [String],
+                      (2...7).contains(keys.count) else { return nil }
+                self = .rank(keys)
+            case "answerReport":
+                guard message.count == 3, let question = message["question"] as? String,
+                      let evidence = message["evidence"] as? String,
+                      NativeNoteModel.validText(question, limit: 160),
+                      NativeNoteModel.validText(evidence, limit: 3200),
+                      !evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                self = .answer(question, evidence)
+            default: return nil
+            }
+        }
+
+        @MainActor func response() async -> Any? {
+            switch self {
+            case .rank(let keys): return await NativeNoteModel.rank(keys)
+            case .answer(let question, let evidence):
+                return await NativeNoteModel.answer(question: question, evidence: evidence)
+            }
+        }
+    }
+
+    // Use the same UTF-16 unit limits as the player. Reject locations and
+    // common media names even if an unexpected message bypasses the UI.
+    private static func validText(_ text: String, limit: Int) -> Bool {
+        guard text.utf16.count <= limit else { return false }
+        let excluded = #"(?i)\b(?:https?|file|blob|data):|(?:^|\s)(?:/|~/|[a-z]:\\)|\.(?:mov|mp4|mkv|mxf|webm|ts|m2ts|mts|avi|wav|mp3)\b|[<>\x00-\x09\x0b-\x1f\x7f]"#
+        return text.range(of: excluded, options: .regularExpression) == nil
+    }
+
+    private static func answer(question: String, evidence: String) async -> String? {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, macOS 26.0, *), !Task.isCancelled, availability == "available" {
+            let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: """
+                Answer a question about a video comparison in two or three short sentences of plain English.
+                Use only the measured evidence and quote numbers exactly. Say when evidence is missing.
+                Preview gaps alone do not prove lost frames. VMAF only covers matched pictures.
+                Suggest a useful check. No links, markup or commands.
+                """)
+            let query = question.trimmingCharacters(in: .whitespacesAndNewlines)
+            let prompt = "Measured evidence:\n" + evidence + "\nQuestion: " + (query.isEmpty ? "Summarize the results." : query)
+            do {
+                let result = try await session.respond(to: prompt,
+                    options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 240))
+                let text = result.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !Task.isCancelled, !text.isEmpty, validText(text, limit: 1200) else { return nil }
+                return text
+            } catch { return nil }
+        }
+        #endif
+        return nil
     }
 
     static func rank(_ keys: [String]) async -> Int? {

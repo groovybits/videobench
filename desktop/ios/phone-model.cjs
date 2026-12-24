@@ -30,15 +30,15 @@ async function run() {
             return route.abort();
         });
         await page.addInitScript(()=>{
-            const test=window.testPhone={state:'disabled',index:1,calls:[]};
+            const test=window.testPhone={state:'disabled',answer:'The recording contains 137 packets.',calls:[]};
             Object.defineProperty(window,'webkit',{value:{messageHandlers:{videoBenchNotes:{
                 async postMessage(message) {
                     test.calls.push(message);
-                    if(message.op==='rankNotes' && test.hold) {
+                    if(message.op==='answerReport' && test.hold) {
                         test.hold=false;
                         return new Promise(resolve=>{test.finishLate=resolve;});
                     }
-                    return message.op==='modelAvailability'?test.state:test.index;
+                    return message.op==='modelAvailability'?test.state:test.answer;
                 }
             }}}});
         });
@@ -64,27 +64,44 @@ async function run() {
         if (!await q('gi-review').evaluate(el=>el.open)) await page.locator('#gi-review summary').click();
         const notes=async()=>{
             await q('gi-read').click();
-            await q('gi-read').filter({hasText:'Explain results'}).waitFor();
+            await page.locator('#gi-read:enabled').waitFor();
             return q('gi-notes').locator('li').allTextContents();
         };
+        assert.match(await q('gi-facts').innerText(),/137 packets/);
+        assert(!await q('gi-auto-write').isChecked());
+        const question='How many packets were recorded?';
+        await q('gsi-question').fill(question);
         await page.evaluate(()=>{testPhone.hold=true;});
         await q('gi-read').click();
         await page.waitForFunction(()=>!!testPhone.finishLate);
         await q('gi-cancel').click();
         await q('gi-status').filter({hasText:/Review canceled/}).waitFor();
         assert.match(await q('gi-notes').locator('li').first().textContent(),/137 packets/);
-        const sorted=await notes();
-        assert.match(await q('gi-status').innerText(),/Apple Intelligence/);
-        await page.evaluate(()=>testPhone.finishLate(0));
-        assert.deepEqual(await q('gi-notes').locator('li').allTextContents(),sorted);
-        assert.match(sorted[0],/37 extra bytes/);
-        assert.match(sorted[1],/137 packets/);
-        await page.evaluate(()=>{testPhone.index=42;});
-        assert.deepEqual(await notes(),[sorted[1],sorted[0]]);
-        const availability={op:'modelAvailability'}, rank={op:'rankNotes',keys:['muxClear','tail']};
-        assert.deepEqual(await calls(),[availability,availability,rank,{op:'cancelRank'},rank,rank]);
+        const measured=await notes();
+        assert.match(await q('gi-status').innerText(),/Written by Apple Intelligence/);
+        await page.evaluate(()=>testPhone.finishLate('Late answer.'));
+        assert.equal(await q('gi-advice').innerText(),'The recording contains 137 packets.');
+        assert.match(measured[0],/137 packets/);
+        assert.match(measured[1],/37 extra bytes/);
+        await page.evaluate(()=>{testPhone.answer='There are 99999 packets.';});
+        assert.deepEqual(await notes(),measured);
+        assert.match(await q('gi-status').innerText(),/No usable answer/);
+        assert.doesNotMatch(await q('gi-advice').innerText(),/99999/);
+        const messages=await calls();
+        const availability={op:'modelAvailability'};
+        const {evidence}=messages[2];
+        assert.match(evidence,/137 packets/);
+        assert.doesNotMatch(evidence,/example|private|blob:|file:|https?:/);
+        const answer={op:'answerReport',question,evidence};
+        assert.deepEqual(messages,[availability,availability,answer,{op:'cancelRank'},answer,answer]);
+        await page.evaluate(()=>{testPhone.answer='The recording ends with 37 extra bytes.';});
+        await q('gi-auto-write').check();
+        await q('gi-written').filter({hasText:/Apple Intelligence.*37 extra bytes/}).waitFor();
+        assert.deepEqual((await calls()).at(-1),{...answer,question:''});
+        await q('gi-auto-write').uncheck();
+        assert(await q('gi-written').isHidden());
         assert.deepEqual(errors,[]);
-        console.log('PASS phone-only model setup, category routing, cancel, restart, late result rejection, fallback and local requests in mobile WebKit');
+        console.log('PASS phone-only model setup, free-form answers, automatic summary, cancel, restart, late result rejection, fallback and local requests in mobile WebKit');
     } finally { server.kill(); await browser?.close(); }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

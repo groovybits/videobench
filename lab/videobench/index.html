@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=studio024">
+<link rel="stylesheet" href="./console.css?v=studio031">
 <link rel="stylesheet" href="./cadence.css?v=console1">
 <script type="module" src="./bench.js?v=studio031"></script>
 </head>
@@ -69,7 +69,7 @@
     </div>
     <section id="gsi" aria-labelledby="gsi-install-label">
       <strong id="gsi-install-label">GSI 🇺🇸 · Find a report detail</strong>
-      <p>Ask about sound, picture or packet errors. TinyBERT puts a relevant finding first. Your question and video stay on this device.</p>
+      <p>For written answers, open More models below. TinyBERT only searches existing notes about sound, picture or packets.</p>
       <button type="button" class="console-key" id="gsi-install">Install model · 6 MB</button>
       <progress id="gsi-progress" aria-label="TinyBERT installation" max="100" hidden></progress>
       <p role="status" id="gsi-download"></p>
@@ -100,7 +100,7 @@
       </div>
       <div id="ollama-setup" hidden>
         <b>Use Ollama on this computer</b>
-        <p>Find models on port 11434. Choose one to rank checks when you press Explain results. Only types of findings go to Ollama. Use a trusted local service with cloud features off.</p>
+        <p>Choose a local model to answer questions and write report summaries. Use a trusted Ollama service on port 11434 with cloud features off. Only your question and measured facts go to this service.</p>
         <a href="https://github.com/groovybits/videobench/blob/main/ANALYZERS.md#use-ollama" target="_blank" rel="noopener">Start a local model</a>
         <button class="console-key" id="ollama-find" type="button">Find models</button>
         <select id="ollama-model" aria-label="Ollama model" autocomplete="off" disabled><option value="">Choose a model…</option></select>
@@ -305,6 +305,11 @@
       <button class="console-key" id="offer-add" type="button">Add VMAF</button>
       <button class="console-key" id="offer-later" type="button">Later</button>
     </div>
+    <section id="gi-overview" aria-labelledby="gi-title" hidden>
+      <b id="gi-title">Results at a glance</b>
+      <p id="gi-facts"></p>
+      <p id="gi-written" role="status" hidden></p>
+    </section>
     <section id="extra-report" aria-label="Additional measurements" hidden>
       <div id="report-mux-a" hidden></div>
       <div id="report-mux-b" hidden></div>
@@ -312,16 +317,20 @@
       <div id="report-quality" hidden></div>
     </section>
     <details id="gi-review" hidden>
-      <summary>GSI 🇺🇸 · What should I check?</summary>
+      <summary>GSI 🇺🇸 · Ask about these results</summary>
       <label>Review mode <select id="gi-model" autocomplete="off">
-        <option value="standard">Measured notes</option><option value="local">Built-in language model</option>
+        <option value="standard">Measured answers</option><option value="local">Built-in language model</option>
         <option value="tinybert" disabled hidden>TinyBERT · local</option>
         <option value="ollama" disabled hidden>Ollama</option>
         <option value="paired" disabled hidden>Private Ollama</option>
       </select></label>
       <p id="paired-disclosure" hidden>Explain results sends finding types to your paired computer. Your videos and questions stay here.</p>
-      <label id="gsi-focus" hidden>Ask about a finding in English
-        <input id="gsi-question" type="text" maxlength="160" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" placeholder="Try “Why is the sound late?”">
+      <div id="gi-local-controls" hidden>
+        <p id="gi-disclosure">Your question and measured facts go to the selected model. Leave out personal details.</p>
+        <label><input type="checkbox" id="gi-auto-write" autocomplete="off">Write a summary after each analysis</label>
+      </div>
+      <label id="gsi-focus"><span id="gsi-question-label">Ask about a measurement</span>
+        <input id="gsi-question" type="text" maxlength="160" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" placeholder="How efficient was the compression?">
       </label>
       <button class="console-key" type="button" id="gi-summary" aria-controls="gi-answer">Summarize report</button>
       <button class="console-key" type="button" id="gi-read" aria-controls="gi-answer">Explain results</button>
@@ -345,7 +354,7 @@
         </section>
         <ol id="gi-notes"></ol>
       </section>
-      <button class="console-key" type="button" id="gsi-quick">Install model · 6 MB</button>
+      <button class="console-key" type="button" id="gsi-quick">Install TinyBERT · 6 MB</button>
       <small id="gsi-quick-status" role="status" hidden></small>
       <button id="model-open" class="console-key" type="button">Model settings</button>
       <p id="gsi-about">Review measured notes or install TinyBERT to find the closest match to an English question. Scores stay unchanged.</p>

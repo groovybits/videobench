@@ -489,7 +489,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let side = data["side"] as? String ?? ""
         switch op {
-        case "modelAvailability", "rankNotes", "cancelRank":
+        case "modelAvailability", "rankNotes", "answerReport", "cancelRank":
             guard let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
             else { reply(nil, "Unavailable"); return }
             if op == "cancelRank" {
@@ -504,14 +504,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 reply(NativeNoteModel.availability, nil)
                 return
             }
-            guard data.count == 2, let keys = data["keys"] as? [String], (2...7).contains(keys.count),
-                  ranking == nil else { reply(NSNull(), nil); return }
+            guard ranking == nil, let request = NativeNoteModel.Request(data) else { reply(NSNull(), nil); return }
             ranking = Task { @MainActor [weak self] in
-                let index = await NativeNoteModel.rank(keys)
+                let result = await request.response()
                 guard !Task.isCancelled, let self else { reply(NSNull(), nil); return }
                 self.ranking = nil
-                guard let index else { reply(NSNull(), nil); return }
-                reply(index, nil)
+                reply(result ?? NSNull(), nil)
             }
             return
         case "transportChunk":

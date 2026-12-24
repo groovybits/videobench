@@ -3,7 +3,8 @@
 ## VideoBench 0.3.1
 
 * **Compare a phone recording with its encode.** The browser reads local MOV pairs and copies made in the player using the same FFmpeg decoder and picture fingerprints used by the offline quality check. This avoids gaps caused by missed screen updates. Both decks return to playback together if direct decoding is unavailable. The report identifies the fallback. VMAF remains optional.
-* **Read the measurements.** In Report → GSI 🇺🇸 choose **Summarize report** without a model, or type “Summary please” in TinyBERT mode. Compare preview counts with full-file VMAF coverage and see whether audio was measured. TinyBERT ranks notes for specific questions.
+* **Read the overview.** Report automatically summarizes the measurements, including preview coverage, comparable file bitrates and any full-file VMAF results. **Summarize report** works without a model.
+* **Ask about the encode.** In **Report → GSI 🇺🇸**, an installed browser text model, Apple Intelligence in the native app or [local Ollama](ANALYZERS.md#use-ollama) can answer a question even with one finding. Local Ollama can also write summaries automatically if you opt in. TinyBERT searches existing findings. Measured notes remain available if a model fails.
 * **Find your tapes.** Open TapeDeck → **Where are my tapes?** for instructions on browser storage, Mac folders and [private MinIO backups](INSTALL.md#choose-where-to-keep-a-tape).
 * [Repeat the portrait, missing picture and HLG checks](tests/ui/phone-compare.cjs) with generated clips. Browser testing uses Chromium and WebKit. The Mac app uses the same interface and retains native decoding. The suite download stays at 0.3.0.
 

@@ -60,14 +60,11 @@ export function measuredSummary(question,{result,quality:q,mux={}}) {
 export function mountBrowserModel($,noteKey) {
     const mode=$('gi-model'), option=mode.querySelector('[value="tinybert"]');
     const install=$('gsi-install'), quick=$('gsi-quick'), remove=$('gsi-remove');
-    const question=$('gsi-question'), ask=$('gsi-focus');
+    const question=$('gsi-question');
     const message=$('gsi-download'), report=$('gsi-quick-status'), meter=$('gsi-progress');
     let worker=null, pending=null, state='idle', backend='', stored=false, generation=0;
     function info(text) {
         message.textContent=text;
-        $('gsi-about').textContent=state==='ready'?
-            'Type “Summary” for the measured results. TinyBERT ranks notes for specific questions. It cannot diagnose a cause or change a score.':
-            'Review measured notes or install TinyBERT to find the closest match to an English question. Scores stay unchanged.';
         report.textContent=state==='ready'?'':text;
         report.hidden=!report.textContent;
     }
@@ -75,11 +72,11 @@ export function mountBrowserModel($,noteKey) {
         const ready=state==='ready', loading=state==='loading';
         option.disabled=option.hidden=!ready;
         option.textContent='TinyBERT · '+(backend||'local');
-        ask.hidden=!ready || mode.value!=='tinybert';
         quick.hidden=ready;
-        install.hidden=ready && !ask.hidden;
+        install.hidden=ready && mode.value==='tinybert';
         install.textContent=quick.textContent=loading?'Cancel':ready?'Use TinyBERT':
             state==='failed'?'Retry model install':'Install model · 6 MB';
+        if (!ready && !loading && state!=='failed') quick.textContent='Install TinyBERT · 6 MB';
         remove.hidden=!ready && !stored;
         remove.disabled=loading;
         meter.hidden=!loading;
@@ -195,10 +192,6 @@ export function mountBrowserModel($,noteKey) {
     mode.addEventListener('change',()=>{
         if (state==='ready') render(status());
     });
-    question.placeholder='Try “Summary” or “Why is the sound late?”';
-    question.onkeydown=e=>{
-        if (e.key==='Enter' && !e.isComposing) { e.preventDefault(); $('gi-read').click(); }
-    };
     if (!globalThis.isSecureContext || !globalThis.WebAssembly || !globalThis.Worker || !globalThis.crypto?.subtle) {
         install.hidden=quick.hidden=true;
         info('The local model needs a secure connection, WebAssembly and browser workers.');
@@ -216,7 +209,6 @@ export function mountBrowserModel($,noteKey) {
     }
     let draining=null;
     return {
-        summary:data=>measuredSummary(question.value,data),
         async rank(items,signal) {
             // A session-only model has no cached copy. Let an abandoned
             // request drain before reusing that worker, without redownloading.
@@ -259,4 +251,103 @@ export function mountBrowserModel($,noteKey) {
             return {index:reply.index,backend};
         }
     };
+}
+
+// Keep rate comparisons on the originals. Duration may differ by one
+// estimated final frame. A TS playback copy is not a measure of its source.
+function fileRates(r) {
+    if (!r?.pairs?.length || r.reason || r.proxy) return null;
+    const decks=[r.metadata?.[0],r.metadata?.[1]];
+    const whole=decks.every((m,i)=>m && !m.remote && !m.ts && !r.partial?.[i] && !r.truncated?.[i] &&
+        Number.isSafeInteger(m.bytes) && m.bytes>0 && Number.isFinite(m.duration) && m.duration>0 &&
+        (m.analysisDuration===undefined || (Number.isFinite(m.analysisDuration) &&
+            Math.abs(m.duration-m.analysisDuration)<=0.001)));
+    if (!whole || Math.abs(decks[0].duration-decks[1].duration)>0.01*decks[0].duration) return null;
+    const rates=decks.map(m=>0.008*m.bytes/m.duration);
+    return rates.every(v=>Number.isFinite(v) && v>0)?rates:null;
+}
+
+// The report lead is computed from numeric readings only. A file's duration
+// and size include all tracks. Preview samples are a separate population.
+export function reportOverview({result:r,quality:q,mux,timing}={}) {
+    const count=n=>Number.isSafeInteger(n) && n>=0;
+    const lines=[];
+    const [a,b]=[0,1].map(i=>Array.isArray(r?.sequences?.[i]) ? r.sequences[i].length : 0);
+    const n=Array.isArray(r?.pairs) ? r.pairs.length : null;
+    const preview=!!(a && b && !r.reason && count(n) && n<=Math.min(a,b));
+    let gaps=false;
+    if (preview) {
+        const decks=[r.metadata?.[0],r.metadata?.[1]];
+        const rates=fileRates(r);
+        if (rates) {
+            const [left,right]=rates;
+            const delta=100*(right/left-1);
+            if (Number.isFinite(delta) && Math.abs(delta)<1e7) {
+                const change=Math.abs(delta)<0.05?'about the same as':
+                    (delta<=-99.95?'over 99.9':Math.abs(delta).toFixed(1))+'% '+(delta<0?'lower than':'higher than');
+                lines.push('B’s average file bitrate is '+change+' A’s, including audio and container overhead.');
+            }
+        }
+        const percent=total=>(100*n/total).toFixed(1)+'%';
+        const coverage=a===b?percent(a)+' on both decks':percent(a)+' of A and '+percent(b)+' of B';
+        lines.push('Preview matched '+n+(n===1?' pair':' pairs')+' ('+coverage+').');
+        const missed=[];
+        decks.forEach((m,i)=>{
+            if (m && !m.clockCorrections && !(i && r.identical) && count(m.callbackMisses) && m.callbackMisses)
+                missed.push(m.callbackMisses+(r.identical?' on both decks':i?' on B':' on A'));
+        });
+        gaps=n<a || n<b;
+        if (missed.length) lines.push('Browser callbacks missed '+missed.join(' and ')+'.');
+    }
+    if (r?.reason && (a || b)) lines.push('Inspected '+a+' samples on A and '+b+' on B without a paired comparison.');
+    if (count(q?.count) && q.count>0 && count(q.referenceCount) && count(q.candidateCount) &&
+        q.count<=Math.min(q.referenceCount,q.candidateCount) && Number.isFinite(q.means?.neg) &&
+        Math.abs(q.means.neg)<=100) {
+        const left=q.referenceCount-q.count,right=q.candidateCount-q.count;
+        gaps ||= left>0 || right>0;
+        const rest=left===right?left+' unscored per deck':left+' unscored on A and '+right+' on B';
+        lines.push('Full-file VMAF NEG averaged '+q.means.neg.toFixed(2)+' on '+q.count+
+            (q.count===1?' pair':' pairs')+(q.hlg?' (HLG signal only)':'')+', with '+rest+'.');
+    } else if (preview) lines.push('No VMAF score is available for this comparison.');
+    if (timing) lines.push('Relative A/V drift estimate. '+timing);
+    if (gaps) lines.push('Unpaired pictures alone do not prove frame loss.');
+    for (const side of ['a','b']) {
+        const stream=mux?.[side];
+        if (!count(stream?.packets) || !stream.packets) continue;
+        const errors=Array.isArray(stream.errors) && stream.errors.length && stream.errors.every(count)
+            ? stream.errors.reduce((x,y)=>x+y,0) : null;
+        lines.push('MPEG-TS '+side.toUpperCase()+' · '+stream.packets+' packets'+
+            (count(errors)?', '+errors+' mux errors':'')+'.');
+    }
+    return lines.join(' ');
+}
+
+
+// This is also the fallback on a phone without a generative model. Keep the
+// file-rate calculation independent of alignment and quality measurements.
+export function reportFacts(data) {
+    const facts=[reportOverview(data),measuredSummary('summary',data)];
+    const r=data.result;
+    if (r && !r.reason && r.gaps?.length) facts.push(r.gaps.length+' unpaired preview ranges.');
+    const rates=fileRates(r);
+    if (rates) {
+        const [a,b]=rates.map(Math.round);
+        facts.push('Whole-file rates in kb/s including all tracks and overhead. A '+a+', B '+b+'.');
+    }
+    return facts.filter(Boolean).join('\n').slice(0,3200);
+}
+
+export function measuredAnswer(question,data) {
+    const overview=reportOverview(data);
+    if (/\b(?:compress(?:ion|ed)?|efficien\w*|bit\s?rates?|file sizes?|size savings|smaller|savings?)\b/i.test(question)) {
+        const rates=fileRates(data.result)?.map(Math.round);
+        const lead=rates?'A averages '+rates[0]+' kb/s and B '+rates[1]+' kb/s. ':
+            'To compare bitrate savings, use two complete local files of similar duration with matching pictures. ';
+        const advice=data.quality?'Check the lowest-scoring pair for visible detail loss.':
+            'Run VMAF on the two files to check how much picture detail the encode preserved.';
+        return lead+overview+' '+advice;
+    }
+    if (data.timing && /\b(?:audio|sync|drift|sound|late)\b/i.test(question))
+        return 'Relative A/V drift estimate. '+data.timing+' This measures changes in timing between decks, not absolute lip sync.';
+    return measuredSummary(question,data);
 }

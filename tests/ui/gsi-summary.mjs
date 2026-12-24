@@ -1,6 +1,6 @@
 // Generated counters only. No media, model, DOM or network required.
 import assert from 'node:assert/strict';
-import {measuredSummary} from '../../lab/videobench/gsi-browser.js';
+import {measuredSummary,reportOverview} from '../../lab/videobench/gsi-browser.js';
 
 const result={
     sequences:[Array(80),Array(70)],pairs:Array(52),gaps:Array(4),
@@ -45,3 +45,41 @@ const noQuality=measuredSummary('summary',{result:{...result,metadata:[{callback
 assert.doesNotMatch(noQuality,/callbacks|VMAF/);
 assert.match(noQuality,/both files/);
 console.log('PASS measured summaries distinguish preview callbacks, scored coverage, audio availability and HLG limits.');
+
+const full={
+    ...result,metadata:[
+        {...result.metadata[0],duration:20,bytes:10000000},
+        {...result.metadata[1],duration:20.1,bytes:5025000}
+    ]
+};
+const overview=reportOverview({result:full,quality});
+assert.match(overview,/50\.0% lower than A’s, including audio and container overhead/);
+assert.match(overview,/52 pairs \(65\.0% of A and 74\.3% of B\)/);
+assert.match(overview,/callbacks missed 16 on A and 21 on B/);
+assert.match(overview,/Full-file VMAF NEG averaged 89\.42 on 91 pairs, with 9 unscored per deck/);
+assert.match(overview,/do not prove frame loss/);
+assert.match(reportOverview({result:{...full,metadata:full.metadata.slice().reverse()}}),/100\.0% higher/);
+assert.match(reportOverview({result}),/No VMAF score/);
+for (const overrides of [{truncated:[false,true]},{partial:[true,false]},
+    ...[{duration:15},{analysisDuration:2},{duration:0},{bytes:NaN},{bytes:'private.mov'},{remote:true},{ts:true}]
+        .map(patch=>({metadata:[full.metadata[0],{...full.metadata[1],...patch}]}))]) {
+    const text=reportOverview({result:{...full,...overrides}});
+    assert.doesNotMatch(text,/bitrate|private|NaN|Infinity/);
+}
+assert.equal(reportOverview({}),'');
+assert.equal(reportOverview({quality:{...quality,means:{neg:'private.mov'}}}),'');
+assert.match(reportOverview({mux:{a:{packets:30,errors:[1,3]}}}),/30 packets, 4 mux errors/);
+assert.match(reportOverview({quality:{...quality,hlg:true,candidateCount:102}}),/HLG signal only.*9 unscored on A and 11 on B/);
+assert.doesNotMatch(reportOverview({result:{...full,metadata:[{callbackMisses:'private.mov'},{callbackMisses:10,clockCorrections:1}]}}),/callbacks|private/);
+console.log('PASS report overview rates, full-file limits, scored and preview coverage, missing and invalid readings.');
+
+const {measuredAnswer,reportFacts}=await import('../../lab/videobench/gsi-browser.js');
+const compression=measuredAnswer('summarize the compression efficiency',{result:full});
+assert.match(compression,/4000 kb\/s and B 2000 kb\/s.*50\.0% lower.*Run VMAF/);
+const partial={result:{...full,partial:[true,false]}};
+assert.doesNotMatch(measuredAnswer('Compare bitrates',partial),/kb\/s|50\.0% lower/);
+assert.match(measuredAnswer('What about the sound?',{timing:'No relative change.'}),/No relative change/);
+const facts=reportFacts({result:{...full,name:'private.mov'},quality});
+assert.match(facts,/A 4000, B 2000/);
+assert.doesNotMatch(facts,/private|mov\b/);
+console.log('PASS compression efficiency, comparable file boundaries and A/V timing.');

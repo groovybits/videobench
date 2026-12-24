@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Exercise the installed-browser-model path without model files or network.
+import assert from 'node:assert/strict';
+import {browserAnswer} from '../../lab/videobench/report-model.js';
+import {modelOptions} from '../../lab/videobench/experiment.js';
+
+const ask='Summarize the compression efficiency';
+const facts='B’s average file bitrate is 25.0% lower than A’s. Preview matched 3150 pairs.';
+const answer='B’s file bitrate is 25% lower. Check picture quality before choosing the smaller file.';
+let requests=0,checks=0,created=0,destroyed=0,seen='';
+globalThis.fetch=async()=>{requests++;throw Error('no network');};
+assert.equal(await browserAnswer(ask,facts),null);
+let state='downloadable',reply=answer;
+const model=globalThis.LanguageModel={
+    async availability(options) {
+        checks++;
+        assert.deepEqual(options,modelOptions());
+        return state;
+    },
+    async create({signal,initialPrompts,...options}) {
+        created++;
+        assert.deepEqual(options,modelOptions());
+        assert.equal(initialPrompts[0].role,'system');
+        assert.equal(signal.aborted,false);
+        return {
+            async prompt(text,params) {
+                seen=text;
+                assert.equal(params.signal,signal);
+                return reply;
+            },
+            destroy(){destroyed++;}
+        };
+    }
+};
+for (const [question,evidence] of [[ask,''],['q'.repeat(161),facts],[ask,'m'.repeat(3201)],
+    [ask,'https://private.example/'],['Where is private.mov?',facts]]) {
+    assert.equal(await browserAnswer(question,evidence),null);
+}
+assert.equal(await browserAnswer(ask,facts,AbortSignal.abort()),null);
+assert.equal(checks,0);
+for (state of ['unavailable','downloadable','downloading']) assert.equal(await browserAnswer(ask,facts),null);
+assert.equal(created,0,'must not start downloads');
+state='available';
+assert.equal(await browserAnswer(ask,facts),answer);
+assert(seen.includes(ask) && seen.includes(facts));
+assert.equal(await browserAnswer('',facts),answer);
+assert(seen.includes('Summarize the results.'));
+for (reply of ['Invented 38%.','<p>Unsafe</p>','https://example.invalid/',null,' '.repeat(12),'x'.repeat(1201)]) {
+    assert.equal(await browserAnswer(ask,facts),null);
+}
+assert.equal(created,destroyed);
+
+// Return without waiting for native methods that never settle, and dispose
+// late sessions once, even if their implementations ignore AbortSignal.
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+for (const stage of ['availability','create','prompt']) {
+    const controller=new AbortController();
+    let entered,finish;
+    const ready=new Promise(resolve=>{entered=resolve;});
+    const hold=()=>new Promise(resolve=>{finish=resolve; entered();});
+    const session={prompt:hold,destroy(){destroyed++;}};
+    const before=destroyed;
+    globalThis.LanguageModel={...model,
+        availability:stage==='availability'?hold:model.availability,
+        create:stage==='create'?hold:async()=>session};
+    const pending=browserAnswer(ask,facts,controller.signal);
+    await ready;
+    controller.abort();
+    assert.equal(await pending,null);
+    assert.equal(destroyed,before+Number(stage==='prompt'));
+    finish(stage==='create'?session:stage==='availability'?'available':answer);
+    await tick();
+    assert.equal(destroyed,before+Number(stage!=='availability'));
+}
+const timeout=globalThis.setTimeout;
+globalThis.setTimeout=(fn,ms)=>{assert.equal(ms,30000);return timeout(fn,1);};
+assert.equal(await browserAnswer(ask,facts),null);
+globalThis.setTimeout=timeout;
+assert.equal(requests,0);
+console.log('PASS installed-only browser report answers, question and evidence, response checks, cancellation and timeout.');

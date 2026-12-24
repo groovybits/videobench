@@ -25,7 +25,9 @@ async function run() {
         const api='http://127.0.0.1:11434/api/', calls=[], issues=[];
         const local={name:'tiny:latest',size:100000000,details:{format:'gguf'}};
         const remote={remote_host:'https://remote.invalid',remote_model:'other'};
-        let mode='valid';
+        let mode='valid',release;
+        const question='Summarize the compression efficiency';
+        const answer='The report counts 137 packets. Check the end of the file for 37 trailing bytes.';
         await context.route('**/*',async route=>{
             const r=route.request(), method=r.method(), path=r.url();
             if (path.startsWith(origin+'/') && method==='GET') return route.continue();
@@ -38,10 +40,13 @@ async function run() {
             if (method==='OPTIONS') return route.fulfill({status:204,headers});
             const op=path.slice(api.length);
             calls.push({op,method,body:r.postData(),headers:r.headers()});
+            if (mode==='wait' && op==='chat') await new Promise(resolve=>{release=resolve;});
+            const response=mode==='bad'?{id:99}:mode==='html'?{answer:'<b>bad</b>'}:
+                mode==='invented'?{answer:'Lost 9876 frames.'}:mode==='oversized'?{answer:'x'.repeat(1201)}:mode==='one'?{answer:'There are 136 packets.'}:{answer};
             const json=op==='tags'?{models:[local,{...local,name:'other:cloud'},
                 {...local,name:'alias:latest',...remote}]}:
                 op==='show'?{capabilities:['completion'],details:local.details,...(mode==='remote'?remote:{})}:
-                {done:true,message:{content:mode==='bad'?'{"id":99}':'{"id":1}'}};
+                {done:true,message:{role:'assistant',content:JSON.stringify(response)}};
             await route.fulfill({headers,json});
         });
         const page=await context.newPage();
@@ -62,6 +67,7 @@ async function run() {
         const ops=()=>calls.map(c=>c.method+' '+c.op);
         const explain=async()=>{
             await q('gi-read').click();
+            await page.locator('#gi-read:enabled').waitFor();
             const rows=q('gi-notes').locator('li');
             await rows.nth(1).waitFor();
             return rows.allTextContents();
@@ -91,37 +97,69 @@ async function run() {
         await select.selectOption(local.name);
         assert.equal(await q('gi-model').inputValue(),'ollama');
         await q('options-close').click();
+        assert(await q('gsi-question').isVisible(),'selecting Ollama should reveal the question');
+        assert(!await q('gi-auto-write').isChecked(),'background questions require explicit opt-in');
+        await q('gsi-question').fill(question);
         await q('gi-read').evaluate(b=>b.click());
-        assert.equal(await page.evaluate(()=>window.modelWorkers),1,'synthetic click must not initiate ranking');
+        assert.equal(await page.evaluate(()=>window.modelWorkers),1,'synthetic click must not ask the model');
         assert.deepEqual(ops(),['GET tags']);
         assert.equal(calls[0].body,null);
 
-        assert.deepEqual(await explain(),[measured[1],measured[0]]);
+        assert.deepEqual(await explain(),measured);
+        assert.equal(await q('gi-advice').innerText(),answer);
         assert.match(await q('gi-status').innerText(),/Ollama/);
         assert.deepEqual(ops(),['GET tags','POST show','POST chat']);
         assert.deepEqual(JSON.parse(calls[1].body),{model:local.name});
         const chat=JSON.parse(calls[2].body);
         assert.equal(chat.model,local.name);
         assert.equal(chat.stream,false);
-        assert.doesNotMatch(calls[2].body,/private-recording|video\/mp2t|Deck A|\b(?:137|37)\b|\/Users\/|https?:|data:|blob:/i);
-        assert.equal(chat.messages.length,1);
-        const [message]=chat.messages;
-        assert.deepEqual(Object.keys(message).sort(),['content','role']);
-        assert.equal(message.role,'user');
-        assert.deepEqual(message.content.split('\n').slice(1),
-            ['0. No transport errors detected','1. Incomplete final packet']);
-        assert.deepEqual(chat.format.properties.id.enum,[0,1]);
-
-        for (mode of ['bad','remote']) {
+        assert.doesNotMatch(calls[2].body,/private-recording|video\/mp2t|\/Users\/|https?:|data:|blob:/i);
+        assert.deepEqual(chat.messages.map(m=>m.role),['system','user']);
+        assert(chat.messages[1].content.includes(question));
+        assert.match(chat.messages[1].content,/137 packets/);
+        assert.match(chat.messages[1].content,/37 (extra|trailing) bytes/);
+        assert.deepEqual(chat.format.required,['answer']);
+        assert.equal(chat.format.additionalProperties,false);
+        assert.equal(chat.tools,undefined);
+        for (mode of ['bad','html','invented','oversized','remote']) {
             const start=calls.length;
             assert.deepEqual(await explain(),measured);
-            assert.match(await q('gi-status').innerText(),/measured/i);
-            assert.deepEqual(ops().slice(start),mode==='bad'?['POST show','POST chat']:['POST show']);
+            assert(!/bad|xxx|9876|137 packets\. Check/.test(await q('gi-advice').innerText()));
+            assert.deepEqual(ops().slice(start),mode==='remote'?['POST show']:['POST show','POST chat']);
         }
+        mode='wait';
+        await q('gi-read').click();
+        for (let i=0;i<100 && !release;i++) await new Promise(resolve=>setTimeout(resolve,50));
+        assert(release,'test worker should reach chat');
+        await q('gi-cancel').click();
+        release();
+        await q('gi-cancel').waitFor({state:'hidden'});
+        assert.notEqual(await q('gi-advice').innerText(),answer);
+
+        // A single available finding still supports a written answer.
+        mode='one';
+        await q('ts-scan-a').setInputFiles({name:'different-private.ts',mimeType:'video/mp2t',buffer:buffer.subarray(0,136*188)});
+        await q('report-mux-a').filter({hasText:/136 packets/}).waitFor({state:'attached'});
+        await q('tab-report').click();
+        if (!await q('gi-review').evaluate(el=>el.open)) await page.locator('#gi-review summary').click();
+        await q('gsi-question').fill('How many packets?');
+        await q('gsi-question').press('Enter');
+        await q('gi-advice').filter({hasText:'There are 136 packets.'}).waitFor();
+        assert.equal(await q('gi-notes').locator('li').count(),1);
+        assert.match(calls.at(-1).body,/How many packets/);
+        assert.doesNotMatch(calls.at(-1).body,/different-private|private-recording/);
+        const afterManual=calls.length;
+        await q('gi-auto-write').check();
+        await q('gi-written').filter({hasText:'There are 136 packets.'}).waitFor();
+        assert.deepEqual(ops().slice(afterManual),['POST show','POST chat']);
+        assert.doesNotMatch(calls.at(-1).body,/How many packets|private-recording|different-private/);
+        assert.match(calls.at(-1).body,/Summarize the results/);
+        await q('gi-auto-write').uncheck();
+        assert(await q('gi-written').isHidden());
         for (const {headers} of calls)
             for (const name of ['authorization','cookie','referer']) assert.equal(headers[name],undefined,name);
         assert.deepEqual(issues,[]);
-        console.log('PASS Ollama opt-in, installed model filtering, private observations, ranking and measured fallback');
+        console.log('PASS Ollama opt-in, installed model filtering, question, grounded answer, cancellation and measured fallback');
     } finally {
         server.kill();
         await browser?.close();

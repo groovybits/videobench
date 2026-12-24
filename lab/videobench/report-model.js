@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// A local installation can ask a user-selected Ollama service which of
-// several measured conditions to read first. Never send clip or report text.
+// The local worker receives only a short question and selected numeric
+// observations. Private pairing below still sends category names only.
 const local = () => location.protocol==='http:' && ['127.0.0.1','localhost'].includes(location.hostname);
 const endpoint='http://127.0.0.1:11434/api/';
 const names={
@@ -38,28 +38,74 @@ async function available() {
     const {models}=await api('tags');
     return [...new Set(models.filter(m=>weights(m) && m.size>0 && localName(m.name)).map(m=>m.name))].slice(0,64);
 }
-async function choose({model,keys}) {
-    if (!localName(model) || !Array.isArray(keys) || keys.length<2 || keys.length>7 ||
-        !keys.every(k=>typeof k==='string' && Object.hasOwn(names,k))) return null;
+const privateText=/(?:\bhttps?:|\bblob:|\bdata:[^ ]|\bfile:\/|\/Users\/|\/home\/|[a-z]:\\|\.(?:mov|mp4|mkv|mxf|webm|ts|m2?ts|avi|wav|mp3)\b|[\x00-\x09\x0b-\x1f\x7f])/i;
+function validInput(question,evidence) {
+    return typeof question==='string' && question.length<=160 && !privateText.test(question) &&
+        typeof evidence==='string' && evidence.length<=3200 && !!evidence.trim() && !privateText.test(evidence);
+}
+// A language model can explain the readings but cannot add a new value.
+// Normalize thousands separators, trailing decimal zeroes and percent spaces.
+// This is a numeric guard only. Keep the interpretation labeled as a suggestion.
+function figures(text) {
+    return (text.match(/[−+-]?\d+(?:,\d{3})*(?:\.\d+)?(?:\s?%)?/g) || []).map(x=>
+        Number(x.replace(/[, %]/g,'').replace('−','-'))+(x.endsWith('%')?'%':''));
+}
+async function explain({model,question,evidence}) {
+    if (!localName(model) || !validInput(question,evidence)) return null;
     const info=await api('show',{model});
     if (!weights(info) || !Array.isArray(info.capabilities) || !info.capabilities.includes('completion')) return null;
-    const lines=keys.map((k,i)=>i+'. '+names[k]).join('\n');
+    const compression=/\b(?:compression|efficiency|bit\s?rate|file size|smaller|savings?)\b/i.test(question) &&
+        !/\b(?:audio|sound|drift|sync|settings?|encoder|change|adjust|tune|recommend)\b/i.test(question);
+    // A very small model can copy all numbers correctly but swap A and B.
+    // For compression questions and automatic comparisons, quote the app's
+    // own lead and ask for a qualitative check beside it.
+    const lead=evidence.split('\n',1)[0];
+    const small=/^qwen2\.5:0\.5b(?:-|$)/i.test(model) || /^\d{1,3}(?:\.\d+)?M$/i.test(info.details.parameter_size);
+    const grounded=small && lead.includes('average file bitrate') && (compression || !question.trim());
+    const prompt=grounded?
+        'Suggest one practical visual test for an engineer comparing a compressed video with its source. '+
+        'Explain what to inspect and why, in one short sentence. Start with an action verb. '+
+        'Do not restate the report, name the decks, cite numbers, predict quality or claim you saw the video.':
+        'Explain this video report in plain English. Answer the question in two or three short sentences. '+
+        'Quote the supplied measurements exactly. Do not invent numbers, causes, playback observations or test results. '+
+        'Preview gaps alone cannot establish lost frames. VMAF covers matched pictures only. '+
+        'If evidence is missing say what is unknown. End with a useful check. No commands, markup or links.';
+    const facts=grounded?[
+        lead.includes('lower than')?'The encode has a lower file bitrate.':
+            lead.includes('higher than')?'The encode has a higher file bitrate.':'The file bitrates are similar.',
+        lead.includes('VMAF NEG')?'A VMAF score is available for matched pictures.':'There is no VMAF score yet.',
+        lead.includes('Unpaired pictures')?'Some pictures have no match.':'',
+        'How should I inspect fast motion and fine textures for compression artifacts? Mention visible details only.'
+    ].join(' '):evidence;
     const reply=await api('chat',{
-        model,stream:false,keep_alive:'2m',options:{temperature:0,num_predict:32,num_ctx:1024},
-        messages:[{role:'user',content:'Which finding describes an actual problem? Choose a fault, partial packet or gap before normal results. Return its number as the integer id.\n'+lines}],
-        format:{type:'object',properties:{id:{type:'integer',enum:keys.map((_,i)=>i)}},required:['id'],additionalProperties:false}
+        model,stream:false,keep_alive:'2m',options:{temperature:0,num_predict:200,num_ctx:4096},
+        ...(info.capabilities.includes('thinking')?{think:false}:{}),
+        messages:[{role:'system',content:prompt},
+            {role:'user',content:'Question: '+(question.trim() || 'Summarize the results.')+'\nMeasured evidence:\n'+facts}],
+        format:{type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false}
     });
-    if (reply.done!==true || typeof reply.message?.content!=='string') return null;
-    const answer=JSON.parse(reply.message.content);
-    return Number.isInteger(answer?.id) && answer.id>=0 && answer.id<keys.length &&
-        Object.keys(answer).length===1 ? answer.id : null;
+    if (reply.done!==true || reply.done_reason==='length' || reply.message?.tool_calls ||
+        typeof reply.message?.content!=='string') return null;
+    const response=JSON.parse(reply.message.content);
+    if (typeof response?.answer!=='string' || Object.keys(response).length!==1) return null;
+    const answer=checkedAnswer(response.answer,evidence);
+    if (!answer || !grounded) return answer;
+    if (figures(answer).length || /\b(?:higher|lower|larger|smaller) than\b/i.test(answer)) return null;
+    return question.trim()?lead+' '+answer:answer;
+}
+function checkedAnswer(answer,evidence) {
+    if (typeof answer!=='string' || typeof evidence!=='string') return null;
+    const text=answer.trim();
+    if (!text || text.length>1200 || /[<>]/.test(text) || privateText.test(text)) return null;
+    const supplied=new Set(figures(evidence));
+    return figures(text).every(n=>supplied.has(n)) ? text : null;
 }
 
 // The worker checks its own origin as well. A hosted player cannot discover
 // installed models, even if a link to its settings was shared.
 if (typeof DedicatedWorkerGlobalScope!=='undefined' && self instanceof DedicatedWorkerGlobalScope && local()) {
     self.onmessage=async ({data})=>{
-        try {self.postMessage(data.action==='list'?await available():await choose(data));}
+        try {self.postMessage(data.action==='list'?await available():data.action==='answer'?await explain(data):null);}
         catch {self.postMessage(null);}
     };
 }
@@ -159,19 +205,20 @@ export function mountPairedService($,noteKey) {
     }};
 }
 
-export function mountLocalService($,invalidate,noteKey) {
+export function mountLocalService($) {
     if (!local()) return null;
     const find=$('ollama-find'), picker=$('ollama-model'), status=$('ollama-status'), mode=$('gi-model');
     const option=mode.querySelector('[value="ollama"]');
     $('ollama-setup').hidden=false;
     let cancel=null;
-    function request(data,ms) {
+    function request(data,ms,signal) {
         cancel?.();
         return new Promise(resolve=>{
             let worker;
             const finish=value=>{
                 if (cancel!==stop) return;
                 cancel=null;
+                signal?.removeEventListener('abort',stop);
                 worker?.terminate();
                 clearTimeout(timer);
                 resolve(value);
@@ -179,6 +226,8 @@ export function mountLocalService($,invalidate,noteKey) {
             const stop=()=>finish(null);
             const timer=setTimeout(stop,ms);
             cancel=stop;
+            if (signal?.aborted) return stop();
+            signal?.addEventListener('abort',stop,{once:true});
             try {
                 worker=new Worker(import.meta.url,{type:'module',credentials:'omit'});
                 worker.onmessage=event=>finish(event.data);
@@ -188,7 +237,7 @@ export function mountLocalService($,invalidate,noteKey) {
         });
     }
     function select() {
-        invalidate();
+        cancel?.();
         option.hidden=option.disabled=!picker.value;
         if (picker.value) {
             option.textContent='Ollama · '+picker.value;
@@ -198,9 +247,11 @@ export function mountLocalService($,invalidate,noteKey) {
             if (mode.value==='ollama') mode.value='standard';
             status.textContent='Ollama off. Measured notes are ready.';
         }
+        mode.dispatchEvent(new Event('change'));
     }
     mode.addEventListener('change',()=>{
         if (mode.value==='ollama' || !picker.value) return;
+        cancel?.();
         picker.value='';
         option.hidden=option.disabled=true;
         status.textContent='Ollama off. Choose a model to use it again.';
@@ -229,11 +280,67 @@ export function mountLocalService($,invalidate,noteKey) {
     };
     return {
         cancel:()=>cancel?.(),
-        async rank(items,event) {
-            const keys=items.map(noteKey);
-            if (!event?.isTrusted || !picker.value || keys.includes(null) || keys.length<2 || keys.length>7) return null;
-            const id=await request({action:'rank',model:picker.value,keys},30000);
-            return Number.isInteger(id) && id>=0 && id<keys.length?id:null;
+        async answer(question,evidence,event,signal) {
+            const manual=event?.isTrusted && (event.type==='click' || (event.type==='keydown' && event.key==='Enter'));
+            const automatic=event===null && question==='' && $('gi-auto-write')?.checked;
+            const model=picker.value;
+            if ((!manual && !automatic) || !model || mode.value!=='ollama' || !validInput(question,evidence)) return null;
+            const reply=await request({action:'answer',model,question,evidence},45000,signal);
+            return !signal?.aborted && mode.value==='ollama' && model===picker.value &&
+                (!automatic || $('gi-auto-write')?.checked) && typeof reply==='string' ? reply : null;
         }
     };
+}
+
+// Use the browser's already installed text model. Installation is a separate
+// user action in Model settings. Never hand off a failed prompt to a server.
+export async function browserAnswer(question,evidence,signal) {
+    const engine=globalThis.LanguageModel;
+    if (!engine || signal?.aborted || !validInput(question,evidence)) return null;
+    const controller=new AbortController(), stop=()=>controller.abort();
+    signal?.addEventListener('abort',stop,{once:true});
+    const timer=setTimeout(stop,30000);
+    const canceled=new Promise(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
+    async function write() {
+        const {signal}=controller;
+        let session;
+        function dispose() {
+            try {session?.destroy?.();} catch {}
+            session=null;
+        }
+        try {
+            const {modelOptions}=await import('./experiment.js?v=studio031');
+            const options=modelOptions();
+            if (signal.aborted || await engine.availability(options)!=='available' || signal.aborted) return null;
+            session=await engine.create({...options,signal,initialPrompts:[{role:'system',content:
+                'Explain a video comparison in two or three short sentences of plain English. '+
+                'Use only the supplied measurements. Quote numbers exactly. State what is unknown. '+
+                'Preview gaps alone cannot establish lost frames. VMAF covers matched pictures only. '+
+                'Suggest a useful check. No markup, links or commands.'}]});
+            if (signal.aborted) return null;
+            signal.addEventListener('abort',dispose,{once:true});
+            const reply=await session.prompt('Measured evidence:\n'+evidence+'\nQuestion: '+
+                (question.trim() || 'Summarize the results.'),{signal});
+            return signal.aborted?null:checkedAnswer(reply,evidence);
+        } catch {return null;}
+        finally {
+            signal.removeEventListener('abort',dispose);
+            dispose();
+        }
+    }
+    // Some implementations ignore cancellation during setup or inference.
+    // Return immediately, then dispose any late session without displaying it.
+    try {return await Promise.race([write(),canceled]);}
+    finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort',stop);
+    }
+}
+
+
+export async function appleAnswer(question,evidence,signal) {
+    if (signal?.aborted || !validInput(question,evidence)) return null;
+    const {nativeModelRequest}=await import('./experiment.js?v=studio031');
+    const text=await nativeModelRequest({op:'answerReport',question,evidence},signal);
+    return signal?.aborted?null:checkedAnswer(text,evidence);
 }

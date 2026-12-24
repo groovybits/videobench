@@ -12,7 +12,7 @@ Keep a master and two encodes together throughout an experiment. [Save both copi
 
 This build also includes **Show gaps** and [GSI 🇺🇸 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
 
-Open **Analyzers → Set up a local model** to check the Mac. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can prioritize a measured note in **Report → GSI 🇺🇸**. It receives only categories such as a gap or a packet error. The app validates the selected index. No model or Apple account is required for measurement.
+Open **Analyzers → Set up a local model** to check the Mac. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can explain a measured report in **Report → GSI 🇺🇸**. It receives your question and a short set of measurements. For an alternative local model, [choose Ollama](../../ANALYZERS.md#use-ollama). No model or Apple account is required for measurement.
 
 Use **Choose file** on each deck to select the desired transport program. The Mac makes a temporary playback copy, retaining compatible audio when possible. A re-encoded playback proxy cannot be used as an original in VMAF. **Scan A** and **Scan B** on Mac inspect raw packets only.
 
