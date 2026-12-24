@@ -93,10 +93,10 @@ This [TinyBERT cross-encoder](gsi-wasm/README.md) ranks the available report cat
 
 A trusted computer running Ollama can serve a [private paired player](tools/PAIRED-NOTES.md) over HTTPS. Pair with its short-lived code. By default **Find notes** sends only finding categories for ranking. Written responses require the computer owner to start the server with `--allow-answers`. Choose **Private computer · Explain**, then **Send** or **Summarize** to share your question, optional instructions, style and selected measurements. The recordings stay on your device. The public player does not look for a private server. The [iOS application target](desktop/ios/README.md) is for development.
 
-Open **Analyzers → More models · Check this device**, or **LLM AI 🧠 → Models**. Measured notes, picture checks and the small bundled TS classifier work without a language model. Text assistance cannot change a score, edit a tape or run an experiment.
+Open **Analyzers → Writing models · Check this device**, or **LLM AI 🧠 → Models**. Measured notes, picture checks and the small bundled TS classifier work without a language model. Text assistance cannot change a score, edit a tape or run an experiment.
 
 * A browser with the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) checks text and image support separately. Choose **Download** only if offered. The browser manages the download and storage. It can require several GB. Select **Use built-in model**. With the text model installed, enter a question about the report and choose **Send** for a locally written answer. The optional image check appears when inspecting a gap.
-* On an eligible Mac running macOS 26, the desktop app checks the [Apple on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel). If needed, enable Apple Intelligence in System Settings and check again after setup. The Mac and development iOS apps can use your question, optional instructions and selected measurements to write an explanation on the device. Mac image comparisons use local measurements.
+* On an eligible Mac running macOS 26, the desktop app checks the [Apple on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel). Choose **Models → Use Apple Intelligence → Done**. If necessary, enable Apple Intelligence in System Settings and check again after setup. The Mac and development iOS apps can use your question, optional instructions and selected measurements to write an explanation on the device. Mac image comparisons use local measurements.
 * If the current phone or browser does not expose an eligible model, use **Measurements**. Installing another app does not expose its model to a web page.
 
 ## Use Ollama
@@ -126,9 +126,13 @@ Apple, paired computers and browser models keep their own runtime limits. TinyBE
 
 ## Optional OpenAI review
 
-After an analysis, open **LLM AI 🧠 → ChatGPT / OpenAI · Review before sharing**. Choose an **Analysis task**, edit **Question and instructions** and check **Measurements to share**. For a visual question, pause on a pair or gap and select **Include selected preview pictures**. After moving to a different picture, choose **Refresh from playhead** and check both clocks.
+After an analysis, open **LLM AI 🧠 → Apple Writing Tools & ChatGPT**. Choose an **Analysis task**, edit **Question and instructions** and check **Measurements to share**. For a visual question, pause on a pair or gap and select **Prepare preview pictures for separate download or API review**. After moving to a different picture, choose **Refresh from playhead** and check both clocks.
 
-**Share manually from any player.** Choose **Save report for chat** to download `VideoBench-review.txt`. Use **Save JPEG** under each still you want. This works offline in the loaded player, including on the public site, phones and containers. Inspect each file before attaching it to a service you trust. **Open ChatGPT** opens the site without sending the report.
+**Summarize on an iPhone.** Choose **Select for Writing Tools**. Tap the selected text and choose **Writing Tools → Summarize** or **Key Points**. If the menu is missing, copy the report into Notes and select it there. [Apple Writing Tools](https://support.apple.com/guide/iphone/iph6f08da1d2/ios) works on supported devices and languages. Editing the draft leaves the original readings intact. The website cannot invoke the native model directly.
+
+**Use your own chat.** Choose **Copy report → Open ChatGPT**, then paste and send in your chat. Alternatively choose **Share text…** if your browser offers it. Check the text before sharing. The answer stays in the other app. Direct API requests below are separate and always use the reviewed original question and readings, without draft edits.
+
+**Save a file.** Choose **Save text** to download `VideoBench-review.txt`. Use **Save JPEG** under each still you want. This works offline in the loaded player, including on the public site, phones and containers. Inspect each file before attaching it to a service you trust. **Open ChatGPT** opens the site without sending the report.
 
 **Send directly from this computer.** Use the [standalone Python server](HOME.md#from-source) without `--container` or the [Mac app](desktop/macos/README.md). [OpenAI API billing](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) is separate from a ChatGPT subscription. Each request can incur a charge.
 

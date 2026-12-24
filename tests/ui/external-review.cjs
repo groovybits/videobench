@@ -57,6 +57,17 @@ async function run() {
         page.setDefaultTimeout(9000);
         page.on('pageerror',e=>issues.push(e.message));
         await page.addInitScript(()=>{
+            // Never touch the actual clipboard, OS share sheet or user apps.
+            window.handoff=[];
+            Object.defineProperty(navigator,'clipboard',{value:{async writeText(text){
+                if(window.denyCopy)throw new DOMException('blocked','NotAllowedError');
+                window.handoff.push({copy:text});
+            }}});
+            Object.defineProperty(navigator,'share',{value:async data=>{
+                if(window.cancelShare)throw new DOMException('canceled','AbortError');
+                if(window.holdShare)await new Promise(done=>{window.finishShare=done;});
+                window.handoff.push({share:data});
+            }});
             const original=window.fetch;
             window.reviewAborted=false;
             window.fetch=function(input,init){
@@ -80,6 +91,7 @@ async function run() {
         await q('tab-gsi').click();
         if (!await ext('review').evaluate(el=>el.open)) await ext('review').locator('summary').first().click();
         await ext('question').waitFor();
+        await page.waitForFunction(()=>!!document.getElementById('external-evidence').value.trim());
         assert(!await ext('images').isChecked());
         assert(!await ext('confirm').isChecked());
         const preview=await evidence();
@@ -88,6 +100,42 @@ async function run() {
         assert.doesNotMatch(preview,noFiles);
         const question='What should I check next?';
         await ext('question').fill(question);
+        const expected=question+'\n\n'+preview;
+        const handoff=()=>page.evaluate(()=>window.handoff);
+        await page.setViewportSize({width:390,height:844});
+        assert.equal(await ext('review').locator('a').getAttribute('href'),'https://chatgpt.com/');
+        for(const action of ['copy','share','write'])await ext(action).evaluate(b=>b.click());
+        assert.deepEqual(await handoff(),[]);
+        assert(await ext('editor').isHidden());
+        await ext('copy').click();
+        await ext('share').click();
+        assert.deepEqual(await handoff(),[{copy:expected},{share:{text:expected}}]);
+        await ext('write').click();
+        assert.equal(await ext('draft').inputValue(),expected);
+        assert(await ext('draft').evaluate(f=>document.activeElement===f &&
+            f.selectionStart===0 && f.selectionEnd===f.value.length && !f.readOnly));
+        await ext('draft').fill('Edited copy only');
+        await ext('copy').click();
+        assert.deepEqual((await handoff()).at(-1),{copy:'Edited copy only'});
+        assert.equal(await evidence(),preview);
+        assert.equal(await ext('question').inputValue(),question);
+        await ext('original').click();
+        await page.evaluate(()=>{window.denyCopy=window.cancelShare=true;});
+        await ext('copy').click();
+        await ext('transfer').filter({hasText:/Clipboard unavailable/}).waitFor();
+        assert.equal(await ext('draft').inputValue(),expected);
+        await ext('share').click();
+        await ext('transfer').filter({hasText:/canceled/}).waitFor();
+        await page.evaluate(()=>{window.denyCopy=window.cancelShare=false;window.holdShare=true;});
+        await ext('share').click();
+        await ext('question').fill('A different question');
+        await page.evaluate(()=>window.finishShare());
+        assert.equal(await ext('transfer').textContent(),'','a late result cannot replace a fresh state');
+        assert(await ext('editor').isHidden());
+        assert.equal(await ext('draft').inputValue(),'');
+        await ext('question').fill(question);
+        await page.setViewportSize({width:1320,height:940});
+        assert.deepEqual(calls,[],'manual handoff must not contact the API');
         const saved=page.waitForEvent('download');
         await ext('save').click();
         const download=await saved;
@@ -121,6 +169,10 @@ async function run() {
         await ext('question').fill(question+' Please explain.');
         assert(!await ext('confirm').isChecked(),'question edit must revoke consent');
         await ext('question').fill(question);
+        await ext('write').click();
+        await ext('confirm').check();
+        await ext('draft').fill('Do not send this draft.');
+        assert(!await ext('confirm').isChecked());
         await ext('confirm').check();
         await ext('send').evaluate(b=>b.click());
         assert.deepEqual(calls,['status'],'scripted send must never call the API');
@@ -133,6 +185,7 @@ async function run() {
 
         await ext('confirm').check();
         await ext('images').check();
+        assert(await ext('editor').isHidden());
         assert(!await ext('confirm').isChecked(),'adding images must revoke consent');
         await ext('frames').waitFor();
         await ext('frames').locator('img,canvas').nth(1).waitFor();
@@ -166,6 +219,8 @@ async function run() {
         assert(!await ext('images').isChecked());
         assert.equal(await ext('frames').locator('img,canvas').count(),0);
         assert.equal(await ext('answer').textContent(),'');
+        assert.equal(await ext('draft').inputValue(),'');
+        assert.equal(await ext('transfer').textContent(),'');
         assert.deepEqual(issues,[]);
         console.log('PASS external review is opt-in, previewed, filename-free and canceled on clear.');
     } finally {

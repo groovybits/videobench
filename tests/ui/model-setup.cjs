@@ -111,6 +111,8 @@ require('./local-player.cjs')(async page=>{
     await page.evaluate(()=>{nativeTest.status='available';});
     await check.click();
     await status(/Text · ready/);
+    assert.equal(await q('model-use').textContent(),'Use Apple Intelligence');
+    assert.equal(await q('gi-model').locator('option[value="local"]').textContent(),'Apple Intelligence');
     await q('model-use').click();
     assert.equal(await q('gi-model').inputValue(),'local');
     assert(await install.isHidden());

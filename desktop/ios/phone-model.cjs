@@ -53,6 +53,8 @@ async function run() {
         await page.evaluate(()=>{testPhone.state='available';});
         await q('model-check').click();
         await q('model-status').filter({hasText:/Text · ready/}).waitFor();
+        assert.equal(await q('model-use').textContent(),'Use Apple Intelligence');
+        assert.equal(await q('gi-model').locator('option[value="local"]').textContent(),'Apple Intelligence');
         await q('model-use').click();
         assert.equal(await q('gi-model').inputValue(),'local');
         await q('options-close').click();

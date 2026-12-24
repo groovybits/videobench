@@ -555,7 +555,7 @@ export async function browserAnswer(question,evidence,signal,style='plain',instr
             session=null;
         }
         try {
-            const {modelOptions}=await import('./experiment.js?v=studio050');
+            const {modelOptions}=await import('./experiment.js?v=studio051');
             const options=modelOptions();
             if (signal.aborted || await engine.availability(options)!=='available' || signal.aborted) return null;
             session=await engine.create({...options,signal,initialPrompts:[{role:'system',content:
@@ -587,7 +587,7 @@ export async function browserAnswer(question,evidence,signal,style='plain',instr
 export async function appleAnswer(question,evidence,signal,style='plain',instructions='') {
     if (!validGuidance(instructions))return null;
     if (signal?.aborted || !validInput(question,evidence)) return null;
-    const {nativeModelRequest}=await import('./experiment.js?v=studio050');
+    const {nativeModelRequest}=await import('./experiment.js?v=studio051');
     const text=await nativeModelRequest({op:'answerReport',question,evidence,...(instructions?{instructions}:{}),...(styleHint(style)?{style}:{})},signal);
     return signal?.aborted?null:checkedAnswer(text,evidence);
 }

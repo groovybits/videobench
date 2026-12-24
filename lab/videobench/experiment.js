@@ -504,6 +504,10 @@ export function mountModelSetup($) {
     const labels=new Map([['available','ready'],['downloadable','download available'],
         ['downloading','downloading'],['unavailable','unavailable']]);
     const native=!!modelBridge();
+    if (native) {
+        $('gi-model').querySelector('option[value="local"]').textContent='Apple Intelligence';
+        panel.querySelector('summary').textContent=nativeNotes?'Apple Intelligence · Check this device':'Apple Intelligence and Ollama';
+    }
     $('model-help').textContent=native ?
         'Measured notes work without a model. Apple Intelligence can answer questions using measured facts on this device.' :
         'Measured notes work on this device. A supported built-in text model can answer questions about the report. Optional downloads may use several GB.';
@@ -538,7 +542,7 @@ export function mountModelSetup($) {
             }
             const model=globalThis.LanguageModel;
             if (typeof model?.availability!=='function' || typeof model.create!=='function') {
-                status.textContent='The browser model API is unavailable here. This check cannot detect Apple Intelligence on an iPhone. Use measured answers for summaries and bitrate comparisons. TinyBERT can search notes.';
+                status.textContent='The browser model API is unavailable here. On iPhone, go to LLM AI 🧠 → Apple Writing Tools & ChatGPT → Select for Writing Tools. Tap the selection and choose Writing Tools. The Mac app also offers Apple Intelligence directly.';
                 return;
             }
             const options=[modelOptions(),modelOptions(true)];
@@ -573,10 +577,16 @@ export function mountModelSetup($) {
             status.textContent='Unable to check model support. Retry or use measured notes.';
         } finally {
             clearTimeout(timeout);
-            action.textContent='Device check '+number+' · '+(ready?'Built-in text model ready':request?'Download available':'Measured notes ready');
+            action.textContent='Device check '+number+' · '+(ready?(native?'Apple Intelligence ready':'Built-in text model ready'):request?'Download available':'Measured notes ready');
             result.setAttribute('aria-busy','false');
+            const local=$('gi-model').querySelector('option[value="local"]');
+            local.hidden=local.disabled=!native && !ready;
+            if(local.disabled && local.selected) {
+                $('gi-model').value='standard';
+                $('gi-model').dispatchEvent(new Event('change'));
+            }
             use.hidden=false;
-            use.textContent=ready?'Use built-in model':'Use measured notes';
+            use.textContent=ready?(native?'Use Apple Intelligence':'Use built-in model'):'Use measured notes';
             check.textContent='Check again';
             check.disabled=false;
             if (manual && panel.open && dialog.open) result.scrollIntoView({block:'nearest'});
@@ -586,7 +596,7 @@ export function mountModelSetup($) {
         const mode=$('gi-model');
         mode.value=ready?'local':'standard';
         mode.dispatchEvent(new Event('change'));
-        action.textContent=ready?'Built-in model selected':'Measured notes selected';
+        action.textContent=ready?(native?'Apple Intelligence selected':'Built-in model selected'):'Measured notes selected';
         status.textContent='Choose Done, then LLM AI 🧠.';
         result.scrollIntoView({block:'nearest'});
     };

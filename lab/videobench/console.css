@@ -1559,7 +1559,7 @@ header nav a{white-space:nowrap}
  #results:not(:has(details[open]))>:is(#gap-info,#activity-info){grid-column:auto}
 }
 @media screen and (min-width:1180px) and (max-height:780px){
- #gi-review:has(#gi-model option[value=standard]:checked) #gsi-about{display:none}
+ #gi-review:has(#gi-model option:is([value=standard],[value=tinybert]):checked) #gsi-about{display:none}
  #gi-overview{padding-block:5px}
  #gi-review{padding-block:4px}
 }
@@ -1614,9 +1614,22 @@ header nav a{white-space:nowrap}
 #gi-review .ai-drawer :is(a,small){color:#a4e4db;display:block}
 #gi-review .ai-drawer button{margin:5px 0;min-height:36px;white-space:normal}
 #gi-review .ai-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#gi-review #external-review .ai-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr));gap:6px;align-items:stretch}
+#gi-review #external-review .ai-actions :is(button,a){margin:0;min-height:44px;display:grid;place-items:center;text-align:center}
+#gi-review #external-review .ai-actions [hidden],#gi-review #external-transfer:empty{display:none}
+#gi-review #external-copy{background:var(--aqua);color:#062b24}
+#gi-review #external-transfer{color:#a4e4db}
+#gi-review #external-direct{border-top:1px solid #45626b;margin-top:14px}
+#gi-review #external-draft{user-select:text;-webkit-user-select:text}
 #gi-review #external-answer:not(:empty){white-space:pre-wrap;padding:10px;border-left:3px solid var(--aqua);color:#e8fffc}
 #external-frames,#prompt-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:6px}
 #external-frames canvas{width:100%;height:auto;display:block;max-height:185px;object-fit:contain}
 #external-frames figure{margin:0;min-width:0}
 #prompt-options p{grid-column:1/-1}
 @media(max-width:760px){#gi-review .ai-drawer :is(select,textarea,input[type=number]){font-size:16px}}
+
+#gi-review #answer-route{margin:5px 0 9px;padding-left:9px;border-left:2px solid var(--aqua);font:400 .86rem/1.4 system-ui;color:#c5d6df}
+#gi-review #external-review summary{line-height:1.45;overflow-wrap:anywhere}
+#gi-review #external-transfer:not(:empty){padding:8px 0;color:var(--aqua)}
+#gi-review #external-draft{max-width:100%;font:400 16px/1.4 system-ui}
+#gi-review #external-write{color:var(--aqua)}

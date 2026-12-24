@@ -1,18 +1,18 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio050';
-import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio050';
-import { previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio050';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio051';
+import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio051';
+import { previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio051';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
-import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio050';
+import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio051';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
-import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio050';
-import { mountConsole, readout } from './console.js?v=studio050';
-import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio050';
+import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio051';
+import { mountConsole, readout } from './console.js?v=studio051';
+import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio051';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio023';
-import { mountVmaf } from './quality.js?v=studio050';
+import { mountVmaf } from './quality.js?v=studio051';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -1568,6 +1568,14 @@ const localService=nativeNotes ? null : mountLocalService($);
 const pairedService=mountPairedService($,nativeNoteKey);
 const browserModel=mountBrowserModel($,nativeNoteKey);
 $('model-routes').hidden=!!(pairedService || localService);
+const nativeWriter=!!(desktop || nativeNotes);
+const browserWriter=typeof globalThis.LanguageModel?.availability==='function' &&
+    typeof globalThis.LanguageModel?.create==='function';
+const writerOption=$('gi-model').querySelector('option[value="local"]');
+if(!nativeWriter && !browserWriter) {
+    writerOption.hidden=writerOption.disabled=true;
+    if(writerOption.selected)$('gi-model').value='standard';
+}
 $('gi-idle-models').onclick=()=>$('model-open').click();
 $('report-ask').onclick=()=>{
     $('gi-review').open=true;
@@ -1746,13 +1754,31 @@ function mountReview() {
     const box=el('review'), question=el('question'), evidence=el('evidence'), detail=el('detail');
     const images=el('images'), frames=el('frames'), confirm=el('confirm'), send=el('send');
     const status=el('status'), check=el('check'), answer=el('answer');
+    const draft=el('draft'), editor=el('editor'), transfer=el('transfer');
+    const copy=el('copy'), share=el('share'), write=el('write');
+    share.hidden=typeof navigator.share!=='function';
     const api=reviewConnection();
     el('direct').hidden=!api;
     taskPicker(el('task'),question,'Custom question');
     let pending=null,model='',pictures=[],snapshot='',consent=null;
+    // Keep user edits and the clipboard/share payload separate from the
+    // measured snapshot. Never present an old completion against a new report.
+    let revision=0;
+    const manualText=()=>editor.hidden?question.value+'\n\n'+snapshot:draft.value;
+    function discard(){
+        ++revision;
+        draft.value=transfer.textContent='';
+        editor.hidden=true;
+    }
     function sync(){
         const ready=!!(snapshot.trim() && question.value.trim() && question.value.length<=1000);
-        el('save').disabled=!ready;
+        const empty=!ready || (!editor.hidden && !draft.value.trim());
+        copy.disabled=share.disabled=el('save').disabled=empty;
+        write.disabled=!ready;
+        copy.textContent=editor.hidden?'Copy report':'Copy draft';
+        share.textContent=editor.hidden?'Share text…':'Share draft…';
+        el('save').textContent=editor.hidden?'Save text':'Save draft';
+        write.textContent=editor.hidden?'Select for Writing Tools':'Select draft';
         check.disabled=!!pending;
         confirm.disabled=!ready || !model || !!pending || snapshot.length>48000;
         send.disabled=confirm.disabled || !confirm.checked || consent!==question.value;
@@ -1800,6 +1826,7 @@ function mountReview() {
         }
     }
     function refresh(){
+        discard();
         capture();
         snapshot=evidenceForReview(detail.value);
         if(pictures.length)snapshot+='\nPreview stills in order · '+pictures.map(p=>p.label).join(', ');
@@ -1809,6 +1836,7 @@ function mountReview() {
         revoke();
     }
     function clear(){
+        discard();
         pending?.abort();
         pending=null;
         model=snapshot=question.value=evidence.value=el('size').textContent='';
@@ -1820,24 +1848,78 @@ function mountReview() {
         box.open=false;
         revoke();
     }
+    function prepareReview(){
+        if(snapshot)return;
+        question.value=$('gsi-question').value.trim() || analysisTasks[0][1];
+        el('task').value=question.value===analysisTasks[0][1]?question.value:'';
+        refresh();
+    }
+    // The toggle event is queued. Fill the fields before a fast first tap.
+    box.querySelector('summary').addEventListener('click',()=>{
+        if(!box.open)prepareReview();
+    });
     box.ontoggle=()=>{
         if (!box.open){confirm.checked=false;consent=null;sync();return;}
-        if (!snapshot) {
-            question.value=$('gsi-question').value.trim() || analysisTasks[0][1];
-            el('task').value=question.value===analysisTasks[0][1]?question.value:'';
-            refresh();
-        }
+        prepareReview();
     };
-    question.addEventListener('input',revoke);
+    question.addEventListener('input',()=>{discard();revoke();});
     detail.onchange=images.onchange=el('refresh').onclick=refresh;
     confirm.onchange=event=>{
         consent=event.isTrusted && confirm.checked ? question.value : null;
         sync();
     };
-    el('save').onclick=event=>{
-        if(!event.isTrusted || !snapshot || !question.value.trim())return;
-        requestDownload('VideoBench-review.txt',question.value+'\n\n'+snapshot+'\n','text/plain');
-        status.textContent='Report download requested. Save any selected pictures separately.';
+    function selectCopy(message) {
+        if(editor.hidden) draft.value=manualText();
+        editor.hidden=false;
+        ++revision;
+        confirm.checked=false;
+        consent=null;
+        sync();
+        draft.scrollIntoView({block:'nearest'});
+        draft.focus();
+        draft.select();
+        draft.setSelectionRange(0,draft.value.length);
+        transfer.textContent=message;
+    }
+    draft.oninput=()=>{
+        ++revision;
+        transfer.textContent='';
+        confirm.checked=false;
+        consent=null;
+        sync();
+    };
+    el('original').onclick=()=>{
+        discard();
+        sync();
+        transfer.textContent='Original question and report restored.';
+        write.focus();
+    };
+    // Both APIs require a user gesture. Do not await anything before calling
+    // them or send data through a link, fallback server or image attachment.
+    write.onclick=copy.onclick=share.onclick=el('save').onclick=async event=>{
+        const control=event.currentTarget;
+        if(!event.isTrusted || !box.open || $('gi-review').hidden || control.disabled ||
+           !snapshot || !question.value.trim()) return;
+        if(control===write) return selectCopy('Choose Writing Tools if available, or edit the selected copy here.');
+        const text=manualText(), active=++revision;
+        if(!text.trim())return;
+        if(control===el('save')){
+            requestDownload('VideoBench-review.txt',text+'\n','text/plain');
+            transfer.textContent='Text download requested. Save any pictures separately.';
+            return;
+        }
+        const sharing=control===share;
+        transfer.textContent=sharing?'Opening Share…':'Copying…';
+        try {
+            if(sharing) await navigator.share({text});
+            else await navigator.clipboard.writeText(text);
+            if(active===revision) transfer.textContent=sharing?'Share sheet closed.':'Text copied. Paste it into your chat.';
+        } catch(error) {
+            if(active!==revision)return;
+            if(sharing)transfer.textContent=error?.name==='AbortError'?'Sharing canceled.':
+                'Could not share this text. Try Copy or save a shorter report.';
+            else selectCopy('Clipboard unavailable. Select the text above and use Copy in the selection menu.');
+        }
     };
     async function request(event,submit) {
         if (!api || pending || !event.isTrusted || !box.open || $('gi-review').hidden) return;
@@ -2197,6 +2279,15 @@ $('gsi-question').onkeydown=event=>{
 };
 function guideMode() {
     const mode=$('gi-model').value, writing=writerMode(mode), pairedText=mode==='paired-text';
+    const route=$('answer-route');
+    route.hidden=writing || mode==='paired';
+    if(!route.hidden) {
+        route.textContent=(mode==='tinybert'?'TinyBERT searches existing notes. ':'Measurements use the report directly. ')+
+            (nativeWriter ? 'For written answers, choose Apple Intelligence'+(localService?' or set up Ollama in Models.':'.'):
+             browserWriter ? 'Check Models for a browser writer.':
+             pairedService ? 'Connect your computer in Models to use Ollama.':
+             'For a summary on iPhone, choose Writing Tools below. You can also copy this report into your chat.');
+    }
     $('gi-local-controls').hidden=!writing;
     updatePromptPreview();
     $('gi-auto-option').hidden=$('gi-auto-write').disabled=pairedText;

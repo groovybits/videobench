@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.5.1 · Perception Studio 0.5.0
+
+* The Mac picker names Apple Intelligence. Open Models to select it or find Ollama. Browser setup distinguishes built-in writing from note search.
+* On iPhone, select a copy of the current question and measurements for Apple Writing Tools. Copy or share the text with your chat app. The original measurements and direct API review stay separate.
+* The [0.6 field plan](ROADMAP.md#06--field-testing-and-everyday-reliability) starts with everyday recordings and live receiver tests. Mac SRT checks now test Homebrew and the bundled library independently.
+
 ## Perception Studio 0.5.0
 
 ### VideoBench 0.5.0
