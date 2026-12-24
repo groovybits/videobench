@@ -338,9 +338,9 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Saved experiments and exports**
 
-**14.1 · In progress · Keep both results in TapeDeck** · Start with local saves. Keep the reference, both outputs, actual settings, sizes, software versions, measurements and missing coverage together. Reopen at the same source moment and branch a new experiment without overwriting the first.
+**14.1 · Keep both results in TapeDeck** · [Development build and checks](EXPERIMENTS.md#keep-both-encodes-in-tapedeck). Save a master and two encodes with their settings, sizes, versions, measurements and unpaired counts. Reopen either copy at its saved start, then save a new tape without overwriting the original.
 
-**14.2 · Compare blind** · Randomize the labels, rate both encodes at the same reference positions, repeat and reveal. Keep reviewer notes and individual ratings separate from scores. Compare quality, size, speed and coverage by scene. Test a proposed setting with a confirming encode under the chosen bitrate, quality or time budget. Missing evidence stays unknown.
+**14.2 · In progress · Compare blind** · Randomize the labels, rate both encodes at the same reference positions, repeat and reveal. Keep reviewer notes and individual ratings separate from scores. Compare quality, size, speed and coverage by scene. Test a proposed setting with a confirming encode under the chosen bitrate, quality or time budget. Missing evidence stays unknown.
 
 **14.3 · Reversible edits** · Index scene fingerprints and repeated segments. Keep candidate breaks separate from confirmed markers. Choose ranges to keep, remove or reorder on source clocks. Preserve the master and audio sync. Show where another aligned tape might fill a gap. Every cut requires approval.
 

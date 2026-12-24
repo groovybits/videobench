@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-for (const [page, entry] of [['index.html', 'bench.js?v=beta13'], ['tools.html', 'tools.js?v=beta13']]) {
+for (const [page, entry] of [['index.html', 'bench.js?v=pair141'], ['tools.html', 'tools.js?v=beta13']]) {
   const html = file(page);
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
   assert.equal(policy.length, 1);
@@ -28,13 +28,13 @@ for (const [page, entry] of [['index.html', 'bench.js?v=beta13'], ['tools.html',
     for (const network of ['twitter','og'])
       assert(html.includes('"'+network+':'+property+'" content="'+expected+'"'));
   }
-  if (page === 'index.html') assert(html.includes('./console.css?v=beta13'));
+  if (page === 'index.html') assert(html.includes('./console.css?v=pair141'));
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
     assert.match(html, /href="\.\/tools\.css\?v=vision13"/);
   }
 }
-assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=ts133['"]/);
+assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=pair141['"]/);
 for (const name of ['bench.js', 'experiment.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js','engine/capture-worker.js','engine/avc-clock.js','engine/avc-bounded.js']) {
   assert.doesNotMatch(file(name), /\b(?:localStorage|sessionStorage|indexedDB|sendBeacon|innerHTML|outerHTML|insertAdjacentHTML|eval)\b/, name);
 }

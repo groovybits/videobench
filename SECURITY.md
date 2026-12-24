@@ -22,6 +22,10 @@ The player remembers completed comparisons in the current window. Clear, eject, 
 
 The lookup key includes ordered file sizes, a rolling SHA-256 digest over every 4 MiB chunk, starts, analysis length, decoder mode and format version. It allows renames. Use original media and fresh analysis for independent verification. Storage is limited to six results and an estimated 256 MiB total, evicting the oldest when needed. Quota or privacy settings can prevent saves. Use **Saved results → Delete saved results** to clear this store. Clearing the current decks leaves saved results alone. Clearing site data may also remove other site content. The desktop loopback server changes origin between launches. Browser storage cannot provide reliable cross-launch recall there.
 
+### Two-encode experiments
+
+**Save both encodes** makes full copies of the master, B1 and B2. Browser tapes use a single local database transaction for the files and their numeric reports. Reopening checks the expected file types and sizes, cues, sample clocks and ordered pair indices. This does not authenticate a browser archive. Deleting site data can erase it. Keep your originals. A Mac paired tape also carries the encoder recipe, filenames, versions and file digests. Archived settings never start a job on their own.
+
 ### Mac tape folders in development
 
 **Save Local Tape** copies the active media and names to an explicitly chosen folder with the cue points and any preview map. These files contain private data. They are separate from browser result storage. Use trusted media, a private destination and a local volume if you want to avoid cloud sync. Deleting browser data does not delete these folders.

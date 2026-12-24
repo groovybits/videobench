@@ -19,7 +19,7 @@ final class TapeController {
 
     static func drainOnQuit() { operations.wait() }
 
-    private func folder(for owner: BenchWindow, save: Bool, chosen: @escaping (URL) -> Void) {
+    private func folder(for owner: BenchWindow, save: Bool, pair: Bool = false, chosen: @escaping (URL) -> Void) {
         guard let window = owner.window, window.attachedSheet == nil, transfer == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -27,9 +27,13 @@ final class TapeController {
         panel.canCreateDirectories = save
         panel.allowsMultipleSelection = false
         panel.prompt = save ? "Save Copies" : "Open Tape"
-        panel.message = save ?
-            "Choose a destination for a new tape folder. It will contain full copies of the active clips, their filenames, cues and any preview data. Keep it private." :
-            "Select a Groovy Tape folder containing Tape.json. The verified clips will open in a new window."
+        if pair {
+            panel.message = "Save full copies of the original and both encodes with filenames, settings, cues and any preview measurements. Choose a private destination."
+        } else if save {
+            panel.message = "Choose a destination for a new tape folder. It will contain full copies of the active clips, their filenames, cues and any preview data. Keep it private."
+        } else {
+            panel.message = "Select a Groovy Tape folder containing Tape.json. The verified clips will open in a new window."
+        }
         panel.beginSheetModal(for: window) { response in
             if response == .OK, let url = panel.url { chosen(url) }
         }
@@ -70,27 +74,35 @@ final class TapeController {
     }
 
     // Separate from the chooser to exercise the real player in the native test.
-    func snapshot(_ owner: BenchWindow, ready: @escaping (Tape.Settings, [String:Pick]) -> Void) {
+    func snapshot(_ owner: BenchWindow, pair: Bool = false, ready: @escaping (Tape.Settings, [String:Pick]) -> Void) {
         guard let url = owner.web.url, owner.server.localPath(url) == "lab/videobench/index.html",
               let sources = owner.capture.tapeFiles else { owner.showError(Tape.Failure.unsupported); return }
-        owner.web.callAsyncJavaScript("return await window.groovyTape.snapshot()", arguments: [:],
+        owner.web.callAsyncJavaScript("return await window.groovyTape.snapshot(pair)", arguments:["pair":pair],
                                       in: nil, in: .page) { [weak owner] response in
             guard let owner else { return }
             guard case let .success(raw) = response, let text = raw as? String,
                   text.utf8.count <= Tape.manifestLimit,
-                  let settings = try? JSONDecoder().decode(Tape.Settings.self, from: Data(text.utf8)),
-                  settings.valid, settings.sides == sources.keys.sorted(),
-                  let current = owner.capture.tapeFiles,
-                  settings.sides.allSatisfy({ current[$0]?.identity == sources[$0]?.identity })
+                  let current = owner.capture.tapeFiles, current.count == sources.count,
+                  sources.allSatisfy({ current[$0.key]?.identity == $0.value.identity })
             else { owner.showError(Tape.Failure.unsupported); return }
-            ready(settings,sources)
+            let data = Data(text.utf8)
+            if pair {
+                guard let (settings,files) = owner.capture.pairedSnapshot(data)
+                else { owner.showError(Tape.Failure.changed); return }
+                ready(settings,files)
+            } else {
+                guard let settings = try? JSONDecoder().decode(Tape.Settings.self, from:data),
+                      settings.run == nil, settings.valid, settings.sides == sources.keys.sorted()
+                else { owner.showError(Tape.Failure.unsupported); return }
+                ready(settings,sources)
+            }
         }
     }
 
-    func save(_ owner: BenchWindow) {
-        snapshot(owner) { [weak owner] settings, sources in
+    func save(_ owner: BenchWindow, pair: Bool = false) {
+        snapshot(owner, pair:pair) { [weak owner] settings, sources in
             guard let owner else { return }
-            self.folder(for:owner,save:true) { destination in
+            self.folder(for:owner,save:true,pair:pair) { destination in
                 self.perform(in:owner,title:"Saving local tape…", operation: { progress in
                     try Tape.save(settings,files:sources,inside:destination,progress:progress)
                 }) { saved in
@@ -177,7 +189,7 @@ final class TapeController {
         picker = nil
         guard multiple, let url = owner.web.url,
               owner.server.localPath(url) == "lab/videobench/index.html",
-              owner.capture.prepareTape(tape.picks) else {
+              owner.capture.prepareTape(tape) else {
             completion(nil)
             owner.showError(Tape.Failure.changed)
             return true

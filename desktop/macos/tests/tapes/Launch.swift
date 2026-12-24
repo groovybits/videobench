@@ -5,6 +5,7 @@ final class TapeSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     var controller: BenchWindow!
     let args = CommandLine.arguments
     var phase: String { args[1] }
+    var paired: Bool { phase.hasSuffix("Pair") }
     var folder: URL { URL(fileURLWithPath:args[2],isDirectory:true) }
     var requested: String?
     var stage = "loading player"
@@ -18,13 +19,16 @@ final class TapeSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
         do {
             app.server = try StaticServer(root: Bundle.main.resourceURL!.appendingPathComponent("Web"))
             try app.server.start()
-            if phase == "open" { prior = try Tape.reopen(folder,progress:Progress(totalUnitCount:0)) }
+            if phase.hasPrefix("open") { prior = try Tape.reopen(folder,progress:Progress(totalUnitCount:0)) }
             controller = BenchWindow(server:app.server,owner:app)
+            // Keep the entire test offscreen, including picker failures.
+            // Native decode can continue while the web view is hidden.
+            controller.window?.alphaValue = 0
+            controller.window?.ignoresMouseEvents = true
             app.windows.append(controller)
             if let prior { controller.tapes.openAfterLoad(prior) }
             controller.web.uiDelegate = self
             controller.web.configuration.userContentController.add(self,name:"tapeSmoke")
-            controller.window?.orderFront(nil)
             DispatchQueue.main.asyncAfter(deadline:.now()+40) { self.fail("timeout at " + self.stage) }
             ready()
         } catch { fail(error.localizedDescription) }
@@ -49,7 +53,7 @@ final class TapeSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         guard frame.isMainFrame, webView === controller.web else { fail("wrong window") }
-        if phase == "open" {
+        if prior != nil {
             guard controller.tapes.supplyPicker(for: controller,multiple:parameters.allowsMultipleSelection,
                                                completion:completionHandler) else { fail("no tape grant") }
             return
@@ -63,6 +67,7 @@ final class TapeSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let op = message.body as? String else { fail("invalid command") }
+        guard controller.window?.isVisible == false, !NSApp.isActive else { fail("test must run in the background") }
         stage = op
         if op == "a" || op == "b" {
             requested = op
@@ -70,20 +75,28 @@ final class TapeSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHandler, 
             return
         }
         guard op == "compareDone" else { fail(op) }
-        controller.tapes.snapshot(controller) { settings, picks in
+        controller.tapes.snapshot(controller, pair:paired) { settings, picks in
             self.stage = "snapshot"
             do {
-                guard let preview = settings.preview, !preview.pairs.isEmpty else { self.fail("missing pairs") }
+                let counts = settings.run?.tracks.map { $0.preview?.pairs.count ?? 0 }
+                    ?? [settings.preview?.pairs.count ?? 0]
+                guard counts.count == (self.paired ? 2 : 1), counts.allSatisfy({ $0 > 0 })
+                else { self.fail("missing pairs") }
                 if let prior = self.prior {
-                    let encoder = JSONEncoder()
-                    encoder.outputFormatting = .sortedKeys
-                    guard try encoder.encode(prior.manifest.settings) == encoder.encode(settings) else {
-                        self.fail("reopened comparison did not reproduce the saved times, flags and pairs")
+                    if self.paired {
+                        let target = URL(fileURLWithPath:self.args[4],isDirectory:true)
+                        _ = try Tape.save(settings, files:picks, inside:target,progress:Progress(totalUnitCount:0))
+                    } else {
+                        let encoder = JSONEncoder()
+                        encoder.outputFormatting = .sortedKeys
+                        guard try encoder.encode(prior.manifest.settings) == encoder.encode(settings) else {
+                            self.fail("reopened comparison did not reproduce the saved times, flags and pairs")
+                        }
                     }
                 } else {
                     _ = try Tape.save(settings, files:picks, inside:self.folder,progress:Progress(totalUnitCount:0))
                 }
-                print("PASS \(self.phase) · \(preview.pairs.count) native pairs, cues and sample times")
+                print("PASS \(self.phase) · \(counts) native pairs, cues and sample times")
                 self.controller.window?.close()
                 self.app.server.stop()
                 exit(0)

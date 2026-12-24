@@ -1,6 +1,6 @@
 # GroovyVideoBench · Encoding experiments
 
-**Your video lab. From signal to screen.** Make one copy in the browser or run a saved recipe on Mac or from the command line. Local files stay on your device.
+**Your video lab. From signal to screen.** Compare two copies in the player or run a saved recipe from the command line. Local files stay on your device.
 
 ## Try one change at a time
 
@@ -8,8 +8,22 @@ Can a smaller file keep the detail in a camera pan?
 
 1. Pick a short clip with motion. Keep the original in A. Make a **Balanced** copy in B and save the MP4. Run VMAF on the completed files and check the number of matched pictures.
 2. Make a second copy with **Smaller file**. Keep the picture size and source the same. Save both reports and compare file sizes. If the paired pictures differ, inspect the common moments before interpreting the scores.
-3. Use the wipe and frame controls to check the same moving edge. Record what you see separately from the measurements. Keep the clips and cues in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). Save each A/B selection as its own tape.
+3. Use the wipe and frame controls to check the same moving edge. Record what you see separately from the measurements. Keep the clips and cues in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). Save each A/B selection separately or keep a two-encode run together.
 4. To repeat the test, [edit and export a recipe](#save-a-recipe-for-mac-or-cli). Record the encoder, version and settings with the results. Different encoders can produce different pictures at the same target rate.
+
+## Keep both encodes in TapeDeck
+
+**Beta 14.1 development build.** Start with a master in A. Keep the original file. The player creates both copies before replacing B.
+
+1. **Browser** · In **Encode → Advanced settings**, enter a target and a different **Second target (kb/s)**. For example, try 1,500 and 4,000. Leave the second field empty for one copy. The two copies use the same picture size and the lower rate goes into B1. WebCodecs encodes the complete video without audio.
+2. **Mac** · In **Encode → Advanced settings**, set up one variant, choose **Add** and edit the second. Use two settings such as CRF 22 and CRF 28. The player keeps your chosen order. On either platform, you can also start from the [two-rate test](#test-two-bitrates).
+3. **Measure** · Run **Compare clips** on B1, switch the B selector to B2 and compare again. Check how many samples matched and how many were unpaired on each deck. You can save before comparing. The archive marks missing comparisons explicitly.
+4. **Save** · Choose **TapeDeck → Save both encodes**. Give the browser tape a name or choose a private folder on Mac. Each save makes a new copy of the master and both outputs. **Save active only** keeps just the current A/B selection. Two manually loaded files in B do not establish an encoder recipe.
+5. **Reopen** · Choose **Load** in the original browser profile or **Open local tape** on Mac. The reference start, both B starts, selected encode and analysis length return together. The Report tab shows the saved pair and unpaired counts. Compare again for a new interactive preview. Change one B start to clear just that result. Changing the reference start or length clears both. Save again to branch from the original.
+
+The tape records target settings, output sizes, frame counts, versions and numeric preview evidence including both clocks, hash distances and RGB error. WebCodecs identifies the codec and player build. The Mac keeps the worker and FFmpeg versions with the recipe. Browser downloads and Mac tape folders are separate. Keep VMAF results and ratings separately. Reopening a tape never launches an encode or a quality pass.
+
+**Reproduce** · Run `node tests/ui/experiment.cjs` with Playwright, Chrome and FFmpeg or follow the [Mac tape checks](desktop/macos/README.md#test-the-mac-tape-workflow). Both use generated clips.
 
 ## Test two bitrates
 

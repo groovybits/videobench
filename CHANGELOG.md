@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 14.1 development · Paired TapeDeck experiments
+
+* Start with a master and choose two target rates in the browser, or set up two variants on Mac. [Keep both copies](EXPERIMENTS.md#keep-both-encodes-in-tapedeck) with their actual settings, sizes, start points and preview measurements.
+* Reopen either variant and save a new experiment without losing either report. Changing one B start invalidates that comparison alone. Keep coverage and missing measurements visible.
+* Existing single-deck and active A/B tapes still open. Check the [browser experiment](tests/ui/experiment.cjs) and [Mac folder tests](desktop/macos/tests/tapes/run.py).
+
 ## Beta 13 · Decks, analysis and experiments
 
 * See the state of A and B on the Report tab. Start the demo, inspect a single clip or compare both from there. Jump to the next missing program on a multiplex. Find the same TapeDeck name in the browser, on the phone layout and in the Mac app.

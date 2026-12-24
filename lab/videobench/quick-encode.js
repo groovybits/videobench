@@ -332,7 +332,7 @@ function verifyColor(color, range709) {
 
 // One operation is pending at a time. Wake it on a user cancellation, codec
 // error or stalled pipeline. Never return partial output on any of these.
-export async function encodeBrowser(file, {kbps,width,height}, signal, onProgress = () => {}, onStage = () => {}) {
+export async function encodeBrowser(file, {kbps,width,height,onVerified}, signal, onProgress = () => {}, onStage = () => {}) {
     signal?.throwIfAborted();
     check(globalThis.isSecureContext && globalThis.VideoEncoder && globalThis.VideoDecoder && globalThis.EncodedVideoChunk,
         'This browser needs WebCodecs H.264 decoding and encoding in a secure context.');
@@ -516,6 +516,10 @@ export async function encodeBrowser(file, {kbps,width,height}, signal, onProgres
             verify.config.codedWidth === width && verify.config.codedHeight === height, 'MP4 verification failed.');
         onProgress(count, count);
         job.throwIfAborted();
+        // Save the actual browser settings and verified track, separately from
+        // the x264 recipe that can be exported for the Mac or command line.
+        onVerified?.({codec:verify.config.codec,width,height,targetKbps:settings.bitrate/1000,
+            frames:verify.rows.length,bytes:output.size});
         return output;
     } finally {
         clearTimeout(timer);

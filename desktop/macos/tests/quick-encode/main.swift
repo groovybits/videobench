@@ -37,6 +37,7 @@ func encode() throws -> URL {
         precondition(metadata["mime"] as? String == "video/mp4" &&
                      Data(base64Encoded:metadata["base64"] as! String) == bytes)
     }
+    try checkPair(master: master, outputs: batch.files, recipe: config)
     if args.contains("--score") {
         let result = try VMAFJob().score(master.url, batch.files[0].url, tools: .installed())
         let report = try JSONSerialization.jsonObject(with:Data(result.utf8)) as! [String:Any]

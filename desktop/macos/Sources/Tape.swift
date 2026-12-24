@@ -32,6 +32,20 @@ enum Tape {
                 row.count == 2 && timesUs[0].indices.contains(row[0]) && timesUs[1].indices.contains(row[1])
             }
         }
+
+        // Only use after validating both column counts and pair indices.
+        var strictlyOrdered: Bool {
+            timesUs.allSatisfy { zip($0, $0.dropFirst()).allSatisfy(<) } &&
+                zip(pairs, pairs.dropFirst()).allSatisfy { $0[0] < $1[0] && $0[1] < $1[1] }
+        }
+
+        func within(startMs: [Int], lengthMs: Int?) -> Bool {
+            guard strictlyOrdered else { return false }
+            return zip(timesUs,startMs).allSatisfy { times, start in
+                guard let first = times.first, let last = times.last, first >= start * 1000 else { return false }
+                return lengthMs.map { last - start * 1000 < $0 * 1000 } ?? true
+            }
+        }
     }
 
     // Only the numeric evidence survives a round trip. The pair index refers
@@ -52,12 +66,7 @@ enum Tape {
                   !preview.seek, !preview.skipped.contains(true), !preview.partial.contains(true)
             else { return false }
 
-            for times in preview.timesUs {
-                guard zip(times, times.dropFirst()).allSatisfy(<) else { return false }
-            }
-            for (previous, next) in zip(preview.pairs, preview.pairs.dropFirst()) {
-                guard previous[0] < next[0], previous[1] < next[1] else { return false }
-            }
+            guard preview.strictlyOrdered else { return false }
             let timeUs = preview.timesUs[0][preview.pairs[pairIndex][0]]
             let elapsedUs = timeUs - settings.startMs[0] * 1000
             return elapsedUs >= 0 && (settings.lengthMs.map { elapsedUs < $0 * 1000 } ?? true)
@@ -70,6 +79,12 @@ enum Tape {
         let lengthMs: Int?
         let preview: Preview?
         var experiment: Experiment? = nil
+        var run: Run? = nil
+
+        // A and B remain the two logical decks. Only an explicit two-encode
+        // save uses three physical members, in the original encode order.
+        var members: [String] { run == nil ? sides : ["a","b1","b2"] }
+        var format: String { run == nil ? "groovy-tape/1" : "groovy-tape/2" }
 
         var valid: Bool {
             let bound = 9007199254740
@@ -77,6 +92,11 @@ enum Tape {
                   startMs.allSatisfy({ (0...bound).contains($0) }),
                   lengthMs.map({ (1...bound).contains($0) }) ?? true,
                   preview?.valid ?? true else { return false }
+            if let run {
+                return sides == ["a","b"] && preview == nil && experiment == nil &&
+                    run.valid && run.tracks[run.active].cueMs == startMs[1] &&
+                    run.tracks.allSatisfy { $0.preview?.within(startMs:[startMs[0],$0.cueMs], lengthMs:lengthMs) ?? true }
+            }
             return experiment?.valid(for: self) ?? true
         }
     }
@@ -93,6 +113,12 @@ enum Tape {
         let format: String
         let settings: Settings
         let decks: [Deck]
+
+        var valid: Bool {
+            guard format == settings.format, settings.valid,
+                  decks.map({ $0.side }) == settings.members else { return false }
+            return settings.run?.matches(decks) ?? true
+        }
     }
 
     struct Opened {
@@ -100,7 +126,6 @@ enum Tape {
         let picks: [Pick]
     }
 
-    private static let version = "groovy-tape/1"
     static let manifestLimit = 4 * 1024 * 1024
     private static let formats = ["mp4","m4v","mov","webm"]
     private static let chunk = 1024 * 1024
@@ -176,7 +201,7 @@ enum Tape {
 
     static func save(_ settings: Settings, files: [String:Pick], inside parent: URL,
                      progress: Progress, available: Int64? = nil) throws -> URL {
-        guard settings.valid, parent.isFileURL, files.keys.sorted() == settings.sides else { throw Failure.invalid }
+        guard settings.valid, parent.isFileURL, files.keys.sorted() == settings.members else { throw Failure.invalid }
         let total = try checkedSize(files.values.map { $0.size })
         progress.totalUnitCount = total
         // Some volumes report zero for important-usage capacity even when
@@ -195,7 +220,7 @@ enum Tape {
         var committed = false
         defer { if !committed { try? FileManager.default.removeItem(at: staging) } }
         var records = [Deck]()
-        for side in settings.sides {
+        for side in settings.members {
             guard let file = files[side] else { throw Failure.invalid }
             let ext = file.url.pathExtension.lowercased()
             guard formats.contains(ext) else { throw Failure.unsupported }
@@ -203,7 +228,10 @@ enum Tape {
             let hash = try digest(file, copyTo: member, progress: progress)
             records.append(Deck(side: side, label: file.label, ext: ext, bytes: file.size, sha256: hash))
         }
-        let manifest = Manifest(format: version, settings: settings, decks: records)
+        let manifest = Manifest(format: settings.format, settings: settings, decks: records)
+        // A paired archive must still contain the exact three files read back
+        // by the encoder, even if a same-size file changed before this copy.
+        guard manifest.valid else { throw Failure.changed }
         let data = try JSONEncoder().encode(manifest)
         guard data.count <= manifestLimit else { throw Failure.invalid }
         try data.write(to: staging.appendingPathComponent("Tape.json"), options: .withoutOverwriting)
@@ -221,18 +249,23 @@ enum Tape {
         return file
     }
 
+    static func readManifest(_ root: URL, name: String, limit: Int) throws -> (Pick,Data) {
+        let meta = try member(root, name)
+        guard meta.size <= limit else { throw Failure.invalid }
+        let input = try input(meta, archived: true)
+        defer { try? input.close() }
+        guard let data = try input.read(upToCount: meta.size), data.count == meta.size, meta.current
+        else { throw Failure.invalid }
+        return (meta,data)
+    }
+
     static func reopen(_ directory: URL, progress: Progress) throws -> Opened {
         guard directory.isFileURL else { throw Failure.invalid }
         try check(progress)
         let root = directory.resolvingSymlinksInPath()
-        let meta = try member(root, "Tape.json")
-        guard meta.size <= manifestLimit else { throw Failure.invalid }
-        let input = try input(meta, archived: true)
-        defer { try? input.close() }
-        guard let data = try input.read(upToCount: meta.size), data.count == meta.size,
-              let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
-              manifest.format == version, manifest.settings.valid,
-              manifest.decks.map({ $0.side }) == manifest.settings.sides else { throw Failure.invalid }
+        let (meta,data) = try readManifest(root, name:"Tape.json", limit:manifestLimit)
+        guard let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
+              manifest.valid else { throw Failure.invalid }
         progress.totalUnitCount = try checkedSize(manifest.decks.map { $0.bytes })
         var picks = [Pick]()
         for deck in manifest.decks {

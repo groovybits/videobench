@@ -68,6 +68,45 @@ export function previewEvidence(report) {
         warnings:!!captureIssue(report), peak};
 }
 
+// A tape is local data, not a trusted live comparison. Validate both file
+// records and every retained clock before replacing a working deck.
+export function validBrowserPair(card) {
+    const run=card?.run;
+    const validTime=(s,min=0)=>typeof s==='string' && s.length<=32 &&
+        /^(?:\d+|\d*\.\d+)$/.test(s) && Number(s)>=min &&
+        Number.isSafeInteger(Math.round(Number(s)*1e6)) && Math.round(Number(s)*1000)/1000===Number(s);
+    const positive=(n,max)=>bounded(n,max) && n>0;
+    if (run?.format!=='groovy-webcodecs/1' || ![0,1].includes(run.active) ||
+        !positive(run.sourceBytes,256*1024*1024) || typeof run.version!=='string' ||
+        !/^[a-zA-Z0-9.+-]{1,48}$/.test(run.version) || card.originalFiles!==true ||
+        card.decks!=='ab' || !validTime(card.a) || (card.span!=='' && !validTime(card.span,.001)) ||
+        !both(run.tracks)) return false;
+    const lengthUs=card.span===''?null:Math.round(Number(card.span)*1e6);
+    for (const track of run.tracks) {
+        if (!track || !validTime(track.cue) || typeof track.codec!=='string' ||
+            !/^avc1\.[0-9a-f]{6}$/i.test(track.codec) || !positive(track.targetKbps,20000) ||
+            ![track.width,track.height].every(n=>bounded(n,1920) && n>=16 && n%2===0) ||
+            track.width*track.height>2073600 || !positive(track.frames,3600) ||
+            !positive(track.bytes,64*1024*1024)) return false;
+        const starts=[card.a,track.cue].map(v=>Math.round(Number(v)*1e6));
+        if (lengthUs!==null && !starts.every(t=>Number.isSafeInteger(t+lengthUs))) return false;
+        const r=track.report;
+        if (r===null) continue;
+        if (!previewEvidence(r) || !both(r.capture) ||
+            ![r.truncated,r.skipped,r.partial].every(f=>both(f) && f.every(b=>typeof b==='boolean')) ||
+            r.partial.some(Boolean) || typeof r.seek!=='boolean' || typeof r.identical!=='boolean' ||
+            !both(r.startUs) || r.lengthUs!==lengthUs || typeof r.avcRequested!=='boolean') return false;
+        for (const [i,clocks] of r.sampleTimesUs.entries()) {
+            const c=r.capture[i];
+            if (!c || !bounded(c.retained,16000) || c.retained<clocks.length ||
+                (c.retained!==clocks.length && !(r.seek && !c.seek)) ||
+                r.startUs[i]!==starts[i] || !clocks.length || clocks[0]<starts[i] ||
+                (lengthUs!==null && clocks.at(-1)>=starts[i]+lengthUs)) return false;
+        }
+    }
+    return run.tracks[0].targetKbps<run.tracks[1].targetKbps && card.b===run.tracks[run.active].cue;
+}
+
 // Use the same fresh, fixed settings for the preview draft and the Mac handoff.
 export function bitrateRecipe(start, length, rates) {
     if (!bounded(start,maxSeconds) || (length!=='end' && (!bounded(length,maxSeconds) || !length)) ||

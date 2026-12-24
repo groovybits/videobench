@@ -51,6 +51,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         didSet { progress = nil }
     }
     private var generated: QuickEncodes?
+    private var tapePair: Tape.PairGrant?
     private var ranking: Task<Void, Never>?
 
     // One sequential pull per deck. Never use a caller-supplied path, slot
@@ -134,7 +135,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                 reason: "Encode local GroovyVideoBench variants")
             defer { ProcessInfo.processInfo.endActivity(activity) }
-            let result = Result { () -> (QuickEncodes, [[String:Any]]) in
+            let result = Result { () -> (QuickEncodes, [[String:Any]], Tape.PairGrant?) in
                 let batch = try QuickEncodes()
                 if let requestID {
                     let reader = batch.progress(requestID: requestID, count: count)
@@ -143,20 +144,22 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     }
                 }
                 let files = try batch.run(master: master, settings: recipe, directory: directory, task: task)
-                return (batch, files)
+                let pair = try? Tape.PairGrant(master:master, outputs:batch.files, settings:recipe)
+                return (batch, files, pair)
             }
             DispatchQueue.main.async {
                 guard self.encoding === task else { reply(nil, "Encoding cancelled."); return }
                 self.encoding = nil
                 switch result {
-                case let .success((batch, files)):
+                case let .success((batch, files, pair)):
                     guard master.current else { reply(nil, "Reference A changed. Choose it again."); return }
                     self.pending.removeAll()
                     self.transportReads["b"] = nil
                     self.decks["b"] = nil
                     self.generated = batch
                     self.variants = batch.files
-                    reply(["files":files], nil)
+                    self.tapePair = pair
+                    reply(["files":files, "canSavePair":pair != nil], nil)
                 case let .failure(error):
                     switch error as? VMAFJob.Failure {
                     case .missing: reply(nil, "Install Homebrew FFmpeg, FFprobe and Python 3.")
@@ -249,10 +252,22 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
               !decks.values.contains(where: { $0.isPreviewProxy }) else { return nil }
         return decks
     }
-    func prepareTape(_ files: [Pick]) -> Bool {
-        guard !isActive, encoding == nil, quality == nil, decks.isEmpty, pending.isEmpty, files.allSatisfy({ $0.current })
+    func pairedSnapshot(_ data: Data) -> (Tape.Settings,[String:Pick])? {
+        guard let tapePair, let selected = tapeFiles else { return nil }
+        return try? tapePair.snapshot(data, decks:selected, variants:variants)
+    }
+
+    func prepareTape(_ tape: Tape.Opened) -> Bool {
+        let files = tape.picks
+        guard !isActive, encoding == nil, quality == nil, decks.isEmpty, pending.isEmpty,
+              variants.isEmpty, files.allSatisfy({ $0.current })
         else { return false }
-        pending = files
+        if let run = tape.manifest.settings.run {
+            guard files.count == 3 else { return false }
+            pending = [files[0]]
+            variants = Array(files.dropFirst())
+            tapePair = Tape.PairGrant(tape, run:run)
+        } else { pending = files }
         return true
     }
 
@@ -269,7 +284,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         cancelEncode()
         pending.removeAll()
         if urls.count == 1 { authorize(urls[0]) }
-        if (2...6).contains(urls.count) { variants = urls.map { Pick($0) } }
+        if (2...6).contains(urls.count) {
+            tapePair = nil
+            variants = urls.map { Pick($0) }
+        }
     }
 
     // Only invoked by the native open panel. Keep the existing deck intact
@@ -344,7 +362,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         return
                     }
                     self.pending = picks.count == 1 ? picks : []
-                    if picks.count > 1 { self.variants = picks }
+                    if picks.count > 1 {
+                        self.tapePair = nil
+                        self.variants = picks
+                    }
                     completion(picks.map { $0.url })
                 case .failure(let error):
                     if case VMAFJob.Failure.cancelled = error { completion(nil) }
@@ -436,6 +457,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         cancelVMAF()
         cancelEncode()
         generated = nil
+        tapePair = nil
         stop()
         pending.removeAll()
         variants.removeAll()
@@ -476,7 +498,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "transportChunk":
             transportChunk(side, data, reply: reply)
             return
-        case "openLocalTape", "saveLocalTape":
+        case "openLocalTape", "saveLocalTape", "saveLocalPair":
             guard data.count == 1, let window = owner.window, owner.web.window === window,
                   let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
             else { reply(nil, "Unavailable"); return }
@@ -492,7 +514,11 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     reply(nil, "Choose local clips to save a tape. TS playback previews cannot be saved.")
                     return
                 }
-                owner.tapes.save(owner)
+                if op == "saveLocalPair" && tapePair == nil {
+                    reply(nil, "Encode two copies together or reopen a two-encode tape first.")
+                    return
+                }
+                owner.tapes.save(owner, pair:op == "saveLocalPair")
             }
             reply(true, nil)
             return
@@ -525,6 +551,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             cancelVMAF()
             cancelEncode()
             transportReads[side] = nil
+            if side == "a" && decks[side] != nil { tapePair = nil }
             decks[side] = nil
             if side == "b" {
                 if let index = data["slot"] as? Int {
@@ -545,6 +572,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     return
                 }
                 generated = nil
+                tapePair = nil
                 variants.removeAll()
             }
             let matching = pending.indices.filter { pending[$0].matches(data) }

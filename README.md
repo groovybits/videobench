@@ -12,7 +12,7 @@ The [analyzers](ANALYZERS.md) show observations from your clips. Optional local 
 
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
-The [Beta 13 suite](RELEASE.md) includes the web player and [Mac build 13.0 source](desktop/macos/README.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
+The [Beta 13 release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13) includes the web player and Mac build 13.0 source. This branch includes the [Mac 14.1 preview](desktop/macos/README.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
 
 ## Try your first comparison
 
@@ -47,6 +47,8 @@ Load a master in A and compare up to six encodes in B. Follow the picture and au
 **Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Compare clips** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **Analyzers → Set up a local model** for optional help with [report notes](ANALYZERS.md#local-model-setup).
 
 **Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.
+
+**Beta 14.1 development** · [Save two encodes in one tape](EXPERIMENTS.md#keep-both-encodes-in-tapedeck). Reopen the reference, both outputs and their measured previews together. Switch between B1 and B2 at their saved starts, then save a new experiment without overwriting the first.
 
 **Keep a result.** On a trusted browser, open **Saved results → Save current result** for each comparison you want to keep. Later, load the same videos in the same order, set the original starts and analysis length and choose **Reopen result**. The player checks the full contents of each file. See [storage limits and removal](SECURITY.md#saved-results). On Mac, export a CSV before closing the window to keep the measurements. In the [Mac development build](desktop/macos/README.md#local-tapes-on-the-mac), **File → Save Local Tape…** copies the active media and cues to a folder you can reopen after quitting.
 

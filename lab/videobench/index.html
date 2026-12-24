@@ -38,16 +38,16 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=markers132">
-<link rel="stylesheet" href="./console.css?v=beta13">
+<link rel="stylesheet" href="./console.css?v=pair141">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=beta13"></script>
+<script type="module" src="./bench.js?v=pair141"></script>
 </head>
-<body data-playback-limit-seconds="0">
+<body data-playback-limit-seconds="0" data-player-build="0.2.0-beta.14.1-dev">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em><small class="lab-motto">The lab that never sleeps.</small></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13" title="View the coordinated Beta 13 release">Beta 13</a></div><div class="bench-name"><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1><small class="bench-motto">Your video lab. From signal to screen.</small></div></div>
+    <div><div class="eyebrow"><a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13" title="View the previous coordinated Beta 13 release">Beta 14.1 dev</a></div><div class="bench-name"><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1><small class="bench-motto">Your video lab. From signal to screen.</small></div></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" title="Open TapeDeck to save or reopen local tests" aria-haspopup="dialog" aria-controls="tape-window">TapeDeck</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener" aria-label="Tools and setup">Tools<span> &amp; setup</span> ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
@@ -257,6 +257,7 @@
       <p id="report-guide">Load a reference in A and a copy in B, or try the demo.</p>
       <button type="button" id="report-action" hidden></button>
     </div>
+    <div id="report-run" aria-label="Two-encode experiment" hidden></div>
     <section id="extra-report" aria-label="Additional measurements" hidden>
       <div id="report-mux-a" hidden></div>
       <div id="report-mux-b" hidden></div>
@@ -582,15 +583,17 @@
   <p id="tape-message" role="status"></p>
   <div id="mac-tapes" class="save-line" hidden>
     <button type="button" id="mac-open-tape">Open local tape…</button>
+    <button type="button" id="mac-save-pair" hidden>Save both encodes…</button>
     <button type="button" id="mac-save-tape">Save local tape…</button>
   </div>
   <div id="browser-tapes">
   <div class="save-line">
     <input id="tape-title" placeholder="Name this tape" aria-label="Tape name" maxlength="80" autocomplete="off">
+    <button id="save-pair" type="button" hidden>Save both encodes</button>
     <button id="save-tape" type="button">Save tape</button>
   </div>
   <h3>My tapes</h3>
-  <p>Saving copies the full active files into this browser profile. Anyone with access to this profile could open them. Clearing site data or running low on storage can erase them. Keep the originals.</p>
+  <p>Saving copies the selected files into this browser profile. Each save creates a new tape. Anyone with access to this profile could open them. Clearing site data or running low on storage can erase them. Keep the originals.</p>
   <div id="local-tapes"></div>
   </div>
   <h3 id="public-heading">Public test tapes</h3>
