@@ -7,12 +7,12 @@
 <meta name="theme-color" content="#0c1217">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<title>VideoBench · Tools and setup | Perception Studio</title>
-<meta name="description" content="Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up VideoBench at home with Docker, Podman or Python.">
+<title>VideoBench Setup and FFmpeg Tools | Ensomnia Labs</title>
+<meta name="description" content="Plan encoding tests, inspect quality reports and build FFmpeg commands. Run VideoBench locally with Docker, Podman or Python.">
 <meta name="author" content="Christi Kennedy">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
 <link rel="canonical" href="https://ensomnia.net/lab/videobench/tools.html">
-<link rel="image_src" href="https://ensomnia.net/lab/videobench-v1.jpg">
+<link rel="image_src" href="https://ensomnia.net/lab/videobench-preview-v4.jpg">
 <link rel="icon" type="image/svg+xml" href="../assets/mark.svg">
 <link rel="apple-touch-icon" href="../touch-icon.png">
 <link rel="alternate" type="application/atom+xml" title="Ensomnia Labs news" href="https://ensomnia.net/lab/feed.xml">
@@ -20,20 +20,20 @@
 <meta property="og:site_name" content="Ensomnia Labs">
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://ensomnia.net/lab/videobench/tools.html">
-<meta property="og:title" content="VideoBench · Tools and setup | Perception Studio">
-<meta property="og:description" content="Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up VideoBench at home with Docker, Podman or Python.">
-<meta property="og:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
-<meta property="og:image:secure_url" content="https://ensomnia.net/lab/videobench-v1.jpg">
+<meta property="og:title" content="VideoBench Setup and FFmpeg Tools | Ensomnia Labs">
+<meta property="og:description" content="Plan encoding tests, inspect quality reports and build FFmpeg commands. Run VideoBench locally with Docker, Podman or Python.">
+<meta property="og:image" content="https://ensomnia.net/lab/videobench-preview-v4.jpg">
+<meta property="og:image:secure_url" content="https://ensomnia.net/lab/videobench-preview-v4.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="2400">
 <meta property="og:image:height" content="1260">
-<meta property="og:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
+<meta property="og:image:alt" content="Ensomnia Labs Perception Studio with VideoBench’s color test card, four resolution wheels and source timecode.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="VideoBench · Tools and setup | Perception Studio">
-<meta name="twitter:description" content="Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up VideoBench at home with Docker, Podman or Python.">
-<meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
-<meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench tools","description":"Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up VideoBench at home with Docker, Podman or Python.","url":"https://ensomnia.net/lab/videobench/tools.html","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.3","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and a modern browser.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260,"caption":"VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.","contentUrl":"https://ensomnia.net/lab/videobench-v1.jpg"},"headline":"VideoBench · Tools and setup | Perception Studio","publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."},"isAccessibleForFree":true,"featureList":["Local player setup","FFmpeg command builder","Quality report viewer","Signal report viewer"]}</script>
+<meta name="twitter:title" content="VideoBench Setup and FFmpeg Tools | Ensomnia Labs">
+<meta name="twitter:description" content="Plan encoding tests, inspect quality reports and build FFmpeg commands. Run VideoBench locally with Docker, Podman or Python.">
+<meta name="twitter:image" content="https://ensomnia.net/lab/videobench-preview-v4.jpg">
+<meta name="twitter:image:alt" content="Ensomnia Labs Perception Studio with VideoBench’s color test card, four resolution wheels and source timecode.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench tools","description":"Plan encoding tests, inspect quality reports and build FFmpeg commands. Run VideoBench locally with Docker, Podman or Python.","url":"https://ensomnia.net/lab/videobench/tools.html","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/","@id":"https://ensomnia.net/lab/about/#christi-kennedy"},"softwareVersion":"0.2.3","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and a modern browser.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-preview-v4.jpg","width":2400,"height":1260,"caption":"Ensomnia Labs Perception Studio with VideoBench’s color test card, four resolution wheels and source timecode.","contentUrl":"https://ensomnia.net/lab/videobench-preview-v4.jpg"},"headline":"VideoBench Setup and FFmpeg Tools | Ensomnia Labs","publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps.","@id":"https://ensomnia.net/lab/#organization"},"isAccessibleForFree":true,"featureList":["Local player setup","FFmpeg command builder","Quality report viewer","Signal report viewer"],"@id":"https://ensomnia.net/lab/videobench/tools.html#app","inLanguage":"en","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","url":"https://ensomnia.net/lab/videobench/tools.html"},"isPartOf":{"@type":"SoftwareApplication","@id":"https://ensomnia.net/lab/#perception-studio","name":"Perception Studio","url":"https://ensomnia.net/lab/"},"mainEntityOfPage":{"@type":"WebPage","@id":"https://ensomnia.net/lab/videobench/tools.html","isPartOf":{"@id":"https://ensomnia.net/lab/#website"}},"softwareHelp":"https://ensomnia.net/lab/features/"}</script>
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./quality.css?v=stable020">

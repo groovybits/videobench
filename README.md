@@ -97,7 +97,7 @@ Perception Studio brings together VideoBench, TapeDeck, FrameAlign and the FFmpe
 
 Inspect one video, play two unrelated clips independently, or compare matching footage on a common timeline. The browser runs the Rust FrameAlign matcher in WebAssembly. VideoBench is the video comparison tool in Perception Studio from [Christi Kennedy at Ensomnia Labs](https://ensomnia.net/lab/about/).
 
-[![VideoBench with the A/B wipe, dual tape decks, waveform and vectorscope](lab/videobench-preview-v3.jpg)](https://ensomnia.net/lab/videobench/)
+[![VideoBench with the timed broadcast test card, dual tape decks and video scopes](lab/videobench-preview-v4.jpg)](https://ensomnia.net/lab/videobench/)
 
 [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Run at home](HOME.md) · [Build the Mac app](desktop/macos/README.md) · [Explore the graphs and CAMBI](SIGNALS.md)
 

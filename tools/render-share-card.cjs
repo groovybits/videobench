@@ -6,7 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const root = path.resolve(__dirname, '../lab');
 const url = 'https://bench.example.org';
-const output = path.join(root, 'videobench-preview-v3.jpg');
+const output = path.join(root, 'videobench-preview-v4.jpg');
 
 async function demo(browser) {
     const page = await browser.newPage({viewport:{width:1440, height:900}, deviceScaleFactor:2,
@@ -83,7 +83,7 @@ function layout(shot) {
         <article class="screen">${panel(170,90,206,118,528)}</article>
         <article class="meter">${panel(399,50,223,246,259)}</article>
     </section>
-    <footer>Frame alignment<b></b>A/B wipe<b></b>Video scopes<b></b>A/V sync</footer>
+    <footer>Frame alignment<b></b>VMAF<b></b>MPEG-TS<b></b>A/V sync</footer>
     </main></html>`;
 }
 

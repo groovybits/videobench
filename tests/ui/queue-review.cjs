@@ -27,7 +27,7 @@ run(async p=>{
     const base=p.url().split('#')[0];
     for(const mode of openOnly || decodeOnly?['standard']:['standard','tinybert']) {
         if(mode==='tinybert'){
-            await p.goto(base+'#gsi');await p.reload();
+            await q('options-open').click();
             await q('gsi-install').click();
             await q('gsi-download').filter({hasText:/Saved in this browser/}).waitFor({state:'attached'});
             await q('options-close').click();

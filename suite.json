@@ -4,6 +4,7 @@
   "tag": "suite-v0.2.3",
   "stage": "stable",
   "release": "https://github.com/groovybits/videobench/releases/tag/suite-v0.2.3",
+  "share_card": { "path": "lab/videobench-preview-v4.jpg", "sha256": "6d34d25f1e004cf3fd420f4b97820bd16c6f0a8bb16fbca13652bcad45c86581" },
   "components": {
     "videobench": { "source": "groovybits/videobench", "revision": "suite-v0.2.3" },
     "core": { "source": "groovybits/framealign", "revision": "bfa78219eb820e68fef1f4b5ddecbab8479fb59f", "crate": "framealign", "version": "0.3.0-beta.10" },

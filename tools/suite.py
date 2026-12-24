@@ -1,4 +1,5 @@
 """Check the coordinated release against local checkouts or public GitHub tags."""
+from hashlib import sha256
 import argparse
 import sys
 import json
@@ -55,6 +56,13 @@ def check(remote):
     tools = (ROOT / 'lab/videobench/tools.html').read_text()
     require('"softwareVersion":"' + player + '"' in tools, 'Incorrect tools version')
     require('/' + tag + '/compose.registry.yaml' in tools, 'Tools must link the matching Compose file')
+    card = spec['share_card']
+    require(re.fullmatch(r'lab/videobench-preview-v[1-9][0-9]*\.jpg', card['path']), 'Unexpected social preview path')
+    require(sha256((ROOT / card['path']).read_bytes()).hexdigest() == card['sha256'], 'Stale social preview')
+    for page in (html, tools):
+        require('property="og:image" content="https://ensomnia.net/' + card['path'] + '"' in page and
+                'name="twitter:image" content="https://ensomnia.net/' + card['path'] + '"' in page,
+                'Player metadata and release card differ')
     members = repositories(version)
     require(set(spec['components']) == set(members), 'Incomplete release set')
     require(spec['browser_matcher'] == {k: spec['components']['core'][k]
