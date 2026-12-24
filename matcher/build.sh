@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")"
 dest="${1:-framealign.wasm}"
-src=framealign-0.4.0
+src=framealign-0.6.0
 build=$(mktemp -d .build.XXXXXXXX)
 trap 'rm -rf "$build"' EXIT
 # Hide the native FFmpeg exports from this browser module. Only their

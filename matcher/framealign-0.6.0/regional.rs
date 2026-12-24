@@ -396,10 +396,20 @@ pub fn recover(
     report.initial_withheld.sort_unstable();
     report.initial_withheld.dedup();
     let (mut normalized, checked) = normalize::proposals(sources, width, height, fixed);
-    let program = normalize::program::proposals(sources, width, height);
+    let same_length = sources[0].times.len() == sources[1].times.len();
+    let mut program = if same_length {
+        Vec::new()
+    } else {
+        normalize::program::proposals(sources, width, height)
+    };
     // This fallback has no authority to move existing picture locks.
     if fixed.is_empty() && program.is_empty() && normalized.is_empty() {
         normalized = transition::first(sources, width, height);
+        // Leave every existing search path and its locks alone. Only look
+        // behind independently moving strips after the other searches fail.
+        if same_length && normalized.is_empty() && proposed.is_empty() {
+            program = normalize::program::proposals(sources, width, height);
+        }
     }
     if proposed.is_empty() && normalized.is_empty() && program.is_empty() {
         return Ok(report);

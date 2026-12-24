@@ -4,7 +4,7 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
-**Mac build 21.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
+**VideoBench 0.6.0 · Mac build 22.0** · [File or Live](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
 
 After comparing clips, choose **LLM AI 🧠 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 
@@ -45,11 +45,11 @@ Live has no VMAF path. Run VMAF only on compatible completed files. The browser 
 
 ## Compare different sizes
 
-In build 12.0, load both local movies, then open **Cadence → Size & luma**. Enable picture fitting, choose the reference size or a custom target and select **Compare clips**. Use Homebrew FFmpeg, FFprobe and Python 3. The [picture guide](../../PICTURE-QUALITY.md#compare-different-picture-sizes) explains the two range selectors, crop margins and output borders. The Mac reads the same plan as the CLI. The source luma counts are available through the CLI. For [matched VMAF](#matched-vmaf), leave picture fitting off to use A’s display size automatically.
+Load both local movies, then open **Cadence → Size & luma**. Enable picture fitting, choose the reference size or a custom target and select **Compare clips**. Use Homebrew FFmpeg, FFprobe and Python 3. The [picture guide](../../PICTURE-QUALITY.md#compare-different-picture-sizes) explains the two range selectors, crop margins and output borders. The Mac reads the same plan as the CLI. The source luma counts are available through the CLI. For [matched VMAF](#matched-vmaf), leave picture fitting off to use A’s display size automatically.
 
 ## Deinterlace an input
 
-In build 12.0, load the local files with **Choose file** and open **Cadence → Deinterlace**. For 25 interlaced frames per second with the top field first, choose **Top first · one per field** to compare with 50p. Leave the progressive deck on **Off**. Choose **Compare clips** or **Inspect**. Step the monitor to see the retained field and source PTS. The order override appears when your choice disagrees with the flags.
+Load the local files with **Choose file** and open **Cadence → Deinterlace**. For 25 interlaced frames per second with the top field first, choose **Top first · one per field** to compare with 50p. Leave the progressive deck on **Off**. Choose **Compare clips** or **Inspect**. Step the monitor to see the retained field and source PTS. The order override appears when your choice disagrees with the flags.
 
 Field preparation uses Homebrew FFmpeg and FFprobe. When comparing fields, load two local movies with the file pickers. Both decks use the same FFmpeg preview conversion. An Off or progressive input skips BWDIF and retains its original timing. With both controls off, the normal player stays in use. The Mac checks up to 32,000 input pictures and uses at most 256 MiB of temporary RGBA data per prepared deck. A compatible TS stream copy uses its own movie clock. To trace raw TS timestamps use the [two-file command](../../PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) with one video stream. Converted playback proxies cannot supply fields.
 
@@ -110,17 +110,17 @@ python3 -IB desktop/macos/tests/movie-reader/edits.py --app desktop/macos/build/
 | [Timing chart](../../tests/suite/cadence_hdr.py) with PQ and HLG tags in 10-bit v210 MOV and HEVC MP4 | Each of the four clips went from 46 preview pictures to the 45 timestamps in FFprobe. The first was at 2 seconds. The 500 ms interval between pictures remained visible. |
 | Two 16 fps encodes of the same two seconds of motion | All 32 rows matched the expected sample numbers and clocks at zero offset, then with the delayed encode on B and on A. The offset changed to +2 seconds and −2 seconds. Hash distances, preview MSE and PSNR stayed the same. |
 
-The preview uses 8-bit sRGB. The test checks motion and step order on synthetic patterns. It does not measure panel luminance, certify HDR color or verify an actual Spaces gesture. The [native VMAF profile](../../NATIVE-VMAF.md) requires SDR.
+The preview uses 8-bit sRGB. The test checks motion and step order on synthetic patterns. It does not measure panel luminance, certify HDR color or verify an actual Spaces gesture. For [native VMAF](../../NATIVE-VMAF.md#which-clips-work), compare BT.709 SDR files or run the separate signal check on two compatible 10-bit HLG files. The HLG result cannot predict HDR viewing quality.
 
 ## Local tapes on the Mac
 
-**Build 14.4 preview** · Open **Report → Check export** on a pair to compare destination requirements, review the text for each copy and [save the selected MP4](../../EXPERIMENTS.md#check-an-export) with a separate local review.
+Open **Report → Check export** on a pair to compare destination requirements, review the text for each copy and [save the selected MP4](../../EXPERIMENTS.md#check-an-export) with a separate local review.
 
-**Build 14.3 preview** · In **Picture → Edit reference A**, preview an edit, approve or undo each operation and export a decision list. The monitor plays a silent preview. Use the [local renderer](../../EXPERIMENTS.md#render-an-approved-list-locally) from the checkout for a supported master with sound.
+In **Picture → Edit reference A**, preview an edit, approve or undo each operation and export a decision list. The monitor plays a silent preview. Use the [local renderer](../../EXPERIMENTS.md#render-an-approved-list-locally) from the checkout for a supported master with sound.
 
-**Build 14.2 preview** · After measuring both copies or reopening a measured pair, choose **Report → Compare blind**. Rate X and Y, repeat, then reveal both identities. [Save the review](../../EXPERIMENTS.md#compare-blind) to keep notes outside the measurement report. New paired jobs retain the elapsed FFmpeg time. Earlier tapes can leave it unknown.
+After measuring both copies or reopening a measured pair, choose **Report → Compare blind**. Rate X and Y, repeat, then reveal both identities. [Save the review](../../EXPERIMENTS.md#compare-blind) to keep notes outside the measurement report. New paired jobs retain the elapsed FFmpeg time. Earlier tapes can leave it unknown.
 
-**Build 14.1 preview** · [Save a two-encode run](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck) from **TapeDeck → Save both encodes…**. Choose a private folder with space for all three files. This action is available for a verified two-copy job created in the player or a reopened two-copy tape. **Open local tape** checks the files before loading both slots in a new window. To make a new branch, change the cue, compare again and save to another tape. Earlier builds can still read ordinary active-only tapes.
+[Save a two-encode run](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck) from **TapeDeck → Save both encodes…**. Choose a private folder with space for all three files. This action is available for a verified two-copy job created in the player or a reopened two-copy tape. **Open local tape** checks the files before loading both slots in a new window. To make a new branch, change the cue, compare again and save to another tape. Earlier builds can still read ordinary active-only tapes.
 
 **Save just the active decks**
 
@@ -145,11 +145,11 @@ The storage check covers cancellation, partial copies, changed files, links, mal
 
 ## Matched VMAF
 
-Choose **VMAF**, select two local MP4s in A and B, and choose **Run VMAF**. This requires a Homebrew FrameAlign build with `--vmaf`, the matching FFmpeg filters, FFprobe, Homebrew Python 3 and libvmaf with the 3H model. Use **Open a saved report → Choose report…** for a previous player or FrameAlign report.
+Load two compatible completed files in A and B, then choose **VMAF → Run VMAF**. This requires a Homebrew FrameAlign build with `--vmaf`, the matching FFmpeg filters, FFprobe, Homebrew Python 3 and libvmaf with the 3H model. Use **Open a saved report → Choose report…** for a previous player or FrameAlign report.
 
-In Beta 12 (Mac build 12.0), try the **Alpine light** 360p and 180p MP4s in A and B. The app scales B to A’s display size before scoring ordered matches. To change the target, crop or kernel use **Cadence → Size & luma**. A tagged full-range input can be mapped to limited range. For missing tags, confirm limited-range BT.709 SDR only when known. The public demo pair is recognized by content hashes.
+Try the **Alpine light** 360p and 180p MP4s in A and B. The app scales B to A’s display size before scoring ordered matches. To change the target, crop or kernel use **Cadence → Size & luma**. A tagged full-range input can be mapped to limited range. For missing tags, confirm limited-range BT.709 SDR only when known. The public demo pair is recognized by content hashes.
 
-In Mac 12.1, choose compatible local files directly, including MOV, MP4, WebM, Matroska and MXF. Select progressive BT.709 SDR or a pair of tagged 10-bit HLG clips. Review the [working grid, precision and HLG limits](../../NATIVE-VMAF.md#which-clips-work). The HLG diagnostic compares base-layer code values only.
+Supported containers include MOV, MP4, WebM, Matroska and MXF. Select progressive BT.709 SDR or a pair of tagged 10-bit HLG clips. Review the [working grid, precision and HLG limits](../../NATIVE-VMAF.md#which-clips-work). The HLG diagnostic compares base-layer code values only.
 
 The app allows one native VMAF run across all windows. Changing a deck or closing the window cancels it. The bridge ignores shell settings and rejects paths supplied by the page. Work files are temporary. The native command has a five-minute deadline and the app accepts at most 4 MiB of validated JSON.
 
@@ -162,6 +162,10 @@ scratch=$(mktemp -d) || exit 1
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" Sources/VMAFJob.swift tests/vmaf/main.swift -o "$scratch/test"
 "$scratch/test" /path/to/framealign reference.mp4 encode.mp4
 ```
+
+## Earlier builds
+
+The following notes describe historical builds. For this checkout, go to [Build from a checkout or source archive](#build-from-a-checkout-or-source-archive).
 
 ## Beta 8.1 · Mac build 8.1
 

@@ -1,10 +1,58 @@
 # Perception Studio · Release roadmap
 
-**Released · Stable 0.5.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Perception Studio 0.6.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
-[Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
+[Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.5.0](CHANGELOG.md#videobench-050)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the native results by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+**[VideoBench 0.6.0](CHANGELOG.md#videobench-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+
+## Road to 1.0.0
+
+Each milestone has a demonstration. The workflow count tracks completed checks, separately from frame matching accuracy.
+
+| Milestone | What to demonstrate |
+| --- | --- |
+| [0.6.0 · Field testing](#06--field-testing-and-everyday-reliability) | Compare recordings, inspect gaps, keep the selected program and sound, and recover interrupted capture and encoding jobs. |
+| [0.7.0 · TapeDeck history](https://ensomnia.net/lab/roadmap/#tapedeck-history) | Compare saved revisions, check the source, program, timing, models and settings, replay a recipe locally or on workers and restore the experiment in a fresh library. |
+| [0.8.0 · MPEG-TS and HLS](https://ensomnia.net/lab/roadmap/#ts-hls) | Convert a selected service to HLS and back. Compare clocks, pictures, audio, captions, SCTE-35 cues and metadata. Report anything lost or unsupported. |
+| [0.9.0 · Station rehearsal](https://ensomnia.net/lab/roadmap/#station) | Schedule and record a program, preroll, break, spot, slate and live return in isolation. Test standby switching and recovery. Compare the recording and as-run log with the schedule. |
+| [1.0.0 · Installation and recovery](https://ensomnia.net/lab/roadmap/#release-1-0) | Repeat key tasks after a clean install, upgrade, rollback and restore. Check accessibility, privacy, operator guides and the four projects across GitHub, web, Mac, containers, Homebrew and crates.io. |
+
+**Before packaging, 10 of 12 workflows passed.** The conversation check (F2) still needs a documented dialogue recording with a known missing frame. For SRT recovery (F5), the final check uses the 0.6.0 image pulled from the registry. See [current field results](https://ensomnia.net/lab/roadmap/#field-tests) for updates.
+
+### 0.6 · Field testing and everyday reliability
+
+The field checks started with [0.5.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0). Each row describes one workflow. If a step fails, keep the original input and repeat that step after the fix. A sampled preview gap alone cannot prove a missing frame.
+
+| ID | Use the studio | What establishes a pass |
+| --- | --- | --- |
+| F1 | Open a 30–60 second portrait, variable-rate HEVC recording with AAC. Encode at two rates, compare, run offline VMAF and reopen in phone-sized WebKit and Chromium. | Orientation and timestamps survive. Each rendition reopens with the right summary. State when audio or HDR conversion is unavailable. |
+| F2 | Compare a conversation, fast sports, a dark scene and fine text. Use an identical control, an encode and a known one-frame omission. | Check frame identity against the decoded originals. Explain sampling gaps, retain the intentional omission and keep audio audible when stepping back into playback. |
+| F3 | Take a single-program TS and a multiplex through Mac and browser. Switch programs and available audio tracks, encode, then return to the first. | Preview, output, PID map and report follow the selection. Verify the saved output by decoding it, including any promised audio. |
+| F4 | Receive paced UDP, multicast and RTP. Introduce a late packet, a repeat, a missing packet and a burst separately. | Compare sender and receiver logs. Inspect arrival spacing, RTP sequence gaps, late packets and TS continuity separately. Identify unavailable counters. |
+| F5 | Receive SRT on Mac and in the published container. Interrupt the sender and restart it. | Report the stop or retry, bound the wait, reopen the sample and check for a duplicated prefix. Keep an existing file intact. |
+| F6 | Sample rolling HLS and RTSP. Interrupt a segment or session. Try unsupported master playlists and separate camera tracks. | A supported sample reopens with the expected program and clocks. An unsupported input explains the limitation. A failed retry leaves no partial success. |
+| F7 | Run four variants on two workers using the published image. Interrupt one job, retry and restore the experiment. | Four distinct verified outputs, no duplicated jobs. Keep the reference, settings and results associated with the right variant. |
+| F8 | Save locally, back up to a disposable MinIO store and restore to a fresh library. Try a changed source, an interrupted upload and low disk space. | Compare media digests and saved readings. Explain any omitted measurements. Protect the originals and allow a safe retry. |
+| F9 | Play, scrub, step, expand and return to the console. Switch A/B audio across gaps, then switch variants and reopen the report. | No stale values, silent jumps or controls hidden at narrow widths. Test the installed Mac app and desktop and mobile browser layouts. |
+| F10 | Ask about compression, transport and sync with no model, a small local writer and a larger writer. Repeat with missing evidence. | Answers preserve values, units and deck identities. An unavailable reading remains unknown. Check privacy, cancellation and the measured fallback. |
+| F11 | Replay the same material while changing one setting at a time. | Record the quality, processing time, memory and failure rate. Repeat the best candidate on a different source before changing a default. |
+| F12 | Recover verified originals after heavy compression, frame-rate conversion and deinterlacing. | Rust CLI and the Rust-backed FFmpeg filter agree in both directions. Preserve every verified match with no additional false or duplicate pairs. Keep uncertain pictures unscored. |
+
+**Live capture.** The controlled UDP, multicast and RTP checks (F4) and HLS and RTSP interruption checks (F6) passed in isolation. For F5, pull the candidate image from the registry, interrupt and restart an SRT sender, then reopen the saved recording. Check for a duplicated prefix, mixed sessions and accidental replacement of an earlier file. A short clip alone cannot establish why a stream stopped.
+
+**How to tune.** Begin with defaults and save a reproducible control. For file work compare source size, 1080p and 720p where applicable, then bitrate, GOP length, rate handling and audio policy separately. Inspect matched-picture quality alongside coverage, file size and elapsed time. For live work begin with 5, 15 and 30 second windows, vary one sender condition at a time and log acquisition time, receive rate, continuity, timing and recovery. Use repeated windows to find resource growth. Test a continuous session separately when supported. Run VMAF only on finished files and only on request.
+
+**How to count.** Track the twelve workflows as passed, blocked, failed or untested. Keep field observations separate from the [386 fixed comparisons](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md). Use the 176 development cases for changes and reserve the 210 evaluation cases for the coordinated candidate. Count correct pairs, wrong pairs, missed originals and untested ranges separately. A recording without verified ground truth can expose a bug but cannot establish accuracy. Publish only reusable, cleared examples.
+
+### After the field pass
+
+Use the [milestone table](#road-to-100) for the sequence. A rehearsal stays isolated. Public transmission, store distribution, pricing, managed cloud capacity and CDN deployment need separate decisions.
+
+* **Saved results on every tape.** Keep a versioned results history per master and rendition, with the media identity, analysis window, settings, scores, pair map, exclusions, audio and transport measurements, ratings and review notes. Label missing, skipped and outdated readings. Restore a read-only report without rerunning the job. Reanalyze into a new revision and verify local and private S3 recovery. Saving a tape should never send a conversation or private media elsewhere without a choice.
+* **Station playout.** Start with the [rundown rehearsal](#one-media-library-for-broadcast-and-streaming). Live transmission, managed encoder fleets, CDN deployment, store distribution and paid options remain separate follow-ups.
+
+## Earlier milestones
 
 ### 0.3.0 · One working studio
 
@@ -41,47 +89,6 @@ The [release checklist](RELEASE.md) covers five workflows. The 386 native compar
 | 3 · Keep your work | Save the selected variant, recipe, ratings, cues and available measurements. Reopen them after restart and keep the two encodes distinct. Check a new private MinIO connection, back up one generated tape and restore to a separate library. Verify the files and the review together. Keep credentials in the native service. |
 | 4 · Recover from interruptions | Restart a worker during four encodes, recover the batch once, then load the variants. Upgrade from the signed-off 0.4.0 archive and rehearse rollback with the original tape and results intact. |
 | 5 · Deliver the suite | Follow the public setup and recovery instructions. Check privacy, accessibility, notices, support links, installers, both container architectures and the model-free path. Publish one tested set across GitHub, Labs, Mac, the registry, Homebrew and crates.io. Document the mobile browser workflow and native iOS feasibility. |
-
-### 0.6 · Field testing and everyday reliability
-
-**In progress.** Start with the released [0.5.0 build](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0). Work through the twelve cases below. Record the first failing step, fix it and replay the same input. The rows are work items within one milestone. Their order can change if a recording is lost, a score is misleading or an ordinary workflow is blocked.
-
-| ID | Use the studio | What establishes a pass |
-| --- | --- | --- |
-| F1 | Open a 30–60 second portrait, variable-rate HEVC recording with AAC. Encode at two rates, compare, run offline VMAF and reopen in phone-sized WebKit and Chromium. | Orientation and timestamps survive. Each rendition reopens with the right summary. State when audio or HDR conversion is unavailable. |
-| F2 | Compare a conversation, fast sports, a dark scene and fine text. Use an identical control, an encode and a known one-frame omission. | Check frame identity against the decoded originals. Explain sampling gaps, retain the intentional omission and keep audio audible when stepping back into playback. |
-| F3 | Take a single-program TS and a multiplex through Mac and browser. Switch programs and available audio tracks, encode, then return to the first. | Preview, output, PID map and report follow the selection. Verify the saved output by decoding it, including any promised audio. |
-| F4 | Receive paced UDP, multicast and RTP. Introduce a late packet, a repeat, a missing packet and a burst separately. | Compare sender and receiver logs. Inspect arrival spacing, RTP sequence gaps, late packets and TS continuity separately. Identify unavailable counters. |
-| F5 | Receive SRT on Mac and in the published container. Interrupt the sender and restart it. | Report the stop or retry, bound the wait, reopen the sample and check for a duplicated prefix. Keep an existing file intact. |
-| F6 | Sample rolling HLS and RTSP. Interrupt a segment or session. Try unsupported master playlists and separate camera tracks. | A supported sample reopens with the expected program and clocks. An unsupported input explains the limitation. A failed retry leaves no partial success. |
-| F7 | Run four variants on two workers using the published image. Interrupt one job, retry and restore the experiment. | Four distinct verified outputs, no duplicated jobs. Keep the reference, settings and results associated with the right variant. |
-| F8 | Save locally, back up to a disposable MinIO store and restore to a fresh library. Try a changed source, an interrupted upload and low disk space. | Compare media digests and saved readings. Explain any omitted measurements. Protect the originals and allow a safe retry. |
-| F9 | Play, scrub, step, expand and return to the console. Switch A/B audio across gaps, then switch variants and reopen the report. | No stale values, silent jumps or controls hidden at narrow widths. Test the installed Mac app and desktop and mobile browser layouts. |
-| F10 | Ask about compression, transport and sync with no model, a small local writer and a larger writer. Repeat with missing evidence. | Answers preserve values, units and deck identities. An unavailable reading remains unknown. Check privacy, cancellation and the measured fallback. |
-| F11 | Replay the same material while changing one setting at a time. | Record the quality, processing time, memory and failure rate. Repeat the best candidate on a different source before changing a default. |
-| F12 | Recover verified originals after heavy compression, frame-rate conversion and deinterlacing. | Rust CLI and the Rust-backed FFmpeg filter agree in both directions. Preserve every verified match with no additional false or duplicate pairs. Keep uncertain pictures unscored. |
-
-**First live check.** Short generated UDP and SRT streams each preserved 50 pictures and 987 TS packets on loopback. The RTP control reported an injected sequence gap. Generated HLS and RTSP samples and retry checks passed. The Mac library test now distinguishes the installed app from Homebrew. Longer runs, real network conditions and the full operator workflow remain open. These checks do not close F4–F6.
-
-**How to tune.** Begin with defaults and save a reproducible control. For file work compare source size, 1080p and 720p where applicable, then bitrate, GOP length, rate handling and audio policy separately. Inspect matched-picture quality alongside coverage, file size and elapsed time. For live work begin with 5, 15 and 30 second windows, vary one sender condition at a time and log acquisition time, receive rate, continuity, timing and recovery. Use repeated windows to find resource growth. Test a continuous session separately when supported. Run VMAF only on finished files and only on request.
-
-**How to count.** Track the twelve workflows as passed, blocked, failed or untested. Keep field observations separate from the [386 fixed comparisons](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md). Use the 176 development cases for changes and reserve the 210 evaluation cases for the coordinated candidate. Count correct pairs, wrong pairs, missed originals and untested ranges separately. A recording without verified ground truth can expose a bug but cannot establish accuracy. Publish only reusable, cleared examples.
-
-### After the field pass
-
-These are proposed milestones. Each starts from a working operator task.
-
-| Target | Demonstration |
-| --- | --- |
-| 0.7 · TapeDeck history and repeatable experiments | Restore earlier measurements beside newer ones for every rendition, compare recipes and rerun a selected encode locally or with queue workers. |
-| 0.8 · Broadcast and streaming exchange | Convert a selected service to HLS and back. Verify clocks, audio, captions, SCTE-35, metadata and return paths. Report any loss. |
-| 0.9 · Station rehearsal | Schedule and record a program, break, slate and live return. Rehearse standby alignment, handoff and failure recovery. Verify the as-run log before any transmission. |
-| 1.0 · Installation and recovery | Repeat the main workflows from a clean install and a restored library. Verify supported platforms, upgrade, rollback and operator documentation. |
-
-Keep managed cloud capacity, CDN rollout, store distribution and paid options as separate decisions. Track local model improvements, guided experiments and reversible editing against the same recordings and measurements.
-
-* **Saved results on every tape.** Keep a versioned results history per master and rendition, with the media identity, analysis window, settings, scores, pair map, exclusions, audio and transport measurements, ratings and review notes. Label missing, skipped and outdated readings. Restore a read-only report without rerunning the job. Reanalyze into a new revision and verify local and private S3 recovery. Saving a tape should never send a conversation or private media elsewhere without a choice.
-* **Station playout.** Start with the [rundown rehearsal](#one-media-library-for-broadcast-and-streaming). Live transmission, managed encoder fleets, CDN deployment, store distribution and paid options remain separate follow-ups.
 
 ### 0.2.0 · Milestone history
 
@@ -292,7 +299,7 @@ See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable ex
 
 ## After stable
 
-The 0.3, 0.4 and 0.5 milestones above set the priorities. The [store checklist](STORE-READINESS.md) supports the iOS decision in 0.5. Native distribution on other stores, full playout and managed cloud capacity remain later options.
+The [road to 1.0.0](#road-to-100) covers saved experiments, transport conversion, station rehearsal and recovery. The [store checklist](STORE-READINESS.md) records the earlier iOS assessment. No store submission is scheduled.
 
 ### Optional local model research
 
@@ -300,7 +307,7 @@ Compare Rust Candle on CPU and Metal with browser WebGPU and WebAssembly. Verify
 
 ### One media library for broadcast and streaming
 
-The goal is one media management system for recording, scheduling, playback and playout. A producer should be able to use the same tape, cues, captions, quality evidence and schedule for an on-air channel and an internet stream. These are planned extensions after the first stable release.
+The goal is one media management system for recording, scheduling, playback and playout. A producer should be able to use the same tape, cues, captions, quality evidence and schedule for an on-air channel and an internet stream. The conversion and station rehearsals below are planned for 0.8.0 and 0.9.0. Public transmission is outside those rehearsals.
 
 **Station rehearsal before transmission** · Schedule a program with a hard start, pre-roll, a timed commercial break, station ID and return to program. Allow join-in-progress, live holds, operator take or skip, and filler for early returns. Check exact durations, timecode, captions, audio tracks and cue boundaries before playback. Keep the preview and on-air paths separate. A missing or late item should raise an alert and take the designated slate or standby feed. Compare the scheduled rundown against an as-run log and a recording of the output. Verify SCTE-35 cue-out and cue-in timing on the transport and corresponding HLS break markers before enabling a live destination.
 
@@ -311,7 +318,7 @@ The goal is one media management system for recording, scheduling, playback and 
 
 ### AWS cloud encoding
 
-Keep encoding local by default. After the optional S3 archive works, add a separate, opt-in AWS execution mode for large experiments. An S3 save alone must never launch an encoder.
+Keep encoding local by default. A future AWS option could run larger experiments on temporary workers, independently of the existing S3 backup feature. An S3 save alone must never launch an encoder.
 
 1. **Review the job.** Select approved inputs and a TapeDeck recipe. Show the region, expected compute, transfer and storage costs, worker cap, time limit and budget before asking to run it.
 2. **Run the ladder in parallel.** Queue one job per rendition and launch a temporary fleet of Amazon EC2 workers. Pin the suite, encoder and model versions. Give each worker access only to its job’s inputs and output location. Start with whole-file encodes. Consider splitting one rendition only after verifying joins, clocks, captions, audio and keyframes.

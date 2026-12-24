@@ -45,6 +45,8 @@ mod timeline;
 mod window;
 
 const LIMIT: usize = 2048;
+// Exclusive ABI selection for the standalone tracker's default settings.
+const CLI_DEFAULTS: u32 = 1 << 8;
 const STRIDE: usize = 32 * 32 * 3;
 
 #[repr(C)]
@@ -94,12 +96,15 @@ fn compare(
     hints: Option<&mut [GapHint]>,
     regional: Option<regional::Pass<'_>>,
 ) -> Result<usize, String> {
+    let cli_defaults = flags == CLI_DEFAULTS;
     let texture = flags & 2 != 0;
     let relock = flags & 1 != 0;
     let config = features::Config {
         refine: true,
+        // The bridge always receives packed gray, Cb and Cr. Consume the full
+        // stride even when using only gray for the standalone scoring profile.
         color: true,
-        mean64: true,
+        mean64: !cli_defaults,
         texture,
         context: flags & 8 != 0,
         guard_chroma: flags & 32 != 0,
@@ -107,7 +112,7 @@ fn compare(
     let file_recovery = flags & 64 != 0;
     let left = features::prepare_batch(a, LIMIT, config, false, file_recovery)?;
     let right = features::prepare_batch(b, LIMIT, config, false, file_recovery)?;
-    // Same profile as --phash mean64 --temporal --sadd --check-mixes --recover-overlays.
+    // Unless standalone defaults are requested, use --phash mean64 --temporal --sadd --check-mixes --recover-overlays.
     let tuning = engine::Tuning {
         distance: 8,
         margin: 4,
@@ -120,10 +125,10 @@ fn compare(
         context: flags & 8 != 0,
         guard_replays: flags & 16 != 0,
         refine: true,
-        temporal: true,
-        sadd: true,
-        check_mixes: true,
-        recover_overlays: true,
+        temporal: !cli_defaults,
+        sadd: !cli_defaults,
+        check_mixes: !cli_defaults,
+        recover_overlays: !cli_defaults,
     };
     let (mut result, _) = engine::compare_prepared(&left, &right, &tuning, file_recovery)?;
     let mut seed = None;
@@ -248,6 +253,8 @@ fn compare(
 /// conditional recovery on completed files only and conflicts with bit 0.
 /// Bit 7 requests 4:5 cadence recovery on completed inputs. It requires all
 /// safeguards (bits 1 through 5) and exactly one of bits 0 or 6.
+/// Bit 8 requests the standalone CLI's default median63 tracking profile.
+/// This option must be used alone, without scene annotations or gap hints.
 ///
 /// # Safety
 /// Each non-null input points to count * 3072 initialized bytes. Frames contain
@@ -351,7 +358,8 @@ pub unsafe extern "C" fn framealign_batch_v3(
         || out.is_null()
         || apos.is_null()
         || bpos.is_null()
-        || flags > 255
+        || flags > CLI_DEFAULTS
+        || (flags == CLI_DEFAULTS && (!left_marks.is_null() || !hints.is_null()))
         || (flags & 128 != 0 && !matches!(flags, 191 | 254))
         || flags & 65 == 65
         || na == 0
@@ -395,6 +403,51 @@ pub unsafe extern "C" fn framealign_batch_v3(
 mod bridge_tests {
     use super::*;
     #[test]
+    fn standalone_profile_rejects_scene_and_hint_buffers() {
+        let plane = [128; STRIDE];
+        let pts = [0];
+        let mut pair = Pair::default();
+        let mut marks = [SceneMark::default(); 2];
+        let mut hint = GapHint::default();
+        for scenes in [false, true] {
+            let null = std::ptr::null_mut();
+            let left = if scenes {
+                &mut marks[0] as *mut _
+            } else {
+                null
+            };
+            let right = if scenes {
+                &mut marks[1] as *mut _
+            } else {
+                null
+            };
+            let hints = if scenes {
+                std::ptr::null_mut()
+            } else {
+                &mut hint
+            };
+            // SAFETY: One complete input per side and separate annotation buffers.
+            let count = unsafe {
+                framealign_batch_v3(
+                    plane.as_ptr(),
+                    1,
+                    plane.as_ptr(),
+                    1,
+                    pts.as_ptr(),
+                    pts.as_ptr(),
+                    CLI_DEFAULTS,
+                    &mut pair,
+                    1,
+                    left,
+                    right,
+                    hints,
+                )
+            };
+            assert_eq!(count, -1);
+        }
+    }
+
+    #[test]
     fn flags_accept_the_chroma_bit_and_reject_unassigned_bits() {
         let buf = [128; STRIDE];
         let pts = [0];
@@ -413,7 +466,8 @@ mod bridge_tests {
             (191, 0),
             (254, 0),
             (255, -1),
-            (256, -1),
+            (256, 0),
+            (257, -1),
             (u32::MAX, -1),
         ] {
             // SAFETY: Both inputs are initialized single-picture buffers.

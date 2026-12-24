@@ -2,7 +2,7 @@
 
 [Install the suite](INSTALL.md) · [Update a container and check saved work](INSTALL.md#upgrade-the-player-and-reopen-an-experiment)
 
-**Stable 0.5.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.5.0](https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0) for available builds. For rollback use the [0.4.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0).
+**Suite 0.6.0.** The [manifest](suite.json) pins FrameAlign 0.6.0, FFmpeg PHAlign 0.6.0 and [native TapeDeck 0.6.0](https://github.com/groovybits/tapedeck/tree/e95665bc4b04d2713380335153d8f9d552b4b145). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) for available builds. For rollback use the [0.5.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0).
 
 Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and choose **Run demo** and check that the moving test card yields **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Compare clips** for shared footage. See [the playback guide](README.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local media stays on the device. If you save tapes or results, the browser keeps them in this profile for this address.
 
@@ -10,21 +10,21 @@ Start one copy on the computer where you want to use it. Open [VideoBench on thi
 
 ### Docker or Podman
 
-Use the [0.5.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [0.6.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.5.0
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.6.0
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.5.0
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.6.0
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The image is prepared when the suite manifest changes. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.5.0/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.6.0/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -40,7 +40,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.5.0.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.6.0.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
@@ -65,7 +65,7 @@ export GVB_UID=$(id -u) GVB_GID=$(id -g)
 docker compose -f compose.live.yaml run --rm live srt --connect --seconds 5 --output /work/sample.ts
 ```
 
-Enter the address at the hidden prompt. Use [SRT caller, an HLS media playlist or RTSP carrying MPEG-TS](tools/live-sample/README.md) on a trusted network. For rootless Podman, use the invoking user's identity with `podman run --rm -it --userns=keep-id --no-healthcheck -v "$PWD/recordings:/work" "$image" srt --connect --seconds 5 --output /work/sample.ts`. Pick a new name each time. Open the saved file on either deck.
+Enter the address at the hidden prompt. Use [SRT caller, an HLS media playlist or RTSP carrying MPEG-TS](tools/live-sample/README.md) on a trusted network. For rootless Podman, use the invoking user's identity with `podman run --rm -it --userns=keep-id --no-healthcheck -v "$PWD/recordings:/work" "$image" srt --connect --seconds 5 --output /work/sample.ts`. Pick a new name each time. Open the saved file on either deck. With `--retry-once`, the receiver starts a fresh session after a supported interruption. Check the saved attempt and recording length. A retry never appends to an earlier recording.
 
 For UDP or RTP, bind a specific address inside the container network. On a trusted Linux host the example below receives loopback traffic from a local sender using the host network for this one job. On a desktop VM loopback belongs to the VM. See [interface and multicast options](tools/transport-iat/README.md).
 
@@ -80,7 +80,7 @@ Open `arrivals.html` and drop the JSONL file onto it. Raw arrival spacing is ava
 
 [Install TapeDeck](INSTALL.md#optional-offline-tapedeck-storage) to copy a recording into a private library. The native CLI can also [import finished worker runs](tools/QUEUE-TAPE.md#open-in-native-tapedeck). Local storage needs no cloud account.
 
-For an optional backup, follow the [MinIO and S3 guide](https://github.com/groovybits/tapedeck/blob/suite-v0.5.0/docs/native-storage.md). The development MinIO service listens on loopback and keeps its own named volume. Create a private bucket, configure dedicated credentials and use `tapedeck save` for each tape ID. An interrupted save can resume with the same ID and prefix. Use `tapedeck restore` in a separate library and verify it before relying on the copy. Stop the service explicitly when finished.
+For an optional backup, follow the [MinIO and S3 guide](https://github.com/groovybits/tapedeck/blob/suite-v0.6.0/docs/native-storage.md). The development MinIO service listens on loopback and keeps its own named volume. Create a private bucket, configure dedicated credentials and use `tapedeck save` for each tape ID. An interrupted save can resume with the same ID and prefix. Use `tapedeck restore` in a separate library and verify it before relying on the copy. Stop the service explicitly when finished.
 
 ## Set the queue size
 
@@ -129,7 +129,7 @@ sh tools/native/analyze.sh docker
 sh tools/native/analyze.sh podman signals
 ```
 
-Either engine accepts either mode. The helper streams two files to temporary storage with networking disabled. No shared folder is required. Each run writes a fresh `samples/reports.*` directory. Open [Metrics](https://ensomnia.net/lab/videobench/#quality-panel) in the public or local player.
+Either engine accepts either mode. The helper streams two files to temporary storage with networking disabled. No shared folder is required. Each run writes a fresh `samples/reports.*` directory. Open [Tools & setup → Quality reports](https://ensomnia.net/lab/videobench/tools.html#quality-panel) in the public or local player.
 
 * [Open quality.json](lab/videobench/tools.html#quality-panel) shows matched VMAF, PSNR, SSIM and CAMBI. The offline wrapper uses **NEG** (`vmaf_v0.6.1neg`) as its primary `vmaf` value to limit enhancement gain. The browser plots `neg`, `v1` (standard `vmaf_v1.0.16_3d0h` with CAMBI encoding dimensions 1920×1080 and depth 8) and `legacy` (`vmaf_v0.6.1` for historical comparisons) separately for the same pairs. Compare like models across runs. Older single-score reports keep their VMAF trace. See `alignment.log` for the original A and B frame numbers.
 * [Open signals.json](lab/videobench/tools.html#signals-panel) shows each original timeline. Check for black frames, freezes, blocking, color shifts, bit depth and irregular frame intervals. If scoring fails after signal analysis succeeds, this report is still available. See the [instrument guide](SIGNALS.md) for limits and interpretation.

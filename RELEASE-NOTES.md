@@ -1,20 +1,11 @@
-# Ensomnia Labs Perception Studio 0.5.0
+# Ensomnia Labs Perception Studio 0.6.0
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install or upgrade](https://github.com/groovybits/videobench/blob/suite-v0.5.0/INSTALL.md) · [Release changes](https://github.com/groovybits/videobench/blob/suite-v0.5.0/CHANGELOG.md#videobench-050)
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Installation](https://github.com/groovybits/videobench/blob/suite-v0.6.0/INSTALL.md) · [Changes](https://github.com/groovybits/videobench/blob/suite-v0.6.0/CHANGELOG.md#videobench-060)
 
-### What changed
+Compare local recordings, inspect transport streams and save measurements with an encode. Compatible H.264 program exports can keep AAC. An interrupted SRT recording and a retry stay separate. TapeDeck checks each part of the original before uploading it again.
 
-* Follow each explanation back to its measurements. Edit a task prompt, tune local Ollama inference and test a model on sample data. Optional external review lets you inspect the evidence and select individual pictures before sharing.
-* Switch between encodes without losing your position in a gap. A repeated display of the same VMAF result keeps the conversation intact.
-* On Mac, copying a selected transport program now checks the space needed for a quick encode separately from a batch job.
-* TapeDeck adds storage setup, connection checks and verified backup with an independent restore path.
+FrameAlign and FFmpeg PHAlign 0.6.0 add independent picture checks above changing graphics. For matching standalone settings, select `framealign=cli_defaults=1` and prepare both paths with the same limited-range 8-bit pictures. Different 10-bit conversions can change which pictures match. Browser comparisons use thumbnails. A gap in a preview alone cannot establish a lost frame.
 
-[Model settings and privacy](https://github.com/groovybits/videobench/blob/suite-v0.5.0/ANALYZERS.md#prompt-and-model-settings)
+**Field checks.** Before packaging, 10 of 12 workflows passed. Dialogue coverage was unverified. The SRT restart check requires the candidate image from the registry. See [field results](https://ensomnia.net/lab/roadmap/#field-tests) and the [roadmap to 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0).
 
-### Packages
-
-* VideoBench 0.5.0 is available as a [container](https://github.com/groovybits/videobench/blob/suite-v0.5.0/HOME.md) and a source ZIP. The [Mac build instructions](https://github.com/groovybits/videobench/blob/suite-v0.5.0/desktop/macos/README.md) produce build 21.0.
-* [TapeDeck 0.5.0](https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030) keeps a master and its encodes together. [Reopen a saved experiment](https://github.com/groovybits/videobench/blob/suite-v0.5.0/tools/QUEUE-TAPE.md) or [back up a revision](https://github.com/groovybits/tapedeck/blob/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030/docs/native-storage.md).
-* The [suite manifest](https://github.com/groovybits/videobench/blob/suite-v0.5.0/suite.json) retains FrameAlign and FFmpeg PHAlign 0.4.0. [Run the native comparison](https://github.com/groovybits/videobench/blob/suite-v0.5.0/RELEASE.md#recover-pairs-in-completed-files) or [review the measurement limits](https://github.com/groovybits/videobench/blob/suite-v0.5.0/RELEASE.md#verification-scope).
-
-Keep your recordings and a verified backup before upgrading. The [previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0) remains available for rollback.
+Use the source ZIP and Compose configuration for a matching installation. Build the Mac app from the same source. See the [four component pins](https://github.com/groovybits/videobench/blob/suite-v0.6.0/suite.json).

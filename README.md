@@ -2,15 +2,15 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.5.0](CHANGELOG.md#videobench-050)** · [Suite 0.5.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.6.0](CHANGELOG.md#videobench-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
-[Open the bench](https://ensomnia.net/lab/videobench/) · [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Try a recipe](EXPERIMENTS.md#try-one-change-at-a-time) · [Open TapeDeck](https://ensomnia.net/lab/videobench/#shelf)
+[Open the bench](https://ensomnia.net/lab/videobench/) · [Roadmap to 1.0.0](ROADMAP.md#road-to-100) · [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Try a recipe](EXPERIMENTS.md#try-one-change-at-a-time) · [Open TapeDeck](https://ensomnia.net/lab/videobench/#shelf)
 
 **[Try a complete experiment](INSTALL.md#test-a-recorded-program-on-two-workers)** · [Install or upgrade the suite](INSTALL.md) · [Read the native frame matching results](RELEASE.md#verification-scope) and check the limits of the browser preview. Check both encodes and their measurements with the [recovery guide](INSTALL.md#upgrade-the-player-and-reopen-an-experiment).
 
-**[What changed in 0.4](CHANGELOG.md#perception-studio-040)** · On [210 evaluation cases](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md), the Rust CLI and the FFmpeg `framealign` filter found 1,029 more correct picture pairs. Coverage rose from 58.16% to 63.77%. Browser previews use thumbnails and can give different counts. [Roadmap to 0.5](ROADMAP.md).
+**[What changed in 0.4](CHANGELOG.md#perception-studio-040)** · On [210 evaluation cases](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md), the Rust CLI and the FFmpeg `framealign` filter found 1,029 more correct picture pairs. Coverage rose from 58.16% to 63.77%. Browser previews use thumbnails and can give different counts. [Check the 0.6.0 field workflows](ROADMAP.md#06--field-testing-and-everyday-reliability).
 
 ## [Explore features by topic](https://ensomnia.net/lab/features/)
 
@@ -57,7 +57,7 @@ With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **An
 
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → LLM AI 🧠 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
-Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/tapedeck/blob/suite-v0.5.0/docs/native-storage.md). VMAF runs on completed recordings.
+Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/tapedeck/blob/suite-v0.6.0/docs/native-storage.md). VMAF runs on completed recordings.
 
 ## Try your first comparison
 
@@ -89,29 +89,29 @@ Choose **TapeDeck** to open the VideoBench archive. The web player can save and 
 
 Load a master in A and compare up to six encodes in B. Follow the picture and audio traces to a moment worth inspecting, then rate the result and export your observations.
 
-**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Compare clips** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. To save a copy of A with sound, choose **Encode**. The browser copies compatible AAC from the selected program and reports its PID or explains why the copy is silent. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
+**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Compare clips** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. The browser preview is silent. To save a copy of A with sound, choose **Encode**. The browser copies compatible AAC from the selected program and reports its PID or explains why the copy is silent. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
 
 **Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.
 
-**14.4** · [Check an export](EXPERIMENTS.md#check-an-export) against your destination shape, file size and track requirements. Review a draft and save the chosen file locally.
+[Check an export](EXPERIMENTS.md#check-an-export) against your destination shape, file size and track requirements. Review a draft and save the chosen file locally.
 
-**14.3** · [Review an edit](EXPERIMENTS.md#review-a-cut-without-changing-the-master) from Picture. Approve and undo cuts, reorder clips, export a decision list and render supported originals with sound from the command line.
+[Review an edit](EXPERIMENTS.md#review-a-cut-without-changing-the-master) from Picture. Approve and undo cuts, reorder clips, export a decision list and render supported originals with sound from the command line.
 
-**14.2** · [Compare blind](EXPERIMENTS.md#compare-blind). Rate two copies of the same picture without seeing their settings, repeat a round and reveal the file choices. Review scene coverage and measured quality alongside your notes.
+[Compare blind](EXPERIMENTS.md#compare-blind). Rate two copies of the same picture without seeing their settings, repeat a round and reveal the file choices. Review scene coverage and measured quality alongside your notes.
 
-**14.1** · [Save two encodes in one tape](EXPERIMENTS.md#keep-both-encodes-in-tapedeck). Reopen the reference, both outputs and their measured previews together. Switch between B1 and B2 at their saved starts, then save a new experiment without overwriting the first.
+[Save two encodes in one tape](EXPERIMENTS.md#keep-both-encodes-in-tapedeck). Reopen the reference, both outputs and their measured previews together. Switch between B1 and B2 at their saved starts, then save a new experiment without overwriting the first.
 
 **Keep a result.** On a trusted browser, open **Saved results → Save current result** for each comparison you want to keep. Later, load the same videos in the same order, set the original starts and analysis length and choose **Reopen result**. The player checks the full contents of each file. See [storage limits and removal](SECURITY.md#saved-results). On Mac, export a CSV before closing the window to keep the measurements. In the [Mac app](desktop/macos/README.md#local-tapes-on-the-mac), **File → Save Local Tape…** copies the active media and cues to a folder you can reopen after quitting.
 
-[Run an encoding experiment](EXPERIMENTS.md) · [Try generated clips](tests/ui/PLAYBACK-LAB.md) · [Mac app](desktop/macos/README.md) · [Release checks](RELEASE.md#beta-3-to-stable)
+[Run an encoding experiment](EXPERIMENTS.md) · [Try generated clips](tests/ui/PLAYBACK-LAB.md) · [Mac app](desktop/macos/README.md) · [Release checks](RELEASE.md#repeat-the-tests)
 
 Perception Studio brings together VideoBench, TapeDeck, FrameAlign and the FFmpeg filters. [Native TapeDeck](INSTALL.md#optional-offline-tapedeck-storage) stores a separate library from the browser shelf.
 
-[Browser preview and limits](tests/ui/PREVIEW.md) · [Native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
+[Browser preview and limits](tests/ui/PREVIEW.md) · [0.4 native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
 
-**Stable 0.5.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.5.0](https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0) for available builds. For rollback use the [0.4.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0).
+**Suite 0.6.0.** The [manifest](suite.json) pins FrameAlign 0.6.0, FFmpeg PHAlign 0.6.0 and [native TapeDeck 0.6.0](https://github.com/groovybits/tapedeck/tree/e95665bc4b04d2713380335153d8f9d552b4b145). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) for available builds. For rollback use the [0.5.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0).
 
-**Perception Studio · 0.5.0** · [Roadmap](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Perception Studio · 0.6.0** · [Roadmap](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/#road-to-1-0) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -123,9 +123,9 @@ Inspect one video, play two unrelated clips independently, or compare matching f
 
 [Compare the same pictures with and without audio guidance](RELEASE.md#optional-audio) · [Reproduce the comparisons](RELEASE.md#repeat-the-tests)
 
-If a short local clip misses picture callbacks, the player can retry that deck once at quarter speed. It retains the first capture unless the complete retry gives more samples. Native decode remains the way to verify a gap.
+When playback misses pictures, the browser can recheck both compatible local MP4s. It withholds disputed pairs. On compatible HLG files it can compare decoded picture values before display conversion. Check the [capture notes](tests/ui/PREVIEW.md) and verify a suspected omission against the original recording.
 
-[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.4.0 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
+[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.6.0 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
 
 [Broadcast format tests](tests/broadcast/BROADCAST.md) · [Native fidelity, MXF, live inputs and hosting roadmap](RELEASE.md#broadcast-input-and-production-roadmap)
 
@@ -261,7 +261,7 @@ With Playwright's Chromium installed and suitable codec support, omit `CHROME_PA
 | [HTTPS loader](lab/videobench/feed.js) | Bounded worker requests and HLS parsing |
 | [FFmpeg panel](lab/videobench/quality.js) | Filter graph generation and local report validation |
 | [Rust adapter](matcher/web.rs) | Bounded buffers and WebAssembly entry points |
-| [FrameAlign sources](matcher/framealign-0.4.0/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/5500db7295924969867943cf361ec06108675d61) for this build |
+| [FrameAlign sources](matcher/framealign-0.6.0/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/20db51885d061657785e6649a8cac135105d247a) for this build |
 | [Tests](tests/) | Generated media, URL policy, browser controls and native scoring |
 
 The [corresponding source bundle](lab/videobench/engine/source.zip) combines `matcher/` with the two JavaScript files and notices from [engine/](lab/videobench/engine/). Its [build notes](matcher/README.md) explain how to replace the matcher independently. Keep algorithm development in the upstream Rust project so the CLI, FFmpeg and browser can share improvements.

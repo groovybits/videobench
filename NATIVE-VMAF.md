@@ -12,7 +12,7 @@ If a run stops, look beside **Retry VMAF** for the reason. Check the deck named 
 
 ## Phone recordings
 
-In Beta 13, choose the original MOV in A and the encode in B. A phone can store a portrait picture sideways and tell the player how to turn it. The browser and Mac apply standard 90°, 180° and 270° display rotations before matching and scoring. Reflections, arbitrary angles and changing transforms need an upright export.
+Choose the original MOV in A and the encode in B. A phone can store a portrait picture sideways and tell the player how to turn it. The browser and Mac apply standard 90°, 180° and 270° display rotations before matching and scoring. Reflections, arbitrary angles and changing transforms need an upright export.
 
 The report shows each stored size, clockwise rotation where present, and the grid actually measured. A 3840 × 2160 recording turned 90° normally scores at 1080 × 1920. A longer portrait run may score at 360 × 640. Use the same grid when comparing results. An HLG signal check does not predict HDR viewing quality.
 
@@ -24,18 +24,18 @@ The generated 24-second browser self-comparison scored 576 of 576 pictures at 24
 
 ## Which clips work?
 
-In Beta 12, try **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **Run VMAF**. Both the browser and Mac build 12.0 fit B to A’s display size, 640 × 360 in this example. The default bicubic resize preserves the picture shape and adds black borders if needed. Keep the reference in A across runs. Swapping decks changes the scoring size and the meaning of the score.
+Try **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **Run VMAF**. Both the browser and Mac app fit B to A’s display size, 640 × 360 in this example. The default bicubic resize preserves the picture shape and adds black borders if needed. Keep the reference in A across runs. Swapping decks changes the scoring size and the meaning of the score.
 
 Use one progressive video track per deck. For [local transport recordings](ANALYZERS.md#choose-a-transport-program), the web player selects a single service automatically when it finds one video. For a multiplex, choose the program and video PID on each deck. The browser measures the selected video from the first retained access point and hashes its decoder copy. The packet monitor reads the unchanged recording. On Mac use the native deck pickers and a compatible stream copy. Preview start times and analysis length do not trim the files. Changing a filename cannot change the video codec. If a clip plays but cannot be scored, read the deck-specific reason beside **Retry VMAF**.
 
 * **MOV and MP4** can contain AVC, HEVC or a production codec such as ProRes. WebM, Matroska, MXF, AVI and single-video MPEG transport streams can also work. Actual support depends on the decoder, pixel layout, presentation times and color tags. Preview playback and the quick encoder have separate requirements.
 * **Size and duration** · Up to 256 MiB and 4,096 pictures per file. Use even dimensions from 320 × 180 to 3840 × 2160 in either orientation with aspect ratio at most 4:1. The default target fits within 1920 × 1080 or 1080 × 1920. If the target times the larger picture count exceeds 943,718,400 pixels, the default changes to 640 × 360 or 360 × 640. The report shows the scoring size. All frame positions go through matching. Only accepted pairs enter the measurements.
-* **Color** · Use two BT.709 SDR sources, or two explicitly tagged limited-range 10-bit BT.2020 nonconstant-luminance HLG sources. For missing SDR tags, use **Size limits & missing color tags** only if you know the source. The player recognizes the published demo files by their exact hashes. An assumption cannot override conflicting tags.
+* **Color** · Use two BT.709 SDR sources or a pair of explicitly tagged limited-range BT.2020 nonconstant-luminance HLG sources. For HLG the Mac requires 10-bit video on both sides. The browser can also check a compatible 8-bit H.264 HLG copy. For missing SDR tags, use **Size limits & missing color tags** only if you know the source. The player recognizes the published demo files by their exact hashes. An assumption cannot override conflicting tags.
 * **HLG diagnostic** · The measurement uses HLG code values from the base layer. It ignores dynamic display metadata. It does not predict HDR viewing quality. Mixed SDR and HLG, PQ, interlaced pictures and unsupported color signals require separate preparation. Review the working format and coverage before comparing results.
 
 **Browser** · Use HTTPS or localhost with WebAssembly. The player uses WebCodecs for compatible AVC and loads a [local FFmpeg decoder](decoder-wasm/README.md) on demand for other supported inputs. No clip is uploaded. The worker reopens each file for matched YUV pictures, using an 8-bit 4:2:0 working representation. When reducing a long 1080p input it can average 3 × 3 blocks directly. Bicubic fitting handles any remaining size difference. The worker allows up to 20 minutes, and **Cancel** stops it. The [generated browser test](tests/ui/multiformat.cjs) exercises MOV, MP4 and WebM.
 
-**Mac 12.6 development** · The [Mac app](desktop/macos/README.md#matched-vmaf) uses native FFmpeg and FrameAlign. It keeps higher precision for supported planar YUV. The matcher uses small 8-bit signatures. Read the working format in each report before comparing it with a browser score. **Cadence → Size & luma** can change the target, crop and scaling kernel. Leave deinterlacing off and supply progressive files. See [picture preparation](PICTURE-QUALITY.md).
+**Mac app** · The [Mac app](desktop/macos/README.md#matched-vmaf) uses native FFmpeg and FrameAlign. It keeps higher precision for supported planar YUV. The matcher uses small 8-bit signatures. Read the working format in each report before comparing it with a browser score. **Cadence → Size & luma** can change the target, crop and scaling kernel. Leave deinterlacing off and supply progressive files. See [picture preparation](PICTURE-QUALITY.md).
 
 **Standalone.** The `framealign --vmaf` command below retains its narrower profile. Use two tagged 1920 × 1080 originals, each with 1–64 progressive frames, 8-bit 4:2:0 limited-range BT.709 SDR, up to 30 fps and 256 MiB. The Mac app can use this path directly when no preparation is needed.
 
@@ -91,7 +91,7 @@ The [offline browser MP4 check](tests/browser-encode/README.md) separately tests
 
 ## Reproduce the checks
 
-Run from this checkout with the development CLI on PATH. The generated test also needs stock FFmpeg with libx264. The browser test uses the Playwright setup from this repository and accepts the same three files as the app.
+Run from this checkout with the matching FrameAlign CLI on PATH. The generated test also needs stock FFmpeg with libx264. The browser test uses the Playwright setup from this repository and accepts the same three files as the app.
 
 ```sh
 python3 -IB tests/quality/cli-vmaf.py

@@ -1,5 +1,14 @@
 # Perception Studio changes
 
+## Perception Studio 0.6.0
+
+### VideoBench 0.6.0
+
+* Keep compatible program audio on export, resume at a gap and recover a playable first SRT recording after an interruption. A short recording cannot establish why the sender went quiet.
+* Compare two supported dark HLG MP4s with local decoding. Review measured compression and sync together in LLM AI 🧠.
+* Use the native Rust tools for reciprocal picture checks above moving graphics. The optional FFmpeg setting `framealign=cli_defaults=1` uses standalone tracking on equivalent 8-bit input.
+* Retry an interrupted TapeDeck backup after verifying the original recording.
+
 ## VideoBench 0.5.10 · Perception Studio 0.5.0
 
 * Compare two local, compatible BT.2020 HLG MP4s using the decoded signal. This preserves detail that the browser can lose when it prepares dark pictures for display. The report identifies the HLG preview. It does not simulate HDR display brightness.

@@ -45,6 +45,7 @@ COPY tools/inspect_video.py tools/native/run.sh /opt/analysis/
 RUN ldconfig && ffmpeg-phalign -hide_banner -filters > /tmp/filters \
     && for name in framealign phalign audioalign avalign libvmaf; do \
          grep " $name " /tmp/filters || exit 1; done \
+    && ffmpeg-phalign -hide_banner -h filter=framealign | grep -w cli_defaults \
     && ffmpeg -hide_banner -filters > /tmp/filters \
     && for name in blackdetect blackframe freezedetect blockdetect signalstats; do \
          grep " $name " /tmp/filters || exit 1; done && rm /tmp/filters

@@ -222,6 +222,49 @@ fn consistent(data: &Data<'_>, m: &Model, band: (usize, usize), (i, j): Pair) ->
     true
 }
 
+// Two different crawls can leave the program itself uninterrupted. With
+// no cut to locate, demand an unambiguous match over the entire run. Each
+// half must independently beat every other picture in both directions.
+// Also reject close copies within either deck, even under different text.
+fn continuous_body(a: &[Body], b: &[Body]) -> bool {
+    a.len() == b.len()
+        && (0..a.len()).all(|i| {
+            unique(a, b, (i, i))
+                && [a, b].iter().all(|deck| {
+                    deck[..i]
+                        .iter()
+                        .all(|other| (0..2).all(|side| deck[i].cost(other, side, 9.) > 9.))
+                })
+        })
+}
+
+fn continuous(data: &Data<'_>, model: &Model, strip: Pair, a: &[Body], b: &[Body]) -> Vec<Pair> {
+    if !continuous_body(a, b) {
+        return vec![];
+    }
+    let mut reverse = Data {
+        decks: data.decks,
+        w: data.w,
+        h: data.h,
+    };
+    reverse.decks.swap(0, 1);
+    let mut flipped = model.clone();
+    flipped.crop.swap(0, 1);
+    let map: Vec<_> = (0..b.len()).collect();
+    (0..b.len())
+        .filter_map(|i| {
+            let pair = (i, i);
+            let bias = motion(a, b, &map, i)?;
+            // Motion magnitudes and the spatial check are symmetric. The
+            // signed residual changes direction when the decks are swapped.
+            (consistent(data, model, strip, pair)
+                && !step::suspect(data, model, pair, &map, bias)
+                && !step::suspect(&reverse, &flipped, pair, &map, -bias))
+            .then_some(pair)
+        })
+        .collect()
+}
+
 pub(in crate::regional) fn proposals(mut decks: [Source<'_>; 2], w: usize, h: usize) -> Vec<Pair> {
     let flip = decks[0].times.len() < decks[1].times.len();
     if flip {
@@ -229,7 +272,7 @@ pub(in crate::regional) fn proposals(mut decks: [Source<'_>; 2], w: usize, h: us
     }
     let [long, short] = decks.map(|s| s.times.len());
     let gap = long - short;
-    if short < 16 || long > 128 || gap == 0 || gap > short / 4 || w < 128 || h < 96 {
+    if short < 16 || long > 128 || gap > short / 4 || w < 128 || h < 96 {
         return vec![];
     }
     let (mut lo, mut hi) = (u64::MAX, 0);
@@ -259,6 +302,9 @@ pub(in crate::regional) fn proposals(mut decks: [Source<'_>; 2], w: usize, h: us
             .map(|n| Body::sample(&data, &model, k, n))
             .collect::<Vec<_>>()
     });
+    if gap == 0 {
+        return continuous(&data, &model, strip, &a, &b);
+    }
     let cuts = [0, 1].map(|side| {
         let cost: Vec<_> = b
             .iter()
@@ -367,6 +413,27 @@ mod tests {
     fn frame(x: i32, y: i32) -> Body {
         Body([vec![16 * x; 32], vec![16 * y; 32]])
     }
+    #[test]
+    fn continuous_program_requires_both_halves_and_no_internal_repeats() {
+        let a = [frame(40, 50), frame(70, 90), frame(90, 100)];
+        let b = [frame(41, 49), frame(69, 91), frame(91, 99)];
+        assert!(continuous_body(&a, &b) && continuous_body(&b, &a));
+        let shifted = [frame(70, 90), frame(90, 100), frame(40, 50)];
+        let wrong_half = [frame(40, 90), frame(70, 50), frame(90, 100)];
+        for rival in [&shifted, &wrong_half] {
+            assert!(!continuous_body(&a, rival) && !continuous_body(rival, &a));
+        }
+        let repeated = [frame(40, 50), frame(70, 90), frame(41, 51)];
+        assert!(!continuous_body(&repeated, &repeated));
+
+        // All cross-deck winners are distinct, but the left half of the
+        // first deck alone has a near repeat.
+        let a = [frame(40, 50), frame(42, 90), frame(90, 100)];
+        let b = [frame(39, 50), frame(43, 90), frame(90, 100)];
+        assert!((0..3).all(|i| unique(&a, &b, (i, i))));
+        assert!(!continuous_body(&a, &b) && !continuous_body(&b, &a));
+    }
+
     #[test]
     fn each_half_must_pick_the_same_unique_center() {
         let a = [frame(40, 50), frame(70, 90)];

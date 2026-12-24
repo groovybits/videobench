@@ -1,27 +1,27 @@
-# Perception Studio · 0.5.0
+# Perception Studio · 0.6.0
 
-For each batch of visible changes, including Labs branding, run `python3 -B tools/bump_player.py` once before committing. Use the same clean source for web and Mac. Set `VIDEOBENCH_REVISION` to the full commit from `git rev-parse HEAD` during staging and verification. The badge reads `0.5.0+abcd1234` with the first eight Git digits. Keep suite downloads and registry versions pinned until the next coordinated release.
+For each batch of visible changes, including Labs branding, run `python3 -B tools/bump_player.py` once before committing. Use the same clean source for web and Mac. Set `VIDEOBENCH_REVISION` to the full commit from `git rev-parse HEAD` during staging and verification. The badge reads `0.6.0+abcd1234` with the first eight Git digits. Keep suite downloads and registry versions pinned until the next coordinated release.
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**Released · Stable 0.5.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**[Roadmap to 1.0.0](ROADMAP.md#road-to-100)** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
-**Stable 0.5.0** · [Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 21.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
+[Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 22.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
 
-[Browser preview and limits](tests/ui/PREVIEW.md) · [Native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
+[Browser preview and limits](tests/ui/PREVIEW.md) · [0.4 native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
 
-**Stable 0.5.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.5.0](https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0) for available builds. For rollback use the [0.4.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0).
+**Suite 0.6.0.** The [manifest](suite.json) pins FrameAlign 0.6.0, FFmpeg PHAlign 0.6.0 and [native TapeDeck 0.6.0](https://github.com/groovybits/tapedeck/tree/e95665bc4b04d2713380335153d8f9d552b4b145). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) for available builds. For rollback use the [0.5.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0).
 
 [Install and recover](INSTALL.md) · [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.5.0` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one stable release. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.6.0` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one stable release. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.5.0) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.4.0](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.5.0) | Rust CLI and library, source version `0.4.0` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.5.0) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.4.0` |
-| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.5.0) | Version 0.5.0, local Rust library, review exchange and optional remote storage |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.6.0) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.6.0](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.6.0) | Rust CLI and library, source version `0.6.0` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.6.0) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.6.0` |
+| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.6.0) | Version 0.6.0, local Rust library, review exchange and optional remote storage |
 
 ## Recover pairs in completed files
 
@@ -51,7 +51,7 @@ For long recordings, begin with a short aligned excerpt. A 1280 × 720 input fit
 
 When three consecutive accepted picture pairs establish two intervals at the same 1:2 or 2:1 rate, the native regional pass can now check unfilled positions inside those intervals. For example, three confirmed pairs at A0/B0, A4/B2 and A8/B4 suggest looking at A2/B1 and A6/B3. Each proposal must pass picture checks before the tools emit a new pair.
 
-The [shared Rust implementation](https://github.com/groovybits/framealign/blob/5500db7295924969867943cf361ec06108675d61/CRATE.md#filling-gaps-at-double-or-half-rate) checks both neighboring pictures on each input. At least five of nine moving regions must agree, together with the whole picture and color checks. Shared black side bars can change where the regions fall. Both FFmpeg outputs retain their original pixels. An added pair cannot authorize another search.
+The [shared Rust implementation](https://github.com/groovybits/framealign/blob/20db51885d061657785e6649a8cac135105d247a/CRATE.md#filling-gaps-at-double-or-half-rate) checks both neighboring pictures on each input. At least five of nine moving regions must agree, together with the whole picture and color checks. Shared black side bars can change where the regions fall. Both FFmpeg outputs retain their original pixels. An added pair cannot authorize another search.
 
 Use the commands above on completed inputs of at most 256 pictures each. Irregular timing or a disagreement between elapsed times can prevent recovery. This extra check uses decoded pictures in the Rust CLI and the Rust-backed FFmpeg filter. The browser uses thumbnails and the separate C filter retains its existing behavior.
 
@@ -137,7 +137,7 @@ For the native frame tests, [repeat the 386 comparisons](https://github.com/groo
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.5.0
+tag=suite-v0.6.0
 for repo in videobench framealign ffmpeg-phalign tapedeck
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -181,7 +181,7 @@ After publication, `python3 tools/suite.py --remote` checks the four public GitH
 
 Every alpha, beta, release candidate and stable milestone gets one shared tag across all four active projects starting with Beta 8, a version manifest, release notes, evidence and a list of exceptions. Unchanged packages keep the same commit and Cargo version. The suite manifest also pins the standalone package-test harness separately. Changes land on main. Decimal steps are tasks within one beta. Release the complete set once at the numbered milestone.
 
-[Public roadmap](https://ensomnia.net/lab/roadmap/)
+[Public roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0) · [Field checks and limits](ROADMAP.md#06--field-testing-and-everyday-reliability)
 
 Beta 1 included file recovery and optional audio evidence. Beta 2 added [perceptual frame activity](#perceptual-frame-activity). Beta 3 fixed the comparison set. Beta 4 added first matches in low-motion footage and audio support across cuts. Beta 5 checks gaps inside a verified half- or double-rate sequence and adds full-length local playback and selectable analysis intervals.
 
@@ -406,11 +406,11 @@ See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable ex
 
 #### After stable
 
-The [current roadmap](ROADMAP.md) puts product integration, LLM AI 🧠, transport analysis, the TapeDeck CMS, MinIO and multi-worker encoding in 0.3. Frame pairing and uncertainty are the focus of 0.4. Public readiness and the [iOS assessment](STORE-READINESS.md) follow in 0.5. Publish the suite together at each major milestone.
+The [release roadmap](ROADMAP.md#road-to-100) covers 0.6.0 field testing, 0.7.0 TapeDeck history, 0.8.0 MPEG-TS and HLS conversion, 0.9.0 station rehearsal and 1.0.0 installation and recovery. The [iOS assessment](STORE-READINESS.md) covers feasibility. Store distribution is a separate decision.
 
 The [broadcast and streaming plan](ROADMAP.md#one-media-library-for-broadcast-and-streaming) covers shared scheduling, playout and conversion between MPEG-TS and HLS.
 
-The [AWS cloud encoding phase](ROADMAP.md#aws-cloud-encoding) adds optional temporary EC2 encoder fleets after stable. Start only after approval of the inputs, recipe and limits. Bring renditions and measurements back into TapeDeck and stop the workers after completion or cancellation.
+The [AWS cloud encoding phase](ROADMAP.md#aws-cloud-encoding) is a proposal for optional temporary EC2 encoder fleets. Start only after approval of the inputs, recipe and limits. Bring renditions and measurements back into TapeDeck and stop the workers after completion or cancellation.
 
 Keep edge-case recovery research and new matching methods on separate branches after MVP. Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
 
@@ -420,8 +420,8 @@ Keep edge-case recovery research and new matching methods on separate branches a
 
 * **Native fidelity.** Test direct 8-bit and 10-bit 4:2:2 and 4:4:4 regional matching. Keep original samples, frame timestamps, field order, range and HDR metadata on the output pads. Compare checksums against selected source frames with automatic conversion disabled.
 * **Broadcast files.** Include ProRes and DNxHD decoders in builds. Test MXF timecode, interlace and multiple audio tracks. Offer browser previews through a local helper with a map back to the original pictures.
-* **Live ingest.** Test RTP, RTSP and SRT with an opt-in local gateway, including libsrt builds, loss, reconnects, clock resets, latency and buffer limits. Keep source credentials local. Long-running live comparisons require a rolling matcher.
-* **After stable.** Pilot a [Bunny pull zone](https://bunny.net/docs/cdn/quickstart) for the static player. Keep the page, worker and WebAssembly on one origin. Version the scripts and matcher together. Revalidate HTML, check cold and warm loads, origin traffic and purge or rollback before moving public traffic. Keep media and queue operations off the CDN. [Measure public transfers](tests/ui/traffic.cjs) with Node, Playwright and Chrome.
+* **Live ingest.** [Capture a bounded sample](HOME.md#capture-a-feed) using UDP, multicast, RTP, SRT, HLS or RTSP. Check delivery, reconnects and clock changes before comparing the saved files. Keep source credentials local. Long-running live comparisons require a rolling matcher.
+* **Optional hosting trial.** Evaluate a [Bunny pull zone](https://bunny.net/docs/cdn/quickstart) for the static player. Keep the page, worker and WebAssembly on one origin. Version the scripts and matcher together. Revalidate HTML, check cold and warm loads, origin traffic and purge or rollback before moving public traffic. Keep media and queue operations off the CDN. [Measure public transfers](tests/ui/traffic.cjs) with Node, Playwright and Chrome.
 
 ### Perceptual frame activity
 

@@ -4,7 +4,11 @@ Christi Kennedy · [Ensomnia Labs](https://ensomnia.net/lab/)
 
 Rust library and command-line tool for locating corresponding pictures across video edits. The matcher can withhold ambiguous pictures. A skipped picture alone cannot establish a deletion or a blend. Check coverage before comparing quality scores.
 
-## 0.4.0 · Native frame matching
+## 0.6.0 · Tracking and regional recovery
+
+For short, equal-length recordings with different moving graphics, `--sadd --file-recovery --regional-recovery` can use independent picture detail above the graphics when the ordinary searches yield no matches. Repeats and ambiguous pictures can remain unpaired. To compare default tracking with FFmpeg, build [ffmpeg-phalign 0.6.0](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.6.0) against this core and use `framealign=cli_defaults=1` on identical 8-bit working pictures.
+
+## 0.4.0 · Previous native benchmark
 
 Build this checkout with `cargo build --release --locked`. The optional regional pass can use a longer view of motion in compressed recordings and recover ordered pairs when field timing has been reversed. Rebuild the FFmpeg `framealign` filter with the same Rust source to use both changes. [Development evidence and limits](https://github.com/groovybits/ffmpeg-phalign/tree/main/benchmark/experiments/studio04).
 
@@ -198,7 +202,7 @@ Tracking runs first. A gap needs four unmatched pictures on each side, or a shor
 Install FFmpeg and ffprobe on PATH for file decoding. The library operates on decoded data without an FFmpeg runtime dependency.
 
 ```sh
-cargo install framealign --version '=0.4.0' --locked
+cargo install framealign --version '=0.6.0' --locked
 framealign --phash mean64 --temporal --sadd --check-mixes --recover-overlays \
   --relock --texture --blend-guard --context --guard-replays --guard-chroma \
   reference.mkv candidate.mp4 -o matches.json
@@ -219,7 +223,7 @@ Audio is optional. These commands use the first audio stream in local files and 
 
 ```toml
 [dependencies]
-framealign = "=0.4.0"
+framealign = "=0.6.0"
 ```
 
 Call `framealign::align_frames` with each input’s packed thumbnails and presentation timestamps in microseconds. Each thumbnail contains 32 × 32 bytes of full-range gray followed by separate 32 × 32 Cb and Cr planes. Provide one timestamp per thumbnail. The limit is 2,048 pictures per side. This is a bounded batch API. The optional enhanced settings correspond to the command above.
