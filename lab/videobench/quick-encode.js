@@ -74,10 +74,9 @@ async function videoInfo(file, signal, phone = false) {
     const {moov,ranges}=await movieIndex(file,signal,false,phone);
     if (phone) check(ranges.length && !boxes(moov,'mvex').length,
         'Use a complete, non-fragmented MOV or MP4.');
-    const tracks=boxes(moov,'trak').map(t=>single(t,'mdia'))
-        .filter(m=>single(m,'hdlr').getUint32(8)===0x76696465);
+    const tracks=boxes(moov,'trak').filter(t=>single(single(t,'mdia'),'hdlr').getUint32(8)===0x76696465);
     check(tracks.length===1,'Found '+tracks.length+' video tracks. Choose a file with one video track.');
-    const [media]=tracks;
+    const media=single(tracks[0],'mdia');
     const mdhd=single(media,'mdhd');
     const table=single(single(media,'minf'),'stbl');
     const descriptions=single(table,'stsd');
@@ -88,7 +87,7 @@ async function videoInfo(file, signal, phone = false) {
         const codec=entry.type.replace(/[^a-z0-9 ._-]/gi,'?');
         check(codecs.has(codec),
             'This recording uses '+codec+'. Choose a compatible H.264, HEVC or ProRes 422 track in MOV or MP4.');
-        return {mdhd,table,codec};
+        return {mdhd,table,codec,track:tracks[0],moov};
     }
     const entry = boxes(descriptions, 'avc1', 8)[0];
     const pasp = boxes(entry, 'pasp', 78);
@@ -288,10 +287,11 @@ function sampleClock(mdhd,table,maximum,subtitle=false) {
 }
 
 async function phoneClock(file, signal) {
-    const {mdhd,table,codec}=await videoInfo(file,signal,true);
+    const {mdhd,table,codec,track,moov}=await videoInfo(file,signal,true);
     const {count,hz,duration}=sampleClock(mdhd,table,65536);
     checkLength(count,duration/hz);
-    return {codec,count,hz:1000000,ticks:Math.round(duration*1000000/hz),order:[],deltas:[],range709:false};
+    const display=checkVideoOrigin(track,table,movieRate(moov),duration,hz);
+    return {codec,count,hz:1000000,ticks:Math.round(display*1000000/hz),order:[],deltas:[],range709:false};
 }
 
 function checkLength(count,seconds) {
@@ -483,13 +483,20 @@ function sourceEdit(track) {
     return {span,start};
 }
 
-// Both encoding paths normalize the first displayed picture to zero. A
-// delayed or cut picture track would need an audio edit of its own.
+function movieRate(moov) {
+    const movie=single(moov,'mvhd'), movieHz=movie.getUint32(movie.getUint8(0)===1?20:12);
+    check(movie.getUint8(0)<=1 && movieHz>0,badClock);
+    return movieHz;
+}
+
 function checkVideoOrigin(track,table,movieHz,duration,hz) {
     const edit=sourceEdit(track);
-    check(!edit || Math.abs(edit.span-duration/hz*movieHz)<=1,badClock);
-    const offsets=boxes(table,'ctts');
-    if(!offsets.length) return check(!edit?.start,badClock);
+    const standard=!edit || Math.abs(edit.span-duration/hz*movieHz)<=1;
+    if(!boxes(table,'ctts').length) {
+        check(standard && !edit?.start,badClock);
+        return duration;
+    }
+    const times=standard?null:[];
     const c=single(table,'ctts'), t=single(table,'stts'), n=single(table,'stsz').getUint32(8);
     check(n>0 && n<=3600 && c.getUint8(0)<=1 && c.byteLength===8+c.getUint32(4)*8,badClock);
     let pts=Infinity, dts=0, j=8, left=0, delta=0, seen=0;
@@ -504,12 +511,22 @@ function checkVideoOrigin(track,table,movieHz,duration,hz) {
                 check(left && delta,badClock);
                 j+=8;
             }
+            times?.push({pts:dts+offset,delta});
             pts=Math.min(pts,dts+offset);
             dts+=delta;
             --left;
         }
     }
     check(seen===n && !left && j===t.byteLength && pts===(edit?.start??0),badClock);
+    if(standard) return duration;
+    // With reordered VFR pictures the decode span can include extra preroll.
+    // Accept only a full presentation from the first PTS through the last sample.
+    times.sort((a,b)=>a.pts-b.pts);
+    const last=times.at(-1), display=last.pts+last.delta-pts;
+    check(times.every((p,i)=>!i || p.pts>times[i-1].pts) &&
+        last.pts-times.at(-2)?.pts===last.delta && display<duration && duration-display<=pts &&
+        Math.abs(edit.span-display/hz*movieHz)<=1,badClock);
+    return display;
 }
 
 async function audioTrack(file,signal,clock) {
@@ -517,8 +534,7 @@ async function audioTrack(file,signal,clock) {
     const tracks=boxes(moov,'trak');
     check(!boxes(moov,'mvex').length && tracks.length<=16,badClock);
     if(!tracks.some(t=>single(single(t,'mdia'),'hdlr').getUint32(8)===0x736f756e)) return null;
-    const movie=single(moov,'mvhd'), movieHz=movie.getUint32(movie.getUint8(0)===1?20:12);
-    check(movie.getUint8(0)<=1 && movieHz>0,badClock);
+    const movieHz=movieRate(moov);
     const chunks=[];
     let audio, videoSpan, total=0;
     for(const track of tracks) {
@@ -533,9 +549,9 @@ async function audioTrack(file,signal,clock) {
             // Compare in the source timescale before rounding a phone clock
             // to microseconds. MOV movie clocks can run above 40 MHz.
             const {duration,hz}=sampleClock(single(media,'mdhd'),table,3600);
-            check(!videoSpan && Math.abs(duration/hz-clock.ticks/clock.hz)<=0.000000501,badClock);
-            checkVideoOrigin(track,table,movieHz,duration,hz);
-            videoSpan=Math.round(duration/hz*movieHz);
+            const display=checkVideoOrigin(track,table,movieHz,duration,hz);
+            check(!videoSpan && Math.abs(display/hz-clock.ticks/clock.hz)<=0.000000501,badClock);
+            videoSpan=Math.round(display/hz*movieHz);
             check(videoSpan>0 && videoSpan<0xffffffff,badClock);
         }
         if(type!==0x736f756e) continue;

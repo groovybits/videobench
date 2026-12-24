@@ -1239,7 +1239,9 @@ header nav a{white-space:nowrap}
 
 #ollama-setup{margin-top:10px;padding-top:10px;border-top:1px solid #526a72}
 #paired-setup:not([hidden]){margin-top:10px;padding-top:10px;border-top:1px solid #526a72}
-#paired-code{min-width:0;width:9em;font:600 16px var(--mono);padding:8px;background:#0b191e;color:#e4eef1;border:1px solid #526a72;border-radius:4px}
+#options-view #paired-host #paired-address{width:100%}
+#options-view #paired-host label{display:grid;gap:6px;min-width:0}
+#options-view #paired-address,#options-view #paired-code{box-sizing:border-box;height:auto;min-width:0;width:9em;font:600 16px var(--mono);padding:8px;background:#0b191e;color:#e4eef1;border:1px solid #526a72;border-radius:4px}
 #paired-setup [hidden],#paired-setup[hidden],#gi-review #paired-disclosure[hidden]{display:none}
 #gi-review #paired-disclosure{color:#ffd0a0}
 #ollama-setup a{display:block;color:var(--aqua);padding:.5em 0}

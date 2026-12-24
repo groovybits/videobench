@@ -48,6 +48,16 @@ assert(seen.includes('Summarize the results.'));
 for (reply of ['Invented 38%.','<p>Unsafe</p>','https://example.invalid/',null,' '.repeat(12),'x'.repeat(1201)]) {
     assert.equal(await browserAnswer(ask,facts),null);
 }
+for (const [evidence,bad] of [
+    [facts,'B is 25% less efficient.'],
+    ['Preview · 39 unpaired ranges','39 frames were dropped.'],
+    ['MPEG-TS A · 137 packets','VMAF indicates packet loss.']
+]) {
+    reply=bad;
+    assert.equal(await browserAnswer(ask,evidence),null);
+}
+reply='Inspect the 37 trailing bytes.';
+assert.equal(await browserAnswer(ask,'MPEG-TS A · 137 packets\n37 trailing bytes'),reply);
 assert.equal(created,destroyed);
 
 // Return without waiting for native methods that never settle, and dispose

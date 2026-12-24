@@ -3,23 +3,35 @@
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
-const {webkit}=require('playwright');
-const {base,code,answers}=JSON.parse(readFileSync(0,'utf8'));
+const {chromium,webkit}=require('playwright');
+const {base,code,answers,hosted,engine}=JSON.parse(readFileSync(0,'utf8'));
 let phase='startup';
 async function test() {
     assert(/^https:\/\/127\.0\.0\.1:\d+$/.test(base));
-    const browser=await webkit.launch();
+    const browser=engine==='webkit'?await webkit.launch():await chromium.launch({executablePath:process.env.CHROME_PATH, args:['--disable-background-networking','--disable-extensions']});
     try {
         // Only the isolated TLS fixture has a disposable test certificate.
         const context=await browser.newContext({ignoreHTTPSErrors:true,serviceWorkers:'block',
             viewport:{width:390,height:844},hasTouch:true,isMobile:true});
         const posts=[],issues=[];
         const url=base+'/videobench/';
+        const labs='https://ensomnia.net/lab/videobench/';
         let publicPage=true,intercept;
         const held=new Promise(resolve=>{intercept=resolve;});
         await context.route('**/*',route=>{
             const req=route.request(), target=new URL(req.url());
             if (target.protocol==='blob:') return route.continue();
+            // Serve the public origin from this checkout. Only the private
+            // one-use HTTPS fixture can receive any real network traffic.
+            if(hosted && target.origin==='https://ensomnia.net' && req.method()==='GET' &&
+                ['/lab/assets/mark.svg','/lab/workshop-small.webp'].includes(target.pathname)){
+                return route.fulfill({path:join(__dirname,'../..',target.pathname)});
+            }
+            if(hosted && req.url().startsWith(labs) && req.method()==='GET'){
+                const name=target.pathname.slice('/lab/videobench/'.length)||'index.html';
+                assert(!name.includes('..'));
+                return route.fulfill({path:join(__dirname,'../../lab/videobench',name)});
+            }
             if(target.origin!==base){
                 issues.push('nonlocal request');
                 return route.abort();
@@ -50,6 +62,9 @@ async function test() {
             }
             return route.continue();
         });
+        // Model the user granting their browser's local network permission.
+        if(hosted && engine==='chromium')await context.grantPermissions(
+            ['local-network-access'],{origin:new URL(labs).origin});
         const page=await context.newPage();
         page.setDefaultTimeout(6000);
         page.on('pageerror',()=>issues.push('script error'));
@@ -67,11 +82,21 @@ async function test() {
         assert.deepEqual(posts,[]);
         phase='private player';
         publicPage=false;
-        await page.goto(url+'index.html#gsi');
+        await page.goto((hosted?labs:url+'index.html')+'#gsi');
         await open();
         phase='private pairing controls';
         await q('paired-setup').waitFor();
         const connect=q('paired-connect'), input=q('paired-code');
+        if(hosted){
+            const address=q('paired-address');
+            for(const host of ['http://127.0.0.1','https://example.org','https://127.0.0.1:11434','https://10.0.0.2/private']){
+                await address.fill(host);
+                await connect.click();
+                await status(/private HTTPS address/);
+            }
+            assert.deepEqual(posts,[]);
+            await address.fill(base+'/videobench/#gsi');
+        }
         await input.fill(String((Number(code)+1)%100000000).padStart(8,'0'));
         await connect.evaluate(el=>el.click());
         assert.deepEqual(posts,[]);
@@ -83,7 +108,7 @@ async function test() {
         await connect.click();
         await status(/Paired for up to/);
         assert((await input.inputValue()).length===0);
-        assert.equal(await q('gi-model').inputValue(),'paired');
+        assert.equal(await q('gi-model').inputValue(),answers?'paired-text':'paired');
         const writer=q('gi-model').locator('option[value="paired-text"]');
         assert.equal(await writer.evaluate(el=>el.hidden && el.disabled),!answers);
         assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/']);
@@ -96,12 +121,12 @@ async function test() {
         await q('tab-gsi').click();
         if(!await q('gi-review').evaluate(el=>el.open))await page.locator('#gi-review summary').click();
         phase='rank';
-        assert(await q('paired-disclosure').isVisible());
+        assert.equal(await q('paired-disclosure').isVisible(),!answers);
         await q('gi-read').evaluate(el=>el.click());
         assert.equal(posts.length,2);
         if(answers){
             phase='private writing controls';
-            await q('gi-model').selectOption('paired-text');
+            assert.equal(await q('gi-model').inputValue(),'paired-text');
             assert(await q('paired-disclosure').isHidden());
             assert(await q('gi-disclosure').isVisible());
             assert.match(await q('gi-disclosure').innerText(),/paired computer/);
@@ -145,9 +170,9 @@ async function test() {
         const action=answers?'/videobench/_answer/':'/videobench/_rank/';
         assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/',action,action,'/videobench/_unpair/']);
         assert.deepEqual(issues,[]);
-        console.log(answers?'PASS WebKit opt-in private questions, manual summaries, writing styles and disconnect':
-            'PASS WebKit static isolation, wrong code, pairing, cancel and retry, approved category ranking and disconnect');
+        console.log(engine,hosted?'hosted':'private',answers?'PASS opt-in private questions, manual summaries, writing styles and disconnect':
+            'PASS static isolation, wrong code, pairing, cancel and retry, approved category ranking and disconnect');
     } finally {await browser.close();}
 }
 // Playwright action logs may contain typed input. Keep them off the console.
-test().catch(()=>{console.error('FAILED paired WebKit step:',phase);process.exitCode=1;});
+test().catch(()=>{console.error('FAILED paired step:',engine,phase);process.exitCode=1;});

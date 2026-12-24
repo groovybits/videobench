@@ -182,17 +182,104 @@ async function transact(mode, signal, action, database) {
     }
 }
 
+// IndexedDB counts structured-clone bytes toward a per-record limit.
+// WebKit can refuse Blob writes in a private session. Keep smaller packed
+// records inline and use an out-of-line Blob beyond Chromium's safe bound.
+const INLINE_LIMIT=110*1024*1024;
+async function packPreviews(snapshot,size,signal) {
+    const r=snapshot.result;
+    if (size<=INLINE_LIMIT || !Array.isArray(r?.sequences)) return {snapshot,bytes:size};
+    const parts=[], byDeck=new Map();
+    const sequences=r.sequences.map(seq=>{
+        if (!byDeck.has(seq)) byDeck.set(seq,seq.map(({image,...sample})=>{
+            parts.push(image.data);
+            return {...sample,image:[image.width,image.height]};
+        }));
+        return byDeck.get(seq);
+    });
+    const raw=new Blob(parts);
+    let rgba=raw;
+    // A full pair can nearly fill the entire save budget. Charge compressed
+    // pixels at their stored size, with the original per-result limit intact.
+    if (globalThis.CompressionStream && globalThis.DecompressionStream) {
+        const stream=raw.stream().pipeThrough(new CompressionStream('gzip'),{signal});
+        const packed=await new Response(stream).blob();
+        check(signal);
+        if (packed.size<raw.size) rgba=packed;
+    }
+    const stored={...snapshot,result:{...r,sequences}};
+    const bytes=Math.max(estimate(stored),size-raw.size)+rgba.size;
+    if (!validSize(bytes)) throw new RangeError('This comparison is too large to save.');
+    if (bytes<=INLINE_LIMIT) {
+        rgba=await rgba.arrayBuffer();
+        check(signal);
+    }
+    return {snapshot:stored,rgba,rawSize:raw.size,bytes};
+}
+
+async function unpackPreviews(row,signal) {
+    const {snapshot,bytes,rawSize}=row;
+    if (row.rgba===undefined) return estimate(snapshot)<=bytes?snapshot:null;
+    const rgba=row.rgba instanceof ArrayBuffer ? new Blob([row.rgba]) : row.rgba;
+    if (!(rgba instanceof Blob) || !validSize(rawSize) || !rgba.size || rgba.size>rawSize ||
+        !Array.isArray(snapshot.result?.sequences) || snapshot.result.sequences.length!==2 ||
+        estimate(snapshot)>bytes-rgba.size) return null;
+    // Bound inflation even for damaged local records. Never decode a file
+    // supplied by the operator as a cache entry.
+    let stream=rgba.stream();
+    if (rgba.size<rawSize) stream=stream.pipeThrough(new DecompressionStream('gzip'),{signal});
+    const reader=stream.getReader(), buffer=new Uint8ClampedArray(rawSize);
+    let offset=0;
+    try {
+        for (;;) {
+            check(signal);
+            const {value,done}=await reader.read();
+            if (done) break;
+            if (offset+value.length>rawSize) return null;
+            buffer.set(value,offset);
+            offset+=value.length;
+        }
+    } finally { await reader.cancel().catch(()=>{}); }
+    if (offset!==rawSize) return null;
+    offset=0;
+    for (const seq of new Set(snapshot.result.sequences)) for (const item of seq) {
+        const [w,h]=item.image;
+        if (![w,h].every(n=>Number.isSafeInteger(n) && n>0 && n<=65536)) return null;
+        const length=w*h*4;
+        if (offset+length>rawSize) return null;
+        item.image=new ImageData(buffer.subarray(offset,offset+length),w,h);
+        offset+=length;
+    }
+    return offset===rawSize && estimate(snapshot)<=bytes-rgba.size+rawSize?snapshot:null;
+}
+
 export async function saveComparison(key, snapshot, bytes, signal) {
     check(signal);
     if (!validKey(key)) throw new TypeError('Invalid comparison key.');
     if (!validSize(bytes)) throw new RangeError('This comparison is too large to save.');
+    const packed=await packPreviews(snapshot,Math.max(bytes,estimate(snapshot)),signal);
+    try {
+        return await writeComparison(key,packed,signal);
+    } catch (error) {
+        // Private WebKit may reject Blob storage even for large records.
+        // The aborted transaction rolled back all evictions. Try the same
+        // bytes inline once. Never retry cancellations or quota failures.
+        if (error?.name!=='UnknownError' || !(packed.rgba instanceof Blob)) throw error;
+        check(signal);
+        packed.rgba=await packed.rgba.arrayBuffer();
+        check(signal);
+        return writeComparison(key,packed,signal);
+    }
+}
+
+function writeComparison(key,packed,signal) {
     return transact('save', signal, (store, _, abort) => {
         // Only read tiny compound keys. Never materialize older previews for eviction.
         const request = store.getAllKeys();
         request.onsuccess = () => {
             try {
                 check(signal);
-                const size = Math.max(bytes, estimate(snapshot));
+                const size=packed.bytes;
                 const keep = [];
                 let total = size, age = 1;
                 for (const id of request.result) {
@@ -217,7 +304,7 @@ export async function saveComparison(key, snapshot, bytes, signal) {
                 }
                 // Deletes and replacement share this transaction. A quota failure
                 // or cancellation rolls back all of them together.
-                store.put({age, key, bytes:size, snapshot});
+                store.put({age, key, ...packed});
             } catch (error) { abort(error); }
         };
     });
@@ -226,16 +313,17 @@ export async function saveComparison(key, snapshot, bytes, signal) {
 export async function loadComparison(key, signal) {
     check(signal);
     if (!validKey(key)) throw new TypeError('Invalid comparison key.');
-    return transact('load', signal, (store, set) => {
+    const saved=await transact('load', signal, (store, set) => {
         const request = store.index('byKey').get(key);
         request.onsuccess = () => {
             const row = request.result;
             if (!row || row.key !== key || !validAge(row.age) || !validSize(row.bytes)) return;
-            try {
-                if (estimate(row.snapshot) <= row.bytes) set(row.snapshot);
-            } catch { /* Invalid local data is a cache miss. */ }
+            set(row);
         };
     });
+    if(!saved)return null;
+    try {return await unpackPreviews(saved,signal);}
+    catch {check(signal);return null;}
 }
 
 export async function clearComparisons(signal) {

@@ -91,7 +91,7 @@ This [TinyBERT cross-encoder](gsi-wasm/README.md) ranks the available report cat
 
 ### Other model options
 
-A trusted computer running Ollama can serve a [private paired player](tools/PAIRED-NOTES.md) over HTTPS. Pair with its short-lived code. By default **Find notes** sends only finding categories for ranking. Written responses require the computer owner to start the server with `--allow-answers`. Choose **Private computer · Explain**, then **Send** or **Summarize** to share your question, optional instructions, style and selected measurements. The recordings stay on your device. The public player does not look for a private server. The [iOS application target](desktop/ios/README.md) is for development.
+A trusted computer running Ollama can serve a [private paired player](tools/PAIRED-NOTES.md) over HTTPS. Pair with its short-lived code. By default **Find notes** sends only finding categories for ranking. Written responses require the computer owner to start the server with `--allow-answers`. To stay in your existing Labs tab, also add `--allow-labs` and enter the private HTTPS address in **Models → Writing models**. Choose your paired writer, then **Send** or **Summarize** to share your question, optional instructions, style and selected measurements. The recordings stay on your device. The public player does not look for a private server. The [iOS application target](desktop/ios/README.md) is for development.
 
 Open **Analyzers → Writing models · Check this device**, or **LLM AI 🧠 → Models**. Measured notes, picture checks and the small bundled TS classifier work without a language model. Text assistance cannot change a score, edit a tape or run an experiment.
 

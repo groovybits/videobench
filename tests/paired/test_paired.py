@@ -197,6 +197,90 @@ class TestPrivate(unittest.TestCase):
                 worker.join(4)
             self.assertEqual(response, [(401, {})])
 
+    @patch.object(paired, 'ollama')
+    def test_small_model_leaves_measurements_intact(self, api):
+        small = 'qwen2.5:0.5b'
+        rate = 'B’s average file bitrate is 50.0% lower than A’s.'
+        mux = 'MPEG-TS A · 137 packets, 0 mux errors.'
+        tail = 'TS A · 37 trailing bytes.'
+        check = 'Inspect the final packet boundary.'
+
+        def reply(value):
+            return {'done': True, 'message': {'content': json.dumps({'answer': value})}}
+
+        api.side_effect = [SHOW, reply(check), SHOW, reply(check)]
+        for evidence, lead in ((rate, rate), (mux + '\n' + tail, mux + ' ' + tail)):
+            self.assertEqual(paired.answer(small, '', evidence, 'plain'), lead + ' ' + check)
+            self.assertFalse(paired.figures(api.call_args.args[1]['messages'][1]['content']))
+        for wrong in ('A is lower than B.', 'The rate is 50.0%.', '<b>Check.</b>'):
+            api.side_effect = [SHOW, reply(wrong)]
+            with self.assertRaises(ValueError):
+                paired.answer(small, '', rate, 'plain')
+
+    def test_labs_opt_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cert, key = certificate(Path(tmp))
+            server = paired.PrivateServer(LOCAL, 0, cert, key, MODEL)
+            self.addCleanup(server.server_close)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.shutdown)
+            context = ssl.create_default_context(cafile=str(cert))
+
+        def call(method, path, status, body=None, *, cors=False, **extra):
+            headers = {'Origin': 'https://ensomnia.net', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors'}
+            allowed = 'Content-Type' if path == paired.PAIR else 'Authorization, Content-Type'
+            if method == 'OPTIONS':
+                headers.update({'Access-Control-Request-Method': 'POST',
+                                'Access-Control-Request-Headers': allowed.lower()})
+            if body is not None:
+                headers['Content-Type'] = 'application/json'
+            conn = HTTPSConnection(LOCAL, server.server_port, timeout=5, context=context)
+            try:
+                conn.request(method, path, json.dumps(body) if body is not None else None, {**headers, **extra})
+                reply = conn.getresponse()
+                self.assertEqual(reply.status, status)
+                self.assertEqual(reply.getheader('Access-Control-Allow-Origin'), headers['Origin'] if cors else None)
+                self.assertIsNone(reply.getheader('Access-Control-Allow-Credentials'))
+                self.assertIsNone(reply.getheader('Access-Control-Allow-Private-Network'))
+                if cors and method == 'OPTIONS':
+                    self.assertEqual(reply.getheader('Access-Control-Allow-Methods'), 'POST')
+                    self.assertEqual(reply.getheader('Access-Control-Allow-Headers'), allowed)
+                raw = reply.read()
+                return json.loads(raw) if raw else None
+            finally:
+                conn.close()
+
+        data = {'code': server.pairing.code}
+        call('OPTIONS', paired.PAIR, 403)
+        call('POST', paired.PAIR, 403, data)
+        server.allow_labs = True
+        call('OPTIONS', paired.ANSWER, 403)
+        call('POST', paired.ANSWER, 404, QUESTION)
+        call('GET', '/videobench/', 403)
+        call('GET', paired.PAIR, 403)
+        for path in ('/_ai/review', '/videobench/', paired.PAIR + '?q=1'):
+            call('OPTIONS', path, 403)
+            call('POST', path, 404, data)
+        for invalid in ({'Origin': 'https://ensomnia.net.invalid'}, {'Origin': 'http://ensomnia.net'},
+                        {'Origin': 'null'}, {'Host': 'localhost'}, {'Cookie': 'test=1'}, {'Sec-Fetch-Mode': 'no-cors'}):
+            call('OPTIONS', paired.PAIR, 403, **invalid)
+            call('POST', paired.PAIR, 403, data, **invalid)
+        call('OPTIONS', paired.PAIR, 403, **{'Access-Control-Request-Headers': 'content-type,x-other'})
+        call('OPTIONS', paired.PAIR, 403, **{'Access-Control-Request-Method': 'GET'})
+        server.pairing = paired.Pairing(MODEL, allow_answers=True)
+        for path in (paired.PAIR, paired.RANK, paired.ANSWER, paired.UNPAIR):
+            call('OPTIONS', path, 200, cors=True)
+        data = {'code': server.pairing.code}
+        result = call('POST', paired.PAIR, 200, data, cors=True)
+        call('POST', paired.PAIR, 410, data, cors=True)
+        call('POST', paired.ANSWER, 401, QUESTION, cors=True)
+        auth = {'Authorization': 'Bearer ' + result['token']}
+        with patch.object(paired, 'ollama', side_effect=[SHOW, CHAT, SHOW, TEXT]):
+            self.assertEqual(call('POST', paired.RANK, 200, KEYS, cors=True, **auth), {'index': 1})
+            self.assertEqual(call('POST', paired.ANSWER, 200, QUESTION, cors=True, **auth), REPLY)
+        call('POST', paired.UNPAIR, 200, {}, cors=True, **auth)
+        call('POST', paired.ANSWER, 401, QUESTION, cors=True, **auth)
+
     def test_loopback(self):
         with tempfile.TemporaryDirectory() as tmp:
             cert, key = certificate(Path(tmp))

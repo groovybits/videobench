@@ -154,11 +154,17 @@ function checkedAnswer(answer,evidence) {
     if (typeof answer!=='string' || typeof evidence!=='string') return null;
     const text=answer.trim();
     if (!text || text.length>1200 || /[<>]/.test(text) || privateText.test(text)) return null;
+    // Guard common misreadings even if the model copied every digit.
+    if (/\b(?:bitrate|file size)\b/i.test(evidence) &&
+        /\d+(?:\.\d+)?\s*%\s*(?:more|less)\s+efficient\b/i.test(text)) return null;
+    if (/(?:unpaired|callback|unmatched)/i.test(evidence) &&
+        /\b(?:frames?|pictures?)\s+(?:(?:are|were|have been|was|is)\s+)?(?:missing|lost|dropped|skipped|improperly recorded)\b|\b(?:missing|dropped|lost) (?:frames?|pictures?)\b/i.test(text)) return null;
+    if (/MPEG-TS [AB] ·/.test(evidence) && /VMAF.{0,60}packet loss|packet loss.{0,60}VMAF/i.test(text))return null;
     const supplied=new Set(figures(evidence));
     // A tiny model may relabel a packet count as a program count. Check
     // number + unit together before displaying a transport interpretation.
     if (/MPEG-TS [AB] ·/.test(evidence)) {
-        const counts=s=>[...s.matchAll(/\b(\d[\d,]*)\s+(program|PID|packet|mux error|trailing byte)s?\b/gi)]
+        const counts=s=>[...s.matchAll(/\b(\d[\d,]*)[ \t]+(program|PID|packet|mux error|trailing byte)s?\b/gi)]
             .map(m=>m[1].replaceAll(',','')+' '+m[2].toLowerCase());
         const recorded=new Set(counts(evidence));
         if (counts(text).some(n=>!recorded.has(n))) return null;
@@ -227,11 +233,67 @@ if (typeof DedicatedWorkerGlobalScope!=='undefined' && self instanceof Dedicated
     };
 }
 
-// Only the operator's HTTPS server advertises this capability. Never read
-// an endpoint, code or session from the location, a tape or browser storage.
+// The hosted player can pair only after the operator supplies the exact
+// private HTTPS helper and its one-use code. No discovery, persistence,
+// credentials, redirects, media or connections to the raw Ollama port.
+const labsPlayer=()=>location.origin==='https://ensomnia.net' &&
+    /^\/lab\/videobench\/(?:index\.html|report-model\.js)?$/.test(location.pathname);
+export function privateComputer(input) {
+    const parts=/^https:\/\/((?:[0-9]{1,3}\.){3}[0-9]{1,3})(?::([1-9]\d{0,4}))?(?:\/|\/videobench\/(?:#gsi)?)?$/.exec(input);
+    if(!parts) return null;
+    const ip=parts[1].split('.').map(Number), [a,b]=ip, port=Number(parts[2]||443);
+    if(ip.some(x=>x>255) || ip.join('.')!==parts[1] || port===11434 || port>65535 ||
+        !(a===10 || a===172 && b>=16 && b<=31 || a===192 && b===168 || parts[1]==='127.0.0.1')) return null;
+    return 'https://'+parts[1]+(port===443?'':':'+port);
+}
+
+// The same worker module as local Ollama, with a separate, narrow protocol
+// for the opt-in private helper. One action per worker, only JSON responses.
+if(typeof DedicatedWorkerGlobalScope!=='undefined' && self instanceof DedicatedWorkerGlobalScope && labsPlayer()){
+    self.onmessage=async ({data:{host,path,data,key}})=>{
+        try {
+            if(!host || privateComputer(host)!==host || !['pair','rank','answer','unpair'].includes(path) ||
+                (path==='pair' ? (key || !/^\d{8}$/.test(data.code)) : !/^[A-Za-z0-9_-]{43}$/.test(key))) throw Error();
+            const headers={'Content-Type':'application/json'};
+            if(key)headers.Authorization='Bearer '+key;
+            const body=JSON.stringify(data);
+            if(body.length>16384) throw Error();
+            const r=await fetch(host+'/videobench/_'+path+'/',{method:'POST',mode:'cors',cache:'no-store',
+                credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',headers,body});
+            if(!r.ok)return self.postMessage({failure:r.status});
+            if(!r.headers.get('content-type')?.startsWith('application/json') ||
+               !/^[1-9]\d{0,4}$/.test(r.headers.get('content-length')) || +r.headers.get('content-length')>16384)
+                throw Error();
+            self.postMessage(await r.json());
+        } catch {self.postMessage(null);}
+    };
+}
+function requestComputer(host,path,data,key,signal) {
+    return new Promise(resolve=>{
+        let worker;
+        function finish(value) {
+            signal.removeEventListener('abort',stop);
+            worker?.terminate();
+            resolve(value);
+        }
+        const stop=()=>finish(null);
+        if(signal.aborted)return stop();
+        try {
+            worker=new Worker(import.meta.url,{type:'module'});
+            signal.addEventListener('abort',stop,{once:true});
+            worker.onerror=worker.onmessageerror=stop;
+            worker.onmessage=event=>finish(event.data);
+            worker.postMessage({host,path,data,key});
+        } catch {stop();}
+    });
+}
 export function mountPairedService($,noteKey) {
-    if (location.protocol!=='https:' || location.pathname.split('/')[1]!=='videobench' ||
-        !document.querySelector('meta[name="videobench-pairing"][content="same-origin"]')) return null;
+    const hosted=labsPlayer();
+    if (!hosted && (location.protocol!=='https:' || location.pathname.split('/')[1]!=='videobench' ||
+        !document.querySelector('meta[name="videobench-pairing"][content="same-origin"]'))) return null;
+    const address=$('paired-address');
+    $('paired-host').hidden=!hosted;
+    let host=null;
     const mode=$('gi-model'), option=mode.querySelector('[value="paired"]');
     const writer=mode.querySelector('[value="paired-text"]');
     const enter=$('paired-code'), connect=$('paired-connect'), leave=$('paired-disconnect');
@@ -247,6 +309,7 @@ export function mountPairedService($,noteKey) {
         cancel();
         clearTimeout(expiry);
         token=null;
+        address.disabled=false;
         enter.value='';
         connect.hidden=$('paired-label').hidden=false;
         leave.hidden=option.disabled=option.hidden=notice.hidden=true;
@@ -263,6 +326,7 @@ export function mountPairedService($,noteKey) {
     async function post(path,data,key,controller=new AbortController()) {
         const timer=setTimeout(()=>controller.abort(),path==='answer'?45000:path==='rank'?30000:9000);
         try {
+            if(hosted)return await requestComputer(host,path,data,key,controller.signal);
             const headers={'Content-Type':'application/json'};
             if (key) headers.Authorization='Bearer '+key;
             const r=await fetch('/videobench/_'+path+'/',{
@@ -277,6 +341,15 @@ export function mountPairedService($,noteKey) {
     }
     connect.onclick=async event=>{
         if(!event.isTrusted || connect.disabled || token || !$('options-view').open || !$('model-setup').open)return;
+        if(hosted) {
+            host=privateComputer(address.value.trim());
+            if(!host) {
+                status.textContent='Enter the private HTTPS address printed by VideoBench. Do not use the Ollama port or a public URL.';
+                address.focus();
+                return;
+            }
+            address.value=host;
+        }
         const code=enter.value;
         if (!/^\d{8}$/.test(code)) {
             status.textContent='Enter all eight digits from your computer.';
@@ -284,13 +357,15 @@ export function mountPairedService($,noteKey) {
             return;
         }
         enter.value='';
-        enter.disabled=connect.disabled=true;
+        address.disabled=enter.disabled=connect.disabled=true;
         status.textContent='Checking the one-time code…';
         const reply=await post('pair',{code});
         enter.disabled=connect.disabled=false;
         if(typeof reply?.token!=='string' || !/^[A-Za-z0-9_-]{43}$/.test(reply.token) || !localName(reply.model)){
+            address.disabled=false;
             status.textContent=reply?.failure===401?'Code not accepted. Check the eight digits and try again.':
                 reply?.failure===503?'Model unavailable. Check Ollama on the paired computer.':
+                hosted?'Could not connect. Check the private address, trusted certificate, local network permission and --allow-labs. You can also open the private player directly.':
                 'Could not pair. Restart the private server for a fresh code.';
             return;
         }
@@ -300,10 +375,11 @@ export function mountPairedService($,noteKey) {
         connect.hidden=$('paired-label').hidden=true;
         writer.hidden=writer.disabled=reply.answers!==true;
         if(!writer.hidden)writer.textContent='Write with '+reply.model+' · paired';
-        mode.value='paired';
+        mode.value=writer.hidden?'paired':'paired-text';
         mode.dispatchEvent(new Event('change'));
-        status.textContent='Paired for up to 30 minutes in this tab. Open LLM AI 🧠 to find notes.'+
-            (writer.hidden?'':' Select Write with '+reply.model+' to share a question and measurements.');
+        status.textContent='Paired for up to 30 minutes in this tab. '+(writer.hidden?
+            'Find notes only. For written replies, start the helper with --allow-answers.':
+            'Ready to write with '+reply.model+'. Choose Done, then Summarize or ask a question in LLM AI 🧠.');
         expiry=setTimeout(()=>reset('Session ended. Restart the private server for a new code.'),1800000);
     };
     leave.onclick=async event=>{

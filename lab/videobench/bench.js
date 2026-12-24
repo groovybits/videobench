@@ -1,7 +1,7 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio051';
 import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio051';
-import { previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio051';
+import { previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio052';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
@@ -10,7 +10,7 @@ import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './sc
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio051';
 import { mountConsole, readout } from './console.js?v=studio051';
-import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio051';
+import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio052';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio023';
 import { mountVmaf } from './quality.js?v=studio051';
 import { loadFeed, validateFeedURL } from './feed.js';
@@ -110,7 +110,7 @@ let review=null, gapStep=null;
 const player=transport({getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio033');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio052');
     return renditionMetadata(file,signal);
 }});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
@@ -2136,7 +2136,10 @@ async function explainReadings(event,rev,signal,question) {
     const mode=$('gi-model').value;
     const remote=mode==='paired', portable=mode==='tinybert';
     const overview=mode==='standard' && !question;
-    const summary=overview?measuredSummary('summary',evidence):measuredAnswer(question,evidence);
+    // In note search, a topic such as 'packet' is a ranking request.
+    // Only an explicit overview should skip the local search.
+    const summary=overview?measuredSummary('summary',evidence):
+        portable?measuredSummary(question,evidence):measuredAnswer(question,evidence);
     const assist=portable || remote;
     let source=remote?$('gi-model').selectedOptions[0].textContent:writerName();
     let first=null, written=null;
@@ -2285,7 +2288,7 @@ function guideMode() {
         route.textContent=(mode==='tinybert'?'TinyBERT searches existing notes. ':'Measurements use the report directly. ')+
             (nativeWriter ? 'For written answers, choose Apple Intelligence'+(localService?' or set up Ollama in Models.':'.'):
              browserWriter ? 'Check Models for a browser writer.':
-             pairedService ? 'Connect your computer in Models to use Ollama.':
+             pairedService ? 'For answers here, pair Ollama in Models. On iPhone you can also use Apple Writing Tools below.':
              'For a summary on iPhone, choose Writing Tools below. You can also copy this report into your chat.');
     }
     $('gi-local-controls').hidden=!writing;
@@ -5065,7 +5068,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio033');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio052');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;

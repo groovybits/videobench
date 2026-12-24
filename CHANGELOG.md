@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.5.2 · Perception Studio 0.5.0
+
+* Ask questions or summarize measurements in the public player with a [paired Ollama computer](tools/PAIRED-NOTES.md). A trusted private HTTPS helper and one-time code are required. TinyBERT searches existing notes.
+* Check for misleading claims about lost frames and compression. Review model answers alongside your measurements.
+* Preserve compatible AAC and end timing for reordered variable-rate phone clips. Store large preview images more efficiently when saving comparisons in the browser.
+
 ## VideoBench 0.5.1 · Perception Studio 0.5.0
 
 * The Mac picker names Apple Intelligence. Open Models to select it or find Ollama. Browser setup distinguishes built-in writing from note search.

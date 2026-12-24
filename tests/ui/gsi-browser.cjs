@@ -125,7 +125,7 @@ async function test(url,type) {
         await q('gsi-question').fill('Summary please');
         await q('gi-read').tap();
         await q('gi-status').filter({hasText:/Summary from measurements/}).waitFor();
-        assert.match(await q('gi-advice').innerText(),/137 packets · 0 mux errors · 37 trailing bytes/);
+        assert.match(await q('gi-advice').innerText(),/137 packets · 0 mux errors, 0 programs, 1 PID · 37 trailing bytes/);
         assert.match(await q('gi-advice').innerText(),/Open MPEG-TS/);
         assert.equal(await q('gi-notes').locator('li').count(),2);
         assert.equal(await page.evaluate(()=>window.holdRank),true,'summary needs no inference');

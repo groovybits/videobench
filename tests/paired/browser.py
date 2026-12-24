@@ -12,15 +12,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_paired import paired, certificate, LOCAL, MODEL, SHOW, CHAT
 
 
-def run(answers):
+def run(answers, hosted=False, engine="webkit"):
     with tempfile.TemporaryDirectory() as tmp:
         cert, key = certificate(Path(tmp))
-        with paired.PrivateServer(LOCAL, 0, cert, key, MODEL, allow_answers=answers) as server:
+        with paired.PrivateServer(LOCAL, 0, cert, key, MODEL, allow_answers=answers, allow_labs=hosted) as server:
             worker = threading.Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
                 # The code goes directly to the child through a pipe, never the command line.
-                test = {'base': 'https://' + server.host, 'code': server.pairing.code, 'answers': answers}
+                test = {'base': 'https://' + server.host, 'code': server.pairing.code, 'answers': answers, 'hosted': hosted, 'engine': engine}
                 text = {'done': True, 'message': {'content': json.dumps({
                     'answer': 'Inspect the 37 trailing bytes after the 137 packets.'})}}
                 replies = [SHOW, text, SHOW, text] if answers else [SHOW, CHAT]
@@ -45,3 +45,5 @@ def run(answers):
 if __name__ == '__main__':
     run(False)
     run(True)
+    run(True, hosted=True)
+    run(True, hosted=True, engine='chromium')

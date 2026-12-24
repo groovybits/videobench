@@ -201,6 +201,19 @@ const code = path.resolve(__dirname,'../../lab/videobench/result-store.js');
             await io('clear');
             verify(await io('load')===null,'removed review');
         });
+        // Exercise large-save packing without allocating a full recording.
+        await page.evaluate(async key=>{
+            const {saveComparison,loadComparison,clearComparisons}=await import('./result-store.js');
+            const image=new ImageData(64,64);
+            image.data.set([12,34,56,255]);
+            const deck=[{image}];
+            await saveComparison(key,{result:{sequences:[deck,deck]}},112*1024*1024);
+            image.data.fill(0);
+            const [a,b]=(await loadComparison(key)).result.sequences;
+            if(a!==b || a[0].image.data.slice(0,4).join()!=='12,34,56,255')
+                throw Error('Lost shared deck or preview pixels after packed save');
+            await clearComparisons();
+        },key);
         assert.deepEqual(errors,[]);
         console.log('PASS full-byte identities, settings, abort, explicit persistence, batch review isolation and '+count+' storage checks');
     } finally { await browser.close(); }

@@ -28,6 +28,7 @@ LABELS = {
 PRIVATE = tuple(map(IPv4Network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.1/32')))
 PAIR, RANK, UNPAIR = ('/videobench/_' + name + '/' for name in ('pair', 'rank', 'unpair'))
 ANSWER = '/videobench/_answer/'
+LABS = 'https://ensomnia.net'
 STYLES = {
     'plain': 'Use plain, direct English.',
     'scientific': 'Use precise technical terms and distinguish observations from hypotheses.',
@@ -149,19 +150,41 @@ def answer(model, question, evidence, style, instructions=None):
     capabilities = check_model(model)
     # Keep operator text in the user message and outside measured evidence.
     guidance = '\nOperator instructions:\n' + instructions.strip() if instructions else ''
+    prompt = ('Explain this video report in two or three short sentences. ' + STYLES[style] +
+              ' Use only the supplied measurements. Quote figures exactly. Say what is unknown. '
+              'Preview gaps alone cannot prove frame loss. VMAF covers matched pictures only. '
+              'Do not claim to have seen the media. Suggest one useful check. No commands, markup or links.')
+    # Tiny Qwen can quote every number correctly but reverse the decks or miss
+    # the end of a capture. Keep the measured lead verbatim and ask only for a check.
+    lead, facts = '', evidence
+    if re.match(r'^qwen2\.5:0\.5b(?:-|$)', model, re.I):
+        first, *rest = evidence.splitlines()
+        if first.startswith('MPEG-TS '):
+            tails = [line for line in rest if re.fullmatch(r'TS [AB] · [0-9]+ trailing bytes\.', line)]
+            lead = ' '.join([first, *tails])
+            facts = ('Check the final packet boundary against the original recording.' if tails else
+                     'Compare the program map with the expected audio and video PIDs.')
+        elif 'average file bitrate' in first or first.startswith('Preview matched '):
+            lead = first
+            facts = ('Inspect both previews around an unpaired picture. Frame loss is unproven.'
+                     if 'Unpaired pictures' in first else
+                     'Compare fine textures and moving edges for visible compression artifacts.')
+        if lead:
+            question = question.strip() or 'What needs checking?'
+            prompt = ('Suggest one practical check in one short sentence. Start with Check, Inspect, Verify or Compare. ' +
+                      STYLES[style] + ' Do not name decks, quote numbers, diagnose faults or claim results.')
+    field = {'type': 'string'}
+    if lead:
+        field['pattern'] = r'^(Check|Inspect|Verify|Compare) [^0-9<>]+$'
     response = ollama('chat', {
         'model': model, 'stream': False, 'keep_alive': '2m',
         'options': {'temperature': 0, 'num_predict': 200, 'num_ctx': 4096},
         **({'think': False} if 'thinking' in capabilities else {}),
         'messages': [
-            {'role': 'system', 'content':
-                'Explain this video report in two or three short sentences. ' + STYLES[style] +
-                ' Use only the supplied measurements. Quote figures exactly. Say what is unknown. '
-                'Preview gaps alone cannot prove frame loss. VMAF covers matched pictures only. '
-                'Do not claim to have seen the media. Suggest one useful check. No commands, markup or links.'},
+            {'role': 'system', 'content': prompt},
             {'role': 'user', 'content': 'Question: ' + (question.strip() or 'Summarize the results.') +
-                guidance + '\nMeasured evidence:\n' + evidence}],
-        'format': {'type': 'object', 'properties': {'answer': {'type': 'string'}},
+                guidance + '\nMeasured evidence:\n' + facts}],
+        'format': {'type': 'object', 'properties': {'answer': field},
                    'required': ['answer'], 'additionalProperties': False}
     })
     message = response.get('message')
@@ -176,6 +199,13 @@ def answer(model, question, evidence, style, instructions=None):
     if (not text or len(text) > 1200 or '<' in text or '>' in text or PRIVATE_TEXT.search(text)
             or not figures(text).issubset(figures(evidence))):
         raise ValueError()
+    if lead:
+        if (figures(text) or not re.match(r'^(Check|Inspect|Verify|Compare)\b', text, re.I)
+                or re.search(r'\b(?:higher|lower|larger|smaller) than\b', text, re.I)):
+            raise ValueError()
+        text = lead + ' ' + text
+        if len(text) > 1200 or '<' in text or '>' in text:
+            raise ValueError()
     return text
 
 
@@ -263,12 +293,50 @@ class PrivateHandler(Handler):
                 and self.headers.get_all('Sec-Fetch-Site') in (None, ['none'], ['same-origin'])
                 and (origin == ['https://' + self.server.host] or (origin is None and self.command != 'POST')))
 
-    def do_POST(self):
-        if not self.allowed() or self.headers.get_all('Sec-Fetch-Site') not in (None, ['same-origin']):
-            return self.reply(403)
+    def endpoint(self):
         path = self.requestline.split()[1]
-        if path not in (PAIR, RANK, UNPAIR) and not (path == ANSWER and self.server.pairing.allow_answers):
+        if path in (PAIR, RANK, UNPAIR) or (path == ANSWER and self.server.pairing.allow_answers):
+            return path
+        return None
+
+    def labs(self):
+        return (self.server.allow_labs and self.headers.get_all('Host') == [self.server.host]
+                and self.headers.get_all('Origin') == [LABS] and 'Cookie' not in self.headers
+                and self.headers.get_all('Sec-Fetch-Site') in (None, ['cross-site'])
+                and self.headers.get_all('Sec-Fetch-Mode') in (None, ['cors']))
+
+    def do_OPTIONS(self):
+        path = self.endpoint()
+        if not path or not self.labs() or self.headers.get_all('Access-Control-Request-Method') != ['POST']:
+            return self.reply(403)
+        expected = ['content-type'] if path == PAIR else ['authorization', 'content-type']
+        requested = self.headers.get_all('Access-Control-Request-Headers', [])
+        if (len(requested) != 1 or sorted(h.strip().lower() for h in requested[0].split(',')) != expected
+                or 'Authorization' in self.headers or 'Transfer-Encoding' in self.headers
+                or self.headers.get_all('Content-Length') not in (None, ['0'])):
+            return self.reply(403)
+        self.labs_reply = True
+        self.reply(200)
+
+    def end_headers(self):
+        # Only approved preflights and the four specific JSON actions can opt in.
+        if getattr(self, 'labs_reply', False):
+            self.send_header('Access-Control-Allow-Origin', LABS)
+            self.send_header('Vary', 'Origin')
+            if self.command == 'OPTIONS':
+                self.send_header('Access-Control-Allow-Methods', 'POST')
+                self.send_header('Access-Control-Allow-Headers', 'Content-Type' if self.endpoint() == PAIR
+                                 else 'Authorization, Content-Type')
+        super().end_headers()
+
+    def do_POST(self):
+        private = self.allowed() and self.headers.get_all('Sec-Fetch-Site') in (None, ['same-origin'])
+        if not private and not self.labs():
+            return self.reply(403)
+        path = self.endpoint()
+        if not path:
             return self.reply(404)
+        self.labs_reply = not private
         limit = 16384 if path == ANSWER else 512
         lengths = self.headers.get_all('Content-Length', [])
         auth = self.headers.get_all('Authorization', [])
@@ -288,12 +356,13 @@ class PrivateHandler(Handler):
 
 
 class PrivateServer(ThreadingHTTPServer):
-    def __init__(self, address, port, cert, key, model, *, allow_answers=False):
+    def __init__(self, address, port, cert, key, model, *, allow_answers=False, allow_labs=False):
         address = private_ip(address)
         self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
         self.tls.load_cert_chain(cert, key)
         self.slots = threading.BoundedSemaphore(16)
+        self.allow_labs = allow_labs
         self.assets = static_site()
         mime, page = self.assets['/videobench/']
         old = b'<meta name="videobench-queue" content="home">'
@@ -331,6 +400,8 @@ def main():
     cli.add_argument('--model', required=True, type=model_name)
     cli.add_argument('--allow-answers', action='store_true',
                      help='Let the paired browser manually send a question and measured report to the local model')
+    cli.add_argument('--allow-labs', action='store_true',
+                     help='Allow pairing from https://ensomnia.net using this HTTPS server and the one-time code')
     cli.add_argument('--cert', required=True)
     cli.add_argument('--key', required=True)
     args = cli.parse_args()
@@ -344,8 +415,10 @@ def main():
         cli.error('Check the local Ollama model. An installed GGUF text model is required.')
     try:
         with PrivateServer(args.bind, args.port, args.cert, args.key, args.model,
-                           allow_answers=args.allow_answers) as server:
+                           allow_answers=args.allow_answers, allow_labs=args.allow_labs) as server:
             print(f'https://{server.host}/videobench/#gsi', file=sys.stderr)
+            if args.allow_labs:
+                print(f'Pairing from {LABS} enabled. Server address https://{server.host}', file=sys.stderr)
             if args.allow_answers:
                 print('Answers enabled. This computer can receive the paired device’s questions and measurements.',
                       file=sys.stderr)
