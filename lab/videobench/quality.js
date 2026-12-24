@@ -743,6 +743,20 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   }
   const feedback=el('feedback'), meter=el('meter');
   const strip=el('strip'), phase=el('phase'), value=el('value'), level=el('level');
+  const stage=el('report-stage');
+  stage.onclick=()=>el('details').click();
+  function hideStrip() {
+    strip.hidden=el('status').hidden=stage.hidden=true;
+  }
+  // Audio and VMAF run in sequence. Do not count waiting time as scoring
+  // or replace a manual run if it started while audio was being measured.
+  function waitingForAudio(deck) {
+    if (!deck) {
+      if (strip.dataset.state==='queued') hideStrip();
+    } else if (!operation && !summary() && (strip.hidden || strip.dataset.state==='queued')) {
+      indicate('queued','Waiting for audio '+deck);
+    }
+  }
   function indicate(kind,msg,pair) {
     strip.hidden=false;
     strip.dataset.state=kind;
@@ -759,6 +773,8 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     const status=el('status');
     status.hidden=false;
     status.textContent=msg;
+    stage.hidden=done;
+    if (!done) stage.textContent='VMAF · '+(kind==='error'?'Stopped · See details':msg)+' ↗';
     if(kind==='busy') inspect.textContent='Scoring in progress';
   }
   el('details').onclick=()=>{
@@ -863,11 +879,11 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     indicate('ready','Cancelled');
     overview();
   }
-  assume.onchange=()=>{cancel();strip.hidden=el('status').hidden=true;present(null);note(helpText());sync();};
+  assume.onchange=()=>{cancel();hideStrip();present(null);note(helpText());sync();};
   function changed() {
     revision++;
     cancel();
-    strip.hidden=el('status').hidden=true;
+    hideStrip();
     assume.checked=false;
     el('options').open=false;
     present(null);
@@ -974,7 +990,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       if (operation===job) {
         operation=null;
         if (guard && !guard()) {
-          strip.hidden=el('status').hidden=true;
+          hideStrip();
           note('The comparison changed. No new score saved.');
         }
         overview();
@@ -1078,7 +1094,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   }
   function resetInline() {
     if(operation?.inline) cancel();
-    strip.hidden=el('status').hidden=true;
+    hideStrip();
   }
-  return {changed,open,runAfterCompare,summary,measurements,tapeEvidence,resetInline};
+  return {changed,open,runAfterCompare,waitingForAudio,summary,measurements,tapeEvidence,resetInline};
 }

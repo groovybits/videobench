@@ -170,7 +170,8 @@ run(async ({p,click,fixture,done,requests})=>{
     return stats;
   }
   await measure('source','a',true);
-  await click('demo');await done();
+  await click('clear');
+  await require('./test-card.cjs')(p);await done();
   assert.deepEqual(await p.evaluate(()=>window.useClips()),[23,0,-125000]);
   await measure('reference','a',false);
   await measure('edit','b',false);

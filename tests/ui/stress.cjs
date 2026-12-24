@@ -73,7 +73,7 @@ run(async ({p, click, text, done, fixture, media, requests, openTools}) => {
 
   await click('clear');
   for (let i = 0; i < 25; i++) {
-    await click('demo');
+    await require('./test-card.cjs')(p);
     await done();
     assert.equal(await text('count'), '23', await text('status'));
     await p.evaluate(() => {

@@ -19,7 +19,7 @@ async function demo(browser) {
         return route.fulfill({path:src});
     });
     await page.goto(url + '/lab/videobench/');
-    await page.click('#demo');
+    await require('../tests/ui/test-card.cjs')(page);
     await page.waitForSelector('#timeline[max="23"]');
     await page.locator('#timeline').press('Home');
     for (let i=0; i<12; i++) await page.locator('#timeline').press('ArrowRight');

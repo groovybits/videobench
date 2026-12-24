@@ -35,7 +35,7 @@ require('./local-player.cjs')(async page=>{
     await q('options-open').click();
     assert.deepEqual(await calls(),[]);
     await q('options-close').click();
-    await q('demo').click();
+    await require('./test-card.cjs')(page);
     await q('results').waitFor({timeout:30000});
     await q('tab-gsi').click();
     await page.locator('#gi-review[open] #gi-model').waitFor();

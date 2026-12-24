@@ -10,13 +10,13 @@ run(async ({p, click, text, done, requests}) => {
       new Promise(release => { window.releaseSlot = release; resolve(); }));
   }));
   await p.bringToFront();
-  await click('demo');
+  await require('./test-card.cjs')(p);
   const queued = p.locator('#placeholder').filter({hasText:'Queued'});
   await queued.waitFor();
   await click('stop');
   await done();
   assert.match(await text('status'), /cancelled/i);
-  await click('demo');
+  await require('./test-card.cjs')(p);
   await queued.waitFor();
   await other.evaluate(() => window.releaseSlot());
   await done();

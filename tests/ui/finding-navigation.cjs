@@ -8,7 +8,7 @@ require('./browser.cjs')(async({p,click,done,requests})=>{
         await click('gi-read');
     };
     const note=re=>q('gi-notes').locator('button').filter({hasText:re});
-    await click('demo');await done();
+    await require('./test-card.cjs')(p);await done();
     await explain();
     const audio=note(/Both soundtracks/);
     const label=await audio.innerText();

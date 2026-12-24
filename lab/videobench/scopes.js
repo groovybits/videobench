@@ -451,16 +451,16 @@ export function deckSignals() {
         const percent=Math.round(100*sum/(n*255));
         light(y,percent/100,'percent',percent,percent+'%');
     }
-    function preview(i,frame,track) {
+    function preview(i,frame,track,time=frame?.timeUs/1e6,livePeak=null) {
         let peak=null;
-        if(frame && track?.binFrames>0){
-            const sample=Math.floor((frame.timeUs/1e6-track.start)*track.sampleRate);
+        if(Number.isFinite(time) && track?.binFrames>0){
+            const sample=Math.floor((time-track.start)*track.sampleRate);
             const k=Math.floor(sample/track.binFrames);
             if(sample>=0 && sample<track.frames)for(const ch of track.channels){
                 peak=Math.max(peak??0,Math.abs(ch.min[k]),Math.abs(ch.max[k]));
             }
         }
-        paint(i,peak,frame?.image);
+        paint(i,peak??livePeak,frame?.image);
     }
     // Direct playback precedes analysis. Sample the local video element and,
     // where supported, observe its audio stream on a disconnected output.
@@ -472,24 +472,30 @@ export function deckSignals() {
         const ctx=canvas.getContext('2d',{willReadFrequently:true});
         function listen(){
             for(const {video} of clips){
-                if(!video.captureStream || !globalThis.AudioContext || taps.has(video))continue;
+                const capture=video.captureStream??video.mozCaptureStream;
+                if(!capture || !globalThis.AudioContext || taps.has(video))continue;
                 const tap={};
                 taps.set(video,tap);
                 try {
-                    tap.stream=video.captureStream();
-                    const track=tap.stream.getAudioTracks()[0];
-                    for(const v of tap.stream.getVideoTracks())v.stop();
-                    if(!track)continue;
-                    context??=new AudioContext();
-                    tap.input=context.createMediaStreamSource(new MediaStream([track]));
-                    const split=context.createChannelSplitter(2);
-                    tap.input.connect(split);
-                    tap.planes=[0,1].map(i=>{
-                        const node=context.createAnalyser();
-                        node.fftSize=2048;
-                        split.connect(node,i);
-                        return {node,pcm:new Float32Array(node.fftSize)};
-                    });
+                    tap.stream=capture.call(video);
+                    // Some engines expose the second track only after playback starts.
+                    const attach=track=>{
+                        if(track.kind!=='audio'){track.stop();return;}
+                        if(signal.aborted || tap.input)return;
+                        context??=new AudioContext();
+                        tap.input=context.createMediaStreamSource(new MediaStream([track]));
+                        const split=context.createChannelSplitter(2);
+                        tap.input.connect(split);
+                        tap.planes=[0,1].map(i=>{
+                            const node=context.createAnalyser();
+                            node.fftSize=2048;
+                            split.connect(node,i);
+                            return {node,pcm:new Float32Array(node.fftSize)};
+                        });
+                        context.resume().catch(()=>{});
+                    };
+                    tap.stream.onaddtrack=event=>{try{attach(event.track);}catch{}};
+                    for(const track of tap.stream.getTracks())attach(track);
                 } catch { /* Raw PCM is optional. Playback stays native. */ }
             }
             context?.resume().catch(()=>{});
@@ -497,17 +503,22 @@ export function deckSignals() {
         signal.addEventListener('abort',()=>{
             for(const tap of taps.values()){
                 tap.input?.disconnect();
+                if(tap.stream)tap.stream.onaddtrack=null;
                 for(const track of tap.stream?.getTracks()??[])track.stop();
             }
             context?.close().catch(()=>{});
             taps.clear();
         },{once:true});
         function read({video,side}){
-            let image=null,peak=null;
+            let image=null;
             if(ctx && video.readyState>=2)try {
                 ctx.drawImage(video,0,0,32,18);
                 image=ctx.getImageData(0,0,32,18);
             }catch{ /* A protected surface has no picture reading. */ }
+            paint(side==='b'?1:0,peakOf(video),image);
+        }
+        function peakOf(video){
+            let peak=null;
             const tap=taps.get(video);
             if(context?.state==='running' && tap?.planes && !video.ended && !video.paused){
                 peak=0;
@@ -516,9 +527,9 @@ export function deckSignals() {
                     for(const x of pcm)peak=Math.max(peak,Math.abs(x));
                 }
             }
-            paint(side==='b'?1:0,peak,image);
+            return peak;
         }
-        return {read,listen};
+        return {read,listen,peakOf};
     }
     return {preview,source};
 }
@@ -565,7 +576,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     let audio=null, token=0, previous=-1, ctx, toneSource, gain, changes=0;
     const lights=(group,active)=>{for(const [id,b] of Object.entries(group))b.setAttribute('aria-pressed',String(id===active))};
     // A solo timeline indexes one deck directly. Never invent a pair for playback.
-    let solo=null, source=null;
+    let solo=null, source=null, speakerTap=null;
     const count=()=>solo===null?(getReview()?.steps.length ?? getResult()?.pairs.length ?? 0):getResult().sequences[solo].length;
     const idx=(position=current)=>{
         if(solo!==null)return position;
@@ -622,6 +633,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         audioURLs.clear();
     }
     function silence() {
+        speakerTap?.controller.abort();
+        speakerTap=null;
         token++;
         previous=-1;
         if(audio) {
@@ -699,6 +712,11 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
             a.onerror=failed;
             a.onloadedmetadata=()=>{
                 if (stamp!==token) return;
+                if (!getResult()?.audioTracks?.[sound==='a'?0:1] && (a.captureStream || a.mozCaptureStream)) {
+                    const controller=new AbortController();
+                    speakerTap={controller,meter:levels.source([{video:a}],controller.signal)};
+                    speakerTap.meter.listen();
+                }
                 const target=sourceTime();
                 if (target>=audioEnd) {a.pause();return}
                 if (Math.abs(a.currentTime-target)>.015) cueAudio(target);
@@ -884,6 +902,18 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     window.addEventListener('beforeprint',stop);
     const rackDisplay=rack(el('instruments'));
     let gapVisible=false;
+    let shown=[];
+    // A speaker can keep running across a missing picture. Meter its own
+    // clock even there. Refresh the cued position as each scan completes.
+    function refreshLevels(){
+        for (const [i,side] of ['a','b'].entries()) {
+            const track=getResult()?.audioTracks?.[i];
+            const audible=audio && sound===side && !audio.ended && !audio.paused;
+            const time=audible?audio.currentTime:undefined;
+            const live=audible && !track?speakerTap?.meter.peakOf(audio):null;
+            levels.preview(i,shown[i],track,time,live);
+        }
+    }
     function draw(left,right,pair,position,unpaired=false) {
         if(solo!==null){solo=null;stop()}
         current=position||0;
@@ -894,9 +924,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
             views.wipe.disabled=!(left&&right);
             views.a.disabled=!left; views.b.disabled=!right;
         }
-        const tracks=getResult()?.audioTracks;
-        levels.preview(0,left,tracks?.[0]);
-        levels.preview(1,right,tracks?.[1]);
+        shown=[left,right];
+        refreshLevels();
         el('counter-a').textContent=counter(left);el('counter-b').textContent=counter(right);
         if(unpaired!==gapVisible){
             gapVisible=unpaired;
@@ -930,8 +959,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         }
         current=position;
         play.disabled=count()<2;home.disabled=current===0;
-        levels.preview(side,sample,getResult()?.audioTracks?.[side]);
-        levels.preview(1-side,null);
+        shown=side===0?[sample,null]:[null,sample];
+        refreshLevels();
         el('counter-'+name).textContent=counter(sample);
         rackDisplay(side===0?sample:null,side===1?sample:null,null,current,playing);
     }
@@ -950,5 +979,5 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         stop();source=null;labelControls();releaseAudioURLs();sound='off';changes=0;lights(sources,sound);announce();
         draw();changeMode('wipe');
     }
-    return {draw,drawSolo,selectSolo,activateSource,reset,stop,labelControls,changeMode,view:()=>mode};
+    return {draw,drawSolo,selectSolo,activateSource,reset,stop,refreshLevels,labelControls,changeMode,view:()=>mode};
 }

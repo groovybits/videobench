@@ -60,7 +60,7 @@ async function check(browser, jobs) {
     assert.equal(held.position, 0);
     assert.equal(held.limit, jobs);
     await page.goto(url);
-    await page.locator('#demo').click();
+    await require('../ui/test-card.cjs')(page);
     if (jobs === 1) {
       await page.locator('#placeholder').filter({hasText:'Queued'}).waitFor();
       await counts(1, 1);
@@ -69,7 +69,7 @@ async function check(browser, jobs) {
       await counts(1, 0);
       await post('release', held.ticket);
       await counts(0, 0);
-      await page.locator('#demo').click();
+      await require('../ui/test-card.cjs')(page);
     }
     await page.locator('#tab-report').click();
     await page.locator('#count').filter({hasText:/^23$/}).waitFor();

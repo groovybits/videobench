@@ -174,7 +174,7 @@ run(async ({p, click, text, done, fixture, requests, openTools}) => {
   assert.equal(await p.locator('video').count(), 0);
   assert.equal(await text('count'), '');
   assert.equal(await text('name-a'), 'Choose or drop original');
-  await click('demo');
+  await require('./test-card.cjs')(p);
   await done();
   assert.equal(await text('count'), '23');
   assert.deepEqual(requests, []);

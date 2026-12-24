@@ -142,7 +142,7 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   assert.equal(await text('count'), '');
   assert.equal(await p.locator('video').count(), 0);
   await click('clear');
-  await click('demo');
+  await require('./test-card.cjs')(p);
   await done();
   assert.equal(await text('count'), '23');
   assert(await note.isHidden());

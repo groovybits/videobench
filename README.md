@@ -2,7 +2,7 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.6.0](CHANGELOG.md#videobench-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.6.3](CHANGELOG.md#videobench-063--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
@@ -131,9 +131,17 @@ When playback misses pictures, the browser can recheck both compatible local MP4
 
 [Install the command-line pair with Homebrew](https://github.com/groovybits/homebrew-ensomnia) · [Build a quality pipeline and try a recorded feed handoff](examples/README.md)
 
+## Run a demo without bringing a clip
+
+Press **Run demo**. Deck A loads a 720p MP4 master with sound. B uses heavy compression. Drag the wipe to compare detail, then open **Audio** and **VMAF**. Both checks run on the actual files after picture matching. Turn either off in **Analyzers** to skip it. The demo files load on demand.
+
+In **TapeDeck → Built-in demo reels**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
+
+Use **Encode master** or **Encode copy** in TapeDeck to load either source into A without first comparing. You can also start on an empty bench with **Encode → Load demo master**. Set a bitrate, create a new B and compare it. For a reusable FFmpeg plan, open the recipe settings and export the configuration.
+
 ## Try a missing frame
 
-Select **Run demo** on the empty bench. The test card includes moving targets. A has 24 samples from a three-second, 24 fps clock. The burned-in timecode advances three frames per sample. B skips sample 10 at `00:00:01:03`. Choose **Loop** and **Play** to repeat the 23 matched pairs. The graphs and report count each pair once.
+Choose **Quick test card** in **TapeDeck**, then **Run reel**. This short preview uses generated samples and does not run full-file VMAF. The test card includes moving targets. A has 24 samples from a three-second, 24 fps clock. The burned-in timecode advances three frames per sample. B skips sample 10 at `00:00:01:03`. Choose **Loop** and **Play** to repeat the 23 matched pairs. The graphs and report count each pair once.
 
 In **Cadence**, select **Gap ›** to inspect the missing picture with its neighbors. Use **Before** and **After** to switch between the surrounding pairs. Or step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Switch the speaker between A and B to hear two test tones. **Audio** graphs both tones immediately. **A/V sync** measures a 125 ms change after B skips a picture. For your own videos choose **Measure A** and **Measure B** in **Audio** after comparing clips.
 

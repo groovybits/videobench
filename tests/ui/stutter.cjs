@@ -21,7 +21,7 @@ function drive(side,solo) {
     const transport=vm.runInNewContext(code.slice(code.indexOf('export function transport'))
         .replace('export ','')+'\ntransport',{
         document:{getElementById:element,querySelector:element,addEventListener(){}},window:element(),
-        macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
+        deckSignals:()=>({preview(){}}),macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
         Audio:Decoder,URL:{createObjectURL:()=>''},performance:{now:()=>now},
         playbackFrame:fn=>{frame=fn;return ()=>{frame=null}},
     });
@@ -71,7 +71,7 @@ function fullSource() {
     let tick;
     const ui={setAttribute(){}};
     const session=vm.runInNewContext(body+'\nsourceSession',{
-        desktop:false,document:{hidden:false},performance:{now:()=>0},counter:()=>'',
+        levels:{source:()=>({listen(){},read(){}})},desktop:false,document:{hidden:false},performance:{now:()=>0},counter:()=>'',
         display(){},show(){},stepLabels(){},$:()=>ui,playbackFrame:fn=>{tick=fn;return ()=>{tick=null}},
     });
     const clips=['a','b'].map((side,i)=>{

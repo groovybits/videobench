@@ -54,7 +54,7 @@ async function main() {
     const ready = () => page.locator('#demo:enabled').waitFor({timeout: 70000});
     await page.goto(url);
     await ready();
-    await page.click('#demo');
+    await require('../../../tests/ui/test-card.cjs')(page);
     await ready();
     assert.equal(await page.innerText('#count'), '23', await page.innerText('#status'));
     assert.equal(await page.textContent('#gaps'), 'A 10');

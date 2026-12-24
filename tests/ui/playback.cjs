@@ -125,7 +125,7 @@ run(async ({p,click,text,done,fixture,requests}) => {
   assert.equal(await el('timeline').getAttribute('min'),'1');
   assert(await el('timeline').isEnabled(),await text('status'));
   await click('clear');
-  await click('demo');
+  await require('./test-card.cjs')(p);
   await done();
   assert.equal(await text('count'),'23');
   assert.deepEqual(requests,[]);

@@ -44,7 +44,7 @@ async function visit(log) {
     assert.notEqual(await p.locator('meta[name="videobench-queue"]').getAttribute('content'), 'home');
     const counts = [];
     for (phase of ['first', 'second']) {
-      await p.locator('#demo').click();
+      await require('./test-card.cjs')(p);
       counts.push(await ready());
     }
     phase = 'reload';

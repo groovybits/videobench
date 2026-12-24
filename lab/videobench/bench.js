@@ -6,14 +6,14 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
-import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio062';
+import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio063';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio051';
-import { mountConsole, readout } from './console.js?v=studio051';
+import { mountConsole, readout } from './console.js?v=studio063';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, verifyTapeFolder, tapeRecipe, tapeVmaf, measuredTapeSettings, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio061';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio056';
-import { mountVmaf } from './quality.js?v=studio062';
+import { mountVmaf } from './quality.js?v=studio063';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -41,11 +41,36 @@ const DECK_LIMIT = 20000;
 const IDLE_LIMIT = 2500;
 const SEEK_STEP_US = 100000;
 const files = {a:null, b:null};
+// Only the original in-memory File identities qualify for demo defaults.
+// A user's own clip, even with the same filename, is always an ordinary input.
+const reelFiles = new WeakMap();
+const reelKind = () => reelFiles.get(localFiles.a)==='master' && reelFiles.get(localFiles.b);
 const packetOnly = {a:false, b:false};
 let task = null, result = null, movie = null;
 const panel = $('image').getContext('2d', {alpha:false});
 const display = (id, text) => { const node=$(id); if (node.textContent!==String(text)) node.textContent=text; };
 const show = (id, visible) => { const node=$(id); if (node.hidden===visible) node.hidden=!visible; };
+// The lamps indicate the current operation. Only capture with a known
+// duration has a percentage, and then only for the deck being read.
+function compareLamps(phase, fraction) {
+    const lights = $('compare-lamps');
+    if (!phase) {
+        lights.setAttribute('aria-hidden','true');
+        lights.removeAttribute('title');
+    } else {
+        lights.removeAttribute('aria-hidden');
+        lights.setAttribute('aria-label',phase);
+        lights.title = phase;
+    }
+    if (phase && Number.isFinite(fraction)) {
+        const percentage = Math.floor(Math.max(0, Math.min(1, fraction)) * 100);
+        lights.setAttribute('aria-valuenow',percentage);
+        lights.style.setProperty('--fill',percentage+'%');
+    } else {
+        lights.removeAttribute('aria-valuenow');
+        lights.style.removeProperty('--fill');
+    }
+}
 function status(text, problem = false) {
     display('status', text);
     $('status').classList.toggle('problem', problem);
@@ -116,7 +141,7 @@ const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signa
     return renditionMetadata(file,signal);
 }});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
-    audioChanged:refreshGuide,
+    audioChanged:()=>{player.refreshLevels();refreshGuide();},
     inspectGap: (side,sample) => {
         if(!result?.pairs.length)return;
         player.stop();
@@ -189,7 +214,7 @@ function updateGuide(opening, available) {
         guide=desktop?'Scan shows packets only. Use Choose file on the deck for playback.':'Open MPEG-TS to check the packet scan and video programs.';
         control=$('tab-ts');
     } else {
-        guide='Load the original in A and a copy in B. Try the demo to explore the report.';
+        guide='Load the original in A and a copy in B. Run demo for compression or open TapeDeck for more tests.';
         control=$('demo');
     }
     display('report-guide',guide);
@@ -1368,6 +1393,7 @@ for (const key of ['audio','ai','mux','vmaf']) {
         if (key==='vmaf') {
             tsQueue.checked=queueVmaf.checked;
             dismissQuality();
+            if (extraRun?.deck) vmaf.waitingForAudio(queueVmaf.checked ? extraRun.deck : null);
         }
     });
 }
@@ -1384,7 +1410,7 @@ function recordingOptions(live) {
     for (const key of ['ai','audio','mux','vmaf']) {
         const control=$('auto-'+key);
         control.disabled=key==='vmaf'?queueBlocked:live && (key==='audio' || !recorded);
-        const on=!control.disabled && (overrides.get(key) ?? (key!=='vmaf'));
+        const on=!control.disabled && (overrides.get(key) ?? (key!=='vmaf' || !!reelKind()));
         if (on===control.checked) continue;
         control.checked=on;
         if (key==='ai') refreshPatterns();
@@ -1406,6 +1432,7 @@ function recordingOptions(live) {
         queueBlocked?'For VMAF, load both progressive originals on the decks without field processing or a converted preview.':
         raw && sides.some(side=>packetOnly[side] && !files[side])?'On each tape select the video for Compare and VMAF. The packet graphs still cover every program.':
         raw?'VMAF reads each selected video to the end. Multiplex selections contain video only.':
+        reelKind()?'Demo reels include VMAF by default. Turn it off to skip the full-file score.':
         'Keep VMAF off to decide during Compare. You can also run it later from the report.';
     display('ts-quality-note',note);
     display('options-note',note);
@@ -2504,6 +2531,7 @@ $('auto-audio').onchange=()=>{if (!$('auto-audio').checked && extraRun) desk.can
 const offer=$('quality-offer');
 let includeScore=false;
 function dismissQuality() {
+    if (includeScore) vmaf.waitingForAudio();
     includeScore=false;
     offer.hidden=true;
 }
@@ -2521,17 +2549,23 @@ $('offer-add').onclick=()=>{
     if (queueVmaf.disabled || offer.hidden) return;
     if (!task && !extraRun && result) {
         dismissQuality();
-        void vmaf.runAfterCompare();
+        void scoreComparison(result);
         return;
     }
     includeScore=true;
-    display('offer-label','VMAF queued for both files');
+    display('offer-label',extraRun?.deck?'VMAF after audio '+extraRun.deck:'VMAF after comparison');
+    if (extraRun?.deck) vmaf.waitingForAudio(extraRun.deck);
     display('offer-later','Undo');
     show('offer-add',false);
 };
 function measuredAudio(data) {
     const scanned=sides.filter((_,i)=>data.audioTracks?.[i]).join(' + ').toUpperCase();
     return scanned ? 'Audio measured · '+scanned+' · Open levels' : null;
+}
+async function scoreComparison(data) {
+    const done=await vmaf.runAfterCompare();
+    if (result===data && !task && !done && !vmaf.summary() && $('vmaf-strip').hidden)
+        reportLine('report-quality','VMAF could not start · Check the VMAF panel','vmaf');
 }
 async function afterMeasurement(data,inspect) {
     const run={};
@@ -2542,11 +2576,15 @@ async function afterMeasurement(data,inspect) {
         reportQuality(vmaf.summary());
         if ($('auto-audio').checked) {
             const finished=await desk.measureAll(current,deck=>{
+                run.deck=deck;
+                if (includeScore) display('offer-label','VMAF after audio '+deck);
+                if (!inspect && !queueVmaf.disabled && (queueVmaf.checked || includeScore)) vmaf.waitingForAudio(deck);
                 reportLine('report-sound','Measuring audio · '+deck+' · Open Audio to cancel','audio');
             });
             if (!current()) return;
             reportLine('report-sound',!finished?'Audio scan cancelled':measuredAudio(data) || 'No audio readings · Check Audio','audio');
-            if (!finished) return;
+            // Cancelling the sound scan alone does not cancel an independent score.
+            vmaf.waitingForAudio();
         }
         if (!inspect && current() && !queueVmaf.disabled && (queueVmaf.checked || includeScore) && !vmaf.summary()) {
             dismissQuality();
@@ -2554,12 +2592,15 @@ async function afterMeasurement(data,inspect) {
                 reportLine('report-quality','VMAF skipped · Use progressive originals without a converted TS preview','vmaf');
                 return;
             }
-            const done=await vmaf.runAfterCompare();
-            if (current() && !done && !vmaf.summary())
-                reportLine('report-quality','VMAF incomplete · Check the VMAF panel','vmaf');
+            await scoreComparison(data);
         }
     } finally {
-        if (extraRun===run) { extraRun=null; updateOverview(); }
+        if (extraRun===run) {
+            vmaf.waitingForAudio();
+            if (includeScore) dismissQuality();
+            extraRun=null;
+            updateOverview();
+        }
     }
 }
 const meter = mountPacketMonitor(desktop, {
@@ -3235,7 +3276,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
     const eligible=bounded && !queue && !inspect && (!recordings.a || transportCopy) && !recordings.b &&
         !(trustedPreview && $('avc-control').checked);
     const direct=eligible && sides.some(side=>
-            localEncodes.has(localFiles[side]) || localFiles[side].type==='video/quicktime' || /\.(mov|qt)$/i.test(localFiles[side].name));
+            reelFiles.has(localFiles[side]) || localEncodes.has(localFiles[side]) || localFiles[side].type==='video/quicktime' || /\.(mov|qt)$/i.test(localFiles[side].name));
     const hlgPair=eligible && !direct && await hlgPreviewPair(localFiles.a,localFiles.b,signal);
     check(signal);
     const movie=direct || !!hlgPair;
@@ -3245,6 +3286,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
         if (!file) { clips.push(null); continue; }
         display('placeholder', 'Opening ' + id + '…');
         display('help', job.background ? 'Checking local video…' : 'Keep this tab visible');
+        compareLamps('Reading deck '+id);
         status('Checking clip ' + id + '…');
         const isTS=!desktop && !fromURL[side] && recordings[side]?.video===file;
         const mime=isTS?'video/mp2t':await readHeader(file, id, signal);
@@ -3326,6 +3368,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
                 const onePass = rate => captureVisible(signal, id, attemptSignal =>
                     capture(file, mime, id, fromURL[side], attemptSignal, inspect ? undefined : clips[0]?.aspect, seek,
                     (time, duration, count, trimmed) => {
+                        compareLamps('Reading deck '+id, time / duration);
                         display('placeholder', (seek ? 'Sampling ' : 'Reading ') + id + ' · ' +
                             Math.floor(time * 100 / duration) + '%');
                         display('help', (trimmed ? 'Excerpt · ' : '') + time.toFixed(1) + ' / ' +
@@ -3971,7 +4014,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     show('gap-option',gaps.length>0);
     show('gi-gap',gaps.length>0);
     setReview(!demo && gaps.length>0);
-    display('identity', demo ? 'Test card' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
+    display('identity', demo ? 'Test card' : reelKind() ? 'Demo reel' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
     display('count', pairs.length);
     display('grid', width + ' × ' + height + ' previews');
     display('quality', psnr(mean));
@@ -4002,6 +4045,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     if (preview) note = preview + ' ' + note;
     if (sampling) note = sampling + ' ' + note;
     if (warning) note += ' ' + warning;
+    if (reelKind()) note = 'Demo · '+reels[reelKind()].hint+' '+note;
     status(note, !!warning || !pairs.length);
 }
 function readStarts(demo=false, decks=sides) {
@@ -4364,15 +4408,18 @@ async function run(demo, inspect = false, autoplay = null) {
     if (!inspect && !demo) offerQuality();
     let measured=null;
     try {
+        compareLamps('Preparing previews');
         let endFailed = false;
         const staged = await schedule(controller, position => {
             const message = position ? 'Queued · position ' + position : 'Queued for comparison';
             display('placeholder', message);
+            compareLamps(message);
             display('help', 'Starts automatically when a slot opens.');
             status(message + ' · Cancel to leave the queue.');
         }, async () => {
             check(signal);
             display('placeholder', demo ? 'Preparing the moving test card…' : 'Checking clips…');
+            compareLamps('Preparing previews');
             status('Preparing local previews…');
             if (task.background && sides.some(side=>files[side] && !fromURL[side])) {
                 task.nativeJob = true;
@@ -4380,6 +4427,7 @@ async function run(demo, inspect = false, autoplay = null) {
             }
             let {sequences, skipped, truncated, seek, identical, partial, reason, metadata} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect,task);
             check(signal);
+            compareLamps('Aligning samples');
             display('placeholder', 'Aligning samples…');
             display('help', 'FrameAlign · Rust in WebAssembly');
             status('Comparing both sequences…');
@@ -4400,6 +4448,7 @@ async function run(demo, inspect = false, autoplay = null) {
             // Only the thumbnails were needed for matching. Keep previews for review.
             if (metadata?.[0]?.fileDecode) for (const seq of sequences) for (const row of seq) delete row.thumbnail;
             check(signal);
+            compareLamps('Measuring picture activity');
             display('placeholder','Measuring picture activity…');
             await prepareActivity(sequences, signal);
             check(signal);
@@ -4434,6 +4483,7 @@ async function run(demo, inspect = false, autoplay = null) {
         reset('Comparison stopped', message);
         status(message, true);
     } finally {
+        compareLamps();
         task = null;
         sync();
         if (completed && !signal.aborted) document.dispatchEvent(new Event('benchmeasured'));
@@ -4579,7 +4629,85 @@ function saveSignals() {
 }
 $('save-signals').addEventListener('click', saveSignals);
 $('compare').addEventListener('click', () => run(false));
-$('demo').addEventListener('click', () => run(true));
+// The local MP4 reels follow the same comparison, audio, VMAF, encoder and
+// recipe paths as chosen files. Only the quick card uses generated samples.
+// Keep imports literal and lazy. No request can include a file name or URL.
+const reels = {
+    compressed:{load:()=>import('./demo-compressed.js'),hint:'B uses heavy compression. Inspect the wipe or try another bitrate in Encode.'},
+    gap:{load:()=>import('./demo-gap.js'),hint:'B omits six pictures at 4 seconds. Use Gaps to inspect the edit.'},
+    sync:{load:()=>import('./demo-sync.js'),hint:'B delays the audio by 200 ms. Open A/V sync after audio measurement.'},
+    scale:{load:()=>import('./demo-scale.js'),hint:'B is a 360p copy. Compare fine detail after scaling.'},
+    card:{hint:'Three-second moving test card with a missing sample. Preview and tones only.'}
+};
+function demoHint() {
+    const kind=$('demo-kind').value;
+    const hint=reels[kind].hint+(kind==='card'?'':' Audio and VMAF follow automatically unless switched off.');
+    display('demo-hint',hint);
+    show('demo-overview',kind!=='card');
+    show('demo-encodes',kind!=='card');
+    $('demo-copy').title='Load '+$('demo-kind').selectedOptions[0].text+' in A for a new encode';
+}
+$('demo-kind').addEventListener('change',demoHint);
+demoHint();
+async function loadReel(kind,signal,single=false) {
+    // A Mac grant must come from the built-in reel, never an arbitrary path
+    // supplied by the page. The native window owns the temporary files.
+    const keys=single?[kind]:['master',kind];
+    const modules=desktop ? await nativeRequest(signal,{op:single?'demoSource':'demoReel',kind}) :
+        await Promise.all(keys.map(key=>key==='master'?import('./demo-master.js'):reels[key].load()));
+    check(signal);
+    return keys.map((key,i)=>{
+        const payload=modules[i], text=desktop?payload.base64:payload.default;
+        if (typeof text!=='string' || !text.length || text.length>64*1024**2) throw Error();
+        const bytes=Uint8Array.fromBase64 ? Uint8Array.fromBase64(text) : Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+        if (bytes.length<12 || String.fromCharCode(...bytes.subarray(4,8))!=='ftyp') throw Error();
+        const file=new File([bytes],'VideoBench-'+key+'.mp4',{type:'video/mp4',lastModified:desktop?payload.modified:0});
+        reelFiles.set(file,key);
+        return file;
+    });
+}
+async function startDemo(kind,encode=false) {
+    if (task || (encode && kind==='card')) return;
+    if (sides.some(k=>packetOnly[k] || (files[k] && !reelFiles.has(localFiles[k]))) &&
+        !confirm('Replace the current decks and report with the demo? Save any new encodes first. Your original files stay unchanged.')) return;
+    if ($('tape-window').open) $('tape-window').close();
+    if (kind==='card') return run(true);
+    const controller=new AbortController();
+    task={controller,demo:true};
+    player.stop();
+    sync();
+    status('Opening the demo reel…');
+    let pair;
+    try {
+        pair=await loadReel(kind,controller.signal,encode);
+        check(controller.signal);
+    } catch {
+        status(controller.signal.aborted?'Demo cancelled.':'Could not open the demo movies. Reload the player or choose Quick test card.',true);
+        return;
+    } finally {
+        task=null;
+        if (!pair || controller.signal.aborted) sync();
+    }
+    // Commit only when both sources opened. A failure must preserve the decks.
+    tsReport.clear();
+    showTransportSummary();
+    clearVariants();
+    ratings.clear();
+    $('span').value='';
+    for (const [i,side] of sides.entries()) {
+        deckId[side]=++selectionId;
+        choose(side,pair[i] || null);
+    }
+    if (encode) {
+        reset('Demo source in A','Choose a preset or plan an encoding recipe.');
+        sync();
+        $('encoder-open').click();
+        status('Demo ready in A. Encode a copy to load B.');
+        return;
+    }
+    return run(false);
+}
+$('demo').addEventListener('click',()=>startDemo('compressed'));
 $('stop').addEventListener('click', () => task?.controller.abort());
 document.addEventListener('visibilitychange', () => {
     if (!desktop && document.hidden && task && !task.demo && !task.background)
@@ -5100,6 +5228,25 @@ function mountEncoderEditor(selectDeckFiles) {
     source.append(node('b','','A'),node('span'));
     const intro=node('div','direct-sources');
     intro.append(source);
+    const demoMaster=button('Load demo master');
+    demoMaster.id='encoder-demo';
+    demoMaster.onclick=async()=>{
+        if(task || job || files.a || packetOnly.a) return;
+        const controller=new AbortController();
+        job=controller;
+        busy(true);
+        stop.disabled=false;
+        meter.reset('Opening the demo master…');
+        try {
+            const [master]=await loadReel('master',controller.signal,true);
+            if(!controller.signal.aborted && dialog.open && !files.a && !packetOnly.a) {
+                selectDeckFiles('a',[master]);
+                meter.reset('Demo master in A. Choose a preset or plan a recipe.');
+            }
+        } catch {
+            meter.reset(controller.signal.aborted?'Cancelled.':'Could not open the demo master. Reload the player and retry.');
+        } finally {job=null;busy(false);}
+    };
     const profiles=node('div','direct-profiles');
     const choices=desktop ? ['CRF 28','CRF 22','CRF 17'] : ['1.5 Mb/s','4 Mb/s','8 Mb/s'];
     const simple=['Smaller file','Balanced','Fine detail'].map((name,i)=>{
@@ -5150,7 +5297,7 @@ function mountEncoderEditor(selectDeckFiles) {
     done.classList.add('encode-done');
     done.hidden=true;
     actions.append(direct,stop);
-    editor.append(intro,label,profiles,toggle,advanced,hint,meter.panel,actions,done);
+    editor.append(intro,demoMaster,label,profiles,toggle,advanced,hint,meter.panel,actions,done);
     // Keep the ordinary encoder settings intact. A two-rate trial has a
     // separate review screen and needs a second, explicit action to encode.
     const trialExport=button('Export Mac / CLI settings');
@@ -5196,6 +5343,7 @@ function mountEncoderEditor(selectDeckFiles) {
         source.lastChild.textContent=local() ? localFiles.a.name : 'Choose reference video';
         source.title=local() ? 'Replace '+localFiles.a.name : 'Load deck A';
         $('encoder-title').textContent=replay?'Review saved settings':proposal?'Review two encodes':'Encode a copy';
+        demoMaster.hidden=!!files.a || packetOnly.a || !!job;
         source.disabled=!!proposal;
         advanced.hidden=!!proposal;
         toggle.hidden=!!desktop || !!proposal;
@@ -5598,6 +5746,9 @@ function mountTapes() {
     $('browser-tapes').hidden=!!desktop;
     $('mac-tapes').hidden=!desktop;
     let busy = false, generation = 0;
+    $('demo-run').onclick=()=>!busy && startDemo($('demo-kind').value);
+    $('demo-encode').onclick=()=>!busy && startDemo('master',true);
+    $('demo-copy').onclick=()=>!busy && startDemo($('demo-kind').value,true);
     for (const [id,op] of [['mac-open-tape','openLocalTape'],['mac-save-tape','saveLocalTape'],['mac-save-pair','saveLocalPair']]) $(id).onclick=async ()=>{
         if (busy || task || !desktop || (op==='saveLocalPair' && !canSavePair())) return;
         busy=true;
@@ -5635,6 +5786,7 @@ function mountTapes() {
     const canSavePair = () => encodePair && canSave() && !!localFiles.a &&
         variants.length===2 && variants[activeVariant]?.file===localFiles.b;
     function controls() {
+        $('demo-kind').disabled = busy;
         savePair.hidden = desktop || !canSavePair();
         save.textContent = savePair.hidden ? 'Save tape' : 'Save active only';
         $('mac-save-pair').hidden=!desktop || !canSavePair();

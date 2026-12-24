@@ -4,7 +4,7 @@ Pick a source, choose an output and see what will change before pressing **Encod
 
 This is a plan. The baseline is [VideoBench 0.6.0](https://github.com/groovybits/videobench/tree/25c58f69dce6e4c51f18303f63c61703f0ff0997). Paths below start at the VideoBench repository root. The milestones follow [the suite roadmap](https://ensomnia.net/lab/roadmap/#road-to-1-0).
 
-## Find the controls in VideoBench 0.6.2
+## Find the controls in VideoBench 0.6.3
 
 In **Source decks**, open **Encode** beside **TapeDeck** and choose **Plan an FFmpeg recipe**. Adjust up to six renditions in the same panel. Review the destination and output summary. A browser recipe can be exported for a worker. Choose a browser copy for a supported quick encode on this device.
 

@@ -78,7 +78,7 @@ async function run() {
         assert(await p.locator('#bay-scopes').isVisible());
         await p.locator('#tab-scopes').press('ArrowRight');
         assert(await p.locator('#bay-streams').isVisible());
-        await click('demo');
+        await require('./test-card.cjs')(p);
         await p.locator('#demo:enabled').waitFor();
         assert.equal(await p.locator('#count').textContent(),'23',[await p.locator('#status').innerText(), ...issues].join(' '));
         await tab('audio');

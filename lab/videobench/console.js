@@ -483,9 +483,10 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
                 soundCard(out,track,i,saveRows);
             }
             if (tracks[i]) displayTrack(tracks[i]);
-            const measure=async()=>{
+            const measure=async(automatic=false)=>{
                 if (task) {task.abort();return;}
-                stop();
+                // Scanning the next deck must not interrupt a review already playing.
+                if (automatic!==true) stop();
                 const controller=new AbortController();
                 task=controller;
                 tracks[i]=null;
@@ -543,7 +544,7 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
             if (!current() || scans!==inputs || task) return false;
             if (!scan || tracks[i]) continue;
             progress(letter(i));
-            if (!await scan()) return false;
+            if (!await scan(true)) return false;
         }
         return current() && scans===inputs;
     },refresh(){

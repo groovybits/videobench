@@ -34,10 +34,45 @@ private final class DecodeJob {
     }
 }
 
+// The desktop decoder, score and encoder need local grants for the very
+// same MP4 bytes as the web player. Only the built-in demo modules
+// are eligible. Picks retain this private folder until the last job ends.
+final class DemoReel {
+    private let folder: URL
+    private init() throws {
+        folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("VideoBench-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                 attributes: [.posixPermissions: 0o700])
+    }
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    static func load(_ kind: String, from server: StaticServer, single: Bool = false) throws -> [(Pick, [String: Any])] {
+        let invalid = CocoaError(.fileReadCorruptFile)
+        let storage = try DemoReel()
+        return try (single || kind == "master" ? [kind] : ["master", kind]).map { id in
+            // Treat the module as bounded data. Never evaluate script text.
+            guard let data = server.demoModule(id), data.count <= 64 * 1024 * 1024,
+                  let source = String(data: data, encoding: .ascii) else { throw invalid }
+            let module = source.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard module.hasPrefix("export default '") && module.hasSuffix("';") ||
+                  module.hasPrefix("export default \"") && module.hasSuffix("\";") else { throw invalid }
+            let encoded = String(module.dropFirst("export default '".count).dropLast(2))
+            guard let bytes = Data(base64Encoded: encoded), bytes.count >= 12,
+                  bytes[4..<8].elementsEqual("ftyp".utf8) else { throw invalid }
+            let url = storage.folder.appendingPathComponent("VideoBench-\(id).mp4")
+            try bytes.write(to: url, options: .withoutOverwriting)
+            guard let pick = Pick(url, retaining: storage), pick.size == bytes.count else { throw invalid }
+            return (pick, ["base64": encoded, "modified": floor(pick.modified.timeIntervalSince1970 * 1000)])
+        }
+    }
+}
+
 final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var owner: BenchWindow?
     private let queue = DispatchQueue(label: "net.ensomnia.videobench.decode", qos: .userInitiated)
     private var pending = [Pick]()
+    private var loadingReel: UUID?
     private var variants = [Pick?]()
     private var decks = [String: Pick]()
     private var transportReads = [String: (grant: String, next: Int)]()
@@ -463,6 +498,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         activity = nil
     }
     func reset() {
+        loadingReel = nil
         ranking?.cancel()
         ranking = nil
         transport?.cancel()
@@ -570,6 +606,25 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 owner.tapes.save(owner, pair:op == "saveLocalPair")
             }
             reply(true, nil)
+            return
+        case "demoReel", "demoSource":
+            guard data.count == 2, let kind = data["kind"] as? String, loadingReel == nil,
+                  !isActive, !busy, encoding == nil, transport == nil,
+                  let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
+            else { reply(nil, "Unavailable"); return }
+            let request = UUID(), server = owner.server
+            loadingReel = request
+            queue.async {
+                let loaded = try? DemoReel.load(kind, from: server, single: op == "demoSource")
+                DispatchQueue.main.async {
+                    guard self.loadingReel == request else { reply(nil, "Cancelled"); return }
+                    self.loadingReel = nil
+                    guard let loaded else { reply(nil, "Demo reel unavailable"); return }
+                    self.pending = loaded.map { $0.0 }
+                    self.reviewGrant = nil
+                    reply(loaded.map { $0.1 }, nil)
+                }
+            }
             return
         case "encode":
             let id = EncodeProgress.integer(data["requestId"])

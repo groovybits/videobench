@@ -44,6 +44,13 @@ final class StaticServer {
         files = assets
     }
 
+    // Read from the same immutable, local assets served to the web player.
+    // There is no arbitrary path or media URL in the demo bridge.
+    func demoModule(_ id: String) -> Data? {
+        guard ["master", "compressed", "gap", "sync", "scale"].contains(id) else { return nil }
+        return files["lab/videobench/demo-\(id).js"]
+    }
+
     func start() throws {
         let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw posixError("Create local server") }

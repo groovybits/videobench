@@ -113,7 +113,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   assert.match(await text('status'), /cancelled/i);
   await checkCleanup();
   await click('clear');
-  await click('demo');
+  await require('./test-card.cjs')(p);
   await done();
   assert(await p.locator('#sampling-note').isHidden());
   assert.equal(await text('count'),'23');

@@ -57,5 +57,41 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.match(await q('report-quality').innerText(),/47\/48.*47\/47/);
     assert(await q('quality-offer').isHidden());
     assert(!await q('auto-vmaf').isChecked(), 'Add VMAF must not enable automatic scoring');
+    // Ask while the comparison is still reading pictures. Cancel just the
+    // audio scan as soon as its button appears, even on a fast machine.
+    await page.reload();
+    for(const side of ['a','b']) await q(side).setInputFiles(fixture('sound-'+side+'.mp4'));
+    await q('vmaf-quick').click();
+    await page.locator('#vmaf-options summary').click();
+    await q('vmaf-assume').check();
+    await q('vmaf-close').click();
+    const initial=await page.evaluate(()=>{
+        const el=id=>document.getElementById(id);
+        const strip=el('vmaf-strip');
+        const steps=window.scoreSteps=[];
+        const observer=new MutationObserver(()=>{
+            if (strip.hidden) return;
+            const state=strip.dataset.state;
+            if(steps.at(-1)?.state!==state)
+                steps.push({state,phase:el('vmaf-phase').textContent,report:el('vmaf-report-stage').textContent});
+            if(state==='queued' && el('measure-a')?.textContent==='Cancel') el('measure-a').click();
+            if(state==='success' || state==='error') observer.disconnect();
+        });
+        observer.observe(strip,{attributes:true,attributeFilter:['data-state']});
+        el('compare').click();
+        el('offer-add').click();
+        return el('offer-label').textContent;
+    });
+    assert.match(initial,/VMAF after comparison/);
+    await page.locator('#vmaf-strip:is([data-state="success"],[data-state="error"])').waitFor({timeout:55000});
+    const steps=await page.evaluate(()=>window.scoreSteps);
+    assert.deepEqual(steps.map(s=>s.state),['queued','busy','success'],JSON.stringify(steps));
+    assert.match(steps[0].phase,/Waiting for audio A/);
+    assert.match(steps[1].report,/VMAF · /);
+    assert.match(await q('report-sound').innerText(),/Audio scan cancelled/);
+    assert(await q('quality-offer').isHidden() && await q('vmaf-report-stage').isHidden());
+    assert.match(await q('report-quality').innerText(),/47\/48.*47\/47/);
+    await q('clear').click();
+    assert(await q('vmaf-strip').isHidden() && await q('vmaf-report-stage').isHidden());
     console.log('PASS 390×844 analyzer preview, Apply, Done, Compare and one-time VMAF for 47 matched frames.');
 });

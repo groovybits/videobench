@@ -136,7 +136,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   await click('play');
   await p.waitForFunction(() => Number(document.querySelector('#timeline').value)>1);
   await click('clear');
-  await click('demo');
+  await require('./test-card.cjs')(p);
   await done();
   assert.equal(await text('count'),'23');
   assert(await el('mode-delta').isEnabled() && await el('wipe').isVisible());

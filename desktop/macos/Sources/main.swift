@@ -420,6 +420,17 @@ func selfTest() throws {
     let range = server.reply(method: "GET", target: base + "engine/framealign.wasm", headers: ["host":"127.0.0.1:0", "range":"bytes=0-3"])
     try expect(range.status == 206 && range.body == Data([0, 97, 115, 109]), "Range")
     try expect(server.reply(method: "GET", target: base + "lab-card.webp", headers: headers).status == 200, "Demo test card")
+    try expect(server.demoModule("../index") == nil, "Demo allowlist")
+    for kind in ["master", "compressed", "gap", "sync", "scale"] {
+        let clips = try DemoReel.load(kind, from: server)
+        try expect(clips.count == (kind == "master" ? 1 : 2), "Demo deck count")
+        for (pick, payload) in clips {
+            let metadata: [String: Any] = ["name": pick.label, "size": pick.size, "modified": payload["modified"] as Any]
+            try expect(pick.current && pick.matches(metadata), "Demo grant")
+            let bytes = try Data(contentsOf: pick.url)
+            try expect(bytes.base64EncodedString() == payload["base64"] as? String, "Demo bytes")
+        }
+    }
     print("PASS: assets, WASM MIME, worker, demo, capability, traversal, Host, Origin, methods, ranges")
 }
 

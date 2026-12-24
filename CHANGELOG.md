@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.6.3 · Perception Studio 0.6.0
+
+* Open **TapeDeck** to try heavy compression, six missing frames, a 200 ms audio delay or scaling from 720p to 360p. **Run demo** starts the compression test. Audio and VMAF run on the loaded files by default. The quick card is still available separately.
+* Choose **Encode master** to test your own settings on the ten-second reel, or **Encode copy** for another generation. [See the pictures, timing and sources](DEMO.md).
+* Each PK meter follows its own tape. Where live audio is available you can see peaks during the scan. Both meters update when the recorded levels are ready.
+* Switch analysis tabs without stretching the monitor. The lamps track comparison activity. The VMAF strip shows which step is still running, including the wait for audio. Cancelling audio alone lets the queued score proceed.
+
 ## VideoBench 0.6.2 · Perception Studio 0.6.0
 
 * Open **TapeDeck** or **Encode** above the tapes. Press **Play A**, **Play B** or **Play both**. Switching pictures keeps a measured comparison in place. Independent previews have separate timelines.
