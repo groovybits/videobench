@@ -3008,7 +3008,7 @@ const queuePairs=new WeakMap();
 const localEncodes=new WeakSet();
 // A single outstanding I420 frame from the same FFmpeg worker used by VMAF.
 // No HTML video clock, intermediate movie, WebCodecs or external media URL.
-async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress,queue=false,movie=false,mime}={}) {
+async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress,queue=false,movie=false,mime,pixelBudget=DECK_PIXELS}={}) {
     check(signal);
     if (!(file instanceof File) || file.size<3*188 || file.size>EQUALITY_BYTES)
         throw new ClipError('Choose one local TS recording up to 256 MiB.');
@@ -3081,7 +3081,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         // Reserve a stable grid up front on phones. An inaccurate count hint
         // never changes the timestamps or caps the actual number of pictures.
         const slots=movie ? Math.min(4096,Math.max(1,frame.hint || 4096)) : 1;
-        const [w,h]=grid(shape,Math.min(PREVIEW_PIXELS,DECK_PIXELS/slots));
+        const [w,h]=grid(shape,Math.min(PREVIEW_PIXELS,pixelBudget/slots));
         const samples=[];
         let previous=-1, lastStep=0, decoded=0, assumed709=false, reduced;
         while (!frame.end) {
@@ -3103,8 +3103,8 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
             if (timeUs>=startUs) {
                 // TS has no reliable count hint. Retain every PTS. If needed,
                 // shrink the old and new pictures identically for 4,096 slots.
-                if (!reduced && (samples.length+1)*w*h>DECK_PIXELS) {
-                    const [rw,rh]=grid(shape,DECK_PIXELS/4096);
+                if (!reduced && (samples.length+1)*w*h>pixelBudget) {
+                    const [rw,rh]=grid(shape,pixelBudget/4096);
                     const src=canvas(w,h), dst=canvas(rw,rh);
                     reduced=image=>{
                         src.putImageData(image,0,0);
@@ -3414,6 +3414,106 @@ async function compareWindows(sequences, starts, signal, signatures=false, windo
     } finally { session.close(); }
 }
 
+// A missed callback on each deck can put two different pictures next to
+// each other. Withhold only a match disputed by a complete, uninterrupted
+// four-pair run. Both outside pairs must agree and both alternative
+// partners must have been absent from playback. Never merge two passes.
+function disputedPlaybackPairs(indices,pairs,fresh,aligned) {
+    return pairs.filter(({reference:r,candidate:c},i)=>{
+        const lo=pairs[i-1],hi=pairs[i+1];
+        if (lo?.reference!==r-1 || lo?.candidate!==c-1 ||
+            hi?.reference!==r+1 || hi?.candidate!==c+1) return true;
+        const [a,b]=indices, x=a[r-1], y=b[c-1];
+        if (a[r+1]!==x+3 || b[c+1]!==y+3 ||
+            !((a[r]===x+1 && b[c]===y+2) || (a[r]===x+2 && b[c]===y+1))) return true;
+        const offset=fresh[0][x].timeUs-fresh[1][y].timeUs;
+        for(let j=0;j<4;j++) {
+            if (aligned.get(x+j)!==y+j ||
+                Math.abs(fresh[0][x+j].timeUs-fresh[1][y+j].timeUs-offset)>2) return true;
+        }
+        return false;
+    });
+}
+
+// Browser presentation can skip callbacks. Treat both complete file decodes as
+// one alternative. Never fill a hole by joining samples from different clocks.
+function playbackIndices(oldRows,fresh) {
+    // Round only when there is a unique neighbour. Prefer an exact PTS and
+    // never let two playback samples claim the same decoded picture.
+    const seen=new Map();
+    for (const [i,{timeUs:t}] of fresh.entries()) {
+        if (!Number.isSafeInteger(t) || (i && t<=fresh[i-1].timeUs)) return null;
+        seen.set(t,i);
+    }
+    const indices=[];
+    for (const {timeUs:t} of oldRows) {
+        if (!Number.isSafeInteger(t)) return null;
+        let index=seen.get(t);
+        if (index===undefined) {
+            if (seen.has(t-1) && seen.has(t+1)) return null;
+            index=seen.get(t-1) ?? seen.get(t+1);
+        }
+        if (index===undefined || (indices.length && index<=indices[indices.length-1])) return null;
+        indices.push(index);
+    }
+    return indices;
+}
+
+async function retryMissedMP4(original,starts,signal) {
+    const {metadata,sequences,pairs}=original;
+    if (desktop || Number.isFinite($('span').valueAsNumber) || !metadata?.some(m=>m?.callbackMisses>0) ||
+        !sides.every((s,i)=>{
+            const m=metadata[i],file=localFiles[s];
+            return !fromURL[s] && !recordings[s] && file instanceof File && file.size<=EQUALITY_BYTES &&
+                starts[s]===0 && m?.mime==='video/mp4' && !m.remote && !m.decoded && !m.avc &&
+                !m.avcFallback && !m.fileFallback && !m.overview && m.duration<300 &&
+                sequences[i].length<4096 && sequences[i].reduce((n,x)=>n+x.image.width*x.image.height,0)<=DECK_PIXELS/2;
+        })) return;
+    const retry=[],indices=[];
+    try {
+        for (const [i,s] of sides.entries()) {
+            check(signal);
+            status('Rechecking both files after skipped browser frames…');
+            const clip=await tsPreview(localFiles[s],{
+                signal,movie:true,mime:metadata[i].mime,pixelBudget:DECK_PIXELS/2,expected:retry[0]?.aspect,
+                progress:n=>display('placeholder','Rechecking '+s.toUpperCase()+' · '+n+' pictures')
+            });
+            // This worker identifies HLG from the decoded stream on both decks.
+            // Keep signal-code comparisons separate from SDR previews.
+            if (clip.partial || clip.truncated || typeof clip.metadata.hlg!=='boolean' ||
+                (i && clip.metadata.hlg!==retry[0].metadata.hlg) ||
+                clip.metadata.width!==metadata[i].width || clip.metadata.height!==metadata[i].height) return;
+            const mapping=playbackIndices(sequences[i],clip.samples);
+            if (!mapping) return;
+            indices.push(mapping);
+            retry.push(clip);
+        }
+        const fresh=retry.map(c=>c.samples);
+        if (!fresh.some((seq,i)=>seq.length>sequences[i].length)) return;
+        const image=fresh[0][0].image;
+        if (fresh[1][0].image.width!==image.width || fresh[1][0].image.height!==image.height) return;
+        const coverage=fresh.map(seq=>new Uint8Array(seq.length));
+        const next=await compareWindows(fresh,starts,signal,true,coverage);
+        check(signal);
+        const aligned=new Map(next.map(p=>[p.reference,p.candidate]));
+        if (next.length<=pairs.length ||
+            !pairs.every(p=>aligned.get(indices[0][p.reference])===indices[1][p.candidate])) {
+            if (!metadata.every(m=>m.callbackMisses>0)) return;
+            const kept=disputedPlaybackPairs(indices,pairs,fresh,aligned);
+            if (kept.length===pairs.length) return;
+            return {...original,pairs:kept,metadata:metadata.map(m=>({...m,
+                disputedPairs:pairs.length-kept.length}))};
+        }
+        return {sequences:fresh,metadata:retry.map((clip,i)=>({...clip.metadata,
+                playbackMisses:metadata[i].callbackMisses||0,previousSamples:sequences[i].length})),
+            pairs:next,windowCoverage:coverage,skipped:[false,false]};
+    } catch {
+        // A failed optional retry must not discard a usable comparison.
+        // Cancellation still propagates through the original job.
+        check(signal);
+    }
+}
+
 // This tracks inputs to completed matcher calls, not decoder losses or
 // proof of an edit. Older saved reports only recorded the accepted pairs.
 function coverageNote({reason,windowCoverage,pairs}) {
@@ -3715,6 +3815,9 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
         result.metadata?.[0]?.fileDecode ? 'Local file decode · Last picture duration estimated.' : '',
+        result.metadata?.[0]?.disputedPairs ? 'Playback missed pictures. Pairs left unscored after the file check disagreed · '+result.metadata[0].disputedPairs+'.' : '',
+        result.metadata?.[0]?.previousSamples ? 'Rechecked both files after missed browser updates. Kept all earlier pairs. Additional pictures on A and B · '+
+            result.metadata.map(m=>m.retained-m.previousSamples).join(' / ')+'.' : '',
         coverageNote(result),
         result.metadata?.[0]?.hlg ? 'HLG signal preview · No HDR display transform.' : '',
         result.metadata?.some(m=>m?.fileDecode && m.assumed709) ? 'Missing color tags. Preview assumes limited BT.709.' : '',
@@ -4118,7 +4221,7 @@ async function run(demo, inspect = false) {
                 task.nativeJob = true;
                 await nativeRequest(signal,{op:'begin'});
             }
-            const {sequences, skipped, truncated, seek, identical, partial, reason, metadata} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect,task);
+            let {sequences, skipped, truncated, seek, identical, partial, reason, metadata} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect,task);
             check(signal);
             display('placeholder', 'Aligning samples…');
             display('help', 'FrameAlign · Rust in WebAssembly');
@@ -4126,10 +4229,17 @@ async function run(demo, inspect = false) {
             // A verified self-comparison has one shared sample sequence. Even
             // repeated or black pictures have known positions in this case.
             const shared = identical && sequences[0] === sequences[1];
-            const windowCoverage = reason || shared || demo ? undefined : sequences.map(seq=>new Uint8Array(seq.length));
-            const pairs = reason ? [] : shared
+            let windowCoverage = reason || shared || demo ? undefined : sequences.map(seq=>new Uint8Array(seq.length));
+            let pairs = reason ? [] : shared
                 ? sequences[0].map((_,i)=>({reference:i,candidate:i,distance:0}))
                 : await compareWindows(sequences,starts,signal,metadata?.every(m=>m?.fileDecode),windowCoverage);
+            if (windowCoverage && !seek && !partial.some(Boolean) && !truncated.some(Boolean)) {
+                const retry=await retryMissedMP4({sequences,metadata,pairs,windowCoverage,skipped},starts,signal);
+                if (retry) {
+                    ({sequences,metadata,pairs,windowCoverage,skipped}=retry);
+                    task.commitReference=null;
+                }
+            }
             // Only the thumbnails were needed for matching. Keep previews for review.
             if (metadata?.[0]?.fileDecode) for (const seq of sequences) for (const row of seq) delete row.thumbnail;
             check(signal);

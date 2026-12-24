@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.5.5 · Perception Studio 0.5.0
+
+* When the browser misses pictures during a full local MP4 comparison, VideoBench can recheck both files on the device. It uses a new timeline only when it preserves the earlier timestamps and pairs and adds matches.
+* Leave a pair unscored when the browser skipped both alternative pictures and the file check shows a conflicting match between the same two anchors. The report identifies these disagreements.
+* Keep the first comparison available if the file decoder cannot read a source. The retry supports two SDR files or two HLG files.
+
 ## VideoBench 0.5.4 · Perception Studio 0.5.0
 
 * Keep picture coverage and relative audio timing together when a question asks for both and the writer falls back to measurements.
