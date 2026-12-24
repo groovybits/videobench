@@ -1052,3 +1052,12 @@ header nav a{white-space:nowrap}
 #choose-track{padding:6px 14px;min-height:36px;font-size:.9rem}
 #empty:has(#choose-track:not([hidden]))::before{display:none}
 @media(pointer:coarse){#report-action,#choose-track{min-height:44px}}
+@media screen and (min-width:1180px) and (max-height:780px) {
+  #gi-review:not([open]){padding-block:2px}
+  #gi-review:not([open])>summary{padding-block:5px}
+}
+/* Hide only the decorative monitor caption on short phones during review. */
+@media screen and (max-width:600px) and (max-height:800px) {
+  main:has(#deck-setup[aria-expanded=false]) .review:not(:fullscreen)>.bar{display:none}
+  main:has(#deck-setup[aria-expanded=false]) .review:not(:fullscreen){padding-top:5px}
+}
