@@ -6,14 +6,14 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
-import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio058';
+import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio062';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio051';
 import { mountConsole, readout } from './console.js?v=studio051';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, verifyTapeFolder, tapeRecipe, tapeVmaf, measuredTapeSettings, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio061';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio056';
-import { mountVmaf } from './quality.js?v=studio061';
+import { mountVmaf } from './quality.js?v=studio062';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -108,7 +108,8 @@ const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
 // The review cursor is separate from the accepted pair map used by scores,
 // exports, ratings, saved evidence and the analyzer graphs.
 let review=null, gapStep=null, hiddenGap=null;
-const player=transport({getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review});
+const levels=deckSignals();
+const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
     const {renditionMetadata}=await import('./quick-encode.js?v=studio0510');
@@ -243,8 +244,9 @@ function sync() {
     $('avc-control').disabled = !!task;
     $('full').disabled = !!task || (!$('span').value && !$('span').validity.badInput);
     show('inspect', !$('inspect').disabled);
-    show('local-actions', !$('inspect').disabled);
-    show('watch', !$('inspect').disabled && !movie && available.every(side => !fromURL[side] && !recordings[side]?.video));
+    const playback=playbackKeys(!!task || opening);
+    show('local-actions', !$('inspect').disabled || playback);
+    show('watch', playback);
     display('inspect', available.length === 1 ? 'Inspect deck ' + available[0].toUpperCase() : 'Inspect separately');
     for (const side of sides) {
         show('cue-'+side, !!files[side] && !fromURL[side]);
@@ -263,6 +265,7 @@ function sync() {
 }
 function reset(message, help = '') {
     extraRun=null;
+    vmaf.resetInline();
     dismissQuality();
     reportLine('report-sound',null);
     reportLine('report-quality',null);
@@ -4001,9 +4004,9 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     if (warning) note += ' ' + warning;
     status(note, !!warning || !pairs.length);
 }
-function readStarts(demo=false) {
+function readStarts(demo=false, decks=sides) {
     const starts = {a:0,b:0};
-    for (const side of sides) {
+    for (const side of decks) {
         if (demo || !files[side] || fromURL[side]) continue;
         const box = $('start-'+side);
         const start = Math.round(box.valueAsNumber * 1e6);
@@ -4022,7 +4025,8 @@ function readStarts(demo=false) {
 // limit. It does not affect network inputs or the analysis budget.
 const playbackLimit = Number(document.body.dataset.playbackLimitSeconds);
 const PLAY_SECONDS = Number.isSafeInteger(playbackLimit) && playbackLimit > 0 ? playbackLimit : Infinity;
-function sourceSession(clips) {
+function sourceSession(clips,signal) {
+    const meters=levels.source(clips,signal);
     const master = clips.reduce((a,b) => a.length >= b.length ? a : b);
     const duration = master.length;
     const slider = $('timeline');
@@ -4037,6 +4041,7 @@ function sourceSession(clips) {
         $('next').disabled = current >= duration;
         $('cue-now').disabled = clips.some(c => current >= c.length);
         for (const c of clips) {
+            meters.read(c);
             const clock = stamp(c.start + Math.min(c.length, current));
             display('counter-'+c.side, clock);
             display('clock-'+c.side, c.side.toUpperCase()+' '+clock+(current >= c.length ? ' · End' : ''));
@@ -4065,6 +4070,7 @@ function sourceSession(clips) {
         for (const c of clips) c.video.pause();
     }
     function play(rate, loop) {
+        meters.listen();
         if (current >= duration) seek(0);
         const version = ++generation;
         speed(rate);
@@ -4217,11 +4223,70 @@ function openSource(clip, controller) {
         video.src = url;
     });
 }
-async function watch() {
-    const loaded = sides.filter(side => files[side]);
-    if (task || !loaded.length || loaded.some(side => fromURL[side])) return;
-    const starts = readStarts();
+function playbackTarget() {
+    if (movie) return movie.sides.length===2 ? 'both' : movie.sides[0];
+    if (!result) return null;
+    if (!result.pairs.length) return sides[result.side];
+    return sides.includes(player.view()) ? player.view() : 'both';
+}
+function playbackChanged() {
+    const active=$('play').getAttribute('aria-pressed')==='true' && playbackTarget();
+    for (const side of ['a','b','both']) {
+        const key=$(side==='both'?'watch':'play-'+side);
+        const label=(active===side?'Pause ':'Play ')+(side==='both'?'both':side.toUpperCase());
+        if (key.textContent!==label) key.textContent=label;
+        key.setAttribute('aria-label',label);
+        key.setAttribute('aria-pressed',String(active===side));
+    }
+}
+function playbackKeys(busy) {
+    const ready=sides.map((side,i)=>{
+        const key=$('play-'+side);
+        const available=result ? result.sequences[i].length>1 : !!files[side];
+        key.disabled=busy || !available;
+        key.title=!available ? (files[side]?'Too few preview pictures':'Load deck '+side.toUpperCase()) :
+            result?'Play this deck on the review timeline':
+            fromURL[side] || recordings[side]?.video ? 'Prepare and play the decoded preview' : 'Play from this deck’s start';
+        return available;
+    });
+    const both=ready.every(Boolean);
+    $('watch').disabled=busy || !both || !!(result && !result.pairs.length);
+    $('watch').title=result && !result.pairs.length ? 'Independent previews play one deck at a time' :
+        result?'Play both on the review timeline':'Play both from their start points';
+    playbackChanged();
+    return both;
+}
+function playReview(target) {
+    if (target==='both' && !result.pairs.length) {
+        status('These previews have no shared timeline. Play A or B independently.');
+        return;
+    }
+    if (target!=='both' && result.sequences[sides.indexOf(target)].length<2) {
+        status('Too few pictures to play this preview.',true);
+        return;
+    }
+    player.changeMode(target==='both'?'wipe':target);
+    if (target!=='both' && $('sound-off').getAttribute('aria-pressed')!=='true') $('sound-'+target).click();
+    if ($('play').getAttribute('aria-pressed')!=='true') $('play').click();
+}
+async function watch(target) {
+    if (task) return;
+    if (playbackTarget()===target && (movie || $('play').getAttribute('aria-pressed')==='true')) {
+        $('play').click();
+        return;
+    }
+    // Retain the measured map, review cursor, independent deck positions and
+    // selected transport program. A playback shortcut never changes a score.
+    if (result) return playReview(target);
+    const loaded=target==='both' ? sides : [target];
+    if (loaded.some(side=>!files[side])) return;
+    // Packet selections and bounded network excerpts use the existing local
+    // preview decoder. Do not pass transport bytes to an HTML movie decoder.
+    if (loaded.some(side=>fromURL[side] || recordings[side]?.video)) return run(false,target!=='both',target);
+    const starts = readStarts(false,loaded);
     if (!starts) return;
+    const elapsed=movie ? $('timeline').valueAsNumber/1000 : 0;
+    const speaker=sides.find(side=>$('sound-'+side).getAttribute('aria-pressed')==='true');
     parkVariant();
     const controller = new AbortController(), {signal} = controller;
     reset('Opening local video…');
@@ -4253,9 +4318,12 @@ async function watch() {
             finally { clearTimeout(timeout); }
         });
         check(signal);
-        movie = {...sourceSession(clips), dispose:() => controller.abort()};
-        status('Playing from each start. '+(Number.isFinite(PLAY_SECONDS) ? 'Playback limited to '+PLAY_SECONDS+' s. ' : '')+'Pause and choose Set starts here to analyze from this point.');
+        movie = {...sourceSession(clips,signal), sides:loaded, dispose:() => controller.abort()};
+        if (elapsed>0 && clips.some(c=>elapsed<c.length)) movie.seek(elapsed);
+        status((target==='both'?'Playing both decks. ':'Playing deck '+target.toUpperCase()+'. ')+
+            (Number.isFinite(PLAY_SECONDS) ? 'Playback limited to '+PLAY_SECONDS+' s. ' : '')+'Pause and choose Set starts here to analyze from this point.');
         player.activateSource(movie);
+        if (speaker) $('sound-'+(target==='both'?speaker:target)).click();
     } catch (e) {
         const reason = signal.aborted ? signal.reason : e;
         const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message :
@@ -4268,7 +4336,7 @@ async function watch() {
         sync();
     }
 }
-async function run(demo, inspect = false) {
+async function run(demo, inspect = false, autoplay = null) {
     if (task || (!demo && !(inspect ? files.a || files.b : files.a && files.b))) return;
     if (!demo && sides.some(k => files[k] && !fromURL[k]) && !$('span').checkValidity()) {
         status('Use a positive analysis length in seconds, or leave it empty for the full clip.',true);
@@ -4372,6 +4440,7 @@ async function run(demo, inspect = false) {
     }
     if (!measured) dismissQuality();
     if (measured && !demo && !signal.aborted && result===measured) {
+        if (autoplay && (desktop || !document.hidden)) playReview(autoplay);
         try { await afterMeasurement(measured,inspect); }
         catch { if (result===measured) status('Extra analysis stopped. The picture report is still available.',true); }
     }
@@ -4433,7 +4502,8 @@ function saveRows(rows,filename) {
     requestDownload(filename,rows.join('\r\n')+'\r\n','text/csv');
 }
 $('split').addEventListener('input', wipe);
-$('watch').addEventListener('click', watch);
+$('watch').addEventListener('click', () => watch('both'));
+for (const side of sides) $('play-'+side).addEventListener('click',()=>watch(side));
 $('cue-now').addEventListener('click', () => {
     if (!movie || task) return;
     const oldA=$('start-a').valueAsNumber;

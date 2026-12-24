@@ -102,7 +102,7 @@ run(async ({p,click,fixture})=>{
     }
     await click('clear');
     await q('a').setInputFiles(fixture('a.mp4'));
-    await click('watch');
+    await click('play-a');
     await q('cue-now').waitFor();
     assert.equal(await q('next').textContent(),'+1 s');
     await q('rewind').evaluate(el=>el.click());

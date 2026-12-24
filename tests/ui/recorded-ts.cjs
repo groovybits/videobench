@@ -31,10 +31,18 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('ts-queue').check();
     await settings(true,true,true,true);
     await load('b');
-    await q('vmaf-view').waitFor({timeout:30000});
+    await q('vmaf-strip').waitFor({timeout:55000});
+    assert(await q('vmaf-view').isHidden());
     await page.waitForFunction(()=>['success','error'].includes(document.querySelector('#vmaf-feedback').dataset.state),
         null,{timeout:30000});
     assert.equal(await q('vmaf-feedback').getAttribute('data-state'),'success',await q('vmaf-state').innerText());
+    assert(await q('vmaf-view').isHidden());
+    assert.equal(await q('vmaf-strip').getAttribute('data-state'),'success');
+    assert.match(await q('vmaf-value').innerText(),/^\d+\.\d{2}$/);
+    await q('vmaf-details').click();
+    await q('vmaf-overview').waitFor();
+    await q('vmaf-inspect').click();
+    await q('vmaf-view').waitFor();
     const coverage=page.locator('#vmaf-readings .vm-coverage');
     assert.match(await coverage.innerText(),/A · 47\/48 scored · 1 unpaired[\s\S]*B · 47\/47 scored · 0 unpaired/);
     await q('vmaf-close').click();

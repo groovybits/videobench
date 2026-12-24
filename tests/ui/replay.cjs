@@ -14,7 +14,7 @@ run(async ({p,click,text,fixture,done})=>{
   assert.equal(await text('count'),'23');
   await click('loop');
   await el('a').setInputFiles(fixture('a.mp4'));
-  await click('watch');
+  await click('play-a');
   await done();
   assert.equal(await el('timeline').getAttribute('max'),'1000');
   await p.waitForFunction(()=>document.querySelector('#timeline').value==='1000');

@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.6.2 · Perception Studio 0.6.0
+
+* Open **TapeDeck** or **Encode** above the tapes. Press **Play A**, **Play B** or **Play both**. Switching pictures keeps a measured comparison in place. Independent previews have separate timelines.
+* Read audio peaks in dBFS and average preview brightness on each deck. A dash means the reading is unavailable. Direct playback can show peaks where the browser exposes the recording’s audio. Compare to measure the tracks separately.
+* Choose **Add VMAF** to score completed files without opening a window. Follow the meter above the picture, cancel there or open the score to see its graph. Manual runs and saved report import remain under **VMAF**.
+
 ## VideoBench 0.6.1 · Perception Studio 0.6.0
 
 * Open **Encode** and choose **Plan an FFmpeg recipe** for up to six renditions. Review the codec, size, frame rate, pixel format, preset, GOP, B-frames and audio. See [what runs here](ENCODER-PLAN.md).

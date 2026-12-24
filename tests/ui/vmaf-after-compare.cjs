@@ -42,7 +42,8 @@ require('./local-player.cjs')(async (page,fixture)=>{
     api.changed();
     const cleared=last;
     const cancelled=api.runAfterCompare();
-    el('stop').click();
+    if (el('view').open || el('cancel').hidden) throw Error('Expected inline cancel');
+    el('cancel').click();
     const stopped=await cancelled;
     el('close').click();
     let release, nativeCalls=0;

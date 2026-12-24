@@ -55,7 +55,7 @@ run(async({p,click,text,done,fixture,requests})=>{
       const meta=make(file,codec,trc);
       await click('clear');
       await p.locator('#a').setInputFiles(file);
-      await click('watch');
+      await click('play-a');
       await done();
       const video=p.locator('#originals video');
       if(!(await video.count())){

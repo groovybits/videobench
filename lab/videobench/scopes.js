@@ -418,7 +418,112 @@ function monitorSize(monitor, row) {
     view(null);
 }
 
-export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>null}) {
+// The tape displays are preview instruments. Never route the speaker through a
+// meter, request an input device or feed the readings into the alignment map.
+export function deckSignals() {
+    const cells=['a','b'].map(side=>['peak','luma'].map(name=>document.getElementById(name+'-'+side)));
+    function light(cell,amount,unit,number,display) {
+        if(!cell)return;
+        const text=amount==null?'—':display;
+        if(cell.nextElementSibling.textContent===text)return;
+        cell.nextElementSibling.textContent=text;
+        if(amount==null)cell.removeAttribute('aria-valuenow');
+        else cell.setAttribute('aria-valuenow',number);
+        cell.setAttribute('aria-valuetext',amount==null?'Unavailable':text+' '+unit);
+        cell.firstElementChild.style.clipPath='inset(0 '+(100-100*(amount??0))+'% 0 0)';
+    }
+    function paint(i,peak,image) {
+        const [pk,y]=cells[i];
+        if(peak==null||!Number.isFinite(peak))light(pk,null);
+        else {
+            const db=Math.max(-60,Math.min(0,Math.round(20*Math.log10(peak))));
+            light(pk,1+db/60,'dBFS',db,db===-60?'≤-60':String(db));
+        }
+        const rgb=image?.data;
+        if(!rgb?.length)return light(y,null);
+        // Sample a bounded grid even when the preview size changes.
+        const step=Math.max(1,Math.floor(rgb.length/4096))*4;
+        let sum=0,n=0;
+        for(let j=0;j<rgb.length;j+=step){
+            sum+=.2126*rgb[j]+.7152*rgb[j+1]+.0722*rgb[j+2];
+            n++;
+        }
+        const percent=Math.round(100*sum/(n*255));
+        light(y,percent/100,'percent',percent,percent+'%');
+    }
+    function preview(i,frame,track) {
+        let peak=null;
+        if(frame && track?.binFrames>0){
+            const sample=Math.floor((frame.timeUs/1e6-track.start)*track.sampleRate);
+            const k=Math.floor(sample/track.binFrames);
+            if(sample>=0 && sample<track.frames)for(const ch of track.channels){
+                peak=Math.max(peak??0,Math.abs(ch.min[k]),Math.abs(ch.max[k]));
+            }
+        }
+        paint(i,peak,frame?.image);
+    }
+    // Direct playback precedes analysis. Sample the local video element and,
+    // where supported, observe its audio stream on a disconnected output.
+    function source(clips,signal) {
+        let context;
+        const taps=new Map();
+        const canvas=document.createElement('canvas');
+        canvas.width=32;canvas.height=18;
+        const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        function listen(){
+            for(const {video} of clips){
+                if(!video.captureStream || !globalThis.AudioContext || taps.has(video))continue;
+                const tap={};
+                taps.set(video,tap);
+                try {
+                    tap.stream=video.captureStream();
+                    const track=tap.stream.getAudioTracks()[0];
+                    for(const v of tap.stream.getVideoTracks())v.stop();
+                    if(!track)continue;
+                    context??=new AudioContext();
+                    tap.input=context.createMediaStreamSource(new MediaStream([track]));
+                    const split=context.createChannelSplitter(2);
+                    tap.input.connect(split);
+                    tap.planes=[0,1].map(i=>{
+                        const node=context.createAnalyser();
+                        node.fftSize=2048;
+                        split.connect(node,i);
+                        return {node,pcm:new Float32Array(node.fftSize)};
+                    });
+                } catch { /* Raw PCM is optional. Playback stays native. */ }
+            }
+            context?.resume().catch(()=>{});
+        }
+        signal.addEventListener('abort',()=>{
+            for(const tap of taps.values()){
+                tap.input?.disconnect();
+                for(const track of tap.stream?.getTracks()??[])track.stop();
+            }
+            context?.close().catch(()=>{});
+            taps.clear();
+        },{once:true});
+        function read({video,side}){
+            let image=null,peak=null;
+            if(ctx && video.readyState>=2)try {
+                ctx.drawImage(video,0,0,32,18);
+                image=ctx.getImageData(0,0,32,18);
+            }catch{ /* A protected surface has no picture reading. */ }
+            const tap=taps.get(video);
+            if(context?.state==='running' && tap?.planes && !video.ended && !video.paused){
+                peak=0;
+                for(const {node,pcm} of tap.planes) {
+                    node.getFloatTimeDomainData(pcm);
+                    for(const x of pcm)peak=Math.max(peak,Math.abs(x));
+                }
+            }
+            paint(side==='b'?1:0,peak,image);
+        }
+        return {read,listen};
+    }
+    return {preview,source};
+}
+
+export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>null,playbackChanged=()=>{},levels=deckSignals()}) {
     const el=id=>document.getElementById(id);
     const bank=make('div',null,'keybank');
     const video=make('div',null,'vb-group'), speaker=make('div',null,'vb-group soundkeys');
@@ -660,6 +765,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         if (refresh) el('bay-scopes').dispatchEvent(new Event('benchactive'));
         play.textContent='▶';labelControls();
         play.setAttribute('aria-pressed','false');
+        playbackChanged();
     }
     function step(t){
         if(!playing)return;
@@ -717,6 +823,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
             playing=true;play.textContent='Ⅱ';labelControls();
             play.setAttribute('aria-pressed','true');
             source.play(rate,()=>loop);
+            playbackChanged();
             return;
         }
         const n=count();if(n<2)return;
@@ -724,6 +831,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         elapsed=0;changes=0;last=performance.now();playing=true;
         play.textContent='Ⅱ';labelControls();
         play.setAttribute('aria-pressed','true');startAudio();timer=playbackFrame(step);
+        playbackChanged();
     }
     const home=key(playback,'rewind','Return to first pair','↤',()=>{stop();if(source)source.seek(0);else seek(0)});
     const play=key(playback,'play','Play matched pairs','▶',toggle,false);
@@ -741,6 +849,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         mode=name;lights(views,mode);
         modeTag.textContent=solo!==null?'DECK '+name.toUpperCase()
             :({wipe:'A / B   WIPE',a:'REF   A',b:'ENC   B',delta:'DIFF   ×8'})[mode];
+        playbackChanged();
     }
     function selectSolo(side) {
         if(solo===null||solo===side||!selectDeck||!getResult().sequences[side]?.length)return;
@@ -785,6 +894,9 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
             views.wipe.disabled=!(left&&right);
             views.a.disabled=!left; views.b.disabled=!right;
         }
+        const tracks=getResult()?.audioTracks;
+        levels.preview(0,left,tracks?.[0]);
+        levels.preview(1,right,tracks?.[1]);
         el('counter-a').textContent=counter(left);el('counter-b').textContent=counter(right);
         if(unpaired!==gapVisible){
             gapVisible=unpaired;
@@ -818,16 +930,19 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         }
         current=position;
         play.disabled=count()<2;home.disabled=current===0;
+        levels.preview(side,sample,getResult()?.audioTracks?.[side]);
+        levels.preview(1-side,null);
         el('counter-'+name).textContent=counter(sample);
         rackDisplay(side===0?sample:null,side===1?sample:null,null,current,playing);
     }
     function activateSource(value){
         source=value;
         for(const key of buttons)key.disabled=false;
-        for(const side of ['a','b'])views[side].disabled=sources[side].disabled=!files[side];
+        const decks=value.sides ?? ['a','b'].filter(side=>files[side]);
+        for(const side of ['a','b'])views[side].disabled=sources[side].disabled=!decks.includes(side);
         views.delta.disabled=true;
-        views.wipe.disabled=!(files.a && files.b);
-        changeMode(views.wipe.disabled ? (files.a?'a':'b') : 'wipe');
+        views.wipe.disabled=decks.length<2;
+        changeMode(views.wipe.disabled ? decks[0] : 'wipe');
         source.listen(sound,level());
         toggle();
     }
