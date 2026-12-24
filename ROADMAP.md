@@ -4,6 +4,8 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
+**Player update · [VideoBench 0.3.1](CHANGELOG.md#videobench-031)** · Compare phone recordings from file timestamps. Summarize measurements and locate saved tapes directly in the player.
+
 ### 0.3.0 · One working studio
 
 [VideoBench 0.3.0](CHANGELOG.md#videobench-030) connects the studio tools. Choose **Run demo** to follow a moving target around the vintage test card. The copy omits frame 10 and softens the fine lines.
@@ -24,11 +26,15 @@
 
 Improve FrameAlign and the FFmpeg filter together on representative frame-rate conversions, field order, low motion, repeated pictures and real gaps. Separate a confident pair, a known missing picture and an ambiguous or untested interval. Stop searching when there is too little evidence or the time budget runs out. Explain why the matcher stopped.
 
+[Early native checks](https://github.com/groovybits/ffmpeg-phalign/tree/ee4433aa1816cd68b669384c9fc81242117ecdce/benchmark/experiments/studio04) cover compression, reversed field order and 30 to 25 fps conversion. Full evaluation is pending. For browser comparisons, separate file-decoded coverage from playback callback gaps and keep ambiguous pictures visible.
+
 **0.4 is ready when** both engines agree on the same inputs and settings, retain known good pairs and add no wrong or duplicate pairs on the fixed comparisons. Report recoverable misses, correct abstentions, unresolved cases and time spent separately. Publish the denominator and results for each condition. Keep rare and speculative cases outside this milestone.
 
 ### 0.5 · Prepare the public release
 
 Make first run, installation, updates, recovery, accessibility, privacy, licenses and support clear across the website, desktop and containers. Rehearse a clean install and an upgrade that keep tapes intact. Verify published builds and documentation against the same revision. Start free. Explore the lowest-friction iOS route using the existing player and local file workflows. Decide whether a native app is practical before committing to a store submission. Leave room for optional paid capabilities later.
+
+Two first-run improvements are planned. **GSI 🇺🇸** should answer a question from selected measurements and point to the supporting evidence. Start with a local generative model. Require explicit consent for any hosted provider and show what would leave the device. **TapeDeck** should guide setup of a private library, a MinIO connection test and a verified backup and restore through the native service. Keep bucket credentials out of browser pages.
 
 **0.5 is ready when** a new user can complete an example, compare a personal recording, understand the limits of the report and recover saved work using only the public instructions. Record the supported mobile path and any outstanding store requirements.
 

@@ -182,7 +182,7 @@ async function probe(mode) {
     document:{createElement:video}, URL:{createObjectURL:()=> 'blob:clock',revokeObjectURL:()=>revoked++},
     setTimeout:arm,clearTimeout:k=>timers.delete(k),clearInterval:quiet,
     performance:{now:()=>100},$:()=>({valueAsNumber:NaN,append:quiet}),show:quiet,status:quiet,display:quiet,
-    sides:['a','b'],files:{a:new Blob(['fixture'],{type:'video/mp4'})},fromURL:{a:mode==='segment'},hlsSegments:new WeakSet(),CLIP_SECONDS:4,SAMPLE_LIMIT:240,readHeader:async()=>'video/mp4',
+    File:require('node:buffer').File,localFiles:{},sides:['a','b'],files:{a:new Blob(['fixture'],{type:'video/mp4'})},fromURL:{a:mode==='segment'},hlsSegments:new WeakSet(),CLIP_SECONDS:4,SAMPLE_LIMIT:240,readHeader:async()=>'video/mp4',
     PREVIEW_PIXELS:57600,DECK_PIXELS:32*1024*1024,OVERVIEW_LIMIT:16000,DECK_LIMIT:20000,IDLE_LIMIT:2500,
     canvas(){let picture;return {drawImage:v=>{picture=v.picture;},getImageData:()=>({width:1,height:1,data:[picture]})};}
   });

@@ -38,14 +38,15 @@ function bench(mac=false) {
     state.tweak(clip,side);
     return clip;
   }
+  const localFiles={};
   const {choose,localClips} = runInNewContext(code,{
     // This test only selects movies. TS controls are mounted by the full player.
     packetOnly:{}, recordings:{}, scoredScan:null, forgetVideo:noop,
     meter:{reset:noop}, isTransportPreview:()=>false,
-    File, setTimeout, AbortController, sides:['a','b'], files:{}, fromURL:{}, OVERVIEW_LIMIT:16000,
+    File, setTimeout, AbortController, sides:['a','b'], files:{}, localFiles, EQUALITY_BYTES:256*1024*1024, fromURL:{}, OVERVIEW_LIMIT:16000,
     SEEK_STEP_US:100000, document:{hidden:false,addEventListener:noop,removeEventListener:noop}, trustedPreview:true,
     $:id => inputs[id] || {classList:{toggle:noop}}, feedState:{a:{input:{},box:{}},b:{input:{},box:{}}},
-    display:noop,status:noop,selectLocal:noop, desktop:mac?{}:null,
+    display:noop,status:noop,selectLocal:(side,file)=>{localFiles[side]=file;}, desktop:mac?{}:null,
     readHeader:async (f,id)=>{state.headers.push(id);return 'video/mp4';},
     sameBytes:async (a,b)=>await a.text() === await b.text(),
     nativeRequest:async (signal,{op,side})=>{state.checks.push([op,side]);return state.current();},

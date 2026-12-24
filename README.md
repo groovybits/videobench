@@ -27,7 +27,7 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 
 [Choose your checks](https://ensomnia.net/lab/videobench/#analyzers). Tap **Everything**, read the proposed settings and choose **Apply settings → Done**. Look for a hitch in motion, a late sound or a change in detail, then inspect the corresponding measurements. No model setup is needed. On the current main branch, you can also [use a local Ollama model](ANALYZERS.md#use-ollama) in the Mac app or a local browser installation.
 
-**On your phone or computer** open [GSI 🇺🇸 setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. VideoBench verifies TinyBERT and selects it automatically. After a comparison, ask a question in **Report → GSI 🇺🇸**, then tap **Explain results**. The model finds the closest report entry. The measurements stay intact.
+**On your phone or computer** open [GSI 🇺🇸 setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. VideoBench verifies TinyBERT and selects it automatically. After a comparison, ask a question in **Report → GSI 🇺🇸**, then tap **Explain results**. The model finds the closest report entry. For an overview, choose **Summarize report**. It uses the measured results and works without a model.
 
 The [analyzers](ANALYZERS.md) show observations from your clips. Optional local models can flag packet error patterns or bring a relevant observation to the top. Open **Report → GSI 🇺🇸 → Explain results** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.
 
@@ -43,7 +43,7 @@ Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](htt
 
 Choose **Encode** above the decks on a narrow screen or beside **Analysis** on a wider screen. Pick the original in A, try **Balanced** and select **Encode to B**. The original stays in A. Choose **Compare clips**, **Save MP4** or **Run VMAF** when the copy is ready.
 
-**Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264, HEVC and ProRes 422. If B already holds a clip, choose **Replace B**. The result tells you whether compatible AAC audio was copied.
+**Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264, HEVC and ProRes 422. If B already holds a clip, choose **Replace B**. The result tells you whether compatible AAC audio was copied. **Compare clips** reads supported local MOV and browser-encoded pairs directly from the files. If either side cannot use the decoder, both switch to playback. Check the capture note before drawing conclusions about missing pictures.
 
 Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**. [Check the scoring profile](NATIVE-VMAF.md) first. The web and Mac players can open supported MOV, MP4, WebM, Matroska and MXF recordings for scoring. Compare two BT.709 SDR clips or use the separate HLG signal diagnostic. Check which pairs were scored and the working size. Supported browsers and the Mac app process local files on your device.
 

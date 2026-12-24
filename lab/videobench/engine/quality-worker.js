@@ -405,16 +405,21 @@ async function score(decks,pairs) {
 
 // Decode upright pictures for the MP4 writer or a local TS preview.
 // Each request grants one frame. The caller terminates this worker on cancel.
-async function pictureSource(file,preview=false) {
+async function pictureSource(file,preview=false,movie=false) {
     const e=await openLocal(file,true);
     const w=e.video_width(), h=e.video_height();
+    // Local movie comparisons reuse the scoring pass's planar signatures.
+    // Keep only one reduced preview plane set in flight. No VMAF model runs.
+    const hint=movie ? e.video_count_hint() : 0;
+    if(movie && hint>4096) {e.video_close();throw Error(reasons[11]);}
     // Reduce TS planes inside the bounded decoder before transferring them.
     // Preserve the writer's original scale and never change its clock.
-    const scale=preview ? [6,3,2].find(n=>!(w%(2*n) || h%(2*n)) && w*h>=n*n*320*180) ?? 1 :
+    const scale=movie ? inputScale(w,h,hint) : preview ? [6,3,2].find(n=>!(w%(2*n) || h%(2*n)) && w*h>=n*n*320*180) ?? 1 :
         Math.max(w,h)===3840 && !(w%4 || h%4) ? 2 : 1;
     if(scale!==1) checked(e.video_output_scale(scale));
     const width=w/scale, height=h/scale;
-    let origin;
+    const sample=movie ? signature(width,height) : null;
+    let origin,profile;
     function send() {
         const pos=checked(e.video_next());
         if(!pos) {
@@ -425,9 +430,13 @@ async function pictureSource(file,preview=false) {
         }
         const time=e.video_time_us();
         origin ??=time;
+        const current=[e.video_width(),e.video_height(),e.video_rotation(),e.video_depth(),e.video_chroma(),e.video_hlg()];
+        profile ??=current;
+        check(current[0]===w && current[1]===h && current.every((v,i)=>v===profile[i]),reasons[4]);
         const bytes=new Uint8Array(e.memory.buffer,pos,width*height*3/2).slice();
+        const thumbnail=sample?.(bytes);
         self.postMessage({width,height,us:time-origin,hlg:!!e.video_hlg(),assumed:!!e.video_assumed(),
-            sourceWidth:w,sourceHeight:h,originUs:origin,bytes},[bytes.buffer]);
+            sourceWidth:w,sourceHeight:h,originUs:origin,bytes,thumbnail,hint},[bytes.buffer]);
     }
     self.onmessage=()=>{
         try { send(); }
@@ -441,7 +450,7 @@ self.onmessage=async ({data})=>{
     try {
         if ((data.encode instanceof File || data.tsPreview instanceof File) && !inputs) {
             self.onmessage=null;
-            await pictureSource(data.encode ?? data.tsPreview, data.tsPreview instanceof File);
+            await pictureSource(data.encode ?? data.tsPreview, data.tsPreview instanceof File, data.movie===true && data.tsPreview instanceof File);
         } else if (data.files && !inputs) {
 
             inputs=[];

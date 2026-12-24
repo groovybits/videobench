@@ -269,10 +269,11 @@ function streams(host,result) {
             ['File size',(info.bytes/1048576).toFixed(2)+' MiB'],
             ['File average',(info.bytes*8/info.duration/1e6).toFixed(2)+' Mb/s']
         ] : [['Input','Test pattern']];
+        const local=info?.fileDecode || info?.queue || info?.ts;
         items.push(['Preview',width+' × '+height],['Sample count',seq.length],
             ['First picture',sec(seq[0].timeUs/1000)],['Last picture',sec(seq.at(-1).timeUs/1000)],
-            ['Observed rate',rate+' Hz'],['Capture',info?.overview?'Overview':result.seek?'Time sampling':info?.decoded?'Mac decoder':info?.avc?'AVC decoder preview':'Presentation'],
-            ...(info?.decoded ? [['Mac decoded frames',info.decoded]] : info?.avc ? [['AVC decoded frames',info.retained]] : [
+            ['Observed rate',rate+' Hz'],['Capture',info?.overview?'Overview':result.seek?'Time sampling':info?.decoded?(local?'Local FFmpeg':'Mac decoder'):info?.avc?'AVC decoder preview':'Presentation'],
+            ...(info?.decoded ? [[local?'Decoded pictures':'Mac decoded frames',info.decoded]] : info?.avc ? [['AVC decoded frames',info.retained]] : [
                 ['Browser frames',info?.presented??'—'],['Browser drops',info?.dropped??'—'],
                 ['Callback counter gaps',info?.callbackMisses??'—']]),
             ['Paired',result.pairs.length || '—'],['Capture gaps',result.skipped[i]?'Possible':'None reported']);

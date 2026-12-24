@@ -2,6 +2,61 @@
 // The matching worker alone reads the model files. No model download on
 // startup, including when the browser has evicted the previous installation.
 const cacheName='ensomnia-gsi-tinybert-v1';
+
+// A request for the whole report has no single most relevant finding.
+// Read the current numeric measurements locally, bypassing the ranker.
+// Keep topic-specific questions and the default review on the usual path.
+export function measuredSummary(question,{result,quality:q,mux={}}) {
+    const request=question.toLowerCase().replace(/[^a-z]+/g,' ').replace(/\bplease\b/g,'').trim().replace(/ +/g,' ')
+        .replace(/^(?:(?:can|could|would) you )?(?:(?:give|show) me )?(?:a |an )?(?:brief |quick |short |overall )?/,'')
+        .replace(/ (?:of )?(?:the |my |this |these )?(?:results|report|findings|comparison|video|it|this)$/,'');
+    if (!['summary','overview','summarize','summarise','sum up'].includes(request)) return null;
+    const lines=[];
+    let next='';
+    const [a,b]=result?.sequences || [];
+    if (a?.length && b?.length && !result.reason) {
+        const n=result.pairs.length;
+        const decoded=result.metadata?.[0]?.fileDecode && (result.identical || result.metadata[1]?.fileDecode);
+        lines.push((decoded?'File-decoded preview':'Preview')+' · '+n+' pairs from '+a.length+' samples on A and '+b.length+' on B.');
+        const missed=[];
+        result.metadata?.forEach((m,i)=>{
+            if (m?.callbackMisses && !m.clockCorrections && !(i && result.identical))
+                missed.push(m.callbackMisses+' on '+(result.identical?'both decks':i?'B':'A'));
+        });
+        if (missed.length) lines.push('Browser callbacks missed '+missed.join(' and ')+'. That can create gaps even in intact files.');
+        else if (result.gaps.length) lines.push('An unpaired sample can still be present in both files.');
+        if (!n) next='Check that both decks cover the same scene.';
+        else if (result.gaps.length) next='Use Inspect gap pictures to compare neighbors.';
+        else next='Compare fine detail with Wipe.';
+    }
+    if (q) {
+        const coverage=total=>q.count+'/'+total+' ('+(100*q.count/total).toFixed(1)+'%)';
+        const same=q.referenceCount===q.candidateCount;
+        const scored=same?coverage(q.referenceCount)+' per deck':
+            coverage(q.referenceCount)+' on A and '+coverage(q.candidateCount)+' on B';
+        lines.push('Full-file VMAF scored '+scored+'.');
+        if (same && q.count<q.referenceCount) lines.push((q.referenceCount-q.count)+' unscored per deck.');
+        lines.push('Scored means'+(q.scaled?' at '+q.target.join('×'):'')+' · NEG '+q.means.neg.toFixed(2)+
+            ' · v1 '+q.means.v1.toFixed(2)+' · Legacy '+q.means.legacy.toFixed(2)+'.');
+        if (q.hlg) lines.push('HLG signals only. No HDR viewing prediction.');
+        if ((!result || (result.pairs.length && !result.gaps.length)) && !q.hlg) next='Open Worst pair to check picture detail.';
+    }
+    if (result) {
+        const measured=['A','B'].filter((_,i)=>result.audioTracks?.[i]);
+        lines.push(measured.length?'Audio measured on '+measured.join(' and ')+'.':'No audio readings.');
+    }
+    for (const side of ['a','b']) {
+        const d=mux[side];
+        if (!d?.packets) continue;
+        const errors=d.errors.reduce((n,x)=>n+x,0);
+        lines.push('TS '+side.toUpperCase()+' · '+d.packets+' packets · '+errors+' mux errors'+(d.tail?' · '+d.tail+' trailing bytes':'')+'.');
+        if (errors || d.tail) next='Open MPEG-TS to inspect the flagged section.';
+        else if (!next) next='Check PCR spacing in MPEG-TS.';
+    }
+    if (next) lines.push(next);
+    return lines.join(' ') || null;
+}
+
 export function mountBrowserModel($,noteKey) {
     const mode=$('gi-model'), option=mode.querySelector('[value="tinybert"]');
     const install=$('gsi-install'), quick=$('gsi-quick'), remove=$('gsi-remove');
@@ -11,7 +66,7 @@ export function mountBrowserModel($,noteKey) {
     function info(text) {
         message.textContent=text;
         $('gsi-about').textContent=state==='ready'?
-            'TinyBERT ranks existing notes by relevance. It cannot diagnose the cause or change a score.':
+            'Type “Summary” for the measured results. TinyBERT ranks notes for specific questions. It cannot diagnose a cause or change a score.':
             'Review measured notes or install TinyBERT to find the closest match to an English question. Scores stay unchanged.';
         report.textContent=state==='ready'?'':text;
         report.hidden=!report.textContent;
@@ -140,6 +195,7 @@ export function mountBrowserModel($,noteKey) {
     mode.addEventListener('change',()=>{
         if (state==='ready') render(status());
     });
+    question.placeholder='Try “Summary” or “Why is the sound late?”';
     question.onkeydown=e=>{
         if (e.key==='Enter' && !e.isComposing) { e.preventDefault(); $('gi-read').click(); }
     };
@@ -160,6 +216,7 @@ export function mountBrowserModel($,noteKey) {
     }
     let draining=null;
     return {
+        summary:data=>measuredSummary(question.value,data),
         async rank(items,signal) {
             // A session-only model has no cached copy. Let an abandoned
             // request drain before reusing that worker, without redownloading.

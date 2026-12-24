@@ -1,6 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes, nativeNoteKey, nativeNotes } from './experiment.js?v=studio023';
-import { mountBrowserModel } from './gsi-browser.js?v=studio023';
+import { mountBrowserModel, measuredSummary } from './gsi-browser.js?v=studio031';
 import { mountLocalService, mountPairedService } from './report-model.js?v=studio023';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
@@ -9,7 +9,7 @@ import { example, demoTones } from './demo.js?v=studio023';
 import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gsi030';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
-import { mountConsole, readout } from './console.js?v=evidence030';
+import { mountConsole, readout } from './console.js?v=studio031';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio024';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio023';
 import { mountVmaf } from './quality.js?v=stable020';
@@ -1659,11 +1659,14 @@ async function explainReadings(event,rev,signal) {
     const remote=$('gi-model').value==='paired';
     const ollama=remote || $('gi-model').value==='ollama';
     const portable=$('gi-model').value==='tinybert';
+    const overview=event.currentTarget===$('gi-summary');
+    const evidence={result, quality:q, mux:muxReadings};
+    const summary=overview ? measuredSummary('summary',evidence) : portable && browserModel.summary(evidence);
     const assist=portable || ollama || $('gi-model').value==='local';
     let source=ollama?$('gi-model').selectedOptions[0].textContent:
         (desktop || nativeNotes)?'Apple Intelligence':'the built-in browser model';
     let first=null;
-    if (assist && items.length>=2) {
+    if (assist && !overview && !summary && items.length>=2) {
         $('gi-cancel').hidden=false;
         status.textContent=portable?'Finding relevant notes with TinyBERT…':ollama?'Asking Ollama to choose the first check…':'Checking for an on-device text model…';
         const service=remote?pairedService:localService;
@@ -1704,6 +1707,11 @@ async function explainReadings(event,rev,signal) {
     const order=items.map((_,i)=>i);
     if(first!==null)order.unshift(...order.splice(first,1));
     $('gi-advice').textContent=guideAdvice[nativeNoteKey(items[order[0]])] || 'Open a finding to inspect its measurements.';
+    if (summary) {
+        $('gi-advice').textContent=summary;
+        status.textContent=overview ? 'From your measurements · No model or upload needed.' :
+            'Summary from measurements. TinyBERT ranks specific questions.';
+    }
     $('gi-advice').hidden=false;
     findingPlan.show(order.map(i=>items[i]));
     for(const i of order) {
@@ -1714,14 +1722,14 @@ async function explainReadings(event,rev,signal) {
     }
 }
 $('gi-cancel').onclick=()=>guideJob?.abort();
-$('gi-read').onclick=async event=>{
-    const button=$('gi-read');
+$('gi-summary').onclick=$('gi-read').onclick=async event=>{
+    const button=event.currentTarget, label=button.textContent;
     if (button.disabled) return;
     const rev=++guideRevision, response=$('gi-response');
     const controller=guideJob=new AbortController();
     findingPlan.clear();
     if (document.activeElement===$('gsi-question')) $('gsi-question').blur();
-    button.disabled=true;
+    $('gi-read').disabled=$('gi-summary').disabled=true;
     button.textContent='Checking…';
     $('gi-answer').hidden=false;
     $('gi-advice').hidden=true;
@@ -1737,8 +1745,8 @@ $('gi-read').onclick=async event=>{
     } finally {
         guideJob=null;
         $('gi-cancel').hidden=true;
-        button.disabled=false;
-        button.textContent='Explain results';
+        $('gi-read').disabled=$('gi-summary').disabled=false;
+        button.textContent=label;
         // Tapping a button in mobile WebKit can leave focus on the report
         // panel. Keep the answer visible, unless the reader moved elsewhere.
         if (rev===guideRevision && response.getClientRects().length &&
@@ -2384,13 +2392,16 @@ async function captureVisible(signal, id, read) {
 // Associate only the two File objects from a verified TapeDeck export. A
 // replaced deck or a similarly named manual selection is a different pair.
 const queuePairs=new WeakMap();
+// A newly encoded B is eligible for direct decoding even when A is MP4.
+// This identifies the input path only. Every picture still needs a match.
+const localEncodes=new WeakSet();
 // A single outstanding I420 frame from the same FFmpeg worker used by VMAF.
 // No HTML video clock, intermediate movie, WebCodecs or external media URL.
-async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress,queue=false}={}) {
+async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress,queue=false,movie=false,mime}={}) {
     check(signal);
     if (!(file instanceof File) || file.size<3*188 || file.size>EQUALITY_BYTES)
         throw new ClipError('Choose one local TS recording up to 256 MiB.');
-    if (!queue) {
+    if (!queue && !movie) {
         const head=new Uint8Array(await file.slice(0,3*188).arrayBuffer());
         check(signal);
         if (file.size%188 || ![0,188,376].every(i=>head[i]===0x47))
@@ -2403,7 +2414,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
 
     // The decoder box-filters large frames first. Average the remaining I420
     // cells into a limited-range BT.709 preview, even without VideoFrame.
-    function render({width:w,height:h,bytes},width,height) {
+    function render({width:w,height:h,bytes,hlg},width,height) {
         const image=new ImageData(width,height), rgba=image.data, size=w*h;
         let p=0;
         for (let y=0;y<height;y++) {
@@ -2420,15 +2431,17 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
                 const n=(right-left)*(bottom-top), level=(luma/n-16)*255/219;
                 u=u/n-128;
                 v=v/n-128;
-                rgba[p++]=level+1.792741*v;
-                rgba[p++]=level-.213249*u-.532909*v;
-                rgba[p++]=level+2.112402*u;
+                // BT.2020 non-constant luminance for HLG. This preview
+                // shows signal levels, without an HDR display transform.
+                rgba[p++]=level+(hlg?1.678674:1.792741)*v;
+                rgba[p++]=level-(hlg ? .187326:.213249)*u-(hlg ? .650424:.532909)*v;
+                rgba[p++]=level+(hlg?2.141772:2.112402)*u;
                 rgba[p++]=255;
             }
         }
         return image;
     }
-    const worker=new Worker(new URL('./engine/quality-worker.js?v=ts133',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio031',import.meta.url),{type:'module'});
     async function pull(request) {
         let stop,timer;
         try {
@@ -2448,13 +2461,16 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         }
     }
     try {
-        let frame=await pull({tsPreview:file});
-        const {sourceWidth:width,sourceHeight:height,originUs}=frame;
+        let frame=await pull({tsPreview:file,movie});
+        const {sourceWidth:width,sourceHeight:height,originUs,hlg}=frame;
         if (![width,height].every(n=>Number.isInteger(n) && n>=180 && n<=3840) ||
             !Number.isSafeInteger(originUs) || width/height>4 || width/height<.25)
             throw new ClipError('The TS decoder did not return a supported video clock and size.');
         const aspect=width/height, shape=expected && Math.abs(aspect/expected-1)<=.015 ? expected : aspect;
-        const [w,h]=grid(shape,PREVIEW_PIXELS);
+        // Reserve a stable grid up front on phones. An inaccurate count hint
+        // never changes the timestamps or caps the actual number of pictures.
+        const slots=movie ? Math.min(4096,Math.max(1,frame.hint || 4096)) : 1;
+        const [w,h]=grid(shape,Math.min(PREVIEW_PIXELS,DECK_PIXELS/slots));
         const samples=[];
         let previous=-1, lastStep=0, decoded=0, assumed709=false, reduced;
         while (!frame.end) {
@@ -2466,7 +2482,9 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
             if (width!==frame.sourceWidth || height!==frame.sourceHeight || fw*height!==fh*width ||
                 !(bytes instanceof Uint8Array) || bytes.length!==fw*fh*3/2)
                 throw new ClipError('The TS picture format changed during decoding.');
-            if (frame.hlg) throw new ClipError('Use an SDR recording for preview. Check matched HLG recordings in VMAF.');
+            if (frame.hlg && !movie) throw new ClipError('Use an SDR recording for preview. Check matched HLG recordings in VMAF.');
+            if (movie && (frame.hlg!==hlg || !(frame.thumbnail instanceof Uint8Array) || frame.thumbnail.length!==3072))
+                throw new ClipError('The local decoder could not verify this picture.');
             assumed709 ||= frame.assumed;
             if (decoded>1) lastStep=timeUs-previous;
             previous=timeUs;
@@ -2488,7 +2506,9 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
                     }
                 }
                 const image=render(frame,w,h);
-                samples.push({timeUs,interrupted:false,image:reduced ? reduced(image) : image});
+                const row={timeUs,interrupted:false,image:reduced ? reduced(image) : image};
+                if (movie) row.thumbnail=frame.thumbnail;
+                samples.push(row);
             }
             if (decoded%24===1) progress?.(decoded,timeUs);
             check(signal);
@@ -2501,9 +2521,9 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         // from the final interval without modifying any observed timestamp.
         const durationUs=frame.end ? previous+lastStep : previous;
         const truncated=startUs>0 || !frame.end || endUs<durationUs;
-        const metadata={width,height,originUs,...(queue?{queue:true}:{ts:true}),assumed709,durationEstimated:true,
+        const metadata={width,height,originUs,...(movie?{fileDecode:true,hlg}:queue?{queue:true}:{ts:true}),assumed709,durationEstimated:true,
             duration:durationUs/1e6,analysisDuration:(Math.min(endUs,durationUs)-startUs)/1e6,
-            mime:queue?'video/mp4':'video/mp2t',bytes:file.size,remote:false,seek:false,overview:false,
+            mime:movie?mime:queue?'video/mp4':'video/mp2t',bytes:file.size,remote:false,seek:false,overview:false,
             decoded,retained:samples.length};
         return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
     } finally { worker.terminate(); }
@@ -2522,11 +2542,18 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
     // MP4 sample duration can end at the final PTS. Mixing the playback
     // clock and a direct decoder then loses the tail and can mix color
     // conversions. Read both on the same bounded decoder or retry both.
-    const queue=!playbackOnly && !desktop && queuePairs.get(files.a)?.has(files.b) &&
-        sides.every(s=>!fromURL[s] && files[s].size<=EQUALITY_BYTES && starts[s]<300000000);
+    const bounded=!playbackOnly && !desktop && sides.every(s=>!fromURL[s] &&
+        localFiles[s] instanceof File && localFiles[s].size<=EQUALITY_BYTES && starts[s]<300000000);
+    const queue=bounded && queuePairs.get(files.a)?.has(files.b);
+    // Phone playback may skip different frames on each deck. Use the local
+    // decoder for MOV and locally encoded comparisons, including rotated HLG.
+    // On failure discard both partial clocks. Never combine unlike captures.
+    const movie=bounded && !queue && !inspect && !recordings.a && !recordings.b &&
+        !(trustedPreview && $('avc-control').checked) && sides.some(side=>
+            localEncodes.has(localFiles[side]) || localFiles[side].type==='video/quicktime' || /\.(mov|qt)$/i.test(localFiles[side].name));
     for (const side of sides) {
         const id = side.toUpperCase();
-        const file = files[side];
+        const file = movie ? localFiles[side] : files[side];
         if (!file) { clips.push(null); continue; }
         display('placeholder', 'Opening ' + id + '…');
         display('help', job.background ? 'Checking local video…' : 'Keep this tab visible');
@@ -2534,8 +2561,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
         const isTS=!desktop && !fromURL[side] && recordings[side]?.video===file;
         const mime=isTS?'video/mp2t':await readHeader(file, id, signal);
         check(signal);
-        if (!isTS && !queue && file.type !== mime) files[side] = file.slice(0, file.size, mime);
-        if (side === 'a' && referenceSelection && !queue && !playbackOnly) {
+        if (!isTS && !queue && !movie && file.type !== mime) files[side] = file.slice(0, file.size, mime);
+        if (side === 'a' && referenceSelection && !queue && !movie && !playbackOnly) {
             key = referenceKey(starts.a, inspect, mime, job, pairedScan);
             const cached = await takeReference(key, signal);
             check(signal);
@@ -2553,24 +2580,29 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
                 break;
             }
         }
-        if (isTS || queue) {
+        if (isTS || queue || movie) {
             try {
                 if (queue && mime!=='video/mp4') throw new ClipError('Use browser playback for this file.');
-                const clip=await tsPreview(file,{queue,startUs:starts[side],span:$('span').valueAsNumber || null,
+                const clip=await tsPreview(file,{queue,movie,mime,startUs:starts[side],span:$('span').valueAsNumber || null,
                     expected:inspect ? undefined : clips[0]?.aspect, signal,
                     progress:(n,us)=>{
-                        display('placeholder',(queue?'Decoding tape ':'Decoding TS ')+id+' · '+n+' pictures');
+                        display('placeholder',(movie?'Decoding file ':queue?'Decoding tape ':'Decoding TS ')+id+' · '+n+' pictures');
                         display('help',(us/1e6).toFixed(1)+' s · Local decoder');
                     }});
                 check(signal);
+                if (movie && side==='b' && clip.metadata.hlg!==clips[0].metadata.hlg)
+                    throw new ClipError('The two files use different transfer functions.');
                 clips.push(clip);
                 continue;
             } catch (error) {
                 check(signal);
-                if (queue) {
+                if (queue || movie) {
                     clips.length=0;
                     display('help','Switching both decks to browser playback…');
-                    return localClips(signal,starts,inspect,job,true);
+                    const fallback=await localClips(signal,starts,inspect,job,true);
+                    if (movie) fallback.metadata[0].fileFallback=id+' · '+(error instanceof ClipError ?
+                        error.message.replace(/TS /g,'file ') : 'The local decoder stopped.');
+                    return fallback;
                 }
                 throw new ClipError(id+' · '+error.message);
             }
@@ -2746,7 +2778,7 @@ async function compareWindows(sequences, starts, signal, signatures=false) {
             if (chunks.every(c => c.length)) {
                 if (!signatures) display('help', 'Comparing from '+(owned/1e6).toFixed(2)+' s');
                 const [a,b] = chunks.map((c,i) => signatures ?
-                    c.map(s=>({timeUs:s.timeUs-left,thumbnail:s.thumbnail})) : packed(c,starts[sides[i]]+left));
+                    c.map(s=>({timeUs:s.timeUs-starts[sides[i]]-left,thumbnail:s.thumbnail})) : packed(c,starts[sides[i]]+left));
                 for (const pair of await align(a,b,{signal,session})) {
                     const reference = pair.reference + pos[0], candidate = pair.candidate + pos[1];
                     const t = times[0][reference];
@@ -3039,6 +3071,10 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
+        result.metadata?.[0]?.fileDecode ? 'Local file decode · All decoded pictures in range were checked. Last picture duration estimated.' : '',
+        result.metadata?.[0]?.hlg ? 'HLG signal preview · No HDR display transform.' : '',
+        result.metadata?.some(m=>m?.fileDecode && m.assumed709) ? 'Missing color tags. Preview assumes limited BT.709.' : '',
+        result.metadata?.[0]?.fileFallback ? result.metadata[0].fileFallback+' Both decks used browser playback.' : '',
         ...sides.map((side,i)=>result.metadata?.[i]?.ts || result.metadata?.[i]?.queue ?
             side.toUpperCase()+(result.metadata[i].ts?' · TS':' · TapeDeck')+' preview · Last picture duration estimated.'+
             (result.metadata[i].assumed709?' Missing color tags. Preview assumes limited BT.709.':'') : ''),
@@ -3120,7 +3156,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     if(review && review.steps[0].pair==null)reviewVisit(0);
     let note = demo ? 'Demo · Source timecode · 24 fps sampled at 8 Hz. B skips sample 10 (00:00:01:03). Choose Show gaps to inspect it.'
                     : result.metadata?.some(m=>m?.ts) ? 'TS decoder · Drag the divider or step through matched pairs.'
-                    : result.metadata?.some(m=>m?.queue) ? 'Local FFmpeg decoder · Drag the divider or step through matched pairs.'
+                    : result.metadata?.some(m=>m?.queue || m?.fileDecode) ? 'Local FFmpeg decoder · Drag the divider or step through matched pairs.'
                     : native ? 'Mac decoder · Drag the divider or step through matched pairs.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
     if (review) note='Show gaps includes unpaired pictures. Only verified pairs count toward scores. Drag the divider or step through pictures.';
@@ -3448,7 +3484,9 @@ async function run(demo, inspect = false) {
             // repeated or black pictures have known positions in this case.
             const pairs = reason ? [] : identical && sequences[0] === sequences[1]
                 ? sequences[0].map((_,i)=>({reference:i,candidate:i,distance:0}))
-                : await compareWindows(sequences,starts,signal);
+                : await compareWindows(sequences,starts,signal,metadata?.every(m=>m?.fileDecode));
+            // Only the thumbnails were needed for matching. Keep previews for review.
+            if (metadata?.[0]?.fileDecode) for (const seq of sequences) for (const row of seq) delete row.thumbnail;
             check(signal);
             display('placeholder','Measuring picture activity…');
             await prepareActivity(sequences, signal);
@@ -4372,6 +4410,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 }
             }
             if (!currentRun()) return;
+            if (!desktop) for (const file of outputs) localEncodes.add(file);
             selectDeckFiles('b',outputs);
             // The modal covers the B selector. Give each output its own save
             // action while the original order and target rates are known.

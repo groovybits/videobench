@@ -103,6 +103,16 @@ After an interruption, repeat just the worker and status commands on the same qu
 
 ## Optional offline TapeDeck storage
 
+### Choose where to keep a tape
+
+* **Browser or phone.** In [VideoBench](https://ensomnia.net/lab/videobench/), load a local file on A or B. Open **TapeDeck**, enter a name and choose **Save tape**. This creates a copy in the browser’s storage for this site. Return to **TapeDeck → My tapes → Load** in the same profile on the same device. **Report ↓** downloads measurements only. Keep separate copies of the original files and any encodes.
+* **Mac app.** Load local files and choose **TapeDeck → Save local tape…**. Choose or create a private destination and select **Save Copies**. Keep the entire new folder containing `Tape.json`. Choose **TapeDeck → Open local tape…** to reopen it. For a two-encode run, **Save both encodes…** keeps both versions and **Save active only…** keeps the current selection.
+* **Command-line library.** Use the Rust tool below for a private folder you can search, verify and copy to MinIO or S3. Add the original recordings or [import a worker export](tools/QUEUE-TAPE.md#open-in-native-tapedeck). The tool does not automatically read the browser shelf or watch Mac tape folders.
+
+To inspect an export in the browser, choose **TapeDeck → Open folder…** or **Select files…**. Select the complete export with the recordings and `Tape.json`. A worker batch also needs `Queue.json` and `sweep.json`. A pair exported by the Rust tool includes `Review.json`. Opening the export loads the decks. **Save review** for a batch remembers your place and measurements on this device. Keep the export to reopen the recordings.
+
+### Create a Rust library
+
 Install [TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/4972465f4d81ac3d82d2de104347431e37e8291a) with a current Rust toolchain on macOS or Linux. The first build needs internet access. The commands below use the TapeDeck revision pinned by this release and a new local install directory. The manifest key for the library is `gallery`.
 
 ```sh
@@ -122,7 +132,13 @@ tapedeck serve "$STUDIO/library"
 
 Open [the local library](http://127.0.0.1:8787/) and press Control-C in the terminal when finished. Playback depends on browser codec support. For packet analysis open the original TS in VideoBench. To save encodes and measurements together, [import an experiment](tools/QUEUE-TAPE.md#open-in-native-tapedeck).
 
-The library works without a server or cloud account. For a second copy, [configure private MinIO or S3](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/native-storage.md), create a dedicated bucket and set the client credentials in your environment. Set `TAPE_ID` to the 64-character ID from `add`. Save and restore explicitly into a separate local library.
+### Back up one tape to private MinIO or S3
+
+Local storage works without a cloud account. The player has no bucket sign-in or automatic upload. Use the Rust CLI for each transfer.
+
+1. For a new local test service, follow [the isolated MinIO setup](https://github.com/groovybits/tapedeck/blob/4972465f4d81ac3d82d2de104347431e37e8291a/docs/native-storage.md#optional-development-minio) from the **TapeDeck** checkout. Its default S3 API is `http://127.0.0.1:19070`. Keep the new volume separate from any existing archive. Skip this step if you already have a private S3 endpoint.
+2. Create a private bucket and dedicated client account with your storage administrator’s tools. Follow [the destination settings](https://github.com/groovybits/tapedeck/blob/4972465f4d81ac3d82d2de104347431e37e8291a/docs/native-storage.md#configure-the-destination) to supply the endpoint, bucket, region and client credentials to the CLI. Keep keys out of the player, tape folders and shell commands.
+3. In the terminal where you set `STUDIO`, set `TAPE_ID` to the 64-character `id` printed by `add` or `tapedeck list "$STUDIO/library"`. Keep that ID and the chosen prefix (`studio/experiments` below). Save a copy, restore into a separate library and verify it before relying on the backup.
 
 ```sh
 tapedeck save "$STUDIO/library" "$TAPE_ID" studio/experiments
