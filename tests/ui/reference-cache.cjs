@@ -18,7 +18,8 @@ const code = [
   section('class ClipError','\n\n'),
   section('function check(signal)','function grid('),
   section('function sparse(','// The macOS shell'),
-  section('let referenceSelection','// A canvas may ignore'),
+  section('let referenceSelection','async function tsPreview('),
+  section('async function localClips(','// A canvas may ignore'),
   '({choose,localClips})'
 ].join('\n');
 const file = (data='a',type='video/mp4') => new File([data],'same.mp4',{type,lastModified:42});
@@ -39,9 +40,10 @@ function bench(mac=false) {
   }
   const {choose,localClips} = runInNewContext(code,{
     // This test only selects movies. TS controls are mounted by the full player.
-    packetOnly:{}, meter:{reset:noop}, isTransportPreview:()=>false,
+    packetOnly:{}, recordings:{}, scoredScan:null, forgetVideo:noop,
+    meter:{reset:noop}, isTransportPreview:()=>false,
     File, setTimeout, AbortController, sides:['a','b'], files:{}, fromURL:{}, OVERVIEW_LIMIT:16000,
-    EQUALITY_BYTES:1024, SEEK_STEP_US:100000, document:{hidden:false,addEventListener:noop,removeEventListener:noop}, trustedPreview:true,
+    SEEK_STEP_US:100000, document:{hidden:false,addEventListener:noop,removeEventListener:noop}, trustedPreview:true,
     $:id => inputs[id] || {classList:{toggle:noop}}, feedState:{a:{input:{},box:{}},b:{input:{},box:{}}},
     display:noop,status:noop,selectLocal:noop, desktop:mac?{}:null,
     readHeader:async (f,id)=>{state.headers.push(id);return 'video/mp4';},
@@ -63,6 +65,16 @@ function bench(mac=false) {
   return state;
 }
 (async()=>{
+  // The small test harness models a 1 KiB transport cap. File identity
+  // remains available above it, without accepting an equal-size mismatch.
+  const large=bench();
+  const body='x'.repeat(2048);
+  large.choose('a',file(body));
+  large.choose('b',file(body));
+  const shared=await large.run();
+  assert(shared.identical && shared.sequences[0]===shared.sequences[1]);
+  large.choose('b',file(body.slice(1)+'y'));
+  assert.equal((await large.run()).identical,false);
   const b = bench();
   const cold = await b.run();
   assert.equal(cold.sequences[0][0].image.width,2);

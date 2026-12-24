@@ -4,6 +4,9 @@
 
 ### VideoBench 0.2.1
 
+* [Checking a file against itself](tests/ui/identical.cjs) now verifies the entire local file in chunks even above 256 MiB. When preparation and start times agree, both decks use the same captured samples, including repeats. The report still discloses skipped capture frames.
+* [GSI 🇺🇸 on phones](tests/ui/gsi-browser.cjs) brings the answer and the first measurement into view. The report explains when a single finding needs no model to rank it.
+
 * The player badge shows the update number and short Git revision on the Labs site and in the staged Mac app. Downloads still identify their coordinated suite.
 * [Follow report findings](ANALYZERS.md#follow-a-finding) to the affected PID, packet or audio drift peak. Picture navigation requires a verified link. [Packet and picture check](tests/ui/transport-mac.cjs) · [Report navigation check](tests/ui/finding-navigation.cjs)
 * The browser encoder checks compatible phone formats and H.264 settings. Errors identify the step that stopped. [Generated recording checks](tests/ui/phone-encode.cjs)

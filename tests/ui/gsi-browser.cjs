@@ -86,23 +86,51 @@ async function test(url,type) {
         await q('report-mux-a').filter({hasText:/137 packets/}).waitFor({state:'attached'});
         await q('tab-report').click();
         if(!await q('gi-review').evaluate(el=>el.open)) await page.locator('#gi-review summary').click();
-        const explain=async question=>{
+        const explain=async (question,single=false)=>{
             await q('gsi-question').fill(question);
-            await q('gi-read').click();
+            if (single) await q('gsi-question').press('Enter');
+            else await q('gi-read').tap();
             await q('gi-read').filter({hasText:'Explain results'}).waitFor();
+            assert(await q('gi-advice').isVisible());
+            assert(await q('gi-response').evaluate(el=>{
+                const r=el.getBoundingClientRect();
+                return document.activeElement===el && r.top>=0 && r.bottom<=innerHeight;
+            }),'the answer should receive focus and be readable on a small screen');
+            assert(await q('gi-notes').locator('button').first().evaluate(el=>{
+                const r=el.getBoundingClientRect();
+                return r.top>=0 && r.bottom<=innerHeight;
+            }),'the first measurement should be available to tap');
             const notes=await q('gi-notes').locator('li').allTextContents();
             const status=await q('gi-status').textContent();
             console.log(type.name(),question || 'Default',status,notes.map(t=>t.slice(0,32)));
-            assert.match(status,loseGPU?/TinyBERT · WebAssembly/:/TinyBERT · Web(GPU|Assembly)/);
+            assert.match(status,single?/One finding\. TinyBERT was not needed/:loseGPU?/TinyBERT · WebAssembly/:/TinyBERT · Web(GPU|Assembly)/);
             return notes;
         };
         const notes=await explain('');
         assert.match(notes[0],/37 extra bytes/);
         assert.match(notes[1],/137 packets/);
+        assert.match(await q('gi-advice').innerText(),/last complete packet/);
         const clocks=await explain('What was the PCR timing and clock spacing?');
         assert.deepEqual(clocks,[notes[1],notes[0]]);
+        assert.match(await q('gi-advice').innerText(),/PCR spacing/);
+        assert.deepEqual(await explain('What was the PCR timing and clock spacing?'),clocks);
         assert.deepEqual(await explain('Did the file end with an incomplete packet?'),notes);
         if(out) {await q('gi-review').scrollIntoViewIfNeeded();await page.screenshot({path:join(out,type.name()+'-report.png')});}
+        await q('gsi-question').fill('Tell me about the transport clock');
+        assert.match(await q('gi-advice').innerText(),/Question changed/);
+        assert.equal(await q('gi-notes').textContent(),'');
+        await q('ts-scan-a').setInputFiles({name:'whole.ts',mimeType:'video/mp2t',buffer:buffer.subarray(0,136*188)});
+        await q('report-mux-a').filter({hasText:/136 packets/}).waitFor({state:'attached'});
+        await q('tab-report').click();
+        if(!await q('gi-review').evaluate(el=>el.open)) await page.locator('#gi-review summary').click();
+        const one=await explain('What was the PCR timing?',true);
+        assert.equal(one.length,1);
+        assert.match(one[0],/136 packets/);
+        assert.match(await q('gi-advice').innerText(),/PCR spacing/);
+        await q('gi-model').selectOption('standard');
+        assert.match(await q('gi-advice').innerText(),/Review mode changed/);
+        assert.equal(await q('gi-notes').textContent(),'');
+        await q('gi-model').selectOption('tinybert');
         await options();
         await q('gsi-remove').click();
         await wait(/Model removed/);

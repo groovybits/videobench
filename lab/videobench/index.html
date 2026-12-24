@@ -322,13 +322,19 @@
       <label id="gsi-focus" hidden>Ask about a finding in English
         <input id="gsi-question" type="text" maxlength="160" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" placeholder="Try “Why is the sound late?”">
       </label>
-      <button class="console-key" type="button" id="gi-read">Explain results</button>
+      <button class="console-key" type="button" id="gi-read" aria-controls="gi-answer">Explain results</button>
+      <section id="gi-answer" aria-label="Review of measurements" hidden>
+        <div id="gi-response" tabindex="-1" role="status" aria-atomic="true">
+          <p id="gi-advice" hidden></p>
+          <p id="gi-status"></p>
+        </div>
+        <ol id="gi-notes"></ol>
+      </section>
       <button class="console-key" type="button" id="gsi-quick">Install model · 6 MB</button>
       <small id="gsi-quick-status" role="status" hidden></small>
       <button id="model-open" class="console-key" type="button">Model settings</button>
       <p id="gsi-about">Review measured notes or install TinyBERT to find the closest match to an English question. Scores stay unchanged.</p>
       <small>Fueled by GSI 🇺🇸</small>
-      <p id="gi-status" role="status"></p><ol id="gi-notes"></ol>
       <section id="gi-gap" aria-label="Visual gap review" hidden>
         <button id="gap-analyze" class="console-key" type="button">Inspect gap pictures</button>
         <div id="gap-result" hidden>

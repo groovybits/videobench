@@ -666,11 +666,15 @@ async function sameBytes(a, b, signal) {
     if (a.size !== b.size || fromURL.a || fromURL.b) return false;
     check(signal);
     const reader = new FileReader();
-    let expired = false;
-    const stop = () => { expired = true; reader.abort(); };
-    const deadline = setTimeout(stop, 6000);
+    // A large local recording can take longer than six seconds on a phone.
+    // Bound each read independently and let Stop interrupt the whole check.
+    let deadline;
+    const stop = () => reader.abort();
     signal.addEventListener('abort', stop, {once:true});
     const read = chunk => new Promise((resolve, reject) => {
+        check(signal);
+        clearTimeout(deadline);
+        deadline = setTimeout(stop, 6000);
         reader.onload = () => resolve(new Uint8Array(reader.result));
         reader.onerror = reader.onabort = reject;
         reader.readAsArrayBuffer(chunk);
@@ -681,10 +685,13 @@ async function sameBytes(a, b, signal) {
             const end = Math.min(pos + stride, a.size);
             const x = await read(a.slice(pos, end));
             const y = await read(b.slice(pos, end));
-            if (expired || x.length !== end-pos || x.length !== y.length) return false;
+            if (x.length !== end-pos || x.length !== y.length) return false;
             for (let i = 0; i < x.length; ++i) if (x[i] !== y[i]) return false;
+            if ((pos / stride) % 8 === 7)
+                display('help', 'Checking local copies · '+Math.floor(100*end/a.size)+'%');
         }
-        return !expired;
+        check(signal);
+        return true;
     } catch {
         check(signal);
         return false;
@@ -1478,14 +1485,34 @@ let guideRevision=0;
 const localService=nativeNotes ? null : mountLocalService($,refreshGuide,nativeNoteKey);
 const pairedService=mountPairedService($,nativeNoteKey);
 const browserModel=mountBrowserModel($,nativeNoteKey);
-function refreshGuide() {
+function refreshGuide(hint) {
     localService?.cancel();
     pairedService?.cancel();
     ++guideRevision;
     $('gi-notes').replaceChildren();
     $('gi-status').textContent='';
     $('gi-review').hidden=!trial.saved && !result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
+    if ($('gi-review').hidden) $('gi-answer').hidden=true;
+    if (!$('gi-answer').hidden) {
+        // Ignore late progress messages from a previous model request.
+        $('gi-status').hidden=true;
+        $('gi-advice').hidden=false;
+        $('gi-advice').textContent=(typeof hint==='string'?hint:'Measurements changed.')+' Choose Explain results again.';
+    }
 }
+// Explanations are tied to measured conditions. A model can choose which
+// one comes first, never invent a cause or supply a new measurement.
+const guideAdvice={
+    noPairs:'The previews have no confirmed match. Check that the two clips cover the same scene.',
+    gap:'An unpaired preview can come from sampling. Check the pictures on both sides before concluding a frame is missing.',
+    aligned:'The sampled pictures line up. Compare fine detail on the two decks.',
+    audio:'Compare sound timing near the beginning and end. A changing offset can indicate drift.',
+    muxClear:'The scan counted no transport errors. Check PCR spacing if a clock was recorded.',
+    muxError:'Inspect the flagged packets and their PIDs to find which streams may be affected.',
+    tail:'Extra bytes follow the last complete packet. Check where the capture stopped.',
+    quality:'The VMAF score summarizes matched pictures. Inspect the lowest score for a visible difference.',
+    qualityGap:'VMAF leaves out unpaired pictures. Review coverage before comparing scores.'
+};
 // Keep the action with its measurement even when the model changes the
 // order. A report can point to a window without asserting the cause.
 function openFinding({tab,side,kind,pair}) {
@@ -1507,9 +1534,9 @@ function openFinding({tab,side,kind,pair}) {
     focus.focus({preventScroll:true});
     focus.scrollIntoView({block:'nearest'});
 }
-async function explainReadings(event) {
+async function explainReadings(event,rev) {
     localService?.cancel();
-    const rev=++guideRevision, items=[], links=[];
+    const items=[], links=[];
     const add=(tab,text,action)=>{items.push(text);links.push({tab,...action});};
     const q=vmaf.summary();
     const peakPicture=explainPreview();
@@ -1582,14 +1609,17 @@ async function explainReadings(event) {
         } catch { /* The measured notes are complete without inference. */ }
     }
     if(rev!==guideRevision)return;
+    if (!Number.isInteger(first) || first<0 || first>=items.length) first=null;
     status.textContent=first!==null?'First check selected by '+source+'. Measurements unchanged.':
-        assist && items.length<2?'One observation. There is nothing to reorder.':
+        assist && items.length<2?'One finding. '+(portable?'TinyBERT':'The model')+' was not needed to rank it.':
         portable?'TinyBERT could not prioritize these findings. Showing measured notes.':
         remote?'Private Ollama unavailable. Check pairing in Model settings. Showing measured notes.':
         ollama?'Ollama could not select a check. Showing measured notes in standard order.':
         assist?'Local model unavailable. Showing measured notes in standard order.':'Based on the available measurements.';
     const order=items.map((_,i)=>i);
     if(first!==null)order.unshift(...order.splice(first,1));
+    $('gi-advice').textContent=guideAdvice[nativeNoteKey(items[order[0]])] || 'Open a finding to inspect its measurements.';
+    $('gi-advice').hidden=false;
     for(const i of order) {
         const li=document.createElement('li'), link=document.createElement('button');
         link.type='button';link.textContent=items[i];
@@ -1600,12 +1630,37 @@ async function explainReadings(event) {
 $('gi-read').onclick=async event=>{
     const button=$('gi-read');
     if (button.disabled) return;
+    const rev=++guideRevision, response=$('gi-response');
+    if (document.activeElement===$('gsi-question')) $('gsi-question').blur();
     button.disabled=true;
     button.textContent='Checking…';
-    try { await explainReadings(event); }
-    finally { button.disabled=false;button.textContent='Explain results'; }
+    $('gi-answer').hidden=false;
+    $('gi-advice').hidden=true;
+    $('gi-status').hidden=false;
+    $('gi-status').textContent='Reviewing measurements…';
+    try { await explainReadings(event,rev); }
+    catch {
+        if (rev===guideRevision) {
+            $('gi-notes').replaceChildren();
+            $('gi-advice').hidden=true;
+            $('gi-status').textContent='Could not review these measurements. Open the report below or try Explain results again.';
+        }
+    } finally {
+        button.disabled=false;
+        button.textContent='Explain results';
+        // Tapping a button in mobile WebKit can leave focus on the report
+        // panel. Keep the answer visible, unless the reader moved elsewhere.
+        if (rev===guideRevision && response.getClientRects().length &&
+            [document.body,$('bay-report'),button,response].includes(document.activeElement)) {
+            response.focus({preventScroll:true});
+            response.scrollIntoView({block:matchMedia('(max-width: 700px)').matches?'center':'nearest'});
+        }
+    }
 };
-$('gi-model').onchange=refreshGuide;
+$('gi-model').onchange=()=>refreshGuide('Review mode changed.');
+$('gsi-question').addEventListener('input',()=>{
+    if (!$('gi-answer').hidden) refreshGuide('Question changed.');
+});
 
 function reportLine(id,text,tab) {
     const row=$(id);
@@ -2374,7 +2429,7 @@ async function localClips(signal, starts, inspect, job = {}) {
                 continue;
             }
         }
-        if (!fit && side === 'b' && scanMode('a') === scanMode('b') && starts.a === starts.b && files.a && files.a.size <= EQUALITY_BYTES && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
+        if (!fit && side === 'b' && scanMode('a') === scanMode('b') && starts.a === starts.b && files.a && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
             display('placeholder', 'Checking for identical files…');
             identical = await sameBytes(files.a, files.b, signal);
             check(signal);
@@ -2871,7 +2926,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
             result.metadata?.[i]?.avcFallback ? side.toUpperCase()+' · AVC preview unavailable. Used playback.' : ''),
         result.metadata?.some(m => m?.clockRestart) ? 'Rechecked from the start after a playback clock jump.' : '',
         result.metadata?.some(m => m?.overview) ? 'Overview · Time sampling covers the full range. Choose a shorter analysis length for more detail.' : '',
-        identical ? 'Identical files · Both decks use the same decoded pictures.' : '',
+        identical ? 'Identical files · Verified byte for byte. Both decks share one preview. Coverage counts captured samples only.' : '',
         ended ? 'Partial preview · Capture stopped early on ' + ended + '.' : '',
         seek ? 'Seek preview · Up to 10 samples/s. Timing is approximate. Verify individual frames with a native decode.' : '',
     ].filter(Boolean).join(' ');
@@ -3266,7 +3321,11 @@ async function run(demo, inspect = false) {
             display('placeholder', 'Aligning samples…');
             display('help', 'FrameAlign · Rust in WebAssembly');
             status('Comparing both sequences…');
-            const pairs = reason ? [] : await compareWindows(sequences,starts,signal);
+            // A verified self-comparison has one shared sample sequence. Even
+            // repeated or black pictures have known positions in this case.
+            const pairs = reason ? [] : identical && sequences[0] === sequences[1]
+                ? sequences[0].map((_,i)=>({reference:i,candidate:i,distance:0}))
+                : await compareWindows(sequences,starts,signal);
             check(signal);
             display('placeholder','Measuring picture activity…');
             await prepareActivity(sequences, signal);

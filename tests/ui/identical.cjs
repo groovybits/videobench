@@ -34,7 +34,9 @@ run(async ({p, click, done, fixture, text, requests}) => {
     Object.defineProperty(HTMLVideoElement.prototype, 'src', {
       ...src,
       set(value) {
-        if (String(value).startsWith('blob:')) window.videoLoads++;
+        // A preview and the independent playback/thumbnail players all
+        // open blobs. Only the capture player mounts under #decoding.
+        if (this.closest('#decoding') && String(value).startsWith('blob:')) window.videoLoads++;
         src.set.call(this, value);
       },
     });
@@ -84,5 +86,18 @@ run(async ({p, click, done, fixture, text, requests}) => {
   }
   await click('clear');
   assert(await note.isHidden());
+  const still = fixture('black.mov');
+  execFileSync('ffmpeg',['-nostdin','-v','error','-n','-f','lavfi','-i','color=black:size=192x108:rate=16',
+    '-frames:v','32','-an','-c:v','libx264','-threads','1',still]);
+  await p.locator('#a').setInputFiles(copy('still-a',0,still));
+  await p.locator('#b').setInputFiles(copy('still-b',0,still));
+  await p.evaluate(() => { window.videoLoads = 0; });
+  await click('compare');
+  await done();
+  assert.match(await note.innerText(), /Verified byte for byte/);
+  assert.equal(Number(await text('count')),32,'Repeated frames in a verified copy retain their positions');
+  assert.equal(await p.evaluate(() => window.videoLoads),1,'Verified static copies use one capture');
+  console.log('Self-comparison · all 32 static frames paired');
+  await click('clear');
   assert.deepEqual(requests, []);
 });

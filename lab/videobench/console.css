@@ -964,6 +964,13 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #gi-review li button{text-align:left;background:transparent;border:0;font:inherit;color:#effcfa;border-bottom:1px solid #375664;padding:8px 0;white-space:normal}
 #gi-review li button:hover{color:var(--aqua)}
 #gi-review li button::after{content:' ↗';color:var(--aqua)}
+#gi-review #gi-answer{margin:8px 0 12px;padding:8px 10px;border:1px solid #40646b;border-left:3px solid var(--aqua);border-radius:5px;background:#0c171e;overflow-wrap:anywhere}
+#gi-review #gi-answer[hidden],#gi-review #gi-advice[hidden]{display:none}
+#gi-review #gi-response{scroll-margin-block:16px}
+#gi-review #gi-response:focus-visible{outline:2px solid var(--aqua);outline-offset:3px}
+#gi-review #gi-advice{color:var(--aqua);font:650 .9rem/1.42 system-ui;margin:0 0 5px}
+#gi-review #gi-notes li:first-child::marker{color:var(--aqua);font-weight:bold}
+#gi-review #gi-notes button{min-height:44px}
 #ts-finding:not([hidden]){margin:6px 0;padding:8px 10px;border-left:3px solid var(--warm);background:#1d292f;color:#ffe1c9;font:550 .8rem/1.5 var(--mono);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 #ts-finding:focus,#inspect-drift:focus{outline:2px solid var(--aqua);outline-offset:2px}
 #inspect-drift{margin-top:6px;color:var(--aqua);min-height:40px;white-space:normal}
