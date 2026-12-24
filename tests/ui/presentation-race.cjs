@@ -177,8 +177,11 @@ async function probe(mode) {
     };
     return v;
   }
+  // Observe the same deck indicator the browser updates, without its DOM.
+  const lamps=[];
   const quiet=()=>{};
   const capture=runInNewContext(code,{
+    compareLamps:phase=>lamps.push(phase),
     document:{createElement:video}, URL:{createObjectURL:()=> 'blob:clock',revokeObjectURL:()=>revoked++},
     setTimeout:arm,clearTimeout:k=>timers.delete(k),clearInterval:quiet,
     performance:{now:()=>100},$:()=>({valueAsNumber:NaN,append:quiet}),show:quiet,status:quiet,display:quiet,
@@ -224,6 +227,8 @@ async function probe(mode) {
   }
   const retry=(late&&mode!=='lateSourceGap')||terminal||(correction&&!proven)||['keepCorrection','segment','origin','corrected','eof','restart','mismatch','reset','equal','more','lost','changed','supersede','gap','twice','disagree'].includes(mode);
   assert.deepEqual(rates,mode==='abortPrime'?[]:retry?[.5,.25]:[.5]);
+  assert.equal(lamps[0],'Reading deck A',mode);
+  assert.ok(lamps.every(phase=>phase==='Reading deck A'),mode);
   assert.equal(timers.size,0);
   assert.equal(removed,mode==='abortPrime'?1:rates.length);
   assert.equal(revoked,removed);

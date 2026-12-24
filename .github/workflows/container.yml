@@ -2,9 +2,9 @@ name: VideoBench container
 on:
   push:
     branches: [main]
-    # Ordinary commits stay on main. Only a coordinated manifest change
-    # prepares the two-platform image for the numbered suite tag.
-    paths: ['suite.json']
+    # Rerun the full gate when its workflow or capture test is repaired.
+    # Numbered tags are promoted separately by suite.yml.
+    paths: ['suite.json', 'tests/ui/presentation-race.cjs', '.github/workflows/container.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,11 +24,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: |
+      - name: Verify player assets and deployment package
+        run: |
           python3 -B tools/verify.py
           python3 -B tools/test_deploy_zip.py
-          node tests/ui/presentation-race.cjs
-          python3 -B tests/queue/server.py
+      - name: Test presentation timing and capture retries
+        run: node tests/ui/presentation-race.cjs
+      - name: Test local queue
+        run: python3 -B tests/queue/server.py
+      - name: Build and test Compose with one and two workers
+        run: |
           docker compose config -q
           mkdir -p recordings
           docker compose -f compose.live.yaml config -q
