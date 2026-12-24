@@ -24,6 +24,8 @@ Use **TapeDeck** to open a local tape folder or save the active selection, just 
 
 For a complete [worker export](../../tools/QUEUE-TAPE.md#open-on-mac), choose **Open local tape…** on the folder containing `Queue.json`. After the app checks the recipe and all recording hashes against that index, a new window opens with the master on A and up to six encodes on B. Switch B to compare each rendition. To authenticate a restored index against a separate export digest, verify it before opening. The app’s own two-encode experiments still open both slots together.
 
+Use **TapeDeck → Save review** to [resume this worker batch](../../tools/QUEUE-TAPE.md#resume-a-batch-review) after quitting. Reviews use a separate local folder under Application Support. Open the original export again to restore cues and see the saved measurements. Compare to decode new pictures and return to the saved position.
+
 ## Monitor a live transport stream
 
 In the Mac app, switch from **File** to **Live** in the title bar or choose **File → Live Input** (⌘L). File is the default. Switching modes pauses file playback and keeps the decks. No socket opens until you choose **Start capture**.
@@ -262,3 +264,13 @@ node desktop/macos/tests/player.cjs
 ```
 
 The headless browser opens the actual bundled server, checks the 23-pair demo, then compares two generated four-second clips and downloads a report. Pass two same-clock MP4s to repeat with other controls. Add `--require-clean` to fail on a capture warning. The browser test does not exercise native dialogs.
+
+### Test worker review recovery
+
+Use the four-encode test export from [the interruption test](../../tests/queue/restart.py). From the checkout root run the following with the generated export folder.
+
+```sh
+python3 -IB desktop/macos/tests/reviews/check.py /tmp/vb-recovery/export
+```
+
+The test runs the storage checks and opens a hidden WebKit window twice. It compares the generated master with two encodes, quits, restores the selected slot and checks both positions after decoding again. It uses temporary copies and a separate review directory.

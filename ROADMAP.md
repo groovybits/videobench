@@ -20,6 +20,8 @@
 
 Finish the path from a received recording to a repeatable experiment. Start with a fresh installation, find the affected service, picture and receiver window, then use the evidence to set up a four-encode test. Repeat it without a model. Recover an interrupted job on two workers and reopen the saved results from the same tape after restart.
 
+**In development** · [Save a batch review](tools/QUEUE-TAPE.md#resume-a-batch-review) to reopen the selected encode, cues and measured pair counts after restarting. Comparing again checks the current timeline before returning to a pair or gap.
+
 **0.3 is ready when** these steps work together from the public instructions, preserve the original media and show clear progress, recovery and fallback choices. Check the free web, desktop and container builds against the same release. Keep the matching code fixed during this step.
 
 ### 0.4 · Trust the pairs

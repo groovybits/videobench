@@ -9,6 +9,7 @@ final class TapeController {
     private var picker: Tape.Opened?
     private var transfer: Progress?
     private static let operations = DispatchGroup()
+    private static let reviewQueue = DispatchQueue(label: "net.ensomnia.videobench.reviews", qos: .userInitiated)
 
     func cancel() {
         transfer?.cancel()
@@ -18,6 +19,15 @@ final class TapeController {
     }
 
     static func drainOnQuit() { operations.wait() }
+
+    // Serialize updates across windows, including any final save at quit.
+    static func review(_ grant: Tape.ReviewGrant, _ action: Tape.ReviewGrant.Action,
+                       slot: Int, done: @escaping (Result<String?, Error>) -> Void) {
+        reviewQueue.async(group: operations) {
+            let result = Result { try grant.perform(action, slot: slot) }
+            DispatchQueue.main.async { done(result) }
+        }
+    }
 
     private func folder(for owner: BenchWindow, save: Bool, pair: Bool = false, chosen: @escaping (URL) -> Void) {
         guard let window = owner.window, window.attachedSheet == nil, transfer == nil else { return }

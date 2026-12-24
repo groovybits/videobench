@@ -29,6 +29,17 @@ python3 -IB tools/queue-tape.py open take-01 VB03 review-03 --sha256 "$PIN"
 
 Open `review-03` using the same Mac menu. The existing `groovy-tape/1` reader opens a single A/B pair at a time. A starts at the recipe's original offset and B starts at zero. The stored length follows the recipe. Compare the decks to compute fresh measurements. The export carries no invented matches or quality scores.
 
+## Resume a batch review
+
+On the web or Mac, open the **complete** worker export and compare one or more encodes. Stop at a pair or an unpaired picture you want to inspect again.
+
+1. Choose **TapeDeck → Save review**. Wait for **Review saved** before closing the window.
+2. Reopen the same export on the same device, using the same app or browser profile and site. The player checks the recordings again. **Report → TapeDeck** shows saved counts and the last position for each measured encode. Deck B returns to the selected encode. The wipe, cue points and length come back too.
+3. Choose **Compare clips** to decode the pictures again. The player returns to your place only if the cues, sample timestamps and pair indices still agree. A real gap remains unpaired. Check a different section by changing a cue. Save again to replace the local review with the current settings and applicable results.
+4. **TapeDeck → Remove saved review** removes this batch’s saved notes. The export and your open comparison stay intact.
+
+A review keeps numeric preview timestamps, matched indices, hash distances, mean squared errors, capture flags and the last 24 save entries. It uses the original scan and picture settings. A review contains no media, audio, model output or VMAF results. It lives in local browser storage or Mac Application Support, separate from the export. Clearing site data can remove browser reviews. Use the native library below to keep portable revisions.
+
 ## Keep a portable copy
 
 The bundle stores the master as `A.mp4`, VB01 as `B.mp4`, then `VB02.mp4` and so on. It includes the original declarative `sweep.json`, Mac `Tape.json` and a `Queue.json` index with recording digests, worker manifest digests, attempts and encoder readbacks. It leaves out the queue database, worker names, commands and scratch files. Keep the original worker manifests separately if you need their full timing tables. A selected pair contains just the two clips, its Mac manifest and the one selected recipe.

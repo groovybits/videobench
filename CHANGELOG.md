@@ -3,6 +3,7 @@
 ## In development · VideoBench 0.2.4
 
 * **Open the whole batch.** Choose **TapeDeck → Open folder** in the browser or **File → Open Local Tape** on Mac. Open a completed worker export to keep the master on A and switch between up to six encodes on B. The report follows the selected recipe and shows the number of attempts. Return to an encode to resume its comparison in the current session.
+* **Pick up a review after quitting.** Choose **TapeDeck → Save review**, then reopen the same worker export. See the measurements for each encode, the last selected slot, cues and wipe. Compare again to return to your saved pair or gap when the timeline agrees. [What the review keeps](tools/QUEUE-TAPE.md#resume-a-batch-review).
 * **Check every recording first.** Verify the recipe, master and each encode against the local queue index before changing decks. A separate export digest is optional in the browser. The Mac app opens verified recordings in a new window. [Instructions and limits](tools/QUEUE-TAPE.md).
 
 ## Perception Studio 0.2.3

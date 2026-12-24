@@ -112,11 +112,12 @@ function estimate(snapshot) {
     return bytes;
 }
 
-function open(create, signal) {
+const REVIEWS = 'ensomnia-queue-reviews';
+function open(create, signal, database = DATABASE) {
     check(signal);
     return new Promise((resolve, reject) => {
         if (!globalThis.indexedDB) throw new Error('Local result storage is unavailable.');
-        const request = indexedDB.open(DATABASE, 1);
+        const request = indexedDB.open(database, 1);
         let done = false, missing = false;
         function finish(db, error) {
             if (done) return db?.close();
@@ -135,6 +136,10 @@ function open(create, signal) {
                 request.transaction.abort();
                 return;
             }
+            if (database === REVIEWS) {
+                request.result.createObjectStore(STORE);
+                return;
+            }
             const store = request.result.createObjectStore(STORE, {keyPath:['age','key','bytes']});
             store.createIndex('byKey', 'key', {unique:true});
         };
@@ -150,8 +155,8 @@ function open(create, signal) {
     });
 }
 
-async function transact(mode, signal, action) {
-    const db = await open(mode === 'save', signal);
+async function transact(mode, signal, action, database) {
+    const db = await open(mode === 'save', signal, database);
     if (!db) return null;
     try {
         check(signal);
@@ -455,4 +460,61 @@ export async function verifyTapeFolder(files,{pin='',progress}={}) {
             throw new Error(label+' has changed. Choose the original export.');
     }
     return {media,tape,review,outputs};
+}
+
+// A batch review is a numeric notebook. Keep it separate from playable
+// previews and tapes, keyed by the digest of the verified worker receipt.
+const reviewLimit=9*1024*1024, maxReviewMs=Math.floor(Number.MAX_SAFE_INTEGER/1000);
+function validPairMap(report) {
+    if (report===null) return true;
+    if (!tapeKeys(report,['timesUs','pairs','position','skipped','truncated','seek','gapStep']) ||
+        typeof report.seek!=='boolean' || ![report.skipped,report.truncated].every(
+            flags=>tapeTwo(flags)&&flags.every(x=>typeof x==='boolean'))) return false;
+    const {timesUs,pairs,position}=report;
+    return tapeTwo(timesUs) && timesUs.every(times=>Array.isArray(times) && tapeInteger(times.length,1,16000) &&
+        times.every((t,i)=>tapeInteger(t)&&(!i||t>times[i-1]))) &&
+        Array.isArray(pairs) && pairs.length<=16000 && tapeInteger(position,0,Math.max(0,pairs.length-1)) &&
+        (report.gapStep===undefined || tapeInteger(report.gapStep,0,timesUs[0].length+timesUs[1].length-1)) &&
+        pairs.every((p,i)=>Array.isArray(p)&&p.length===4&&
+            timesUs.every((times,j)=>tapeInteger(p[j],0,times.length-1)&&(!i||p[j]>pairs[i-1][j]))&&
+            tapeInteger(p[2],0,64)&&Number.isFinite(p[3])&&p[3]>=0&&p[3]<=65025);
+}
+export function validQueueReview(v,sha256,count) {
+    return tapeHash(sha256)&&tapeInteger(count,1,6)&&
+        tapeKeys(v,['schema','sha256','active','startMs','lengthMs','split','tracks','history'])&&
+        v.schema==='videobench.queue-review.v1'&&v.sha256===sha256&&tapeInteger(v.active,0,count-1)&&
+        tapeInteger(v.startMs,0,maxReviewMs)&&(v.lengthMs===null||tapeInteger(v.lengthMs,1,maxReviewMs))&&tapeInteger(v.split,0,100)&&
+        Array.isArray(v.tracks)&&v.tracks.length===count&&v.tracks.every(t=>
+            tapeKeys(t,['cueMs','report'])&&tapeInteger(t.cueMs,0,maxReviewMs)&&validPairMap(t.report))&&
+        Array.isArray(v.history)&&v.history.length<=24&&v.history.every(h=>Array.isArray(h)&&h.length===3&&
+            tapeInteger(h[0],0,count-1)&&tapeInteger(h[1],0,16000)&&tapeInteger(h[2]));
+}
+export async function queueReviewStorage(mode,sha256,count,desktop,review) {
+    if (!['load','save','clear'].includes(mode)||!tapeHash(sha256)||!tapeInteger(count,1,6)) throw Error('Invalid batch.');
+    const request={op:mode+'QueueReview',sha256};
+    if (mode==='save') {
+        if (!validQueueReview(review,sha256,count)) throw Error('Invalid review.');
+        request.state=JSON.stringify(review);
+        if (request.state.length>reviewLimit) throw Error('Review is too large.');
+    }
+    const value=desktop ? await desktop.postMessage(request) : await transact(mode,null,(store,done)=>{
+        if (mode==='load') {
+            const get=store.get(sha256);
+            get.onsuccess=()=>done(get.result??null);
+        } else {
+            if (mode==='save') store.put(request.state,sha256);
+            else store.delete(sha256);
+            done(true);
+        }
+    },REVIEWS);
+    if (mode!=='load') {
+        if (value!==true) throw Error('Could not change this review.');
+        return;
+    }
+    if (value===null) return null;
+    if (typeof value==='string'&&value.length<=reviewLimit) {
+        const data=JSON.parse(value);
+        if (validQueueReview(data,sha256,count)) return data;
+    }
+    throw Error('Invalid saved batch review.');
 }

@@ -772,7 +772,7 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 
 /* Shared shelf styles */
 #show-tapes,#tape-window button{font:600 .88rem system-ui;background:#23353d;color:#e1edf3;padding:.58em .78em;min-height:38px;border-radius:6px;border:1px solid #56717b;cursor:pointer}
-#show-tapes,#tape-window #save-pair,#tape-window #save-pair[hidden]+#save-tape,#tape-window article button:first-child{color:#052928;background:#8de4cc;border-color:#91eacd}
+#show-tapes,#tape-window #queue-review-save,#tape-window #save-pair,#tape-window #save-pair[hidden]+#save-tape,#tape-window article button:first-child{color:#052928;background:#8de4cc;border-color:#91eacd}
 #show-tapes{white-space:nowrap}
 #tape-window{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(830px,95vw);max-width:95vw;max-height:90dvh;overflow:auto;padding:0 clamp(14px,3vw,26px) 24px;border-radius:14px;border:1px solid #546975;background:#101a21;color:#f1f5f8;font:1rem/1.4 system-ui;box-shadow:0 15px 65px #000b}
 #tape-window::backdrop{background:#02070bce}
@@ -926,8 +926,8 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #tape-review:not([hidden]){margin:0 0 9px;padding:8px 11px;color:#cfe5eb;background:#0d242a;border-left:3px solid var(--aqua);font:500 .8rem/1.5 var(--mono);overflow-wrap:anywhere}
 #tape-review summary{color:#a4ecdc;cursor:pointer;font-weight:650}
 #tape-review p{margin:6px 0}
-#tape-window #library-open{padding:4px 14px 12px;margin:12px 0;background:#122b32;border-radius:7px}
-#tape-window #library-open .save-line{justify-content:flex-start}
+#tape-window #queue-review,#tape-window #library-open{padding:4px 14px 12px;margin:12px 0;background:#122b32;border-radius:7px}
+#tape-window #queue-review .save-line,#tape-window #library-open .save-line{justify-content:flex-start}
 #library-open details{margin-top:10px}
 #library-open summary{color:var(--aqua);font:600 .85rem/1.4 system-ui;cursor:pointer}
 #library-pin{width:100%;box-sizing:border-box;border:1px solid #627d87;border-radius:6px;padding:9px;background:#081116;color:white;font:1rem var(--mono)}

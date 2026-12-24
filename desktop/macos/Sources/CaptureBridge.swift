@@ -52,6 +52,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
     private var generated: QuickEncodes?
     private var tapePair: Tape.PairGrant?
+    private var reviewGrant: Tape.ReviewGrant?
+    private var reviewing = false
     private var ranking: Task<Void, Never>?
 
     // One sequential pull per deck. Never use a caller-supplied path, slot
@@ -164,6 +166,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     self.generated = batch
                     self.variants = batch.files
                     self.tapePair = pair
+                    self.reviewGrant = nil
                     reply(["files":files, "canSavePair":pair != nil], nil)
                 case let .failure(error):
                     switch error as? VMAFJob.Failure {
@@ -272,11 +275,13 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         pending = grants.pending
         variants = grants.variants
         tapePair = tape.manifest.settings.run.map { Tape.PairGrant(tape, run:$0) }
+        reviewGrant = Tape.ReviewGrant(tape)
         return true
     }
 
     func authorize(_ url: URL) {
         if let grant = Pick(url) {
+            reviewGrant = nil
             pending = Array(pending.suffix(1)) + [grant]
         }
     }
@@ -289,6 +294,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         pending.removeAll()
         if urls.count == 1 { authorize(urls[0]) }
         if (2...6).contains(urls.count) {
+            reviewGrant = nil
             tapePair = nil
             variants = urls.map { Pick($0) }
         }
@@ -366,6 +372,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         return
                     }
                     self.pending = picks.count == 1 ? picks : []
+                    self.reviewGrant = nil
                     if picks.count > 1 {
                         self.tapePair = nil
                         self.variants = picks
@@ -462,6 +469,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         cancelEncode()
         generated = nil
         tapePair = nil
+        reviewGrant = nil
         stop()
         pending.removeAll()
         variants.removeAll()
@@ -508,6 +516,36 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         case "transportChunk":
             transportChunk(side, data, reply: reply)
+            return
+        case "loadQueueReview", "saveQueueReview", "clearQueueReview":
+            guard let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html",
+                  let grant = reviewGrant, let key = data["sha256"] as? String,
+                  let slot = grant.slot(key, decks: decks, variants: variants),
+                  data.count == (op == "saveQueueReview" ? 3 : 2), !reviewing
+            else { reply(nil, "Reopen the verified worker export to review it."); return }
+            let action: Tape.ReviewGrant.Action
+            if op == "saveQueueReview" {
+                guard let state = data["state"] as? String else { reply(nil, "Invalid review."); return }
+                action = .save(state)
+            } else {
+                action = op == "loadQueueReview" ? .load : .clear
+            }
+            reviewing = true
+            TapeController.review(grant, action, slot: slot) { [weak self] result in
+                guard let self else { reply(nil, "Window closed."); return }
+                self.reviewing = false
+                guard self.reviewGrant === grant,
+                      grant.slot(key, decks: self.decks, variants: self.variants) == slot
+                else { reply(nil, "Selection changed."); return }
+                switch result {
+                case .success(let state):
+                    if let state { reply(state, nil) }
+                    else if op == "loadQueueReview" { reply(NSNull(), nil) }
+                    else { reply(true, nil) }
+                case .failure:
+                    reply(nil, "Could not access the local review. Check the export and available storage.")
+                }
+            }
             return
         case "openLocalTape", "saveLocalTape", "saveLocalPair":
             guard data.count == 1, let window = owner.window, owner.web.window === window,

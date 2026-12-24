@@ -10,7 +10,7 @@ import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './sc
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
 import { mountConsole, readout } from './console.js?v=evidence030';
-import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles } from './result-store.js?v=studio024';
+import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio024';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio023';
 import { mountVmaf } from './quality.js?v=stable020';
 import { loadFeed, validateFeedURL } from './feed.js';
@@ -309,6 +309,7 @@ function reset(message, help = '') {
     display('position', 'Pair —');
 }
 function choose(side, file, remote = false) {
+    if (side==='a' || remote || batch?.outputs[batchSlot()]!==file) batch=null;
     $('tape-review').hidden=true;
     $('tape-review').replaceChildren();
     // A fresh selection invalidates even a same-name, same-size replacement.
@@ -372,6 +373,64 @@ let encodePair = null;
 const deckId = {a:0,b:0};
 let droppedB = false;
 let completed = null;
+let batch=null;
+const batchSlot=()=>Math.max(0,activeVariant);
+function currentBatch() {
+    return batch && batch.master===localFiles.a && batch.outputs[batchSlot()]===localFiles.b ? batch : null;
+}
+function defaultPreview(settings) {
+    return settings && !settings.avc && !settings.picture && settings.scan.every(v=>v==='off');
+}
+function previousMap(saved,slot,startMs,lengthMs,cueMs) {
+    if (saved && saved.startMs===startMs && saved.lengthMs===lengthMs && saved.tracks[slot].cueMs===cueMs)
+        return saved.tracks[slot].report;
+    return null;
+}
+function batchSnapshot(b,settings) {
+    const active=batchSlot(),startMs=settings.starts.a/1000;
+    const lengthMs=settings.span===null?null:Math.round(settings.span*1000);
+    const tracks=b.outputs.map((file,i)=>{
+        const cueMs=i===active?settings.starts.b/1000:Math.round(Number(variants[i].cue)*1000);
+        const parked=variants[i]?.saved;
+        const snapshot=i===active?comparisonSnapshot():
+            parked?.files.a===b.master && parked.files.b===file ? parked.snapshot : null;
+        const data=snapshot?.result;
+        if (!data || data.starts.a!==startMs*1000 || data.starts.b!==cueMs*1000 || snapshot.span!==settings.span)
+            return {cueMs,report:previousMap(b.saved,i,startMs,lengthMs,cueMs)};
+        if (!defaultPreview(snapshot)) throw Error('Custom preview');
+        // Parked identical recordings share one sequence of timestamps.
+        const timesUs=data.sequences.map(seq=>(seq||data.sequences[0]).map(frame=>frame.timeUs));
+        const pairs=data.pairs.map(p=>[p.reference,p.candidate,p.distance,p.mse]);
+        const gap=i===active?gapCursor():parked?.gap;
+        return {cueMs,report:{timesUs,pairs,position:pairs.length?snapshot.position:0,
+            ...(gap==null?{}:{gapStep:gap}),
+            skipped:data.skipped,truncated:data.truncated,seek:!!data.seek}};
+    });
+    const history=[...(b.saved?.history||[]),[active,tracks[active].report?.pairs.length||0,Date.now()]].slice(-24);
+    return {schema:'videobench.queue-review.v1',sha256:b.review.queue_sha256,active,startMs,lengthMs,
+        split:$('split').valueAsNumber,tracks,history};
+}
+function gapCursor() {
+    return gapStep ? $('review-timeline').valueAsNumber-1 : null;
+}
+function resumeGap(cursor) {
+    if (cursor==null || !review?.steps[cursor] || review.steps[cursor].pair!=null) return false;
+    reviewVisit(cursor);
+    return true;
+}
+function resumeBatchPosition(settings) {
+    const b=currentBatch(),i=batchSlot();
+    if (!b?.resume.delete(i) || !defaultPreview(settings)) return;
+    const old=previousMap(b.saved,i,settings.starts.a/1000,settings.span===null?null:Math.round(settings.span*1000),
+        settings.starts.b/1000);
+    if (!old?.pairs.length || old.seek!==!!result.seek || old.pairs.length!==result.pairs.length ||
+        !old.timesUs.every((times,k)=>times.length===result.sequences[k].length &&
+            times.every((t,n)=>t===result.sequences[k][n].timeUs)) ||
+        !result.pairs.every((p,n)=>p.reference===old.pairs[n][0] && p.candidate===old.pairs[n][1])) return;
+    $('split').value=b.saved.split;
+    if (old.gapStep==null) visit(old.position);
+    else resumeGap(old.gapStep);
+}
 const localFiles = {a:null,b:null};
 function comparisonFiles() {
     return localFiles.a && localFiles.b ? {...localFiles} : null;
@@ -476,7 +535,7 @@ function parkVariant() {
         });
         snapshot.result={...result,sequences:saved};
     }
-    item.saved={snapshot, pixels, files:completed.files, blob:files.b};
+    item.saved={snapshot, pixels, files:completed.files, blob:files.b, gap:gapCursor()};
 }
 async function unpackVariant({snapshot,pixels},signal) {
     const sequences=[];
@@ -494,6 +553,7 @@ async function unpackVariant({snapshot,pixels},signal) {
     return {...snapshot,result:{...snapshot.result,sequences}};
 }
 function clearVariants() {
+    batch=null;
     encodePair = null;
     variants = [];
     activeVariant = -1;
@@ -540,6 +600,7 @@ async function switchVariant(index) {
             }
             files.b=saved.blob;
             if (showComparison(snapshot,true)) {
+                resumeGap(saved.gap);
                 item.saved=null;
                 return;
             }
@@ -3408,7 +3469,10 @@ async function run(demo, inspect = false) {
         if (endFailed) throw new ClipError('The Mac decoder could not finish. No comparison was saved.');
         result = staged.data;
         present(demo, staged.skipped, staged.truncated, staged.seek, staged.identical, staged.partial);
-        if (settings) markComplete(settings);
+        if (settings) {
+            markComplete(settings);
+            if (completed) resumeBatchPosition(settings);
+        }
         task.commitReference?.();
         measured=result;
         if (!offer.hidden) $('extra-report').before(offer);
@@ -3679,7 +3743,7 @@ function mountMacTapes() {
         sides.forEach((s,i)=>{$('start-'+s).value=String(settings.startMs[i]/1000)});
         $('span').value=settings.lengthMs==null?'':String(settings.lengthMs/1000);
         if (queue) {
-            tapeShelf.bindReceipt(source[0],source.slice(1),queue,settings);
+            await tapeShelf.bindReceipt(source[0],source.slice(1),queue,settings);
             sync();
             return;
         }
@@ -4445,6 +4509,9 @@ function mountTapes() {
         save.disabled = busy || !canSave();
         open.disabled = quick.disabled = !!task;
         for (const button of dialog.querySelectorAll('button:not(#save-tape)')) button.disabled = busy;
+        const b=currentBatch();
+        $('queue-review').hidden=!b;
+        $('queue-review-forget').disabled=busy || !b?.saved;
         $('mac-save-tape').disabled=busy || !canSave() || sides.some(k=>isTransportPreview(localFiles[k]));
     }
     async function work(fn) {
@@ -4479,6 +4546,38 @@ function mountTapes() {
     // from filenames, a draft recipe, or two manually selected files.
     // The queue export is a local archive. Reopening must never start an
     // encoder, create a live score or change the current pair on a bad import.
+    async function loadReview(review) {
+        try {
+            return await queueReviewStorage('load',review.queue_sha256,review.tracks.length,desktop);
+        } catch { return false; }
+    }
+    function changeReview(save) {
+        work(async()=>{
+            const b=currentBatch();
+            if (!b) return;
+            let snapshot=null;
+            if (save) {
+                const settings=comparisonSettings();
+                if (!settings) return message('Check the start times and analysis length first.');
+                if (!defaultPreview(settings)) return message('Batch reviews need the original picture and scan settings.');
+                try { snapshot=batchSnapshot(b,settings); }
+                catch { return message('Return all encodes to the original picture and scan settings before saving.'); }
+            }
+            try {
+                await queueReviewStorage(save?'save':'clear',b.review.queue_sha256,b.outputs.length,desktop,snapshot);
+            } catch {
+                return message('Could not '+(save?'save':'remove')+' this review. Check local storage and reopen the verified export. Your previous save is unchanged.');
+            }
+            if (b!==currentBatch()) return;
+            b.saved=snapshot;
+            b.resume.clear();
+            renderReceipt({...b.review,variant:b.review.tracks[batchSlot()].id},b.settings,true);
+            message(save?'Review saved on this device. Reopen the same export to resume.':
+                'Review removed. The recordings and current comparison are unchanged.');
+        });
+    }
+    $('queue-review-save').onclick=()=>changeReview(true);
+    $('queue-review-forget').onclick=()=>changeReview(false);
     function renderReceipt(review,settings,expanded=false) {
         const box=$('tape-review');
         const details=el('details','');
@@ -4486,7 +4585,27 @@ function mountTapes() {
         const preview=settings.preview;
         const line=review.queue_sha256?'worker export':preview?coverageLine(preview):'no saved comparison';
         details.append(el('summary','TapeDeck · '+review.variant+' · '+line));
-        details.append(el('p','Saved cues · A '+settings.startMs[0]/1000+' s · B '+settings.startMs[1]/1000+
+        const saved=review.queue_sha256 && currentBatch()?.saved;
+        if (saved) {
+            const length=saved.lengthMs===null?'to end':saved.lengthMs/1000+' s';
+            details.append(el('strong','Saved review · A '+saved.startMs/1000+' s · '+length));
+            for (const [i,{cueMs,report}] of saved.tracks.entries()) {
+                const label=review.tracks[i].id+' · B '+cueMs/1000+' s · ';
+                if (!report) { details.append(el('p',label+'no saved comparison')); continue; }
+                const {timesUs:[a,b],pairs,position}=report;
+                const pair=pairs[position];
+                const lines=[pairs.length+' pairs',a.length+' / '+b.length+' pictures'];
+                if (report.gapStep!=null) lines.push('unpaired picture at step '+(report.gapStep+1));
+                else if (pair) lines.push('pair '+(position+1),'A '+a[pair[0]]/1e6+' s','B '+b[pair[1]]/1e6+' s',
+                    'hash distance '+pair[2]+'/64','preview MSE '+pair[3].toFixed(2));
+                if (report.seek) lines.push('approximate times');
+                for (const flag of ['skipped','truncated']) if (report[flag].some(Boolean))
+                    lines.push(flag+' on '+sides.filter((s,k)=>report[flag][k]).join(', ').toUpperCase());
+                details.append(el('p',label+lines.join(' · ')));
+            }
+            details.append(el('p','Saved history · '+saved.history.map(([i,n])=>review.tracks[i].id+' ('+n+' pairs)').join(' · ')));
+            details.append(el('p','Compare to refresh the pictures. The player returns to your saved pair when the times and pair map agree.'));
+        } else details.append(el('p','Saved cues · A '+settings.startMs[0]/1000+' s · B '+settings.startMs[1]/1000+
             ' s · '+(settings.lengthMs==null?'to end':settings.lengthMs/1000+' s')+'. Compare to measure the open files.'));
         if(preview) {
             const flags=[preview.seek?'Approximate seek times':'',
@@ -4512,7 +4631,14 @@ function mountTapes() {
         box.replaceChildren(details);
         box.hidden=false;
     }
-    function bindReceipt(master,outputs,review,settings) {
+    async function bindReceipt(master,outputs,review,settings,prior) {
+        let restoreFailed=false;
+        if (review.queue_sha256) {
+            const saved=prior===undefined?await loadReview(review):prior;
+            if (task || result || master!==localFiles.a || outputs[0]!==localFiles.b) return;
+            restoreFailed=saved===false;
+            batch={master,outputs,review,settings,saved:saved||null,resume:new Set(saved ? outputs.keys() : [])};
+        }
         queuePairs.set(master,new WeakSet(outputs));
         // Reuse the ordinary B slots and their parked comparisons. The
         // receipt follows the selected encode only with its own master.
@@ -4522,8 +4648,21 @@ function mountTapes() {
             item.review=expanded=>renderReceipt({...review,variant:id},settings,expanded);
             labelVariant(item,false);
         }
-        renderReceipt(review,settings);
+        const b=currentBatch(),saved=b?.saved;
+        if (saved) {
+            $('start-a').value=String(saved.startMs/1000);
+            $('span').value=saved.lengthMs===null?'':String(saved.lengthMs/1000);
+            for (const [i,item] of variants.entries()) item.cue=String(saved.tracks[i].cueMs/1000);
+            $('start-b').value=String(saved.tracks[0].cueMs/1000);
+            if (saved.active) await switchVariant(saved.active);
+            if (currentBatch()!==b || task || result) return;
+            $('split').value=saved.split;
+            sync();
+        }
+        renderReceipt(saved?{...review,variant:review.tracks[saved.active].id}:review,settings,!!saved);
         $('tab-report').click();
+        if (restoreFailed) return status('Export verified. Saved review unavailable. Showing original export settings.',true);
+        if (saved) return status('Saved review reopened. Compare to refresh pictures and resume at a matching pair.');
         status(outputs.length>1?'Verified '+outputs.length+' encodes. Switch on deck B and compare each with the master.':
             'Reopened '+review.variant+' with verified files and saved cues. Open TapeDeck in Report for the recipe and previous measurements.');
     }
@@ -4554,13 +4693,15 @@ function mountTapes() {
             if(ticket!==generation || !dialog.open || task)return;
             const {tape,review,media,outputs}=verified;
             if (review.queue_sha256) review.pinned=!!pin;
+            const prior=review.queue_sha256?await loadReview(review):null;
+            if(ticket!==generation || !dialog.open || task)return;
             const {settings}=tape;
             const card={originalFiles:true,decks:'ab',title:'TapeDeck '+review.variant,
                 a:String(settings.startMs[0]/1000),b:String(settings.startMs[1]/1000),
                 span:settings.lengthMs==null?'':String(settings.lengthMs/1000)};
             if(!await restore(media,card,outputs))return;
             $('library-pin').value='';
-            bindReceipt(media.a,outputs,review,settings);
+            await bindReceipt(media.a,outputs,review,settings,prior);
         });
     };
     async function restore(media,card,queueOutputs) {

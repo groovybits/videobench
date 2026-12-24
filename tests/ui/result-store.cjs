@@ -177,7 +177,31 @@ const code = path.resolve(__dirname,'../../lab/videobench/result-store.js');
             });
             return checks;
         },key);
+        await page.evaluate(async ()=>{
+            const {queueReviewStorage,validQueueReview}=await import('./result-store.js');
+            const verify=(ok,label)=>{ if (!ok) throw Error(label); };
+            const key='1'.repeat(64), other='2'.repeat(64);
+            const io=(op,state)=>queueReviewStorage(op,key,1,null,state);
+            const report={timesUs:[[0,40000,80000],[0,40000]],pairs:[[0,0,0,0],[2,1,3,2.5]],position:1,
+                skipped:[false,false],truncated:[false,true],seek:false,gapStep:1};
+            const review={schema:'videobench.queue-review.v1',sha256:key,active:0,startMs:0,lengthMs:null,
+                split:42,tracks:[{cueMs:0,report}],history:[[0,2,123456]]};
+            verify(await io('load')===null,'first load');
+            verify((await indexedDB.databases()).every(row=>row.name==='other-storage'),'no review database before first save');
+            await io('save',review);
+            verify(await queueReviewStorage('load',other,1,null)===null,'wrong receipt digest');
+            verify(!validQueueReview(review,key,2),'wrong track count');
+            for (const bad of [{position:2},{gapStep:5},{path:'private.mp4'},{skipped:[1,false]},
+                {timesUs:[[1,1],[1]]},{pairs:[[0,0,0,0],[0,1,1,1]]},{pairs:[[0,0,0,0],[2,1,65,0]]},
+                {pairs:[[0,0,0,0],[2,1,0,Infinity]]}]) {
+                const changed={...review,tracks:[{cueMs:0,report:{...report,...bad}}]};
+                verify(await io('save',changed).then(()=>false,()=>true),'bad report accepted');
+            }
+            verify(JSON.stringify(await io('load'))===JSON.stringify(review),'invalid save replaced original');
+            await io('clear');
+            verify(await io('load')===null,'removed review');
+        });
         assert.deepEqual(errors,[]);
-        console.log('PASS full-byte identities, settings, abort, explicit persistence and '+count+' storage checks');
+        console.log('PASS full-byte identities, settings, abort, explicit persistence, batch review isolation and '+count+' storage checks');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode=1; });

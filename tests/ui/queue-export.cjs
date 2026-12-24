@@ -88,6 +88,80 @@ run(async p=>{
     await q('results').waitFor();
     await check(0);
     assert.equal(await q('timeline').inputValue(),'41');
+
+    // A fresh page must re-verify the export before restoring its review.
+    // The selected encode, wipe and cursors must survive independently.
+    const reopen=async()=>{
+        await p.reload();
+        await open();
+        if (!await q('library-pin').isVisible()) await p.locator('#library-open summary').click();
+        await q('library-pin').fill(receipt.sha256);
+        await q('library-folder').setInputFiles(folder);
+        await q('tape-window').waitFor({state:'hidden'});
+        await q('tape-review').locator('summary').waitFor();
+    };
+    await q('variant').selectOption('1');
+    await q('results').waitFor();
+    await check(1);
+    await q('timeline').fill('73');
+    await q('split').fill('64');
+    await open();
+    await q('queue-review-save').click();
+    await q('tape-message').filter({hasText:'Review saved'}).waitFor();
+    await q('close-tapes').click();
+    await reopen();
+    await check(1);
+    assert.equal(await q('split').inputValue(),'64');
+    assert(await q('results').isHidden());
+    assert.match(await q('tape-review').innerText(),/120 pairs/);
+    assert.match(await q('tape-review').innerText(),/pair 73\b/i);
+    await q('variant').selectOption('2');
+    assert.equal(await q('start-b').inputValue(),'0.5');
+    await q('variant').selectOption('0');
+    await check(0);
+    assert(await q('results').isHidden());
+    assert.match(await q('tape-review').innerText(),/120 pairs/);
+    assert.match(await q('tape-review').innerText(),/pair 41\b/i);
+    await measure();
+    assert.equal(await q('timeline').inputValue(),'41');
+    assert.equal(await q('position').innerText(),position);
+    // A new cue changes the comparison. Do not jump to B2's old cursor.
+    await q('variant').selectOption('1');
+    await check(1);
+    assert(await q('results').isHidden());
+    await q('start-b').fill('0.5');
+    await q('compare').click();
+    await q('results').waitFor({timeout:45000});
+    // A later B cue legitimately starts with unpaired pictures on A.
+    assert.equal(await q('timeline').inputValue(),'0');
+    assert.equal(await q('review-timeline').inputValue(),'1');
+    assert(await q('gap-badge').isVisible());
+    await q('review-timeline').fill('3');
+    assert(await q('gap-badge').isVisible());
+    await open();
+    await q('queue-review-save').click();
+    await q('tape-message').filter({hasText:'Review saved'}).waitFor();
+    await q('close-tapes').click();
+    await reopen();
+    assert.equal(await q('start-b').inputValue(),'0.5');
+    assert.match(await q('tape-review').innerText(),/unpaired picture at step 3/i);
+    await q('compare').click();
+    await q('results').waitFor({timeout:45000});
+    assert.equal(await q('review-timeline').inputValue(),'3');
+    assert.equal(await q('timeline').inputValue(),'0');
+    assert(await q('gap-badge').isVisible());
+    await open();
+    await q('queue-review-forget').click();
+    await q('tape-message').filter({hasText:'Review removed'}).waitFor();
+    await q('close-tapes').click();
+    await reopen();
+    await q('tape-review').locator('summary').click();
+    await check(0);
+    assert(await q('results').isHidden());
+    assert.doesNotMatch(await q('tape-review').innerText(),/120 pairs|pair (41|73)\b/i);
+    await q('variant').selectOption('2');
+    await check(2);
+    console.log('PASS queue restart · B2 selection, split, independent cues and cursors · measurements require compare · changed cue starts fresh · removal survives reload');
     await q('clear').click();
     assert(await q('tape-review').isHidden());
     // Reuse the exact files via the desktop bridge contract. Select B by its
@@ -95,6 +169,7 @@ run(async p=>{
     await p.addInitScript(()=>{
         window.grants=[];
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(m) {
+            if (m.op==='loadQueueReview') return null;
             if (m.op!=='select') throw Error('Opening a folder cannot start '+m.op);
             if (m.name) window.grants.push([m.side,m.name,m.slot??null]);
             return true;
