@@ -98,10 +98,20 @@ async function explain({model,question,evidence,style='plain',instructions='',se
         typeof reply.message?.content!=='string') return null;
     const response=JSON.parse(reply.message.content);
     if (typeof response?.answer!=='string' || Object.keys(response).length!==1) return null;
-    const answer=checkedAnswer(response.answer,evidence);
+    const answer=checkedAnswer(response.answer,focusedEvidence(question,evidence,instructions),question);
     if (!answer || !(grounded || transport)) return answer;
     if (figures(answer).length || /\b(?:higher|lower|larger|smaller) than\b/i.test(answer)) return null;
     return manual || question.trim()?lead+' '+answer:answer;
+}
+const interpretationLimits='Preview sampling cannot prove or rule out frame loss. Do not predict playback. '+
+    'A/V drift measures change in B sound timing relative to picture since the first usable window. Absolute sync, speed and quality are unknown from drift. '+
+    'A file bitrate saving measures data use, not compression efficiency or quality. Discuss VMAF only if asked or scored. It measures quality on corresponding pictures even when pixels differ. ';
+// Keep unrelated numbers out of a focused timing question. A combined
+// question or custom instructions still gets the complete measured report.
+function focusedEvidence(question,evidence,instructions) {
+    if (instructions || !/\b(?:sync|drift|timing)\b/i.test(question) ||
+        /\b(?:efficiency|compress\w*|bit\s?rate|size|quality|VMAF|frames?|pairs?|gaps?|transport|packets?|programs?|PIDs?)\b/i.test(question)) return evidence;
+    return evidence.split('\n',1)[0].match(/Relative A\/V drift estimate\..*?(?= Unpaired pictures| MPEG-TS |$)/)?.[0] || evidence;
 }
 function ollamaPrompt({model,question,evidence,style,instructions},size=''){
     const compression=/\b(?:compression|efficiency|bit\s?rate|file size|smaller|savings?)\b/i.test(question) &&
@@ -122,7 +132,7 @@ function ollamaPrompt({model,question,evidence,style,instructions},size=''){
         'Do not restate the report, name the decks, cite numbers, predict quality or claim you saw the video.':
         'Explain this video report in plain English. Answer the question in two or three short sentences. '+
         'Quote the supplied measurements exactly. Do not invent numbers, causes, playback observations or test results. '+
-        'Preview gaps alone cannot establish lost frames. VMAF compares corresponding pictures even when compression changes their pixels. '+
+        interpretationLimits+
         'If evidence is missing say what is unknown. End with a useful check. No commands, markup or links.';
     const facts=transport?[
         'The measured counts are displayed separately.',
@@ -136,7 +146,7 @@ function ollamaPrompt({model,question,evidence,style,instructions},size=''){
         lead.includes('VMAF NEG')?'A VMAF score is available for matched pictures.':'There is no VMAF score yet.',
         lead.includes('Unpaired pictures')?'Some pictures have no match.':'',
         'How should I inspect fast motion and fine textures for compression artifacts? Mention visible details only.'
-    ].join(' '):evidence;
+    ].join(' '):focusedEvidence(question,evidence,instructions);
     const messages=[{role:'system',content:prompt+styleHint(style)+guidance(instructions)},
         {role:'user',content:'Question: '+(question.trim() || 'Summarize the results.')+'\nMeasured evidence:\n'+facts}];
     return {messages,grounded,transport,lead};
@@ -145,7 +155,8 @@ function ollamaPrompt({model,question,evidence,style,instructions},size=''){
 // Ask the built-in writer to interpret it without regenerating its numbers.
 function localPrompt(question,evidence,instructions) {
     const lead=evidence.split('\n',1)[0];
-    if (question.trim() || instructions.trim() || !lead || lead.length>850) return {question,evidence};
+    if (question.trim() || instructions.trim() || !lead || lead.length>850)
+        return {question,evidence:focusedEvidence(question,evidence,instructions)};
     const context=[];
     if (lead.includes('average file bitrate')) {
         const direction=lead.includes('lower than')?'lower than':lead.includes('higher than')?'higher than':'about the same as';
@@ -160,10 +171,10 @@ function localPrompt(question,evidence,instructions) {
     if (lead.includes('MPEG-TS ')) context.push('The transport scan includes packet counts.');
     if (!context.length) return {question,evidence};
     return {lead,evidence:context.join(' '),
-        question:'Explain what this means for the viewer and suggest one specific check. Use no numbers. Do not assume a fault or claim you viewed the recordings.'};
+        question:'Suggest one specific check and explain why. Use no numbers. Do not predict playback, assume a fault or claim you viewed the recordings.'};
 }
 function localReply(text,request) {
-    const verified=checkedAnswer(text,request.evidence);
+    const verified=checkedAnswer(text,request.evidence,request.question);
     if (!request.lead || !verified) return verified;
     return request.lead+' '+verified;
 }
@@ -177,9 +188,53 @@ export function previewRequest(mode,model,question,evidence,style,instructions,s
     return 'Operator instructions\n'+(instructions || 'Default report summary')+
         '\nStyle · '+style+'\nQuestion\n'+(question || 'Summarize the results.')+'\nMeasured evidence\n'+evidence;
 }
+// Keep independent measurements together even when one is missing or a
+// writer is unavailable. The report owns the figures and their direction.
+export function jointReading(question,facts) {
+    if (!/\b(?:compress\w*|efficien\w*|bit[- ]?rates?|file sizes?|savings?|smaller)\b/i.test(question) ||
+        !/\b(?:drift|sync|synchroni[sz]ation|lip[- ]?sync|(?:audio|sound|a\/v) (?:timing|offset|delay))\b/i.test(question)) return null;
+    const lead=facts.split('\n',1)[0];
+    const rate=lead.includes('average file bitrate');
+    const timing=lead.includes('Relative A/V drift estimate.');
+    const change=lead.match(/Largest relative change ([+−-])([\d.]+) ms/);
+    const interpretation=[];
+    if (rate) interpretation.push('Bitrate measures data use. Judge detail on matched pictures.');
+    if (timing) {
+        if (Number(change?.[2])>0) interpretation.push('At that point B’s sound moved '+(change[1]==='+'?'later':'earlier')+
+            ' relative to its picture compared with the first usable window.');
+        interpretation.push('Relative drift cannot establish absolute lip sync or show that compression caused a change.');
+    }
+    const missing=missingReading(question,facts,true);
+    return {
+        lead:[lead,...interpretation,missing].filter(Boolean).join(' '), missing,
+        check:'Compare the first and last usable windows in A/V sync. Inspect fast motion for lost detail.',
+        instructions:'Suggest a specific check to distinguish timing changes from picture detail loss. '+
+            'Start with an action verb. Use one short sentence without numbers. Do not assume a fault.',
+        context:'The report already shows the file rate and relative sound timing. '+
+            (change && Number(change[2])>0?'Relative sound timing varied across the usable windows. ':
+             'The operator can compare usable sound windows. ')+
+            (lead.includes('VMAF NEG')?'Picture quality was scored on matched pairs.':'The preview can be inspected for detail loss.')
+    };
+}
+// Preview and send the same measured context. Leave the original question
+// and any custom operator prompt intact.
+export function reportRequest(question,evidence,instructions) {
+    const joint=!instructions && jointReading(question,evidence);
+    if (!joint || joint.missing) return {evidence,instructions};
+    return {evidence:joint.context,instructions:joint.instructions};
+}
+// The normal writer checks run first. Only use a short practical suggestion
+// alongside this answer unless the operator provided custom instructions.
+export function jointReply(reading,written,custom=false) {
+    const use=!!written && !reading.missing && (custom ||
+        /^(?:Compare|Inspect|Listen|Check|Watch|Review|Play|Look|Examine) [^.!?\n\d]{12,190}[.!]?$/i.test(written) &&
+        /\b(?:motion|texture|edges?|detail|pictures?|sound|timing|windows?|speech|sync|voice|audio|frames?)\b/i.test(written));
+    const advice=use?written:reading.missing?'':reading.check;
+    return {answer:[reading.lead,advice].filter(Boolean).join(' '),generated:use};
+}
 // Route questions about missing measurements before any local or paired
 // writer sees the report. A preview count cannot establish transport or sync.
-export function missingReading(question,facts) {
+export function missingReading(question,facts,needRateAndTiming=false) {
     const missing=[];
     const transport=/\b(?:programs?|pids?|packets?|mpts|spts|mux|transport stream|mpeg[- ]ts)\b/i;
     if (transport.test(question)) {
@@ -189,15 +244,62 @@ export function missingReading(question,facts) {
                  (/\bpids?\b/i.test(question) && !/\b\d+ PIDs?\b/i.test(facts)))
             missing.push('The scan has no count for the requested programs or PIDs. Check the program map in MPEG-TS.');
     }
-    if (/\b(?:drift|sync|synchronization|lip[- ]?sync|audio (?:offset|delay))\b/i.test(question) &&
+    if ((needRateAndTiming || /\b(?:drift|sync|synchronization|lip[- ]?sync|audio (?:offset|delay))\b/i.test(question)) &&
         !facts.includes('Relative A/V drift estimate.'))
-        missing.push('A/V drift is unknown. Measure audio on both decks and check A/V sync for a relative timing estimate.');
-    if (/\b(?:bitrate savings|compression efficiency|how much (?:smaller|bitrate)|file size savings)\b/i.test(question) &&
+        missing.push(facts.includes('Audio measured on A and B.')?
+            'A/V drift is unknown. Both soundtracks were measured. Check A/V sync for usable windows with distinct shared sound and stable picture timing.':
+            'A/V drift is unknown. Measure audio on both decks and check A/V sync for a relative timing estimate.');
+    if ((needRateAndTiming || /\b(?:bitrate savings|compression efficiency|how much (?:smaller|bitrate)|file size savings)\b/i.test(question)) &&
         !facts.includes('average file bitrate'))
         missing.push('Bitrate savings are unknown. Compare two complete local files of similar duration with matching pictures.');
     return missing.join(' ');
 }
-function checkedAnswer(answer,evidence) {
+// A model can repeat the right numbers while changing what they measure.
+// Check each statement separately so advice can still discuss uncertainty.
+function misreadsReport(text,evidence,question) {
+    // Small writers sometimes echo their instructions instead of answering.
+    if (text.includes('Discuss VMAF only if asked or scored.')) return true;
+    const preview=/preview|unpaired|callback|unmatched|no verified partner/i.test(evidence);
+    const timing=/relative (?:timing|a\/v drift)/i.test(evidence);
+    const transportOnly=/MPEG-TS [AB] ·|transport scan/i.test(evidence) &&
+        !/Full-file VMAF|quality measurement compares/i.test(evidence) &&
+        !/\b(?:VMAF|quality|compression)\b/i.test(question);
+    const change=evidence.match(/\bchange ([+−-]?\d+(?:\.\d+)?)\s*ms\b/i);
+    const caveat=/\b(?:cannot|can't|do(?:es)? not|doesn't|don't) (?:necessarily )?(?:prove|establish|mean|confirm|indicate|imply|guarantee|tell|determine|rule out|show)\b|\bnot possible to (?:tell|determine|verify)\b/i;
+    const advice=/\b(?:check|inspect|test|look|listen|watch|verify|see) (?:for|whether|if)\b/i;
+    const lost=/\b(?:frames?|pictures?)\s+(?:(?:are|were|have been|was|is)\s+)?(?:missing|lost|dropped|skipped|improperly recorded)\b|\b(?:missing|drop|dropped|lost|skipped) (?:frames?|pictures?)\b|\b(?:no|zero|confirmed) frame loss\b|\b(?:encoder?|file|recording) (?:missed|dropped|lost|skipped) \d+ frames?\b/i;
+    const smooth=/\b(?:smoothly|smooth playback|stutter[- ]free|without (?:interruptions|stutters?))\b/i;
+    for (const line of text.split(/[!?\n;]|\.(?!\d)|,\s+(?:but|and)\s+/i)) {
+        // Coverage is a count. The last observed offset is not the change.
+        if (/\bVMAF scores? (?:is|are|was|were) \d+\s*\/\s*\d+/i.test(line)) return true;
+        const delta=line.match(/\bchange(?:d)? (?:of |by |is |was )?([+−-]?\d+(?:\.\d+)?)\s*(?:ms|milliseconds?)\b/i);
+        if (change && delta && figures(change[1])[0]!==figures(delta[1])[0]) return true;
+        if (transportOnly && /\b(?:check|inspect|compare|run|look at) (?:the )?VMAF\b/i.test(line)) return true;
+        if (caveat.test(line) || advice.test(line)) continue;
+        // Preserve the direction of the measured comparison. Swapping the
+        // denominator changes both the meaning and magnitude of a percentage.
+        if (/\bB[’']s average file bitrate is/i.test(evidence) &&
+            /\bA[’']s (?:average )?(?:file )?bitrate (?:is|was) [\d.]+%\s*(?:higher|lower)\b/i.test(line)) return true;
+        if (timing && /\bB moved from .+? relative to A\b/i.test(evidence) &&
+            /\bA moved from .+? relative to B\b/i.test(line)) return true;
+        if (timing && /\b(?:playback |video |audio )?speed\b/i.test(line) &&
+            /\b(?:changed|increased|decreased|milliseconds?|ms)\b/i.test(line)) return true;
+        if (/\bcompression efficiency is measured by (?:the )?(?:file )?bitrate\b/i.test(line)) return true;
+        if (transportOnly && !timing && /\b(?:check|inspect|measure) (?:the )?(?:relative )?A\/V drift\b/i.test(line)) return true;
+        if (/\bcompression efficiency\b.{0,25}\d[\d.]*\s*%/i.test(line)) return true;
+        if (timing && /\bdrift\b/i.test(line) && /\b(?:bitrate|quality)\b/i.test(line) &&
+            !/\b(?:not|independent|separate|unrelated)\b/i.test(line) &&
+            /\b(?:indicat\w*|impl\w*|compar\w*|determines?|show\w*|predict\w*)\b/i.test(line)) return true;
+        if (timing && /\b(?:are|is|were|was) (?:perfectly )?(?:synchronized|in sync)\b/i.test(line)) return true;
+        if (smooth.test(line) && /\b(?:expect|guarantee[sd]?|will|should|plays?|can)\b/i.test(line)) return true;
+        if (preview && (lost.test(line) || /\bVMAF\b.*\bmeasure(?:s|ment)? (?:of )?frame loss\b/i.test(line))) return true;
+        if (timing && /\b(?:video|audio|picture|soundtrack|sound)\b/i.test(line) &&
+            (/\b(?:ahead of|behind|delayed by|faster than|slower than|leads|lags|out of sync)\b/i.test(line) ||
+             /\baudio quality\b.{0,40}\b(?:lower|higher|better|worse)\b/i.test(line))) return true;
+    }
+    return false;
+}
+function checkedAnswer(answer,evidence,question) {
     if (typeof answer!=='string' || typeof evidence!=='string') return null;
     const text=answer.trim();
     if (!text || text.length>1200 || /[<>]/.test(text) || privateText.test(text)) return null;
@@ -211,10 +313,7 @@ function checkedAnswer(answer,evidence) {
         (/relative (?:timing|a\/v drift)/i.test(evidence) && /\b(?:frame ?rate|fps)\b/i.test(text))) return null;
     if (/\b(?:bitrate|file size)\b/i.test(evidence) &&
         /\d+(?:\.\d+)?\s*%\s*(?:more|less)\s+efficient\b/i.test(text)) return null;
-    // A warning against inferring lost frames is useful, a claim of loss isn't.
-    const claims=text.replace(/\b(?:do(?:es)? not|cannot|can't|doesn't|don't) (?:necessarily )?(?:prove|establish|mean|confirm|indicate|imply) (?:that )?(?:there (?:are|were) )?(?:any )?(?:lost|missing|dropped) (?:frames?|pictures?)\b/gi,'');
-    if (/(?:unpaired|callback|unmatched|no verified partner)/i.test(evidence) &&
-        /\b(?:frames?|pictures?)\s+(?:(?:are|were|have been|was|is)\s+)?(?:missing|lost|dropped|skipped|improperly recorded)\b|\b(?:missing|dropped|lost) (?:frames?|pictures?)\b/i.test(claims)) return null;
+    if (misreadsReport(text,evidence,question)) return null;
     if (/MPEG-TS [AB] ·/.test(evidence) && /VMAF.{0,60}packet loss|packet loss.{0,60}VMAF/i.test(text))return null;
     const supplied=new Set(figures(evidence));
     // A tiny model may relabel a packet count as a program count. Check
@@ -461,7 +560,7 @@ export function mountPairedService($,noteKey) {
         ranking=null;
         if(controller.signal.aborted || mode.value!=='paired-text')return null;
         if(reply?.failure===401 || reply?.failure===410)reset('Pairing expired. Restart the private server for a new code.');
-        return checkedAnswer(reply?.answer,evidence);
+        return checkedAnswer(reply?.answer,evidence,question);
     },async rank(items,event) {
         if(!token || !event?.isTrusted || mode.value!=='paired' || ranking)return null;
         const keys=items.map(noteKey);
@@ -693,7 +792,7 @@ export async function browserAnswer(question,evidence,signal,style='plain',instr
             session=await engine.create({...options,signal,initialPrompts:[{role:'system',content:
                 'Explain a video comparison in two or three short sentences of plain English. '+
                 'Use only the supplied measurements. Quote numbers exactly. State what is unknown. '+
-                'Preview gaps alone cannot establish lost frames. Discuss VMAF only if requested or scored. It compares corresponding pictures even when their pixels differ. '+
+                interpretationLimits+
                 'Suggest a useful check. No markup, links or commands.'+styleHint(style)+guidance(instructions)}]});
             if (signal.aborted) return null;
             signal.addEventListener('abort',dispose,{once:true});

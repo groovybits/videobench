@@ -52,7 +52,8 @@ run(async(p,fixture)=>{
     assert.equal(await el('timeline').inputValue(),cursor);
     assert.equal(await p.evaluate(()=>window.newWorkers),0);
     assert(await el('download').isEnabled());
-    await click('tab-audio');
+    await el('report-sound').getByRole('button',{name:'Audio measured · A + B · Open levels'}).click();
+    assert(await el('bay-audio').isVisible());
     assert(await p.getByRole('button',{name:/Save B levels/}).isVisible());
     await click('tab-report');
     await open();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Exercise the installed-browser-model path without model files or network.
 import assert from 'node:assert/strict';
-import {browserAnswer,missingReading} from '../../lab/videobench/report-model.js';
+import {appleAnswer,browserAnswer,missingReading,jointReading,jointReply,reportRequest,validGuidance} from '../../lab/videobench/report-model.js';
 import {modelOptions} from '../../lab/videobench/experiment.js';
 
 const preview='Preview matched 120 pairs.';
@@ -12,6 +12,31 @@ assert.equal(missingReading('How many PIDs?', 'MPEG-TS A · 137 packets, 3 progr
 assert.equal(missingReading('What is the drift?', 'Relative A/V drift estimate. +32 ms.'),'');
 const ask='Summarize the compression efficiency';
 const facts='B’s average file bitrate is 25.0% lower than A’s. Preview matched 3150 pairs.';
+assert.match(missingReading('Check drift','Audio measured on A and B.'),/Both soundtracks were measured/);
+assert.doesNotMatch(missingReading('Check drift','Audio measured on A and B.'),/Measure audio/);
+const mixed='How do compression efficiency and A/V drift compare?';
+const jointDrift='Relative A/V drift estimate. Largest relative change +125.0 ms at A 1.700 s · 6 of 9 windows usable.';
+const both=jointReading(mixed,facts+' '+jointDrift+'\nFurther readings');
+assert.equal(both.missing,'');
+assert.deepEqual(reportRequest(mixed,facts+' '+jointDrift,''),{evidence:both.context,instructions:both.instructions});
+assert.deepEqual(reportRequest(mixed,facts+' '+jointDrift,'Keep it brief'),{evidence:facts+' '+jointDrift,instructions:'Keep it brief'});
+assert.deepEqual(reportRequest(ask,facts,''),{evidence:facts,instructions:''});
+assert.equal(jointReply(both,'Compare, Inspect or Listen.').generated,false);
+assert.ok(validGuidance(both.instructions));
+assert.match(both.lead,/25\.0% lower.*\+125\.0 ms.*moved later.*absolute lip sync/);
+assert.doesNotMatch(both.lead,/Further readings/);
+assert.match(jointReading(mixed,facts+' '+jointDrift.replace('+','−')).lead,/moved earlier/);
+assert.doesNotMatch(jointReading(mixed,facts+' Relative A/V drift estimate. No relative change in usable windows.').lead,/moved/);
+assert.match(jointReading('Compare bitrate and audio timing',facts).lead,/25\.0% lower.*drift is unknown/);
+assert.match(jointReading(mixed,jointDrift).lead,/125\.0 ms.*Bitrate savings are unknown/);
+assert.match(jointReading(mixed,preview).missing,/drift is unknown.*Bitrate savings are unknown/);
+assert.equal(jointReading(ask,facts),null);
+assert.equal(jointReading('How is the A/V drift?',facts),null);
+assert.equal(jointReply(both,null).generated,false);
+assert.equal(jointReply(both,'Drift is 25% worse.').generated,false);
+assert.equal(jointReply(both,'Inspect edges in moving scenes.').generated,true);
+assert.equal(jointReply(both,'Check both readings together.',true).generated,true);
+assert.equal(jointReply(jointReading(mixed,facts),'Inspect fast motion.').generated,false);
 const answer='B’s file bitrate is 25% lower. Check picture quality before choosing the smaller file.';
 let requests=0,checks=0,created=0,destroyed=0,seen='';
 globalThis.fetch=async()=>{requests++;throw Error('no network');};
@@ -71,6 +96,65 @@ for (reply of ['VMAF does not require identical pictures.',
 }
 reply='Unpaired pictures do not prove dropped frames.';
 assert.equal(await browserAnswer('What do these gaps mean?','Unpaired pictures.'),reply);
+// The native bridge and browser writer must reject the same bad claims.
+// Keep qualified advice, matching measurements and explicit operator questions.
+const transport='MPEG-TS A · 120 packets, 3 programs, 8 PIDs.';
+const drift='Relative A/V drift estimate. B moved from +10 ms to +35 ms relative to A. Change +25 ms.';
+const gaps='Preview matched 95 pairs. Browser callbacks missed 1 on A.';
+globalThis.webkit={messageHandlers:{videoBenchCapture:{async postMessage(request){
+    assert.equal(request.op,'answerReport');
+    return reply;
+}}}};
+for (const writer of [browserAnswer,appleAnswer]) {
+    for (const [question,evidence,bad] of [
+        ['Any gaps?',gaps,'No drop frames were detected.'],
+        ['Any gaps?',gaps,'The encoder missed 1 frame.'],
+        ['Any gaps?',gaps,'No frames were dropped. Check for gaps.'],
+        ['Any gaps?',gaps,'Check for gaps. The encoder dropped frames.'],
+        ['Any gaps?',preview,'No frame loss occurred.'],
+        ['',preview,'The viewer can expect the video to play smoothly without interruptions.'],
+        ['',preview,'This guarantees stutter-free playback.'],
+        ['What should I check?',transport,'Check the VMAF for mismatches.'],
+        ['Explain drift.',drift,'The audio on B is 25 milliseconds slower than on A.'],
+        ['Explain drift.',drift,'The video from A was ahead of the video from B.'],
+        ['Explain drift.',drift,'Audio quality on B is lower than A.'],
+        ['Explain drift.',drift,'The drift shows a change of +35 ms.'],
+        ['Explain drift.',drift,'The video on B was delayed by 25 ms.'],
+        ['Explain drift.',drift,'The recordings are synchronized.'],
+        ['Explain drift.',drift,'Playback speed changed by 25 milliseconds.'],
+        ['Explain drift.',drift,'A moved from +10 ms to +35 ms relative to B.'],
+        ['Compare rates.',"B’s average file bitrate is 50% lower than A’s.","A's bitrate is 50% higher than B's."],
+        ['Compare rates.',facts,'Compression efficiency is measured by the file bitrate.'],
+        ['Explain drift.',drift,'Discuss VMAF only if asked or scored.'],
+        ['What should I check?',transport,'Check the relative A/V drift.'],
+        ['Explain compression.',facts,'Compression efficiency is 25% lower.'],
+        ['Explain drift and quality.',drift,'A/V drift indicates a difference in quality.'],
+        ['Explain quality.','Full-file VMAF scored 95/96.','VMAF scores are 95/96.']
+    ]) {
+        reply=bad;
+        assert.equal(await writer(question,evidence),null,bad);
+    }
+    for (const [question,evidence,good] of [
+        ['Any gaps?',gaps,'We cannot tell whether frames were dropped.'],
+        ['Any gaps?',gaps,'Inspect for dropped frames near the gap.'],
+        ['What should I check?',transport,'Check the program map for video and audio PIDs.'],
+        ['Can I use VMAF?',transport,'Use VMAF to compare pictures with a reference.'],
+        ['Explain drift.',drift,'Check whether audio leads the picture.'],
+        ['Explain drift.',drift,'The relative timing changed by +25 ms.'],
+        ['Explain drift.',drift,'B moved from +10 ms to +35 ms relative to A.'],
+        ['Compare rates.',"B’s average file bitrate is 50% lower than A’s.","B's bitrate is 50% lower than A's."],
+        ['How reliable?',preview,'This does not guarantee smooth playback.']
+    ]) {
+        reply=good;
+        assert.equal(await writer(question,evidence),good,good);
+    }
+}
+reply='The measured drift changed by +25 ms.';
+assert.equal(await browserAnswer('Explain drift.',facts+' '+drift),reply);
+assert(seen.includes(drift) && !seen.includes('bitrate'));
+assert.equal(await browserAnswer('Compare bitrate and drift.',facts+' '+drift),reply);
+assert(seen.includes(drift) && seen.includes('bitrate'));
+delete globalThis.webkit;
 reply=answer;
 assert.equal(await browserAnswer('',facts,undefined,'plain','Explain the file rate.'),answer);
 assert(seen.includes('Summarize the results.') && seen.includes(facts));

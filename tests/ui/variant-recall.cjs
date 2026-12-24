@@ -54,6 +54,7 @@ async function compare(p,fixture) {
     for (let slot=0;slot<6;slot++) {
         if (slot) await select(slot);
         assert.equal(await text('count'),'');
+        assert.equal(await el('report-sound').textContent(),'','no audio link from a previous encode');
         if (slot===2) await input('start-b',.125);
         await click('compare');
         await done();
@@ -98,6 +99,10 @@ async function compare(p,fixture) {
         const {ui,button,report}=records[slot];
         assert.equal(await el('sync-panel').textContent(),ui['sync-panel'],'sync cursor before opening the tab');
         assert(await el('results').isVisible(),'report should already be visible');
+        if (slot===0) {
+            const link=el('report-sound').getByRole('button',{name:'Audio measured · A + B · Open levels'});
+            assert(await link.isVisible(),'restore the measured audio link on picker input');
+        }
         const after=await inspect(false);
         for (const key of Object.keys(ui)) assert.deepEqual(after[key],ui[key],'slot '+slot+' '+key);
         assert.equal(await csv(el(button)),report);
@@ -119,7 +124,8 @@ async function compare(p,fixture) {
     await p.locator('#ratings summary').first().click();
     assert.equal(await csv(p.getByRole('button',{name:'Save ratings CSV'})),firstVote);
     await p.getByRole('button',{name:'Undo last'}).click();
-    await click('tab-audio');
+    await el('report-sound').getByRole('button').click();
+    assert(await el('bay-audio').isVisible());
     assert.equal(await csv(p.getByRole('button',{name:/Save B levels/})),audio);
     await click('tab-report');
     await select(1);

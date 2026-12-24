@@ -115,7 +115,10 @@ enum NativeNoteModel {
                 Answer a question about a video comparison in two or three short sentences.
                 \(style?.instruction ?? "Use plain English.")
                 Use only the measured evidence and quote numbers exactly. Say when evidence is missing.
-                Preview gaps alone do not prove lost frames. VMAF only covers matched pictures.
+                Preview sampling cannot prove or rule out frame loss. Do not predict playback.
+                Drift measures change in B sound timing relative to picture since the first usable window.
+                Absolute sync, speed and quality are unknown from drift. File bitrate measures data use only.
+                Discuss VMAF only if asked or scored. It measures picture quality on matched pairs.
                 Suggest a useful check. No links, markup or commands.
                 """)
             let prompt = Self.prompt(question: question, evidence: evidence, instructions: instructions)

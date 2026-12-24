@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.5.8 · Perception Studio 0.5.0
+
+* Switch back to a saved comparison and open **Audio** to see its readings. Playback gives the first picture at a gap more time to load.
+* Ask **LLM AI 🧠** about bitrate and A/V drift together. The answer keeps the measured values visible, explains relative timing and identifies missing readings. When a needed measurement is missing, the app skips the model request.
+* Distinguish preview sampling gaps from proven frame loss. Check model suggestions against the report before acting on them.
+
 ## VideoBench 0.5.7 · Perception Studio 0.5.0
 
 * In **File → Live Input** on Mac, enable **Retry once** to reopen a feed after an early SRT close, an expired rolling HLS segment or a confirmed interruption on an explicitly live RTSP stream. The [command-line receiver](tools/live-sample/README.md) uses the same rules. Only the new attempt supplies the recording.

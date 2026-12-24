@@ -1,12 +1,12 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio051';
 import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio054';
-import { missingReading, previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio054';
+import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio058';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
-import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio051';
+import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio058';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio051';
 import { mountConsole, readout } from './console.js?v=studio051';
@@ -526,6 +526,9 @@ function showComparison(snapshot,parked=false) {
     desk.update(picturePosition,true);
     signals.update(picturePosition);
     markComplete(comparisonSettings(),snapshot.ratings,parked);
+    // Restore the link from this result only, without starting another scan.
+    const sound=measuredAudio(data);
+    if (sound) reportLine('report-sound',sound,'audio');
     sync();
     desk.refresh();
     return true;
@@ -1658,13 +1661,17 @@ function updatePromptPreview() {
     const prefs=promptPreferences();
     const show=writerMode(mode) && $('prompt-settings').open;
     $('prompt-status').textContent=prefs?'':'Check your values and remove links, paths and filenames.';
-    $('prompt-preview').textContent=show && prefs?previewRequest(mode,$('ollama-model').value,
-        $('gsi-question').value.trim(),reportFacts(readings()),$('gi-style').value,prefs.instructions,prefs.settings):'';
+    if (!show || !prefs) { $('prompt-preview').textContent=''; return; }
+    const question=$('gsi-question').value.trim();
+    const request=reportRequest(question,reportFacts(readings()),prefs.instructions);
+    $('prompt-preview').textContent=previewRequest(mode,$('ollama-model').value,
+        question,request.evidence,$('gi-style').value,request.instructions,prefs.settings);
 }
-async function writeReport(question,facts,event,signal) {
+async function writeReport(question,evidence,event,signal) {
     const prefs=promptPreferences();
     if(!prefs)return null;
-    const {instructions,settings}=prefs;
+    const {evidence:facts,instructions}=reportRequest(question,evidence,prefs.instructions);
+    const {settings}=prefs;
     if (event ? !event.isTrusted : !$('gi-auto-write').checked || question!=='') return null;
     const mode=$('gi-model').value, style=$('gi-style').value;
     // A paired computer must never receive an automatic summary request.
@@ -2147,7 +2154,9 @@ async function explainReadings(event,rev,signal,question) {
     let source=remote?$('gi-model').selectedOptions[0].textContent:writerName();
     let first=null, written=null;
     const writing=writerMode(mode), style=$('gi-style').selectedOptions[0].textContent;
-    const unavailable=!assist && missingReading(question,facts);
+    const joint=!assist && jointReading(question,facts);
+    const custom=joint && writing && !!promptPreferences()?.instructions;
+    const unavailable=!assist && (joint?joint.missing:missingReading(question,facts));
     if (writing && facts && !unavailable) {
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
@@ -2190,7 +2199,14 @@ async function explainReadings(event,rev,signal,question) {
     const fallback=summary || reportOverview(evidence) || facts;
     const key=items.length?nativeNoteKey(items[order[0]]):null;
     let answer=guideAdvice[key] || fallback;
-    if (!signal.aborted && unavailable) {
+    if (!signal.aborted && joint) {
+        const reply=jointReply(joint,written,custom);
+        answer=reply.answer;
+        if (!reply.generated) written=null;
+        status.textContent=unavailable?'Partial report. No model request was sent.':
+            written?'Measured results with a suggestion by '+source+'. Check it against the report.':
+            writing?'Measured answer. No usable suggestion from '+source+'.':'Based on the available measurements.';
+    } else if (!signal.aborted && unavailable) {
         // Retain available answers when only part of a question lacks evidence.
         answer=summary && /\b(?:pairs?|matched|matches|unpaired|alignment)\b/i.test(question)
             ?summary+' '+unavailable:unavailable;
@@ -2216,7 +2232,7 @@ async function explainReadings(event,rev,signal,question) {
     $('gi-from').textContent=written && !signal.aborted?'LLM AI 🧠 · '+source+' · '+style:
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
-    if (written && !signal.aborted) linkSources($('gi-advice'),evidence);
+    if ((written || joint) && !signal.aborted) linkSources($('gi-advice'),evidence);
     $('gi-evidence').hidden=!items.length;
     $('gi-advice').hidden=false;
     findingPlan.show(order.map(i=>items[i]));
@@ -2509,6 +2525,10 @@ $('offer-add').onclick=()=>{
     display('offer-later','Undo');
     show('offer-add',false);
 };
+function measuredAudio(data) {
+    const scanned=sides.filter((_,i)=>data.audioTracks?.[i]).join(' + ').toUpperCase();
+    return scanned ? 'Audio measured · '+scanned+' · Open levels' : null;
+}
 async function afterMeasurement(data,inspect) {
     const run={};
     extraRun=run;
@@ -2521,8 +2541,7 @@ async function afterMeasurement(data,inspect) {
                 reportLine('report-sound','Measuring audio · '+deck+' · Open Audio to cancel','audio');
             });
             if (!current()) return;
-            const scanned=sides.filter((_,i)=>data.audioTracks?.[i]).join(' + ').toUpperCase();
-            reportLine('report-sound',!finished?'Audio scan cancelled':scanned?'Audio measured · '+scanned+' · Open levels':'No audio readings · Check Audio','audio');
+            reportLine('report-sound',!finished?'Audio scan cancelled':measuredAudio(data) || 'No audio readings · Check Audio','audio');
             if (!finished) return;
         }
         if (!inspect && current() && !queueVmaf.disabled && (queueVmaf.checked || includeScore) && !vmaf.summary()) {

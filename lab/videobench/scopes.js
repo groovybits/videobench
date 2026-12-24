@@ -474,7 +474,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     };
     const clip=()=>getResult()?.sequences[sound==='a'?0:1];
     let correctedAt=-Infinity, audioStamp=null, cueOffset=0, previousPosition=0;
-    let reviewOffset=null, audioEnd=Infinity;
+    let reviewOffset=null, audioEnd=Infinity, openingUntil=0;
     const mapOffset=(position=current)=>idx(position)==null?null:clip()[idx(position)].timeUs-clock(position);
     // Show gaps is a continuous listen. Anchor only on Play, speaker change
     // or loop. A manual cue inside a one-sided gap advances from this deck's
@@ -584,6 +584,9 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
                 return;
             }
             const a=audio=new Audio();
+            // Hold the cue while this decoder opens. A stalled speaker must
+            // not prevent picture playback indefinitely.
+            openingUntil=performance.now()+2000;
             a.disableRemotePlayback=true;
             a.volume=level();a.preload='auto';a.playbackRate=rate;
             if (!audioURLs.has(sound)) audioURLs.set(sound, URL.createObjectURL(files[sound]));
@@ -666,6 +669,14 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         // picture holds instead of forcing the speaker to skip ahead. The
         // media clock already reflects the playback rate. Re-anchor after a
         // seek, and let the picture finish if the track ends early.
+        if(audio && openingUntil) {
+            if(!audio.error && !audio.ended && (audio.readyState<2 || audio.seeking) &&
+               performance.now()<openingUntil) {
+                timer=playbackFrame(step);
+                return;
+            }
+            openingUntil=0;
+        }
         if(audio && !audio.paused && !audio.ended && !audio.seeking && audio.readyState>=1) {
             const stamp=Math.round(audio.currentTime*1e6);
             if(audioStamp!==null && stamp>=audioStamp)advance=stamp-audioStamp;

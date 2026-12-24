@@ -6,11 +6,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname,'../../lab/videobench/scopes.js'), 'utf8');
 
-function setup(side, start = 0, firstGap = 2, seek = false) {
+function setup(side, start = 0, firstGap = 2, seek = false, opening = false) {
     const keys = {}, tracks = [], seeks = [];
     let now = 0, tick, position;
     const element = () => ({
         setAttribute(){}, add(){}, append(){}, dispatchEvent(){},
+        querySelector:element, replaceChildren(){}, dataset:{}, classList:{remove(){}},
         addEventListener(name, fn){ this[name] = fn; if (this.id) keys[this.id] = this; }
     });
     class Decoder {
@@ -24,7 +25,8 @@ function setup(side, start = 0, firstGap = 2, seek = false) {
     const {reviewSteps, transport} = vm.runInNewContext(
         source.slice(source.indexOf('export function reviewSteps')).replaceAll('export ', '') +
         '\n({reviewSteps,transport})', {
-            document: {getElementById:element, querySelector:element, addEventListener(){}},
+            clearTimeout, MutationObserver:class {observe(){}},
+            document: {createElementNS:element, getElementById:element, querySelector:element, addEventListener(){}},
             window:element(), macHost:false, Event:class{}, counter:()=>'', make:element,
             Option:class{}, rack:()=>()=>{}, Audio:Decoder, URL:{createObjectURL:file=>file},
             performance:{now:()=>now}, playbackFrame:fn=>{tick=fn;return ()=>{tick=null}}
@@ -54,7 +56,8 @@ function setup(side, start = 0, firstGap = 2, seek = false) {
     assert.equal(tracks.length,1,'Play must open the selected source, even inside a picture gap');
     const track = tracks[0];
     assert.equal(track.src,side);
-    track.onloadedmetadata();
+    if(opening)track.readyState=0;
+    else track.onloadedmetadata();
     return {keys,track,tracks,seeks,step(ms,media) {
         now = ms;
         track.time = media;
@@ -64,6 +67,19 @@ function setup(side, start = 0, firstGap = 2, seek = false) {
 }
 
 for (const side of ['a','b']) for (const seek of [false,true]) {
+    // A slow decoder must not cause a seek past the selected picture.
+    const delayed=setup(side,3,2,seek,true);
+    assert.equal(delayed.step(450,0),3);
+    delayed.track.readyState=4;
+    delayed.track.onloadedmetadata();
+    assert.deepEqual(delayed.seeks,[2.3]);
+    assert.equal(delayed.step(560,2.41),4);
+
+    // A missing speaker must not hold pictures indefinitely.
+    const stalled=setup(side,0,2,seek,true);
+    assert.equal(stalled.step(1900,0),0);
+    assert.equal(stalled.step(2110,0),2);
+
     const run = setup(side,0,2,seek);
     assert.equal(run.step(210,2.21),2);
     assert.equal(run.step(510,2.51),5);
