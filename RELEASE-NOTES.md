@@ -1,4 +1,4 @@
-# Ensomnia Labs Perception Lab 0.2.0
+# Ensomnia Labs Perception Studio 0.2.0
 
 **Light, sound, context.**
 

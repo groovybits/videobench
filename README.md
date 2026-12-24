@@ -1,4 +1,4 @@
-# VideoBench · Perception Lab by Ensomnia Labs
+# VideoBench · Perception Studio by Ensomnia Labs
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
@@ -64,17 +64,17 @@ Load a master in A and compare up to six encodes in B. Follow the picture and au
 
 [Run an encoding experiment](EXPERIMENTS.md) · [Try generated clips](tests/ui/PLAYBACK-LAB.md) · [Mac preview](desktop/macos/README.md) · [Release checks](RELEASE.md#beta-3-to-stable)
 
-Perception Lab brings together VideoBench, TapeDeck, FrameAlign and the FFmpeg filters. Existing tapes, commands and links still work.
+Perception Studio brings together VideoBench, TapeDeck, FrameAlign and the FFmpeg filters. Existing tapes, commands and links still work.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
 **Stable 0.2.0.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0) for available builds. For rollback use the [RC1 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-rc.1).
 
-**Perception Lab · 0.2.0** · [Roadmap](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Perception Studio · 0.2.0** · [Roadmap](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
-Inspect one video, play two unrelated clips independently, or compare matching footage on a common timeline. The browser runs the Rust FrameAlign matcher in WebAssembly. VideoBench is the video comparison tool in Perception Lab from [Christi Kennedy at Ensomnia Labs](https://ensomnia.net/lab/about/).
+Inspect one video, play two unrelated clips independently, or compare matching footage on a common timeline. The browser runs the Rust FrameAlign matcher in WebAssembly. VideoBench is the video comparison tool in Perception Studio from [Christi Kennedy at Ensomnia Labs](https://ensomnia.net/lab/about/).
 
 [![VideoBench with the A/B wipe, dual tape decks, waveform and vectorscope](lab/videobench-preview-v3.jpg)](https://ensomnia.net/lab/videobench/)
 

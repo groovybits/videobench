@@ -52,5 +52,5 @@ jobs:
           set -eu
           version=$(jq -r .version suite.json)
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
-            --title "Ensomnia Labs Perception Lab $version" --notes-file RELEASE-NOTES.md \
+            --title "Ensomnia Labs Perception Studio $version" --notes-file RELEASE-NOTES.md \
             "VideoBench-$version.zip" suite.json compose.registry.yaml SHA256SUMS

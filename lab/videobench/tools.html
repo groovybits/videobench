@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0c1217">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
-<title>VideoBench | Encoding recipes and signal analysis</title>
+<title>VideoBench · Tools and setup | Perception Studio</title>
 <meta name="description" content="Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up VideoBench at home with Docker, Podman or Python.">
 <meta name="author" content="Christi Kennedy">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
@@ -20,7 +20,7 @@
 <meta property="og:site_name" content="Ensomnia Labs">
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://ensomnia.net/lab/videobench/tools.html">
-<meta property="og:title" content="VideoBench | Encoding recipes and signal analysis">
+<meta property="og:title" content="VideoBench · Tools and setup | Perception Studio">
 <meta property="og:description" content="Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up VideoBench at home with Docker, Podman or Python.">
 <meta property="og:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta property="og:image:secure_url" content="https://ensomnia.net/lab/videobench-v1.jpg">
@@ -29,11 +29,11 @@
 <meta property="og:image:height" content="1260">
 <meta property="og:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="VideoBench | Encoding recipes and signal analysis">
+<meta name="twitter:title" content="VideoBench · Tools and setup | Perception Studio">
 <meta name="twitter:description" content="Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up VideoBench at home with Docker, Podman or Python.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-v1.jpg">
 <meta name="twitter:image:alt" content="VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench tools","description":"Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up VideoBench at home with Docker, Podman or Python.","url":"https://ensomnia.net/lab/videobench/tools.html","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and a modern browser.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260,"caption":"VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.","contentUrl":"https://ensomnia.net/lab/videobench-v1.jpg"},"headline":"VideoBench | Encoding recipes and signal analysis","publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."},"isAccessibleForFree":true,"featureList":["Local player setup","FFmpeg command builder","Quality report viewer","Signal report viewer"]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench tools","description":"Try an encoding recipe, inspect quality and signal reports, or build an FFmpeg command. Set up VideoBench at home with Docker, Podman or Python.","url":"https://ensomnia.net/lab/videobench/tools.html","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and a modern browser.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-v1.jpg","width":2400,"height":1260,"caption":"VideoBench by Ensomnia Labs. Two rows of video samples show a single gap.","contentUrl":"https://ensomnia.net/lab/videobench-v1.jpg"},"headline":"VideoBench · Tools and setup | Perception Studio","publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."},"isAccessibleForFree":true,"featureList":["Local player setup","FFmpeg command builder","Quality report viewer","Signal report viewer"]}</script>
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./quality.css?v=stable020">
@@ -51,7 +51,7 @@
 <main id="main">
   <section class="lab-cover" aria-labelledby="lab-title">
     <div class="lab-copy">
-      <p class="eyebrow">Perception Lab <b>/</b> VideoBench</p>
+      <p class="eyebrow">Perception Studio <b>/</b> VideoBench</p>
       <h1 id="lab-title">Light, sound, <span>context.</span></h1>
       <p>Compare what you see and hear with what’s in the stream. Check a missing frame, audio drift or caption timing against the transport metadata.</p>
       <a href="./" class="open-bench">Open the bench →</a>
@@ -63,32 +63,36 @@
   </nav>
   <section class="lab-paths" aria-label="Using VideoBench">
     <article>
-      <h2>Test an encoding recipe</h2>
-      <p>Load a master in A. Choose <b>Encode</b> to make a copy in B. Run VMAF on the finished files, then change just the bitrate and check the same scene again.</p>
-      <a href="#recipe">Try a two-run experiment ↓</a>
+      <h2>Light · Where did detail change?</h2>
+      <p>Load a master in A and an encode in B. Choose <b>Compare clips</b>. Pause on a matched pair and move the wipe across a face or small lettering. Check the same spot in the next frame.</p>
+      <a href="#recipe">Try two encoding settings ↓</a>
     </article>
     <article>
-      <h2>Trace a signal fault</h2>
-      <p>Open a broadcast or streaming transport recording in <b>MPEG-TS</b>. Pick a program, inspect its packet counts and check the clock near a visible glitch.</p>
-      <a href="#signals-panel">Inspect a signal report ↓</a>
+      <h2>Sound · When did it shift?</h2>
+      <p>With audio on both clips, listen for a sharp sound and switch between A and B. Open <b>A/V sync</b> to check how the offset changes. Relative drift alone cannot tell you which recording is correct.</p>
+      <a href="./">Listen in VideoBench →</a>
     </article>
     <article>
-      <h2>Reopen a tape</h2>
-      <p><b>Check export.</b> Open <b>Report → Check export</b> on a two-encode tape. Compare both files with your target shape, size and audio or caption requirements. Choose B1 or B2 and approve the exact copy and draft before saving locally. Nothing is posted.</p>
-      <p><b>Blind comparison.</b> Make two encodes together and compare each with A. Open <b>Report → Compare blind</b> to rate X and Y at the same reference moment. Only shared matches can be scored. Repeat or move to another moment before revealing the results. Save your review separately to keep notes and individual votes.</p>
-      <p>Choose <b>TapeDeck</b> to save clips and start times. After making two copies together, choose <b>Save both encodes</b> to keep the reference, both outputs and any completed preview measurements. Reopen the tape in this browser profile or open its folder in the Mac app.</p>
+      <h2>Context · What else changed?</h2>
+      <p>For a transport recording, pick the program in <b>MPEG-TS</b>. Check clocks and packet errors near the glitch. Save the clips in <b>TapeDeck</b> so you can revisit the same moment.</p>
       <a href="./#shelf">Open TapeDeck →</a>
     </article>
   </section>
   <section class="method" id="method">
     <p class="lab-credit">Fueled by GSI 🇺🇸</p>
+    <details id="tape-review">
+      <summary>Reopen a tape, compare blind and check an export</summary>
+      <p><b>Check export.</b> Open <b>Report → Check export</b> on a two-encode tape. Compare both files with your target shape, size and audio or caption requirements. Choose B1 or B2 and approve the exact copy and draft before saving locally. Nothing is posted.</p>
+      <p><b>Blind comparison.</b> Make two encodes together and compare each with A. Open <b>Report → Compare blind</b> to rate X and Y at the same reference moment. Only shared matches can be scored. Repeat or move to another moment before revealing the results. Save your review separately to keep notes and individual votes.</p>
+      <p>Choose <b>TapeDeck</b> to save clips and start times. After making two copies together, choose <b>Save both encodes</b> to keep the reference, both outputs and any completed preview measurements. Reopen the tape in this browser profile or open its folder in the Mac app.</p>
+    </details>
     <details id="recipe">
       <summary>From a measurement to a recipe</summary>
       <p>In <b>Picture → Edit reference A</b>, set in and out points. Review each change before approving it. Play the silent preview and save an edit decision list for the <a href="https://github.com/groovybits/videobench/blob/suite-v0.2.0/EXPERIMENTS.md#render-an-approved-list-locally">local renderer</a>. Keep the list with the exact original.</p>
       <p>Try <b>Balanced</b> in the browser and save the MP4. Make a second copy with <b>Smaller file</b>. Compare each against the same master. Check which frames matched before comparing scores, then use the wipe to see whether the smaller file lost detail in motion.</p>
       <p>To repeat the test, edit the variants under <b>Encode → Advanced settings → Prepare a Mac or command-line recipe instead</b>. Export the settings and run the recipe on the Mac or with the <a href="https://github.com/groovybits/videobench/blob/main/EXPERIMENTS.md">experiment command</a>.</p>
       <p>Today, <b>What should I check?</b> points to measured observations. Optional local models can flag packet error patterns or put an existing note first. You choose and edit the recipe.</p>
-      <p>The next step is to suggest a test from a specific reading for your approval. Live feed monitoring, production edits and distribution are <a href="https://ensomnia.net/lab/roadmap/">later milestones</a>. VMAF runs on completed files.</p>
+      <p>Use the Mac app or container to capture a short sample from a live feed. Run VMAF on finished files. See the <a href="https://ensomnia.net/lab/roadmap/">release roadmap</a> for future work.</p>
     </details>
     <details><summary>Reading the comparison</summary>
     <div class="explain">

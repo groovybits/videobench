@@ -38,7 +38,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         }
         web = WKWebView(frame: .zero, configuration: configuration)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 940), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Perception Lab"
+        let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Perception Studio"
         window.title = tools ? appName + " Tools" : appName
         window.minSize = NSSize(width: 840, height: 560)
         window.contentView = web
@@ -216,12 +216,12 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         }
     }
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
-        let alert = NSAlert(); alert.messageText = "Perception Lab"; alert.informativeText = message
+        let alert = NSAlert(); alert.messageText = "Perception Studio"; alert.informativeText = message
         if let window { alert.beginSheetModal(for: window) { _ in completionHandler() } }
         else { completionHandler() }
     }
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-        let alert = NSAlert(); alert.messageText = "Perception Lab"; alert.informativeText = message
+        let alert = NSAlert(); alert.messageText = "Perception Studio"; alert.informativeText = message
         alert.addButton(withTitle: "Continue"); alert.addButton(withTitle: "Cancel")
         if let window { alert.beginSheetModal(for: window) { result in completionHandler(result == .alertFirstButtonReturn) } }
         else { completionHandler(false) }
@@ -231,13 +231,13 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
         guard let window else { completionHandler(nil); return }
         let panel = NSSavePanel()
-        panel.title = "Save Perception Lab file"
+        panel.title = "Save Perception Studio file"
         panel.nameFieldStringValue = (suggestedFilename as NSString).lastPathComponent
         panel.canCreateDirectories = true
         panel.beginSheetModal(for: window) { result in
             guard result == .OK, let final = panel.url else { completionHandler(nil); return }
             do {
-                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("Perception Lab-" + UUID().uuidString, isDirectory: true)
+                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("Perception Studio-" + UUID().uuidString, isDirectory: true)
                 try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
                 let file = temp.appendingPathComponent("download")
                 self.downloads[ObjectIdentifier(download)] = (final, file)
@@ -275,7 +275,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         tapes.cancel()
         capture.reset()
-        let alert = NSAlert(); alert.messageText = "Perception Lab needs to reload"
+        let alert = NSAlert(); alert.messageText = "Perception Studio needs to reload"
         alert.informativeText = "The video workspace stopped. Reload it, then choose your clips again."
         alert.addButton(withTitle: "Reload"); alert.addButton(withTitle: "Cancel")
         if let window { alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { webView.reload() } } }
@@ -289,7 +289,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     }
     func showError(_ error: Error) {
         guard !isClosing else { return }
-        let alert = NSAlert(); alert.messageText = "Perception Lab"; alert.informativeText = error.localizedDescription
+        let alert = NSAlert(); alert.messageText = "Perception Studio"; alert.informativeText = error.localizedDescription
         if let window { alert.beginSheetModal(for: window) { _ in } }
     }
 }
@@ -304,7 +304,7 @@ final class BenchApp: NSObject, NSApplicationDelegate {
             buildMenus()
             _ = makeWindow()
         } catch {
-            let alert = NSAlert(); alert.messageText = "Perception Lab could not start"; alert.informativeText = error.localizedDescription
+            let alert = NSAlert(); alert.messageText = "Perception Studio could not start"; alert.informativeText = error.localizedDescription
             alert.runModal(); NSApp.terminate(nil)
         }
     }
@@ -359,11 +359,11 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         func item(_ target: NSMenu, _ title: String, _ action: Selector?, _ key: String = "", _ owner: AnyObject? = nil) {
             let row = NSMenuItem(title: title, action: action, keyEquivalent: key); row.target = owner; target.addItem(row)
         }
-        let app = menu("Perception Lab")
-        item(app, "About Perception Lab", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
-        app.addItem(.separator()); item(app, "Hide Perception Lab", #selector(NSApplication.hide(_:)), "h")
+        let app = menu("Perception Studio")
+        item(app, "About Perception Studio", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+        app.addItem(.separator()); item(app, "Hide Perception Studio", #selector(NSApplication.hide(_:)), "h")
         item(app, "Show All", #selector(NSApplication.unhideAllApplications(_:)))
-        app.addItem(.separator()); item(app, "Quit Perception Lab", #selector(NSApplication.terminate(_:)), "q")
+        app.addItem(.separator()); item(app, "Quit Perception Studio", #selector(NSApplication.terminate(_:)), "q")
         let file = menu("File")
         item(file, "New Comparison", #selector(newComparison), "n", self)
         item(file, "Live Input", #selector(showLiveInput), "l", self)
@@ -387,7 +387,7 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         let window = menu("Window"); NSApp.windowsMenu = window
         item(window, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
         item(window, "Zoom", #selector(NSWindow.performZoom(_:)))
-        let help = menu("Help"); item(help, "Perception Lab Tools & Setup", #selector(showTools), "", self)
+        let help = menu("Help"); item(help, "Perception Studio Tools & Setup", #selector(showTools), "", self)
         NSApp.mainMenu = main
     }
 }
@@ -397,7 +397,7 @@ func selfTest() throws {
     let headers = ["host": "127.0.0.1:0"]
     let base = "/\(server.token)/lab/videobench/"
     func expect(_ condition: @autoclosure () -> Bool, _ name: String) throws {
-        if !condition() { throw NSError(domain: "Perception Lab test", code: 1, userInfo: [NSLocalizedDescriptionKey: name]) }
+        if !condition() { throw NSError(domain: "Perception Studio test", code: 1, userInfo: [NSLocalizedDescriptionKey: name]) }
     }
     try expect(server.reply(method: "GET", target: base + "index.html", headers: headers).status == 200, "HTML")
     let wasm = server.reply(method: "GET", target: base + "engine/framealign.wasm", headers: headers)

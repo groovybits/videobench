@@ -1,4 +1,4 @@
-# Install Perception Lab
+# Install Perception Studio
 
 For a quick look, [open the player](https://ensomnia.net/lab/videobench/), choose **Run demo**, then **Play**. Local clips stay on your device.
 

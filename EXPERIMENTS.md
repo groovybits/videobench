@@ -1,6 +1,15 @@
 # VideoBench · Encoding experiments
 
-**Your video lab. From signal to screen.** Compare two copies in the player or run a saved recipe from the command line. Local files stay on your device.
+**Light, sound, context.** Compare two copies in the player or run a saved recipe from the command line. Local files stay on your device.
+
+## What changed for the viewer?
+
+Pick a short passage with a clear event, such as a hand closing a door. Compare the same moment in both copies.
+
+* **Where** — Pause on the latch and move the wipe across its edge. Check whether lost texture stays in one region or follows the moving hand.
+* **When** — Step through the closing motion, then play it with audio from each deck. Compare the click with the picture. A steady offset and a changing offset describe different problems.
+* **Context** — Check coverage and nearby gaps. With a transport stream, record the program and timestamps before comparing packet errors or caption timing. A nearby discontinuity warrants a closer look before attributing a cause.
+* **What was noticeable** — Record what you saw before revealing the settings. Use blind picture ratings for individual frames. Review motion and sound separately during playback. Keep the measurements and your observation together in the experiment notes.
 
 ## Try one change at a time
 

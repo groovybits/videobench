@@ -99,7 +99,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
     version = manifest["upstreamUIVersion"].split("-")[0]
     run("iconutil", "-c", "icns", ROOT / "Artwork/VideoBench.iconset",
         "-o", resources / "VideoBench.icns")
-    name = "Perception Lab Preview " + BUILD if preview else "Perception Lab"
+    name = "Perception Studio Preview " + BUILD if preview else "Perception Studio"
     info = {
         "CFBundleIdentifier": PREVIEW_ID if preview else IDENTIFIER,
         "CFBundleName": name,
@@ -116,7 +116,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
         "NSSupportsAutomaticGraphicsSwitching": True,
         "NSLocalNetworkUsageDescription": "Receive the video stream you select in Live mode and measure its arrival timing on this Mac.",
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
-        "NSHumanReadableCopyright": "Perception Lab by Christi Kennedy / Ensomnia Labs. "
+        "NSHumanReadableCopyright": "Perception Studio by Christi Kennedy / Ensomnia Labs. "
                                     "FrameAlign LGPL-2.1-or-later. See bundled notices and source.",
     }
     flags = []
@@ -130,7 +130,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
         helper.chmod(0o755)
         run("lipo", helper, "-verify_arch", "arm64")
         run("codesign", "--verify", "--strict", helper)
-        name = "Perception Lab VMAF Development"
+        name = "Perception Studio VMAF Development"
         info.update(CFBundleName=name, CFBundleDisplayName=name,
                     CFBundleIdentifier=IDENTIFIER + ".preview.vmaf",
                     CFBundleVersion="1", CFBundleShortVersionString="0.0.1",

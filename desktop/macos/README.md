@@ -1,12 +1,12 @@
-# Perception Lab for macOS
+# Perception Studio for macOS
 
-The app appears as **Perception Lab** in the menu bar. Open **VideoBench.app** in Applications to keep using the same installation and saved tapes.
+The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app** in Applications to keep using the same installation and saved tapes.
 
-**Your video lab. From signal to screen.** By Ensomnia Labs · The lab that never sleeps.
+**Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
 **Mac build 18.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
 
-Mac build 14.0 brings the four Beta 14 development steps into one app. [Save both copies, rate them blind and check an export](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck). The in-app edit preview is silent. Rendering with audio requires the command-line helper and a supported master.
+Keep a master and two encodes together throughout an experiment. [Save both copies, rate them blind and check an export](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck). The in-app edit preview is silent. Rendering with audio requires the command-line helper and a supported master.
 
 This build also includes **Show gaps** and [GSI 🇺🇸 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
 

@@ -1,6 +1,6 @@
-# Perception Lab · 0.2.0
+# Perception Studio · 0.2.0
 
-**Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
+**Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
 **Stable 0.2.0** · [Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 18.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
 
@@ -367,7 +367,7 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Install, upgrade and roll back**
 
-**16.1 · Install Perception Lab** · [Install the suite](INSTALL.md) and list the four component versions directly from the manifest.
+**16.1 · Install Perception Studio** · [Install the suite](INSTALL.md) and list the four component versions directly from the manifest.
 
 **Final brand and workflow check** · Use the same names, artwork and version labels in VideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
 

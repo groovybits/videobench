@@ -75,9 +75,9 @@ function layout(shot) {
         font-size:27px;letter-spacing:-.7px;font-weight:bold}
     footer b{background:#79dfc8;box-shadow:0 0 12px #7ae5d78c;border-radius:9px;width:8px;height:8px}
     </style><main>
-    <div class="brand">${fs.readFileSync(path.join(root,'assets/mark.svg'),'utf8')}<div>Ensomnia <span>Labs</span> · Perception Lab</div></div>
-    <h1>Video<span>Bench</span></h1>
-    <p>Compare encodes, frame by frame.</p>
+    <div class="brand">${fs.readFileSync(path.join(root,'assets/mark.svg'),'utf8')}<div>Ensomnia <span>Labs</span></div></div>
+    <h1>Perception <span>Studio</span></h1>
+    <p>VideoBench · Compare encodes frame by frame</p>
     <section>
         <article class="tapes">${panel(16,69,134,72,259)}${panel(16,197.5,134,72,259)}</article>
         <article class="screen">${panel(170,90,206,118,528)}</article>

@@ -1,10 +1,10 @@
-# Perception Lab changes
+# Perception Studio changes
 
 ## 0.2.0 · First stable suite
 
 * [Open the player](https://ensomnia.net/lab/videobench/) to compare encodes, review gaps, score finished files and inspect MPEG transport recordings.
 * [Install locally](INSTALL.md) with Docker or Podman, or build Mac 18.0 from source. [Save an experiment](EXPERIMENTS.md) and check both results after reopening it.
-* **Perception Lab** from Ensomnia Labs brings together **VideoBench** and **TapeDeck**. The Mac app keeps the VideoBench.app path. Existing tapes, result formats, models and the two [RC1 matching engines](tests/suite/RC1.md) are unchanged.
+* **Perception Studio** from Ensomnia Labs brings together **VideoBench** and **TapeDeck**. The Mac app keeps the VideoBench.app path. Existing tapes, result formats, models and the two [RC1 matching engines](tests/suite/RC1.md) are unchanged.
 
 ## RC1 · Frame matching review
 
@@ -91,7 +91,7 @@ The coordinated release includes the browser and Mac changes below. [Inspect unp
 ## Beta 13 development · Your video lab and Mac 12.8
 
 * Use [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) to try a bitrate comparison, explore recorded signal measurements or reopen media in TapeDeck. All four setup and report links are available on phones.
-* The web and Mac players share the compact **Your video lab. From signal to screen.** header. Link previews describe the current tools and retain the existing artwork.
+* The web and Mac players share the compact **Light, sound, context.** header. Link previews describe the current tools and retain the existing artwork.
 * The [experiment guide](EXPERIMENTS.md#try-one-change-at-a-time) separates manual recipes and measured observations from [planned suggestions](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions). Frame matching, scoring and encoder settings are unchanged.
 
 ## Beta 13 development · Phone encoding and Mac 12.7

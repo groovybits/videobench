@@ -99,7 +99,7 @@ if __name__ == '__main__':
     if args.list:
         members = repositories(spec['version'])
         require(set(spec['components']) == set(members) == set(NAMES), 'Incomplete release set')
-        print('Perception Lab', spec['version'], '(release manifest)')
+        print('Perception Studio', spec['version'], '(release manifest)')
         for key, name in NAMES.items():
             component = spec['components'][key]
             require(component['source'] == 'groovybits/' + members[key], 'Wrong component repository')

@@ -23,7 +23,7 @@ for (const [page, entry] of [['index.html', 'bench.js?v=stable020'], ['tools.htm
   assert.equal(schema.headline,title);
   assert.equal(schema.publisher.name,'Ensomnia Labs');
   assert(html.includes('Fueled by GSI 🇺🇸'));
-  assert(html.includes('Perception Lab'));
+  assert(html.includes('Perception Studio'));
   assert.equal(schema.name, page === 'index.html' ? 'VideoBench' : 'VideoBench tools');
   assert(!/\bGSI\b(?! 🇺🇸)/.test(html));
   for(const [property,expected] of [['title',title],['description',schema.description],['image',schema.image.url]]) {

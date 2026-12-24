@@ -1,5 +1,5 @@
 {
-  "suite": "Ensomnia Labs Perception Lab",
+  "suite": "Ensomnia Labs Perception Studio",
   "version": "0.2.0",
   "tag": "suite-v0.2.0",
   "stage": "stable",
@@ -8,7 +8,7 @@
     "videobench": { "source": "groovybits/videobench", "revision": "suite-v0.2.0" },
     "core": { "source": "groovybits/framealign", "revision": "bfa78219eb820e68fef1f4b5ddecbab8479fb59f", "crate": "framealign", "version": "0.3.0-beta.10" },
     "filter": { "source": "groovybits/ffmpeg-phalign", "revision": "719721a35173b426fb98b5aae87970b044f40fe0", "crate": "ffmpeg-phalign", "version": "0.2.0-beta.10", "filters": ["framealign", "phalign", "audioalign", "avalign"] },
-    "gallery": { "source": "groovybits/hls-video-gallery", "revision": "7b9efbffbfbe9e2b59e650db1497c22be4c625d2", "version": "1.6.0" }
+    "gallery": { "source": "groovybits/hls-video-gallery", "revision": "befd60fdcd85171849a8531e06eee199829bb622", "version": "1.6.0" }
   },
   "browser_matcher": {
     "source": "groovybits/framealign",

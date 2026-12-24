@@ -1,10 +1,10 @@
-# Perception Lab · Release roadmap
+# Perception Studio · Release roadmap
 
 **Stable 0.2.0 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0). The numbered betas are complete. The stable release carries forward the RC1 engine and report formats.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
-**Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
+**Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
 [Beta 14](#beta-14--saved-experiments-and-exports) keeps a master and two encodes together for blind picture review, reversible cuts and local export. [Beta 15](#beta-15--live-inputs-and-archive-storage) adds bounded live capture and storage. VMAF runs only on finished recordings.
 
@@ -14,7 +14,7 @@
 | [Beta 13](#beta-13--decks-analysis-and-experiments) | Choose a program, follow the report to a gap or scene change and try two bitrates. |
 | [Beta 14](#beta-14--saved-experiments-and-exports) | Reopen both results, compare blind, undo cuts and export a rendition. |
 | [Beta 15](#beta-15--live-inputs-and-archive-storage) | Monitor feeds, rehearse handoff and restore a sample from optional S3 storage. |
-| [Beta 16](#beta-16--install-upgrade-and-roll-back) | Package all four tools in Perception Lab. Upgrade and roll back with saved tapes intact. |
+| [Beta 16](#beta-16--install-upgrade-and-roll-back) | Package all four tools in Perception Studio. Upgrade and roll back with saved tapes intact. |
 | [RC1](#rc1--freeze-and-reproduce) | Freeze one build set and evaluate the held-out material. |
 | [Stable 0.2.0](#stable-020--ship-the-tested-set) | Verify downloads and publish the tested set with limits and recovery instructions. |
 
@@ -191,7 +191,7 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 ## Beta 16 · Install, upgrade and roll back
 
-**16.1 · Install Perception Lab** · [Install the suite](INSTALL.md) and list the four component versions directly from the manifest.
+**16.1 · Install Perception Studio** · [Install the suite](INSTALL.md) and list the four component versions directly from the manifest.
 
 **Final brand and workflow check** · Use the same names, artwork and version labels in VideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
 
