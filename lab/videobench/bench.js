@@ -1,7 +1,7 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio051';
 import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio051';
-import { previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio052';
+import { missingReading, previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio052';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
@@ -2144,7 +2144,8 @@ async function explainReadings(event,rev,signal,question) {
     let source=remote?$('gi-model').selectedOptions[0].textContent:writerName();
     let first=null, written=null;
     const writing=writerMode(mode), style=$('gi-style').selectedOptions[0].textContent;
-    if (writing && facts) {
+    const unavailable=!assist && missingReading(question,facts);
+    if (writing && facts && !unavailable) {
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
         status.textContent='Asking '+source+' about these results…';
@@ -2186,7 +2187,10 @@ async function explainReadings(event,rev,signal,question) {
     const fallback=summary || reportOverview(evidence) || facts;
     const key=items.length?nativeNoteKey(items[order[0]]):null;
     let answer=guideAdvice[key] || fallback;
-    if (!signal.aborted && writing) {
+    if (!signal.aborted && unavailable) {
+        answer=unavailable;
+        status.textContent='Reading unavailable. No model request was sent.';
+    } else if (!signal.aborted && writing) {
         answer=written || fallback;
         const lead=reportOverview(evidence);
         const label=lead && written?.startsWith(lead+' ')?'Measured results with a suggested check by ':'Written by ';

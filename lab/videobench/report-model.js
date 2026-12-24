@@ -150,6 +150,26 @@ export function previewRequest(mode,model,question,evidence,style,instructions,s
     return 'Operator instructions\n'+(instructions || 'Default report summary')+
         '\nStyle · '+style+'\nQuestion\n'+(question || 'Summarize the results.')+'\nMeasured evidence\n'+evidence;
 }
+// Route questions about missing measurements before any local or paired
+// writer sees the report. A preview count cannot establish transport or sync.
+export function missingReading(question,facts) {
+    const missing=[];
+    const transport=/\b(?:programs?|pids?|packets?|mpts|spts|mux|transport stream|mpeg[- ]ts)\b/i;
+    if (transport.test(question)) {
+        if (!/MPEG-TS [AB] ·/.test(facts))
+            missing.push('No transport scan is available. Open MPEG-TS and scan the recording for packets, programs and PIDs.');
+        else if ((/\bprograms?\b/i.test(question) && !/\b\d+ programs?\b/i.test(facts)) ||
+                 (/\bpids?\b/i.test(question) && !/\b\d+ PIDs?\b/i.test(facts)))
+            missing.push('The scan has no count for the requested programs or PIDs. Check the program map in MPEG-TS.');
+    }
+    if (/\b(?:drift|sync|synchronization|lip[- ]?sync|audio (?:offset|delay))\b/i.test(question) &&
+        !facts.includes('Relative A/V drift estimate.'))
+        missing.push('A/V drift is unknown. Measure audio on both decks and check A/V sync for a relative timing estimate.');
+    if (/\b(?:bitrate savings|compression efficiency|how much (?:smaller|bitrate)|file size savings)\b/i.test(question) &&
+        !facts.includes('average file bitrate'))
+        missing.push('Bitrate savings are unknown. Compare two complete local files of similar duration with matching pictures.');
+    return missing.join(' ');
+}
 function checkedAnswer(answer,evidence) {
     if (typeof answer!=='string' || typeof evidence!=='string') return null;
     const text=answer.trim();
@@ -163,7 +183,7 @@ function checkedAnswer(answer,evidence) {
     const supplied=new Set(figures(evidence));
     // A tiny model may relabel a packet count as a program count. Check
     // number + unit together before displaying a transport interpretation.
-    if (/MPEG-TS [AB] ·/.test(evidence)) {
+    {
         const counts=s=>[...s.matchAll(/\b(\d[\d,]*)[ \t]+(program|PID|packet|mux error|trailing byte)s?\b/gi)]
             .map(m=>m[1].replaceAll(',','')+' '+m[2].toLowerCase());
         const recorded=new Set(counts(evidence));

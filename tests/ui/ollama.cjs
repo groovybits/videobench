@@ -26,7 +26,7 @@ async function run() {
         const local={name:'tiny:latest',size:100000000,details:{format:'gguf'}};
         const remote={remote_host:'https://remote.invalid',remote_model:'other'};
         let mode='valid',release;
-        const question='Summarize the compression efficiency';
+        const question='Summarize the transport stream';
         const answer='The report counts 137 packets. Check the end of the file for 37 trailing bytes.';
         await context.route('**/*',async route=>{
             const r=route.request(), method=r.method(), path=r.url();
@@ -178,6 +178,12 @@ async function run() {
         await q('gi-cancel').waitFor({state:'hidden'});
         assert.notEqual(await q('gi-advice').innerText(),answer);
         assert.equal(await sources('gi-response').count(),0);
+
+        const beforeMissing=calls.length;
+        await q('gsi-question').fill('What is the audio drift?');
+        await q('gi-read').click();
+        await q('gi-advice').filter({hasText:'A/V drift is unknown'}).waitFor();
+        assert.equal(calls.length,beforeMissing,'absent readings must stay local');
 
         // A single available finding still supports a written answer.
         mode='one';

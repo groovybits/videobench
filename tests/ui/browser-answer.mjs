@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Exercise the installed-browser-model path without model files or network.
 import assert from 'node:assert/strict';
-import {browserAnswer} from '../../lab/videobench/report-model.js';
+import {browserAnswer,missingReading} from '../../lab/videobench/report-model.js';
 import {modelOptions} from '../../lab/videobench/experiment.js';
 
+const preview='Preview matched 120 pairs.';
+assert.match(missingReading('How many programs and PIDs?',preview),/No transport scan/);
+assert.match(missingReading('What is the audio drift?',preview),/A.V drift is unknown/);
+assert.match(missingReading('What was the compression efficiency?',preview),/Bitrate savings are unknown/);
+assert.equal(missingReading('How many PIDs?', 'MPEG-TS A · 137 packets, 3 programs, 8 PIDs.'),'');
+assert.equal(missingReading('What is the drift?', 'Relative A/V drift estimate. +32 ms.'),'');
 const ask='Summarize the compression efficiency';
 const facts='B’s average file bitrate is 25.0% lower than A’s. Preview matched 3150 pairs.';
 const answer='B’s file bitrate is 25% lower. Check picture quality before choosing the smaller file.';
@@ -50,6 +56,7 @@ for (reply of ['Invented 38%.','<p>Unsafe</p>','https://example.invalid/',null,'
 }
 for (const [evidence,bad] of [
     [facts,'B is 25% less efficient.'],
+    [preview,'120 programs and 120 PIDs are present.'],
     ['Preview · 39 unpaired ranges','39 frames were dropped.'],
     ['MPEG-TS A · 137 packets','VMAF indicates packet loss.']
 ]) {
