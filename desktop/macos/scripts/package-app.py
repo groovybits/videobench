@@ -40,10 +40,24 @@ def verify(app):
             raise SystemExit(f"Stale experiment tool {name}")
     if not (app / "Contents/MacOS/VideoBench").stat().st_mode & stat.S_IXUSR:
         raise SystemExit("Missing executable permission on VideoBench")
+    stream = app / "Contents/Resources/Receivers/sample.py"
+    if stream.is_symlink() or stream.read_bytes() != (ROOT.parents[1] / "tools/live-sample/sample.py").read_bytes():
+        raise SystemExit("Missing or stale protocol receiver")
     helper = app / "Contents/Helpers/transport-iat"
     if helper.is_symlink() or not helper.is_file() or not helper.stat().st_mode & stat.S_IXUSR:
         raise SystemExit("Missing live receiver")
     architectures = subprocess.check_output(["lipo", "-archs", app / "Contents/MacOS/VideoBench"], text=True).split()
+    library = app / "Contents/Frameworks/libgvbavformat.dylib"
+    if not library.is_file() or library.is_symlink():
+        raise SystemExit("Missing bundled SRT library")
+    notices = stream.parent / "Notices"
+    for name in ("build-srt.py", "SRT-BUILD.txt", "FFmpeg-LGPL-2.1.txt", "SRT-MPL-2.0.txt"):
+        if (notices / name).is_symlink() or not (notices / name).read_bytes():
+            raise SystemExit("Missing SRT notice or rebuild script")
+    if (notices / "build-srt.py").read_bytes() != (ROOT / "scripts/build-srt.py").read_bytes():
+        raise SystemExit("Stale SRT rebuild instructions")
+    subprocess.run(["lipo", library, "-verify_arch", *architectures], check=True)
+    subprocess.run(["codesign", "--verify", "--strict", library], check=True)
     subprocess.run(["lipo", helper, "-verify_arch", *architectures], check=True)
     subprocess.run(["codesign", "--verify", "--strict", helper], check=True)
     subprocess.run([sys.executable, ROOT / "scripts/stage-assets.py", "--check",

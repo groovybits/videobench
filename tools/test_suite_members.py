@@ -35,11 +35,11 @@ class SuiteMembers(unittest.TestCase):
         for version in ('0.2.0-beta.8', '0.2.0-beta.8.1', '0.2.0-beta.14', '0.2.0-rc.1', '0.2.0'):
             self.assertEqual(set(repositories(version)), {'core', 'filter', 'gallery', 'videobench'})
 
-    def test_player_patch_version(self):
-        for version, stage in [('0.2.0-beta.8.1','beta'), ('0.2.0-beta.8','beta'),
+    def test_numbered_release_only(self):
+        for version, stage in [('0.2.0-beta.15','beta'), ('0.2.0-beta.16','beta'),
                                ('0.2.0-alpha.1','alpha'), ('0.2.0-rc.1','rc'), ('0.2.0','stable')]:
             self.assertEqual(release_stage(version),stage)
-        for bad in ('0.2.0-beta.8.01','0.2.0-beta.8.0','0.2.0-beta.8.1.2',
+        for bad in ('0.2.0-beta.15.1', '0.2.0-beta.8.01','0.2.0-beta.8.0','0.2.0-beta.8.1.2',
                     '0.2.0-rc.1.2','0.2.0-beta.8.1/other','0.2.0-beta.8.'):
             self.assertIsNone(release_stage(bad))
 

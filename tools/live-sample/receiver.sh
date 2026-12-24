@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+umask 077
+case "${1:-}" in
+  player) shift; exec python3 -B -u /app/tools/serve.py --container "$@" ;;
+  --help|-h|'')
+    echo 'GroovyVideoBench · player (default) | viewer (output HTML) | self-test | receiver'
+    echo 'srt | hls | rtsp  --connect --seconds 5 --output /work/sample.ts   (address on stdin)'
+    echo 'udp | rtp  --listen IPv4:port --seconds 5 --sample /work/sample.ts [--progress yes]'
+    echo 'self-test   generated SRT, UDP and RTP on loopback'
+    ;;
+  srt|hls|rtsp) exec python3 -IB /opt/live/sample.py "$@" ;;
+  udp|rtp) mode=$1; shift; exec transport-iat --mode "$mode" "$@" ;;
+  viewer) exec cat /opt/live/arrivals.html ;;
+  self-test)
+    python3 -IB /opt/live/test_srt.py
+    exec python3 -IB /opt/live/loopback.py /usr/local/bin/transport-iat
+    ;;
+  *) echo 'Choose srt, hls, rtsp, udp or rtp. See --help.' >&2; exit 2 ;;
+esac

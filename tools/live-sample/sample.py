@@ -5,6 +5,7 @@ import argparse
 import ctypes as c
 import ctypes.util
 from decimal import Decimal
+import errno
 import getpass
 import http.client
 import ipaddress
@@ -34,6 +35,17 @@ ERRORS = {
     10: "Choose a new .ts file in an existing writable local directory.",
     11: "The measured recording duration is unavailable or exceeds the requested duration.",
 }
+REASONS = {
+    0: 'saved', 2: 'configuration', 3: 'srt-unavailable', 4: 'hls-profile',
+    5: 'rtsp-profile', 6: 'transport-data', 7: 'byte-limit', 8: 'receive-error',
+    9: 'verification', 10: 'destination', 11: 'duration',
+}
+# Internal worker codes map back to the existing public receive error (8).
+DISCONNECT, TIMEOUT, BUSY = 12, 13, 14
+REASONS.update({DISCONNECT: 'disconnected', TIMEOUT: 'timeout', BUSY: 'server-busy'})
+RETRY_DELAY = 0.25
+NETWORK_FAILURES = {errno.ECONNREFUSED, errno.ECONNRESET, errno.ECONNABORTED,
+                    errno.EPIPE, errno.EHOSTUNREACH, errno.ENETUNREACH}
 
 
 class Stop(Exception):
@@ -76,6 +88,11 @@ def hls(u, seconds, limit):
         try:
             conn.request('GET', path, headers={'Connection': 'close'})
             r = conn.getresponse()
+            # Respect throttling. Never follow a redirect or a retry URL.
+            if r.status in (429, 503) or (r.status >= 400 and r.getheader('Retry-After') is not None):
+                raise Stop(BUSY)
+            require(r.status not in (408, 504), TIMEOUT)
+            require(r.status != 502, DISCONNECT)
             require(r.status == 200 and not r.getheader('Content-Encoding'), 4)
             length = r.getheader('Content-Length')
             if length is not None:
@@ -83,7 +100,7 @@ def hls(u, seconds, limit):
                 require(int(length) <= cap, 7)
             data = r.read(cap + 1)
             require(len(data) <= cap, 7)
-            require(length is None or len(data) == int(length), 8)
+            require(length is None or len(data) == int(length), DISCONNECT)
             return data
         finally:
             conn.close()
@@ -127,7 +144,10 @@ def rtsp(u, seconds):
 
         def request(n, method, target, extra):
             sock.sendall(f'{method} {target} RTSP/1.0\r\nCSeq: {n}\r\n{extra}\r\n\r\n'.encode('ascii'))
-            require(f.readline(1024).startswith(b'RTSP/1.0 200 '), 5)
+            status = f.readline(1024)
+            require(status, DISCONNECT)
+            require(not status.startswith(b'RTSP/1.0 503 '), BUSY)
+            require(status.startswith(b'RTSP/1.0 200 '), 5)
             fields = {}
             for _ in range(48):
                 raw = f.readline(2048)
@@ -143,7 +163,7 @@ def rtsp(u, seconds):
             require(fields.get('cseq') == str(n) and 0 <= length <= 16384 and
                     fields.get('content-base', uri) in (uri, uri + '/'), 5)
             data = f.read(length)
-            require(len(data) == length, 8)
+            require(len(data) == length, DISCONNECT)
             return fields, data
 
         _, desc = request(1, 'DESCRIBE', uri, 'Accept: application/sdp')
@@ -170,11 +190,13 @@ def rtsp(u, seconds):
                     return
                 raise
             if not header:
+                require(source is not None, DISCONNECT)
                 return
-            require(len(header) == 4 and header[0] == 36 and header[1] in (0, 1), 5)
+            require(len(header) == 4, DISCONNECT)
+            require(header[0] == 36 and header[1] in (0, 1), 5)
             size = int.from_bytes(header[2:], 'big')
             raw = f.read(size)
-            require(len(raw) == size, 8)
+            require(len(raw) == size, DISCONNECT)
             if header[1] == 1:
                 continue  # RTCP, not transport payload.
             require(size >= 12 and raw[0] >> 6 == 2 and raw[1] & 127 == 33, 5)
@@ -195,14 +217,52 @@ def rtsp(u, seconds):
             yield raw[pos:size]
 
 
+def avformat_libraries():
+    if sys.platform != 'darwin':
+        try:
+            lib = ctypes.util.find_library('avformat')
+        except OSError:
+            return
+        if lib:
+            yield lib
+        return
+    # An installed app uses its own signed transport, regardless of Homebrew.
+    script = Path(__file__).resolve()
+    if script.parts[-4:] == ('Contents', 'Resources', 'Receivers', 'sample.py'):
+        library = script.parents[2] / 'Frameworks' / 'libgvbavformat.dylib'
+        if library.is_file() and not library.is_symlink() and not library.parent.is_symlink():
+            yield str(library)
+        return
+    # The isolated worker does not inherit loader paths. Match the Mac
+    # app's native Homebrew prefix and only accept these two formulae.
+    brew = Path('/opt/homebrew' if os.uname().machine == 'arm64' else '/usr/local')
+    for formula in ('ffmpeg-full', 'ffmpeg'):
+        try:
+            lib = (brew/'opt'/formula/'lib/libavformat.dylib').resolve(strict=True)
+            parts = lib.relative_to(brew/'Cellar'/formula).parts
+            if (len(parts) == 3 and parts[1] == 'lib' and
+                    re.fullmatch(r'libavformat(?:\.\d+)*\.dylib', parts[2]) and lib.is_file()):
+                yield str(lib)
+        except (OSError, RuntimeError, ValueError):
+            continue
+
+
 def avio():
-    lib = ctypes.util.find_library('avformat')
-    require(lib, 3)
-    av = c.CDLL(lib)
-    av.avio_find_protocol_name.argtypes = [c.c_char_p]
-    av.avio_find_protocol_name.restype = c.c_char_p
-    require(av.avio_find_protocol_name(b'srt://127.0.0.1:1') == b'srt', 3)
-    return av
+    for lib in avformat_libraries():
+        try:
+            av = c.CDLL(lib)
+            av.avio_find_protocol_name.argtypes = [c.c_char_p]
+            av.avio_find_protocol_name.restype = c.c_char_p
+            if av.avio_find_protocol_name(b'srt://127.0.0.1:1') != b'srt':
+                continue
+            for name in ('av_log_set_level', 'avformat_network_init', 'avformat_network_deinit',
+                         'av_dict_set', 'av_dict_free', 'avio_open2', 'avio_read_partial', 'avio_closep'):
+                getattr(av, name)
+            return av
+        except (OSError, AttributeError):
+            # Missing dependencies, unsupported architecture or missing APIs.
+            continue
+    raise Stop(3)
 
 
 def srt(u, seconds):
@@ -218,17 +278,26 @@ def srt(u, seconds):
     av.avio_read_partial.argtypes = [c.c_void_p, c.c_void_p, c.c_int]
     av.avio_closep.argtypes = av.av_dict_free.argtypes = [ptr]
     av.av_dict_free.restype = None
+
+    def check(result):
+        # Retry only recognized network failures. A generic AVIO error can
+        # also indicate a configuration or protocol problem.
+        require(result != -errno.ETIMEDOUT, TIMEOUT)
+        require(-result not in NETWORK_FAILURES, DISCONNECT)
+        require(result >= 0, 8)
+
     try:
         url = u.geturl() + '?mode=caller&transtype=live&connect_timeout=2500&timeout=2000000'
         require(av.av_dict_set(c.byref(opts), b'protocol_whitelist', b'srt', 0) == 0, 3)
-        require(av.avio_open2(c.byref(ctx), url.encode('ascii'), 1, None, c.byref(opts)) >= 0, 8)
+        check(av.avio_open2(c.byref(ctx), url.encode('ascii'), 1, None, c.byref(opts)))
         end = time.monotonic() + seconds
         buf = c.create_string_buffer(4096)
         while time.monotonic() < end:
             n = av.avio_read_partial(ctx, buf, len(buf))
             if n == -541478725 or time.monotonic() >= end:  # AVERROR_EOF or duration.
                 break
-            require(n > 0, 8)
+            check(n)
+            require(n > 0, DISCONNECT)
             yield buf.raw[:n]
     finally:
         av.avio_closep(c.byref(ctx))
@@ -253,23 +322,56 @@ def receive():
         return 0
     except Stop as e:
         return e.args[0]
+    except TimeoutError:
+        return TIMEOUT
+    except (ConnectionError, http.client.IncompleteRead):
+        return DISCONNECT
+    except OSError as e:
+        if e.errno in NETWORK_FAILURES or isinstance(e, socket.gaierror) and e.errno == socket.EAI_AGAIN:
+            return DISCONNECT
+        return 8
     except Exception:
         return 8
 
 
-def sample(kind, text, output, seconds, cap):
+def collect(kind, text, seconds, cap, env, retry_once, attempts):
+    # One wall-clock budget covers DNS, connections, backoff and native I/O.
+    deadline = time.monotonic() + seconds + 5
+    cmd = [sys.executable, '-IB', '-c',
+           "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])['receive']())",
+           str(Path(__file__).resolve()), kind, str(seconds)]
+    for index in range(2 if retry_once else 1):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise Stop(8, 'deadline')
+        try:
+            got = subprocess.run([*cmd, str(cap)], input=text.encode('ascii'), stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, env=env, timeout=remaining)
+        except subprocess.TimeoutExpired:
+            attempts.append('deadline')
+            raise Stop(8) from None
+        code = got.returncode
+        if code == 0:
+            attempts.append('received')
+            return got.stdout
+        attempts.append(REASONS.get(code, 'receive-error'))
+        # Keep the same TS byte budget even if a segment or RTP frame was
+        # truncated after some data had already reached the supervisor.
+        cap -= len(got.stdout)
+        del got
+        if (not retry_once or index or code not in (DISCONNECT, TIMEOUT)
+                or time.monotonic() + RETRY_DELAY + seconds >= deadline):
+            raise Stop(code if code in ERRORS else 8)
+        require(cap >= 188*3, 7)
+        time.sleep(RETRY_DELAY)
+
+
+def sample(kind, text, output, seconds, cap, *, retry_once=False, attempts=None):
     require(1 <= seconds <= 30 and MIB <= cap <= 32*MIB, 2)
     require(output.suffix == '.ts' and output.parent.is_dir() and not os.path.lexists(output), 10)
     endpoint(kind, text)
-    # Worker deadline includes DNS, connect, all I/O and native library calls.
     env = {'PATH': os.environ.get('PATH', os.defpath), 'LC_ALL': 'C'}
-    cmd = [sys.executable, '-IB', '-c',
-           "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])['receive']())",
-           str(Path(__file__).resolve()), kind, str(seconds), str(cap)]
-    got = subprocess.run(cmd, input=text.encode('ascii'), stdout=subprocess.PIPE,
-                         stderr=subprocess.DEVNULL, env=env, timeout=seconds+5)
-    require(got.returncode == 0, got.returncode if got.returncode in ERRORS else 8)
-    data = got.stdout
+    data = collect(kind, text, seconds, cap, env, retry_once, attempts if attempts is not None else [])
     require(188*3 <= len(data) <= cap and len(data) % 188 == 0 and
             data[::188] == b'\x47' * (len(data)//188), 6)
     # Seekable fd 0 is the sole allowed input. Avoid filenames, auto-detection,
@@ -288,6 +390,8 @@ def sample(kind, text, output, seconds, cap):
             duration = float(info.get('format', {}).get('duration', 0))
             require(0 < duration <= seconds, 11)
             os.link(tmp.name, output)
+    except subprocess.TimeoutExpired:
+        raise Stop(9, 'probe-timeout') from None
     except (FileNotFoundError, ValueError):
         raise Stop(9) from None
     except OSError:
@@ -306,10 +410,15 @@ def main():
     cli = Parser(description=__doc__, allow_abbrev=False)
     cli.add_argument('protocol', choices=['hls','rtsp','srt'])
     cli.add_argument('--connect', action='store_true', required=True)
+    cli.add_argument('--retry-once', action='store_true',
+                     help='Allow one fresh attempt after a transient failure within the original limits.')
     cli.add_argument('--output', type=Path, required=True)
     cli.add_argument('--seconds', type=int, choices=range(1,31), metavar='1..30', default=6)
     cli.add_argument('--max-mib', type=int, choices=range(1,33), metavar='1..32', default=16)
     args = cli.parse_args()
+    attempts = []
+    receipt = dict(schema='live-sample/1', protocol=args.protocol, network_iat=None)
+    status, reason = 0, None
     try:
         if sys.stdin.isatty():
             with warnings.catch_warnings():
@@ -317,15 +426,28 @@ def main():
                 text = getpass.getpass('Endpoint (hidden): ')
         else:
             text = sys.stdin.buffer.readline(2050).decode('ascii').removesuffix('\n')
-        print(json.dumps(sample(args.protocol, text, args.output, args.seconds, args.max_mib*MIB)))
-        return 0
+        receipt.update(sample(args.protocol, text, args.output, args.seconds, args.max_mib*MIB,
+                              retry_once=args.retry_once, attempts=attempts))
     except Stop as e:
         status = e.args[0]
+        if len(e.args) > 1:
+            reason = e.args[1]
+        elif status == 8 and attempts:
+            reason = attempts[-1]
     except (OSError, subprocess.TimeoutExpired, KeyboardInterrupt, EOFError):
         status = 8
     except Exception:
         status = 2
-    print(ERRORS[status], file=sys.stderr)
+    receipt.update(status=status, stop=reason or REASONS[status], attempts=attempts,
+                   retries=max(0, len(attempts)-1),
+                   timeouts=attempts.count('timeout') + int(reason in ('deadline', 'probe-timeout')),
+                   overload=status == 7 or reason == 'server-busy')
+    print(json.dumps(receipt))
+    if status:
+        detail = {'server-busy': 'Source busy. Try again later.',
+                  'deadline': 'The receive deadline expired.',
+                  'probe-timeout': 'Local recording verification timed out.'}
+        print(detail.get(reason, ERRORS[status]), file=sys.stderr)
     return status
 
 

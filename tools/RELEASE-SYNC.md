@@ -4,7 +4,7 @@ Run [release_sync.py](release_sync.py) before announcing a coordinated release. 
 
 ## When to synchronize
 
-At every new numbered suite beta, release candidate and stable release, update all affected distribution channels and verify the full set. Record the suite tag alongside each component version. Reuse a published package only for an unchanged source pin and verified digest. Refresh the tap manifest even when both recipes are unchanged. Between milestones, label development previews and rolling images separately from issued artifacts.
+At every new numbered suite beta, release candidate and stable release, update all affected distribution channels and verify the full set. Record the suite tag alongside each component version. Reuse a published package only for an unchanged source pin and verified digest. Refresh the tap manifest even when both recipes are unchanged. Use main between milestones. Check the affected feature and move on. Change suite.json once for the coordinated candidate, which triggers the image build. Publish one version of the suite at the milestone.
 
 * Read back four project tags, the GitHub release and attached manifest, GHCR version and architecture digests, Compose pin and Docker/Podman startup. Track separate local analysis images as local builds.
 * Verify both Cargo archives, Homebrew receipts and installed commands, the Mac app, demos, shared Labs player, TapeDeck, public roadmap, research and release notes. Include the public cask once distribution signed.

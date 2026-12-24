@@ -30,3 +30,14 @@ tools/native/*
 !tools/native/Dockerfile
 !tools/native/run.sh
 !tools/inspect_video.py
+!tools/transport-iat/
+tools/transport-iat/*
+!tools/transport-iat/main.rs
+!tools/transport-iat/lib.rs
+!tools/transport-iat/loopback.py
+!tools/live-sample/
+tools/live-sample/*
+!tools/live-sample/sample.py
+!tools/live-sample/receiver.sh
+!tools/live-sample/test_srt.py
+!tools/live-sample/arrivals.html

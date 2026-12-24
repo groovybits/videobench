@@ -1,20 +1,10 @@
 name: VideoBench container
 on:
   push:
-    branches: [main, 'research/beta7-capture']
-    paths:
-      - 'Dockerfile'
-      - 'suite.json'
-      - '.dockerignore'
-      - 'compose.yaml'
-      - 'lab/**'
-      - 'tools/serve.py'
-      - 'tools/verify.py'
-      - 'tools/deploy_zip.py'
-      - 'tools/test_deploy_zip.py'
-      - 'tests/queue/**'
-      - 'tests/ui/presentation-race.cjs'
-      - '.github/workflows/container.yml'
+    branches: [main]
+    # Ordinary commits stay on main. Only a coordinated manifest change
+    # prepares the two-platform image for the numbered suite tag.
+    paths: ['suite.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -29,7 +19,7 @@ jobs:
       matrix:
         runner: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -40,11 +30,19 @@ jobs:
           node tests/ui/presentation-race.cjs
           python3 -B tests/queue/server.py
           docker compose config -q
+          mkdir -p recordings
+          docker compose -f compose.live.yaml config -q
           docker compose up -d --build
           python3 -B tests/queue/container.py
           docker compose down
           VIDEOBENCH_JOBS=2 VIDEOBENCH_PORT=18763 docker compose up -d
           python3 -B tests/queue/container.py --jobs 2 --port 18763
+      - name: Check bundled SRT, UDP and RTP using only loopback
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --no-healthcheck \
+            --security-opt no-new-privileges --pids-limit 96 -m 512m \
+            --tmpfs /tmp:rw,nosuid,nodev,noexec,size=96m \
+            localhost/ensomnia-videobench:local self-test
       - name: Check the local image with Podman where available
         run: |
           set -eu
@@ -66,12 +64,12 @@ jobs:
       contents: read
       packages: write
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Publish the development image for ARM64 and AMD64
+      - name: Publish the suite image for ARM64 and AMD64
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE: ghcr.io/groovybits/videobench

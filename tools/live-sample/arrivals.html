@@ -1,0 +1,321 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>GroovyVideoBench · Arrival monitor</title>
+<style>
+:root{color-scheme:dark;--mint:#8ce9cc;--warm:#ffba85;--blue:#7ec7ff;--red:#ff9189;--line:#2c474c;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(ellipse at 50% -100px,#17393f,transparent 65%),#091317;color:#ecf5f5;font:14px/1.45 system-ui,sans-serif;min-height:100vh}
+main{width:min(1100px,94%);margin:auto;padding:clamp(12px,2vh,32px) 0}
+header,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+h1{margin:0;font-size:clamp(19px,3vw,29px);letter-spacing:-.06em}
+h1 i,.warm{color:var(--warm)}h1 span,.mint{color:var(--mint)}
+h2{font-size:20px;letter-spacing:-.025em;margin:0}
+p{color:#b8cdd0;margin:6px 0}
+small,.label,dt{font:12px/1.5 var(--mono);color:#b3cdd0}
+.label{letter-spacing:.1em;text-transform:uppercase;font-weight:700}
+button{background:#20393e;color:inherit;border:1px solid #456067;border-radius:6px;min-height:36px;padding:7px 13px;font:600 14px system-ui;cursor:pointer}
+#open{background:var(--mint);color:#113831;border-color:var(--mint)}
+button:hover{filter:brightness(1.15)}
+:focus-visible{outline:2px solid var(--warm);outline-offset:2px}
+section{background:linear-gradient(155deg,#152a30,#0f1e23 64%);border:1px solid var(--line);border-radius:12px;padding:clamp(12px,1.6vw,20px);margin-top:12px;box-shadow:0 14px 42px #0003}
+#empty{padding:clamp(36px,10vh,95px) 16px;text-align:center;border-style:dashed}
+#empty h2{margin:8px 0}
+.drag section{border-color:var(--mint);outline:2px dashed var(--mint);outline-offset:3px}
+#status{margin:12px 0 0;min-height:21px}.warn{color:var(--red)}
+dl{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:7px;overflow:hidden;margin:10px 0}
+dl div{padding:7px 9px;background:#0c1b20;flex:1 0 131px}
+#events div{flex-basis:105px}
+#events dt{font:12px/1.5 system-ui}
+dd{font:600 18px/1.5 var(--mono);margin:0;color:var(--mint);overflow-wrap:anywhere}
+dd.warn{color:var(--red)}
+figure{margin:0;background:#081716;padding:12px;border-radius:8px;border:1px solid #2a4443}
+figcaption,output{display:flex;flex-wrap:wrap;gap:4px 18px;font:12px/1.6 var(--mono)}
+figcaption{font-weight:bold}.blue{color:var(--blue)}
+canvas{display:block;width:100%;height:clamp(168px,24vh,250px);cursor:crosshair}
+input{display:block;width:100%;margin:6px 0 8px;accent-color:var(--mint)}
+output{margin-top:6px;color:#cce4df}
+footer{margin:16px 0;color:#94b1b5;font-size:13px}
+@media(max-width:600px){nav{gap:6px}button{padding-inline:9px}dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}dl div:last-child:nth-child(odd){grid-column:1/-1}canvas{height:190px}figcaption,output{gap:3px 10px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1><i>Groovy</i>Video<span>Bench</span></h1><span class="label">Arrival monitor · Offline</span></div>
+  <nav aria-label="Receiver logs">
+    <input hidden id="file" type="file">
+    <button id="open">Open report</button>
+    <button id="follow" hidden>Follow log</button>
+    <button id="clear" hidden>Clear</button>
+  </nav>
+</header>
+<p role="status" id="status">Drop a local JSON or JSONL file anywhere on this page.</p>
+<section id="empty">
+  <span class="label mint">Ensomnia Labs</span>
+  <h2>See how your stream arrived</h2>
+  <p>Open a UDP or RTP receiver log to inspect timing and packet errors in 250 ms windows.</p>
+  <p>HLS, RTSP and SRT receipts show recording and retry details.</p>
+  <p><small id="hint">Choose the same file again to refresh a running capture.</small></p>
+</section>
+<section id="panel" hidden>
+  <div class="row"><h2 id="name"></h2><span class="label mint" id="state"></span></div>
+  <dl id="summary"></dl>
+  <figure id="graph" hidden>
+    <figcaption><span class="mint">■ Mean interval</span><span class="warm">━ Peak interval</span><span class="blue">■ Datagrams</span><span class="warn">◆ Packet event</span></figcaption>
+    <canvas id="chart" aria-label="Socket inter-arrival time in milliseconds above datagrams per 250 ms below"></canvas>
+    <input type="range" id="window" min="0" step="1" aria-label="Inspect time window">
+    <div class="row"><strong id="time"></strong><button id="latest">Latest window</button></div>
+    <output id="detail" for="window"></output>
+  </figure>
+  <dl id="events"></dl>
+  <p id="note"></p>
+</section>
+<footer>Local files only · No uploads or network access · One capture per file, up to 4 MiB</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const canvas=$('chart'), slider=$('window'), follow=$('follow');
+const integer=n=>Number.isSafeInteger(n) && n>=0;
+const count=n=>n==null?'—':n.toLocaleString('en-US');
+const ms=n=>n==null?'—':n>0 && n<1000?'<0.001 ms':(n/1e6).toFixed(3)+' ms';
+const sec=n=>(n/1000).toFixed(3)+' s';
+const stops={'progress':'In progress','deadline':'Time limit','input-limit':'Input limit','sample-limit':'Sample full'};
+const outcomes=['saved','configuration','srt-unavailable','hls-profile','rtsp-profile','transport-data',
+  'byte-limit','receive-error','verification','destination','duration','disconnected','timeout','server-busy','deadline','probe-timeout'];
+let report=null, pinned=null, hover=null, session=0, timer, watching=false;
+function check(ok){ if(!ok) throw new Error('Invalid receipt'); }
+function timing(t){
+  check(integer(t.intervals));
+  for(const n of [t.min_ns,t.mean_ns,t.max_ns]) check(t.intervals?Number.isFinite(n)&&n>=0:n===null);
+}
+// Never display file names, raw errors or arbitrary text from a report.
+function verify(r){
+  if(r.schema==='live-sample/1'){
+    check(['rtsp','hls','srt'].includes(r.protocol) && r.network_iat===null && integer(r.status));
+    check(outcomes.includes(r.stop) && (r.stop==='saved')===(r.status===0));
+    check(integer(r.retries)&&integer(r.timeouts)&&typeof r.overload==='boolean');
+    check(Array.isArray(r.attempts)&&r.attempts.length<=2&&r.attempts.every(x=>x==='received'||outcomes.includes(x)));
+    if(!r.status) check(integer(r.bytes)&&integer(r.packets)&&r.packets*188===r.bytes&&Number.isFinite(r.duration)&&r.duration>0);
+    return;
+  }
+  check(r.schema==='transport-iat/1' && ['udp','rtp'].includes(r.mode) && Object.keys(stops).includes(r.stop));
+  check(r.iat.clock==='socket-receive-monotonic' && r.timeline.window_ms===250);
+  const bins=r.timeline.bins;
+  check(Array.isArray(bins)&&bins.length<=120&&integer(r.elapsed_ms));
+  check([r.received,r.accepted,r.invalid,r.filtered,r.sample_limit_drops,r.ts_packets,r.transport_errors,
+    r.continuity_errors,r.discontinuities,r.duplicates].every(integer));
+  check(r.socket_drops===null || integer(r.socket_drops));
+  check(r.mode==='rtp'?integer(r.rtp.gap_slots)&&integer(r.rtp.late_or_duplicate):r.rtp===null);
+  timing(r.iat);
+  for(const b of bins){
+    timing(b);
+    check([b.datagrams,b.ts_packets,b.continuity_errors,b.transport_errors].every(integer));
+    check(r.rtp?integer(b.rtp_gap_slots):b.rtp_gap_slots===null);
+  }
+  for(const k of ['datagrams','ts_packets','transport_errors','continuity_errors','intervals','rtp_gap_slots']){
+    const expected={datagrams:r.accepted,intervals:r.iat.intervals,rtp_gap_slots:r.rtp?.gap_slots??0};
+    check(bins.reduce((sum,b)=>sum+(b[k]??0),0)===(expected[k]??r[k]));
+  }
+}
+function parse(text, partial){
+  if(!text.trim()) return null;
+  let r;
+  try { r=JSON.parse(text); }
+  catch {
+    // Each snapshot contains the complete timeline. Do not add successive totals.
+    const rows=text.trimStart().split(/\r?\n/);
+    if(partial && !text.endsWith('\n')){
+      try{ JSON.parse(rows.at(-1)); }catch{ rows.pop(); }
+    }
+    while(rows.length && !rows.at(-1).trim()) rows.pop();
+    if(!rows.length) return null;
+    check(rows.length<=121);
+    r=JSON.parse(rows.at(-1));
+  }
+  verify(r);
+  return r;
+}
+function stats(id,rows){
+  $(id).replaceChildren(...rows.map(([key,value,warn])=>{
+    const col=document.createElement('div'), dt=document.createElement('dt'), dd=document.createElement('dd');
+    dt.textContent=key; dd.textContent=typeof value==='number'?count(value):value??'—';
+    if(warn && value) dd.className='warn';
+    col.append(dt,dd);
+    return col;
+  }));
+}
+function display(r){
+  report=r; $('empty').hidden=true; $('panel').hidden=false;
+  const protocol=r.schema==='live-sample/1';
+  $('graph').hidden=protocol || !r.timeline.bins.length;
+  if(protocol){
+    $('name').textContent=r.protocol.toUpperCase()+' · Recording receipt';
+    $('state').textContent=r.stop.replaceAll('-',' ');
+    stats('summary',[['Status',r.status,true],['Attempts',r.attempts.length],['Retries',r.retries],
+      ['Timeouts',r.timeouts,true],['Overload',r.overload?'Yes':'No',r.overload]]);
+    $('events').hidden=!!r.status;
+    if(!r.status) stats('events',[['TS packets',r.packets],['Bytes',r.bytes],['Media duration',sec(1000*r.duration)]]);
+    $('note').textContent=(r.attempts.length?r.attempts.join(' → ')+'. ':'')+
+      'The protocol client did not measure datagram arrival times. Media duration cannot supply them.';
+    return;
+  }
+  $('events').hidden=false;
+  $('name').textContent=r.mode.toUpperCase()+' · Socket arrivals';
+  $('state').textContent=stops[r.stop]+' · '+sec(r.elapsed_ms);
+  stats('summary',[['Datagrams',r.accepted],['TS packets',r.ts_packets],['Min interval',ms(r.iat.min_ns)],
+    ['Mean interval',ms(r.iat.mean_ns)],['Peak interval',ms(r.iat.max_ns)],['CC errors',r.continuity_errors,true],['TEI flags',r.transport_errors,true]]);
+  const events=[['Received',r.received],['Invalid',r.invalid,true],['Filtered',r.filtered],['Discontinuities',r.discontinuities],
+    ['TS duplicates',r.duplicates],['Limit drops',r.sample_limit_drops,true],['Socket drops',r.socket_drops,true]];
+  if(r.rtp)events.unshift(['RTP skips',r.rtp.gap_slots,true],['Late / repeat',r.rtp.late_or_duplicate,true]);
+  stats('events',events);
+  $('note').textContent=(r.accepted?'':'No valid datagrams received. ')+
+    'Times include socket buffering. A blank interval has no pair of arrivals. Diamonds mark continuity counter (CC) errors, transport error indicators (TEI)'+
+    (r.rtp?' or RTP sequence skips. Late packets can fill skips.':'.')+' A dash means unavailable.';
+  draw();
+}
+function draw(){
+  if(!report || $('graph').hidden) return;
+  const bins=report.timeline.bins, last=bins.length-1;
+  const i=Math.min(hover??pinned??last,last), b=bins[i];
+  const elapsed=Math.min(250*bins.length,report.elapsed_ms);
+  slider.max=last; slider.value=i;
+  $('time').textContent=sec(250*i)+' – '+sec(Math.max(i*250,Math.min(elapsed,250*(i+1))));
+  slider.setAttribute('aria-valuetext',$('time').textContent);
+  const facts=['Mean '+ms(b.mean_ns),'Peak '+ms(b.max_ns),count(b.datagrams)+' datagrams',count(b.ts_packets)+' TS packets',
+    'Continuity errors '+count(b.continuity_errors),'TEI '+count(b.transport_errors)];
+  if(report.rtp)facts.push('RTP skips '+count(b.rtp_gap_slots));
+  $('detail').replaceChildren(...facts.map(value=>{const s=document.createElement('span');s.textContent=value;return s;}));
+  const w=canvas.clientWidth,h=canvas.clientHeight,d=Math.min(3,devicePixelRatio||1);
+  canvas.width=w*d; canvas.height=h*d;
+  const c=canvas.getContext('2d'), left=76, width=w-left-24, slot=width/bins.length;
+  c.scale(d,d); c.font='11px monospace'; c.textBaseline='middle';
+  function rect(x,y,width,height,color){ c.fillStyle=color;c.fillRect(x,y,width,height); }
+  const peak=report.iat.max_ns, traffic=Math.max(...bins.map(b=>b.datagrams));
+  const top=15, mid=Math.round(h*.55), low=mid+18, base=h-24;
+  const mint='#8ce9cc', warm='#ffba85', blue='#7ec7ff', grid='#25423e';
+  c.textAlign='right';
+  for(const [y,z,label] of [[top,mid,peak==null?'— ms':Number((peak/1e6).toPrecision(3))+' ms'],[low,base,traffic||'—']]){
+    for(const line of [y,(y+z)/2,z])rect(left,line,width,1,grid);
+    c.fillStyle='#b3cdd0';c.fillText(label,left-8,y,68);c.fillText('0',left-8,z);
+  }
+  c.textAlign='center';
+  const ticks=w<500?2:4;
+  for(let j=0;j<=ticks;j++){
+    const x=left+width*j/ticks;
+    rect(x,top,1,base-top,grid);
+    c.fillStyle='#b3cdd0';c.fillText(+(bins.length*.25*j/ticks).toFixed(3)+' s',x,h-9);
+  }
+  bins.forEach((row,k)=>{
+    const span=slot*Math.max(0,Math.min(1,elapsed/250-k)), x=left+slot*k;
+    if(!span)return;
+    const bar=Math.min(42,span*.82), center=x+span/2, start=center-bar/2;
+    if(k===i)rect(x,top,span,base-top,'#a5fbe21a');
+    if(row.intervals){
+      const scale=(mid-top-4)/(peak||1), height=2+scale*row.mean_ns;
+      rect(start,mid-height,bar,height,mint);
+      rect(start,mid-4-scale*row.max_ns,bar,2,warm);
+    }
+    if(row.datagrams){
+      const height=Math.max(1,(base-low)*row.datagrams/traffic);
+      rect(start,base-height,bar,height,blue);
+    }
+    if(row.continuity_errors||row.transport_errors||row.rtp_gap_slots){
+      c.save();c.translate(center,mid+9);c.rotate(Math.PI/4);rect(-2.5,-2.5,5,5,'#ff9189');c.restore();
+    }
+  });
+}
+function inspect(event){
+  const x=(event.clientX-canvas.getBoundingClientRect().left-76)/(canvas.clientWidth-100);
+  return x>=0 && x<1 ? Math.floor(x*report.timeline.bins.length) : null;
+}
+canvas.onpointermove=e=>{const i=inspect(e);if(hover!==i){hover=i;draw();}};
+canvas.onpointerleave=()=>{hover=null;draw();};
+canvas.onclick=e=>{pinned=inspect(e);draw();};
+slider.oninput=()=>{pinned=+slider.value;hover=null;draw();};
+$('latest').onclick=()=>{pinned=hover=null;draw();};
+window.addEventListener('resize',draw);
+function status(message,error=false){$('status').textContent=message;$('status').className=error?'warn':'';}
+function stop(){
+  session++;clearTimeout(timer);watching=false;follow.textContent='Follow log';
+}
+function clear(){
+  stop();report=pinned=hover=null;$('empty').hidden=false;$('panel').hidden=$('clear').hidden=true;
+  status('Drop a local JSON or JSONL file anywhere on this page.');
+}
+function load(source,live=false){
+  clear();$('clear').hidden=false;
+  const id=session, start=Date.now();
+  let stamp='', retries=0;
+  if(live){watching=true;follow.textContent='Stop following';status('Waiting for a complete report…');}
+  async function read(){
+    if(id!==session)return;
+    try{
+      const file=live?await source.getFile():source;
+      if(id!==session)return;
+      if(file.size>4*1024*1024){clear();status('Choose a receiver report up to 4 MiB.',true);return;}
+      const next=file.lastModified+'-'+file.size;
+      if(stamp!==next){
+        const text=await file.text();
+        if(id!==session)return;
+        stamp=next;
+        const r=parse(text,live);
+        if(r){
+          display(r);
+          if(r.stop!=='progress'||!live){
+            stop();
+            status(r.stop==='progress'?'Snapshot only. Reopen the log for newer readings.':'Report loaded. No file is being watched.');
+            return;
+          }
+          status('Following the selected log · Updated '+new Date().toLocaleTimeString());
+        }else check(live);
+      }
+      retries=0;
+    }catch(error){
+      if(id!==session)return;
+      // An append can invalidate a File snapshot between getFile() and text().
+      if(!live || error.name!=='NotReadableError' || ++retries>3){
+        clear();status('Could not read this report. Open a receiver JSON or JSONL log, not the video.',true);return;
+      }
+    }
+    if(Date.now()-start>45000){stop();status('Following stopped after 45 seconds. Reopen the log to refresh.');return;}
+    timer=setTimeout(read,300);
+  }
+  read();
+}
+$('clear').onclick=clear;
+$('open').onclick=()=>$('file').click();
+$('file').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)load(file);};
+if(typeof window.showOpenFilePicker==='function'){
+  follow.hidden=false;
+  $('hint').textContent='Choose Follow log to read a growing file for up to 45 seconds.';
+  follow.onclick=async()=>{
+    if(watching){stop();status('Following stopped. The last reading stays on screen.');return;}
+    const id=session;
+    try{
+      const [handle]=await window.showOpenFilePicker({multiple:false});
+      if(id===session)load(handle,true);
+    }catch(e){
+      if(id!==session || e.name==='AbortError')return;
+      follow.hidden=true;$('hint').textContent='Reopen the same file to refresh.';
+      status('This browser cannot follow logs here. Use Open report to refresh.');
+    }
+  };
+}
+window.ondragover=e=>{e.preventDefault();document.body.classList.add('drag');};
+window.ondragleave=()=>document.body.classList.remove('drag');
+window.ondrop=e=>{
+  e.preventDefault();document.body.classList.remove('drag');
+  if(e.dataTransfer.files.length===1)load(e.dataTransfer.files[0]);
+  else status('Drop one receiver log at a time.',true);
+};
+window.addEventListener('pagehide',stop);
+</script>
+</body>
+</html>

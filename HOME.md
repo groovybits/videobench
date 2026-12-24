@@ -1,6 +1,6 @@
 # VideoBench at home
 
-**Beta 14 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14) for available builds. For rollback use the [Beta 13 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13).
+**Beta 15 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15) for available builds. For rollback use the [Beta 14 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14).
 
 Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and check that the example finds **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Compare clips** for shared footage. See [the playback guide](README.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local clips, filenames and numeric results stay in the tab.
 
@@ -8,21 +8,21 @@ Start one copy on the computer where you want to use it. Open [VideoBench on thi
 
 ### Docker or Podman
 
-Use the [Beta 14 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [Beta 15 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.14
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.15
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.14
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.15
 ```
 
-Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The moving `edge` tag tracks development. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
+Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The image is prepared when the suite manifest changes. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.14/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.15/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -38,7 +38,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-beta.14.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-beta.15.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
@@ -47,6 +47,34 @@ podman compose up --build
 ```
 
 The first option needs only Python 3.11 or newer. Windows users can run `py -3 tools/serve.py --open`. No system-wide installation is needed. The web app includes the Rust WebAssembly matcher. Native FFmpeg quality commands are optional, separate local tools.
+
+## Capture a feed
+
+The same image starts the player by default and accepts one recording job when you select a receiver. From the source directory, build once and check the receivers on loopback. Substitute `podman` for `docker` if preferred.
+
+```sh
+image=localhost/ensomnia-videobench:local
+docker build -t "$image" .
+docker run --rm --network none --read-only --no-healthcheck --tmpfs /tmp "$image" self-test
+mkdir -p recordings
+export GVB_UID=$(id -u) GVB_GID=$(id -g)
+docker compose -f compose.live.yaml run --rm live srt --connect --seconds 5 --output /work/sample.ts
+```
+
+Enter the address at the hidden prompt. Use [SRT caller, an HLS media playlist or RTSP carrying MPEG-TS](tools/live-sample/README.md) on a trusted network. For rootless Podman, use the invoking user's identity with `podman run --rm -it --userns=keep-id --no-healthcheck -v "$PWD/recordings:/work" "$image" srt --connect --seconds 5 --output /work/sample.ts`. Pick a new name each time. Open the saved file on either deck.
+
+For UDP or RTP, bind a specific address inside the container network. On a trusted Linux host the example below receives loopback traffic from a local sender using the host network for this one job. On a desktop VM loopback belongs to the VM. See [interface and multicast options](tools/transport-iat/README.md).
+
+```sh
+docker run --rm --network host --read-only --no-healthcheck --cap-drop ALL "$image" udp --listen 127.0.0.1:5000 --seconds 5 --progress yes > arrivals.jsonl
+docker run --rm --network none --no-healthcheck "$image" viewer > arrivals.html
+```
+
+Open `arrivals.html` and drop the JSONL file onto it. Raw arrival spacing is available only for UDP and RTP. Keep recordings and reports private.
+
+## Store recordings in MinIO
+
+[TapeDeck storage](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-beta.15/tools/tape-archive/STORAGE.md#run-minio-locally-with-compose) can start a private MinIO server on demand. Use the same `recordings` folder as the receiver for input. The storage job saves a recording or tape to a dedicated volume, then stops the server. Restore to a fresh directory and open the verified media in the player. No cloud account is needed.
 
 ## Set the queue size
 

@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import secrets
+import signal
 import threading
 import time
 import webbrowser
@@ -176,10 +177,14 @@ def main():
         server.jobs = Jobs(args.jobs)
         server.assets = assets
         url = f'http://127.0.0.1:{port}/videobench/'
-        print(url, flush=True)
-        if args.open:
-            threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
         try:
+            if args.container:
+                # Linux PID 1 needs an explicit TERM handler. Unwind the
+                # serving loop like Ctrl-C so the context closes the socket.
+                signal.signal(signal.SIGTERM, signal.default_int_handler)
+            print(url, flush=True)
+            if args.open:
+                threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
             server.serve_forever()
         except KeyboardInterrupt:
             pass

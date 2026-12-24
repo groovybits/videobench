@@ -14,7 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "15.1"
+BUILD = "15.0"
 PREVIEW_ID = IDENTIFIER + ".preview.b" + BUILD.replace(".", "-")
 MINIMUM = "14.0"
 
@@ -52,6 +52,21 @@ def build_receiver(staging, contents, architectures):
     run("codesign", "--verify", "--strict", helper)
 
 
+def bundle_srt(staging, contents, architectures):
+    sources = Path(os.environ.get("GVB_SRT_SOURCES", ROOT / "build/sources"))
+    output = staging / "srt"
+    run(sys.executable, ROOT / "scripts/build-srt.py", "--sources", sources,
+        "--arch", "universal" if len(architectures) > 1 else architectures[0],
+        "--output", output)
+    library = contents / "Frameworks/libgvbavformat.dylib"
+    library.parent.mkdir(exist_ok=True)
+    shutil.copyfile(output / library.name, library)
+    library.chmod(0o755)
+    run("lipo", library, "-verify_arch", *architectures)
+    run("codesign", "--force", "--sign", "-", "--timestamp=none", library)
+    shutil.copytree(output / "Notices", contents / "Resources/Receivers/Notices")
+
+
 def make_app(staging, architectures, preview, *, development_helper=None):
     # The normal build and --preview CLI never take a helper path. Separate
     # local development tooling can opt in while testing an unreleased CLI.
@@ -64,6 +79,13 @@ def make_app(staging, architectures, preview, *, development_helper=None):
     binary.parent.mkdir(parents=True)
     run(sys.executable, ASSETS, resources)
     build_receiver(staging, contents, architectures)
+    streams = resources / "Receivers"
+    streams.mkdir()
+    sampler = ROOT.parents[1] / "tools/live-sample/sample.py"
+    if sampler.is_symlink() or not sampler.is_file():
+        raise SystemExit("Missing stream sampler")
+    shutil.copyfile(sampler, streams / "sample.py")
+    bundle_srt(staging, contents, architectures)
     # Local experiment tools stay outside the assets served through WebKit.
     experiment = resources / "Experiment"
     experiment.mkdir()

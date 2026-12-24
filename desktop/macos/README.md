@@ -2,7 +2,7 @@
 
 **Your video lab. From signal to screen.** By Ensomnia Labs · The lab that never sleeps.
 
-**Development preview 15.1** adds [File and Live inputs](#monitor-a-live-transport-stream). The current numbered release is Beta 14.
+**Mac build 15.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
 
 Mac build 14.0 brings the four Beta 14 development steps into one app. [Save both copies, rate them blind and check an export](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck). The in-app edit preview is silent. Rendering with audio requires the command-line helper and a supported master.
 
@@ -20,13 +20,15 @@ Use **TapeDeck** to open a local tape folder or save the active selection, just 
 
 ## Monitor a live transport stream
 
-In the Mac preview, switch from **File** to **Live** in the title bar or choose **File → Live Input** (⌘L). File is the default. Switching modes pauses file playback and keeps the decks. No socket opens until you choose **Start capture**.
+In the Mac app, switch from **File** to **Live** in the title bar or choose **File → Live Input** (⌘L). File is the default. Switching modes pauses file playback and keeps the decks. No socket opens until you choose **Start capture**.
 
 1. Choose **UDP** or **RTP**. Enter the local IPv4 address and port receiving the feed, such as `127.0.0.1:5000`. For a multicast group, enter the group and port in that field and this Mac’s interface IPv4 address in the field that appears. Use a port from 1024 through 65535.
 2. To restrict the sender, enter its IPv4 address and source port. Otherwise the first valid sender wins. The receiver expects complete 188-byte TS packets. RTP requires payload type 33 and keeps one SSRC.
 3. Set 1–30 seconds. Choose **Start capture** on a feed you are authorized to receive. Cancel or return to File to discard a running capture. Each recording stops at the duration, 32 MiB sample limit or [receiver input limits](../../tools/transport-iat/README.md).
 4. Hover over a quarter-second window to see its mean and peak datagram spacing and traffic. Click to hold a window, use the arrow keys to step and choose **Latest** to follow. A blank interval means no timing measurement. A skipped RTP sequence number can still arrive late. The socket clock includes buffering and scheduling. Kernel drops are unknown.
 5. Choose **Open recording** for playback in a new File window or **Inspect packets** for raw MPEG-TS analysis, including PCR spacing. Program playback needs local FFmpeg and FFprobe plus a decodable keyframe. **Save TS** writes the accepted packets to a new local file. Save before replacing a sample or closing its window. The TS file alone cannot reconstruct the network arrival graph.
+
+For **HLS**, **RTSP** or **SRT**, enter a [supported stream address](../../tools/live-sample/README.md) and choose **Start capture**. **Retry once** discards the failed attempt before reconnecting. Check duration, packet count, timeouts and overload. These clients do not expose datagram timing. They need Homebrew Python 3 and FFprobe with the fd protocol. Unencrypted SRT caller support is bundled. Use trusted networks.
 
 Live has no VMAF path. Run VMAF only on compatible completed files. The browser player continues to work with recordings and never opens these sockets.
 
@@ -199,9 +201,12 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 
 ## Build from a checkout or source archive
 
-Use macOS 14 or later, Apple Command Line Tools with Swift, Python 3.9 or newer and Rust 1.74 or newer. The universal build needs both Rust targets. With rustup, use `rustup target add aarch64-apple-darwin x86_64-apple-darwin`. A single-architecture preview only needs the matching Rust target. Start at the repository root. No player downloads, website credentials or Git history are needed.
+Use macOS 14 or later, Apple Command Line Tools with Swift, Python 3.12 or newer, CMake, pkg-config and Rust 1.74 or newer. The universal build needs both Rust targets. With rustup, use `rustup target add aarch64-apple-darwin x86_64-apple-darwin`. A single-architecture preview only needs the matching Rust target. Start at the repository root. No player downloads, website credentials or Git history are needed.
 
 ```sh
+mkdir -p desktop/macos/build/sources
+curl -fL https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz -o desktop/macos/build/sources/ffmpeg-9.0.1.tar.xz
+curl -fL https://github.com/Haivision/srt/archive/refs/tags/v1.5.7.tar.gz -o desktop/macos/build/sources/srt-1.5.7.tar.gz
 python3 desktop/macos/tests/test_assets.py
 python3 desktop/macos/build.py
 python3 desktop/macos/scripts/test-server.py
@@ -210,7 +215,7 @@ python3 desktop/macos/scripts/package-app.py
 
 The signed receiver is built from [transport-iat](../../tools/transport-iat/) and placed in `Contents/Helpers` outside the player. No Rust installation is required to launch a built copy. To check the receiver and controls, run `python3 -IB desktop/macos/tests/live-receiver/check.py` and `python3 -IB desktop/macos/tests/live-panel/check.py`. These checks use generated video, FFmpeg with libx264 and local loopback sockets.
 
-For a separate app identity that can coexist with an installed demo, run `python3 desktop/macos/build.py --preview --output-dir dist`. Package that copy with `python3 desktop/macos/scripts/package-app.py --app desktop/macos/dist/VideoBench.app`. Copy it as **VideoBench Preview.app** in your user Applications folder.
+The build checks both archive hashes before extracting and signing the SRT library. For an offline build, point `GVB_SRT_SOURCES` at the two previously downloaded archives in one directory. The app includes the build script and notices in `Contents/Resources/Receivers/Notices`.
 
 Find the app and the locally signed ZIP in `desktop/macos/build/`. Open the app there for a manual smoke test. Nothing is installed automatically. For a single architecture, pass `--arch arm64` or `--arch x86_64` to the build. For a separate output use `--output-dir dist`, then pass `--app desktop/macos/dist/VideoBench.app` to the two scripts. The default build verifies both architecture slices. Execution tests apply only to the host architecture.
 

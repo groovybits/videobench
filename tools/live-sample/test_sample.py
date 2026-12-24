@@ -4,16 +4,20 @@ import contextlib
 import http.server
 import json
 from pathlib import Path
+import runpy
 import socketserver
 import struct
 import subprocess as sp
 import sys
 import tempfile
 import threading
+import time
 import unittest
+from unittest import mock
 
 APP = Path(__file__).with_name('sample.py').resolve()
 HOST = '127.0.0.1'
+RETRY = ('--connect', '--retry-once')
 
 
 @contextlib.contextmanager
@@ -81,6 +85,49 @@ class Camera(socketserver.StreamRequestHandler):
         for n, pos in enumerate(range(0, len(TS), 1316)):
             rtp = struct.pack('!BBHII',128,33,n,n*500,123) + TS[pos:pos+1316]
             self.wfile.write(struct.pack('!BBH',36,0,len(rtp)) + rtp)
+            if pos == 0 and b'/drop' in first and len(self.server.calls) == 3:
+                self.wfile.write(b'$\x00\x00\x20partial')
+                return
+
+
+class Unstable(Media):
+    full = False
+
+    def do_GET(self):
+        calls = self.server.calls
+        status = {'/busy.m3u8': 429, '/slow.m3u8': 504}.get(self.path)
+        if status:
+            calls.append(self.path)
+            self.send_response(status)
+            self.end_headers()
+        elif self.path == '/second.ts' and self.path not in calls:
+            # A successful first segment followed by a truncated response.
+            calls.append(self.path)
+            self.send_response(200)
+            self.send_header('Content-Length', '188')
+            self.end_headers()
+            self.wfile.write(b'partial')
+        elif self.path == '/first.ts' and self.path not in calls:
+            calls.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            count = (2**20 // 188 - 20) if self.full else 10
+            self.wfile.write(TS[:188] * count)
+        else:
+            super().do_GET()
+
+
+class Stalled(Media):
+    def do_GET(self):
+        self.server.calls.append(self.path)
+        # Each byte arrives within the socket timeout. The supervisor still
+        # has to stop the worker at the overall receive deadline.
+        try:
+            for b in b'HTTP/1.1 200 OK':
+                self.wfile.write(bytes([b]))
+                time.sleep(.5)
+        except ConnectionError:
+            pass
 
 
 def generated(seconds):
@@ -89,6 +136,39 @@ def generated(seconds):
 
 
 class Tests(unittest.TestCase):
+    def test_srt_library_selection(self):
+        app = runpy.run_path(str(APP))
+        full = '/opt/homebrew/Cellar/ffmpeg-full/9/lib/libavformat.63.1.101.dylib'
+        basic = full.replace('ffmpeg-full', 'ffmpeg')
+        supported = mock.Mock()
+        supported.avio_find_protocol_name.return_value = b'srt'
+        with (mock.patch.object(sys, 'platform', 'darwin'),
+              mock.patch.object(app['os'], 'uname', return_value=mock.Mock(machine='arm64')),
+              mock.patch.object(Path, 'resolve', autospec=True) as resolve,
+              mock.patch.object(Path, 'is_file', return_value=True),
+              mock.patch.object(app['c'], 'CDLL') as load):
+            resolve.side_effect = [Path(full)]
+            load.return_value = supported
+            self.assertIs(app['avio'](), supported)
+            load.assert_called_once_with(full)
+            resolve.assert_called_once_with(
+                Path('/opt/homebrew/opt/ffmpeg-full/lib/libavformat.dylib'), strict=True)
+
+            resolve.side_effect = [Path(full), Path(basic)]
+            load.side_effect = [OSError(), supported]
+            self.assertIs(app['avio'](), supported)
+            load.assert_called_with(basic)
+
+            # Refuse a link escaping its formula even if the library exists.
+            # An unloadable final choice must be classified as unavailable.
+            resolve.side_effect = [Path('/tmp/libavformat.dylib'), Path(basic)]
+            load.reset_mock()
+            load.side_effect = OSError()
+            with self.assertRaises(app['Stop']) as fault:
+                app['avio']()
+            load.assert_called_once_with(basic)
+            self.assertEqual(fault.exception.args, (3,))
+
     def request(self, kind, source, code, flags=('--connect',), existing=False):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)/'sample.ts'
@@ -98,6 +178,7 @@ class Tests(unittest.TestCase):
                 input=source.encode()+b'\n',capture_output=True,timeout=13)
             self.assertNotIn(HOST.encode(),p.stdout+p.stderr)
             self.assertNotIn(b'private',p.stdout+p.stderr)
+            self.assertNotIn(str(out).encode(),p.stdout+p.stderr)
             self.assertEqual(p.returncode,code,p.stderr)
             if existing:
                 self.assertEqual(out.read_bytes(),b'original')
@@ -110,6 +191,60 @@ class Tests(unittest.TestCase):
                 self.assertEqual(receipt['duration'],1)
                 self.assertFalse(receipt['remux'])
                 self.assertIsNone(receipt['network_iat'])
+            if '--connect' in flags:
+                receipt = json.loads(p.stdout)
+                self.assertEqual(receipt['schema'], 'live-sample/1')
+                self.assertEqual(receipt['status'], code)
+                self.assertEqual(receipt['protocol'], kind)
+                self.assertEqual(receipt['retries'], max(0, len(receipt['attempts'])-1))
+                if code:
+                    self.assertNotIn('bytes', receipt)
+                else:
+                    self.assertEqual(receipt['stop'], 'saved')
+                return receipt
+
+    def test_retry_restarts_and_discards_partial_frames(self):
+        with serve(Camera) as (host,calls):
+            receipt = self.request('rtsp', f'rtsp://{host}/drop', 0, RETRY)
+            self.assertEqual(calls, ['DESCRIBE','SETUP','PLAY']*2)
+            self.assertEqual(receipt['attempts'], ['disconnected','received'])
+        with serve(Unstable) as (host,calls):
+            source = f'http://{host}/index.m3u8'
+            chain = ['/index.m3u8','/first.ts','/second.ts']
+            receipt = self.request('hls', source, 8)
+            self.assertEqual(calls, chain)
+            self.assertEqual(receipt['attempts'], ['disconnected'])
+            calls.clear()
+            receipt = self.request('hls', source, 0, RETRY)
+            self.assertEqual(calls, chain*2)
+            self.assertEqual(receipt['attempts'], ['disconnected','received'])
+            self.assertEqual(receipt['retries'], 1)
+
+    def test_overload_and_deadline(self):
+        class NearLimit(Unstable):
+            full = True
+
+        with serve(NearLimit) as (host,calls):
+            receipt = self.request('hls',f'http://{host}/index.m3u8',7,RETRY)
+            self.assertEqual(receipt['attempts'], ['disconnected','byte-limit'])
+            self.assertTrue(receipt['overload'])
+            self.assertEqual(calls.count('/second.ts'), 1)
+        with serve(Unstable) as (host,calls):
+            for path,code,reason in [('busy',8,'server-busy'), ('large',7,'byte-limit'),
+                                     ('slow',8,'timeout'), ('redirect',4,'hls-profile')]:
+                calls.clear()
+                receipt = self.request('hls',f'http://{host}/{path}.m3u8',code,RETRY)
+                self.assertEqual(receipt['stop'], reason)
+                self.assertEqual(receipt['overload'], path in ('busy','large'))
+                self.assertEqual(receipt['timeouts'], 2 if path == 'slow' else 0)
+                self.assertEqual(calls.count('/'+path+'.m3u8'), 2 if path == 'slow' else 1)
+        with serve(Stalled) as (host,calls):
+            start = time.monotonic()
+            receipt = self.request('hls',f'http://{host}/index.m3u8',8,RETRY)
+            self.assertEqual(receipt['stop'], 'deadline')
+            self.assertEqual(receipt['timeouts'], 1)
+            self.assertEqual(calls, ['/index.m3u8'])
+            self.assertLess(time.monotonic()-start, 9)
 
     def test_hls(self):
         with serve(Media) as (host,calls):

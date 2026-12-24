@@ -1,12 +1,12 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 14 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.14) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.14). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
+**Beta 15 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.15) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.15). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
 **Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-[Beta 14](#beta-14--saved-experiments-and-exports) keeps a master and two encodes together for blind picture review, reversible cuts and local export. Live monitoring follows in Beta 15. VMAF runs only on finished recordings.
+[Beta 14](#beta-14--saved-experiments-and-exports) keeps a master and two encodes together for blind picture review, reversible cuts and local export. [Beta 15](#beta-15--live-inputs-and-archive-storage) adds bounded live capture and storage. VMAF runs only on finished recordings.
 
 | Milestone | What changes |
 | --- | --- |
@@ -33,15 +33,14 @@ Groovy Super Intelligence (GSI 🇺🇸) helps choose checks and explain evidenc
 
 **The MVP is stable 0.2.0.** A user should be able to ask why an encode looks worse, review a measured explanation, try a change and save a reproducible comparison. The same project should reopen after an upgrade. Additional matching research belongs on separate branches after MVP.
 
-### Three coordinated betas remain
+### Two coordinated betas remain
 
 | Milestone | What a user can prove before we tag it |
 | --- | --- |
-| **14 · Keep and share** | Recover both encodes with their measurements, review blind, undo a cut and export a measured rendition. |
 | **15 · Monitor and archive** | Select a live source, identify a timing or packet issue and rehearse a safe handoff. Save a bounded sample and inspect it offline. |
-| **16 · Install** | Install the four tools as one tested set, upgrade and roll back without losing a saved tape, report or working command. |
+| **16 · Install** | Install one current set and recover a saved tape or report after an interruption. |
 
-The numbered steps below are work within each beta. The [release manifest](suite.json) tracks coordinated tags. A preview can arrive on the web and Mac before the next tag. Keep the existing regression set fixed, check affected workflows during development and run the full regression at the coordinated candidate. Reopen matching work only for a regression. Reserve independent evaluation for RC1. Defer new ideas to the next release unless they prevent one of these workflows.
+The numbered steps below are work within each beta. The [release manifest](suite.json) tracks coordinated tags. Changes land on main. Release the app, site and containers together at the numbered milestone. Keep the existing regression set fixed, check affected workflows during development and run the full regression at the coordinated candidate. Reopen matching work only for a regression. Reserve independent evaluation for RC1. Defer new ideas to the next release unless they prevent one of these workflows.
 
 **Earlier releases · Betas 7–13**
 
@@ -180,27 +179,27 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 ## Beta 15 · Live inputs and archive storage
 
-**15.1 · Verified Mac preview · File or Live** · [Start a bounded UDP, multicast or RTP capture](desktop/macos/README.md#monitor-a-live-transport-stream). Inspect datagram arrivals in 250 ms windows and separate continuity errors, transport flags and RTP skips. Reopen the sample to read PCR spacing or play a compatible program. A recording alone cannot recover network timing. Generated loopback tests check the [receiver](desktop/macos/tests/live-receiver/) and [Mac controls](desktop/macos/tests/live-panel/).
+**15.1 · File or Live** · [Start a bounded UDP, multicast or RTP capture](desktop/macos/README.md#monitor-a-live-transport-stream). Inspect datagram arrivals in 250 ms windows and separate continuity errors, transport flags and RTP skips. Reopen the sample to read PCR spacing or play a compatible program. A recording alone cannot recover network timing. Generated loopback tests check the [receiver](desktop/macos/tests/live-receiver/) and [Mac controls](desktop/macos/tests/live-panel/).
 
-**15.2 · In progress · Receivers and load** · Add supported HLS, RTSP and SRT profiles. Expose build requirements and distinguish raw network timing from delivery through a player or receiver. Bound queues and memory, show skipped work, handle clock resets and reconnects, and keep credentials out of reports. Live mode disables VMAF. Save a completed sample for the full file pass.
+**15.2 · Receivers and load** · Use the [same player image](HOME.md#capture-a-feed) for a bounded HLS, RTSP, SRT, UDP or RTP recording. The Mac app includes the SRT caller. Check overload, timeouts and an optional reconnect. Only UDP and RTP report datagram timing. Run VMAF offline.
 
-**15.3 · Primary and spare** · Use picture and optional audio evidence to estimate delay and drift. Show which feed to hold and when confidence falls. Rehearse switching, leaving the actual decision with the operator. Keep the FFmpeg alignment filter focused on synchronized outputs.
+**15.3 · Primary and spare** · [Rehearse on recordings](README.md#rehearse-a-handoff) using picture timing and optional audio evidence. Preview each feed and check the suggested hold. No automatic switching.
 
-**15.4 · TapeDeck storage** · Keep local saves as the default. Start with Amazon S3 and support compatible storage for originals, TS segments, playlists, thumbnails, event timelines, arbitrary attachments and reports. Write the inventory last. Restore and verify it before opening the tape. Preserve timing, discontinuities and the nearest safe decode point for an interval. Distinguish raw capture chunks from independently decodable HLS segments.
+**15.4 · TapeDeck storage** · [Save a completed recording or tape folder](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-beta.15/tools/tape-archive/STORAGE.md) locally, with on-demand MinIO or to an explicit external S3 destination. Restore verifies every file against the inventory. Plan HLS intervals across discontinuities without assuming every TS chunk is independently playable.
 
 **Exit check** · Rehearse a handoff with two feeds. Check both clocks, audio continuity, stale input, lost packets, quiet content, latency and memory limits. Save a bounded recording and restore it with the same timestamps. Automatic on-air switching stays separate.
 
 ## Beta 16 · Install, upgrade and roll back
 
-**16.1 · One GroovyVideoBench suite** · Give the player, TapeDeck archive, FrameAlign engine and FFmpeg PHAlign filters one installation guide and a version list built from the release manifest. Make the roles and entry points clear across the app, site, command line and downloads.
+**16.1 · In progress · One GroovyVideoBench suite** · Give the player, TapeDeck archive, FrameAlign engine and FFmpeg PHAlign filters one installation guide and a version list built from the release manifest. Make the roles and entry points clear across the app, site, command line and downloads.
 
 **Final brand and workflow check** · Use the same names, artwork and version labels in GroovyVideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
 
-**16.2 · Upgrade existing installations** · Preserve saved tapes, reports, links, service names and scripts. Check any repository or package rename against an existing installation before switching distribution names. Keep earlier releases reproducible.
+**16.2 · Protect saved work** · Keep recordings, experiments and reports intact when updating the current installation. Verify that a cancelled job leaves originals untouched.
 
 **16.3 · Package and restore** · Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check desktop browsers, mobile layouts, Mac builds, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set.
 
-**Exit check** · Clean install, upgrade and restore the previous version. Open an existing tape from an old link and reopen a saved experiment. Compare output maps, quality models, resource hashes and public release notes to the installed binaries.
+**Exit check** · Install the current suite, recover a saved tape and reopen an experiment. Compare output maps, quality models, resource hashes and public release notes to the installed binaries.
 
 ## RC1 · Freeze and reproduce
 
@@ -208,7 +207,7 @@ Freeze all four source revisions, settings, model versions, report schemas, test
 
 ## Stable 0.2.0 · Ship the tested set
 
-**Stabilization** · Freeze features and ship a coordinated bug-fix candidate. Resolve crashes, lost results, wrong scores and broken playback, export or upgrade paths. Repeat the affected workflows and publish the remaining limitations.
+**Stabilization** · Fix issues on the same revision line after feature freeze. Resolve crashes, lost results, wrong scores and broken playback, export or upgrade paths. Repeat the affected workflows and publish the remaining limitations.
 
 Promote one coordinated set only after checking the actual downloads, registry versions, site and installed applications. Publish supported workflows, reproducible examples, performance limits, abstentions, installation and rollback instructions.
 

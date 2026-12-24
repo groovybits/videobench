@@ -8,6 +8,17 @@ import WebKit
 final class LiveInput: ObservableObject {
     weak var owner: BenchWindow?
     let receiver = ArrivalReceiver()
+    let stream = StreamReceiver()
+    @Published var endpoint = ""
+    @Published var retryOnce = false
+    @Published private(set) var receipt: StreamReceipt?
+    @Published private(set) var clientKind: String?
+    @Published private(set) var started = Date()
+    var isClient: Bool { mode != "udp" && mode != "rtp" }
+    var sampleURL: URL? { clientKind == nil ? receiver.sampleURL : stream.sampleURL }
+    var sampleLease: AnyObject? { clientKind == nil ? receiver.sampleLease : stream.sampleLease }
+    var showingClient: Bool { running || report != nil || receipt != nil ? clientKind != nil : isClient }
+
     @Published var mode = "udp"
     @Published var address = "127.0.0.1:5000"
     @Published var interface = ""
@@ -32,25 +43,52 @@ final class LiveInput: ObservableObject {
         if !clean(sender).isEmpty { args += ["--source", clean(sender)] }
         return args
     }
-    var hasSample: Bool { receiver.sampleURL != nil && !running }
+    var hasSample: Bool { sampleURL != nil && !running }
     func start() {
         guard owner?.isLive == true, !running else { return }
         do {
-            try receiver.start(arguments: arguments, onUpdate: { [weak self] data in
-                self?.report = data
-                self?.message = data.accepted > 0 ? "Receiving MPEG-TS." : "Listening for valid MPEG-TS packets…"
-            }, completion: { [weak self] result in
-                self?.finish(result)
-            })
+            if isClient {
+                try stream.start(protocolName: mode, endpoint: endpoint.trimmingCharacters(in: .whitespacesAndNewlines),
+                                 seconds: seconds, retry: retryOnce) { [weak self] result in
+                    self?.finishStream(result)
+                }
+                receiver.discard()
+            } else {
+                try receiver.start(arguments: arguments, onUpdate: { [weak self] data in
+                    self?.report = data
+                    self?.message = data.accepted > 0 ? "Receiving MPEG-TS." : "Listening for valid MPEG-TS packets…"
+                }, completion: { [weak self] result in
+                    self?.finish(result)
+                })
+                stream.discard()
+            }
+            receipt = nil
+            started = Date()
+            clientKind = isClient ? mode : nil
             runID = UUID()
             duration = seconds
             report = nil
             running = true
-            message = "Opening receiver…"
+            message = isClient ? "Receiving and checking the stream…" : "Opening receiver…"
             warning = false
         } catch {
             warning = true
             message = error.localizedDescription
+        }
+    }
+
+    private func finishStream(_ result: Result<StreamReceipt, Error>) {
+        running = false
+        switch result {
+        case .failure(let error):
+            warning = true
+            receipt = (error as? StreamFailure)?.receipt
+            message = error.localizedDescription
+        case .success(let data):
+            warning = false
+            receipt = data
+            message = data.retries == 0 ? "Recording verified. Open it for file analysis." :
+                "Reconnected. Only the second attempt contributed to the verified recording."
         }
     }
 
@@ -80,6 +118,8 @@ final class LiveInput: ObservableObject {
     func cancel() {
         guard running else { return }
         receiver.cancel()
+        stream.cancel()
+        clientKind = nil
         running = false
         report = nil
         warning = false
@@ -88,6 +128,9 @@ final class LiveInput: ObservableObject {
 
     func clear() {
         receiver.discard()
+        stream.discard()
+        receipt = nil
+        clientKind = nil
         report = nil
         running = false
         message = "Cleared. Start a new capture when ready."
@@ -95,13 +138,13 @@ final class LiveInput: ObservableObject {
     }
 
     func open(packetsOnly: Bool) {
-        guard let sample = receiver.sampleURL, let lease = receiver.sampleLease,
+        guard let sample = sampleURL, let lease = sampleLease,
               let controller = owner?.appDelegate?.makeWindow() else { return }
         controller.recording.prepare(sample, lease: lease, packetsOnly: packetsOnly)
     }
 
     func save() {
-        guard let sample = receiver.sampleURL, let lease = receiver.sampleLease,
+        guard let sample = sampleURL, let lease = sampleLease,
               let window = owner?.window, window.attachedSheet == nil else { return }
         let panel = NSSavePanel()
         panel.title = "Save the received MPEG-TS packets"
@@ -195,6 +238,22 @@ struct LivePanel: View {
     private let ink = Color(red: 0.04, green: 0.075, blue: 0.095)
     private let surface = Color(red: 0.115, green: 0.166, blue: 0.205)
 
+    private var hint: String {
+        switch live.mode {
+        case "hls": return "HTTPS media playlist · unencrypted .ts segments"
+        case "rtsp": return "RTSP/1.0 · MPEG-TS over TCP · payload type 33"
+        case "srt": return "SRT caller · unencrypted · trusted networks only"
+        case "rtp": return "MPEG-TS over RTP · payload type 33"
+        default: return "MPEG-TS over UDP · 188-byte packets"
+        }
+    }
+    private var placeholder: String {
+        switch live.mode {
+        case "hls": return "https://example.org/stream/index.m3u8"
+        case "rtsp": return "rtsp://192.0.2.1:554/channel"
+        default: return "srt://192.0.2.1:9000"
+        }
+    }
     private var fields: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 15) {
@@ -203,15 +262,28 @@ struct LivePanel: View {
                     Picker("Transport", selection: $live.mode) {
                         Text("UDP").tag("udp")
                         Text("RTP").tag("rtp")
-                    }.labelsHidden().pickerStyle(.segmented).frame(width: 126)
+                        Text("HLS").tag("hls")
+                        Text("RTSP").tag("rtsp")
+                        Text("SRT").tag("srt")
+                    }.labelsHidden().frame(width: 106)
+                    .onChange(of: live.mode) { _, _ in
+                        live.endpoint = ""
+                        live.retryOnce = false
+                    }
                 }
-                entry(live.multicast ? "Multicast group · IPv4:port" : "Local or multicast IPv4:port",
-                      "127.0.0.1:5000", $live.address)
-                if live.multicast {
-                    entry("Local interface", "IPv4 address", $live.interface).frame(width: 143)
+                if live.isClient {
+                    entry("Stream address · no sign-in or query parameters", placeholder, $live.endpoint)
+                    Toggle("Retry once", isOn: $live.retryOnce).toggleStyle(.checkbox)
+                        .help("Allow one new session after a disconnect or timeout. Never combine attempts.")
+                } else {
+                    entry(live.multicast ? "Multicast group · IPv4:port" : "Local or multicast IPv4:port",
+                          "127.0.0.1:5000", $live.address)
+                    if live.multicast {
+                        entry("Local interface", "IPv4 address", $live.interface).frame(width: 143)
+                    }
+                    entry("Sender · optional", "Any first valid sender", $live.sender)
+                        .help("Restrict to an exact sender IPv4 address and port.")
                 }
-                entry("Sender · optional", "Any first valid sender", $live.sender)
-                    .help("Restrict to an exact sender IPv4 address and port.")
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Duration")
                     Stepper(value: $live.seconds, in: 1...30) {
@@ -220,7 +292,7 @@ struct LivePanel: View {
                 }.frame(width: 75)
             }.disabled(live.running)
             HStack {
-                Text(live.mode == "rtp" ? "MPEG-TS over RTP · payload type 33" : "MPEG-TS over UDP · 188-byte packets")
+                Text(hint)
                 Spacer()
                 Text("Up to 30 s · 32 MiB per recording · VMAF off")
             }.foregroundStyle(quiet)
@@ -241,9 +313,14 @@ struct LivePanel: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(live.message).font(.callout).foregroundStyle(live.warning ? .orange : quiet)
                     .fixedSize(horizontal: false, vertical: true)
-                ProgressView(value: min(Double(live.report?.elapsed_ms ?? 0) / 1000, Double(live.duration)),
-                             total: Double(live.duration))
-                    .accessibilityLabel("Capture time").tint(mint)
+                if live.showingClient && live.running {
+                    ProgressView().progressViewStyle(.linear).tint(mint)
+                        .accessibilityLabel("Receiving and checking the recording")
+                } else if !live.showingClient {
+                    ProgressView(value: min(Double(live.report?.elapsed_ms ?? 0) / 1000, Double(live.duration)),
+                                 total: Double(live.duration))
+                        .accessibilityLabel("Capture time").tint(mint)
+                }
             }
             if live.running {
                 Button("Cancel capture") { live.cancel() }
@@ -272,15 +349,19 @@ struct LivePanel: View {
                     Text("Live input").font(.system(size: 24, weight: .bold))
                     Text("MPEG-TS").font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(mint)
                     Spacer()
-                    Text(live.running ? "RECEIVING" : live.hasSample ? "RECORDED" : "STANDBY")
+                    Text(live.running ? "MONITORING" : live.hasSample ? "RECORDED" : "STANDBY")
                         .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         .tracking(1.3).foregroundStyle(live.running ? mint : quiet)
                 }
                 fields
                 status
-                ArrivalGraphs(report: live.report, seconds: live.report == nil && !live.running ? live.seconds : live.duration,
-                              isRTP: live.mode == "rtp").id(live.runID)
-                Text(diagnostic).font(.system(size: 12, design: .monospaced)).foregroundStyle(quiet)
+                if live.showingClient {
+                    DeliveryReadout(live: live)
+                } else {
+                    ArrivalGraphs(report: live.report, seconds: live.report == nil && !live.running ? live.seconds : live.duration,
+                                  isRTP: live.mode == "rtp").id(live.runID)
+                    Text(diagnostic).font(.system(size: 12, design: .monospaced)).foregroundStyle(quiet)
+                }
                 Divider()
                 HStack(spacing: 10) {
                     Button("Open recording") { live.open(packetsOnly: false) }
@@ -289,9 +370,13 @@ struct LivePanel: View {
                         .help("Read the raw TS, even without a playable program.")
                     Spacer()
                     Button("Save TS…") { live.save() }
-                    Button("Clear") { live.clear() }
                 }
                 .controlSize(.large).disabled(!live.hasSample)
+                .padding(.trailing, 85)
+                .overlay(alignment: .trailing) {
+                    Button("Clear") { live.clear() }.controlSize(.large)
+                        .disabled(live.running || (live.receipt == nil && live.report == nil && !live.warning))
+                }
                 Text("A new capture replaces this temporary sample. Save the TS to keep it. Open recordings stay available in their own windows.")
                     .font(.callout).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
             }
@@ -300,5 +385,77 @@ struct LivePanel: View {
         .foregroundStyle(Color.white).tint(mint)
         .background(LinearGradient(colors: [surface.opacity(0.45), ink], startPoint: .top, endPoint: .center).background(ink))
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// A protocol client can report delivery and retries, but cannot stand in
+/// for the per-datagram timestamps from the socket receiver.
+private struct DeliveryReadout: View {
+    @ObservedObject var live: LiveInput
+    private let mint = Color(red: 0.54, green: 0.92, blue: 0.81)
+    private let quiet = Color(red: 0.70, green: 0.79, blue: 0.82)
+    private var kind: String { live.clientKind ?? live.mode }
+    private var guidance: String {
+        switch kind {
+        case "hls": return "Use a direct HTTPS media playlist. Capture takes the newest whole TS segments that fit. Master playlists, encryption and fragmented MP4 are unsupported."
+        case "rtsp": return "Use a numeric IPv4 address and one MPEG-TS track over RTSP/1.0 interleaved TCP. Separate camera audio and video tracks are unsupported."
+        default: return "Use an IPv4 address with a port. The built-in SRT receiver calls the listener without encryption. Use a trusted network."
+        }
+    }
+    private func metric(_ title: String, _ value: String?, warning: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.callout).foregroundStyle(quiet)
+            Text(value ?? "—").font(.system(size: 19, weight: .semibold, design: .monospaced))
+                .foregroundStyle(warning ? .orange : mint)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    var body: some View {
+        let data = live.receipt
+        VStack(alignment: .leading, spacing: 17) {
+            HStack {
+                Text(kind.uppercased() + " DELIVERY").tracking(1.3).bold().foregroundStyle(mint)
+                Spacer()
+                if live.running {
+                    TimelineView(.periodic(from: live.started, by: 0.25)) { context in
+                        Text(String(format: "%.1f s elapsed", max(0, context.date.timeIntervalSince(live.started))))
+                            .monospacedDigit()
+                    }
+                } else if let data {
+                    Text(data.status == 0 ? "Verified locally" : "No usable sample")
+                        .foregroundStyle(data.status == 0 ? mint : .orange)
+                }
+            }
+            HStack {
+                metric("TS packets", data?.packets?.formatted())
+                metric("Media length", data?.duration.map { String(format: "%.2f s", $0) })
+                metric("Size", data?.bytes.map { String(format: "%.2f MiB", Double($0) / 1_048_576) })
+                metric("Retries", data?.retries.formatted())
+                metric("Timeouts", data?.timeouts.formatted(), warning: (data?.timeouts ?? 0) > 0)
+                metric("Overload", data.map { $0.overload ? "Yes" : "No" }, warning: data?.overload == true)
+            }
+            Divider()
+            if let data, !data.attempts.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(Array(data.attempts.enumerated()), id: \.offset) { index, attempt in
+                        if index > 0 { Image(systemName: "arrow.right").foregroundStyle(quiet) }
+                        let ok = attempt == "received"
+                        Label("Attempt \(index + 1) · " + attempt.replacingOccurrences(of: "-", with: " "),
+                              systemImage: ok ? "checkmark.circle" : "exclamationmark.circle")
+                            .foregroundStyle(ok ? mint : .orange)
+                    }
+                }
+            } else {
+                Text(live.running ? "Receiving and verifying the sample locally…" :
+                        "Retry once opens a fresh session after a timeout or disconnect. Attempts stay separate.")
+            }
+            Text(guidance).fixedSize(horizontal: false, vertical: true)
+            Text("This receiver delivers media without packet arrival timestamps. Open the recording to inspect its program clocks and continuity counters.")
+                .foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
+            Text("Needs Homebrew Python 3 and FFprobe. Use trusted feeds without credentials.")
+                .font(.callout).foregroundStyle(quiet)
+        }
+        .font(.body).padding(22).frame(maxWidth: .infinity, minHeight: 315, alignment: .topLeading)
+        .background(Color.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(mint.opacity(0.32)))
     }
 }

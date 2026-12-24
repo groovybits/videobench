@@ -4,6 +4,7 @@ From the project root, choose a feed you are authorized to receive. Use Python 3
 
 ```sh
 python3 -IB tools/live-sample/sample.py hls  --connect --seconds 6 --max-mib 16 --output excerpt.ts
+python3 -IB tools/live-sample/sample.py hls  --connect --retry-once --seconds 6 --output retry.ts
 python3 -IB tools/live-sample/sample.py rtsp --connect --seconds 8 --output camera.ts
 python3 -IB tools/live-sample/sample.py srt  --connect --seconds 5 --output contribution.ts
 ```
@@ -14,10 +15,21 @@ python3 -IB tools/live-sample/sample.py srt  --connect --seconds 5 --output cont
 | RTSP | One RTSP/1.0 session to a numeric IPv4 address. Requires one MPEG-TS video track using payload type 33 over interleaved TCP channels 0 and 1, with a simple track control. No separate camera tracks or UDP negotiation. |
 | SRT | Numeric IPv4 with explicit port. The installed FFmpeg libavformat must include libsrt caller support. Direct AVIO reads only. No listener, authentication or arbitrary protocol options. |
 
+The signed Mac app loads its own SRT library. The player image ships the Linux SRT library. For a standalone CLI run on macOS, the helper checks Homebrew's `ffmpeg-full` first and then `ffmpeg` under `/opt/homebrew` on Apple silicon or `/usr/local` on Intel. The two builds can sit side by side. The helper uses the first loadable libavformat with SRT support from those formulae. Linux uses the system library lookup. If neither a compatible library nor its dependencies can load, the receipt reports `srt-unavailable` (exit 3). The helper never installs or links packages.
+
 Use trusted networks for these unauthenticated sources. RTSP and SRT here use no encryption. Plain TS packets are retained as received, including discontinuities in the media. There is no remux or re-encoding. The helper does no packet capture, VMAF or network interarrival measurement.
 
 The duration range is 1–30 seconds and the byte limit is 1–32 MiB. Defaults are 6 seconds and 16 MiB. The receiver times out after the requested seconds plus five. Local FFprobe gets a separate four seconds. It reads only an already opened, seekable descriptor as MPEG-TS. Partial packets, missing streams and unavailable or excessive measured duration fail closed. A complete output is linked exclusively as a new private `.ts` file. Keep it on a filesystem that supports hard links.
 
-A native UI can launch this helper after an explicit local action, pass the endpoint on stdin and read one JSON receipt on success. The receipt includes protocol, packet count, bytes, measured duration in seconds, preservation mode, remux status and null network IAT. Only after success should the UI open the chosen file in the existing transport monitor. No app integration is included here.
+## Recovery and result
 
-Run `python3 -IB tools/live-sample/test_sample.py -v` for generated loopback HLS and RTSP fixtures, byte identity, duration and size checks, destination protection and rejected inputs. These tests do not exercise an SRT peer.
+By default the helper makes one attempt. Add `--retry-once` to allow one fresh session after a transient connection failure or timeout. The first session's payload is discarded. The replacement starts with a new playlist or stream and may cover a different point in the feed. Both attempts share the receive deadline and the byte budget for TS payload passed to the supervisor. The budget excludes protocol headers, playlists and incomplete network reads. The helper waits 250 ms before reconnecting and skips the retry if the remaining time cannot fit the requested duration. It does not retry an unsupported stream, an explicit busy response, a byte limit or failed local verification.
+
+A native UI can launch this helper after an explicit local action and pass the endpoint on stdin. Once arguments are accepted, read one `live-sample/1` JSON receipt on stdout. The receipt omits endpoints, paths and raw errors. Check both the process exit code and `status` for zero and require `stop` to be `saved` before opening the file. An interrupted command may leave no receipt.
+
+- `attempts` lists receiver outcomes in order. For example, `["disconnected","received"]` means the second session supplied all the data sent to verification. `retries` counts additional attempts.
+- `timeouts` counts timeouts including recovered ones. A final `stop` of `timeout` identifies a transport timeout, `deadline` means the whole receive budget expired and `probe-timeout` identifies a local verification timeout.
+- `overload` marks `server-busy` or `byte-limit`. Neither measures packet loss. `network_iat` is always null because the helper receives media through a protocol client.
+- A successful receipt also records protocol, packet count, bytes, measured duration in seconds, preservation mode and remux status.
+
+Run `python3 -IB tools/live-sample/test_sample.py -v` for generated loopback HLS and RTSP fixtures, byte identity, reconnects, timeouts, overload, duration and size checks, destination protection and rejected inputs. These tests do not exercise an SRT peer.

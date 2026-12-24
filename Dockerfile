@@ -1,8 +1,22 @@
-FROM docker.io/library/python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7
+# One image. Start the local player or explicitly select a bounded receiver job.
+FROM docker.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS build
+RUN apt-get update && apt-get install -y --no-install-recommends rustc gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY tools/transport-iat/main.rs tools/transport-iat/lib.rs ./
+RUN rustc --edition=2021 -D warnings -O -C strip=symbols main.rs -o transport-iat
+
+FROM docker.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 LABEL org.opencontainers.image.source="https://github.com/groovybits/videobench" \
-      org.opencontainers.image.title="Ensomnia Labs VideoBench" \
-      org.opencontainers.image.description="Browser video comparison and local job queue" \
-      org.opencontainers.image.documentation="https://github.com/groovybits/videobench/blob/main/HOME.md"
+      org.opencontainers.image.title="GroovyVideoBench" \
+      org.opencontainers.image.description="Browser bench, local queue and bounded MPEG-TS receiver with SRT, HLS, RTSP, UDP and RTP"
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 ffmpeg libsrt1.5-gnutls \
+    && rm -rf /var/lib/apt/lists/* \
+    && ffprobe -hide_banner -protocols > /tmp/protocols \
+    && grep -qx '  fd' /tmp/protocols && grep -qx '  srt' /tmp/protocols && rm /tmp/protocols
+COPY --from=build /build/transport-iat /usr/local/bin/
+COPY tools/live-sample/arrivals.html tools/live-sample/receiver.sh tools/live-sample/sample.py tools/live-sample/test_srt.py /opt/live/
+COPY tools/transport-iat/loopback.py /opt/live/
 WORKDIR /app
 COPY tools/serve.py tools/verify.py ./tools/
 COPY lab/ ./lab/
@@ -11,6 +25,8 @@ USER 65532:65532
 # Fail during image construction if the Docker context omitted a player asset.
 RUN python3 -B -c "from tools.serve import static_site; static_site()"
 EXPOSE 8080
+RUN python3 -IB -c "import runpy; runpy.run_path('/opt/live/sample.py')['avio']()"
 HEALTHCHECK --interval=30s --timeout=5s --start-period=4s --retries=3 \
     CMD ["python3","-B","-c","from http.client import HTTPConnection; import os,sys; c=HTTPConnection('127.0.0.1',8080,timeout=3); c.request('HEAD','/videobench/',headers={'Host':'127.0.0.1:'+os.environ['VIDEOBENCH_PORT']}); sys.exit(c.getresponse().status != 200)"]
-ENTRYPOINT ["python3","-B","-u","tools/serve.py","--container"]
+ENTRYPOINT ["/bin/sh", "/opt/live/receiver.sh"]
+CMD ["player"]

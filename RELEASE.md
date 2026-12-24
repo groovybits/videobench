@@ -1,23 +1,23 @@
-# GroovyVideoBench suite · Beta 14
+# GroovyVideoBench suite · Beta 15
 
 **Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**Beta 14** · Start a [two-encode experiment](EXPERIMENTS.md#keep-both-encodes-in-tapedeck) in the browser or [Mac build 14.0](desktop/macos/README.md). Rate matching pictures blind, approve reversible edits and check local exports. Keep the original for command-line rendering with audio.
+**Beta 15** · [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 15.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 14 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14) for available builds. For rollback use the [Beta 13 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13).
+**Beta 15 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15) for available builds. For rollback use the [Beta 14 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14).
 
 [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.14` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-beta.15` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [GroovyVideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.14) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.14) | Rust CLI and library, source version `0.3.0-beta.10` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.14) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
-| [TapeDeck](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.14) | Version 1.5.4, delivery and quality inspection |
+| [GroovyVideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.15) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.15) | Rust CLI and library, source version `0.3.0-beta.10` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.15) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
+| [TapeDeck](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.15) | Version 1.6.0, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -119,7 +119,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.14
+tag=suite-v0.2.0-beta.15
 for repo in videobench framealign ffmpeg-phalign hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -161,7 +161,7 @@ After publication, `python3 tools/suite.py --remote` checks the four public GitH
 
 ## Release policy and roadmap
 
-Every alpha, beta, release candidate and stable milestone gets one shared tag across all four active projects starting with Beta 8, a version manifest, release notes, evidence and a list of exceptions. Unchanged packages keep the same commit and Cargo version. The suite manifest also pins the standalone package-test harness separately. Development commits can proceed independently between coordinated releases.
+Every alpha, beta, release candidate and stable milestone gets one shared tag across all four active projects starting with Beta 8, a version manifest, release notes, evidence and a list of exceptions. Unchanged packages keep the same commit and Cargo version. The suite manifest also pins the standalone package-test harness separately. Changes land on main. Decimal steps are tasks within one beta. Release the complete set once at the numbered milestone.
 
 [Public roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -169,7 +169,7 @@ Beta 1 included file recovery and optional audio evidence. Beta 2 added [percept
 
 ### Check the installed and published versions
 
-Apply the [release checklist](tools/RELEASE-SYNC.md) at every milestone. Generate the [Homebrew recipes](https://github.com/groovybits/homebrew-ensomnia/blob/main/RELEASING.md) from the approved suite manifest. Test both commands and the [recorded handoff](examples/README.md). Keep the stock FFmpeg command available. Verify the matching crates.io archives, five tags, website and installed app before reporting that the set is synchronized. A missing signed desktop package must be called out separately.
+Apply the [release checklist](tools/RELEASE-SYNC.md) at every milestone. Generate the [Homebrew recipes](https://github.com/groovybits/homebrew-ensomnia/blob/main/RELEASING.md) from the approved suite manifest. Test both commands and the [recorded handoff](examples/README.md). Keep the stock FFmpeg command available. Verify the matching crates.io archives, four tags, website and installed app before reporting that the set is synchronized. A missing signed desktop package must be called out separately.
 
 ### Beta 3 to stable
 
@@ -352,13 +352,13 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Live inputs and archive storage**
 
-**15.1 · Verified Mac preview · File or Live** · [Start a bounded UDP, multicast or RTP capture](desktop/macos/README.md#monitor-a-live-transport-stream). Inspect datagram arrivals in 250 ms windows and separate continuity errors, transport flags and RTP skips. Reopen the sample to read PCR spacing or play a compatible program. A recording alone cannot recover network timing. Generated loopback tests check the [receiver](desktop/macos/tests/live-receiver/) and [Mac controls](desktop/macos/tests/live-panel/).
+**15.1 · File or Live** · [Start a bounded UDP, multicast or RTP capture](desktop/macos/README.md#monitor-a-live-transport-stream). Inspect datagram arrivals in 250 ms windows and separate continuity errors, transport flags and RTP skips. Reopen the sample to read PCR spacing or play a compatible program. A recording alone cannot recover network timing. Generated loopback tests check the [receiver](desktop/macos/tests/live-receiver/) and [Mac controls](desktop/macos/tests/live-panel/).
 
-**15.2 · In progress · Receivers and load** · Add supported HLS, RTSP and SRT profiles. Expose build requirements and distinguish raw network timing from delivery through a player or receiver. Bound queues and memory, show skipped work, handle clock resets and reconnects, and keep credentials out of reports. Live mode disables VMAF. Save a completed sample for the full file pass.
+**15.2 · Receivers and load** · Use the [same player image](HOME.md#capture-a-feed) for a bounded HLS, RTSP, SRT, UDP or RTP recording. The Mac app includes the SRT caller. Check overload, timeouts and an optional reconnect. Only UDP and RTP report datagram timing. Run VMAF offline.
 
-**15.3 · Primary and spare** · Use picture and optional audio evidence to estimate delay and drift. Show which feed to hold and when confidence falls. Rehearse switching, leaving the actual decision with the operator. Keep the FFmpeg alignment filter focused on synchronized outputs.
+**15.3 · Primary and spare** · [Rehearse on recordings](README.md#rehearse-a-handoff) using picture timing and optional audio evidence. Preview each feed and check the suggested hold. No automatic switching.
 
-**15.4 · TapeDeck storage** · Keep local saves as the default. Offer S3-compatible storage for originals, TS segments, playlists, thumbnails, event timelines, arbitrary attachments and reports. Write the inventory last. Restore and verify it before opening the tape. Preserve timing, discontinuities and the nearest safe decode point for an interval. Distinguish raw capture chunks from independently decodable HLS segments.
+**15.4 · TapeDeck storage** · [Save a completed recording or tape folder](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-beta.15/tools/tape-archive/STORAGE.md) locally, with on-demand MinIO or to an explicit external S3 destination. Restore verifies every file against the inventory. Plan HLS intervals across discontinuities without assuming every TS chunk is independently playable.
 
 **Exit check** · Rehearse a handoff with two feeds. Check both clocks, audio continuity, stale input, lost packets, quiet content, latency and memory limits. Save a bounded recording and restore it with the same timestamps. Automatic on-air switching stays separate.
 
@@ -366,15 +366,15 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Install, upgrade and roll back**
 
-**16.1 · One GroovyVideoBench suite** · Give the player, TapeDeck archive, FrameAlign engine and FFmpeg PHAlign filters one installation guide and a version list built from the release manifest. Make the roles and entry points clear across the app, site, command line and downloads.
+**16.1 · In progress · One GroovyVideoBench suite** · Give the player, TapeDeck archive, FrameAlign engine and FFmpeg PHAlign filters one installation guide and a version list built from the release manifest. Make the roles and entry points clear across the app, site, command line and downloads.
 
 **Final brand and workflow check** · Use the same names, artwork and version labels in GroovyVideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
 
-**16.2 · Upgrade existing installations** · Preserve saved tapes, reports, links, service names and scripts. Check any repository or package rename against an existing installation before switching distribution names. Keep earlier releases reproducible.
+**16.2 · Protect saved work** · Keep recordings, experiments and reports intact when updating the current installation. Verify that a cancelled job leaves originals untouched.
 
 **16.3 · Package and restore** · Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check desktop browsers, mobile layouts, Mac builds, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set.
 
-**Exit check** · Clean install, upgrade and restore the previous version. Open an existing tape from an old link and reopen a saved experiment. Compare output maps, quality models, resource hashes and public release notes to the installed binaries.
+**Exit check** · Install the current suite, recover a saved tape and reopen an experiment. Compare output maps, quality models, resource hashes and public release notes to the installed binaries.
 
 #### RC1 · 0.2.0-rc.1
 
@@ -382,7 +382,7 @@ Freeze all four source revisions, settings, model versions, report schemas, test
 
 #### Stable · 0.2.0
 
-**Stabilization** · Freeze features and ship a coordinated bug-fix candidate. Resolve crashes, lost results, wrong scores and broken playback, export or upgrade paths. Repeat the affected workflows and publish the remaining limitations.
+**Stabilization** · Fix issues on the same revision line after feature freeze. Resolve crashes, lost results, wrong scores and broken playback, export or upgrade paths. Repeat the affected workflows and publish the remaining limitations.
 
 Promote one coordinated set only after checking the actual downloads, registry versions, site and installed applications. Publish supported workflows, reproducible examples, performance limits, abstentions, installation and rollback instructions.
 

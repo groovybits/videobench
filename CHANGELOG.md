@@ -1,10 +1,15 @@
 # GroovyVideoBench changes
 
-## Beta 15.1 development · UDP and RTP arrival timing
+## Beta 15 · Live inputs and storage
 
-* The [Mac preview](desktop/macos/README.md#monitor-a-live-transport-stream) adds File and Live inputs, a cancellable UDP, multicast or RTP capture, live timing and traffic graphs, and a separate way to open the finished sample for program playback or packet inspection. The original file window retains both decks. VMAF remains offline.
+* One [player image](HOME.md#capture-a-feed) includes bounded UDP, RTP, SRT, HLS and RTSP receivers, a timing viewer and a loopback check. The regular Mac app bundles its own SRT caller.
+* [Rehearse a handoff](README.md#rehearse-a-handoff) on two recordings. Delay guidance requires a shared time origin and consistent recent matches.
+
+* The [Mac app](desktop/macos/README.md#monitor-a-live-transport-stream) adds File and Live inputs, a cancellable UDP, multicast or RTP capture, live timing and traffic graphs, and a separate way to open the finished sample for program playback or packet inspection. The original file window retains both decks. VMAF remains offline.
 * The native [transport sampler](tools/transport-iat/README.md#inspect-the-arrival-timeline) now reports quarter-second windows. Compare delivery timing with TS packet counts, transport errors, continuity errors and RTP sequence gaps. Empty intervals remain unknown.
-* [Generated loopback checks](tools/transport-iat/loopback.py) compare the window totals with the entire flow and verify the saved TS bytes. The public player remains on Beta 14.
+* [Generated loopback checks](tools/transport-iat/loopback.py) compare the window totals with the entire flow and verify the saved TS bytes. The browser uses completed recordings.
+
+* [TapeDeck 1.6.0](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-beta.15/tools/tape-archive/STORAGE.md) adds verified local storage and an optional MinIO service for S3 archives for samples and tape folders.
 
 ## Beta 14 · Saved experiments and exports
 

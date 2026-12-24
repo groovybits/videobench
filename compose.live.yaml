@@ -1,0 +1,24 @@
+# A single local job. Use "compose run --rm", with the endpoint on stdin.
+services:
+  live:
+    image: localhost/ensomnia-videobench:local
+    build: .
+    command: ["--help"]
+    healthcheck:
+      disable: true
+    user: "${GVB_UID:-65532}:${GVB_GID:-65532}"
+    read_only: true
+    stdin_open: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 96
+    mem_limit: 512m
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=96m
+    volumes:
+      - type: bind
+        source: ${GVB_RECORDINGS:-./recordings}
+        target: /work
+        bind:
+          create_host_path: false
+    restart: "no"

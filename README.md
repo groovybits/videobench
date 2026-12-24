@@ -6,7 +6,7 @@ Use a master and a copy to find where an encode lost detail. Check a broadcast o
 
 [Open the bench](https://ensomnia.net/lab/videobench/) · [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Try a recipe](EXPERIMENTS.md#try-one-change-at-a-time) · [Open TapeDeck](https://ensomnia.net/lab/videobench/#shelf)
 
-**Mac preview 15.1** · [Inspect live UDP and RTP arrivals](desktop/macos/README.md#monitor-a-live-transport-stream) and reopen a completed sample in the file analyzer. The public web player stays on Beta 14.
+**Beta 15 · Live inputs** · Use the [player container](HOME.md#capture-a-feed) or [Mac app](desktop/macos/README.md#monitor-a-live-transport-stream) to sample UDP, RTP, SRT, RTSP or HLS. Check datagram timing for UDP and RTP, then open the recording for file analysis.
 
 **Fueled by Groovy Super Intelligence (GSI 🇺🇸)**
 
@@ -14,7 +14,7 @@ The [analyzers](ANALYZERS.md) show observations from your clips. Optional local 
 
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
-The [Beta 14 prerelease](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14) brings [paired experiments](EXPERIMENTS.md#keep-both-encodes-in-tapedeck) to the browser and [Mac build 14.0](desktop/macos/README.md). VMAF runs on completed recordings. Exports stay local.
+The [Beta 15 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15) adds [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-beta.15/tools/tape-archive/STORAGE.md). VMAF runs on completed recordings.
 
 ## Try your first comparison
 
@@ -66,9 +66,9 @@ The player has used the GroovyVideoBench name since Beta 7. Beta 6 ships as Vide
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 14 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14) for available builds. For rollback use the [Beta 13 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13).
+**Beta 15 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15) for available builds. For rollback use the [Beta 14 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14).
 
-**GroovyVideoBench suite · Beta 14** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**GroovyVideoBench suite · Beta 15** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -226,3 +226,9 @@ The [corresponding source bundle](lab/videobench/engine/source.zip) combines `ma
 ## Notices
 
 Copyright © 2026 Christi Kennedy. The Rust matcher and its WebAssembly adapter are LGPL-2.1-or-later. See the [license and notices](lab/videobench/engine/NOTICE.txt) and [Rust third-party notices](matcher/rust-notices/). This release preserves the existing terms. No additional license is granted here for the separate site interface, branding or artwork.
+
+## Rehearse a handoff
+
+Put recordings of the primary on A and the spare on B. Compare them, open **A/V sync → Rehearse a primary / spare handoff** and check the last second of matched pictures. Confirm a common program and clock origin only if both recording starts represent the same instant. A match alone cannot prove that. With enough evidence the panel suggests which feed to delay and by how much. Missing or unstable timing can withhold the suggestion.
+
+Use **Cue last second**, play and select **Preview A** or **Preview B**. The speaker has its own selector. A preview from a gap moves to an actual matched picture. These controls affect local playback only.

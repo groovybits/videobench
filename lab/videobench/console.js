@@ -2,7 +2,7 @@
 import {mountCadence,readout} from './cadence.js?v=gap133';
 export {readout};
 import {analyzeAudio,createMeter} from './audio-meter.js?v=groovy8';
-import {videoOffsets,estimateDrift} from './sync.js?v=beta10';
+import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=handoff153';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -307,6 +307,48 @@ function soundCard(host, track, index, saveRows) {
     key(host,'Save '+letter(index)+' levels ↓',()=>saveRows(csv,'videobench-audio-'+sides[index]+'.csv'));
 }
 
+function handoffCard(panel,result,points,sound,seek) {
+    const box=add(panel,'details','pv-review');
+    add(box,'summary','','Rehearse a primary / spare handoff');
+    add(box,'p','caveat','A is primary, B is spare. This checks the last second of these recordings. Nothing switches on air.');
+    const label=add(box,'label','caveat');
+    const confirm=add(label,'input');
+    confirm.type='checkbox';
+    confirm.autocomplete='off';
+    label.append(' Both recordings show the same program and their zero times refer to the same instant.');
+    const reading=add(box,'p','caveat');
+    const decision=add(box,'p');
+    decision.setAttribute('role','status');
+    const controls=add(box,'div','pa-controls');
+    const cue=key(controls,'Cue last second',()=>seek(cueIndex));
+    for (const side of sides) key(controls,'Preview '+side.toUpperCase(),()=>{
+        // At a one-sided gap the other picture control is disabled. An
+        // explicit preview request cues an existing pair, never a synthetic one.
+        if (!get('gap-badge').hidden) seek(cueIndex);
+        get('mode-'+side).click();
+    });
+    add(box,'p','caveat','Preview from a gap cues a matched pair. Use Play and switch pictures manually. Choose sound separately on the speaker.');
+    let cueIndex=0;
+    function refresh(){
+        const plan=rehearseHandoff(result,points,{commonClock:confirm.checked,sound});
+        cue.hidden=plan.first==null;
+        cueIndex=plan.first??points.length-1;
+        reading.textContent=(plan.count ? plan.count+' pairs · Median B − A '+ms(plan.offset)+
+            ' · Spread '+plan.spread.toFixed(1)+' ms · ' : '')+
+            (sound===null?'Picture only. Audio unchecked.':'Includes the measured audio check.');
+        decision.textContent=plan.reason ? 'Delay withheld. '+plan.reason : plan.hold ?
+            'Try delaying '+plan.hold+' by '+Math.abs(plan.offset).toFixed(1)+' ms (about '+plan.frames.toFixed(1)+' pictures).' :
+            'Median offset is within 2 ms. No added delay suggested.';
+    }
+    // Never carry the operator's confirmation across a new comparison,
+    // a switch between encodes or a fresh sound measurement.
+    box.addEventListener('toggle',()=>{
+        confirm.checked=false;
+        if (box.open) refresh();
+    });
+    confirm.addEventListener('change',refresh);
+}
+
 export function mountConsole({files,seek,stop,saveRows,inspectGap}) {
     const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap});
     selectBay();
@@ -350,21 +392,26 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap}) {
             ...pts.map(p=>[p.a,p.b,p.video,+p.gap].map(field).join(','))];
         key(panel,'Save picture timing ↓',()=>saveRows(csv,'videobench-video-timing.csv'));
         add(panel,'p','caveat','Positive video offset means the picture occurs later in B. Times include the selected starts. Amber bands mark gaps between pairs.');
-        if (result.seek || result.partial.some(Boolean) || result.metadata?.some(m=>m?.overview)) {
+        const limited=result.seek || result.partial.some(Boolean) || result.metadata?.some(m=>m?.overview);
+        const both=!!(tracks[0] && tracks[1]);
+        const envelopes=both && tracks.every(track=>track.syncEnvelope.length);
+        if (!limited && envelopes && !driftByTracks.has(tracks))
+            driftByTracks.set(tracks,estimateDrift(pts,tracks,result.starts));
+        const windows=driftByTracks.get(tracks) || [];
+        handoffCard(panel,result,pts,both?windows:null,seek);
+        if (limited) {
             add(panel,'p','','Audio drift unavailable with a time-sampled or partial preview. Use a complete continuous comparison.');
             return;
         }
-        if (!tracks[0] || !tracks[1]) {
+        if (!both) {
             add(panel,'p','','Measure both decks in Audio to check relative drift. Use shared, changing sound.');
             key(panel,'Open audio meters',()=>{get('tab-audio').click();get('tab-audio').focus();});
             return;
         }
-        if (tracks.some(track=>!track.syncEnvelope.length)) {
+        if (!envelopes) {
             add(panel,'p','','Audio levels cover the selection. Choose a shorter interval for the high-resolution drift graph.');
             return;
         }
-        if (!driftByTracks.has(tracks)) driftByTracks.set(tracks,estimateDrift(pts,tracks,result.starts));
-        const windows=driftByTracks.get(tracks);
         const good=windows.filter(p=>p.drift!==null);
         if (!good.length) {
             add(panel,'p','','No reliable drift estimate. Fewer than two windows had distinct shared sound and stable picture timing.');
