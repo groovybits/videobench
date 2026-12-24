@@ -428,7 +428,6 @@ function fitHD(w,h,long=1920,short=1080) {
 // Copy elementary AAC packets only. Never carry a source trak, URL, arbitrary
 // descriptor, private metadata or padding between chunks into the new file.
 const audioNotes={
-    transport:'Video only. TS audio stays in the original recording.',
     copied:'Original AAC copied without re-encoding.',
     absent:'Video only. No audio track in A.',
     disabled:'Video only. Audio copy is off.',
@@ -601,6 +600,31 @@ async function audioTrack(file,signal,clock) {
     }
     check(pos===bytes.length,badClock);
     return {...audio,bytes,videoSpan};
+}
+
+// Both timestamps share the original 90 kHz program clock. The decoder
+// exposes the first retained video PTS in microseconds, possibly unwrapped.
+// Keep one AAC preroll block and express the exact in-block cut as an edit.
+// Never move late audio to time zero or stretch a short track to fill a gap.
+export function programAudioTrack(audio,clock) {
+    const {hz,pts}=audio, wrap=2**33;
+    const v=Math.round(clock.originUs*90000/clock.hz);
+    const delta=(((v-pts)%wrap+wrap+wrap/2)%wrap)-wrap/2;
+    const lead=Math.round(delta*hz/90000);
+    const samples=Math.round(clock.ticks*hz/clock.hz);
+    const end=lead+samples;
+    check(Number.isSafeInteger(v) && lead>=0 && samples>0 &&
+        end<=audio.sizes.length*1024+1023,badClock);
+    const first=Math.max(0,Math.floor(lead/1024)-1);
+    const sizes=audio.sizes.slice(first,Math.ceil(end/1024));
+    const start=lead-first*1024, duration=sizes.length*1024;
+    const span=Math.min(clock.ticks,Math.round((duration-start)*clock.hz/hz));
+    check(span>0,badClock);
+    const sum=(a,b)=>a+b;
+    const offset=audio.sizes.slice(0,first).reduce(sum,0);
+    const bytes=audio.bytes.subarray(offset,offset+sizes.reduce(sum,0));
+    return {...audio,bytes,sizes,duration,span,edit:{start,span},movieHz:clock.hz,
+        videoSpan:clock.ticks,runs:[sizes.length,1024]};
 }
 
 // One chunk per track. Video is in presentation order. Keep the movie
@@ -819,6 +843,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
             }
             heartbeat();
             check(!picture.end,'No complete video frames were found.');
+            if (transport) clock.originUs=picture.originUs;
             if (originalPlanes) check(!picture.hlg && !picture.assumed,'The decoder could not verify the original BT.709 color range.');
             clock.hlg=picture.hlg;
             w=picture.width;
@@ -949,21 +974,31 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         check(samples.length === count, 'The encoder missed a frame.');
         onStage('checking');
         if (worker) description=pictureHeaders(description,clock);
-        let audio, status='disabled';
-        if(transport) status='transport';
-        else if(copyAudio) {
+        let audio, status='disabled', detail;
+        if(copyAudio) {
             try {
-                audio=await wait(()=>audioTrack(file,job,clock));
+                if (transport) {
+                    heartbeat(true);
+                    onStage('checking','Checking AAC for the selected TS program');
+                    const {readTransportAAC}=await wait(()=>import('./transport-picture.js?v=studio056'));
+                    const {file:original,program,pid}=transport;
+                    const aac=await wait(()=>readTransportAAC(original,program,pid,job));
+                    audio=programAudioTrack(aac,clock);
+                    detail='Program '+program+' · AAC PID '+aac.pid+' copied without re-encoding.';
+                } else audio=await wait(()=>audioTrack(file,job,clock));
                 status=audio?'copied':'absent';
             } catch(error) {
                 job.throwIfAborted();
-                if(!(error instanceof RangeError)) throw error;
+                if (transport && error.name==='TransportAudioError') detail='Video only. '+error.message;
+                else if (!(error instanceof RangeError)) throw error;
+                else if (transport) detail='Video only. AAC timing does not cover the selected picture range.';
                 status='unsupported';
             }
         }
         let output=mux(settings,clock,description,samples,keys,size,audio);
         if(!output) {
             status='size';
+            detail=undefined;
             output=mux(settings,clock,description,samples,keys,size);
         }
         const verify = await wait(()=>readTrack(output, job));
@@ -976,7 +1011,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         // the x264 recipe that can be exported for the Mac or command line.
         onVerified?.({codec:verify.config.codec,width,height,targetKbps:settings.bitrate/1000,
             frames:verify.rows.length,bytes:output.size});
-        onAudio?.({status,message:audioNotes[status]});
+        onAudio?.({status,message:detail??audioNotes[status]});
         return output;
     } finally {
         clearTimeout(timer);

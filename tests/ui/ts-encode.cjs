@@ -38,14 +38,17 @@ require('./local-player.cjs')(async(page,fixture)=>{
         ]);
         const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries',
             'stream=codec_type,codec_name,nb_read_frames','-of','json',await download.path()],{timeout:30000}));
-        assert.deepEqual(streams,[{codec_type:'video',codec_name:'h264',nb_read_frames:String(frames)}],title);
+        assert.deepEqual(streams.map(s=>s.codec_name),['h264','aac'],title);
+        assert.equal(streams[0].nb_read_frames,String(frames));
+        assert(Number(streams[1].nb_read_frames)>0);
+        assert((await q('encoder-status').innerText()).includes('Program '+program+' · AAC PID '+(pid+1)));
         await q('encoder-close').click();
         assert.equal(await q('name-b').textContent(),download.suggestedFilename());
         assert.equal(await q('name-a').textContent(),'TS · '+name);
         assert.equal(await q('name-a').getAttribute('title'),title);
         assert.equal(await video.inputValue(),choice);
         assert(await q('compare').isEnabled());
-        console.log('PASS',name,title,'→',frames,'H.264 frames in B, video only, A preserved.');
+        console.log('PASS',name,title,'→',frames,'H.264 frames in B with original AAC, A preserved.');
     }
     await encode('both.ts',2,513,47);
     await q('clear').click();

@@ -11,7 +11,7 @@ import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio051';
 import { mountConsole, readout } from './console.js?v=studio051';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio052';
-import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio023';
+import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio056';
 import { mountVmaf } from './quality.js?v=studio051';
 import { loadFeed, validateFeedURL } from './feed.js';
 
@@ -110,7 +110,7 @@ let review=null, gapStep=null;
 const player=transport({getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio052');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio056');
     return renditionMetadata(file,signal);
 }});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
@@ -2650,7 +2650,7 @@ async function loadProgram(side) {
     r.controller?.abort();
     const controller=r.controller=new AbortController(), {signal}=controller;
     const active=()=>!signal.aborted && recordings[side]===r;
-    r.video=null;
+    r.video=r.selection=null;
     files[side]=null;
     scoredScan=null;
     r.loading=!!track;
@@ -2671,6 +2671,7 @@ async function loadProgram(side) {
         const file=isolate ? await selectTransportVideo(r.file,track.program,track.pid,signal) : r.file;
         if (!active()) return;
         r.video=files[side]=file;
+        r.selection={file:r.file,program:track.program,pid:track.pid};
         if (side==='a') referenceSelection={file};
         selectLocal(side,file);
         const title='Program '+track.program+' · Video PID '+track.pid;
@@ -2678,7 +2679,7 @@ async function loadProgram(side) {
         meter.follow(side,track);
         const trim=file.transportTrim;
         const limits=trim ? [
-            'Video only',
+            'Video-only preview',
             trim.skippedPackets ? trim.skippedPackets+' leading video packets before first access point skipped' : '',
             trim.head+trim.tail ? (trim.head+trim.tail)+' boundary bytes excluded' : '',
             trim.omittedSEI ? trim.omittedSEI+' empty bar-data messages replaced with filler' : '',
@@ -4948,7 +4949,7 @@ function mountEncoderEditor(selectDeckFiles) {
         $('encoder-title').textContent=proposal?'Review two encodes':'Encode a copy';
         source.disabled=!!proposal;
         advanced.hidden=!!proposal;
-        keepSound.hidden=!web() || selectedTS();
+        keepSound.hidden=!web();
         trialExport.hidden=!proposal;
         trialExport.disabled=!!job;
         if (proposal) {
@@ -4958,7 +4959,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 ' kb/s · A from '+offset+' s '+(seconds==='end'?'to end':'for '+seconds+' s');
             hint.textContent=!runnable()?'The browser only encodes whole files. Export this exact interval for Mac or CLI.':
                 (desktop?'Mac and CLI use x264 fast at source size, video only.':
-                    'Browser copies use WebCodecs up to HD. '+(selectedTS()?'Selected TS video only.':copyAudio.checked?'Compatible AAC is copied.':'Audio copy is off.')+
+                    'Browser copies use WebCodecs up to HD. '+(copyAudio.checked?'Compatible AAC is copied.':'Audio copy is off.')+
                     ' Exported settings use x264 fast at source size, video only.')+
                 ' This replaces B after both copies finish. Save your current tape first to keep the original comparison.';
             direct.hidden=!runnable() || !!job || !done.hidden;
@@ -4987,14 +4988,14 @@ function mountEncoderEditor(selectDeckFiles) {
         const size=v.width.value && v.height.value ? v.width.value+' × '+v.height.value : web()?'Auto · up to HD':'Source size';
         const setting=mode==='crf'?'CRF '+target:(twoRates?[target,Number(second.value)].sort((a,b)=>a-b).join(' / '):target)+' kb/s';
         label.textContent=[web()||v.codec.value==='libx264'?'H.264':'HEVC',size,setting,
-            web()?(copyAudio.checked && !selectedTS()?'Keep compatible AAC':'Video only'):
+            web()?(copyAudio.checked?'Keep compatible AAC':'Video only'):
                 !v.audio_kbps.value?'Video only':'AAC '+v.audio_kbps.value+' kb/s'].join(' · ');
         direct.hidden=plan.checked || !!job || !done.hidden;
         direct.disabled=!local() || !!task || isTransportPreview(localFiles.a);
         direct.textContent=(files.b?'Replace B':'Encode to B')+(count>1?' · '+count+' copies':'');
         hint.textContent=isTransportPreview(localFiles.a)?'This is a converted TS preview. Choose a source movie to encode.':
             plan.checked?'Export a recipe to use with the Mac experiment editor.':
-            web() && selectedTS()?'Selected TS video → H.264 MP4, video only. Use a progressive program up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
+            web() && selectedTS()?'Selected program → H.264 MP4. Audio copy requires one continuous AAC-LC track in sync with this video. Otherwise you get a video-only copy. Progressive video up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
             web()?(twoRates?'B1 uses the lower rate. Save both copies in TapeDeck. ':'')+
                 'MOV or MP4 · H.264, HEVC base layer or ProRes 422. Use BT.709 SDR or limited BT.2020 HLG. Auto rotates phone video and can step down to 720p. Up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
             'Your reference stays in A. '+(count>1?'Switch between copies in B.':'The copy loads into B.')+' Up to 48 MiB of output.';
@@ -5141,6 +5142,8 @@ function mountEncoderEditor(selectDeckFiles) {
     async function encode() {
         if (job || task || !local() || (proposal ? !runnable() : plan.checked)) return;
         const ref=localFiles.a, control=new AbortController(), signal=control.signal;
+        const transport=selectedTS() && recordings.a.selection;
+        const keepAAC=copyAudio.checked;
         const config=proposal || recipe();
         if(!config) return;
         const currentRun=()=>job===control && !signal.aborted && dialog.open && localFiles.a===ref;
@@ -5187,7 +5190,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio052');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio056');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;
@@ -5195,7 +5198,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (!currentRun()) return;
                     const started=performance.now();
                     const copy=await encodeBrowser(ref,{
-                        kbps,width,height,transport:selectedTS(),copyAudio:copyAudio.checked,
+                        kbps,width,height,transport,copyAudio:keepAAC,
                         onVerified:track=>verified.push(track),onAudio:info=>{sound[i]=info;}
                     },signal,(n,total)=>{
                         if(currentRun()) meter.show(n===total?'loading':'encoding','Frame '+n+' of '+total,n/total,i+1,count);

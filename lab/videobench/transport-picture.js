@@ -43,8 +43,8 @@ function anchors(deck,id,limit) {
     return rows.sort((a,b)=>a.offset-b.offset);
 }
 
-function timestamp(bytes,i,prefix) {
-    check(bytes[i]>>4===prefix && (bytes[i]&bytes[i+2]&bytes[i+4]&1)===1,'Invalid PES clock markers.');
+function timestamp(bytes,i,prefix,validate=check) {
+    validate(bytes[i]>>4===prefix && (bytes[i]&bytes[i+2]&bytes[i+4]&1)===1,'Invalid PES clock markers.');
     return ((bytes[i]>>1)&7)*2**30 + bytes[i+1]*2**22 + (bytes[i+2]>>1)*32768 +
         bytes[i+3]*128 + (bytes[i+4]>>1);
 }
@@ -746,4 +746,151 @@ export async function selectTransportVideo(file, program, pid, signal) {
     const selected=new File(parts,'Program-'+program+'-PID-'+pid+'.ts',{type:'video/mp2t',lastModified:0});
     selected.transportTrim={head,tail,skippedPackets,omittedSEI};
     return selected;
+}
+
+// Read the original recording, never the video-only file made for the
+// decoder. Fail the entire optional copy on an ambiguous service or clock.
+// No packet, PES header, descriptor or ADTS header enters the MP4 payload.
+export async function readTransportAAC(file,program,videoPID,signal) {
+    signal?.throwIfAborted();
+    function check(ok,message) {
+        if (!ok) {
+            const error=new Error(message);
+            error.name='TransportAudioError';
+            throw error;
+        }
+    }
+    const tables='Choose one stable program with the selected video and one AAC track.';
+    const damage='Incomplete, scrambled or discontinuous TS packets.';
+    const format='Choose continuous mono or stereo AAC-LC in ADTS at 44.1 or 48 kHz.';
+    const timing='Missing or discontinuous AAC presentation times.';
+    const validPID=n=>Number.isInteger(n) && n>=16 && n<=8190;
+    check(file instanceof File && file.size>=4*packet && file.size<=256*mib && !(file.size%packet),damage);
+    check(Number.isInteger(program) && program>=1 && program<=65535 && validPID(videoPID),tables);
+    const pat={pid:0,n:0}, video={pid:videoPID};
+    const seen=new Uint8Array(8192), tablePIDs=new Set();
+    let pmt,audio;
+    const invalid=()=>check(false,tables);
+    function section(id,a) {
+        const state=id===0?pat:pmt, end=a.length-4;
+        check(!sectionCRC(a) && a[0]===(id===0?0:2) && (a[1]&240)===176 &&
+            (a[5]&193)===193 && !a[6] && !a[7],tables);
+        if (state.original) {
+            check(a.length===state.original.length && a.every((v,i)=>v===state.original[i]),tables);
+            return;
+        }
+        state.original=a.slice();
+        if (id===0) {
+            const services=new Set();
+            check(!((end-8)%4),tables);
+            for (let i=8;i<end;i+=4) {
+                const service=word(a,i), pid=word(a,i+2)&8191;
+                check(validPID(pid) && pid!==videoPID && !services.has(service) && !tablePIDs.has(pid),tables);
+                services.add(service);
+                tablePIDs.add(pid);
+                if (service===program) pmt={pid,n:0};
+            }
+            check(pmt && !seen[pmt.pid],tables);
+            return;
+        }
+        const map=readPMT(a,end);
+        check(map && word(a,3)===program && validPID(map.pcr) && !tablePIDs.has(map.pcr) &&
+            map.streams.every(s=>!tablePIDs.has(s.pid)) &&
+            map.streams.some(s=>s.pid===videoPID && s.kind==='video'),tables);
+        const tracks=map.streams.filter(s=>s.kind==='audio');
+        check(tracks.length===1 && tracks[0].codec==='AAC' && !seen[tracks[0].pid],tables);
+        audio={pid:tracks[0].pid};
+    }
+
+    // Require complete access units in each length-delimited audio PES.
+    // The first PTS is in the source clock, including any encoder preroll.
+    const pes=new Uint8Array(6+65535), sizes=[], parts=[];
+    let used=0, pts, hz, channels, config, streamID;
+    function acceptPES() {
+        const a=pes.subarray(0,used);
+        check(a.length>=14 && !word(a,0) && a[2]===1 && (a[3]&224)===192 &&
+            (a[6]&240)===128 && a[7]===128 && a[8]===5,format);
+        streamID??=a[3];
+        check(a[3]===streamID,format);
+        const time=timestamp(a,9,2,check);
+        pts??=time;
+        // Compare to the cumulative sample clock. Rounding one 44.1 kHz
+        // frame at a time would accumulate drift. Handle a 33-bit wrap.
+        const elapsed=(time-pts+wrap)%wrap;
+        check(hz ? Math.abs(elapsed*hz-sizes.length*1024*90000)<=hz : !elapsed,timing);
+        check(a.length>14,format);
+        for (let i=14;i<a.length;) {
+            // MPEG-4, no CRC, AAC-LC, one 1024-sample block, no channel map.
+            check(i+7<=a.length && word(a,i)===0xfff1 && a[i+2]>>6===1 && !(a[i+6]&3),format);
+            const index=(a[i+2]>>2)&15, count=((a[i+2]&1)<<2)|(a[i+3]>>6);
+            const rate=index===3?48000:index===4?44100:0;
+            check(rate && (count===1 || count===2),format);
+            if (!hz) {
+                hz=rate;
+                channels=count;
+                config=Uint8Array.of(16|(index>>1),((index&1)<<7)|(count<<3));
+            }
+            const end=i+((word(a,i+3)&1023)*8+(a[i+5]>>5)), start=i+7;
+            check(rate===hz && count===channels && end<=a.length &&
+                end-start>=2 && end-start<=768*channels && sizes.length<6000,format);
+            // As for a copied MP4 track, check the first channel or fill
+            // element and the final END element followed by alignment bits.
+            const first=a[start]>>5, tail=word(a,end-2), bit=tail&-tail;
+            check((first===channels-1 || first===6) && bit>0 && bit<=128 && (tail&(7*bit))===7*bit,format);
+            sizes.push(end-start);
+            parts.push(a.slice(start,end));
+            i=end;
+        }
+        used=0;
+    }
+    function inspect(a) {
+        check(a[0]===0x47,damage);
+        const id=word(a,1)&8191;
+        const state=id===0?pat:id===pmt?.pid?pmt:id===videoPID?video:id===audio?.pid?audio:null;
+        seen[id]=1;
+        if (!state) return;
+        const start=!!(a[1]&64), payload=!!(a[3]&16), adapted=a[3]&32;
+        const offset=adapted?5+a[4]:4, cc=a[3]&15;
+        check(!(a[1]&128) && !(a[3]&192) && !(adapted && a[4] && (a[5]&128)) &&
+            (payload?offset<packet:offset===packet && !start) &&
+            (state.cc===undefined || cc===((state.cc+Number(payload))&15)),damage);
+        state.cc=cc;
+        if (!payload) return;
+        if (state===pat || state===pmt) {
+            check(start || state.n,tables);
+            feedTable(state,a,offset,start,section,invalid);
+        } else if (state===video) {
+            check(audio && (video.started || start),tables);
+            if (start) {
+                check(offset+9<=packet && !word(a,offset) && a[offset+2]===1 &&
+                    (a[offset+3]&240)===224 && (a[offset+6]&240)===128,damage);
+                video.started=true;
+            }
+        } else {
+            check(start===(used===0) && used+packet-offset<=pes.length,damage);
+            pes.set(a.subarray(offset),used);
+            used+=packet-offset;
+            if (used>=6) {
+                const end=6+word(pes,4);
+                check(end>14 && used<=end,damage);
+                if (used===end) acceptPES();
+            }
+        }
+    }
+    const chunk=2048*packet;
+    for (let offset=0;offset<file.size;offset+=chunk) {
+        const end=Math.min(file.size,offset+chunk);
+        const data=new Uint8Array(await file.slice(offset,end).arrayBuffer());
+        signal?.throwIfAborted();
+        check(data.length===end-offset,damage);
+        for (let i=0;i<data.length;i+=packet) inspect(data.subarray(i,i+packet));
+    }
+    check(!pat.n && pmt && !pmt.n && video.started && audio && !used && sizes.length,damage);
+    const bytes=new Uint8Array(sizes.reduce((sum,n)=>sum+n,0));
+    let pos=0;
+    for (const part of parts) {
+        bytes.set(part,pos);
+        pos+=part.length;
+    }
+    return {pid:audio.pid,hz,channels,config,sizes,bytes,pts};
 }

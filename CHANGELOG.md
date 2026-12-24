@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 0.5.6 · Perception Studio 0.5.0
+
+* Keep compatible AAC when exporting an H.264 transport program to MP4 in the browser. The completion message identifies the program and audio PID or explains why the copy has video only.
+* The multiplex preview stays video only. Packet graphs still use the full original recording. Turn off audio copy under **Advanced settings** for a silent export.
+
 ## VideoBench 0.5.5 · Perception Studio 0.5.0
 
 * When the browser misses pictures during a full local MP4 comparison, VideoBench can recheck both files on the device. It uses a new timeline only when it preserves the earlier timestamps and pairs and adds matches.
