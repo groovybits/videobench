@@ -231,6 +231,101 @@ export function reviewSteps({pairs,sequences}) {
     return {steps,matched,gaps,lookup};
 }
 
+// Resize the same monitor in place. Moving its video elements between
+// parents can restart both decoders and break a playing comparison.
+function monitorSize(monitor, row) {
+    const size=make('button',null,'tv-key');
+    size.type='button';
+    size.id='enlarge';
+    const close=make('button','×','monitor-close');
+    close.type='button';
+    close.title='Return to bench';
+    close.setAttribute('aria-label',close.title);
+    monitor.querySelector('.bar').append(close);
+    row.append(size);
+    const native=()=>document.fullscreenElement===monitor || document.webkitFullscreenElement===monitor;
+    let suspended=[], pending=false, scroll, timer;
+    function showControls() {
+        clearTimeout(timer);
+        monitor.classList.remove('quiet');
+        if(monitor.dataset.view)timer=setTimeout(()=>{
+            if(!monitor.querySelector(':focus-visible'))
+                monitor.classList.add('quiet');
+        },2300);
+    }
+    for(const event of ['pointermove','pointerdown','keydown','focusin','click'])
+        monitor.addEventListener(event,showControls);
+    function view(next) {
+        if(next && !monitor.dataset.view) {
+            scroll=[window.scrollX,window.scrollY];
+            // Keep keyboard navigation inside the panel, without hiding open dialogs.
+            for(let node=monitor; node!==document.body; node=node.parentElement) {
+                for(const sibling of node.parentElement.children) {
+                    if(sibling===node || sibling.inert || sibling.matches('dialog,script,style'))continue;
+                    sibling.inert=true;
+                    suspended.push(sibling);
+                }
+            }
+        }
+        if(next) monitor.dataset.view=next;
+        else {
+            delete monitor.dataset.view;
+            for(const node of suspended)node.inert=false;
+            suspended=[];
+            if(scroll){
+                size.focus({preventScroll:true});
+                window.scrollTo({left:scroll[0],top:scroll[1],behavior:'instant'});
+                scroll=null;
+            }
+        }
+        showControls();
+        close.hidden=!next;
+        const [label,title]=!next ? ['Expand','Expand picture monitor'] :
+            next==='wide' ? ['Full','Enter full screen'] : ['Back','Restore bench layout'];
+        size.textContent=label;
+        size.title=title;
+        size.setAttribute('aria-label',title);
+    }
+    async function restore() {
+        if(pending)return;
+        if(native()) {
+            const exit=document.exitFullscreen || document.webkitExitFullscreen;
+            try { await exit.call(document); }
+            catch { if(native())return; }
+        }
+        view(null);
+    }
+    size.onclick=async()=>{
+        if(pending)return;
+        if(!monitor.dataset.view)return view('wide');
+        if(monitor.dataset.view!=='wide')return restore();
+        // Keep the wipe, transport and sound controls on phones where
+        // the system video player can only show one source at a time.
+        const request=monitor.requestFullscreen || monitor.webkitRequestFullscreen;
+        if(request && (document.fullscreenEnabled || document.webkitFullscreenEnabled)){
+            pending=true;
+            try { await request.call(monitor); }
+            catch { /* Use the whole available window when the host declines. */ }
+            finally { pending=false; }
+        }
+        view('full');
+    };
+    close.onclick=restore;
+    function fullscreenChanged() {
+        if(native())view('full');
+        else if(monitor.dataset.view==='full')view(null);
+    }
+    for(const event of ['fullscreenchange','webkitfullscreenchange'])
+        document.addEventListener(event,fullscreenChanged);
+    document.addEventListener('keydown',event=>{
+        if(event.key==='Escape' && monitor.dataset.view && !event.defaultPrevented && !document.querySelector('dialog[open]')){
+            event.preventDefault();
+            restore();
+        }
+    });
+    view(null);
+}
+
 export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>null}) {
     const el=id=>document.getElementById(id);
     const bank=make('div',null,'keybank');
@@ -551,10 +646,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     }
     for(const [id,title,text] of [['a','Reference picture','A'],['wipe','Wipe comparison','Wipe'],['b','Encoded picture','B'],['delta','Absolute difference, eight times gain','Δ×8']])
         views[id]=key(video,'mode-'+id,title,text,()=>changeMode(id),id==='wipe');
-    const monitor=document.querySelector('.review');
-    if(document.fullscreenEnabled)key(video,'enlarge','Toggle full screen','⛶',async()=>{
-        try{if(document.fullscreenElement)await document.exitFullscreen();else await monitor.requestFullscreen()}catch{hint.textContent='Full screen unavailable'}
-    });
+    monitorSize(document.querySelector('.review'),video);
     const sources={};speaker.append(label);
     function listen(id){
         if(id===sound && (audio || toneSource || source))return;

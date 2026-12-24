@@ -8,7 +8,7 @@ For a local install, download the source from one [numbered suite release](https
 python3 -IB tools/suite.py --list
 ```
 
-The [0.3.1 player update](CHANGELOG.md#videobench-031) includes an automatic report overview. For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). The 0.3.0 suite downloads predate that update.
+The [0.3.2 player update](CHANGELOG.md#videobench-032) includes the larger monitor and automatic report overview. For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). The 0.3.0 suite downloads predate that update.
 
 The player and the Mac app use the same interface. TapeDeck keeps recordings and experiments. FrameAlign matches pictures and reports gaps. FFmpeg PHAlign sends corresponding pictures to filters. Use the [upgrade and restore steps](#upgrade-the-player-and-reopen-an-experiment) if you already have saved tapes.
 

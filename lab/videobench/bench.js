@@ -6,7 +6,7 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
-import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gsi030';
+import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio032';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
 import { mountConsole, readout } from './console.js?v=studio031';
@@ -2843,7 +2843,7 @@ function packed(samples, startUs) {
 // Own the middle of each window, retaining overlap for context on both
 // sides of a seam. Use one relative clock for the two starts. Rebase only
 // the WASM input, never the source clocks used for playback and CSV.
-async function compareWindows(sequences, starts, signal, signatures=false) {
+async function compareWindows(sequences, starts, signal, signatures=false, windowCoverage) {
     const times = sequences.map((seq,i) => seq.map(sample => sample.timeUs - starts[sides[i]]));
     let left = 0, owned = 0;
     const pairs = [], session = createSession();
@@ -2871,7 +2871,11 @@ async function compareWindows(sequences, starts, signal, signatures=false) {
                 if (!signatures) display('help', 'Comparing from '+(owned/1e6).toFixed(2)+' s');
                 const [a,b] = chunks.map((c,i) => signatures ?
                     c.map(s=>({timeUs:s.timeUs-starts[sides[i]]-left,thumbnail:s.thumbnail})) : packed(c,starts[sides[i]]+left));
-                for (const pair of await align(a,b,{signal,session})) {
+                const aligned = await align(a,b,{signal,session});
+                // Count each submitted sample once, including overlap used for
+                // context. An empty window on either deck skips both inputs.
+                windowCoverage?.forEach((mask,i)=>mask.fill(1,pos[i],pos[i]+chunks[i].length));
+                for (const pair of aligned) {
                     const reference = pair.reference + pos[0], candidate = pair.candidate + pos[1];
                     const t = times[0][reference];
                     if (t < owned || t >= stop) continue;
@@ -2885,6 +2889,21 @@ async function compareWindows(sequences, starts, signal, signatures=false) {
         }
         return pairs;
     } finally { session.close(); }
+}
+
+// This tracks inputs to completed matcher calls, not decoder losses or
+// proof of an edit. Older saved reports only recorded the accepted pairs.
+function coverageNote({reason,windowCoverage,pairs}) {
+    if (reason) return 'No pairing attempted.';
+    if (!windowCoverage) return '';
+    const checked=windowCoverage.map(mask=>mask.reduce((n,v)=>n+v,0));
+    const unresolved=checked.map(n=>n-pairs.length);
+    const outside=windowCoverage.map((mask,i)=>mask.length-checked[i]);
+    const counts=([a,b])=>'A '+a+' · B '+b+'.';
+    return [
+        unresolved.some(Boolean) ? 'Unresolved in matching windows · '+counts(unresolved) : '',
+        outside.some(Boolean) ? 'Untested outside matching windows · '+counts(outside) : ''
+    ].filter(Boolean).join(' ');
 }
 
 function mse(a, b) {
@@ -3006,14 +3025,21 @@ function updateInstruments(pos) {
     if (!$('bay-picture').hidden) signals.update(pos);
     desk.update(pos);
 }
-function sizeStage({width,height}) {
-    // Keep the drag surface exactly on the visible pixels, including on portrait inputs.
-    const fraction = (width/height) / (16/9);
+function fitStage() {
+    // The monitor can change shape during playback. Keep the wipe exactly
+    // on the visible pixels without clearing or resizing the drawing buffer.
+    const screen=$('screen'), image=$('image');
+    if (!screen.clientWidth || !screen.clientHeight || !image.height || !image.width) return;
+    const fraction = (image.width/image.height) / (screen.clientWidth/screen.clientHeight);
     $('stage').style.width = Math.min(1, fraction) * 100 + '%';
     $('stage').style.height = Math.min(1, 1/fraction) * 100 + '%';
-    $('stage').classList.toggle('narrow', fraction < .9);
+    $('stage').classList.toggle('narrow', fraction < .9 || Math.min(1,fraction)*screen.clientWidth < 260);
+}
+new ResizeObserver(fitStage).observe($('screen'));
+function sizeStage({width,height}) {
     $('image').width = width;
     $('image').height = height;
+    fitStage();
 }
 function selectDeck(side) {
     if (!result || result.pairs.length || !result.sequences[side].length) return;
@@ -3088,7 +3114,9 @@ function reviewVisit(index,focus) {
     display('gap-badge','Unpaired · '+who+(frames.every(Boolean)?' · By order':' only'));
     show('gap-badge',true);
     display('position','Unpaired '+who);
-    display('details','Unpaired '+who+' · '+(frames.every(Boolean)?'Shown by order within the gap. No verified timing or score.':'No verified partner or score.'));
+    const outside=step.indices.flatMap((n,i)=>n!=null && result.windowCoverage?.[i][n]===0 ? [sides[i].toUpperCase()] : []);
+    const why=outside.length ? 'Outside matching windows on '+outside.join(' and ')+'. ' : '';
+    display('details','Unpaired '+who+' · '+why+(frames.every(Boolean)?'Shown by order within the gap. No verified timing or score.':'No verified partner or score.'));
     for(const [i,key] of sides.entries()){
         const n=step.indices[i];
         drawStrip(i,n??undefined);
@@ -3163,7 +3191,8 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
-        result.metadata?.[0]?.fileDecode ? 'Local file decode · All decoded pictures in range were checked. Last picture duration estimated.' : '',
+        result.metadata?.[0]?.fileDecode ? 'Local file decode · Last picture duration estimated.' : '',
+        coverageNote(result),
         result.metadata?.[0]?.hlg ? 'HLG signal preview · No HDR display transform.' : '',
         result.metadata?.some(m=>m?.fileDecode && m.assumed709) ? 'Missing color tags. Preview assumes limited BT.709.' : '',
         result.metadata?.[0]?.fileFallback ? result.metadata[0].fileFallback+' Both decks used browser playback.' : '',
@@ -3574,9 +3603,11 @@ async function run(demo, inspect = false) {
             status('Comparing both sequences…');
             // A verified self-comparison has one shared sample sequence. Even
             // repeated or black pictures have known positions in this case.
-            const pairs = reason ? [] : identical && sequences[0] === sequences[1]
+            const shared = identical && sequences[0] === sequences[1];
+            const windowCoverage = reason || shared || demo ? undefined : sequences.map(seq=>new Uint8Array(seq.length));
+            const pairs = reason ? [] : shared
                 ? sequences[0].map((_,i)=>({reference:i,candidate:i,distance:0}))
-                : await compareWindows(sequences,starts,signal,metadata?.every(m=>m?.fileDecode));
+                : await compareWindows(sequences,starts,signal,metadata?.every(m=>m?.fileDecode),windowCoverage);
             // Only the thumbnails were needed for matching. Keep previews for review.
             if (metadata?.[0]?.fileDecode) for (const seq of sequences) for (const row of seq) delete row.thumbnail;
             check(signal);
@@ -3584,6 +3615,7 @@ async function run(demo, inspect = false) {
             await prepareActivity(sequences, signal);
             check(signal);
             const data = {...summarize(sequences, pairs),reason,starts,metadata};
+            if (windowCoverage) data.windowCoverage=windowCoverage;
             if (demo) data.tones = demoTones(sequences);
             return {data, skipped, truncated, seek, identical, partial};
         }).finally(async () => {
@@ -3972,9 +4004,15 @@ function mountSavedResults() {
             }
         }
         const [a,b]=r.sequences;
+        if (r.windowCoverage!=null && (!both(r.windowCoverage) ||
+            !r.sequences.every((seq,i)=>{
+                const mask=r.windowCoverage[i];
+                return mask instanceof Uint8Array && mask.length===seq.length && mask.every(v=>v<=1);
+            }))) return false;
         if (r.pairs.length && (!at(snapshot.position,r.pairs.length) || a[0].image.width!==b[0].image.width ||
             a[0].image.height!==b[0].image.height)) return false;
         return r.pairs.every((p,i,rows)=>at(p.reference,a.length) && at(p.candidate,b.length) &&
+            (!r.windowCoverage || (r.windowCoverage[0][p.reference] && r.windowCoverage[1][p.candidate])) &&
             at(p.distance,65) && (!i || (p.reference>rows[i-1].reference && p.candidate>rows[i-1].candidate)));
     }
     async function runSaved(action) {

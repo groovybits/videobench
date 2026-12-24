@@ -2,7 +2,7 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.3.1](CHANGELOG.md#videobench-031)** · [Suite downloads 0.3.0](CHANGELOG.md#perception-studio-030) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.3.2](CHANGELOG.md#videobench-032)** · [Suite downloads 0.3.0](CHANGELOG.md#perception-studio-030) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
@@ -20,6 +20,8 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 * **Dig into a result.** [Review the evidence with GSI 🇺🇸](https://ensomnia.net/lab/features/#gsi) or [work from the command line](https://ensomnia.net/lab/features/#cli).
 
 ## Get started
+
+**Make the picture bigger.** Choose **Expand** in the playback controls, then **Full** for full screen. Choose **Back**, press Escape or use × to restore the bench. Tap the picture or move the pointer to reveal hidden controls. The player uses the available window when the browser limits full screen.
 
 **Live inputs** · Use the [player container](HOME.md#capture-a-feed) or [Mac app](desktop/macos/README.md#monitor-a-live-transport-stream) to sample UDP, RTP, SRT, RTSP or HLS. Check datagram timing for UDP and RTP, then [locate the arrival window](transport/README.md#network-timing) for a packet in the saved recording.
 

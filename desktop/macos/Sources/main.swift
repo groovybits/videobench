@@ -30,6 +30,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         let configuration = WKWebViewConfiguration()
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.allowsAirPlayForMediaPlayback = false
+        configuration.preferences.isElementFullscreenEnabled = true
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.userContentController.addUserScript(WKUserScript(source: "window.print = function() { window.webkit.messageHandlers.printReport.postMessage(null); };", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if !tools {

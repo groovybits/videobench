@@ -36,6 +36,7 @@ run(async (p,fixture)=>{
     for(const side of ['a','b']) assert.equal(await q('unpaired-'+side).textContent(),(frames-good)+' of '+frames+' unpaired');
     console.log('VFR portrait',good,'of',frames,'matched');
     assert.equal(good,frames);
+    assert.doesNotMatch(await q('sampling-note').textContent(),/Unresolved|Untested/);
     assert(await q('gi-overview').isVisible());
     assert.match(await q('gi-facts').innerText(),/average file bitrate.*1185 pairs/);
     if(!await q('gi-review').evaluate(el=>el.open)) await p.locator('#gi-review summary').click();
@@ -53,7 +54,20 @@ run(async (p,fixture)=>{
     assert.equal(await q('unpaired-a').textContent(),'1 of 48 unpaired');
     assert.equal(await q('unpaired-b').textContent(),'0 of 47 unpaired');
     assert.match(await q('gaps').textContent(),/A 16\b/);
+    assert.match(await q('sampling-note').textContent(),/Unresolved in matching windows · A 1 · B 0/);
+    assert.doesNotMatch(await q('sampling-note').textContent(),/Untested|dropped frame/);
     console.log('Real omission at A 16 preserved');
+    // The short deck ends in the first 300-sample window. The remaining
+    // reference pictures were decoded but never sent to the matcher.
+    await q('span').evaluate(el=>{el.value=''; el.dispatchEvent(new Event('input'));});
+    const early=await compare();
+    assert(early>0 && early<=47);
+    const coverage=await q('sampling-note').textContent();
+    assert(coverage.includes('Unresolved in matching windows · A '+(300-early)+' · B '+(47-early)+'.'));
+    assert.match(coverage,/Untested outside matching windows · A 885 · B 0/);
+    await q('review-timeline').evaluate(el=>{el.value=el.max; el.dispatchEvent(new Event('input'));});
+    assert.match(await q('details').textContent(),/Outside matching windows on A/);
+    console.log('Untested tail distinguished from unresolved pictures');
     // A rotated HEVC HLG master with a single 8-bit HLG AVC rendition.
     const hdr=fixture('hdr.mov'), copy=fixture('upright.mp4');
     const hlg=['-color_range','tv','-colorspace','bt2020nc','-color_primaries','bt2020','-color_trc','arib-std-b67'];

@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.3.2
+
+* **Expand → Full → Back** changes the monitor size in place. Keep the same frame, playback speed, wipe position and sound selection. Tap or move the pointer to reveal hidden controls. Escape and × restore the bench. Where system full screen is unavailable, the player fills the browser window.
+* **See what was checked.** The report separates unpaired pictures that entered a comparison from samples outside all completed matching windows. Neither count proves that a picture was dropped.
+* [Repeat the monitor checks](tests/ui/monitor-size.cjs) and [check overlapping windows](tests/ui/window-coverage.cjs). These changes apply to the web player and Mac build 19.2. Suite packages remain at 0.3.0.
+
 ## VideoBench 0.3.1
 
 * **Compare a phone recording with its encode.** The browser reads local MOV pairs and copies made in the player using the same FFmpeg decoder and picture fingerprints used by the offline quality check. This avoids gaps caused by missed screen updates. Both decks return to playback together if direct decoding is unavailable. The report identifies the fallback. VMAF remains optional.

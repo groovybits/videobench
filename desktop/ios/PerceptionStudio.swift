@@ -41,6 +41,7 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             configuration.allowsInlineMediaPlayback = true
             configuration.allowsAirPlayForMediaPlayback = false
             configuration.mediaTypesRequiringUserActionForPlayback = []
+            configuration.preferences.isElementFullscreenEnabled = true
             configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
             configuration.userContentController.addScriptMessageHandler(notes, contentWorld: .page, name: "videoBenchNotes")
             let player = WKWebView(frame: .zero, configuration: configuration)

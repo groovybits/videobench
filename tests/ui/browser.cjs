@@ -71,6 +71,7 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
+          .replace(/^((?:bench|scopes)\.js|console\.css)\?v=studio032$/, '$1')
           .replace(/^((?:bench|console|experiment|gsi-browser|report-model|engine\/quality-worker)\.js|console\.css)\?v=studio031$/, '$1')
           .replace(/^((?:bench|result-store)\.js|console\.css)\?v=studio024$/, '$1')
           .replace(/^(tools\.js)\?v=studio030$/, '$1')
