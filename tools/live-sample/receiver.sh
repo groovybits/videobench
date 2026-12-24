@@ -4,7 +4,7 @@ umask 077
 case "${1:-}" in
   player) shift; exec python3 -B -u /app/tools/serve.py --container "$@" ;;
   --help|-h|'')
-    echo 'GroovyVideoBench · player (default) | viewer (output HTML) | self-test | receiver'
+    echo 'VideoBench · player (default) | viewer (output HTML) | self-test | receiver'
     echo 'srt | hls | rtsp  --connect --seconds 5 --output /work/sample.ts   (address on stdin)'
     echo 'udp | rtp  --listen IPv4:port --seconds 5 --sample /work/sample.ts [--progress yes]'
     echo 'self-test   generated SRT, UDP and RTP on loopback'

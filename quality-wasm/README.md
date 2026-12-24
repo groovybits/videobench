@@ -1,4 +1,4 @@
-# Local VMAF scorer for GroovyVideoBench
+# Local VMAF scorer for VideoBench
 
 This component scores ordered pairs of tightly packed 8-bit I420 pictures. Use progressive limited-range BT.709 SDR, up to 30 fps. Supply the reference first and prepare both pictures on the same even grid, with a long side of 320–1920 pixels and a short side of 180–1080. Portrait, landscape and square grids preserve their supplied orientation. The V1 model's CAMBI settings use that working grid. Compare results only with the same scale, model and picture preparation.
 

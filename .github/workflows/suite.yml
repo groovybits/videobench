@@ -1,7 +1,7 @@
-name: Coordinated RC1 prerelease
+name: Coordinated 0.2.0 release
 on:
   push:
-    tags: ['suite-v0.2.0-rc.1']
+    tags: ['suite-v0.2.0']
 permissions:
   contents: read
 concurrency:
@@ -45,12 +45,12 @@ jobs:
           docker buildx imagetools create --tag "$target" "$source"
           docker buildx imagetools inspect --raw "$target" > /tmp/target-index.json
           diff <(jq -S '.manifests' /tmp/source-index.json) <(jq -S '.manifests' /tmp/target-index.json)
-      - name: Publish one GitHub prerelease for the suite
+      - name: Publish one GitHub release for the suite
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
           version=$(jq -r .version suite.json)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
-            --title "Ensomnia Labs video tools · $version" --notes-file RELEASE-NOTES.md \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "Ensomnia Labs Perception Lab $version" --notes-file RELEASE-NOTES.md \
             "VideoBench-$version.zip" suite.json compose.registry.yaml SHA256SUMS

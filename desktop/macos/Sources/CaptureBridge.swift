@@ -133,7 +133,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         encoding = task
         let started = task.start {
             let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
-                reason: "Encode local GroovyVideoBench variants")
+                reason: "Encode local VideoBench variants")
             defer { ProcessInfo.processInfo.endActivity(activity) }
             let result = Result { () -> (QuickEncodes, [[String:Any]], Tape.PairGrant?) in
                 let batch = try QuickEncodes()
@@ -217,7 +217,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         let started = task.start {
             let result: Result<String, VMAFJob.Failure>
             let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
-                reason: "Measure matched video quality in GroovyVideoBench")
+                reason: "Measure matched video quality in VideoBench")
             defer { ProcessInfo.processInfo.endActivity(activity) }
             do {
                 guard a.current, b.current else { throw VMAFJob.Failure.invalid }
@@ -612,7 +612,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard !isActive, encoding == nil, quality == nil else { reply(nil,"Already comparing"); return }
             job = DecodeJob()
             activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
-                reason: "Compare local video clips in GroovyVideoBench")
+                reason: "Compare local video clips in VideoBench")
             reply(true,nil)
             return
         case "end":

@@ -14,7 +14,7 @@ The examples expect an existing sender on the local machine. Use a specific loca
 
 The receiver stops at 5 seconds by default (`--seconds 1` through `--seconds 30`), 100,000 datagrams or the 128 MiB input budget, whichever comes first. The receive timeout allows up to 100 ms for an idle socket to return. By default only a JSON summary is emitted. With `--sample new.ts`, it also buffers up to 32 MiB and stops before splitting a datagram. After reception it creates a new local file if any TS data was accepted. Existing files are never replaced.
 
-Open the saved file with **Choose file** in GroovyVideoBench and inspect **MPEG-TS**. The receiver preserves accepted 188-byte packets in arrival order, removing RTP headers and padding only. It checks framing, header and adaptation field lengths. It cannot guarantee that a short recording contains a program table, keyframe or playable codec. The original transport data may contain private metadata.
+Open the saved file with **Choose file** in VideoBench and inspect **MPEG-TS**. The receiver preserves accepted 188-byte packets in arrival order, removing RTP headers and padding only. It checks framing, header and adaptation field lengths. It cannot guarantee that a short recording contains a program table, keyframe or playable codec. The original transport data may contain private metadata.
 
 ## Read the report
 

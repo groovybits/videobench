@@ -237,7 +237,7 @@ final class ExperimentController {
         let save = NSSavePanel()
         save.message = "Name a new folder for the local encodes, settings and reports."
         save.nameFieldLabel = "Folder name"
-        save.nameFieldStringValue = "GroovyVideoBench Experiment"
+        save.nameFieldStringValue = "VideoBench Experiment"
         save.prompt = "Choose"
         guard await save.beginSheetModal(for: window) == .OK, let output = save.url else { return }
 

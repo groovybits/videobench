@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Run local GroovyVideoBench encoding and FrameAlign SADD experiments, one at a time.
+"""Run local VideoBench encoding and FrameAlign SADD experiments, one at a time.
 
 tools/framealign-lab --config tools/framealign-lab.example.json --out new-run master.mp4 [more.mov ...]
 tools/framealign-lab --from-run saved-run [--config changed.json] --out new-run master.mp4 [more.mov ...]
@@ -302,7 +302,7 @@ article{padding:16px 13px;border:1px solid #374d56;background:#14242c;border-rad
 .track .missing{background:repeating-linear-gradient(120deg,#3e4a54 0 2px,transparent 2px 6px)}
 .track a{text-decoration:none;color:#d1dcdf}.track a:hover{text-decoration:underline}
 p{max-width:83ch}
-</style><main><header>ENSOMNIA LABS &nbsp; / &nbsp; <b>GroovyVideoBench</b></header><h1>Encoding experiment</h1>""",
+</style><main><header>ENSOMNIA LABS &nbsp; / &nbsp; <b>VideoBench</b></header><h1>Encoding experiment</h1>""",
              f'<p>{escape(version)} · {interval_label(config)}</p>',
              '<p><a href="settings.json">Reuse settings</a> &nbsp; <a href="results.csv">Results CSV</a> &nbsp; '
              '<a href="results.json">Results JSON</a></p>']
@@ -343,7 +343,7 @@ Short clips can differ substantially from the target. CRF sets quality without a
 <p>Δ Y, Cb and Cr are mean absolute differences per cell on 8×8 thumbnails of paired pictures.
 A dash means no paired pictures. These measurements describe changes in brightness and color.
 They cannot establish viewer preference. A different set of pairs changes the average.</p>
-<h2>Next run</h2><p>In GroovyVideoBench choose the original as A and the MP4s from one source folder as B.
+<h2>Next run</h2><p>In VideoBench choose the original as A and the MP4s from one source folder as B.
 Set A to the experiment start, B to zero and choose the same length. Compare and save your ratings in that source folder.
 Choose this run’s settings.json for the next experiment. Change one setting and use a new folder.</p></main></html>""")
     return ''.join(parts)

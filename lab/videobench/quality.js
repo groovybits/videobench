@@ -148,7 +148,7 @@ function validActivity(f, i, frames) {
 }
 
 export function parseSignalsReport(text) {
-  const invalid = new Error('Invalid or incomplete GroovyVideoBench signal report');
+  const invalid = new Error('Invalid or incomplete VideoBench signal report');
   if (typeof text !== 'string' || !text || text.length > maxBytes) throw invalid;
   const data = JSON.parse(text);
   const hasActivity = data?.videobench_signals === 2;
@@ -456,7 +456,7 @@ function mountSignals(panel) {
   panel.replaceChildren();
   add(panel, 'div', 'eyebrow', 'Local FFmpeg · Individual streams');
   add(panel, 'h2', '', 'Signal analysis');
-  add(panel, 'p', 'q-guide', 'Inspect macroblocking, perceptual activity, black frames, freezes, color, cadence and precision. In the GroovyVideoBench checkout, use Python 3 with FFmpeg and ffprobe to inspect two trusted local MP4s. Each deck reports up to 2,048 frames.');
+  add(panel, 'p', 'q-guide', 'Inspect macroblocking, perceptual activity, black frames, freezes, color, cadence and precision. In the VideoBench checkout, use Python 3 with FFmpeg and ffprobe to inspect two trusted local MP4s. Each deck reports up to 2,048 frames.');
   const box = add(panel, 'div', 'q-console');
   add(box, 'pre', '', 'python3 tools/inspect_video.py reference.mp4 encode.mp4 > signals.json');
   return importer(panel, box, 'signals.json', parseSignalsReport, showSignals);

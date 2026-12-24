@@ -8,7 +8,7 @@ enum Tape {
         case invalid, changed, cancelled, unsupported, storage
         var errorDescription: String? {
             switch self {
-            case .invalid: return "Choose a complete Groovy Tape folder with its original files and Tape.json."
+            case .invalid: return "Choose a complete VideoBench Tape folder with its original files and Tape.json."
             case .changed: return "A clip changed or could not be verified. Choose the original files again."
             case .cancelled: return "Tape operation cancelled."
             case .unsupported: return "Select local MP4, M4V, MOV or WebM clips with Choose File before saving a tape."
@@ -214,7 +214,7 @@ enum Tape {
         let root = parent.resolvingSymlinksInPath()
         let id = UUID().uuidString
         let staging = root.appendingPathComponent(".groovy-tape-" + id, isDirectory: true)
-        let destination = root.appendingPathComponent("Groovy Tape " + id, isDirectory: true)
+        let destination = root.appendingPathComponent("VideoBench Tape " + id, isDirectory: true)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         var committed = false

@@ -424,7 +424,7 @@ function mux({width,height,bitrate}, {hz,ticks,deltas,range709,hlg}, description
     const moov = box('moov', mvhd, box('trak', tkhd, box('mdia', mdhd, handler, minf)));
     check(ftyp.length + 8 + size + moov.length <= cap, 'Output exceeds 64 MiB. Try a lower bitrate or shorter clip.');
     return new File([ftyp, words(8 + size), text('mdat'), ...samples, moov],
-        'GroovyVideoBench-' + width + 'x' + height + '-' + bitrate / 1000 + 'k.mp4', {type:'video/mp4'});
+        'VideoBench-' + width + 'x' + height + '-' + bitrate / 1000 + 'k.mp4', {type:'video/mp4'});
 }
 
 function dimensions(w,h) {

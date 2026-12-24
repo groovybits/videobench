@@ -5,7 +5,7 @@ ACTIVE = {"videobench": "videobench", "core": "framealign",
           "filter": "ffmpeg-phalign", "gallery": "hls-video-gallery"}
 
 
-NAMES = {"videobench": "GroovyVideoBench", "gallery": "TapeDeck",
+NAMES = {"videobench": "VideoBench", "gallery": "TapeDeck",
          "core": "FrameAlign", "filter": "FFmpeg PHAlign"}
 
 

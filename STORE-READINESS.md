@@ -1,10 +1,10 @@
-# GroovyVideoBench on the app stores
+# VideoBench on the app stores
 
 **Deferred until after stable 0.2.0.** Finish the shared product, branding, bug fixes and stability work first. Revisit the priority of the Mac App Store, iPhone, iPad and Android alongside the other post-release projects. No store build, submission or approval is a release requirement. No submission date has been set.
 
 The current Mac preview uses a local signature. Phone and tablet users can use the web player. The direct Mac build and responsive web player continue to receive fixes. The following checklist is for use only if store work is resumed.
 
-**Distribution options.** GroovyVideoBench is free. [Google Play](https://support.google.com/googleplay/android-developer/answer/6334373?hl=en) cannot convert an app offered free into a paid download under the same package name. Consider optional paid features separately if needed. Before submitting, check each actual build for redistributable media and models, codec rights, [LGPL obligations](https://opensource.org/license/lgpl-2.1), matching source and a practical way to replace covered libraries where required. Verify store terms and billing rules for the chosen channel. Preserve a working local comparison without an account or cloud service.
+**Distribution options.** VideoBench is free. [Google Play](https://support.google.com/googleplay/android-developer/answer/6334373?hl=en) cannot convert an app offered free into a paid download under the same package name. Consider optional paid features separately if needed. Before submitting, check each actual build for redistributable media and models, codec rights, [LGPL obligations](https://opensource.org/license/lgpl-2.1), matching source and a practical way to replace covered libraries where required. Verify store terms and billing rules for the chosen channel. Preserve a working local comparison without an account or cloud service.
 
 ## Publisher decisions
 

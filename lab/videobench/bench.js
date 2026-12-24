@@ -1,15 +1,15 @@
-// GroovyVideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
+// VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes } from './experiment.js?v=share144';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
-import { schedule, QueueError } from './queue.js?v=groovy8';
+import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gap133';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
-import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=share144';
-import { mountConsole, readout } from './console.js?v=handoff153';
-import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=rc1';
-import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=ts133';
-import { mountVmaf } from './quality.js?v=ts133';
+import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
+import { mountConsole, readout } from './console.js?v=stable020';
+import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=stable020';
+import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=stable020';
+import { mountVmaf } from './quality.js?v=stable020';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -94,7 +94,7 @@ let review=null, gapStep=null;
 const player=transport({getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=share144');
+    const {renditionMetadata}=await import('./quick-encode.js?v=stable020');
     return renditionMetadata(file,signal);
 }});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
@@ -287,7 +287,7 @@ function reset(message, help = '') {
     $('split').value = 50;
     display('placeholder', message);
     display('help', help);
-    display('identity', 'GroovyVideoBench');
+    display('identity', 'VideoBench');
     display('position', 'Pair —');
 }
 function choose(side, file, remote = false) {
@@ -2054,7 +2054,7 @@ async function captureVisible(signal, id, read) {
         if (document.hidden) {
             display('placeholder', 'Waiting for the window · ' + id);
             display('help', 'This deck needs visible playback. It will restart automatically.');
-            status('Waiting for GroovyVideoBench to return. Cancel stops this comparison.');
+            status('Waiting for VideoBench to return. Cancel stops this comparison.');
             await new Promise((resolve,reject) => {
                 function change() {
                     if (document.hidden && !signal.aborted) return;
@@ -3986,7 +3986,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=share144');
+                const {encodeBrowser}=await import('./quick-encode.js?v=stable020');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;
@@ -4264,7 +4264,7 @@ function mountTapes() {
             const run=card.run;
             if (!validBrowserPair(card)) row.append(el('small','Incomplete experiment. Reopen the original files.'));
             else {
-                row.append(el('small','WebCodecs · Video only · GroovyVideoBench '+run.version));
+                row.append(el('small','WebCodecs · Video only · VideoBench '+run.version));
                 run.tracks.forEach((track,i)=>{
                     const slot='B'+(i+1), report=track.report;
                     const measured=!!report;

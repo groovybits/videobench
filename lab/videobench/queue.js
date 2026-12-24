@@ -43,7 +43,7 @@ async function request(action, ticket) {
     } finally {
         clearTimeout(timer);
     }
-    throw new QueueError('Lost the home queue. Check that the GroovyVideoBench server is running and retry.');
+    throw new QueueError('Lost the home queue. Check that the VideoBench server is running and retry.');
 }
 
 // All analysis, including decode, happens inside the grant. A heartbeat

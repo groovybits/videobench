@@ -1,9 +1,21 @@
-# GroovyVideoBench · RC1
+# Ensomnia Labs Perception Lab 0.2.0
 
-[Install or update](https://github.com/groovybits/videobench/blob/suite-v0.2.0-rc.1/INSTALL.md) · [Reproduce the review](https://github.com/groovybits/videobench/blob/suite-v0.2.0-rc.1/tests/suite/RC1.md) · [Previous release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16)
+**Light, sound, context.**
 
-Use GroovyVideoBench to compare a master and its encodes, inspect unmatched pictures, check A/V drift and inspect a transport recording. Run VMAF on finished files. Save the experiment in TapeDeck. Live capture is a bounded sample in the container and Mac build.
+Compare picture, sound and metadata in **VideoBench**. Save experiments in **TapeDeck**. Use **FrameAlign** or the **FFmpeg filters** to run the same matching engine in a pipeline.
 
-The Rust CLI and FFmpeg framealign filter reproduced the previous results across 386 fixed comparisons. In a separate review of two previously unseen sources they returned 3,625 of 5,978 eligible pairs (60.64%). They missed 2,353 and returned zero wrong or extra pairs in that review. A missing match alone does not prove a dropped frame. Browser previews sample pictures differently.
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install locally](https://github.com/groovybits/videobench/blob/suite-v0.2.0/INSTALL.md) · [Run an experiment](https://github.com/groovybits/videobench/blob/suite-v0.2.0/EXPERIMENTS.md)
 
-The ZIP contains source. The container supports Linux AMD64 and ARM64. Local Mac build 17.0 uses the same player. FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and TapeDeck 1.6.0 remain pinned.
+Start with **Run demo** and **Play**, or load a master on A and an encode on B. Review accepted pairs, inspect gaps and compare audio timing. Keep alternate encodes and your ratings in TapeDeck. Run VMAF on completed files and read its coverage alongside the score.
+
+Use Docker or Podman on Linux AMD64 or ARM64, or build the Mac app from source. The container and Mac build can take bounded live samples. Local file comparisons run on your device. Optional remote inputs and storage contact their configured hosts.
+
+## Read the results
+
+The stable release uses the RC1 matching engines without changes. The Rust CLI and FFmpeg framealign filter reproduced all 386 fixed comparisons. On the fixed evaluation split they found 10,675 of 18,354 eligible pairs (58.16%). On two separate held-out sources they found 3,625 of 5,978 (60.64%). No wrong or extra pairs were observed on those tests. A gap alone does not establish that a frame was lost. Browser preview sampling is different.
+
+[Reproduce the checks](https://github.com/groovybits/videobench/blob/suite-v0.2.0/tests/suite/RC1.md) · [Supported formats and limits](https://github.com/groovybits/videobench/blob/suite-v0.2.0/NATIVE-VMAF.md) · [Reopen or roll back](https://github.com/groovybits/videobench/blob/suite-v0.2.0/INSTALL.md#upgrade-the-player-and-reopen-an-experiment)
+
+## Packages
+
+The ZIP contains source. Local Mac build 18.0 uses the same player. The suite pins TapeDeck 1.6.0, FrameAlign 0.3.0-beta.10 and FFmpeg PHAlign 0.2.0-beta.10. The two native crates keep their own prerelease versions. See [suite.json](https://github.com/groovybits/videobench/blob/suite-v0.2.0/suite.json) for exact revisions.

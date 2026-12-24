@@ -1,4 +1,4 @@
-# Install GroovyVideoBench
+# Install Perception Lab
 
 For a quick look, [open the player](https://ensomnia.net/lab/videobench/), choose **Run demo**, then **Play**. Local clips stay on your device.
 
@@ -52,7 +52,7 @@ docker compose -f ../tapedeck/compose.minio.yaml build &&
 )
 ```
 
-Open `restored/review-01/example.ts`. See [TapeDeck storage](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-rc.1/tools/tape-archive/STORAGE.md) for SELinux mounts and inventory verification. Keep your originals. The archive lives in a named volume, so use the same Compose project and user for future restores.
+Open `restored/review-01/example.ts`. See [TapeDeck storage](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0/tools/tape-archive/STORAGE.md) for SELinux mounts and inventory verification. Keep your originals. The archive lives in a named volume, so use the same Compose project and user for future restores.
 
 ## Upgrade the player and reopen an experiment
 

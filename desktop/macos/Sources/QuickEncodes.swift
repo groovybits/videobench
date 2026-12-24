@@ -55,7 +55,7 @@ final class QuickEncodes {
 
     init() throws {
         folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
-            .appendingPathComponent("GroovyVideoBench-" + UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("VideoBench-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
                                                  attributes: [.posixPermissions: 0o700])
     }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Encode an interval or a whole trusted local MP4/MOV for GroovyVideoBench.
+"""Encode an interval or a whole trusted local MP4/MOV for VideoBench.
 
 python3 tools/encode-variants.py master.mp4 sweep --variant 18:medium:48 --variant 26:medium:48
 

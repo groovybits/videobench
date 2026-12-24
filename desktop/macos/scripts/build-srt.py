@@ -27,7 +27,7 @@ avio_enum_protocols avio_write avio_flush av_dict_set av_dict_free av_log_set_le
 avutil_version srt_getversion""".split()
 ARCHIVES = ["libavformat/libavformat.a", "libavcodec/libavcodec.a", "libavutil/libavutil.a"]
 NOTICE = """\
-GroovyVideoBench · Mac SRT transport
+VideoBench · Mac SRT transport
 
 libgvbavformat.dylib contains portions of FFmpeg 9.0.1 and SRT 1.5.7.
 Both upstream source archives are unmodified. The Mac build links static

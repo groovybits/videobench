@@ -24,7 +24,7 @@ class SuiteMembers(unittest.TestCase):
         self.assertEqual(len(lines), 5)
         self.assertIn(spec['version'], lines[0])
         for line, key, name in zip(lines[1:], ('videobench','gallery','core','filter'),
-                                   ('GroovyVideoBench','TapeDeck','FrameAlign','FFmpeg PHAlign')):
+                                   ('VideoBench','TapeDeck','FrameAlign','FFmpeg PHAlign')):
             entry = spec['components'][key]
             self.assertEqual(line.split('  '), [name, entry.get('version',spec['version']),
                                                  entry['source'], entry['revision']])

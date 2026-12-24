@@ -40,7 +40,7 @@ def render(root):
     assert html.count('id="show-tapes"') == html.count('id="tape-window"') == 1
     html = html.replace('https://ensomnia.net/hls-video-gallery/bench.html#shelf', './').replace('Open public tapes in TapeDeck ↗','Browse TapeDeck ↗')
     html = html.replace('Original files stay on this device.', 'Save tapes only on trusted devices.')
-    html = re.sub('<title>.*?</title>','<title>TapeDeck · GroovyVideoBench</title>',html)
+    html = re.sub('<title>.*?</title>','<title>TapeDeck · VideoBench</title>',html)
     html = re.sub('<meta name="robots"[^>]*>','<meta name="robots" content="noindex,follow">',html)
     (root/'bench.html').write_text(html)
 

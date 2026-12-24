@@ -1,6 +1,6 @@
-# GroovyVideoBench · Choose your measurements
+# VideoBench · Choose your measurements
 
-**Fueled by Groovy Super Intelligence (GSI 🇺🇸)**
+**Fueled by GSI 🇺🇸**
 
 Start in **Report**. If you see a picture glitch, note its time and inspect the surrounding frames. For a broadcast or streaming recording, compare that interval with the program clock and packet errors in **MPEG-TS**. A timing coincidence alone cannot establish the cause.
 

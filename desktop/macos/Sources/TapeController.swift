@@ -32,7 +32,7 @@ final class TapeController {
         } else if save {
             panel.message = "Choose a destination for a new tape folder. It will contain full copies of the active clips, their filenames, cues and any preview data. Keep it private."
         } else {
-            panel.message = "Select a Groovy Tape folder containing Tape.json. The verified clips will open in a new window."
+            panel.message = "Select a VideoBench Tape folder containing Tape.json. The verified clips will open in a new window."
         }
         panel.beginSheetModal(for: window) { response in
             if response == .OK, let url = panel.url { chosen(url) }

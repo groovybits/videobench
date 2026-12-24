@@ -49,7 +49,7 @@ private struct ArrivalFailure: LocalizedError {
 // control field. Only a verified, completed recording becomes selectable.
 final class ArrivalFolder {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-        "GroovyVideoBench-Live-" + UUID().uuidString, isDirectory: true)
+        "VideoBench-Live-" + UUID().uuidString, isDirectory: true)
     var url: URL { root.appendingPathComponent("Live sample.ts") }
 
     init() throws {

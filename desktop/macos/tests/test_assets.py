@@ -41,7 +41,9 @@ class AssetTests(unittest.TestCase):
 
     def test_desktop_build_tracks_suite(self):
         version = json.loads((ROOT / "suite.json").read_bytes())["version"]
-        if version == "0.2.0-rc.1":
+        if version == "0.2.0":
+            expected = "18.0"
+        elif version == "0.2.0-rc.1":
             expected = "17.0"
         elif "-beta." in version:
             beta = version.split("-beta.")[1]

@@ -1,4 +1,4 @@
-GroovyVideoBench offline video decoder
+VideoBench offline video decoder
 
 The decoder adapter and build scripts are available under LGPL-2.1-or-later.
 This binary contains code from FFmpeg 9.0.1, copyright the FFmpeg developers

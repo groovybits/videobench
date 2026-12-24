@@ -8,7 +8,7 @@ RUN rustc --edition=2021 -D warnings -O -C strip=symbols main.rs -o transport-ia
 
 FROM docker.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 LABEL org.opencontainers.image.source="https://github.com/groovybits/videobench" \
-      org.opencontainers.image.title="GroovyVideoBench" \
+      org.opencontainers.image.title="VideoBench" \
       org.opencontainers.image.description="Browser bench, local queue and bounded MPEG-TS receiver with SRT, HLS, RTSP, UDP and RTP"
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 ffmpeg libsrt1.5-gnutls \
     && rm -rf /var/lib/apt/lists/* \

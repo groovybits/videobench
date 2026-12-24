@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Render an approved GroovyVideoBench EDL from the original local master.
+"""Render an approved VideoBench EDL from the original local master.
 
 python3 tools/render-edits.py master.mp4 --edl videobench-edits.csv cut.mov
 

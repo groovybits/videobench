@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-for (const [page, entry] of [['index.html', 'bench.js?v=rc1'], ['tools.html', 'tools.js?v=rc1']]) {
+for (const [page, entry] of [['index.html', 'bench.js?v=stable020'], ['tools.html', 'tools.js?v=stable020']]) {
   const html = file(page);
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
   assert.equal(policy.length, 1);
@@ -22,7 +22,9 @@ for (const [page, entry] of [['index.html', 'bench.js?v=rc1'], ['tools.html', 't
   const title=html.match(/<title>([^<]+)<\/title>/)[1];
   assert.equal(schema.headline,title);
   assert.equal(schema.publisher.name,'Ensomnia Labs');
-  assert(html.includes('Fueled by Groovy Super Intelligence (GSI 🇺🇸)'));
+  assert(html.includes('Fueled by GSI 🇺🇸'));
+  assert(html.includes('Perception Lab'));
+  assert.equal(schema.name, page === 'index.html' ? 'VideoBench' : 'VideoBench tools');
   assert(!/\bGSI\b(?! 🇺🇸)/.test(html));
   for(const [property,expected] of [['title',title],['description',schema.description],['image',schema.image.url]]) {
     for (const network of ['twitter','og'])

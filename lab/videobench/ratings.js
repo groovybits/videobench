@@ -515,7 +515,7 @@ export function mountBlindReview({$,identify,stop}) {
         el('again').textContent='New review';
         const link=document.createElement('a');
         link.href=URL.createObjectURL(new Blob([JSON.stringify(revealed,null,2)+'\n'],{type:'application/json'}));
-        link.download='groovy-blind-review.json';
+        link.download='videobench-blind-review.json';
         link.click();
         setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     };
@@ -684,7 +684,7 @@ export function mountDelivery({$,stop,metadata}) {
         const i=Number(el('slot').value);
         const blob=media?tracks[i].file:new Blob([approved+'\n'],{type:'application/json'});
         const link=document.createElement('a');
-        link.download='GroovyVideoBench-B'+(i+1)+'-'+rows[i].sha256.slice(0,12)+(media?'.mp4':'.json');
+        link.download='VideoBench-B'+(i+1)+'-'+rows[i].sha256.slice(0,12)+(media?'.mp4':'.json');
         link.href=URL.createObjectURL(blob);
         link.click();
         setTimeout(()=>URL.revokeObjectURL(link.href),30000);

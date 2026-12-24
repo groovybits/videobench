@@ -1,8 +1,10 @@
-# GroovyVideoBench Desktop for macOS
+# Perception Lab for macOS
+
+The app appears as **Perception Lab** in the menu bar. Open **VideoBench.app** in Applications to keep using the same installation and saved tapes.
 
 **Your video lab. From signal to screen.** By Ensomnia Labs · The lab that never sleeps.
 
-**Mac build 17.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
+**Mac build 18.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
 
 Mac build 14.0 brings the four Beta 14 development steps into one app. [Save both copies, rate them blind and check an export](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck). The in-app edit preview is silent. Rendering with audio requires the command-line helper and a supported master.
 
@@ -14,7 +16,7 @@ Use **Choose file** on each deck to select the desired transport program. The Ma
 
 Build 12.9 added a [two-bitrate experiment](../../EXPERIMENTS.md#test-two-bitrates) to the shared report. Local tapes can retain the cited pair and two rates. Earlier tapes open without a proposal. Open **File → New Encoding Experiment…** to [edit a recipe](../../EXPERIMENTS.md#first-run-on-a-mac), inspect [broadcast and streaming recordings](../../ANALYZERS.md) and keep local media in TapeDeck. The app retains the native encoder. It supports [portrait and rotated phone recordings for VMAF](../../NATIVE-VMAF.md#phone-recordings). It includes [scene review](../../ANALYZERS.md#review-markers), TapeDeck and [automatic analyzer defaults for TS recordings](../../ANALYZERS.md). The app uses the shared web player. The optional Candle CLI runs separately.
 
-The Mac app wraps the [shared GroovyVideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
+The Mac app wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
 Use **TapeDeck** to open a local tape folder or save the active selection, just as in the File menu. **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
 

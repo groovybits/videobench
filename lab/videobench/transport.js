@@ -274,7 +274,7 @@ export function parseTransport(text) {
     try { doc=JSON.parse(text); } catch { throw new Error('Could not read transport JSON.'); }
     check(doc?.format==='videobench.transport/1' && Array.isArray(doc.decks) &&
         doc.decks.length===2 && Array.isArray(doc.pairs) && doc.pairs.length<=4096,
-        'Expected a GroovyVideoBench transport report.');
+        'Expected a VideoBench transport report.');
     const {decks,pairs}=doc;
     decks.forEach(readDeck);
     decks.forEach(validateSei);

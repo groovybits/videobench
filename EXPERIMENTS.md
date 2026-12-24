@@ -1,4 +1,4 @@
-# GroovyVideoBench · Encoding experiments
+# VideoBench · Encoding experiments
 
 **Your video lab. From signal to screen.** Compare two copies in the player or run a saved recipe from the command line. Local files stay on your device.
 
@@ -94,7 +94,7 @@ In Beta 13, load a local master into A and an encode into B. Choose **Compare cl
 
 ## Plan encodes from a phone or browser
 
-1. Open [GroovyVideoBench](https://ensomnia.net/lab/videobench/) and choose **Encode**. On a narrow screen the button sits above the decks. On desktop it sits beside **Analysis**.
+1. Open [VideoBench](https://ensomnia.net/lab/videobench/) and choose **Encode**. On a narrow screen the button sits above the decks. On desktop it sits beside **Analysis**.
 2. Choose a local reference in A. Try **Smaller file**, **Balanced** or **Fine detail**. The browser targets 1.5, 4 or 8 Mb/s respectively. **Advanced settings** lets you change the target or set both output dimensions.
 3. Choose **Encode to B**. If B is occupied, **Replace B** loads the new result in its place. Then choose **Compare clips**, **Save MP4** or [**Run VMAF**](NATIVE-VMAF.md). Scoring has a shorter input limit than encoding.
 

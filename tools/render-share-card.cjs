@@ -6,7 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const root = path.resolve(__dirname, '../lab');
 const url = 'https://bench.example.org';
-const output = path.join(root, 'groovyvideobench-preview-v2.jpg');
+const output = path.join(root, 'videobench-preview-v3.jpg');
 
 async function demo(browser) {
     const page = await browser.newPage({viewport:{width:1440, height:900}, deviceScaleFactor:2,
@@ -60,7 +60,6 @@ function layout(shot) {
     .brand svg{width:30px;height:30px}
     span{color:#8decd5}
     h1{margin:0;font-size:74px;font-weight:800;line-height:1.13;letter-spacing:-4.4px}
-    em{color:#ffbd88;letter-spacing:-5px}
     p{margin:0;font-size:34px;font-weight:500;letter-spacing:-1px;line-height:42px;color:#e7f0f1}
     section{position:absolute;top:200px;left:0;width:100%;display:flex;align-items:stretch;justify-content:center;gap:12px}
     article{border-radius:12px;overflow:hidden;border:1px solid #070d12;box-shadow:0 10px 26px #0009,inset 0 2px #80929c,inset 0 -3px #0b1216;
@@ -76,8 +75,8 @@ function layout(shot) {
         font-size:27px;letter-spacing:-.7px;font-weight:bold}
     footer b{background:#79dfc8;box-shadow:0 0 12px #7ae5d78c;border-radius:9px;width:8px;height:8px}
     </style><main>
-    <div class="brand">${fs.readFileSync(path.join(root,'assets/mark.svg'),'utf8')}<div>Ensomnia <span>Labs</span></div></div>
-    <h1><em>Groovy</em>Video<span>Bench</span></h1>
+    <div class="brand">${fs.readFileSync(path.join(root,'assets/mark.svg'),'utf8')}<div>Ensomnia <span>Labs</span> · Perception Lab</div></div>
+    <h1>Video<span>Bench</span></h1>
     <p>Compare encodes, frame by frame.</p>
     <section>
         <article class="tapes">${panel(16,69,134,72,259)}${panel(16,197.5,134,72,259)}</article>

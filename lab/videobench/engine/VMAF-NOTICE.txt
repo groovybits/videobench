@@ -1,4 +1,4 @@
-GroovyVideoBench · browser VMAF
+VideoBench · browser VMAF
 
 The dedicated scoring adapter and build tools are available under LGPL-2.1-or-later.
 The embedded libvmaf library and models are from Netflix VMAF v3.2.1.
@@ -215,7 +215,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-GroovyVideoBench adapter
+VideoBench adapter
 ========================
 
 GNU LESSER GENERAL PUBLIC LICENSE

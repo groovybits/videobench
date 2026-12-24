@@ -1,4 +1,4 @@
-# GroovyVideoBench offline video decoder
+# VideoBench offline video decoder
 
 This LGPL-2.1-or-later WebAssembly reactor reads a local video and returns
 presentation timestamps and planar 8-bit I420. It has no network, filesystem,

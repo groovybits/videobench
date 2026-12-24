@@ -155,7 +155,7 @@ export function analyzeAudio(file, {start = 0, duration = DEFAULT_SECONDS, signa
         }
         function fail(message) { finish(new Error(message)); }
         function cancel() { finish(signal.reason || new DOMException('Cancelled', 'AbortError')); }
-        function hidden() { if (document.hidden) fail('Keep GroovyVideoBench visible while measuring sound.'); }
+        function hidden() { if (document.hidden) fail('Keep VideoBench visible while measuring sound.'); }
         function unavailable() { fail('No playable audio track detected.'); }
         signal?.addEventListener('abort', cancel, {once:true});
         document.addEventListener('visibilitychange', hidden);

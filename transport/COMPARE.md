@@ -50,7 +50,7 @@ Use `--json` to write a single `videobench.transport/1` object to standard outpu
 
 The export accepts up to 256 MiB and 4,096 decoded pictures per file. It rejects oversized input or a report over 2 MiB without printing a partial JSON report. It checks both original file hashes before and after analysis as well as file identity, size and modification time. Only use the output after a successful exit.
 
-## Open the report in GroovyVideoBench
+## Open the report in VideoBench
 
 Choose **Streams → Open transport report → Open report** and select `compared.json`. Use the slider or step buttons to inspect a pair. Select an unpaired range to walk just those pictures. This view uses the native picture IDs in the report. It stays independent of any loaded preview clips.
 

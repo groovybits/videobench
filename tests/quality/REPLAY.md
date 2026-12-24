@@ -1,6 +1,6 @@
 # Recheck VMAF by rereading the two local originals
 
-Run [the replay test](replay-vmaf.py) from the GroovyVideoBench checkout. Use a POSIX host with Python 3, stock FFmpeg with libx264, FFprobe, a paired FFmpeg binary with libvmaf, FrameAlign, and the local 3H model. Only use the trusted FrameAlign checkout and its generated control. The script loads the checkout's Python helper to reproduce the model settings.
+Run [the replay test](replay-vmaf.py) from the VideoBench checkout. Use a POSIX host with Python 3, stock FFmpeg with libx264, FFprobe, a paired FFmpeg binary with libvmaf, FrameAlign, and the local 3H model. Only use the trusted FrameAlign checkout and its generated control. The script loads the checkout's Python helper to reproduce the model settings.
 
 Supply explicit tool and model paths. Replace the four example paths below. The optional generation commands assume the original FrameAlign CLI is available, with stock FFmpeg and FFprobe on PATH.
 

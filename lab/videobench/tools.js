@@ -1,4 +1,4 @@
-import {mountQuality} from './quality.js?v=groovy8';
+import {mountQuality} from './quality.js?v=stable020';
 import {mountFilters} from './filters.js?v=beta10';
 
 const el = id => document.getElementById(id);
@@ -9,14 +9,14 @@ function setup() {
     let hint = 'From a terminal, run the command below. Open http://127.0.0.1:8080/ when ready.';
     let command;
     if (tool === 'python') {
-        hint = 'From the GroovyVideoBench source folder, run this command with Python 3.11 or later.';
+        hint = 'From the VideoBench source folder, run this command with Python 3.11 or later.';
         command = 'python3 tools/serve.py --open --jobs ' + jobs;
     } else if (tool.endsWith('compose')) {
         hint = 'In the folder containing compose.registry.yaml, run this command in a POSIX shell. Open http://127.0.0.1:8080/.';
         command = 'VIDEOBENCH_JOBS=' + jobs + ' ' + tool + ' -f compose.registry.yaml up -d';
     } else {
         command = tool + ' run --rm -p 127.0.0.1:8080:8080 -e VIDEOBENCH_JOBS=' + jobs +
-            ' ghcr.io/groovybits/videobench:0.2.0-rc.1';
+            ' ghcr.io/groovybits/videobench:0.2.0';
     }
     el('launch').textContent = command;
     el('setup-instructions').textContent = hint;

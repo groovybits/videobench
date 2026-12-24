@@ -1,4 +1,10 @@
-# GroovyVideoBench changes
+# Perception Lab changes
+
+## 0.2.0 · First stable suite
+
+* [Open the player](https://ensomnia.net/lab/videobench/) to compare encodes, review gaps, score finished files and inspect MPEG transport recordings.
+* [Install locally](INSTALL.md) with Docker or Podman, or build Mac 18.0 from source. [Save an experiment](EXPERIMENTS.md) and check both results after reopening it.
+* **Perception Lab** from Ensomnia Labs brings together **VideoBench** and **TapeDeck**. The Mac app keeps the VideoBench.app path. Existing tapes, result formats, models and the two [RC1 matching engines](tests/suite/RC1.md) are unchanged.
 
 ## RC1 · Frame matching review
 
@@ -118,7 +124,7 @@ The coordinated release includes the browser and Mac changes below. [Inspect unp
 
 * [Choose analyzers](ANALYZERS.md) before comparing clips. Review suggested switches, skip scans, measure audio or run a separate offline VMAF pass. Show available readings together in Report.
 * Navigate recorded program PIDs, packet counts, clock-based rates and transport flags. Review 10-second preview thumbnails and inspect sampled cuts and flashes.
-* Add optional Groovy Super Intelligence (GSI 🇺🇸) transport hints and evidence-based notes. Compare local model choices on generated fixtures.
+* Add optional GSI 🇺🇸 transport hints and evidence-based notes. Compare local model choices on generated fixtures.
 * Sample one explicitly chosen feed with the native [UDP/RTP](tools/transport-iat/README.md) or [HLS, RTSP and SRT](tools/live-sample/README.md) command. These tools preserve TS payloads within their documented profiles. The suite tag remains Beta 12.
 
 ## Beta 12 player update · Mac 12.1 and browser
@@ -219,7 +225,7 @@ The coordinated build includes the development steps below. [Try the two resolut
 
 ## Website · Link previews
 
-* [GroovyVideoBench](https://ensomnia.net/lab/videobench/) now shares a view of the working demo with its A/B wipe, tape decks and video scopes. [Render the card](tools/render-share-card.cjs) from the bundled demo without personal media. Earlier article images remain available.
+* [VideoBench](https://ensomnia.net/lab/videobench/) now shares a view of the working demo with its A/B wipe, tape decks and video scopes. [Render the card](tools/render-share-card.cjs) from the bundled demo without personal media. Earlier article images remain available.
 
 ## Beta 9 · Playback and matched quality
 

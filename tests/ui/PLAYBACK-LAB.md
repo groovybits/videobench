@@ -1,9 +1,9 @@
 # Synthetic playback lab
 
-Run from the GroovyVideoBench checkout with Python 3, FFmpeg with libx264 and AAC, and FFprobe. Pick a **new** output directory. All source images and tones are generated offline. No personal clips are read.
+Run from the VideoBench checkout with Python 3, FFmpeg with libx264 and AAC, and FFprobe. Pick a **new** output directory. All source images and tones are generated offline. No personal clips are read.
 
 ```sh
-python3 -IB tools/playback-fixtures.py "$HOME/Downloads/GroovyVideoBench-playback" --delivery
+python3 -IB tools/playback-fixtures.py "$HOME/Downloads/VideoBench-playback" --delivery
 python3 -IB tests/ui/test-playback-fixtures.py -v
 ```
 

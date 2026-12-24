@@ -1,4 +1,4 @@
-# GroovyVideoBench tape window
+# VideoBench tape window
 
 The [TapeDeck archive](https://ensomnia.net/hls-video-gallery/bench.html#shelf) uses the shared player. **Tapes** opens a shelf in the current bench. **New window** opens another player with the corresponding tape highlighted. **Load** restores the selection after confirmation if the bench is occupied. Each window has its own transport.
 

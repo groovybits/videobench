@@ -56,7 +56,7 @@ final class TransportMovie {
 
     private init() throws {
         folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
-            .appendingPathComponent("GroovyVideoBench-TS-" + UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("VideoBench-TS-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
                                                attributes: [.posixPermissions: 0o700])
     }

@@ -1,6 +1,6 @@
-# GroovyVideoBench · Release roadmap
+# Perception Lab · Release roadmap
 
-**RC1 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-rc.1)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-rc.1) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-rc.1). The numbered betas are complete. Stable 0.2.0 is next.
+**Stable 0.2.0 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0). The numbered betas are complete. The stable release carries forward the RC1 engine and report formats.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -14,7 +14,7 @@
 | [Beta 13](#beta-13--decks-analysis-and-experiments) | Choose a program, follow the report to a gap or scene change and try two bitrates. |
 | [Beta 14](#beta-14--saved-experiments-and-exports) | Reopen both results, compare blind, undo cuts and export a rendition. |
 | [Beta 15](#beta-15--live-inputs-and-archive-storage) | Monitor feeds, rehearse handoff and restore a sample from optional S3 storage. |
-| [Beta 16](#beta-16--install-upgrade-and-roll-back) | Package the four tools as one GroovyVideoBench suite. Upgrade and roll back with saved tapes intact. |
+| [Beta 16](#beta-16--install-upgrade-and-roll-back) | Package all four tools in Perception Lab. Upgrade and roll back with saved tapes intact. |
 | [RC1](#rc1--freeze-and-reproduce) | Freeze one build set and evaluate the held-out material. |
 | [Stable 0.2.0](#stable-020--ship-the-tested-set) | Verify downloads and publish the tested set with limits and recovery instructions. |
 
@@ -24,12 +24,12 @@
 
 | Start here | What it does |
 | --- | --- |
-| [GroovyVideoBench](https://ensomnia.net/lab/videobench/) | The browser and Mac workbench for experiments, playback, scopes, audio, transport and offline picture quality. |
+| [VideoBench](https://ensomnia.net/lab/videobench/) | The browser and Mac workbench for experiments, playback, scopes, audio, transport and offline picture quality. |
 | [TapeDeck](https://ensomnia.net/hls-video-gallery/) | The public HLS library and the saved tape shelf. A public tape is separate from the files you save locally. |
 | [FrameAlign](https://github.com/groovybits/framealign) | Rust frame matching for the CLI and shared engine. Keep matched pairs, gaps and source timestamps. |
 | [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign) | Use the Rust-backed `framealign` filter or the native `phalign` filter in a graph. Send synchronized outputs on to other filters. |
 
-Groovy Super Intelligence (GSI 🇺🇸) helps choose checks and explain evidence inside the bench. The bench uses local rules, a small optional packet classifier and, where available, an installed language model to prioritize measured observations. Use [Inspect gap pictures](ANALYZERS.md#inspect-gap-pictures) to review the unpaired previews and their verified boundaries. An installed image-capable browser model can suggest a visual check on request. The metrics and comparisons work without a model.
+GSI 🇺🇸 helps choose checks and explain evidence inside the bench. The bench uses local rules, a small optional packet classifier and, where available, an installed language model to prioritize measured observations. Use [Inspect gap pictures](ANALYZERS.md#inspect-gap-pictures) to review the unpaired previews and their verified boundaries. An installed image-capable browser model can suggest a visual check on request. The metrics and comparisons work without a model.
 
 **The MVP is stable 0.2.0.** A user should be able to ask why an encode looks worse, review a measured explanation, try a change and save a reproducible comparison. The same project should reopen after an upgrade. Additional matching research belongs on separate branches after MVP.
 
@@ -54,7 +54,7 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 
 **Verified · 8.3** · The [Rust CLI](https://github.com/groovybits/framealign/blob/1102fe8d54f566ca561d9726872af10450d6786f/README.md#read-the-clocks-and-field-order) and [FFmpeg checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_clock_runs.py) covered 583 decoded timestamps, eight fixed rates, variable timing and changes in field order. Reporting preserved the tested output hashes and timestamps.
 
-**Tape archive preview** · [TapeDeck](https://ensomnia.net/hls-video-gallery/) is the streaming front end for the public test tapes. Open both renditions, save local decks and preview data, and reopen them in another [bench window](https://ensomnia.net/hls-video-gallery/bench.html#shelf). TapeDeck presents the two native maps separately when they disagree. Beta 9 covers storage failures and desktop integration. Carry saved tapes into the Beta 10 experiment workflow. From Beta 8 the coordinated set is GroovyVideoBench, FrameAlign, FFmpeg PHAlign and TapeDeck. Historical tags keep their original names and components.
+**Tape archive preview** · [TapeDeck](https://ensomnia.net/hls-video-gallery/) is the streaming front end for the public test tapes. Open both renditions, save local decks and preview data, and reopen them in another [bench window](https://ensomnia.net/hls-video-gallery/bench.html#shelf). TapeDeck presents the two native maps separately when they disagree. Beta 9 covers storage failures and desktop integration. Carry saved tapes into the Beta 10 experiment workflow. From Beta 8 the coordinated set is VideoBench, FrameAlign, FFmpeg PHAlign and TapeDeck. Historical tags keep their original names and components.
 
 | Step | Deliverable | Acceptance check |
 | --- | --- | --- |
@@ -155,11 +155,11 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Transport and local assistance** · [Choose a program](ANALYZERS.md#choose-a-transport-program) per tape for browser comparison and offline VMAF. Inspect gaps with the surrounding pictures. [Check local model availability](ANALYZERS.md#local-model-setup) before opting into help with report notes.
 
-**13.1 · Analyzers** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local Groovy Super Intelligence (GSI 🇺🇸) hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
+**13.1 · Analyzers** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local GSI 🇺🇸 hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
 
 **13.2 · Scene review** · [Inspect cuts, flashes, brief changes, repeats and possible breaks](ANALYZERS.md#review-markers). Keep unpaired samples on their own clock. Save the marker evidence and available partner times as CSV. The generated controls exercise short sampled sequences. No automatic cuts or changes to matching.
 
-**13.3 · Groovy Super Intelligence (GSI 🇺🇸) reports and experiments** · Inspect the largest paired preview difference with its sample coverage. Change the suggested rates, review before encoding and reopen the test from a tape. The initial proposal uses a fixed rule. The cause remains uncertain until you check the pictures and test a change.
+**13.3 · GSI 🇺🇸 reports and experiments** · Inspect the largest paired preview difference with its sample coverage. Change the suggested rates, review before encoding and reopen the test from a tape. The initial proposal uses a fixed rule. The cause remains uncertain until you check the pictures and test a change.
 
 **13.4 · Start with the decks** · The idle Report shows which source is loaded and offers the next action. For a multiplex, jump to the video selector for the missing deck. Choose **TapeDeck** to reopen a saved test. [Run the deck checks](tests/ui/deck-guide.cjs) and [compare two programs](tests/ui/ts-video.cjs) using generated clips.
 
@@ -191,9 +191,9 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 ## Beta 16 · Install, upgrade and roll back
 
-**16.1 · One GroovyVideoBench suite** · [Install the suite](INSTALL.md) and list the four component versions directly from the manifest.
+**16.1 · Install Perception Lab** · [Install the suite](INSTALL.md) and list the four component versions directly from the manifest.
 
-**Final brand and workflow check** · Use the same names, artwork and version labels in GroovyVideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
+**Final brand and workflow check** · Use the same names, artwork and version labels in VideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
 
 **16.2 · Protect saved work** · [Reopen both encodes](INSTALL.md#upgrade-the-player-and-reopen-an-experiment) with their selected cues and results. Cancelling a pending **Delete all** now aborts the write up to the point where the browser commits it.
 
@@ -207,13 +207,13 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 ## Stable 0.2.0 · Ship the tested set
 
-**In progress · Stable 0.2.0** · Fix issues on the same revision line after feature freeze. Resolve crashes, lost results, wrong scores and broken playback, export or upgrade paths. Repeat the affected workflows and publish the remaining limitations.
+**Released · Stable 0.2.0** · [Install the suite](INSTALL.md) and [reopen saved work](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). The release uses the [RC1 frame matching results](tests/suite/RC1.md). Capturing a feed creates a bounded sample. VMAF runs on completed local files.
 
-Promote one coordinated set only after checking the actual downloads, registry versions, site and installed applications. Publish supported workflows, reproducible examples, performance limits, abstentions, installation and rollback instructions.
+See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable experiment](EXPERIMENTS.md) or [start a home container](HOME.md).
 
 ## After stable
 
-**[App stores](STORE-READINESS.md)** · Decide whether to prioritize Mac App Store, iPhone, iPad and Android builds alongside the other post-release work. Finish the shared workflows, consistent branding and a stable bug-fix release first. GroovyVideoBench remains free.
+**[App stores](STORE-READINESS.md)** · Decide whether to prioritize Mac App Store, iPhone, iPad and Android builds alongside the other post-release work. Finish the shared workflows, consistent branding and a stable bug-fix release first. VideoBench remains free.
 
 ### Optional local model research
 
