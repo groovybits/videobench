@@ -214,7 +214,7 @@ function updateGuide(opening, available) {
         guide=desktop?'Scan shows packets only. Use Choose file on the deck for playback.':'Open MPEG-TS to check the packet scan and video programs.';
         control=$('tab-ts');
     } else {
-        guide='Start with an original in A. Add a copy in B or open TapeDeck for demo reels.';
+        guide='Start with an original in A. Add a copy in B, or open a saved pair in TapeDeck.';
         control=$('a');
     }
     display('report-guide',guide);
@@ -4675,10 +4675,19 @@ const reels = {
 };
 function demoHint() {
     const kind=$('demo-kind').value;
-    const hint=reels[kind].hint+(kind==='card'?'':' Audio and VMAF follow automatically unless switched off.');
-    display('demo-hint',hint);
-    show('demo-overview',kind!=='card');
-    show('demo-encodes',kind!=='card');
+    const ts=kind==='spts' || kind==='mpts', movie=!ts && kind!=='card';
+    show('demo-overview',movie);
+    show('demo-encodes',movie);
+    show('demo-run',!ts);
+    show('ts-choices',ts);
+    for (const k of ['spts','mpts']) {
+        show('demo-'+k,kind===k);
+        show('save-'+k,kind===k);
+    }
+    display('broadcast-status','');
+    display('demo-hint',ts ? '5 s · 640×360 · 24 fps · H.264 + AAC. '+
+        (kind==='spts'?'Program 101 loads automatically.':'Choose program 101 or 202 after loading.') :
+        reels[kind].hint+(movie?' Audio and VMAF follow automatically unless switched off.':''));
     $('demo-copy').title='Load '+$('demo-kind').selectedOptions[0].text+' in A for a new encode';
 }
 $('demo-kind').addEventListener('change',demoHint);
@@ -5870,6 +5879,7 @@ function mountTapes() {
         $('mac-save-tape').textContent=$('mac-save-pair').hidden?'Save local tape…':'Save active only…';
         save.disabled = busy || !canSave();
         for (const button of dialog.querySelectorAll('button:not(#save-tape)')) button.disabled = busy;
+        for (const side of sides) $('shelf-'+side).disabled=busy || $(side).disabled;
         const b=currentBatch();
         $('queue-review').hidden=!b;
         $('queue-review-forget').disabled=busy || !b?.saved;
@@ -5881,6 +5891,7 @@ function mountTapes() {
         controls();
         try { await fn(); }
         catch (e) {
+            info.hidden=false;
             message(e?.cause==='videobench.tape-bytes.v1' ? 'This window cannot store large video files. Use a regular window or save a tape under 64 MiB.' :
                 e?.name === 'QuotaExceededError' ? 'Browser storage is full. Remove a saved tape or free space and retry.' :
                 'Could not complete the operation. Check browser storage or the test clip connection.');
@@ -6299,7 +6310,7 @@ function mountTapes() {
             if (stamp!==generation) return;
             rows.sort((a,b)=>b.created-a.created);
             list.replaceChildren(...rows.map(localCard));
-            if (!rows.length) list.append(el('p','Your saved tapes will appear here.'));
+            if (!rows.length) list.append(el('p','No tapes saved yet.'));
             const key = location.hash.slice(1);
             for(const [i,row] of rows.entries()) if (key==='saved-'+row.id) {
                 list.children[i].classList.add('selected');
@@ -6403,14 +6414,40 @@ function mountTapes() {
         if (location.hash==='#tape-'+item.id) row.classList.add('selected');
         $('public-tapes').append(row);
     }
+    function shelfView(tests) {
+        $('test-library').hidden=!tests;
+        $('my-library').hidden=tests;
+        $('test-tapes-toggle').setAttribute('aria-pressed',String(tests));
+        $('my-tapes-toggle').setAttribute('aria-pressed',String(!tests));
+        info.hidden=tests;
+        dialog.scrollTop=0;
+    }
+    $('test-tapes-toggle').onclick=()=>shelfView(true);
+    $('my-tapes-toggle').onclick=()=>shelfView(false);
+    for(const side of sides) $('shelf-'+side).onclick=()=>{
+        if (busy || task) return;
+        dialog.close();
+        $(side).click();
+    };
     function showShelf() {
         if (task || dialog.open) return;
         player.stop();
         display('broadcast-status','');
+        shelfView(!!dialog.querySelector('#public-tapes .selected'));
+        for(const side of sides) {
+            const slot=$('shelf-'+side), pick=$(side);
+            const label=side==='a'?'Choose reference':'Choose encodes';
+            const source=recordings[side]?.file || localFiles[side] || files[side];
+            const name=source?.name || (source ? 'Loaded clip' : label);
+            slot.querySelector('span').textContent=name;
+            slot.title=source ? name+' · '+label : label;
+            slot.setAttribute('aria-label',slot.title);
+            slot.classList.toggle('loaded',!!source);
+        }
         message(desktop?'Open a tape folder in a new window or save the active decks to a folder you choose.':
             canSave() ? 'Save copies of the active decks and start points.'+
                 (result || variants[activeVariant]?.outcome?' Includes the preview report.':'') :
-            'Choose a local clip on either deck or load a public tape to save a copy.');
+            'Choose a clip for either deck or reopen a saved tape.');
         if (canSavePair()) message('Save the reference, both encodes, settings, cues and measured previews together. Each save creates a new tape.');
         else if (trial.snapshot() && comparisonSnapshot()) message(info.textContent+' Includes the bitrate test and its measured pair.');
         if (!desktop && sides.some(k=>recordings[k]?.video)) message(info.textContent+

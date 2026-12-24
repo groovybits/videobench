@@ -85,7 +85,7 @@ Local playback runs to the end by default, including on Labs. To limit playback 
 
 **Run VMAF** scores matched pictures from completed local files of different sizes. The [picture guide](PICTURE-QUALITY.md#offline-vmaf-in-the-browser-and-mac-app) explains the 8-bit scoring limits and how the reference size affects the frame budget.
 
-**TapeDeck → Quick test card → Run reel** includes a missing picture and two tones. Choose **Loop** and **Play** to repeat the same 23 scored pairs. The graphs, printout and CSV describe one sample.
+**TapeDeck → Test tapes → Quick test card → Run reel** includes a missing picture and two tones. Choose **Loop** and **Play** to repeat the same 23 scored pairs. The graphs, printout and CSV describe one sample.
 
 On the tools page, **Filters** includes the FFmpeg command for an audio-assisted comparison with avalign. **Quality** generates a picture-only command with regional recovery. Neither command uploads footage. The [offline helper](HOME.md#offline-analysis) also enables regional checks. Full-resolution results can differ from the browser.
 
@@ -450,7 +450,7 @@ A source push, a container release and a live website update are separate steps.
 1. From the last verified checkout, run the pack command below with a distinct rollback filename. Check it and run the live comparison before changing the site. Stop if the current page differs from the known-good build.
 2. From the intended release checkout, run the offline checks and prepare a new player archive outside the repository. The packer opens the ZIP again and checks each byte, the exact player paths, file order, timestamps and Unix mode 0644. Both release workflows test for a private index, a symlink, a path escape, an altered file and a missing file.
 3. Upload only the checked archive to the private hosting folder. Extract into the correct website root, keeping the included lab/videobench/ prefix. Use the Labs packer for changes spanning multiple sections of the site.
-4. Immediately run the live check below from the same release checkout. Require HTTP 200 with the expected bytes for the player directory and each of its assets. In a fresh browser select **TapeDeck → Quick test card → Run reel** with **Loop** and **Play**. Load a local file longer than two minutes. Verify the timeline extends beyond 120 seconds and **Set starts here** cues the expected clocks. Check a selected analysis interval and a full short clip.
+4. Immediately run the live check below from the same release checkout. Require HTTP 200 with the expected bytes for the player directory and each of its assets. In a fresh browser select **TapeDeck → Test tapes → Quick test card → Run reel** with **Loop** and **Play**. Load a local file longer than two minutes. Verify the timeline extends beyond 120 seconds and **Set starts here** cues the expected clocks. Check a selected analysis interval and a full short clip.
 5. On a failed check restore the checked rollback ZIP immediately, switch to the previous checkout and rerun the live check. Record the commit, archive digest, public URL and check results. Promote the deployment record only after all checks pass.
 
 Offline commands

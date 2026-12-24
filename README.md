@@ -133,7 +133,7 @@ When playback misses pictures, the browser can recheck both compatible local MP4
 
 ## Try a broadcast recording
 
-Open **TapeDeck** and choose a tape at the top to load deck A. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
+Open **TapeDeck → Test tapes**, select SPTS or MPTS and load it into deck A. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
 
 | Tape | Programs | Video and audio PIDs |
 | --- | --- | --- |
@@ -144,9 +144,9 @@ These are local recordings. A transport clock can show PCR spacing. Measuring pa
 
 ## Run a demo without bringing a clip
 
-Open **TapeDeck → Built-in demo reels → Heavy compression → Run reel**. Deck A loads a 720p MP4 master with sound. B uses heavy compression. Drag the wipe to compare detail, then open **Audio** and **VMAF**. Both checks run on the actual files after picture matching. Turn either off in **Analyzers** to skip it. The demo files load on demand.
+Open **TapeDeck → Test tapes → Heavy compression → Run reel**. Deck A loads a 720p MP4 master with sound. B uses heavy compression. Drag the wipe to compare detail, then open **Audio** and **VMAF**. Both checks run on the actual files after picture matching. Turn either off in **Analyzers** to skip it. The demo files load on demand.
 
-In **TapeDeck → Built-in demo reels**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
+In **TapeDeck → Test tapes**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
 
 Use **Encode master** or **Encode copy** in TapeDeck to load either source into A without first comparing. You can also start on an empty bench with **Encode → Load demo master**. Set a bitrate, create a new B and compare it. For a reusable FFmpeg plan, open the recipe settings and export the configuration.
 

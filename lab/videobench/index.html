@@ -166,11 +166,11 @@
           <p class="limit" id="limits"><button type="button" aria-haspopup="dialog" id="saved-results" hidden>Saved results</button><span>Local video stays on this device.</span> <a href="./tools.html#limits-details" target="_blank" rel="noopener">Clip requirements</a></p>
         </div>
         <div class="deck-tools" role="group" aria-label="Tape controls">
-          <button type="button" id="show-tapes" disabled title="Choose a demo reel, save a tape or reopen a local test" aria-haspopup="dialog" aria-controls="tape-window"><svg aria-hidden="true" viewBox="0 0 24 18"><rect x="1" y="2" width="22" height="14" rx="2"/><circle cx="7" cy="8" r="2"/><circle cx="17" cy="8" r="2"/><path d="M8 13h8"/></svg><span>TapeDeck<small class="tape-examples">Demo reels</small></span></button>
+          <button type="button" id="show-tapes" disabled title="Open your tapes and saved experiments" aria-haspopup="dialog" aria-controls="tape-window"><svg aria-hidden="true" viewBox="0 0 24 18"><rect x="1" y="2" width="22" height="14" rx="2"/><circle cx="7" cy="8" r="2"/><circle cx="17" cy="8" r="2"/><path d="M8 13h8"/></svg><span>TapeDeck</span></button>
           <button id="encoder-open" type="button" aria-haspopup="dialog" aria-controls="encoder-view"><svg aria-hidden="true" viewBox="0 0 24 18"><path d="M2 4h12m-12 5h8M2 14h12m3-10 5 5-5 5m-3-5h7"/></svg>Encode</button>
         </div>
         <div class="quick-tools" role="group" aria-label="Tape and quality controls">
-          <button id="quick-tapes" disabled title="Choose a demo reel, save a tape or reopen a local test" type="button" aria-haspopup="dialog" aria-controls="tape-window"><svg aria-hidden="true" viewBox="0 0 24 18"><rect x="1" y="2" width="22" height="14" rx="2"/><circle cx="7" cy="8" r="2"/><circle cx="17" cy="8" r="2"/><path d="M8 13h8"/></svg><span>TapeDeck<small class="tape-examples">Demo reels</small></span></button>
+          <button id="quick-tapes" disabled title="Open your tapes and saved experiments" type="button" aria-haspopup="dialog" aria-controls="tape-window"><svg aria-hidden="true" viewBox="0 0 24 18"><rect x="1" y="2" width="22" height="14" rx="2"/><circle cx="7" cy="8" r="2"/><circle cx="17" cy="8" r="2"/><path d="M8 13h8"/></svg><span>TapeDeck</span></button>
           <button id="encoder-quick" type="button" aria-haspopup="dialog" aria-controls="encoder-view"><svg aria-hidden="true" viewBox="0 0 24 18"><path d="M2 4h12m-12 5h8M2 14h12m3-10 5 5-5 5m-3-5h7"/></svg>Encode</button>
           <button id="vmaf-quick" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF</button>
         </div>
@@ -355,7 +355,7 @@
         <span>A <b id="ready-a">Add reference</b></span>
         <span>B <b id="ready-b">Add encode</b></span>
       </div>
-      <p id="report-guide">Start with an original in A. Add a copy in B or open TapeDeck for demo reels.</p>
+      <p id="report-guide">Start with an original in A. Add a copy in B, or open a saved pair in TapeDeck.</p>
       <button type="button" id="report-action" hidden></button>
     </div>
     <div id="blind-entry" hidden>
@@ -446,7 +446,7 @@
   <div class="bay" id="bay-gsi" role="tabpanel" aria-labelledby="tab-gsi" tabindex="0" hidden>
     <div id="gi-idle" class="idle">
       <strong>LLM AI 🧠 · Ask about a recording</strong>
-      <p id="gi-idle-help">Inspect a clip, compare two videos or choose a reel in TapeDeck. Then ask about picture quality, gaps, audio or transport timing.</p>
+      <p id="gi-idle-help">Inspect a clip, compare two videos or reopen a saved tape. Then ask about picture quality, gaps, audio or transport timing.</p>
       <button class="console-key" id="gi-idle-action" type="button" hidden></button>
       <p id="gi-idle-source" role="status"></p>
       <button class="console-key" id="gi-idle-test" type="button" hidden>Test with sample data</button>
@@ -772,7 +772,7 @@
     <section id="cadence-panel" aria-label="Frame rates, conversions and unpaired samples"></section>
   </div>
   <div class="bay" id="bay-audio" role="tabpanel" aria-labelledby="tab-audio" tabindex="0" hidden>
-    <p class="idle">For example waveforms, choose a reel in TapeDeck. To check your own soundtrack, inspect a clip and select Measure.</p>
+    <p class="idle">For example waveforms, open TapeDeck → Test tapes. To check your own soundtrack, inspect a clip and select Measure.</p>
     <section id="audio-panel" aria-label="Browser audio levels"></section>
   </div>
   <div class="bay" id="bay-sync" role="tabpanel" aria-labelledby="tab-sync" tabindex="0" hidden>
@@ -978,62 +978,32 @@
 <dialog id="tape-window" aria-labelledby="shelf-heading">
   <div class="shelf-head"><h2 id="shelf-heading">TapeDeck</h2>
     <button id="close-tapes" type="button">Back to decks ×</button></div>
-  <section id="broadcast-rack" aria-labelledby="broadcast-heading">
-    <div class="rack-legend">
-      <h3 id="broadcast-heading">Broadcast tapes</h3>
-      <span>MPEG-TS · 5 s · 640×360 · 24 fps · H.264/AAC</span>
-    </div>
-    <div class="tape-slots">
-      <div class="tape-slot" role="group" aria-labelledby="spts-label">
-        <div class="ts-shell">
-          <div class="ts-spine" id="spts-label">
-            <span aria-hidden="true">01</span>
-            <b>SPTS</b><strong>One program</strong>
-          </div>
-        </div>
-        <button type="button" class="ts-load" id="demo-spts" aria-label="Load SPTS in deck A">Load A</button>
-        <button type="button" class="ts-download" id="save-spts" aria-label="Download SPTS as a .ts file">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m-3-3 3 3 3-3M2 10v3h12v-3"/></svg>Save .ts</button>
-      </div>
-      <div class="tape-slot" role="group" aria-labelledby="mpts-label">
-        <div class="ts-shell">
-          <div class="ts-spine" id="mpts-label">
-            <span aria-hidden="true">02</span>
-            <b>MPTS</b><strong>Two programs</strong>
-          </div>
-        </div>
-        <button type="button" class="ts-load" id="demo-mpts" aria-label="Load MPTS in deck A">Load A</button>
-        <button type="button" class="ts-download" id="save-mpts" aria-label="Download MPTS as a .ts file">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m-3-3 3 3 3-3M2 10v3h12v-3"/></svg>Save .ts</button>
-      </div>
-    </div>
-    <p id="broadcast-status" role="status"></p>
-  </section>
-  <section class="demo-controls" id="reel-shelf" aria-labelledby="demo-heading">
-    <h3 id="demo-heading">Built-in demo reels</h3>
-    <label for="demo-kind">Test</label>
-    <select id="demo-kind" aria-describedby="demo-hint" autocomplete="off">
-      <option value="compressed">Heavy compression</option>
-      <option value="gap">6 missing frames</option>
-      <option value="sync">Audio 200 ms late</option>
-      <option value="scale">720p to 360p</option>
-      <option value="card">Quick test card</option>
-    </select>
-    <button type="button" id="demo-run" class="console-key">Run reel</button>
-    <p id="demo-overview">10 s · 720p master · Color bars, city lights from orbit, an animated train and the aurora.</p>
-    <p id="demo-hint" aria-live="polite"></p>
-    <div class="demo-encode-actions" id="demo-encodes">
-      <button type="button" class="console-key" id="demo-encode">Encode master</button>
-      <button type="button" class="console-key" id="demo-copy">Encode copy</button>
-    </div>
-  </section>
+  <div class="shelf-select" role="group" aria-label="TapeDeck view">
+    <button type="button" id="my-tapes-toggle" aria-pressed="true" aria-controls="my-library">My tapes</button>
+    <button type="button" id="test-tapes-toggle" aria-pressed="false" aria-controls="test-library">Test tapes</button>
+  </div>
   <p id="tape-message" role="status"></p>
-  <details>
-    <summary>Where are my tapes?</summary>
-    <p><b>Phone or browser.</b> Choose a local clip, name it here and tap <b>Save tape</b>. Find it under <b>My tapes → Load</b> on this device, in the same browser profile at this address. Keep the original files separately. A downloaded report contains measurements only.</p>
-    <p><b>Mac app.</b> Choose <b>Save local tape…</b>, pick a private folder and click <b>Save Copies</b>. Reopen the whole folder with <b>Open local tape…</b>.</p>
-    <p><b>Private backup.</b> Browser saves and Mac folders stay separate from the <a href="https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030#start-a-library" target="_blank" rel="noopener noreferrer">Rust TapeDeck library ↗</a>. Add the original files or import a worker export there. Use the command line to <a href="https://github.com/groovybits/tapedeck/blob/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030/docs/native-storage.md" target="_blank" rel="noopener noreferrer">back up and restore with MinIO or S3 ↗</a>.</p>
-  </details>
+  <div id="my-library">
+    <div class="deck-sleeves" role="group" aria-label="Current decks">
+      <button id="shelf-a" type="button"><b>A</b><span>Choose reference</span></button>
+      <button id="shelf-b" type="button"><b>B</b><span>Choose encodes</span></button>
+    </div>
+  <div id="mac-tapes" class="save-line" hidden>
+    <button type="button" id="mac-open-tape">Open local tape…</button>
+    <button type="button" id="mac-save-pair" hidden>Save both encodes…</button>
+    <button type="button" id="mac-save-tape">Save local tape…</button>
+    <p>Choose a complete worker export to verify its recordings and switch encodes on deck B. The experiment opens in a new window.</p>
+  </div>
+  <div id="browser-tapes">
+  <div class="save-line">
+    <input id="tape-title" placeholder="Name this tape" aria-label="Tape name" maxlength="80" autocomplete="off">
+    <button id="save-pair" type="button" hidden>Save both encodes</button>
+    <button id="save-tape" type="button">Save tape</button>
+  </div>
+  <h3>Saved on this device</h3>
+  <p>Saved copies are visible to anyone using this browser profile. Keep the originals in case browser data is cleared.</p>
+  <div id="local-tapes"></div>
+  </div>
   <section id="queue-review" hidden>
     <h3>Resume this batch</h3>
     <p>Keep cues, pair measurements and your place in each encode on this device. Reopen the same export to return. No video is copied.</p>
@@ -1042,15 +1012,9 @@
       <button type="button" id="queue-review-forget">Remove saved review</button>
     </div>
   </section>
-  <div id="mac-tapes" class="save-line" hidden>
-    <button type="button" id="mac-open-tape">Open local tape…</button>
-    <button type="button" id="mac-save-pair" hidden>Save both encodes…</button>
-    <button type="button" id="mac-save-tape">Save local tape…</button>
-    <p>Choose a complete worker export to verify its recordings and switch encodes on deck B. The experiment opens in a new window.</p>
-  </div>
   <div id="library-open" hidden>
-    <h3>Open a TapeDeck experiment</h3>
-    <p>Open a worker export with Queue.json to switch encodes on deck B, or a saved pair with Review.json. Choose the folder or all its files. Recordings stay on this device.</p>
+    <h3>Open an experiment</h3>
+    <p>Choose a saved experiment folder or all its files, including Queue.json or Review.json.</p>
     <div class="save-line">
       <button type="button" id="library-browse">Open folder…</button>
       <button type="button" id="library-pick">Select files…</button>
@@ -1062,19 +1026,48 @@
       <input id="library-pin" type="text" aria-label="Export SHA-256" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Optional SHA-256">
     </details>
   </div>
-  <div id="browser-tapes">
-  <div class="save-line">
-    <input id="tape-title" placeholder="Name this tape" aria-label="Tape name" maxlength="80" autocomplete="off">
-    <button id="save-pair" type="button" hidden>Save both encodes</button>
-    <button id="save-tape" type="button">Save tape</button>
+  <details>
+    <summary>Where are my tapes?</summary>
+    <p><b>Phone or browser.</b> Choose a local clip, name it here and tap <b>Save tape</b>. Find it under <b>My tapes → Load</b> on this device, in the same browser profile at this address. Keep the original files separately. A downloaded report contains measurements only.</p>
+    <p><b>Mac app.</b> Choose <b>Save local tape…</b>, pick a private folder and click <b>Save Copies</b>. Reopen the whole folder with <b>Open local tape…</b>.</p>
+    <p><b>Private backup.</b> Browser saves and Mac folders stay separate from the <a href="https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030#start-a-library" target="_blank" rel="noopener noreferrer">Rust TapeDeck library ↗</a>. Add the original files or import a worker export there. Use the command line to <a href="https://github.com/groovybits/tapedeck/blob/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030/docs/native-storage.md" target="_blank" rel="noopener noreferrer">back up and restore with MinIO or S3 ↗</a>.</p>
+  </details>
   </div>
-  <h3>My tapes</h3>
-  <p>Saving copies the selected files into this browser profile. Each save creates a new tape. Anyone with access to this profile could open them. Clearing site data or running low on storage can erase them. Keep the originals.</p>
-  <div id="local-tapes"></div>
-  </div>
+  <div id="test-library" hidden>
+    <section class="demo-controls" id="reel-shelf" aria-label="Test tapes">
+      <label for="demo-kind">Test</label>
+      <select id="demo-kind" aria-describedby="demo-hint" autocomplete="off">
+        <optgroup label="Picture and sound">
+          <option value="compressed">Heavy compression</option>
+          <option value="gap">6 missing frames</option>
+          <option value="sync">Audio 200 ms late</option>
+          <option value="scale">720p to 360p</option>
+          <option value="card">Quick test card</option>
+        </optgroup>
+        <optgroup label="MPEG-TS">
+          <option value="spts">SPTS · One program</option>
+          <option value="mpts">MPTS · Two programs</option>
+        </optgroup>
+      </select>
+      <button type="button" id="demo-run" class="console-key">Run reel</button>
+      <p id="demo-overview">10 s · 720p master · Color bars, city lights from orbit, an animated train and the aurora.</p>
+      <p id="demo-hint" aria-live="polite"></p>
+      <div class="demo-encode-actions" id="demo-encodes">
+        <button type="button" class="console-key" id="demo-encode">Encode master</button>
+        <button type="button" class="console-key" id="demo-copy">Encode copy</button>
+      </div>
+      <div id="ts-choices" hidden>
+        <button type="button" id="demo-spts" hidden>Load SPTS in A</button>
+        <button type="button" id="demo-mpts" hidden>Load MPTS in A</button>
+        <button type="button" id="save-spts" hidden>Save .ts</button>
+        <button type="button" id="save-mpts" hidden>Save .ts</button>
+      </div>
+      <p id="broadcast-status" role="status"></p>
+    </section>
   <h3 id="public-heading">Public test tapes</h3>
   <div id="public-tapes"></div>
   <a href="https://ensomnia.net/hls-video-gallery/bench.html#shelf" target="_blank" rel="noopener" id="browse-tapes">Open public tapes in TapeDeck ↗</a>
+  </div>
 </dialog>
 </body>
 </html>

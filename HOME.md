@@ -4,7 +4,7 @@
 
 **Suite 0.6.0.** The [manifest](suite.json) pins FrameAlign 0.6.0, FFmpeg PHAlign 0.6.0 and [native TapeDeck 0.6.0](https://github.com/groovybits/tapedeck/tree/e95665bc4b04d2713380335153d8f9d552b4b145). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) for available builds. For rollback use the [0.5.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0).
 
-Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and choose **TapeDeck → Quick test card → Run reel** and check that the moving test card yields **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Compare clips** for shared footage. See [the playback guide](README.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local media stays on the device. If you save tapes or results, the browser keeps them in this profile for this address.
+Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and choose **TapeDeck → Test tapes → Quick test card → Run reel** and check that the moving test card yields **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Compare clips** for shared footage. See [the playback guide](README.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local media stays on the device. If you save tapes or results, the browser keeps them in this profile for this address.
 
 ## Choose one way to start
 

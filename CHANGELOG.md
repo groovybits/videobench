@@ -2,7 +2,7 @@
 
 ## VideoBench 0.6.5 · Perception Studio 0.6.0
 
-* Open **TapeDeck** for two ready-to-use broadcast tapes. Load a single program or choose a service in a multiplex. The test reels and encoding options share the same shelf.
+* TapeDeck opens to **My tapes**. Choose your own reference and encodes, save a pair or reopen an experiment. **Test tapes** holds all seven optional examples, including single-program and multi-program MPEG-TS.
 * **LLM AI 🧠** puts the answer first. Ask a question or choose **Summarize**, then expand **Sources** to check the readings. The native apps select Apple Intelligence when ready. TinyBERT stays available for searching existing notes.
 * Inspect gap pictures and the largest preview difference directly in **Report**. Open the two-bitrate experiment there or follow a suggested plan from the AI tab.
 

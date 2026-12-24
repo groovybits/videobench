@@ -47,7 +47,7 @@ run(async ({p:page}) => {
         await page.setViewportSize(reduced ? {width:320,height:650} : {width:1440,height:900});
         await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled);
         await q(reduced?'quick-tapes':'show-tapes').click();
-        await q('demo-kind').selectOption('card');
+        await require('./test-card.cjs').selectReel(page,'card');
         assert(await q('reel-shelf').evaluate(node=>{
             const shelf=node.getBoundingClientRect();
             return node.scrollWidth<=node.clientWidth+1 && [...node.querySelectorAll('button,select')].every(item=>{

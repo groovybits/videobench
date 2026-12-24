@@ -8,11 +8,11 @@
 
 ## Road to 1.0.0
 
-### First up in TapeDeck
+### Your tapes first
 
-**0.6.5** puts the broadcast tapes at the front of the rack. Start with one H.264 program on the SPTS tape, then choose between two services on the MPTS tape. Use the same controls with a recording of your own. The five picture and sound tests are just below the broadcast examples.
+**0.6.5** opens TapeDeck on **My tapes**. Load your own A and B recordings, reopen a comparison or resume a saved experiment. **Test tapes** keeps seven optional examples together, including single-program and multi-program MPEG-TS.
 
-**Next in 0.7.0** save the selected service and the complete measurement history with its tape revision. Reopen the graphs, VMAF results, cues and experiment settings without repeating the analysis. Keep broadcast examples easy to reach as the library grows.
+**Next in 0.7.0** keep the selected service and full measurement history with each tape revision. Reopen the graphs, VMAF results, cues and experiment settings without repeating the analysis.
 
 Each milestone has a demonstration. The workflow count tracks completed checks, separately from frame matching accuracy.
 
@@ -85,7 +85,7 @@ Use the [milestone table](#road-to-100) for the sequence. A rehearsal stays isol
 
 ### 0.3.0 · One working studio
 
-[VideoBench 0.3.0](CHANGELOG.md#videobench-030) connects the studio tools. Choose **TapeDeck → Quick test card → Run reel** to follow a moving target around the vintage test card. The copy omits frame 10 and softens the fine lines.
+[VideoBench 0.3.0](CHANGELOG.md#videobench-030) connects the studio tools. Choose **TapeDeck → Test tapes → Quick test card → Run reel** to follow a moving target around the vintage test card. The copy omits frame 10 and softens the fine lines.
 
 | Start with | Follow through |
 | --- | --- |

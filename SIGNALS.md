@@ -12,7 +12,7 @@ In the [24 to 30 fps test](tests/ui/conversion.cjs), 48 input pictures became 60
 
 ## Relative audio timing
 
-**TapeDeck → Quick test card → Run reel** generates two mono test tones at 400 Hz and 600 Hz with the same changing level pattern. The speaker and the meter use the same samples. **Audio** graphs both channels automatically and **A/V sync** shows the measured change. B skips a picture at 8 fps and keeps its sound continuous, so its sound falls 125 ms behind its pictures. Gaps in the graph identify windows where the timing test abstains.
+**TapeDeck → Test tapes → Quick test card → Run reel** generates two mono test tones at 400 Hz and 600 Hz with the same changing level pattern. The speaker and the meter use the same samples. **Audio** graphs both channels automatically and **A/V sync** shows the measured change. B skips a picture at 8 fps and keeps its sound continuous, so its sound falls 125 ms behind its pictures. Gaps in the graph identify windows where the timing test abstains.
 
 For your own videos, inspect or compare clips and select **Measure A** or **Measure B** under **Audio**. The browser renders the selected interval silently in real time. Leave **Analysis length** empty to scan each local file from its start point to the end. Read the first two rendered channels, sample peak, RMS, quiet time, full-scale sample count and normalized L/R correlation. The render rate can differ from the encoded rate. Peak and RMS have different meanings from true peak and integrated loudness. Use the FFmpeg loudness command for those measures.
 

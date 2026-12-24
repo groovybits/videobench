@@ -7,16 +7,19 @@ require('./local-player.cjs')(async p=>{
     const text=id=>el(id).innerText();
     const done=()=>p.waitForFunction(()=>!document.querySelector('#show-tapes').disabled,null,{timeout:70000});
     await done();
-    const shelf=async kind=>{
-        await p.locator('#show-tapes:visible, #quick-tapes:visible').first().click();
-        await el('demo-kind').selectOption(kind);
-    };
+    const shelf=kind=>require('./test-card.cjs').selectReel(p,kind);
     assert.equal(await el('demo').count(),0);
     const master='VideoBench-master.mp4';
     const moduleNames=()=>p.evaluate(()=>performance.getEntriesByType('resource')
         .map(r=>new URL(r.name).pathname.split('/').pop()).filter(n=>/^demo-.*\.js$/.test(n)).sort());
     assert.deepEqual(await moduleNames(),[]);
+    await p.locator('#show-tapes:visible, #quick-tapes:visible').first().click();
+    assert(await el('test-tapes-toggle').isVisible());
+    assert(await el('demo-kind').isHidden(),'TapeDeck must open on the library');
     await shelf('compressed');
+    assert.deepEqual(await el('demo-kind').evaluate(s=>[...s.options].map(o=>o.value).sort()),
+        ['card','compressed','gap','mpts','scale','spts','sync']);
+    assert(await el('demo-mpts').isHidden() && await el('demo-spts').isHidden());
     await click('demo-run');
     await done();
     assert.equal(await text('name-a'),master,await text('status'));

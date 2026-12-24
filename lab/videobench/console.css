@@ -1866,9 +1866,7 @@ header nav a{white-space:nowrap}
  .rack .controller #clear{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 clamp(74px,30%,116px)}
  .rack .controller #clear svg{width:15px;height:15px}
  .rack :is(#show-tapes,#quick-tapes)>span{display:grid;gap:1px;line-height:1.05}
- .rack .tape-examples{font:600 .65rem/1.05 system-ui;letter-spacing:.015em;color:inherit;opacity:.83}
- .rack:has(.pick.picked) .tape-examples{display:none}
- .rack:not(:has(.pick.picked)) :is(#show-tapes,#quick-tapes){border-color:#65c7b0;box-shadow:inset 0 1px 0 #bdffed2b,0 2px 3px #0006}
+
 }
 @media screen and (min-width:1180px) and (max-height:860px){
  .rack .deck-tools #show-tapes{padding-block:1px}
@@ -1978,101 +1976,66 @@ header nav a{white-space:nowrap}
  #gi-review .ai-drawer>summary{padding-block:7px}
 }
 
-/* TapeDeck. A fixed metal faceplate, two numbered video cassettes and
-   a separate set of keys for the comparison reels. */
+/* TapeDeck keeps personal work in the foreground. Only the active decks
+   use a cassette label. The test library shares one selector. */
 @media screen {
- #tape-window{--rim:#58666e;--gutter:clamp(12px,2vw,20px);padding:0 var(--gutter) 22px;border-radius:11px;
-  background:linear-gradient(#24323a,#121d24 32rem);border:1px solid #62747e;
-  box-shadow:inset 0 1px #a7bbc246,0 24px 80px #000c,0 0 0 3px #06090f;scroll-padding-top:74px}
- #tape-window .shelf-head{margin:0 calc(-1 * var(--gutter));padding:11px var(--gutter);border-bottom:1px solid #071315;
+ #tape-window{--gutter:clamp(12px,2vw,20px);padding:0 var(--gutter) 18px;border-radius:10px;
+  background:linear-gradient(#253038,#121d24 32rem);border:1px solid #62747e;
+  box-shadow:inset 0 1px #a7bbc246,0 24px 80px #000c,0 0 0 3px #06090f;scroll-padding-top:70px}
+ #tape-window .shelf-head{margin:0 calc(-1 * var(--gutter));padding:10px var(--gutter);border-bottom:1px solid #071315;
   background:linear-gradient(#42515b,#27333c);box-shadow:inset 0 1px #aabac469,0 1px #8da1ad4d,0 3px 8px #02090d66}
- #tape-window #shelf-heading{display:flex;align-items:center;gap:12px;font:800 1.4rem/1.2 system-ui;letter-spacing:-.045em}
- #shelf-heading:after{content:"";width:65px;height:11px;transform:skewX(-14deg);
-  background:linear-gradient(90deg,#efebd8 0 14%,#f4d470 14% 29%,#65d7dc 29% 43%,#85d09c 43% 57%,#d898c5 57% 71%,#f28064 71% 86%,#7c91dc 86%)}
+ #tape-window #shelf-heading{display:flex;align-items:center;gap:12px;font:650 1.35rem/1.2 system-ui;letter-spacing:-.035em}
+ #shelf-heading:after{content:"";width:38px;height:8px;transform:skewX(-14deg);
+  background:linear-gradient(90deg,#f3eccc 0 25%,#eeb586 25% 50%,#99d6ce 50% 75%,#75b8cc 75%)}
  #tape-window button{border-radius:5px;background:linear-gradient(#41505b,#26343f);border-color:#10171c;
   box-shadow:inset 0 1px #c4d8dd44,0 2px 2px #03080cb3,0 0 0 1px #6f808940}
- #tape-window button:enabled:hover{filter:brightness(1.14)}
+ #tape-window button:enabled:hover{filter:brightness(1.12)}
  #tape-window button:enabled:active{box-shadow:inset 0 2px 4px #02090c88}
  #tape-window :is(button,select,summary):focus-visible{outline:2px solid #ffe4a7;outline-offset:2px}
- #broadcast-rack{margin-block:15px 12px}
- #broadcast-rack .rack-legend{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin:0 0 9px}
- #tape-window :is(#broadcast-heading,#demo-heading){margin:0;letter-spacing:-.015em;color:#edf3f6;font:700 1rem/1.25 system-ui}
- #broadcast-rack .rack-legend span{font:500 .77rem/1.4 var(--mono);color:#bfd0da}
- .tape-slots{display:grid;gap:3px;border:2px solid #080e13;border-radius:7px;padding:4px;
-  box-shadow:0 1px 1px #a4b1b466,0 -1px 2px #050c10;background:#0a1115}
- .tape-slot{--stock:#90e3ca;display:grid;grid-template-columns:minmax(0,1fr) 98px 100px;gap:9px;align-items:center;
-  background:linear-gradient(170deg,#374650,#212a31);box-shadow:inset 0 1px #6b7a85;border-radius:4px;padding:10px}
- .tape-slot:nth-child(2){--stock:#ffba82}
- .ts-shell{padding:9px 26px 10px 36px;border:2px solid #06090d;border-radius:6px;
-  background:linear-gradient(90deg,#192029 0 6px,transparent 6px 31px,#191e24 31px calc(100% - 19px),transparent calc(100% - 19px) calc(100% - 5px),#181f26 calc(100% - 5px)),
-    repeating-linear-gradient(90deg,#303940 0 1px,#10161b 1px 4px);
-  box-shadow:inset 0 2px #52595e,inset 0 -3px #090e13,inset 0 -4px #373b42,0 2px 4px #000a}
- .ts-spine{display:grid;grid-template-columns:auto auto minmax(0,1fr) 35px;gap:13px;align-items:center;border-radius:3px;
-  color:#1a292e;background:linear-gradient(#faf7e9,#e2dfcf);font-family:var(--mono);overflow:hidden;
-  box-shadow:0 -1px 0 2px #0009,0 1px 1px #656c76}
- .ts-spine span{display:grid;place-items:center;align-self:stretch;min-height:48px;padding:0 12px;background:var(--stock);
-  font:750 1.22rem/1 var(--mono);letter-spacing:-.04em;border-right:1px solid #35424755}
- .ts-spine b{font:850 1.4rem/1 system-ui;letter-spacing:.025em}
- .ts-spine strong{font:600 .9rem/1.25 var(--mono);border-left:1px solid #7e857f;padding:3px 0 3px 13px}
- .ts-spine:after{content:"";height:65%;margin-right:9px;background:repeating-linear-gradient(90deg,#1e282b 0 1px,transparent 1px 3px,#1e282b 3px 6px,transparent 6px 8px,#1e282b 8px 10px,transparent 10px 14px)}
- #tape-window .tape-slot button{min-height:44px;display:flex;align-items:center;justify-content:center;gap:7px;padding:5px;font-weight:700}
- #tape-window .ts-load{background:linear-gradient(#ffffff36,#0000000d),var(--stock);color:#112928}
- .ts-load:before{content:"";border-left:8px solid;border-block:5px solid transparent}
- #broadcast-status:empty{display:none}
- #tape-window #broadcast-status{color:var(--aqua)}
- #reel-shelf{border-color:#485964;background:linear-gradient(155deg,#24333d,#1b2931);box-shadow:inset 0 1px #78899455,0 2px 3px #03080c66}
- #tape-window #demo-run{min-width:98px}
- #tape-window :is(#queue-review,#library-open){background:#17282f;border:1px solid #33474f}
- #tape-window :is(#queue-review,#library-open) h3{margin-top:10px}
- #tape-window #tape-message{margin-top:17px}
- #tape-window #tape-message+details summary{color:#c2d6de;font-weight:600}
-}
-@media screen and (max-width:740px){
- .ts-shell{padding-inline:19px}
- .ts-spine{gap:8px;grid-template-columns:auto auto minmax(0,1fr) 26px}
- .ts-spine b{font-size:1.18rem}
- .ts-spine span{padding-inline:8px;font-size:1.05rem}
- .ts-spine strong{font-size:.81rem;padding-left:8px}
-}
-@media screen and (max-width:665px){
- #tape-window{--gutter:12px}
- #tape-window #shelf-heading{font-size:1.23rem;gap:9px}
- #shelf-heading:after{width:42px;height:9px}
- #tape-window #close-tapes{padding-inline:9px;font-size:.82rem;min-height:42px}
- #broadcast-rack{margin-block:12px}
- #broadcast-rack .rack-legend span{font-size:.71rem}
- .tape-slot{grid-template-columns:1fr 1fr;gap:7px;padding:7px}
- .ts-shell{grid-column:1/-1;padding-block:7px 8px}
- .ts-spine span{min-height:38px}
- #tape-window #demo-run{grid-area:2/3;min-width:unset}
- #tape-window #reel-shelf{grid-template-columns:auto minmax(0,1fr) auto;gap:8px;padding:10px}
- #tape-window #demo-heading{grid-column:1/-1}
- #tape-window .demo-encode-actions button{flex:1 1 auto}
- #tape-window #demo-kind{font-size:1rem}
-}
-@media screen and (max-width:419px){
- #tape-window #demo-run{grid-area:auto/1/auto/-1}
- #tape-window #reel-shelf{grid-template-columns:auto minmax(0,1fr)}
- .ts-spine{grid-template-columns:auto auto minmax(0,1fr) 20px}
- .ts-spine:after{margin-right:6px}
- .ts-shell{padding-inline:15px}
-}
-@media screen and (max-width:355px){
- #tape-window{--gutter:9px}
- #shelf-heading:after{width:30px}
- .tape-slot{padding:6px}
- .ts-shell{padding-inline:10px}
- .ts-spine{gap:6px;grid-template-columns:auto auto minmax(0,1fr)}
- .ts-spine:after{display:none}
- .ts-spine strong{font-size:.75rem;padding-left:6px}
- #tape-window .demo-encode-actions button{flex:1 1 100%}
-}
-/* Keep the reel picker at key height in WebKit, including the phone app. */
-@media screen{
+ .shelf-select{display:flex;gap:20px;border-bottom:1px solid #53616a;margin-bottom:12px}
+ #tape-window .shelf-select button{padding:6px 2px 5px;min-height:44px;background:none;border:0;border-radius:0;
+  color:#dae2e7;box-shadow:none;font:500 .95rem/1.2 system-ui}
+ #tape-window .shelf-select button:enabled:active{box-shadow:none}
+ #tape-window .shelf-select button[aria-pressed=true]{color:#9debd8;box-shadow:0 2px #96e6d2}
+ #tape-window #tape-message{margin-block:10px;color:#e0e9ec}
+ #tape-window .deck-sleeves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+ #tape-window .deck-sleeves button{display:flex;align-items:stretch;min-width:0;min-height:54px;padding:8px 18px;gap:0;
+   background:linear-gradient(#fff1,transparent 52%),repeating-linear-gradient(90deg,#101518 0 2px,#242e35 2px 4px);
+   border:3px solid #0a0e11;box-shadow:inset 0 1px #5f727e,inset 0 -1px #455159,0 1px #55626c}
+ .deck-sleeves b,.deck-sleeves span{display:block;line-height:32px}
+ .deck-sleeves b{background:#98e1ce;color:#162625;font-size:1rem;font-weight:600;width:32px;flex-shrink:0;border-radius:2px 0 0 2px}
+ #shelf-b b{background:#ffbe8f}
+ .deck-sleeves span{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font:500 .9rem/32px system-ui;padding-inline:10px 28px;background:#f1f0e7;color:#1c292f;border-radius:0 2px 2px 0}
+ .deck-sleeves button:not(.loaded) span{background:linear-gradient(#283436,#283436) right 14px center/2px 12px no-repeat,
+  linear-gradient(#283436,#283436) right 9px center/12px 2px no-repeat,#ebece6}
+ .deck-sleeves button.loaded span{font-family:var(--mono);background:#f1f0e7;padding-right:10px}
+ #tape-window #local-tapes article{border-radius:4px;border-left:4px solid #97dacc;background:#17232b}
+ #tape-window #local-tapes article strong{font:600 1rem/1.4 system-ui;color:#fff}
+ #tape-window #local-tapes article.selected{border-color:#ffbd8b}
+ #tape-window :is(#queue-review,#library-open){padding:0;background:transparent;border-top:1px solid #4d5e67;border-radius:0;margin:14px 0}
+ #tape-window :is(#queue-review,#library-open) h3{margin:14px 0 6px}
+ #tape-window :is(#queue-review,#library-open) p{margin:4px 0 10px}
+ #tape-window #my-library>details summary{font:500 .88rem/1.45 system-ui;color:#b6e7dd;padding-block:6px}
+ #tape-window #reel-shelf{grid-template-columns:auto minmax(0,1fr) auto;gap:10px;border:0;background:none;padding:2px;margin-block:12px}
+ #tape-window #demo-run{grid-area:1/3}
  #tape-window #demo-kind{-webkit-appearance:none;appearance:none;cursor:pointer;padding-right:27px;
   background:linear-gradient(45deg,transparent 49%,#c4dedc 50%) right 15px center / 5px 5px no-repeat,
              linear-gradient(-45deg,transparent 49%,#c4dedc 50%) right 10px center / 5px 5px no-repeat,#101c24}
+ #ts-choices{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}
+ #tape-window #ts-choices button[id^=demo-],#tape-window #demo-run{color:#102626;background:linear-gradient(#b3f2df,#77d1bd)}
+ #reel-shelf:has(#demo-run[hidden]) #demo-kind{grid-column:2/-1}
+ #tape-window #broadcast-status{grid-column:1/-1;color:var(--aqua);margin:0}
+ #broadcast-status:empty{display:none}
 }
-@media screen and (max-width:389px){
- #broadcast-rack .rack-legend span{font:500 .75rem/1.4 system-ui}
+@media screen and (max-width:650px) {
+ #tape-window .deck-sleeves{grid-template-columns:minmax(0,1fr);gap:6px}
+ #tape-window .deck-sleeves button{min-height:48px;padding:5px 13px}
+ #tape-window button,#tape-window #demo-kind{min-height:44px}
+ #tape-window #close-tapes{font-size:.82rem;padding-inline:8px}
+ #tape-window #shelf-heading{font-size:1.18rem;gap:7px}
+ #shelf-heading:after{width:26px}
+ #tape-window #reel-shelf{grid-template-columns:auto minmax(0,1fr);gap:8px}
+ #tape-window #demo-run{grid-area:auto/1/auto/-1}
+ #tape-window .demo-encode-actions button{flex:1 1 auto}
 }

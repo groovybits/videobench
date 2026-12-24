@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 require('./local-player.cjs')(async(p,fixture)=>{
     const q=id=>p.locator('#'+id);
-    const shelf=()=>p.locator('#show-tapes:visible, #quick-tapes:visible').first().click();
+    const shelf=kind=>require('./test-card.cjs').selectReel(p,kind);
     const video=q('ts-video-a');
     const ready=pid=>p.waitForFunction(pid=>document.querySelector('#name-a').title.endsWith('Video PID '+pid),pid);
     const scan=async n=>{
@@ -12,8 +12,11 @@ require('./local-player.cjs')(async(p,fixture)=>{
         assert.match(line,/0 CC · 0 TEI · 0 CRC · 0 malformed/);
         console.log(line);
     };
-    await shelf();
     for (const kind of ['spts','mpts']) {
+        await shelf(kind);
+        const other=kind==='spts'?'mpts':'spts';
+        assert(await q('demo-'+kind).isVisible());
+        assert(await q('demo-'+other).isHidden() && await q('save-'+other).isHidden());
         const [download]=await Promise.all([p.waitForEvent('download'),q('save-'+kind).click()]);
         assert.equal(download.suggestedFilename(),'VideoBench-'+kind+'.ts');
         await download.saveAs(fixture(kind+'.ts'));
@@ -21,13 +24,16 @@ require('./local-player.cjs')(async(p,fixture)=>{
         assert(ts.length>=188 && ts.length%188===0);
         for (let i=0;i<ts.length;i+=188) assert.equal(ts[i],0x47);
     }
+    await shelf('spts');
     await q('demo-spts').click();
     await ready(256);
     assert.equal(await video.inputValue(),'101:256');
     await scan(1);
     await q('b').setInputFiles(fixture('spts.ts'));
     await q('name-b').filter({hasText:'spts.ts'}).waitFor({state:'attached'});
-    await shelf();
+    await p.locator('#show-tapes:visible, #quick-tapes:visible').first().click();
+    assert(await q('demo-kind').isHidden(),'Reopening TapeDeck must return to the library');
+    await shelf('mpts');
     await q('demo-mpts').click();
     await video.waitFor();
     await video.locator('option[value="202:512"]').waitFor({state:'attached'});
@@ -47,7 +53,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     // A user's own copy, even with identical bytes, must not be overwritten.
     await q('a').setInputFiles(fixture('spts.ts'));
     await ready(256);
-    await shelf();
+    await shelf('mpts');
     const [dialog]=await Promise.all([p.waitForEvent('dialog').then(async d=>{
         await d.dismiss(); return d;
     }),q('demo-mpts').click()]);

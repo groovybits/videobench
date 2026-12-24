@@ -6,7 +6,7 @@ require('./local-player.cjs')(async p=>{
     const click=id=>p.locator('#'+id).click();
     const pk=side=>p.locator('#peak-'+side).getAttribute('aria-valuenow');
     const audible=side=>p.waitForFunction(s=>Number(document.querySelector('#peak-'+s).getAttribute('aria-valuenow')??-60)>-60,side,{timeout:7000});
-    await p.locator('#show-tapes:visible, #quick-tapes:visible').first().click();
+    await require('./test-card.cjs').selectReel(p,'compressed');
     await click('demo-run');
     await p.locator('#report-sound').filter({hasText:'Measuring audio · A'}).waitFor({timeout:30000});
     await click('options-open');
