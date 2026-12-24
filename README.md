@@ -12,7 +12,7 @@ The [analyzers](ANALYZERS.md) show observations from your clips. Optional local 
 
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
-The [Beta 13 release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13) includes the web player and Mac build 13.0 source. This branch includes the [Mac 14.4 preview](desktop/macos/README.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
+The [Beta 14 prerelease](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14) brings [paired experiments](EXPERIMENTS.md#keep-both-encodes-in-tapedeck) to the browser and [Mac build 14.0](desktop/macos/README.md). VMAF runs on completed recordings. Exports stay local.
 
 ## Try your first comparison
 
@@ -48,13 +48,13 @@ Load a master in A and compare up to six encodes in B. Follow the picture and au
 
 **Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.
 
-**Beta 14.4 development** · [Check an export](EXPERIMENTS.md#check-an-export) against your destination shape, file size and track requirements. Review a draft and save the chosen file locally.
+**14.4** · [Check an export](EXPERIMENTS.md#check-an-export) against your destination shape, file size and track requirements. Review a draft and save the chosen file locally.
 
-**Beta 14.3 development** · [Review an edit](EXPERIMENTS.md#review-a-cut-without-changing-the-master) from Picture. Approve and undo cuts, reorder clips, export a decision list and render supported originals with sound from the command line.
+**14.3** · [Review an edit](EXPERIMENTS.md#review-a-cut-without-changing-the-master) from Picture. Approve and undo cuts, reorder clips, export a decision list and render supported originals with sound from the command line.
 
-**Beta 14.2 development** · [Compare blind](EXPERIMENTS.md#compare-blind). Rate two copies of the same picture without seeing their settings, repeat a round and reveal the file choices. Review scene coverage and measured quality alongside your notes.
+**14.2** · [Compare blind](EXPERIMENTS.md#compare-blind). Rate two copies of the same picture without seeing their settings, repeat a round and reveal the file choices. Review scene coverage and measured quality alongside your notes.
 
-**Beta 14.1 development** · [Save two encodes in one tape](EXPERIMENTS.md#keep-both-encodes-in-tapedeck). Reopen the reference, both outputs and their measured previews together. Switch between B1 and B2 at their saved starts, then save a new experiment without overwriting the first.
+**14.1** · [Save two encodes in one tape](EXPERIMENTS.md#keep-both-encodes-in-tapedeck). Reopen the reference, both outputs and their measured previews together. Switch between B1 and B2 at their saved starts, then save a new experiment without overwriting the first.
 
 **Keep a result.** On a trusted browser, open **Saved results → Save current result** for each comparison you want to keep. Later, load the same videos in the same order, set the original starts and analysis length and choose **Reopen result**. The player checks the full contents of each file. See [storage limits and removal](SECURITY.md#saved-results). On Mac, export a CSV before closing the window to keep the measurements. In the [Mac development build](desktop/macos/README.md#local-tapes-on-the-mac), **File → Save Local Tape…** copies the active media and cues to a folder you can reopen after quitting.
 
@@ -64,9 +64,9 @@ The player has used the GroovyVideoBench name since Beta 7. Beta 6 ships as Vide
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 13 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13) for available builds. For rollback use the [Beta 12 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12).
+**Beta 14 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14) for available builds. For rollback use the [Beta 13 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13).
 
-**GroovyVideoBench suite · Beta 13** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**GroovyVideoBench suite · Beta 14** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 

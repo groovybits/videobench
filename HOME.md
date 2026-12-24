@@ -1,6 +1,6 @@
 # VideoBench at home
 
-**Beta 13 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13) for available builds. For rollback use the [Beta 12 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12).
+**Beta 14 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14) for available builds. For rollback use the [Beta 13 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13).
 
 Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and check that the example finds **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Compare clips** for shared footage. See [the playback guide](README.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local clips, filenames and numeric results stay in the tab.
 
@@ -8,21 +8,21 @@ Start one copy on the computer where you want to use it. Open [VideoBench on thi
 
 ### Docker or Podman
 
-Use the [Beta 13 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [Beta 14 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.13
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.14
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.13
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.14
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The moving `edge` tag tracks development. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.13/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.14/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -38,7 +38,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-beta.13.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-beta.14.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open

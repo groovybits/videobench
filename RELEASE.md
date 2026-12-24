@@ -1,23 +1,23 @@
-# GroovyVideoBench suite · Beta 13
+# GroovyVideoBench suite · Beta 14
 
 **Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**Beta 13** · The shared player and Mac build 13.0 include [unpaired picture review](ANALYZERS.md#inspect-gap-pictures), [Tools & setup](https://ensomnia.net/lab/videobench/tools.html), recorded signal analysis and the TapeDeck shelf. [Choose a transport program](ANALYZERS.md#choose-a-transport-program) in the browser or [try two bitrates](EXPERIMENTS.md#test-two-bitrates). The Mac app is available as [buildable source](desktop/macos/README.md).
+**Beta 14** · Start a [two-encode experiment](EXPERIMENTS.md#keep-both-encodes-in-tapedeck) in the browser or [Mac build 14.0](desktop/macos/README.md). Rate matching pictures blind, approve reversible edits and check local exports. Keep the original for command-line rendering with audio.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 13 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13) for available builds. For rollback use the [Beta 12 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12).
+**Beta 14 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14) for available builds. For rollback use the [Beta 13 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13).
 
 [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.13` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-beta.14` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [GroovyVideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.13) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.13) | Rust CLI and library, source version `0.3.0-beta.10` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.13) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
-| [TapeDeck](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.13) | Version 1.5.4, delivery and quality inspection |
+| [GroovyVideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.14) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.14) | Rust CLI and library, source version `0.3.0-beta.10` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.14) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
+| [TapeDeck](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.14) | Version 1.5.4, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -119,7 +119,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.13
+tag=suite-v0.2.0-beta.14
 for repo in videobench framealign ffmpeg-phalign hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -346,15 +346,13 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **14.4 · Local renditions** · [Check two finished copies](EXPERIMENTS.md#check-an-export) for framing, size, audio, separate caption tracks, preview error and coverage. GSI 🇺🇸 uses local rules to suggest settings and draft text from measured facts. Review and approve the chosen MP4 and text before saving locally. Future posting requires approval of the exact media, text, account and audience.
 
-**In progress · Beta 14 release checks** · Verify the coordinated suite, downloads and installation before announcing the release.
-
 **Exit check** · Reopen a saved test, compare the two outcomes blind, undo a cut and verify a locally exported rendition. Confirm that cancelling sends nothing and changing the draft clears approval.
 
 #### Beta 15 · 0.2.0-beta.15
 
 **Live inputs and archive storage**
 
-**15.1 · File or Live** · Start with native UDP unicast, multicast and RTP. Use [rscap](https://github.com/groovybits/rscap) and [rsllm](https://github.com/groovybits/rsllm) as Rust references for opt-in capture. Timestamp each datagram before splitting it into transport packets. Show inter-arrival time by flow separately from PCR spacing, continuity errors and capture drops. An ordinary TS recording cannot reconstruct network arrival times.
+**15.1 · In progress · File or Live** · Start with native UDP unicast, multicast and RTP. Use [rscap](https://github.com/groovybits/rscap) and [rsllm](https://github.com/groovybits/rsllm) as Rust references for opt-in capture. Timestamp each datagram before splitting it into transport packets. Show inter-arrival time by flow separately from PCR spacing, continuity errors and capture drops. An ordinary TS recording cannot reconstruct network arrival times.
 
 **15.2 · Receivers and load** · Add supported HLS, RTSP and SRT profiles. Expose build requirements and distinguish raw network timing from delivery through a player or receiver. Bound queues and memory, show skipped work, handle clock resets and reconnects, and keep credentials out of reports. Live mode disables VMAF. Save a completed sample for the full file pass.
 

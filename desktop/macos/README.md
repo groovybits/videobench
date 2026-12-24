@@ -2,7 +2,9 @@
 
 **Your video lab. From signal to screen.** By Ensomnia Labs · The lab that never sleeps.
 
-Mac build 13.0 includes **Show gaps** and [GSI 🇺🇸 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
+Mac build 14.0 brings the four Beta 14 development steps into one app. [Save both copies, rate them blind and check an export](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck). The in-app edit preview is silent. Rendering with audio requires the command-line helper and a supported master.
+
+This build also includes **Show gaps** and [GSI 🇺🇸 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
 
 Open **Analyzers → Set up a local model** to check the Mac. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can prioritize a measured note in **Report → GSI 🇺🇸**. It receives only categories such as a gap or a packet error. The app validates the selected index. No model or Apple account is required for measurement.
 

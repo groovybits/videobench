@@ -1,12 +1,12 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 13 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.13) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.13). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
+**Beta 14 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.14) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.14). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
 **Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-[Beta 13](#beta-13--decks-analysis-and-experiments) puts source selection, the report and TapeDeck first. Next, save and compare real outcomes before adding live receivers. Run VMAF only on completed files.
+[Beta 14](#beta-14--saved-experiments-and-exports) keeps a master and two encodes together for blind picture review, reversible cuts and local export. Live monitoring follows in Beta 15. VMAF runs only on finished recordings.
 
 | Milestone | What changes |
 | --- | --- |
@@ -176,13 +176,11 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **14.4 · Local renditions** · [Check two finished copies](EXPERIMENTS.md#check-an-export) for framing, size, audio, separate caption tracks, preview error and coverage. GSI 🇺🇸 uses local rules to suggest settings and draft text from measured facts. Review and approve the chosen MP4 and text before saving locally. Future posting requires approval of the exact media, text, account and audience.
 
-**In progress · Beta 14 release checks** · Verify the coordinated suite, downloads and installation before announcing the release.
-
 **Exit check** · Reopen a saved test, compare the two outcomes blind, undo a cut and verify a locally exported rendition. Confirm that cancelling sends nothing and changing the draft clears approval.
 
 ## Beta 15 · Live inputs and archive storage
 
-**15.1 · File or Live** · Start with native UDP unicast, multicast and RTP. Use [rscap](https://github.com/groovybits/rscap) and [rsllm](https://github.com/groovybits/rsllm) as Rust references for opt-in capture. Timestamp each datagram before splitting it into transport packets. Show inter-arrival time by flow separately from PCR spacing, continuity errors and capture drops. An ordinary TS recording cannot reconstruct network arrival times.
+**15.1 · In progress · File or Live** · Start with native UDP unicast, multicast and RTP. Use [rscap](https://github.com/groovybits/rscap) and [rsllm](https://github.com/groovybits/rsllm) as Rust references for opt-in capture. Timestamp each datagram before splitting it into transport packets. Show inter-arrival time by flow separately from PCR spacing, continuity errors and capture drops. An ordinary TS recording cannot reconstruct network arrival times.
 
 **15.2 · Receivers and load** · Add supported HLS, RTSP and SRT profiles. Expose build requirements and distinguish raw network timing from delivery through a player or receiver. Bound queues and memory, show skipped work, handle clock resets and reconnects, and keep credentials out of reports. Live mode disables VMAF. Save a completed sample for the full file pass.
 

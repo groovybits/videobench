@@ -1,5 +1,9 @@
 # GroovyVideoBench changes
 
+## Beta 14 · Saved experiments and exports
+
+The browser and Mac build 14.0 include the four development steps below. The underlying FrameAlign, FFmpeg PHAlign and archive package versions are unchanged.
+
 ## Beta 14.4 development · Check a rendition before saving
 
 * [Compare finished copies](EXPERIMENTS.md#check-an-export) against shape, size, audio and separate caption track requirements. Show measured coverage and preview error alongside missing evidence.
