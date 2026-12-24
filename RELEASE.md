@@ -1,23 +1,23 @@
-# GroovyVideoBench suite · Beta 15
+# GroovyVideoBench suite · Beta 16
 
 **Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**Beta 15** · [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 15.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
+**Beta 16** · [Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 16.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 15 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15) for available builds. For rollback use the [Beta 14 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14).
+**Beta 16 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16) for available builds. For rollback use the [Beta 15 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15).
 
-[Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
+[Install and recover](INSTALL.md) · [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.15` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-beta.16` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [GroovyVideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.15) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.15) | Rust CLI and library, source version `0.3.0-beta.10` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.15) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
-| [TapeDeck](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.15) | Version 1.6.0, delivery and quality inspection |
+| [GroovyVideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.16) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.16) | Rust CLI and library, source version `0.3.0-beta.10` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.16) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
+| [TapeDeck](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.16) | Version 1.6.0, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -119,7 +119,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.15
+tag=suite-v0.2.0-beta.16
 for repo in videobench framealign ffmpeg-phalign hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -366,11 +366,11 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Install, upgrade and roll back**
 
-**16.1 · In progress · One GroovyVideoBench suite** · Give the player, TapeDeck archive, FrameAlign engine and FFmpeg PHAlign filters one installation guide and a version list built from the release manifest. Make the roles and entry points clear across the app, site, command line and downloads.
+**16.1 · One GroovyVideoBench suite** · [Install the suite](INSTALL.md) and list the four component versions directly from the manifest.
 
 **Final brand and workflow check** · Use the same names, artwork and version labels in GroovyVideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
 
-**16.2 · Protect saved work** · Keep recordings, experiments and reports intact when updating the current installation. Verify that a cancelled job leaves originals untouched.
+**16.2 · Protect saved work** · [Reopen both encodes](INSTALL.md#upgrade-the-player-and-reopen-an-experiment) with their selected cues and results. Cancelling a pending **Delete all** now aborts the write up to the point where the browser commits it.
 
 **16.3 · Package and restore** · Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check desktop browsers, mobile layouts, Mac builds, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set.
 
@@ -378,7 +378,7 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 #### RC1 · 0.2.0-rc.1
 
-Freeze all four source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Separate regressions from existing limits. At release review, decide which issues need testing or fixes based on affected workflows and severity. Repeat the affected checks for any changed candidate.
+**In progress · RC1 preparation** · Freeze all four source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Separate regressions from existing limits. At release review, decide which issues need testing or fixes based on affected workflows and severity. Repeat the affected checks for any changed candidate.
 
 #### Stable · 0.2.0
 

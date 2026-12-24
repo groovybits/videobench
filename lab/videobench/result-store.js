@@ -233,8 +233,8 @@ export async function loadComparison(key, signal) {
     });
 }
 
-export async function clearComparisons() {
-    return transact('clear', null, store => store.clear());
+export async function clearComparisons(signal) {
+    return transact('clear', signal, store => store.clear());
 }
 
 // Explicit local tape archive. Use the same database in both player windows.

@@ -1,6 +1,6 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 15 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.15) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.15). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
+**Beta 16 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.16) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.16). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -191,11 +191,11 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 ## Beta 16 · Install, upgrade and roll back
 
-**16.1 · In progress · One GroovyVideoBench suite** · Give the player, TapeDeck archive, FrameAlign engine and FFmpeg PHAlign filters one installation guide and a version list built from the release manifest. Make the roles and entry points clear across the app, site, command line and downloads.
+**16.1 · One GroovyVideoBench suite** · [Install the suite](INSTALL.md) and list the four component versions directly from the manifest.
 
 **Final brand and workflow check** · Use the same names, artwork and version labels in GroovyVideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
 
-**16.2 · Protect saved work** · Keep recordings, experiments and reports intact when updating the current installation. Verify that a cancelled job leaves originals untouched.
+**16.2 · Protect saved work** · [Reopen both encodes](INSTALL.md#upgrade-the-player-and-reopen-an-experiment) with their selected cues and results. Cancelling a pending **Delete all** now aborts the write up to the point where the browser commits it.
 
 **16.3 · Package and restore** · Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check desktop browsers, mobile layouts, Mac builds, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set.
 
@@ -203,7 +203,7 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 ## RC1 · Freeze and reproduce
 
-Freeze all four source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Separate regressions from existing limits. At release review, decide which issues need testing or fixes based on affected workflows and severity. Repeat the affected checks for any changed candidate.
+**In progress · RC1 preparation** · Freeze all four source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Separate regressions from existing limits. At release review, decide which issues need testing or fixes based on affected workflows and severity. Repeat the affected checks for any changed candidate.
 
 ## Stable 0.2.0 · Ship the tested set
 

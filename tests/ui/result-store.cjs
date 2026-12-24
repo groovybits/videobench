@@ -117,6 +117,25 @@ const code = path.resolve(__dirname,'../../lab/videobench/result-store.js');
             } finally { IDBObjectStore.prototype.put = originalPut; }
             verify(await loadComparison(keys[7])===null,'cancelled write absent');
             for (const i of [0,2,3,4,5,6]) verify(!!await loadComparison(keys[i]),'eviction rolled back');
+
+            // Cancel Delete all both before the database opens and after clear is queued.
+            const opening = new AbortController();
+            const pending = clearComparisons(opening.signal);
+            opening.abort();
+            await fails(pending,'AbortError');
+            const originalClear = IDBObjectStore.prototype.clear;
+            try {
+                const ctl = new AbortController();
+                IDBObjectStore.prototype.clear = function() {
+                    const request = originalClear.call(this);
+                    ctl.abort();
+                    return request;
+                };
+                await fails(clearComparisons(ctl.signal),'AbortError');
+            } finally { IDBObjectStore.prototype.clear = originalClear; }
+            for (const i of [0,2,3,4,5,6])
+                verify((await loadComparison(keys[i])).id===(i===0 ? 9 : i),'cancelled deletion preserves each result');
+
             await saveComparison(keys[7],{id:7},MAX_SAVED_BYTES);
             verify(await loadComparison(keys[0])===null && (await loadComparison(keys[7])).id===7,'byte cap');
 

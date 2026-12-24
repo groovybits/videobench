@@ -1,14 +1,13 @@
-# GroovyVideoBench · Beta 15
+# GroovyVideoBench · Beta 16
 
-Capture a short section of a feed, check its arrival timing and reopen the recording to see what reached the decoder.
+[Install the suite](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.16/INSTALL.md) or [update a container and check saved work](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.16/INSTALL.md#upgrade-the-player-and-reopen-an-experiment). The guide covers the player, Mac build, local MinIO storage, Homebrew and Cargo. Use `python3 -IB tools/suite.py --list` in the source folder to see the four component versions.
 
-* [Run the player container](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.15/HOME.md#capture-a-feed) or use [File → Live Input on Mac](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.15/desktop/macos/README.md#monitor-a-live-transport-stream). UDP, multicast and RTP show quarter-second timing windows. The same image includes an offline viewer and a loopback test.
-* [Record an HLS media playlist, interleaved RTSP transport stream or unencrypted SRT caller session](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.15/tools/live-sample/README.md). These clients report delivery, timeouts and retries. They cannot measure original network packet spacing. Use trusted sources. Mac includes the SRT library and requires local Python and FFprobe for these clients.
-* [Rehearse a handoff](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.15/README.md#rehearse-a-handoff). Compare recordings in **A/V sync** and check a possible delay after confirming both use the same time origin. Switching affects the local preview only.
-* [Archive and restore in TapeDeck](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-beta.15/tools/tape-archive/STORAGE.md). Run MinIO locally on demand with Compose or choose your own S3 endpoint. Files stay local unless you explicitly select external storage. Restore verifies each member before opening the tape.
+If you run the player at home, reopen the same address in the same browser profile. Switching from `127.0.0.1` to `localhost` opens a different shelf. Keep the original media and exported reports.
 
-Generated loopback recordings preserved all 161 SRT packets on both Mac and Linux ARM64. The recorded handoff test measured a nine-frame delay at 24 fps as 375 ms. A skipped RTP sequence number and a TS continuity error are separate measurements.
+**Saved results** now honors Cancel when a pending Delete all has yet to commit. [Two cancellation checks](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.16/tests/ui/result-store.cjs) preserved all six saved comparisons, including when the clear request was already queued. Once deletion commits, cancelling cannot recover the records.
 
-The [suite manifest](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.15/suite.json) pairs GroovyVideoBench with TapeDeck 1.6.0, FrameAlign 0.3.0-beta.10 and FFmpeg PHAlign 0.2.0-beta.10. The matching engine is unchanged. The browser analyzes recordings. VMAF remains offline. The release ZIP contains source.
+In a [generated upgrade and rollback](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.16/tests/ui/upgrade.cjs), Chrome reopened both saved encodes and their reports without starting another comparison. The reference and both encodes retained the same file hashes.
 
-[Changes](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.15/CHANGELOG.md) · [Previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.14)
+The release ZIP contains source. The matching engine remains unchanged. The suite includes TapeDeck 1.6.0, FrameAlign 0.3.0-beta.10 and FFmpeg PHAlign 0.2.0-beta.10. Use completed files for VMAF.
+
+[Changes](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.16/CHANGELOG.md) · [Previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15)

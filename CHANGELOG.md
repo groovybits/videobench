@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 16 · Install and recover
+
+* [Install the suite](INSTALL.md) from a numbered release, check the four versions and verify a saved experiment after an update. The guide covers Docker, Podman, local MinIO, the Mac build and both command-line packages.
+* Cancel now stops a pending **Delete all** in Saved results until the browser commits the deletion. Completed deletions cannot be undone. Open decks, TapeDeck and the original files are separate.
+* [Storage checks](tests/ui/result-store.cjs) cover cancellation before the database opens and after the browser queues the write. They check all six saved results and a completed deletion.
+
 ## Beta 15 · Live inputs and storage
 
 * One [player image](HOME.md#capture-a-feed) includes bounded UDP, RTP, SRT, HLS and RTSP receivers, a timing viewer and a loopback check. The regular Mac app bundles its own SRT caller.
