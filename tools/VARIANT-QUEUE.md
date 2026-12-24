@@ -46,6 +46,8 @@ docker compose -f compose.workers.yaml run --rm control tape export "/jobs/$RUN_
 
 Wait for both workers to exit or check progress from a second terminal. Keep the named volume across restarts. Choose a fresh `RUN_ID` each time you initialize another sweep.
 
+After export, open **VideoBench → TapeDeck → Open folder…** and select `restored/run01` (or your output directory and run ID). [Switch encodes on deck B](QUEUE-TAPE.md#switch-encodes-in-the-browser) without building separate review folders.
+
 ## Watch the workers in VideoBench
 
 To follow a local sweep from the browser, start the monitor **after** `init`. Pick one of these two routes.

@@ -307,12 +307,15 @@ function tapeReview(r) {
         !r.tracks.some(t=>t.id===r.variant)||!Array.isArray(r.history)||r.history.length>64||
         !r.history.every(h=>tapeKeys(h,['variant','parent','pairs'])&&tapeHash(h.parent)&&
             r.tracks.some(t=>t.id===h.variant)&&tapeInteger(h.pairs,0,16000))) return false;
-    const q=r.recipe;
-    return q===null||(tapeKeys(q,['schema','seconds','start_seconds','variants'])&&
+    return r.recipe===null||tapeRecipe(r.recipe,r.tracks.length);
+}
+
+function tapeRecipe(q,count) {
+    return tapeKeys(q,['schema','seconds','start_seconds','variants'])&&
         q.schema==='videobench.sweep.v1'&&Array.isArray(q.variants)&&q.variants.length<=6&&
-        q.variants.length===r.tracks.length&&q.variants.every(tapeVariant)&&
+        q.variants.length===count&&q.variants.every(tapeVariant)&&
         (q.start_seconds===undefined||tapeInteger(q.start_seconds,0,2147483647))&&
-        (q.seconds==='end'||tapeInteger(q.seconds,1,2147483647)));
+        (q.seconds==='end'||tapeInteger(q.seconds,1,2147483647));
 }
 
 function tapeSettings(s,review) {
@@ -345,10 +348,31 @@ function tapeSettings(s,review) {
     return elapsed>=0&&(s.lengthMs==null||(!(s.lengthMs%1000)&&elapsed<s.lengthMs*1000));
 }
 
-export async function verifyTapeFolder(files) {
+// Native Tape.reopen already checked the bytes. Bind the files supplied by
+// its one-shot picker in recipe order, even if WebKit returns another order.
+// Never pass a path or a metadata file to the native capture bridge.
+export function nativeQueueFiles({format,decks,settings,queue},files) {
+    if (format!=='groovy-tape/1'||!tapeTwo(decks)||!tapeHash(queue?.queue_sha256)||
+        queue.variant!=='VB01'||!Array.isArray(queue.history)||queue.history.length||
+        !Array.isArray(queue.tracks)||!queue.tracks.length||!queue.tracks.every(tapeTrack)||
+        !tapeRecipe(queue.recipe,queue.tracks.length)||!tapeSettings(settings,queue)||
+        files.length!==1+queue.tracks.length||decks[0]?.side!=='a'||decks[1]?.side!=='b'||
+        decks[1].sha256!==queue.tracks[0].sha256||decks[1].bytes!==queue.tracks[0].bytes) return null;
+    const source=[decks[0],...queue.tracks].map(({bytes},i)=>{
+        const name=(i===0?'A':i===1?'B':'VB0'+i)+'.mp4';
+        return files.find(f=>f.name===name && f.size===bytes);
+    });
+    return source.every(Boolean)?source:null;
+}
+
+export async function verifyTapeFolder(files,{pin='',progress}={}) {
     if (!globalThis.crypto?.subtle) throw new Error('Use HTTPS or localhost to verify a TapeDeck comparison.');
     const selected=new Map();
-    const choose='Choose one TapeDeck export with Tape.json, Review.json, A and B.';
+    const choose='Choose one complete export with Tape.json and either Queue.json or Review.json.';
+    const queue=Array.from(files).some(file=>file?.name==='Queue.json');
+    if (pin && !queue) throw new Error('A worker SHA-256 needs Queue.json. Clear it to open a saved pair.');
+    const allowed=queue?/^(?:(?:Tape|Queue|sweep)\.json|(?:[AB]|VB0[2-6])\.mp4)$/:
+        /^(?:(?:Tape|Review)\.json|[AB]\.(?:mp4|mov|webm))$/;
     let directory;
     for (const file of files) {
         if (!(file instanceof File)) throw new Error(choose);
@@ -358,12 +382,11 @@ export async function verifyTapeFolder(files) {
             (directory!==undefined&&directory!==parent)) throw new Error(choose);
         directory=parent;
         if (file.name==='.DS_Store') continue;
-        if (!/^(?:(?:Tape|Review)\.json|[AB]\.(?:mp4|mov|webm))$/.test(file.name)||
-            selected.has(file.name)||!file.size||selected.size>=4) throw new Error(choose);
+        if (!allowed.test(file.name)||selected.has(file.name)||!file.size) throw new Error(choose);
         selected.set(file.name,file);
     }
-    const index=selected.get('Tape.json'),receipt=selected.get('Review.json');
-    if (selected.size!==4||!index||!receipt) throw new Error(choose);
+    const index=selected.get('Tape.json'),receipt=selected.get(queue?'Queue.json':'Review.json');
+    if (!index||!receipt||(!queue&&selected.size!==4)) throw new Error(choose);
     if (index.size>4*1024*1024||receipt.size>65536) throw new Error('This comparison exceeds the TapeDeck report limits.');
     const read=async file=>{
         try {
@@ -377,9 +400,30 @@ export async function verifyTapeFolder(files) {
         try {return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
         catch {throw new Error('Unreadable TapeDeck metadata. Export the pair again.');}
     };
-    const review=parse(await read(receipt));
+    // A queue export is its own object. Never invent a TapeDeck library ID,
+    // history entry or measurements from the worker manifest.
+    async function queueReview() {
+        const sweep=selected.get('sweep.json');
+        if (!sweep||sweep.size>8192) throw new Error(choose);
+        const raw=await read(receipt), sum=await hash(raw);
+        if (pin && pin!==sum) throw new Error('Queue.json differs from the supplied export SHA-256.');
+        const archive=parse(raw), recipeBytes=await read(sweep), recipe=parse(recipeBytes);
+        if (!tapeKeys(archive,['schema','source','sweep_sha256','variants'])||
+            archive.schema!=='videobench.queue-tape.v1'||!tapeKeys(archive.source,['bytes','sha256'])||
+            !tapeInteger(archive.source.bytes,1)||!tapeHash(archive.source.sha256)||
+            await hash(recipeBytes)!==archive.sweep_sha256||!Array.isArray(archive.variants)||
+            !archive.variants.length||selected.size!==archive.variants.length+4||
+            !tapeRecipe(recipe,archive.variants.length)||
+            !archive.variants.every((t,i)=>tapeTrack(t,i)&&tapeHash(t.manifest_sha256)&&
+                t.attempts&&t.frames&&t.width&&t.height&&
+                (!recipe.variants[i].width||(recipe.variants[i].width===t.width&&recipe.variants[i].height===t.height))&&
+                t.codec===(recipe.variants[i].codec==='libx265'?'hevc':'h264')))
+            throw new Error('The queue and recipe do not match. Choose the complete worker export.');
+        return {queue_sha256:sum,source:archive.source,variant:'VB01',recipe,tracks:archive.variants,history:[]};
+    }
+    const review=queue?await queueReview():parse(await read(receipt));
     const raw=await read(index);
-    if (!tapeReview(review)||await hash(raw)!==review.tape_sha256)
+    if (!queue&&(!tapeReview(review)||await hash(raw)!==review.tape_sha256))
         throw new Error('The TapeDeck receipt does not match this comparison. Export the pair again.');
     const tape=parse(raw);
     if (!tapeKeys(tape,['format','decks','settings'])||tape.format!=='groovy-tape/1'||!tapeTwo(tape.decks)||
@@ -391,17 +435,24 @@ export async function verifyTapeFolder(files) {
         if (!tapeKeys(deck,['side','label','ext','bytes','sha256'])||deck.side!==side||
             !['mp4','mov','webm'].includes(deck.ext)||!tapeInteger(deck.bytes,1)||!tapeHash(deck.sha256)||
             deck.label!==(i?review.variant:'master')+'.'+deck.ext||
+            (queue&&!i&&(deck.sha256!==review.source.sha256||deck.bytes!==review.source.bytes))||
             (i&&(deck.sha256!==track.sha256||deck.bytes!==track.bytes)))
             throw new Error('Deck '+letter+' does not match the saved track. Export the pair again.');
         const file=selected.get(letter+'.'+deck.ext);
         if (!file||file.size!==deck.bytes) throw new Error('Choose the original deck '+letter+' file from this export.');
-        if (file.size>MAX_SAVED_BYTES) throw new Error('Deck '+letter+' exceeds the browser limit of 256 MiB per file.');
         media[side]=file;
     }
-    // Web Crypto hashes whole inputs. Read one clip at a time.
-    for (const [i,file] of [media.a,media.b].entries()) {
-        if (await hash(await read(file))!==tape.decks[i].sha256)
-            throw new Error('Deck '+(i?'B':'A')+' has changed. Choose the original TapeDeck export.');
+    // Only fixed slot names are permitted. Verify even the unselected slots
+    // before replacing a deck. Web Crypto hashes one whole file at a time.
+    const outputs=queue?review.tracks.map((t,i)=>i?selected.get(t.id+'.mp4'):media.b):[media.b];
+    for (const [i,file] of [media.a,...outputs].entries()) {
+        const expected=i>1?review.tracks[i-1]:tape.decks[i];
+        const label=i>1?expected.id:'Deck '+(i?'B':'A');
+        if (!file||file.size!==expected.bytes) throw new Error(choose);
+        if (file.size>MAX_SAVED_BYTES) throw new Error(label+' exceeds the browser limit of 256 MiB per file.');
+        progress?.(i+1,outputs.length+1);
+        if (await hash(await read(file))!==expected.sha256)
+            throw new Error(label+' has changed. Choose the original export.');
     }
-    return {media,tape,review};
+    return {media,tape,review,outputs};
 }

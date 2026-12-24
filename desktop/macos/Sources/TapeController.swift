@@ -32,7 +32,7 @@ final class TapeController {
         } else if save {
             panel.message = "Choose a destination for a new tape folder. It will contain full copies of the active clips, their filenames, cues and any preview data. Keep it private."
         } else {
-            panel.message = "Select a VideoBench Tape folder containing Tape.json. The verified clips will open in a new window."
+            panel.message = "Select a tape or complete worker export containing Tape.json. The verified clips will open in a new window."
         }
         panel.beginSheetModal(for: window) { response in
             if response == .OK, let url = panel.url { chosen(url) }
@@ -40,7 +40,7 @@ final class TapeController {
     }
 
     private func perform<T>(in owner: BenchWindow, title: String,
-                            operation: @escaping (Progress) throws -> T, done: @escaping (T) -> Void) {
+                            operation: @escaping (Progress) throws -> T, done: @escaping (T,Progress) -> Void) {
         guard let window = owner.window, transfer == nil else { return }
         let p = Progress(totalUnitCount: 0)
         transfer = p
@@ -65,7 +65,7 @@ final class TapeController {
                 guard let self, let owner, self.transfer === p else { return }
                 self.transfer = nil
                 switch result {
-                case let .success(value): done(value)
+                case let .success(value): done(value,p)
                 case let .failure(error):
                     if !p.isCancelled { owner.showError(error) }
                 }
@@ -105,7 +105,7 @@ final class TapeController {
             self.folder(for:owner,save:true,pair:pair) { destination in
                 self.perform(in:owner,title:"Saving local tape…", operation: { progress in
                     try Tape.save(settings,files:sources,inside:destination,progress:progress)
-                }) { saved in
+                }) { saved,_ in
                     guard let window = owner.window else { return }
                     let alert = NSAlert()
                     alert.messageText = "Tape saved"
@@ -124,8 +124,8 @@ final class TapeController {
         folder(for:owner,save:false) { source in
             self.perform(in:owner,title:"Verifying tape files…",operation: { progress in
                 try Tape.reopen(source,progress:progress)
-            }) { tape in
-                guard let target = owner.appDelegate?.makeWindow() else { return }
+            }) { tape,progress in
+                guard !progress.isCancelled, let target = owner.appDelegate?.makeWindow() else { return }
                 target.tapes.openAfterLoad(tape)
             }
         }
@@ -145,7 +145,7 @@ final class TapeController {
 
     private func receive(_ tape: Tape.Opened, in owner: BenchWindow) {
         guard let url = owner.web.url, owner.server.localPath(url) == "lab/videobench/index.html",
-              let data = try? JSONEncoder().encode(tape.manifest),
+              let data = try? JSONEncoder().encode(tape.transfer),
               let text = String(data:data, encoding:.utf8) else { owner.showError(Tape.Failure.invalid); return }
         // Navigation can finish before WebKit evaluates the shared ES module.
         // Accept either order and never offer the files until the player is ready.

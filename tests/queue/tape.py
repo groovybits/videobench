@@ -33,21 +33,81 @@ def cli(script, *args, reject=False):
     return json.loads(output.splitlines()[-1]) if output else None
 
 
-def native(root, *folders):
+def native(root, export, pair):
     code = root/'main.swift'
-    code.write_text('''import Foundation
-for path in CommandLine.arguments.dropFirst() {
-    let opened = try Tape.reopen(URL(fileURLWithPath: path), progress: Progress(totalUnitCount: 0))
-    precondition(opened.picks.count == 2 && opened.manifest.settings.startMs == [1000, 0])
+    code.write_text(r'''import Foundation
+func read(_ path: String, cancelled: Bool = false) throws -> Tape.Opened {
+    let progress = Progress(totalUnitCount:0)
+    if cancelled { progress.cancel() }
+    return try Tape.reopen(URL(fileURLWithPath:path), progress:progress)
+}
+let args = CommandLine.arguments
+let previous = try read(args[1])
+precondition(previous.grants?.pending.count == 2 && previous.grants?.variants.isEmpty == true)
+precondition(previous.manifest.decks.last?.label == "VB03.mp4")
+let before = previous.picks.map(\.identity)
+precondition((try? read(args[2],cancelled:true)) == nil)
+for invalid in args.dropFirst(3) {
+    precondition((try? read(invalid)) == nil, "accepted broken worker export")
+}
+precondition(previous.grants?.pending.map(\.identity) == before)
+let batch = try read(args[2])
+for opened in [previous,batch] {
+    precondition(opened.manifest.settings.startMs == [1000,0])
     precondition(opened.manifest.settings.lengthMs == 1000 && opened.manifest.settings.preview == nil)
 }
+let grants = batch.grants!
+precondition(grants.pending.map(\.label) == ["master.mp4"])
+precondition(grants.variants.map(\.label) == ["VB01.mp4","VB02.mp4","VB03.mp4","VB04.mp4"])
+for i in [0,1,3,2,0] {
+    let chosen = grants.variants[i]
+    let row: [String:Any] = ["name":chosen.url.lastPathComponent,"size":chosen.size,
+                             "modified":floor(chosen.modified.timeIntervalSince1970)*1000]
+    precondition(grants.variants.filter { $0.matches(row) }.map(\.identity) == [chosen.identity])
+}
+print(String(decoding:try JSONEncoder().encode(batch.transfer),as:UTF8.self))
+// Only change this disposable test copy, after staging and before granting.
+try Data([1]).write(to:grants.variants.last!.url, options:.atomic)
+precondition(batch.grants == nil && previous.grants?.pending.map(\.identity) == before)
 ''')
     mac = ROOT/'desktop/macos/Sources'
     run('xcrun', 'swiftc', '-target', os.uname().machine+'-apple-macos14.0',
         '-module-cache-path', root/'cache',
         mac/'SelectedFile.swift', mac/'Tape.swift', mac/'TapePair.swift', code, '-o', root/'read-tape')
-    run(root/'read-tape', *folders)
-    print('PASS Mac Tape.reopen read both pairs and cues')
+    def copy(name):
+        return shutil.copytree(export, root/name)
+    bad = copy('altered')
+    data = bytearray((bad/'VB04.mp4').read_bytes())
+    data[10] ^= 1
+    (bad/'VB04.mp4').write_bytes(data)
+    linked = copy('link')
+    (linked/'VB03.mp4').unlink()
+    (linked/'VB03.mp4').symlink_to(export/'VB03.mp4')
+    cue = copy('cue')
+    meta = json.loads((cue/'Tape.json').read_bytes())
+    meta['settings']['startMs'][0] = 0
+    (cue/'Tape.json').write_text(json.dumps(meta))
+    recipe = copy('recipe')
+    (recipe/'sweep.json').write_bytes((recipe/'sweep.json').read_bytes()+b' ')
+    handoff = run(root/'read-tape', pair, copy('staged'), bad, linked, cue, recipe)
+    assert str(root) not in handoff
+    payload = json.loads(handoff)
+    assert payload['queue']['queue_sha256'] == hashlib.sha256((export/'Queue.json').read_bytes()).hexdigest()
+    assert payload['queue']['tracks'] == json.loads((export/'Queue.json').read_bytes())['variants']
+    (root/'transfer.json').write_text(handoff)
+    run('node','--input-type=module','-e',r'''
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const {nativeQueueFiles}=await import(process.argv[1]);
+const tape=JSON.parse(fs.readFileSync(process.argv[2]));
+const names=['A.mp4','B.mp4','VB02.mp4','VB03.mp4','VB04.mp4'];
+const files=names.map(name=>({name,size:fs.statSync(process.argv[3]+'/'+name).size})).reverse();
+assert.deepEqual(nativeQueueFiles(tape,files).map(f=>f.name),names);
+assert.equal(nativeQueueFiles(tape,files.slice(1)),null);
+files[0].size++;
+assert.equal(nativeQueueFiles(tape,files),null);
+''', (ROOT/'lab/videobench/result-store.js').as_uri(), root/'transfer.json', export)
+    print('PASS native queue to shared player, ordered slot grants, cues, cancel, tamper and stale handoff refusal')
 
 
 def test(root, args):

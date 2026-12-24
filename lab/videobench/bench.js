@@ -10,7 +10,7 @@ import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './sc
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
 import { mountConsole, readout } from './console.js?v=evidence030';
-import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder } from './result-store.js?v=studio023';
+import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles } from './result-store.js?v=studio024';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio023';
 import { mountVmaf } from './quality.js?v=stable020';
 import { loadFeed, validateFeedURL } from './feed.js';
@@ -510,9 +510,11 @@ async function switchVariant(index) {
         if (desktop) variants[activeVariant].levels = [$('range-b').value,$('crop-b').value];
     }
     const item = variants[index];
+    const reviewOpen=item.review && $('tape-review').querySelector('details')?.open;
     activeVariant = index;
     deckId.b = item.id;
     choose('b',item.file);
+    if (item.review && queuePairs.get(localFiles.a)?.has(item.file)) item.review(reviewOpen);
     $('start-b').value = item.cue;
     if (desktop && item.levels) [$('range-b').value,$('crop-b').value]=item.levels;
     if (desktop && item.scan && item.scan!=='off') {
@@ -3628,15 +3630,21 @@ function mountMacTapes() {
         const items=Array.from(input.files);
         input.value='';
         if (!tape || task || result || sides.some(s=>files[s])) return;
-        const {settings,decks}=tape;
-        const source=decks.map(d=>items.find(f=>f.name===d.side.toUpperCase()+'.'+d.ext && f.size===d.bytes));
-        if (source.some(f=>!f) || items.length!==source.length) {
+        const {settings,decks,queue}=tape;
+        const source=queue?nativeQueueFiles(tape,items):
+            decks.map(d=>items.find(f=>f.name===d.side.toUpperCase()+'.'+d.ext && f.size===d.bytes));
+        if (!source || source.some(f=>!f) || items.length!==source.length) {
             status('Tape files changed. Open the original folder again.',true);
             return;
         }
         const run=settings.run;
         const safeLabel=d=>d.label.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128);
-        if (run) {
+        if (queue) {
+            // Selecting A first clears native B slots on an empty window.
+            select('b',source.slice(1));
+            select('a',[source[0]]);
+            display('name-a',safeLabel(decks[0]));
+        } else if (run) {
             if (tape.format!=='groovy-tape/2' || decks.map(d=>d.side).join(',')!=='a,b1,b2' ||
                 ![0,1].includes(run.active) || run.tracks?.length!==2 || run.recipe?.variants?.length!==2) {
                 status('This experiment is incomplete. The current decks are unchanged.',true);
@@ -3670,6 +3678,11 @@ function mountMacTapes() {
         }
         sides.forEach((s,i)=>{$('start-'+s).value=String(settings.startMs[i]/1000)});
         $('span').value=settings.lengthMs==null?'':String(settings.lengthMs/1000);
+        if (queue) {
+            tapeShelf.bindReceipt(source[0],source.slice(1),queue,settings);
+            sync();
+            return;
+        }
         if (run) {
             encodePair={recipe:run.recipe};
             run.tracks.forEach(({preview,readings,elapsedMs},i)=>{
@@ -4466,11 +4479,12 @@ function mountTapes() {
     // from filenames, a draft recipe, or two manually selected files.
     // The queue export is a local archive. Reopening must never start an
     // encoder, create a live score or change the current pair on a bad import.
-    function renderReceipt(review,settings) {
+    function renderReceipt(review,settings,expanded=false) {
         const box=$('tape-review');
         const details=el('details','');
+        details.open=expanded;
         const preview=settings.preview;
-        const line=preview?coverageLine(preview):'no saved comparison';
+        const line=review.queue_sha256?'worker export':preview?coverageLine(preview):'no saved comparison';
         details.append(el('summary','TapeDeck · '+review.variant+' · '+line));
         details.append(el('p','Saved cues · A '+settings.startMs[0]/1000+' s · B '+settings.startMs[1]/1000+
             ' s · '+(settings.lengthMs==null?'to end':settings.lengthMs/1000+' s')+'. Compare to measure the open files.'));
@@ -4480,7 +4494,7 @@ function mountTapes() {
                     .map(k=>k+' on '+sides.filter((s,i)=>preview[k][i]).join(', ').toUpperCase())].filter(Boolean);
             if(flags.length) details.append(el('p','Capture notes · '+flags.join(' · ')));
         }
-        details.append(el('strong','Encoding history · '+review.tracks.length+' variants'));
+        details.append(el('strong','Encoding history · '+review.tracks.length+(review.tracks.length===1?' variant':' variants')));
         for(const [i,t] of review.tracks.entries()) {
             const settings=review.recipe?.variants[i];
             const row=[t.id===review.variant?t.id+' · open':t.id,
@@ -4492,9 +4506,26 @@ function mountTapes() {
         }
         if(review.history.length)details.append(el('p','Saved reviews · '+
             review.history.map(h=>h.variant+' ('+h.pairs+' pairs)').join(' · ')));
-        details.append(el('small','Tape '+review.tape_id.slice(0,12)+' · Both open files match this export. Other tracks are listed from the receipt.'));
+        details.append(el('small',review.queue_sha256?
+            'All recordings match Queue.json · '+(review.pinned?'Checked against supplied SHA-256 ':'Folder SHA-256 ')+review.queue_sha256:
+            'Tape '+review.tape_id.slice(0,12)+' · Both open files match this export. Other tracks are listed from the receipt.'));
         box.replaceChildren(details);
         box.hidden=false;
+    }
+    function bindReceipt(master,outputs,review,settings) {
+        queuePairs.set(master,new WeakSet(outputs));
+        // Reuse the ordinary B slots and their parked comparisons. The
+        // receipt follows the selected encode only with its own master.
+        if (outputs.length>1) for (const [i,item] of variants.entries()) {
+            const id=review.tracks[i].id, spec=review.recipe.variants[i];
+            item.title=id+' · '+(spec.crf!=null?'CRF '+spec.crf:spec.bitrate_kbps+' kb/s')+' · '+spec.preset;
+            item.review=expanded=>renderReceipt({...review,variant:id},settings,expanded);
+            labelVariant(item,false);
+        }
+        renderReceipt(review,settings);
+        $('tab-report').click();
+        status(outputs.length>1?'Verified '+outputs.length+' encodes. Switch on deck B and compare each with the master.':
+            'Reopened '+review.variant+' with verified files and saved cues. Open TapeDeck in Report for the recipe and previous measurements.');
     }
     const picker=$('library-files'), folder=$('library-folder');
     $('library-open').hidden=!!desktop;
@@ -4506,29 +4537,33 @@ function mountTapes() {
         input.value='';
         if(!chosen.length || desktop)return;
         work(async()=>{
-            message('Checking both recordings and the saved results locally…');
+            message('Checking recordings and settings locally…');
             const ticket=++generation;
+            const pin=$('library-pin').value.trim().toLowerCase();
             let verified;
             try {
-                verified=await verifyTapeFolder(chosen);
+                verified=await verifyTapeFolder(chosen,{pin,progress:(n,total)=>{
+                    if (ticket!==generation || !dialog.open) throw new Error('Cancelled.');
+                    message('Checking recording '+n+' of '+total+'…');
+                }});
             } catch(error) {
-                message('Could not open that export. '+(error?.message || 'Choose both media files, Tape.json and Review.json together.'));
+                if (ticket===generation && dialog.open)
+                    message('Could not open that export. '+(error?.message || 'Choose one complete export.'));
                 return;
             }
             if(ticket!==generation || !dialog.open || task)return;
-            const {tape,review,media}=verified;
+            const {tape,review,media,outputs}=verified;
+            if (review.queue_sha256) review.pinned=!!pin;
             const {settings}=tape;
             const card={originalFiles:true,decks:'ab',title:'TapeDeck '+review.variant,
                 a:String(settings.startMs[0]/1000),b:String(settings.startMs[1]/1000),
                 span:settings.lengthMs==null?'':String(settings.lengthMs/1000)};
-            if(!await restore(media,card))return;
-            queuePairs.set(media.a,new WeakSet([media.b]));
-            renderReceipt(review,settings);
-            $('tab-report').click();
-            status('Reopened '+review.variant+' with verified files and saved cues. Open TapeDeck in Report for the recipe and previous measurements.');
+            if(!await restore(media,card,outputs))return;
+            $('library-pin').value='';
+            bindReceipt(media.a,outputs,review,settings);
         });
     };
-    async function restore(media,card) {
+    async function restore(media,card,queueOutputs) {
         const run=card.run;
         let outputs;
         if (run || media?.other) {
@@ -4574,7 +4609,7 @@ function mountTapes() {
                     return track;
                 })};
             } else {
-                select(k,[restored[k]]);
+                select(k,k==='b' && queueOutputs ? queueOutputs : [restored[k]]);
                 $('start-'+k).value = card[k];
             }
         }
@@ -4750,8 +4785,9 @@ function mountTapes() {
     open.onclick = quick.onclick = showShelf;
     new MutationObserver(controls).observe($('demo'),{attributes:true,attributeFilter:['disabled']});
     if (/^#(shelf|tape-(alpine|current|orbit)|saved-[a-f0-9-]{36})$/.test(location.hash)) showShelf();
+    return {bindReceipt};
 }
-mountTapes();
+const tapeShelf=mountTapes();
 function openChecks() {
     if (['#analyzers','#gsi'].includes(location.hash) && !document.querySelector('dialog[open]')) {
         $('options-open').click();

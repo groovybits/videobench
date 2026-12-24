@@ -23,11 +23,21 @@ localPlayer(async (page,file)=>{
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(message) {
             window.requests.push(message);
             if (message.op==='select') return true;
+            if (message.op==='openLocalTape') return true;
             if (message.op==='encode') throw Error('Stopped at mock encoder');
             throw Error('Unexpected native operation '+message.op);
         }}}};
     });
     const operations=()=>page.evaluate(()=>window.requests.filter(m=>m.op!=='select'));
+    // The app owns a native folder chooser and video file grants. Keep
+    // ordinary browser uploads out of the native File menu handoff.
+    await page.reload();
+    await (await q('show-tapes').isVisible()?q('show-tapes'):q('quick-tapes')).click();
+    assert(await q('library-open').isHidden());
+    assert.match(await q('mac-tapes').innerText(),/switch encodes on deck B/);
+    await q('mac-open-tape').click();
+    await q('tape-window').waitFor({state:'hidden'});
+    assert.deepEqual(await operations(),[{op:'openLocalTape'}]);
     async function reopen() {
         await page.reload();
         await q('native-tape-input').waitFor({state:'attached'});

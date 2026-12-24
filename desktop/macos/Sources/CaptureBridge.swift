@@ -266,16 +266,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     func prepareTape(_ tape: Tape.Opened) -> Bool {
-        let files = tape.picks
         guard !isActive, encoding == nil, quality == nil, decks.isEmpty, pending.isEmpty,
-              variants.isEmpty, files.allSatisfy({ $0.current })
+              variants.isEmpty, let grants = tape.grants
         else { return false }
-        if let run = tape.manifest.settings.run {
-            guard files.count == 3 else { return false }
-            pending = [files[0]]
-            variants = Array(files.dropFirst())
-            tapePair = Tape.PairGrant(tape, run:run)
-        } else { pending = files }
+        pending = grants.pending
+        variants = grants.variants
+        tapePair = tape.manifest.settings.run.map { Tape.PairGrant(tape, run:$0) }
         return true
     }
 

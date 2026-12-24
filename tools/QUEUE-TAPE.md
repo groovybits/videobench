@@ -9,15 +9,25 @@ python3 -IB tools/queue-tape.py verify take-01
 
 Keep the printed `sha256` separately. It identifies the exact `Queue.json` from export and binds the original source, the saved sweep and all encodes. Supply this value as `--sha256 "$PIN"` when verifying or opening a restored copy. Without the pin you trust the folder's own index.
 
-**On Mac**, choose **File → Open Local Tape** and select `take-01` for the master and first variant. To open the third encode instead, choose its ID from the list returned by verify and create a new pair.
+## Switch encodes in the browser
+
+1. In VideoBench, choose **TapeDeck**. If you kept the export digest separately, expand **Check a worker export** and paste it before opening the folder. Without it, the browser checks consistency against the selected index only.
+2. Choose **Open folder…** and select `take-01`. If your browser lacks a folder picker, choose **Select files…** and select all the files together. Use the complete export including `Queue.json`. The browser checks the recipe, cues, master and each encode before replacing the decks. The limit is 256 MiB per recording.
+3. Select an encode on deck B and press **Compare clips**. Switch back to a measured slot to reopen its comparison and position in this session. **Report → TapeDeck** shows the selected variant, settings and worker attempts. Changing the source or analysis settings invalidates affected results.
+
+Opening the export runs no new encodes and writes nothing to your library. Use the native importer below for an archived revision with a tape ID and review history.
+
+## Open on Mac
+
+Choose **File → Open Local Tape** and select `take-01`. The app verifies the complete export against its local index and opens a new window. Switch encodes on deck B. The old window keeps its current decks. Use the CLI with `--sha256 "$PIN"` before opening a restored folder if you have the separate export digest.
+
+To create a folder with only the master and third encode, choose its ID from the list returned by verify and create a new pair.
 
 ```sh
 python3 -IB tools/queue-tape.py open take-01 VB03 review-03 --sha256 "$PIN"
 ```
 
 Open `review-03` using the same Mac menu. The existing `groovy-tape/1` reader opens a single A/B pair at a time. A starts at the recipe's original offset and B starts at zero. The stored length follows the recipe. Compare the decks to compute fresh measurements. The export carries no invented matches or quality scores.
-
-**In a browser**, select `A.mp4` and `B.mp4` from the pair folder and set Start A and the analysis length from `sweep.json`. Start B at zero. Keep that settings file to run another experiment. Only an explicit new job runs an encoder.
 
 ## Keep a portable copy
 
@@ -43,7 +53,7 @@ tapedeck verify ./library "$TAPE_ID"
 tapedeck open ./library "$TAPE_ID" VB02 ./pair-02
 ```
 
-In browser VideoBench choose **TapeDeck → Open folder…** and select `pair-02`. Alternatively use **Select four files…** for both recordings, `Tape.json` and `Review.json` together. The browser checks the files and restores the cues. Open **Report → TapeDeck** for the recipe and available measurements. The pair reader accepts MP4, MOV and WebM up to 256 MiB per file. Keep the tape ID separately so you can identify the intended revision.
+In browser VideoBench choose **TapeDeck → Open folder…** and select `pair-02`. Alternatively use **Select files…** for both recordings, `Tape.json` and `Review.json` together. The browser checks the files and restores the cues. Open **Report → TapeDeck** for the recipe and available measurements. The pair reader accepts MP4, MOV and WebM up to 256 MiB per file. Keep the tape ID separately so you can identify the intended revision.
 
 To add a measurement, open the pair on the Mac, run a comparison and use **TapeDeck → Save local tape…** to save the measured A/B folder as `measured-02`. Record it against the same variant.
 

@@ -928,6 +928,9 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #tape-review p{margin:6px 0}
 #tape-window #library-open{padding:4px 14px 12px;margin:12px 0;background:#122b32;border-radius:7px}
 #tape-window #library-open .save-line{justify-content:flex-start}
+#library-open details{margin-top:10px}
+#library-open summary{color:var(--aqua);font:600 .85rem/1.4 system-ui;cursor:pointer}
+#library-pin{width:100%;box-sizing:border-box;border:1px solid #627d87;border-radius:6px;padding:9px;background:#081116;color:white;font:1rem var(--mono)}
 #report-run:not([hidden]){display:grid;gap:5px;margin:0 0 9px;border-left:3px solid #ffb385;background:#10242b;border-radius:4px;padding:8px 10px;color:#cae1e5;font:500 .77rem/1.45 var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #report-run strong{color:#9fe9d5}
 #extra-report{display:grid;gap:4px;margin-bottom:9px}

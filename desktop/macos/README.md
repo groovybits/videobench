@@ -22,6 +22,8 @@ The Mac app wraps the [shared VideoBench player](../../lab/videobench/) in a Swi
 
 Use **TapeDeck** to open a local tape folder or save the active selection, just as in the File menu. To keep a measured A/B comparison alongside the recipe and worker readbacks, [record a new TapeDeck revision](../../tools/QUEUE-TAPE.md#reopen-a-verified-comparison). **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
 
+For a complete [worker export](../../tools/QUEUE-TAPE.md#open-on-mac), choose **Open local tape…** on the folder containing `Queue.json`. After the app checks the recipe and all recording hashes against that index, a new window opens with the master on A and up to six encodes on B. Switch B to compare each rendition. To authenticate a restored index against a separate export digest, verify it before opening. The app’s own two-encode experiments still open both slots together.
+
 ## Monitor a live transport stream
 
 In the Mac app, switch from **File** to **Live** in the title bar or choose **File → Live Input** (⌘L). File is the default. Switching modes pauses file playback and keeps the decks. No socket opens until you choose **Start capture**.

@@ -124,6 +124,48 @@ enum Tape {
     struct Opened {
         let manifest: Manifest
         let picks: [Pick]
+        var queue: WorkerReview? = nil
+        var checks: [Pick] = []
+
+        // Only typed settings and numeric readback cross the bridge. A disk
+        // manifest alone can never opt itself into a multi-encode handoff.
+        struct Transfer: Encodable {
+            let format: String
+            let settings: Settings
+            let decks: [Deck]
+            let queue: WorkerReview?
+        }
+        var transfer: Transfer {
+            Transfer(format:manifest.format, settings:manifest.settings, decks:manifest.decks, queue:queue)
+        }
+        var current: Bool { (checks + picks).allSatisfy { $0.current } }
+        // Grant slots once, after verification and only to the empty target
+        // window. A simple pair still uses two ordinary pending selections.
+        var grants: (pending:[Pick], variants:[Pick])? {
+            let count = queue?.tracks.count ?? (manifest.settings.run != nil ? 2 : 0)
+            guard current, picks.count == (count == 0 ? manifest.decks.count : count + 1)
+            else { return nil }
+            return count > 1 ? ([picks[0]], Array(picks.dropFirst())) : (picks, [])
+        }
+    }
+
+    struct WorkerTrack: Codable {
+        let id, codec, sha256, manifest_sha256: String
+        let bytes, width, height, frames, attempts: Int
+        let elapsed_ms: Int?
+    }
+    struct WorkerReview: Encodable {
+        let tracks: [WorkerTrack]
+        let recipe: Recipe
+        let queue_sha256: String
+        let variant = "VB01"
+        let history: [Int] = []
+    }
+    private struct WorkerIndex: Decodable {
+        struct Master: Decodable { let sha256: String; let bytes: Int }
+        let schema, sweep_sha256: String
+        let source: Master
+        let variants: [WorkerTrack]
     }
 
     static let manifestLimit = 4 * 1024 * 1024
@@ -259,6 +301,51 @@ enum Tape {
         return (meta,data)
     }
 
+    // Queue.json indexes a complete export. Derive every member from the
+    // numeric slot, never from a manifest path. Keep metadata out of grants.
+    private static func worker(_ root: URL, manifest: Manifest, names: Set<String>) throws
+        -> (WorkerReview, [Pick], [Deck]) {
+        let (index, raw) = try readManifest(root, name:"Queue.json", limit:65536)
+        let (sweep, settings) = try readManifest(root, name:"sweep.json", limit:8192)
+        func hash(_ bytes: Data) -> String {
+            SHA256.hash(data:bytes).map { String(format:"%02x",$0) }.joined()
+        }
+        guard let queue = try? JSONDecoder().decode(WorkerIndex.self,from:raw),
+              queue.schema == "videobench.queue-tape.v1", hash(settings) == queue.sweep_sha256,
+              let recipe = try? JSONDecoder().decode(Recipe.self,from:settings),
+              recipe.schema == "videobench.sweep.v1", (0...2147483647).contains(recipe.start_seconds ?? 0),
+              (1...6).contains(queue.variants.count), queue.variants.count == recipe.variants.count,
+              manifest.format == "groovy-tape/1", manifest.settings.sides == ["a","b"],
+              manifest.settings.preview == nil, manifest.settings.experiment == nil,
+              manifest.settings.startMs == [(recipe.start_seconds ?? 0)*1000,0],
+              manifest.decks.map(\.ext) == ["mp4","mp4"],
+              manifest.decks.map(\.label) == ["master.mp4","VB01.mp4"],
+              manifest.decks.map(\.bytes) == [queue.source.bytes,queue.variants[0].bytes],
+              manifest.decks.map(\.sha256) == [queue.source.sha256,queue.variants[0].sha256]
+        else { throw Failure.invalid }
+        let length: Int?
+        switch recipe.seconds {
+        case .end: length = nil
+        case .seconds(let n): length = n*1000
+        }
+        guard manifest.settings.lengthMs == length else { throw Failure.invalid }
+        var members = manifest.decks
+        for (i,v) in queue.variants.enumerated() {
+            let slot = String(format:"VB%02d",i+1)
+            let track = Run.Track(width:v.width,height:v.height,frames:v.frames,codec:v.codec,
+                                  sha256:v.sha256,elapsedMs:v.elapsed_ms)
+            guard v.id == slot, v.attempts > 0, track.valid, recipe.variants[i].valid(for:track),
+                  v.manifest_sha256.count == 64, v.manifest_sha256.allSatisfy({ $0.isHexDigit })
+            else { throw Failure.invalid }
+            if i > 0 {
+                members.append(Deck(side:slot,label:slot+".mp4",ext:"mp4",bytes:v.bytes,sha256:v.sha256))
+            }
+        }
+        guard names == Set(members.map(\.filename) + ["Queue.json","sweep.json","Tape.json"])
+        else { throw Failure.invalid }
+        return (WorkerReview(tracks:queue.variants,recipe:recipe,queue_sha256:hash(raw)),[index,sweep],members)
+    }
+
     static func reopen(_ directory: URL, progress: Progress) throws -> Opened {
         guard directory.isFileURL else { throw Failure.invalid }
         try check(progress)
@@ -266,9 +353,18 @@ enum Tape {
         let (meta,data) = try readManifest(root, name:"Tape.json", limit:manifestLimit)
         guard let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
               manifest.valid else { throw Failure.invalid }
-        progress.totalUnitCount = try checkedSize(manifest.decks.map { $0.bytes })
+        var checks = [meta], members = manifest.decks
+        var review: WorkerReview?
+        let names = Set(try FileManager.default.contentsOfDirectory(atPath:root.path)).subtracting([".DS_Store"])
+        if names.contains("Queue.json") || names.contains(where: { $0.hasPrefix("VB0") && $0.hasSuffix(".mp4") }) {
+            let (queue,metadata,decks) = try worker(root,manifest:manifest,names:names)
+            review = queue
+            checks += metadata
+            members = decks
+        }
+        progress.totalUnitCount = try checkedSize(members.map { $0.bytes })
         var picks = [Pick]()
-        for deck in manifest.decks {
+        for deck in members {
             guard formats.contains(deck.ext), !deck.label.isEmpty, deck.label.utf8.count <= 1024,
                   !deck.label.contains("/"), deck.sha256.count == 64 else { throw Failure.invalid }
             let file = try member(root, deck.filename, label: deck.label)
@@ -277,8 +373,9 @@ enum Tape {
             picks.append(file)
         }
         try check(progress)
-        guard meta.current, picks.allSatisfy({ $0.current }) else { throw Failure.changed }
-        return Opened(manifest: manifest, picks: picks)
+        let opened = Opened(manifest:manifest,picks:picks,queue:review,checks:checks)
+        guard opened.current else { throw Failure.changed }
+        return opened
     }
 }
 
