@@ -138,36 +138,61 @@ def generated(seconds):
 class Tests(unittest.TestCase):
     def test_srt_library_selection(self):
         app = runpy.run_path(str(APP))
-        full = '/opt/homebrew/Cellar/ffmpeg-full/9/lib/libavformat.63.1.101.dylib'
-        basic = full.replace('ffmpeg-full', 'ffmpeg')
+        full = Path('/opt/homebrew/Cellar/ffmpeg-full/9/lib/libavformat.63.1.101.dylib')
+        basic = Path(str(full).replace('ffmpeg-full', 'ffmpeg'))
+        preferred = Path('/opt/homebrew/opt/ffmpeg-full/lib/libavformat.dylib')
+        fallback = Path('/opt/homebrew/opt/ffmpeg/lib/libavformat.dylib')
+        # The receiver also resolves its own location to detect an app bundle.
+        # Keep that lookup independent of the two Homebrew library choices.
+        links = {preferred: full, fallback: basic}
+
+        def resolve(path, *, strict=False):
+            if path == APP:
+                return APP
+            self.assertTrue(strict)
+            return links[path]
+
         supported = mock.Mock()
         supported.avio_find_protocol_name.return_value = b'srt'
         with (mock.patch.object(sys, 'platform', 'darwin'),
               mock.patch.object(app['os'], 'uname', return_value=mock.Mock(machine='arm64')),
-              mock.patch.object(Path, 'resolve', autospec=True) as resolve,
+              mock.patch.object(Path, 'resolve', resolve),
               mock.patch.object(Path, 'is_file', return_value=True),
               mock.patch.object(app['c'], 'CDLL') as load):
-            resolve.side_effect = [Path(full)]
             load.return_value = supported
             self.assertIs(app['avio'](), supported)
-            load.assert_called_once_with(full)
-            resolve.assert_called_once_with(
-                Path('/opt/homebrew/opt/ffmpeg-full/lib/libavformat.dylib'), strict=True)
+            load.assert_called_once_with(str(full))
 
-            resolve.side_effect = [Path(full), Path(basic)]
+            load.reset_mock()
             load.side_effect = [OSError(), supported]
             self.assertIs(app['avio'](), supported)
-            load.assert_called_with(basic)
+            self.assertEqual(load.call_args_list, [mock.call(str(full)), mock.call(str(basic))])
 
             # Refuse a link escaping its formula even if the library exists.
             # An unloadable final choice must be classified as unavailable.
-            resolve.side_effect = [Path('/tmp/libavformat.dylib'), Path(basic)]
+            links[preferred] = Path('/tmp/libavformat.dylib')
             load.reset_mock()
             load.side_effect = OSError()
             with self.assertRaises(app['Stop']) as fault:
                 app['avio']()
-            load.assert_called_once_with(basic)
+            load.assert_called_once_with(str(basic))
             self.assertEqual(fault.exception.args, (3,))
+
+    def test_mac_bundle_uses_only_its_own_srt_library(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(sys, 'platform', 'darwin'):
+            contents = Path(folder).resolve() / 'Test.app/Contents'
+            script = contents / 'Resources/Receivers/sample.py'
+            script.parent.mkdir(parents=True)
+            script.write_bytes(APP.read_bytes())
+            libraries = runpy.run_path(str(script))['avformat_libraries']
+            self.assertEqual(list(libraries()), [])
+            lib = contents / 'Frameworks/libgvbavformat.dylib'
+            lib.parent.mkdir()
+            lib.touch()
+            self.assertEqual(list(libraries()), [str(lib)])
+            lib.rename(lib.with_suffix('.other'))
+            lib.symlink_to(lib.with_suffix('.other'))
+            self.assertEqual(list(libraries()), [])
 
     def request(self, kind, source, code, flags=('--connect',), existing=False):
         with tempfile.TemporaryDirectory() as folder:

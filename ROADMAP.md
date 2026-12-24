@@ -42,7 +42,43 @@ The [release checklist](RELEASE.md) covers five workflows. The 386 native compar
 | 4 · Recover from interruptions | Restart a worker during four encodes, recover the batch once, then load the variants. Upgrade from the signed-off 0.4.0 archive and rehearse rollback with the original tape and results intact. |
 | 5 · Deliver the suite | Follow the public setup and recovery instructions. Check privacy, accessibility, notices, support links, installers, both container architectures and the model-free path. Publish one tested set across GitHub, Labs, Mac, the registry, Homebrew and crates.io. Document the mobile browser workflow and native iOS feasibility. |
 
-**After 0.5.0** · First, improve practical matching on representative recordings and protect every verified pair. Report wrong matches, misses and untested intervals separately. Keep genuinely ambiguous pictures unresolved. Then expand storage and station workflows.
+### 0.6 · Field testing and everyday reliability
+
+**In progress.** Start with the released [0.5.0 build](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0). Work through the twelve cases below. Record the first failing step, fix it and replay the same input. The rows are work items within one milestone. Their order can change if a recording is lost, a score is misleading or an ordinary workflow is blocked.
+
+| ID | Use the studio | What establishes a pass |
+| --- | --- | --- |
+| F1 | Open a 30–60 second portrait, variable-rate HEVC recording with AAC. Encode at two rates, compare, run offline VMAF and reopen in phone-sized WebKit and Chromium. | Orientation and timestamps survive. Each rendition reopens with the right summary. State when audio or HDR conversion is unavailable. |
+| F2 | Compare a conversation, fast sports, a dark scene and fine text. Use an identical control, an encode and a known one-frame omission. | Check frame identity against the decoded originals. Explain sampling gaps, retain the intentional omission and keep audio audible when stepping back into playback. |
+| F3 | Take a single-program TS and a multiplex through Mac and browser. Switch programs and available audio tracks, encode, then return to the first. | Preview, output, PID map and report follow the selection. Verify the saved output by decoding it, including any promised audio. |
+| F4 | Receive paced UDP, multicast and RTP. Introduce a late packet, a repeat, a missing packet and a burst separately. | Compare sender and receiver logs. Inspect arrival spacing, RTP sequence gaps, late packets and TS continuity separately. Identify unavailable counters. |
+| F5 | Receive SRT on Mac and in the published container. Interrupt the sender and restart it. | Report the stop or retry, bound the wait, reopen the sample and check for a duplicated prefix. Keep an existing file intact. |
+| F6 | Sample rolling HLS and RTSP. Interrupt a segment or session. Try unsupported master playlists and separate camera tracks. | A supported sample reopens with the expected program and clocks. An unsupported input explains the limitation. A failed retry leaves no partial success. |
+| F7 | Run four variants on two workers using the published image. Interrupt one job, retry and restore the experiment. | Four distinct verified outputs, no duplicated jobs. Keep the reference, settings and results associated with the right variant. |
+| F8 | Save locally, back up to a disposable MinIO store and restore to a fresh library. Try a changed source, an interrupted upload and low disk space. | Compare media digests and saved readings. Explain any omitted measurements. Protect the originals and allow a safe retry. |
+| F9 | Play, scrub, step, expand and return to the console. Switch A/B audio across gaps, then switch variants and reopen the report. | No stale values, silent jumps or controls hidden at narrow widths. Test the installed Mac app and desktop and mobile browser layouts. |
+| F10 | Ask about compression, transport and sync with no model, a small local writer and a larger writer. Repeat with missing evidence. | Answers preserve values, units and deck identities. An unavailable reading remains unknown. Check privacy, cancellation and the measured fallback. |
+| F11 | Replay the same material while changing one setting at a time. | Record the quality, processing time, memory and failure rate. Repeat the best candidate on a different source before changing a default. |
+| F12 | Recover verified originals after heavy compression, frame-rate conversion and deinterlacing. | Rust CLI and the Rust-backed FFmpeg filter agree in both directions. Preserve every verified match with no additional false or duplicate pairs. Keep uncertain pictures unscored. |
+
+**First live check.** Short generated UDP and SRT streams each preserved 50 pictures and 987 TS packets on loopback. The RTP control reported an injected sequence gap. Generated HLS and RTSP samples and retry checks passed. The Mac library test now distinguishes the installed app from Homebrew. Longer runs, real network conditions and the full operator workflow remain open. These checks do not close F4–F6.
+
+**How to tune.** Begin with defaults and save a reproducible control. For file work compare source size, 1080p and 720p where applicable, then bitrate, GOP length, rate handling and audio policy separately. Inspect matched-picture quality alongside coverage, file size and elapsed time. For live work begin with 5, 15 and 30 second windows, vary one sender condition at a time and log acquisition time, receive rate, continuity, timing and recovery. Use repeated windows to find resource growth. Test a continuous session separately when supported. Run VMAF only on finished files and only on request.
+
+**How to count.** Track the twelve workflows as passed, blocked, failed or untested. Keep field observations separate from the [386 fixed comparisons](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md). Use the 176 development cases for changes and reserve the 210 evaluation cases for the coordinated candidate. Count correct pairs, wrong pairs, missed originals and untested ranges separately. A recording without verified ground truth can expose a bug but cannot establish accuracy. Publish only reusable, cleared examples.
+
+### After the field pass
+
+These are proposed milestones. Each starts from a working operator task.
+
+| Target | Demonstration |
+| --- | --- |
+| 0.7 · TapeDeck history and repeatable experiments | Restore earlier measurements beside newer ones for every rendition, compare recipes and rerun a selected encode locally or with queue workers. |
+| 0.8 · Broadcast and streaming exchange | Convert a selected service to HLS and back. Verify clocks, audio, captions, SCTE-35, metadata and return paths. Report any loss. |
+| 0.9 · Station rehearsal | Schedule and record a program, break, slate and live return. Rehearse standby alignment, handoff and failure recovery. Verify the as-run log before any transmission. |
+| 1.0 · Installation and recovery | Repeat the main workflows from a clean install and a restored library. Verify supported platforms, upgrade, rollback and operator documentation. |
+
+Keep managed cloud capacity, CDN rollout, store distribution and paid options as separate decisions. Track local model improvements, guided experiments and reversible editing against the same recordings and measurements.
 
 * **Saved results on every tape.** Keep a versioned results history per master and rendition, with the media identity, analysis window, settings, scores, pair map, exclusions, audio and transport measurements, ratings and review notes. Label missing, skipped and outdated readings. Restore a read-only report without rerunning the job. Reanalyze into a new revision and verify local and private S3 recovery. Saving a tape should never send a conversation or private media elsewhere without a choice.
 * **Station playout.** Start with the [rundown rehearsal](#one-media-library-for-broadcast-and-streaming). Live transmission, managed encoder fleets, CDN deployment, store distribution and paid options remain separate follow-ups.
