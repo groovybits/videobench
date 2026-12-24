@@ -49,8 +49,20 @@ assert.equal(created,0,'must not start downloads');
 state='available';
 assert.equal(await browserAnswer(ask,facts),answer);
 assert(seen.includes(ask) && seen.includes(facts));
-assert.equal(await browserAnswer('',facts),answer);
-assert(seen.includes('Summarize the results.'));
+reply='Review motion and texture before choosing a smaller copy.';
+assert.equal(await browserAnswer('',facts),facts+' '+reply);
+assert(seen.includes('one specific check') && !seen.includes('3150'));
+const demo='Preview matched 23 pairs. Relative A/V drift estimate. Largest relative change +125.0 ms.';
+reply='The largest relative change in frame rate is +125.0 ms.';
+assert.equal(await browserAnswer('',demo),null);
+assert.equal(await browserAnswer('Explain the drift.',demo),null);
+reply='Check the relative timing of the soundtracks at the beginning and end.';
+assert.equal(await browserAnswer('',demo+'\nAdditional report detail.'),demo+' '+reply);
+reply='Unpaired pictures do not prove dropped frames.';
+assert.equal(await browserAnswer('What do these gaps mean?','Unpaired pictures.'),reply);
+reply=answer;
+assert.equal(await browserAnswer('',facts,undefined,'plain','Explain the file rate.'),answer);
+assert(seen.includes('Summarize the results.') && seen.includes(facts));
 for (reply of ['Invented 38%.','<p>Unsafe</p>','https://example.invalid/',null,' '.repeat(12),'x'.repeat(1201)]) {
     assert.equal(await browserAnswer(ask,facts),null);
 }

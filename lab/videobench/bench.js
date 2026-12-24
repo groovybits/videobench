@@ -1,7 +1,7 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio051';
 import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio051';
-import { missingReading, previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio052';
+import { missingReading, previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio053';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
@@ -1989,7 +1989,10 @@ function updateOverview() {
         const answer=await writeReport('',facts,null,job.controller.signal).catch(()=>null);
         if (autoWrite!==job || job.result!==result || job.controller.signal.aborted) return;
         job.done=true;
-        note.textContent=answer?'Written by '+name+' · '+style+' · '+answer:
+        const lead=reportOverview(data);
+        const mixed=lead && answer?.startsWith(lead+' ');
+        note.textContent=answer?(mixed?'Interpretation by ':'Written by ')+name+' · '+style+' · '+
+            (mixed?answer.slice(lead.length+1):answer):
             'No usable summary from '+name+'. '+(modelIssue() || 'Check Models.')+' The measured results are above.';
         if (answer) linkSources(note,data);
     },500);
@@ -2193,7 +2196,7 @@ async function explainReadings(event,rev,signal,question) {
     } else if (!signal.aborted && writing) {
         answer=written || fallback;
         const lead=reportOverview(evidence);
-        const label=lead && written?.startsWith(lead+' ')?'Measured results with a suggested check by ':'Written by ';
+        const label=lead && written?.startsWith(lead+' ')?'Measured results with an interpretation by ':'Written by ';
         status.textContent=written?label+source+'. Check the interpretation against the measured report.':
             'No usable answer from '+source+'. Showing measurements. '+(modelIssue() || 'Check Models or try a shorter question.');
     } else if (!signal.aborted && summary) {

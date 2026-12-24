@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 0.5.3 · Perception Studio 0.5.0
+
+* Default summaries keep the measured values and ask the built-in browser or Apple writer for an interpretation and a suggested check. A custom prompt or a typed question still uses the complete set of report readings.
+* Reject answers that confuse A/V timing in milliseconds with frame rate. Keep the measured report available if a writer cannot produce a usable answer.
+
 ## VideoBench 0.5.2 · Perception Studio 0.5.0
 
 * Ask questions or summarize measurements in the public player with a [paired Ollama computer](tools/PAIRED-NOTES.md). A trusted private HTTPS helper and one-time code are required. TinyBERT searches existing notes.

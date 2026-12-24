@@ -141,12 +141,38 @@ function ollamaPrompt({model,question,evidence,style,instructions},size=''){
         {role:'user',content:'Question: '+(question.trim() || 'Summarize the results.')+'\nMeasured evidence:\n'+facts}];
     return {messages,grounded,transport,lead};
 }
+// For a one-tap summary, keep the exact first line of the report in the UI.
+// Ask the built-in writer to interpret it without regenerating its numbers.
+function localPrompt(question,evidence,instructions) {
+    const lead=evidence.split('\n',1)[0];
+    if (question.trim() || instructions.trim() || !lead || lead.length>850) return {question,evidence};
+    const context=[];
+    if (lead.includes('average file bitrate')) {
+        const direction=lead.includes('lower than')?'lower than':lead.includes('higher than')?'higher than':'about the same as';
+        context.push('The whole-file rate for B is '+direction+' A, including audio and container overhead.');
+    }
+    if (lead.includes('Preview matched')) context.push(lead.includes('Preview matched 0 pairs')?
+        'The preview had no verified matches.':'The preview has aligned pictures.');
+    if (lead.includes('Unpaired pictures')) context.push('Some pictures have no verified partner. The cause is unknown.');
+    if (lead.includes('VMAF NEG averaged')) context.push('The quality measurement covers matched pictures only.');
+    if (lead.includes('Relative A/V drift estimate.')) context.push('The audio and picture comparison measures relative timing changes between the recordings.');
+    if (lead.includes('MPEG-TS ')) context.push('The transport scan includes packet counts.');
+    if (!context.length) return {question,evidence};
+    return {lead,evidence:context.join(' '),
+        question:'Explain what this means for the viewer and suggest one specific check. Use no numbers. Do not assume a fault or claim you viewed the recordings.'};
+}
+function localReply(text,request) {
+    const verified=checkedAnswer(text,request.evidence);
+    if (!request.lead || !verified) return verified;
+    return request.lead+' '+verified;
+}
 export function previewRequest(mode,model,question,evidence,style,instructions,settings) {
     if (mode==='ollama') {
         const {messages}=ollamaPrompt({model,question,evidence,style,instructions});
         return messages.map(m=>m.role+'\n'+m.content).join('\n\n')+'\n\nOptions\n'+JSON.stringify(inferenceOptions(settings))+
             '\nSmall models may receive a simplified check when no custom instructions are set.';
     }
+    if (mode==='local') ({question,evidence}=localPrompt(question,evidence,instructions));
     return 'Operator instructions\n'+(instructions || 'Default report summary')+
         '\nStyle · '+style+'\nQuestion\n'+(question || 'Summarize the results.')+'\nMeasured evidence\n'+evidence;
 }
@@ -175,10 +201,14 @@ function checkedAnswer(answer,evidence) {
     const text=answer.trim();
     if (!text || text.length>1200 || /[<>]/.test(text) || privateText.test(text)) return null;
     // Guard common misreadings even if the model copied every digit.
+    if (/\b(?:frame ?rate|fps)\b.{0,50}\b(?:ms|milliseconds?)\b|\b(?:ms|milliseconds?)\b.{0,50}\b(?:fps|frame ?rate)\b/i.test(text) ||
+        (/relative (?:timing|a\/v drift)/i.test(evidence) && /\b(?:frame ?rate|fps)\b/i.test(text))) return null;
     if (/\b(?:bitrate|file size)\b/i.test(evidence) &&
         /\d+(?:\.\d+)?\s*%\s*(?:more|less)\s+efficient\b/i.test(text)) return null;
-    if (/(?:unpaired|callback|unmatched)/i.test(evidence) &&
-        /\b(?:frames?|pictures?)\s+(?:(?:are|were|have been|was|is)\s+)?(?:missing|lost|dropped|skipped|improperly recorded)\b|\b(?:missing|dropped|lost) (?:frames?|pictures?)\b/i.test(text)) return null;
+    // A warning against inferring lost frames is useful, a claim of loss isn't.
+    const claims=text.replace(/\b(?:do(?:es)? not|cannot|can't|doesn't|don't) (?:necessarily )?(?:prove|establish|mean|confirm|indicate|imply) (?:that )?(?:there (?:are|were) )?(?:any )?(?:lost|missing|dropped) (?:frames?|pictures?)\b/gi,'');
+    if (/(?:unpaired|callback|unmatched|no verified partner)/i.test(evidence) &&
+        /\b(?:frames?|pictures?)\s+(?:(?:are|were|have been|was|is)\s+)?(?:missing|lost|dropped|skipped|improperly recorded)\b|\b(?:missing|dropped|lost) (?:frames?|pictures?)\b/i.test(claims)) return null;
     if (/MPEG-TS [AB] ·/.test(evidence) && /VMAF.{0,60}packet loss|packet loss.{0,60}VMAF/i.test(text))return null;
     const supplied=new Set(figures(evidence));
     // A tiny model may relabel a packet count as a program count. Check
@@ -661,9 +691,10 @@ export async function browserAnswer(question,evidence,signal,style='plain',instr
                 'Suggest a useful check. No markup, links or commands.'+styleHint(style)+guidance(instructions)}]});
             if (signal.aborted) return null;
             signal.addEventListener('abort',dispose,{once:true});
-            const reply=await session.prompt('Measured evidence:\n'+evidence+'\nQuestion: '+
-                (question.trim() || 'Summarize the results.'),{signal});
-            return signal.aborted?null:checkedAnswer(reply,evidence);
+            const request=localPrompt(question,evidence,instructions);
+            const reply=await session.prompt('Measured evidence:\n'+request.evidence+'\nQuestion: '+
+                (request.question.trim() || 'Summarize the results.'),{signal});
+            return signal.aborted?null:localReply(reply,request);
         } catch {return null;}
         finally {
             signal.removeEventListener('abort',dispose);
@@ -684,8 +715,9 @@ export async function appleAnswer(question,evidence,signal,style='plain',instruc
     if (!validGuidance(instructions))return null;
     if (signal?.aborted || !validInput(question,evidence)) return null;
     const {nativeModelRequest}=await import('./experiment.js?v=studio051');
-    const text=await nativeModelRequest({op:'answerReport',question,evidence,...(instructions?{instructions}:{}),...(styleHint(style)?{style}:{})},signal);
-    return signal?.aborted?null:checkedAnswer(text,evidence);
+    const request=localPrompt(question,evidence,instructions);
+    const text=await nativeModelRequest({op:'answerReport',question:request.question,evidence:request.evidence,...(instructions?{instructions}:{}),...(styleHint(style)?{style}:{})},signal);
+    return signal?.aborted?null:localReply(text,request);
 }
 
 // No provider keys in web content. Only the local operator server or the

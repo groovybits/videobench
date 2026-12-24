@@ -43,7 +43,7 @@ class AssetTests(unittest.TestCase):
     def test_desktop_build_tracks_suite(self):
         version = json.loads((ROOT / "suite.json").read_bytes())["version"]
         if version == "0.5.0":
-            expected = "21.2"
+            expected = "21.3"
         elif version == "0.4.0":
             expected = "20.0"
         elif version == "0.2.0":
