@@ -156,7 +156,15 @@ async function run() {
         assert.match(await p.locator('#streams-panel').innerText(),/256 × 144/);
         await snap('streams');
         await tab('audio');
+        // The file preset has already started A. Verify that cancelling it
+        // stops the chain before B, then exercise both manual controls.
+        await p.locator('#measure-a').filter({hasText:'Cancel'}).waitFor();
         await click('measure-a');
+        await p.getByText('Scan cancelled.').waitFor();
+        await p.locator('#measure-b:enabled').filter({hasText:'Measure B'}).waitFor();
+        assert.match(await p.locator('#report-sound').textContent(),/Audio scan cancelled/);
+        await click('measure-a');
+        await p.locator('#measure-a').filter({hasText:'Cancel'}).waitFor();
         await click('measure-a');
         await p.getByText('Scan cancelled.').waitFor();
         for (const side of ['a','b']) {
@@ -176,6 +184,9 @@ async function run() {
         console.log('Measured 80 ms step in '+end.length+' windows:',end.map(r=>r[3]).join(', '),'ms');
         await click('clear');
         assert.equal(await p.locator('.trace,.cd-map,.readings').count(),0);
+        await click('options-open');
+        await p.locator('#auto-audio').uncheck();
+        await click('options-close');
         for (const kind of ['silent','video-only']) {
             await p.locator('#a').setInputFiles(join(dir,kind+'.mp4'));
             await click('inspect');

@@ -997,5 +997,12 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   };
-  return {changed,open,runAfterCompare,summary};
+  // Provide only numeric results. Never export a report identifier or input digest.
+  function measurements(){
+    if(!summary())return null;
+    const {map,series}=cached().data;
+    return {columns:['A index','B index','hash distance',...series.map(s=>s.key)],
+            rows:map.pairs.map((pair,i)=>[...pair,...series.map(s=>s.values[i])])};
+  }
+  return {changed,open,runAfterCompare,summary,measurements};
 }

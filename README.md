@@ -2,7 +2,7 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.4.0](CHANGELOG.md#videobench-040)** · [Suite 0.4.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.5.0](CHANGELOG.md#videobench-050)** · [Suite 0.5.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
@@ -49,6 +49,7 @@ Open **LLM AI 🧠**, the second tab, and select an answer source. Try “How mu
 * **Write an answer.** Choose an [installed browser model](ANALYZERS.md#other-model-options), Apple Intelligence in an eligible native app or [local Ollama](ANALYZERS.md#use-ollama). The writing styles are Plain English, Scientific, Literary, Playful and Broadcast briefing. To install Ollama weights on the Mac or localhost, start the service with `./tools/start-local-model.sh --serve`, then open **Models** and choose a preset or custom tag → **Download and use**.
 * **Find a note.** [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) searches existing findings. [Private HTTPS pairing](tools/PAIRED-NOTES.md) shares only finding categories by default. The computer owner can enable written answers with `--allow-answers`. Choose **Write with** to send a question and measured evidence to that computer.
 * **Work without a model.** Select **Measurements** to review the evidence, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save a recipe in TapeDeck.
+* **Get a second opinion.** [Download the report or request an OpenAI review](ANALYZERS.md#optional-openai-review). A download stays local. The standalone Python server and Mac app can send one confirmed question, report evidence and optional preview stills. API charges may apply.
 
 **Plan an experiment** appears when LLM AI 🧠 has a finding to investigate. Choose a finding, read the suggested test and review the settings in **Edit in Analyzers** or **Edit two bitrates** when available. Opening the draft starts no jobs.
 
@@ -56,7 +57,7 @@ With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **An
 
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → LLM AI 🧠 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
-Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/tapedeck/blob/suite-v0.4.0/docs/native-storage.md). VMAF runs on completed recordings.
+Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/tapedeck/blob/suite-v0.5.0/docs/native-storage.md). VMAF runs on completed recordings.
 
 ## Try your first comparison
 
@@ -108,9 +109,9 @@ Perception Studio brings together VideoBench, TapeDeck, FrameAlign and the FFmpe
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
 
-**Stable 0.4.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/4972465f4d81ac3d82d2de104347431e37e8291a). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0) for available builds. For rollback use the [0.3.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.3.0).
+**Stable 0.5.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.5.0](https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0) for available builds. For rollback use the [0.4.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0).
 
-**Perception Studio · 0.4.0** · [Roadmap](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Perception Studio · 0.5.0** · [Roadmap](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 

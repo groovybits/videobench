@@ -22,7 +22,7 @@ function setup(times) {
     };
     const transport=vm.runInNewContext(src.slice(src.indexOf('export function transport')).replace('export ','')+'\ntransport',{
         document:{getElementById:element,querySelector:element,addEventListener(){}},window:element(),
-        macHost:false,Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
+        macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
         Audio:audio,URL:{createObjectURL:()=>''},performance:{now:()=>time},
         playbackFrame:fn=>{step=fn;return ()=>{step=null}},
     });

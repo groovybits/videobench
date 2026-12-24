@@ -1,6 +1,8 @@
 """Run all checks with python3 -B tests/queue/server.py, or append QueueTests for no sockets."""
 from concurrent.futures import ThreadPoolExecutor
+import base64
 from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
@@ -9,10 +11,11 @@ import subprocess
 import sys
 import threading
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[2] / 'tools'
 sys.path.insert(0, str(TOOLS))
-from serve import Jobs
+from serve import Jobs, Handler, OpenAIReview
 from verify import SITE, verify_tools
 
 
@@ -106,6 +109,112 @@ class ToolsPageTests(unittest.TestCase):
         ]:
             with self.subTest(change=new), self.assertRaises(SystemExit):
                 verify_tools(page.replace(old, new))
+
+
+class ReviewTests(unittest.TestCase):
+    """Exercise the local HTTP boundary. Never connect to the provider."""
+
+    def setUp(self):
+        provider = patch('serve.HTTPSConnection')
+        self.https = provider.start()
+        self.addCleanup(provider.stop)
+        self.conn = self.https.return_value
+        self.response = self.conn.getresponse.return_value
+        self.response.status = 200
+        self.response.read.return_value = json.dumps({
+            'status': 'completed', 'output': [{'type': 'reasoning'}, {
+                'type': 'message', 'role': 'assistant',
+                'content': [{'type': 'output_text', 'text': 'Check the next pair.'}]}]}).encode()
+        self.server = server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.addCleanup(server.server_close)
+        server.assets = {}
+        host = f'127.0.0.1:{server.server_port}'
+        server.hosts = {host}
+        self.headers = {'Origin': 'http://' + host, 'X-VideoBench': '1', 'Content-Type': 'application/json'}
+        self.data = dict(confirmed=True, question='What changed?', evidence='Two gaps.', images=[])
+        server.ai = OpenAIReview('fixture-credential', None)
+        threading.Thread(target=server.serve_forever, args=(.01,), daemon=True).start()
+        self.addCleanup(server.shutdown)
+
+    def send(self, expected, body=None, headers=None, path=None):
+        conn = HTTPConnection('127.0.0.1', self.server.server_port, timeout=3)
+        try:
+            if body is None:
+                conn.request('GET', path or '/_ai/status', headers=headers or {})
+            else:
+                raw = body if isinstance(body, bytes) else json.dumps(body).encode()
+                conn.request('POST', path or '/_ai/review', raw, self.headers if headers is None else headers)
+            response = conn.getresponse()
+            self.assertEqual(response.status, expected)
+            self.assertEqual(response.getheader('Cache-Control'), 'no-store')
+            self.assertIsNone(response.getheader('Access-Control-Allow-Origin'))
+            raw = response.read()
+            self.assertNotIn(b'fixture-credential', raw)
+            return json.loads(raw) if raw else None
+        finally:
+            conn.close()
+
+    def test_local_only(self):
+        self.server.ai = OpenAIReview('', None)
+        self.assertEqual(self.send(200), {'available': False, 'model': 'gpt-5.4-mini'})
+        self.send(503, self.data)
+        self.server.ai = OpenAIReview('fixture-credential', 'https://outside.invalid')
+        self.assertEqual(self.send(200), {'available': False, 'model': ''})
+        self.send(503, self.data)
+        self.server.ai = OpenAIReview('fixture-credential', 'gpt-4.1')
+        self.assertEqual(self.send(200), {'available': True, 'model': 'gpt-4.1'})
+        for headers in ({'Origin': 'null'}, {'X-VideoBench': '0'}, {'Host': 'outside.invalid'},
+                        {'Sec-Fetch-Site': 'cross-site'}):
+            self.send(403, self.data, {**self.headers, **headers})
+        self.send(403, self.data, {})
+        self.send(403, headers={'Sec-Fetch-Site': 'cross-site'})
+        self.send(404, path='/_ai/status?debug')
+        self.send(400, self.data, path='/_queue/join')
+        del self.server.ai
+        self.send(403, self.data)
+        self.send(403)
+        self.server.ai = OpenAIReview('fixture-credential', None)
+        self.server.server_address = ('0.0.0.0', self.server.server_port)
+        self.send(403, self.data)
+        self.send(403)
+        self.https.assert_not_called()
+
+    def test_validate_before_sending(self):
+        for bad in ({'confirmed': False}, {'confirmed': 1}, {'model': 'override'}, {'question': 'x'*1001},
+                    {'evidence': 'x'*48001}, {'images': ['https://outside.invalid/x.jpg']},
+                    {'images': ['data:image/jpeg;base64,AAAA']}, {'images': [self.jpeg(1048577)]},
+                    {'images': [self.jpeg(11)] * 5}):
+            self.send(400, {**self.data, **bad})
+        self.send(400, json.dumps(self.data).replace('{', '{"confirmed":false,').encode())
+        self.send(400, self.data, {**self.headers, 'Content-Type': 'text/plain'})
+        self.send(400, self.data, {**self.headers, 'Transfer-Encoding': 'chunked'})
+        self.send(413, b'', {**self.headers, 'Content-Length': str(6*1048576+1)})
+        self.https.assert_not_called()
+
+    @staticmethod
+    def jpeg(size):
+        data = b'\xff\xd8\xff' + b'\0'*(size - 5) + b'\xff\xd9'
+        return 'data:image/jpeg;base64,' + base64.b64encode(data).decode()
+
+    def test_request_and_redaction(self):
+        images = [self.jpeg(1048576)]*4
+        self.assertEqual(self.send(200, {**self.data, 'images': images}), {'answer': 'Check the next pair.'})
+        self.https.assert_called_once_with('api.openai.com', timeout=60)
+        method, path, payload, headers = self.conn.request.call_args.args
+        self.assertEqual((method, path), ('POST', '/v1/responses'))
+        self.assertEqual(headers, {'Content-Type': 'application/json', 'Authorization': 'Bearer fixture-credential'})
+        request = json.loads(payload)
+        self.assertIs(request['store'], False)
+        self.assertEqual(request['model'], 'gpt-5.4-mini')
+        content = request['input'][0]['content']
+        self.assertEqual([part['image_url'] for part in content[1:]], images)
+        self.assertEqual(json.loads(content[0]['text']), {'question': 'What changed?', 'evidence': 'Two gaps.'})
+        self.response.status = 307
+        self.send(502, self.data)
+        self.assertEqual(self.https.call_count, 2)
+        self.conn.request.side_effect = OSError('fixture-credential')
+        self.send(502, self.data)
+        self.assertEqual(self.conn.close.call_count, 3)
 
 
 class LoopbackTests(unittest.TestCase):

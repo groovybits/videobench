@@ -22,7 +22,7 @@ run(async(p,fixture)=>{
     const count=await text('count');
     assert(Number(count)>5,await text('status'));
     await click('tab-audio');
-    await p.getByRole('button',{name:'Measure B'}).click();
+    await el('report-sound').filter({hasText:'Audio measured · A + B'}).waitFor({state:'attached',timeout:17000});
     await p.getByRole('button',{name:/Save B levels/}).waitFor({timeout:12000});
     await click('tab-report');
     await click('next');

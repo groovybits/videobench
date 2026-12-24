@@ -27,10 +27,19 @@ run(async ({p, click, done, fixture, text, requests}) => {
       if (window.testMode === 'B' && blob.type === 'video/mp4') {
         const side = Object.keys(sizes).find(key => sizes[key] === blob.size);
         deck.set(url, side);
-        trace.loads.push(side);
       }
       return url;
     };
+    // The automatic audio meter also opens each MP4. Count every video
+    // assignment, including a retry using an existing URL, but exclude audio.
+    const src = Object.getOwnPropertyDescriptor(media, 'src');
+    Object.defineProperty(video, 'src', {
+      ...src,
+      set(url) {
+        if (window.testMode === 'B') trace.loads.push(deck.get(url));
+        src.set.call(this, url);
+      },
+    });
     let released;
     video.play = function () {
       if (window.testMode === 'partial') return play.call(this);

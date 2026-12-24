@@ -8,9 +8,9 @@ const {join,resolve}=require('node:path');
 const {mkdtempSync,readFileSync,rmSync}=require('node:fs');
 const {createHash}=require('node:crypto');
 const {chromium}=require('playwright');
-const baseline='0.2.0-beta.15', candidate=readFileSync(join(__dirname,'../../lab/videobench/index.html'),'utf8')
+const baseline='0.4.0', candidate=readFileSync(join(__dirname,'../../lab/videobench/index.html'),'utf8')
     .match(/data-player-build="([^"]+)"/)[1];
-if (!process.argv[2]) throw new Error('Supply the VideoBench-0.2.0-beta.15.zip release archive.');
+if (!process.argv[2]) throw new Error('Supply the VideoBench-0.4.0.zip release archive.');
 const release=resolve(process.argv[2]);
 const incoming=resolve(__dirname,'../..');
 const dir=mkdtempSync(join(require('node:os').tmpdir(),'bench-upgrade-')), previous=join(dir,'videobench');
@@ -36,7 +36,7 @@ async function serve(cwd){
     }
 }
 async function run(){
-    assert.equal(sha(readFileSync(release)),'6ffe1d7cbd6b53baba4469911418d07a8d54e7873e6b0e43333f043c2661f2e0');
+    assert.equal(sha(readFileSync(release)),'9b2fbd61955981a1acef0095a8098ba4089980382b6a5eac2c0c4684d1ab25ac');
     execFileSync('unzip',['-q',release,'videobench/lab/*','videobench/tools/serve.py','videobench/tools/verify.py','-d',dir]);
     // Exactly the two silent fixtures in tests/ui/fixtures.sh.
     const ffmpeg=(...args)=>execFileSync('ffmpeg',['-nostdin','-loglevel','error','-n',...args],{cwd:dir});
@@ -86,10 +86,12 @@ async function run(){
     for(const side of ['a','b']) await q(side).setInputFiles(file(side+'.mp4'));
     await q('compare').click();
     await q('results').waitFor({timeout:30000});
-    await q('tab-report').click();
+    await q('tab-gsi').click();
     await page.locator('#gi-review[open] #gi-model').waitFor();
     await q('gi-read').click();
     assert.match(await q('gi-coverage').textContent(),/47 pairs · A 1 of 48 unpaired · B 0 of 47 unpaired/);
+    await q('gi-plan-toggle').click();
+    await q('gi-rates').click();
     await q('gi-low').fill('610');
     await q('gi-high').fill('1250');
     await q('gi-edit').click();
@@ -103,6 +105,7 @@ async function run(){
     }
     assert.notEqual(copies[0],copies[1]);
     await q('encoder-close').click();
+    await q('tab-report').click();
     await q('start-a').fill('0.125');
     await q('span').fill('1');
     for(const [slot,cue] of ['0.25','0.375'].entries()){

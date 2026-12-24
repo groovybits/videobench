@@ -2,7 +2,7 @@
 
 [Install the suite](INSTALL.md) · [Update a container and check saved work](INSTALL.md#upgrade-the-player-and-reopen-an-experiment)
 
-**Stable 0.4.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/4972465f4d81ac3d82d2de104347431e37e8291a). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0) for available builds. For rollback use the [0.3.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.3.0).
+**Stable 0.5.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.5.0](https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0) for available builds. For rollback use the [0.4.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0).
 
 Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and choose **Run demo** and check that the moving test card yields **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Compare clips** for shared footage. See [the playback guide](README.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local media stays on the device. If you save tapes or results, the browser keeps them in this profile for this address.
 
@@ -10,21 +10,21 @@ Start one copy on the computer where you want to use it. Open [VideoBench on thi
 
 ### Docker or Podman
 
-Use the [0.4.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [0.5.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.4.0
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.5.0
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.4.0
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.5.0
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The image is prepared when the suite manifest changes. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.4.0/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.5.0/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -40,7 +40,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.4.0.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.5.0.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
@@ -49,6 +49,8 @@ podman compose up --build
 ```
 
 The first option needs only Python 3.11 or newer. Windows users can run `py -3 tools/serve.py --open`. No system-wide installation is needed. The web app includes the Rust WebAssembly matcher. Native FFmpeg quality commands are optional, separate local tools.
+
+For [optional OpenAI review](ANALYZERS.md#optional-openai-review), start the Python server from a terminal with `OPENAI_API_KEY` already set. Keep the key out of Compose files and browser settings. Container users can download the report for manual review.
 
 ## Capture a feed
 
@@ -78,7 +80,7 @@ Open `arrivals.html` and drop the JSONL file onto it. Raw arrival spacing is ava
 
 [Install TapeDeck](INSTALL.md#optional-offline-tapedeck-storage) to copy a recording into a private library. The native CLI can also [import finished worker runs](tools/QUEUE-TAPE.md#open-in-native-tapedeck). Local storage needs no cloud account.
 
-For an optional backup, follow the [MinIO and S3 guide](https://github.com/groovybits/tapedeck/blob/suite-v0.4.0/docs/native-storage.md). The development MinIO service listens on loopback and keeps its own named volume. Create a private bucket, configure dedicated credentials and use `tapedeck save` for each tape ID. An interrupted save can resume with the same ID and prefix. Use `tapedeck restore` in a separate library and verify it before relying on the copy. Stop the service explicitly when finished.
+For an optional backup, follow the [MinIO and S3 guide](https://github.com/groovybits/tapedeck/blob/suite-v0.5.0/docs/native-storage.md). The development MinIO service listens on loopback and keeps its own named volume. Create a private bucket, configure dedicated credentials and use `tapedeck save` for each tape ID. An interrupted save can resume with the same ID and prefix. Use `tapedeck restore` in a separate library and verify it before relying on the copy. Stop the service explicitly when finished.
 
 ## Set the queue size
 
@@ -96,7 +98,7 @@ The comparison queue above controls browser previews. To encode several variants
 
 ## Boundaries and checks
 
-Keep the loopback binding. This server is for one trusted computer. It has no accounts, TLS termination, upload handler or remote command execution. The optional URL loader contacts the selected source. Queue requests carry no request body and use temporary tickets. Browser compute is cooperative. The queue cannot control other applications or separately launched terminal commands.
+Keep the loopback binding. This server is for one trusted computer. It has no accounts, TLS termination or remote command execution. Queue requests carry no request body and use temporary tickets. The optional URL loader contacts the selected source. The standalone Python server can forward a confirmed report and optional stills to OpenAI when configured. It never forwards the source video. Browser compute is cooperative. The queue cannot control other applications or separately launched terminal commands.
 
 Run `python3 -B tests/queue/server.py` for the scheduler and HTTP checks. To check an **idle test instance**, run `python3 -B tests/queue/container.py --port 8080 --jobs 1` from the matching source revision. It verifies the assets and briefly fills the queue. [Browser checks](tests/queue/browser.cjs) exercise contention and cancellation with the real player.
 

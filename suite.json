@@ -1,15 +1,15 @@
 {
   "suite": "Ensomnia Labs Perception Studio",
-  "version": "0.4.0",
-  "tag": "suite-v0.4.0",
+  "version": "0.5.0",
+  "tag": "suite-v0.5.0",
   "stage": "stable",
-  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0",
+  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0",
   "share_card": { "path": "lab/videobench-preview-v4.jpg", "sha256": "6d34d25f1e004cf3fd420f4b97820bd16c6f0a8bb16fbca13652bcad45c86581" },
   "components": {
-    "videobench": { "source": "groovybits/videobench", "revision": "suite-v0.4.0" },
+    "videobench": { "source": "groovybits/videobench", "revision": "suite-v0.5.0" },
     "core": { "source": "groovybits/framealign", "revision": "5500db7295924969867943cf361ec06108675d61", "crate": "framealign", "version": "0.4.0" },
     "filter": { "source": "groovybits/ffmpeg-phalign", "revision": "6a1047ff8f4dceaec238842520d7b53013d13b79", "crate": "ffmpeg-phalign", "version": "0.4.0", "filters": ["framealign", "phalign", "audioalign", "avalign"] },
-    "gallery": { "source": "groovybits/tapedeck", "revision": "4972465f4d81ac3d82d2de104347431e37e8291a", "version": "0.3.0" }
+    "gallery": { "source": "groovybits/tapedeck", "revision": "fe0c3a5c20691e0135d8266bdd85ff75ce0dc030", "version": "0.5.0" }
   },
   "browser_matcher": {
     "source": "groovybits/framealign",

@@ -171,6 +171,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 case let .failure(error):
                     switch error as? VMAFJob.Failure {
                     case .missing: reply(nil, "Install Homebrew FFmpeg, FFprobe and Python 3.")
+                    case .quickSpace: reply(nil, VMAFJob.Failure.quickSpace.message)
+                    case .quickLimit: reply(nil, VMAFJob.Failure.quickLimit.message)
                     case .timeout: reply(nil, "Encoding timed out. Choose a shorter interval.")
                     case .cancelled: reply(nil, "Encoding cancelled.")
                     default: reply(nil, "Could not encode. Check the local MP4 or MOV, audio and settings. Keep all outputs under 48 MiB.")

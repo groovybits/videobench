@@ -67,7 +67,8 @@ async function compare(p,fixture) {
             firstVote=await csv(p.getByRole('button',{name:'Save ratings CSV'}));
             assert(firstVote.includes(',4,Good'));
             await click('tab-audio');
-            await click('measure-b');
+            // Files start both scans automatically. Clicking Measure mid-scan cancels B.
+            await p.locator('#report-sound').filter({hasText:'Audio measured · A + B'}).waitFor({state:'attached',timeout:17000});
             const save=p.getByRole('button',{name:/Save B levels/});
             await el('measure-b').filter({hasText:'Measure'}).waitFor({timeout:17000});
             assert(await save.isVisible(),await text('audio-panel'));

@@ -8,7 +8,9 @@ const run = require('./browser.cjs');
 run(async ({p, click, text, done, fixture, requests}) => {
   await click('tab-report');
   await p.setViewportSize({width:390,height:844});
-  const movie = fixture('portrait.mov');
+  // MP4 runs the HTML playback path. MOV comparisons use the local
+  // file decoder regardless of whether the browser issues callbacks.
+  const movie = fixture('portrait.mp4');
   const hevc = process.env.VIDEOBENCH_HEVC === '1';
   const codec = hevc ? ['-c:v','libx265','-tag:v','hvc1','-x265-params','pools=2:log-level=error']
                      : ['-c:v','libx264'];
@@ -16,7 +18,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
     '-i','testsrc2=size=360x640:rate=30:duration=24',...codec,'-threads','2',
     '-preset','ultrafast','-pix_fmt','yuv420p','-movflags','+faststart',movie]);
   // Distinct files with the same picture timeline must take independent paths.
-  const second = fixture('second.mov');
+  const second = fixture('second.mp4');
   copyFileSync(movie, second);
   appendFileSync(second, Buffer.from([0,0,0,8,102,114,101,101]));
   await p.locator('#a').setInputFiles(movie);
@@ -27,11 +29,22 @@ run(async ({p, click, text, done, fixture, requests}) => {
     const callbacks = proto.requestVideoFrameCallback;
     let firstDeck;
     window.loadedSizes = [];
-    const blobURL = URL.createObjectURL.bind(URL);
+    const blobURL = URL.createObjectURL.bind(URL), sizes = new Map();
     URL.createObjectURL = blob => {
-      if (blob.type.startsWith('video/')) window.loadedSizes.push(blob.size);
-      return blobURL(blob);
+      const url = blobURL(blob);
+      sizes.set(url, blob.size);
+      return url;
     };
+    // Keep the audio analyzer enabled. Its URLs are played by audio
+    // elements, independent of video decoder retries.
+    const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+    Object.defineProperty(proto, 'src', {
+      ...src,
+      set(url) {
+        window.loadedSizes.push(sizes.get(url));
+        src.set.call(this, url);
+      },
+    });
     window.captureStats = {plays:0, firstLast:0, stalled:0};
     proto.play = function () {
       ++window.captureStats.plays;
@@ -60,6 +73,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
     const count = Number(await text('count'));
     assert(count >= 35 && count <= 40, count + ' pairs · ' + await text('status'));
     assert.match(await text('sampling-note'), /Seek preview.*approximate/i);
+    assert.doesNotMatch(await text('sampling-note'), /Local file decode/);
     assert.match(await text('identity'), /Seek preview/);
     assert.match(await text('sampling-note'), /Selected excerpts/);
     await p.emulateMedia({media:'print'});

@@ -15,7 +15,9 @@ run(async ({p, click, done, fixture, text, requests}) => {
   free.write('free', 4);
   function copy(dir, lastByte, source=movie) {
     mkdirSync(fixture(dir));
-    const name = fixture(dir + '/phone.mov');
+    // Keep the MP4 reference on the playback cache path. Rewrapping
+    // its name as MOV would trigger the separate file decoder instead.
+    const name = fixture(dir + (source.endsWith('.mp4') ? '/phone.mp4' : '/phone.mov'));
     copyFileSync(source, name);
     free[free.length - 1] = lastByte;
     appendFileSync(name, free);
@@ -60,7 +62,7 @@ run(async ({p, click, done, fixture, text, requests}) => {
     assert.equal(await p.evaluate(() => window.videoLoads),1,'Decode A once, then only the changed B');
   }
   await click('clear');
-  for (const [file, expected] of [[same, 1], [changed, 2]]) {
+  for (const file of [same, changed]) {
     await p.locator('#a').setInputFiles(a); // independent cold controls
     await p.locator('#b').setInputFiles(file);
     await p.locator('#span').fill('4');
@@ -69,12 +71,12 @@ run(async ({p, click, done, fixture, text, requests}) => {
     await done();
     const count = Number(await text('count'));
     if (await note.isVisible()) console.log('Capture report', await note.innerText());
-    assert(count >= 100 && count <= 120, count + ' pairs · ' + await text('status'));
-    assert.equal(await p.evaluate(() => window.videoLoads), expected);
+    assert.equal(count,120,await text('status'));
+    assert.equal(await p.evaluate(() => window.videoLoads), 0, 'MOV uses the file decoder');
     assert.equal(await p.locator('#decoding video').count(), 0);
     assert(await note.isVisible());
     const message = await note.innerText();
-    assert.match(message, /Selected excerpts/i);
+    assert.match(message, /Local file decode.*Selected excerpts/i);
     assert.equal(message.includes('Identical files'), file === same, message);
     assert(!message.includes('Reused local A preview.'),message);
     for (const [key, time] of [['Home', / 0\.0\d\d s$/], ['End', / 3\.[89]\d\d s$/]]) {
@@ -82,7 +84,7 @@ run(async ({p, click, done, fixture, text, requests}) => {
       for (const id of ['clock-a', 'clock-b']) assert.match(await text(id), time);
     }
     console.log(file === same ? 'Identical MOV files' : 'Different last byte',
-      expected, 'video loads,', count, 'pairs.');
+      'file decode,', count, 'pairs.');
   }
   await click('clear');
   assert(await note.isHidden());

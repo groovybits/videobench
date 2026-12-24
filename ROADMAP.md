@@ -1,10 +1,10 @@
 # Perception Studio · Release roadmap
 
-**Released · Stable 0.4.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Released · Stable 0.5.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
-**[VideoBench 0.4.0](CHANGELOG.md#videobench-040)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the native results by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+**[VideoBench 0.5.0](CHANGELOG.md#videobench-050)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the native results by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
 
 ### 0.3.0 · One working studio
 
@@ -30,13 +30,22 @@ The Rust CLI and the FFmpeg `framealign` filter now check neighboring motion and
 
 **What remains unresolved** · Of 10,879 missed pairs, at least 1,440 conflict with the accepted ordering. At most 9,439 could fit without changing that order. The images may still be ambiguous. [Review the counts and CPU time](RELEASE.md#verification-scope). Browser previews use smaller pictures. Check both sides of a gap and distinguish samples outside the comparison windows from pictures without a confident partner.
 
-### 0.5 · Prepare the public release
+### 0.5.0 · Free public release
 
-Make first run, installation, updates, recovery, accessibility, privacy, licenses and support clear across the website, desktop and containers. Rehearse a clean install and an upgrade that keep tapes intact. Verify published builds and documentation against the same revision. Start free. Explore the lowest-friction iOS route using the existing player and local file workflows. Decide whether a native app is practical before committing to a store submission. Leave room for optional paid capabilities later.
+The [release checklist](RELEASE.md) covers five workflows. The 386 native comparisons stay fixed for regression. In **LLM AI 🧠** you can [customize instructions and choose a writer](ANALYZERS.md#local-model-setup) or [review an optional external request](ANALYZERS.md#optional-openai-review).
 
-**LLM AI 🧠** now has its own tab with [local model setup](ANALYZERS.md#use-ollama). Next, link each written explanation directly to its supporting measurements. Require explicit consent for any hosted provider and show what would leave the device. **TapeDeck** should guide setup of a private library, a MinIO connection test and a verified backup and restore through the native service. Keep bucket credentials out of browser pages.
+| Work | What you should be able to do |
+| --- | --- |
+| 1 · First run | Open the demo, choose a file or a transport program, make an encode, step through the pictures and hear the selected audio across gaps. Use keyboard, touch, short landscape and full screen. All file analyzers start enabled except optional full-file VMAF. Keep slow analyses off live inputs. |
+| 2 · Understand the evidence | Separate sampled, unpaired, untested and scored pictures. Follow an LLM AI 🧠 interpretation to the underlying readings, change tapes and check that old answers disappear. Keep measured summaries useful without a model. Confirm before sending any question or evidence to a paired device. |
+| 3 · Keep your work | Save the selected variant, recipe, ratings, cues and available measurements. Reopen them after restart and keep the two encodes distinct. Check a new private MinIO connection, back up one generated tape and restore to a separate library. Verify the files and the review together. Keep credentials in the native service. |
+| 4 · Recover from interruptions | Restart a worker during four encodes, recover the batch once, then load the variants. Upgrade from the signed-off 0.4.0 archive and rehearse rollback with the original tape and results intact. |
+| 5 · Deliver the suite | Follow the public setup and recovery instructions. Check privacy, accessibility, notices, support links, installers, both container architectures and the model-free path. Publish one tested set across GitHub, Labs, Mac, the registry, Homebrew and crates.io. Document the mobile browser workflow and native iOS feasibility. |
 
-**0.5 is ready when** a new user can complete an example, compare a personal recording, understand the limits of the report and recover saved work using only the public instructions. Record the supported mobile path and any outstanding store requirements.
+**After 0.5.0** · First, improve practical matching on representative recordings and protect every verified pair. Report wrong matches, misses and untested intervals separately. Keep genuinely ambiguous pictures unresolved. Then expand storage and station workflows.
+
+* **Saved results on every tape.** Keep a versioned results history per master and rendition, with the media identity, analysis window, settings, scores, pair map, exclusions, audio and transport measurements, ratings and review notes. Label missing, skipped and outdated readings. Restore a read-only report without rerunning the job. Reanalyze into a new revision and verify local and private S3 recovery. Saving a tape should never send a conversation or private media elsewhere without a choice.
+* **Station playout.** Start with the [rundown rehearsal](#one-media-library-for-broadcast-and-streaming). Live transmission, managed encoder fleets, CDN deployment, store distribution and paid options remain separate follow-ups.
 
 ### 0.2.0 · Milestone history
 
@@ -256,6 +265,8 @@ Compare Rust Candle on CPU and Metal with browser WebGPU and WebAssembly. Verify
 ### One media library for broadcast and streaming
 
 The goal is one media management system for recording, scheduling, playback and playout. A producer should be able to use the same tape, cues, captions, quality evidence and schedule for an on-air channel and an internet stream. These are planned extensions after the first stable release.
+
+**Station rehearsal before transmission** · Schedule a program with a hard start, pre-roll, a timed commercial break, station ID and return to program. Allow join-in-progress, live holds, operator take or skip, and filler for early returns. Check exact durations, timecode, captions, audio tracks and cue boundaries before playback. Keep the preview and on-air paths separate. A missing or late item should raise an alert and take the designated slate or standby feed. Compare the scheduled rundown against an as-run log and a recording of the output. Verify SCTE-35 cue-out and cue-in timing on the transport and corresponding HLS break markers before enabling a live destination.
 
 1. **Record and schedule.** Turn an ingest window into a tape with original clocks, service identifiers and a recording log. Build a rundown with cue points, time zones, repeats, conflicts, missing assets and fallback media. Rehearse playback before scheduled playout. Keep an as-run log and record the output for comparison.
 2. **Package TS as HLS.** Map each service to its own presentation. Group synchronized renditions of the same content in a multivariant playlist. Reuse compatible encodes or create a ladder. Align segment boundaries and retain supported languages, captions, color metadata and ad cues. Follow [Apple’s HLS authoring specification](https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html) and [HLS variant rules](https://www.rfc-editor.org/rfc/rfc8216.html#section-6.2.4).

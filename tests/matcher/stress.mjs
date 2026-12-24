@@ -1,16 +1,14 @@
 // Offline stress check. Run with Node 24 using node tests/matcher/stress.mjs.
 // Use the shipped JS bridge and WASM with the release's local worker adapter.
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {getEventListeners} from 'node:events';
 import {Worker as Thread} from 'node:worker_threads';
 import {align, thumbnail, MAX_FRAMES} from '../../lab/videobench/engine/framealign.js';
 
 const bridge = new URL('../../matcher/worker-test.mjs', import.meta.url);
-const worker = new URL('../../lab/videobench/engine/worker.js', import.meta.url);
-const release = JSON.parse(readFileSync(new URL('../../suite.json',import.meta.url),'utf8'));
-// Source and worker must share the exact cache key of this release.
-worker.searchParams.set('v',release.version.split('-').at(-1).replaceAll('.',''));
+// The matcher adapter has its own cache key, independent of the suite version.
+// Match the exact shipped URL, including its key, as in matcher/test.mjs.
+const worker = new URL('../../lab/videobench/engine/worker.js?v=beta10', import.meta.url);
 const active = new Set();
 const exits = [];
 let started = 0, stopped = 0, exited = 0, batches = 0, pairs = 0, cancelled = 0;

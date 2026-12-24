@@ -71,7 +71,7 @@ run(async p=>{
             assert.equal(coverage,'120 pairs · A 0 of 120 unpaired · B 0 of 120 unpaired');
             assert.equal(await q('gi-notes').locator('li').count(),1);
             assert.equal(status,mode==='tinybert'?'One finding. TinyBERT was not needed to rank it.':
-                'Based on the available measurements.');
+                'Based on the available measurements. No model or upload needed.');
             assert((await q('gi-measured').innerText()).length>0);
             console.log(j.id,mode,coverage,status.slice(0,95));
             await q('clear').click();

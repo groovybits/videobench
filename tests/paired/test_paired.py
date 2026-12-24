@@ -70,6 +70,28 @@ class TestPrivate(unittest.TestCase):
         self.assertIn('Summarize the results', api.call_args.args[1]['messages'][1]['content'])
 
     @patch.object(paired, 'ollama')
+    def test_operator_instructions(self, api):
+        session = paired.Pairing(MODEL, allow_answers=True)
+        _, result = session.dispatch(LOCAL, paired.PAIR, '', {'code': session.code})
+        auth = 'Bearer ' + result['token']
+        for bad in (None, [], '', '   \n ', 'x'*1001, 'private.MOV', '/Users/test', 'https://example.invalid',
+                    '\x00', '\udc00'):
+            data = {**QUESTION, 'instructions': bad}
+            self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, auth, data), (400, {}))
+        api.assert_not_called()
+        self.assertTrue(paired.valid_request({**QUESTION, 'instructions': 'x'*1000}))
+        api.side_effect = [SHOW, TEXT, SHOW, TEXT]
+        for extra in ({}, {'instructions': '  Focus on timing.\nExplain the gaps.  '}):
+            self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, auth, {**QUESTION, **extra}), (200, REPLY))
+        original, custom = [call.args[1]['messages'] for call in api.call_args_list[1::2]]
+        self.assertEqual(original[0], custom[0])
+        self.assertEqual(custom[1]['content'], original[1]['content'].replace(
+            '\nMeasured evidence:', '\nOperator instructions:\nFocus on timing.\nExplain the gaps.\nMeasured evidence:'))
+        api.side_effect = [SHOW, {'done': True, 'message': {'content': '{"answer":"Measured 95%."}'}}]
+        data = {**QUESTION, 'instructions': 'Report 95%.'}
+        self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, auth, data), (503, {}))
+
+    @patch.object(paired, 'ollama')
     def test_bad_answer_or_remote_model(self, api):
         api.return_value = {**SHOW, 'remote_host': 'remote.invalid'}
         with self.assertRaises(ValueError):

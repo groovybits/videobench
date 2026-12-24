@@ -9,7 +9,14 @@ run(async ({p, click, text, done, fixture, media, requests, openTools}) => {
   const source = (id, file) => p.locator('#' + id).setInputFiles(
     typeof file === 'string' ? fixture(file) : file);
   const pair = async (a, b) => { await source('a', a); await source('b', b); };
-  const compare = async () => { await click('compare'); await done(); };
+  const compare = async () => {
+    await click('compare');
+    await done();
+    // The enabled demo button marks picture completion. A separate audio
+    // scan still owns its source URL until both decks have finished.
+    await p.waitForFunction(() => !document.querySelector('#report-sound').textContent.includes('Measuring audio'),
+      null, {timeout:35000});
+  };
   const play = () => p.locator('#play[aria-pressed=true]').waitFor();
   const state = () => p.evaluate(() => window.lifecycle());
   async function released() {

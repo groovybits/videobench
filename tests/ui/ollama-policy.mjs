@@ -91,3 +91,27 @@ assert.equal(await run('Summarize the compression efficiency',tip,'larger:8b'),t
 assert(submitted.includes(facts));
 assert.equal(await run('Was there loss?','VMAF was 99.0.'),null);
 console.log('PASS small-model compression check, automatic report and unrestricted technical questions');
+const ts='MPEG-TS A · 137 packets, 0 mux errors, 3 programs, 14 PIDs.';
+const askTS=async(model,answer)=>{
+    offered=answer;
+    await self.onmessage({data:{action:'answer',model,question:'How many programs?',evidence:ts}});
+    return reply;
+};
+const check='Check the program map in the transport analyzer.';
+assert.equal(await askTS('qwen2.5:0.5b',check),ts+' '+check);
+assert.equal(await askTS('qwen2.5:0.5b','There are 137 programs.'),null);
+assert.equal(await askTS('qwen3:8b','There are 137 programs.'),null);
+assert.equal(await askTS('qwen3:8b','There are 3 programs.'),'There are 3 programs.');
+console.log('PASS TS program counts, unit checks and grounded small-model answers');
+
+offered='The PCR interval is 137 packets.';
+await self.onmessage({data:{action:'answer',model:'qwen2.5:0.5b',question:'',evidence:ts,
+    instructions:'Describe transport health and suggest a check.'}});
+assert.equal(reply,null);
+assert(!submitted.includes('137'));
+assert(submitted.includes('PMT'));
+
+offered=check;
+await self.onmessage({data:{action:'answer',manual:true,model:'qwen2.5:0.5b',question:'',evidence:ts,
+    instructions:'Suggest a practical check.'}});
+assert.equal(reply,ts+' '+check);

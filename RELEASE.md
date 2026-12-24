@@ -1,27 +1,27 @@
-# Perception Studio · 0.4.0
+# Perception Studio · 0.5.0
 
-For each batch of visible changes, including Labs branding, run `python3 -B tools/bump_player.py` once before committing. Use the same clean source for web and Mac. Set `VIDEOBENCH_REVISION` to the full commit from `git rev-parse HEAD` during staging and verification. The badge reads `0.4.0+abcd1234` with the first eight Git digits. Keep suite downloads and registry versions pinned until the next coordinated release.
+For each batch of visible changes, including Labs branding, run `python3 -B tools/bump_player.py` once before committing. Use the same clean source for web and Mac. Set `VIDEOBENCH_REVISION` to the full commit from `git rev-parse HEAD` during staging and verification. The badge reads `0.5.0+abcd1234` with the first eight Git digits. Keep suite downloads and registry versions pinned until the next coordinated release.
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**Released · Stable 0.4.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Released · Stable 0.5.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
-**Stable 0.4.0** · [Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 20.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
+**Stable 0.5.0** · [Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 21.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
 
-**Stable 0.4.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/4972465f4d81ac3d82d2de104347431e37e8291a). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0) for available builds. For rollback use the [0.3.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.3.0).
+**Stable 0.5.0.** The [manifest](suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and [native TapeDeck 0.5.0](https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0) for available builds. For rollback use the [0.4.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0).
 
 [Install and recover](INSTALL.md) · [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.4.0` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one stable release. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.5.0` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one stable release. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.4.0) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.4.0](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.4.0) | Rust CLI and library, source version `0.4.0` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.4.0) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.4.0` |
-| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.4.0) | Version 0.3.0, local Rust library, review exchange and optional remote storage |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.5.0) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.4.0](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.5.0) | Rust CLI and library, source version `0.4.0` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.5.0) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.4.0` |
+| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.5.0) | Version 0.5.0, local Rust library, review exchange and optional remote storage |
 
 ## Recover pairs in completed files
 
@@ -137,7 +137,7 @@ For the native frame tests, [repeat the 386 comparisons](https://github.com/groo
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.4.0
+tag=suite-v0.5.0
 for repo in videobench framealign ffmpeg-phalign tapedeck
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1

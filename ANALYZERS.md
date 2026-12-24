@@ -27,6 +27,8 @@ Open the second tab, **LLM AI 🧠**, to explore those readings. Choose **Measur
 
 Type a question and choose **Send** or press Enter. Use Shift+Enter for a line break. Leave the question empty and choose **Summarize** for an overview. Up to five earlier exchanges stay in memory until cleared. **Clear chat** removes them. Each new request uses the current question and report without the earlier exchanges.
 
+Choose **Prompt & model settings → Instructions for each answer** to guide the writer. Try “Start with the biggest change. Tell me which readings support it and what I should inspect next.” Review **Preview instructions and evidence** before asking. Leave the field blank for the usual explanation. Keep private details out of both fields. A request to a [paired computer](tools/PAIRED-NOTES.md) includes these instructions when you ask it to write an answer.
+
 For compression, the overview compares whole-file average bitrates for complete local clips with matched pictures and durations within 1%. Partial selections and transport streams are excluded. Those rates include sound and container overhead. A lower rate tells you how much data you saved per second. Inspect the same scene on both decks to see whether you also lost detail.
 
 An [installed browser text model](#other-model-options) or [local Ollama](#use-ollama) can write an explanation. TinyBERT searches existing findings. A model download starts only when you choose it. [Compare local selectors](tools/transport-ai/explain/README.md) on generated questions.
@@ -89,12 +91,12 @@ This [TinyBERT cross-encoder](gsi-wasm/README.md) ranks the available report cat
 
 ### Other model options
 
-A trusted computer running Ollama can serve a [private paired player](tools/PAIRED-NOTES.md) over HTTPS. Pair with its short-lived code. By default **Find notes** sends only finding categories for ranking. Written responses require the computer owner to start the server with `--allow-answers`. Choose **Private computer · Explain**, then **Send** or **Summarize** to share your question, style and selected measurements. The recordings stay on your device. The public player does not look for a private server. The [iOS application target](desktop/ios/README.md) is for development.
+A trusted computer running Ollama can serve a [private paired player](tools/PAIRED-NOTES.md) over HTTPS. Pair with its short-lived code. By default **Find notes** sends only finding categories for ranking. Written responses require the computer owner to start the server with `--allow-answers`. Choose **Private computer · Explain**, then **Send** or **Summarize** to share your question, optional instructions, style and selected measurements. The recordings stay on your device. The public player does not look for a private server. The [iOS application target](desktop/ios/README.md) is for development.
 
 Open **Analyzers → More models · Check this device**, or **LLM AI 🧠 → Models**. Measured notes, picture checks and the small bundled TS classifier work without a language model. Text assistance cannot change a score, edit a tape or run an experiment.
 
 * A browser with the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) checks text and image support separately. Choose **Download** only if offered. The browser manages the download and storage. It can require several GB. Select **Use built-in model**. With the text model installed, enter a question about the report and choose **Send** for a locally written answer. The optional image check appears when inspecting a gap.
-* On an eligible Mac running macOS 26, the desktop app checks the [Apple on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel). If needed, enable Apple Intelligence in System Settings and check again after setup. The Mac and development iOS apps can use your question and selected measurements to write an explanation on the device. Mac image comparisons use local measurements.
+* On an eligible Mac running macOS 26, the desktop app checks the [Apple on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel). If needed, enable Apple Intelligence in System Settings and check again after setup. The Mac and development iOS apps can use your question, optional instructions and selected measurements to write an explanation on the device. Mac image comparisons use local measurements.
 * If the current phone or browser does not expose an eligible model, use **Measurements**. Installing another app does not expose its model to a web page.
 
 ## Use Ollama
@@ -110,9 +112,43 @@ VideoBench on Mac or a local browser install can use Ollama on the same computer
 
 **Prefer the command line?** Run `./tools/start-local-model.sh --list` for the seven presets. With no arguments the helper installs [Qwen 2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b). To choose another, run `./tools/start-local-model.sh podman qwen3:4b` or supply a custom tag. [Compose setup](compose.model.yaml) is available separately.
 
-Very small local models can reverse the two decks when repeating a percentage. For those models, VideoBench keeps the measured bitrate comparison and asks the model for a visual check. Lower bitrate by itself does not establish better picture quality.
+Very small local models can reverse the two decks when repeating a percentage. With the default prompt for Qwen 2.5 0.5B, VideoBench keeps the measured bitrate comparison and asks for a visual check. For transport reports the app supplies the counts and asks the small model for a way to check the program map and PIDs. Lower bitrate by itself does not establish better picture quality.
 
-The helper disables [Ollama cloud features](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features). For an explanation, the local service receives a short text summary of measurements, a style choice and, for manual requests, your question. Keep personal details out. VideoBench omits the recordings and their filenames. It rejects answers with unsupported numbers, but a model can still misinterpret a measurement. Check the original readings. If the model times out or the answer fails validation, measured results remain available. See the [controlled test](tests/ui/ollama.cjs).
+The helper disables [Ollama cloud features](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features). For an explanation, the local service receives a short text summary of measurements, a style choice, any operator instructions and, for manual requests, your question. Keep personal details out. VideoBench omits the recordings and their filenames. It rejects answers with unsupported numbers, but a model can still misinterpret a measurement. Check the original readings. If the model times out or the answer fails validation, measured results remain available. See the [controlled test](tests/ui/ollama.cjs).
+
+### Prompt and model settings
+
+Choose a task to fill in a starting prompt, then edit the text. For example, ask the writer to compare bitrate and scored coverage, identify the biggest uncertainty and suggest a single controlled experiment. **Reset defaults** clears the custom instructions and restores the default writing style and sampling controls. Changes apply for this session. A new question never includes the previous conversation.
+
+Ollama exposes temperature, Top P, answer tokens, context size and seed. Start at temperature 0 for a technical handoff. Change one parameter at a time. A larger context uses more memory. Leave optional values blank to use model defaults. **Preview instructions and evidence** shows the intended request. The small-model preset can simplify the facts it receives so it suggests a check while the report retains the measured numbers. For transport checks on a very small model, the app keeps the packet counts in the report and requests a qualitative next step even with custom instructions. Verify any interpretation against the linked evidence. Some valid replies may be rejected by the numerical checks.
+
+Apple, paired computers and browser models keep their own runtime limits. TinyBERT ranks notes and does not generate explanations. Use **Models** to test an installed Ollama model on sample data before sharing a real report.
+
+## Optional OpenAI review
+
+After an analysis, open **LLM AI 🧠 → ChatGPT / OpenAI · Review before sharing**. Choose an **Analysis task**, edit **Question and instructions** and check **Measurements to share**. For a visual question, pause on a pair or gap and select **Include selected preview pictures**. After moving to a different picture, choose **Refresh from playhead** and check both clocks.
+
+**Share manually from any player.** Choose **Save report for chat** to download `VideoBench-review.txt`. Use **Save JPEG** under each still you want. This works offline in the loaded player, including on the public site, phones and containers. Inspect each file before attaching it to a service you trust. **Open ChatGPT** opens the site without sending the report.
+
+**Send directly from this computer.** Use the [standalone Python server](HOME.md#from-source) without `--container` or the [Mac app](desktop/macos/README.md). [OpenAI API billing](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) is separate from a ChatGPT subscription. Each request can incur a charge.
+
+1. Quit the app or stop the server. Have your secret manager set `OPENAI_API_KEY` for the launch process. Keep the key out of the player, chat, project files and shell history. The default model is [gpt-5.4-mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini). Optionally set `OPENAI_MODEL` to another supported model, such as `gpt-4.1`.
+
+   For a one-time setup in a private Bash or zsh terminal, run `IFS= read -r -s OPENAI_API_KEY && export OPENAI_API_KEY` on its own. Type the key at the blank line and press Enter. The terminal hides your input. Close this terminal after quitting the player to clear the setting.
+
+2. From that same terminal, run **one** of the commands below. The Python command runs from the source folder. For the Mac app, start its executable directly so it inherits the settings.
+
+   | Player | Launch command |
+   | --- | --- |
+   | Local browser | `python3 tools/serve.py --open` |
+   | Installed Mac app | `/Applications/VideoBench.app/Contents/MacOS/VideoBench` |
+
+3. Prepare the report as above. Under **Send through the OpenAI API**, choose **Check connection**. This reads local settings. It does not verify account credit or permission to use a model. Restart from the configured terminal after changing either setting.
+4. Review the question, instructions, evidence and pictures. Tick the approval box and choose **Send once to OpenAI**. Each new review needs confirmation. Check the answer against **Report**.
+
+The direct request allows up to 1,000 characters for the question including instructions and 48,000 characters of evidence. If the timeline is too long, choose **Include measurements → Overview only** or save the full report for manual review. Only the selected preview stills accompany the text. Original video and audio tracks stay on the device. Stills can reveal faces, captions or confidential material. Share only what you have permission to disclose.
+
+VideoBench requests `store: false`. [OpenAI data retention rules](https://developers.openai.com/api/docs/guides/your-data) still apply, including possible abuse monitoring logs. **Stop waiting** or a timeout may leave a billable request in progress. To disable direct reviews, quit and relaunch without `OPENAI_API_KEY`.
 
 ## What the packet model sees
 

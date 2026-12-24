@@ -1,6 +1,10 @@
 // Generated counters only. No media, model, DOM or network required.
 import assert from 'node:assert/strict';
-import {measuredSummary,reportOverview} from '../../lab/videobench/gsi-browser.js';
+import {measuredSummary,reportOverview,reportSources,reportFacts,measuredAnswer} from '../../lab/videobench/gsi-browser.js';
+const multiplex={mux:{a:{packets:137,pids:14,programs:3,tail:37,errors:[0],name:'private',videos:[{codec:'hidden'}]}}};
+assert.match(reportFacts(multiplex),/137 packets, 0 mux errors, 3 programs, 14 PIDs/);
+assert.match(measuredAnswer('How many programs?',multiplex),/3 programs, 14 PIDs/);
+assert.doesNotMatch(reportFacts(multiplex),/private|hidden/);
 
 const result={
     sequences:[Array(80),Array(70)],pairs:Array(52),gaps:Array(4),
@@ -73,7 +77,6 @@ assert.match(reportOverview({quality:{...quality,hlg:true,candidateCount:102}}),
 assert.doesNotMatch(reportOverview({result:{...full,metadata:[{callbackMisses:'private.mov'},{callbackMisses:10,clockCorrections:1}]}}),/callbacks|private/);
 console.log('PASS report overview rates, full-file limits, scored and preview coverage, missing and invalid readings.');
 
-const {measuredAnswer,reportFacts}=await import('../../lab/videobench/gsi-browser.js');
 const compression=measuredAnswer('summarize the compression efficiency',{result:full});
 assert.match(compression,/4000 kb\/s and B 2000 kb\/s.*50\.0% lower.*Run VMAF/);
 const partial={result:{...full,partial:[true,false]}};
@@ -83,3 +86,20 @@ const facts=reportFacts({result:{...full,name:'private.mov'},quality});
 assert.match(facts,/A 4000, B 2000/);
 assert.doesNotMatch(facts,/private|mov\b/);
 console.log('PASS compression efficiency, comparable file boundaries and A/V timing.');
+
+// Only measurements supplied to the writer can open an evidence destination.
+const readings={result:{...full,audioTracks:[{},{}]},quality,timing:'One shared window',
+    mux:{a:{packets:0},b:{packets:137,errors:[0],tail:37}}};
+const unchanged=reportFacts(readings);
+const refs=reportSources(readings);
+assert.deepEqual(refs.map(r=>r.label),['Preview · 52 pairs','4 gap ranges','File bitrates','VMAF · 91 pairs',
+    'Audio · A + B','A/V drift','TS B · 137 packets','TS B · 37 trailing bytes']);
+assert.deepEqual(refs.map(r=>r.tab),['report','report','streams','vmaf','audio','sync','ts','ts']);
+assert.deepEqual(refs.slice(-2).map(r=>[r.side,r.kind]),[['b','mux'],['b','tail']]);
+assert.equal(reportFacts(readings),unchanged);
+assert.deepEqual(reportSources({}),[]);
+assert.deepEqual(reportSources({result:{...full,reason:'Inspect'},quality:{...quality,count:101}}).map(r=>r.label),['Sample counts']);
+assert.deepEqual(reportSources({result:{...full,pairs:[]}}).map(r=>r.label),['Preview · 0 pairs']);
+assert.deepEqual(reportSources(partial).map(r=>r.label),['Preview · 52 pairs','4 gap ranges']);
+assert.deepEqual(reportSources({result:{...full,proxy:true}}).map(r=>r.label),['Preview · 52 pairs','4 gap ranges']);
+console.log('PASS evidence links separate preview from VMAF and preserve deck and file boundaries.');

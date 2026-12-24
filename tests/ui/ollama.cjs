@@ -40,8 +40,10 @@ async function run() {
             if (method==='OPTIONS') return route.fulfill({status:204,headers});
             const op=path.slice(api.length);
             calls.push({op,method,body:r.postData(),headers:r.headers()});
+            if(mode==='memory' && op==='chat') return route.fulfill({status:500,headers,
+                json:{error:'llama-server insufficient memory /Users/example/private-model'}});
             if (mode==='wait' && op==='chat') await new Promise(resolve=>{release=resolve;});
-            const response=mode==='bad'?{id:99}:mode==='html'?{answer:'<b>bad</b>'}:
+            const response=mode==='units'?{answer:'There are 137 programs.'}:mode==='bad'?{id:99}:mode==='html'?{answer:'<b>bad</b>'}:
                 mode==='invented'?{answer:'Lost 9876 frames.'}:mode==='oversized'?{answer:'x'.repeat(1201)}:mode==='one'?{answer:'There are 136 packets.'}:{answer};
             if(op==='pull'){
                 assert.deepEqual(r.postDataJSON(),{model:'qwen3:4b',stream:true});
@@ -71,6 +73,7 @@ async function run() {
         });
         await page.goto(url);
         const q=id=>page.locator('#'+id);
+        const sources=id=>q(id).locator('.gi-sources button');
         const ops=()=>calls.map(c=>c.method+' '+c.op);
         const explain=async()=>{
             await q('gi-read').click();
@@ -117,6 +120,11 @@ async function run() {
         assert.deepEqual(await explain(),measured);
         assert.equal(await q('gi-advice').innerText(),answer);
         assert.equal(await q('gi-prompt').textContent(),question);
+        assert.deepEqual(await sources('gi-response').allTextContents(),['TS A · 137 packets','TS A · 37 trailing bytes']);
+        await sources('gi-response').nth(1).press('Enter');
+        await q('ts-finding').filter({hasText:/Deck A .*37/}).waitFor();
+        assert.equal(await page.evaluate(()=>document.activeElement.id),'ts-finding');
+        await q('tab-gsi').click();
         assert.equal(await q('gsi-question').inputValue(),'');
         await q('gsi-question').fill('Check the same measurements');
         assert.equal(await q('gi-advice').innerText(),answer,'drafting must leave the last answer visible');
@@ -134,10 +142,24 @@ async function run() {
         assert.deepEqual(chat.format.required,['answer']);
         assert.equal(chat.format.additionalProperties,false);
         assert.equal(chat.tools,undefined);
-        for (mode of ['bad','html','invented','oversized','remote']) {
+        assert.doesNotMatch(calls[2].body,/gi-sources|Check against measurements|bay-ts/);
+        await explain();
+        await q('gi-history-toggle').click();
+        assert.deepEqual(await sources('gi-history').allTextContents(),['TS A · 137 packets','TS A · 37 trailing bytes']);
+        await sources('gi-history').first().click();
+        assert(await q('bay-ts').isVisible());
+        await q('tab-gsi').click();
+        for (mode of ['bad','html','invented','oversized','remote','units','memory']) {
             const start=calls.length;
             assert.deepEqual(await explain(),measured);
+            assert.equal(await sources('gi-response').count(),0);
             assert(!/bad|xxx|9876|137 packets\. Check/.test(await q('gi-advice').innerText()));
+            if(mode==='units') assert.doesNotMatch(await q('gi-advice').innerText(),/137 programs/);
+            if(mode==='memory'){
+                assert.match(await q('gi-status').innerText(),/out of memory/);
+                assert.doesNotMatch(await q('gi-status').innerText(),/\/Users|private-model/);
+                assert.match(await q('gi-advice').innerText(),/137 packets/);
+            }
             assert.deepEqual(ops().slice(start),mode==='remote'?['POST show']:['POST show','POST chat']);
         }
         assert.doesNotMatch(calls.filter(c=>c.op==='chat').at(-1).body,new RegExp(question.replace(/[^a-z ]/gi,''),'i'),'do not send prior questions');
@@ -155,6 +177,7 @@ async function run() {
         release();
         await q('gi-cancel').waitFor({state:'hidden'});
         assert.notEqual(await q('gi-advice').innerText(),answer);
+        assert.equal(await sources('gi-response').count(),0);
 
         // A single available finding still supports a written answer.
         mode='one';
@@ -166,8 +189,35 @@ async function run() {
         await q('gsi-question').press('Enter');
         await q('gi-advice').filter({hasText:'There are 136 packets.'}).waitFor();
         assert.equal(await q('gi-notes').locator('li').count(),1);
+        assert.deepEqual(await sources('gi-response').allTextContents(),['TS A · 136 packets']);
+        assert.equal(await sources('gi-history').count(),0);
         assert.match(calls.at(-1).body,/How many packets/);
         assert.doesNotMatch(calls.at(-1).body,/different-private|private-recording/);
+        await q('prompt-settings').locator('summary').first().click();
+        await q('prompt-task').selectOption({label:'Transport integrity'});
+        await q('prompt-instructions').fill('Focus on the packet count.');
+        await q('prompt-temp').fill('0.35');
+        await q('prompt-top').fill('0.85');
+        await q('prompt-tokens').fill('384');
+        await q('prompt-context').selectOption('8192');
+        await q('prompt-seed').fill('42');
+        const beforeTuning=calls.length;
+        await q('prompt-tokens').fill('20000');
+        await q('gi-read').click();
+        assert.equal(calls.length,beforeTuning);
+        await q('prompt-tokens').fill('384');
+        await q('gsi-question').fill('Count the packets');
+        const preview=await q('prompt-preview').textContent();
+        await q('gi-read').click();
+        await q('gi-advice').filter({hasText:'There are 136 packets.'}).waitFor();
+        const tuned=JSON.parse(calls.at(-1).body);
+        assert.deepEqual(tuned.options,{temperature:0.35,top_p:0.85,num_predict:384,num_ctx:8192,seed:42});
+        assert(tuned.messages[0].content.includes('Focus on the packet count.'));
+        assert(tuned.messages.every(m=>preview.includes(m.content)));
+        await q('prompt-reset').click();
+        assert.equal(await q('prompt-instructions').inputValue(),'');
+        assert.equal(await q('prompt-temp').inputValue(),'0');
+        await q('prompt-settings').locator('summary').first().click();
         const afterManual=calls.length;
         await q('gi-style').selectOption('scientific');
         await q('gi-auto-write').check();
@@ -177,9 +227,23 @@ async function run() {
         assert.doesNotMatch(calls.at(-1).body,/How many packets|private-recording|different-private/);
         assert.match(calls.at(-1).body,/Summarize the results/);
         assert.match(JSON.parse(calls.at(-1).body).messages[0].content,/testable hypothesis/);
+        assert.deepEqual(await sources('gi-overview').allTextContents(),['TS A · 136 packets']);
+        await sources('gi-overview').first().click();
+        assert(await q('bay-ts').isVisible());
+        // Replacing the recording invalidates both answers even at equal counts.
+        const previous=await sources('gi-overview').first().elementHandle();
+        await q('ts-scan-a').setInputFiles({name:'replacement.ts',mimeType:'video/mp2t',buffer:buffer.subarray(0,136*188)});
+        await page.waitForFunction(el=>!el.isConnected,previous);
+        assert.equal(await sources('gi-response').count(),0);
+        await q('tab-report').click();
+        await previous.evaluate(el=>el.click());
+        assert(await q('bay-report').isVisible());
+        await q('gi-written').filter({hasText:'There are 136 packets.'}).waitFor();
+        assert.equal(await sources('gi-overview').count(),1);
         await q('tab-gsi').click();
         await q('gi-auto-write').uncheck();
         assert(await q('gi-written').isHidden());
+        assert.equal(await sources('gi-overview').count(),0);
         await q('model-open').click();
         const download=q('ollama-download');
         const before=calls.length;
@@ -199,6 +263,37 @@ async function run() {
         await download.click();
         await q('ollama-update').filter({hasText:/is ready/}).waitFor();
         assert.equal(calls.filter(c=>c.op==='pull').length,1,'reuse installed tag without a download');
+        // No report yet. Check model readiness without sharing any media.
+        await page.reload();
+        await q('tab-gsi').click();
+        await q('gi-idle-action').filter({hasText:/demo/i}).waitFor();
+        await q('gi-idle-models').click();
+        await find.click();
+        await select.selectOption(local.name);
+        await find.click();
+        await q('ollama-status').filter({hasText:/Still using/}).waitFor();
+        assert.equal(await select.inputValue(),local.name);
+        const ready=calls.length;
+        await q('ollama-test').evaluate(el=>el.click());
+        assert.equal(calls.length,ready,'a synthetic click cannot start a test');
+        mode='memory';
+        await q('ollama-test').click();
+        await q('ollama-status').filter({hasText:/out of memory/}).waitFor();
+        await q('ollama-auto').check();
+        assert(await q('gi-auto-write').isChecked());
+        await q('options-close').click();
+        mode='valid';
+        await q('gi-idle-test').click();
+        await q('gi-idle-source').filter({hasText:/Test passed/}).waitFor();
+        assert.deepEqual(ops().slice(ready),['POST show','POST chat','POST show','POST chat']);
+        assert.match(calls.at(-1).body,/3 programs, 14 PIDs/);
+        await q('ts-scan-a').setInputFiles({name:'new.ts',mimeType:'video/mp2t',buffer});
+        await q('tab-report').click();
+        await q('gi-written').filter({hasText:/137 packets/}).waitFor();
+        assert.match(calls.at(-1).body,/0 programs/);
+        assert.doesNotMatch(calls.at(-1).body,/3 programs|new\.ts/);
+        await q('tab-gsi').click();
+        assert(await q('gi-idle').isHidden());
         for (const {headers} of calls)
             for (const name of ['authorization','cookie','referer']) assert.equal(headers[name],undefined,name);
         assert.deepEqual(issues,[]);

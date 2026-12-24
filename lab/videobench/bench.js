@@ -1,18 +1,18 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio040';
-import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, measuredAnswer } from './gsi-browser.js?v=studio040';
-import { mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio040';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio050';
+import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio050';
+import { previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio050';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
-import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio040';
+import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio050';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
-import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio040';
-import { mountConsole, readout } from './console.js?v=studio031';
-import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio024';
+import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio050';
+import { mountConsole, readout } from './console.js?v=studio050';
+import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio050';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio023';
-import { mountVmaf } from './quality.js?v=stable020';
+import { mountVmaf } from './quality.js?v=studio050';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -195,6 +195,20 @@ function updateGuide(opening, available) {
     action.textContent=control===track && !track.hidden?track.textContent:
         control===$('tab-ts')?'View MPEG-TS':control?.textContent.trim() || '';
     action.onclick=action.hidden?null:()=>control.click();
+    guideIdle();
+}
+function guideIdle() {
+    const prompt=$('gi-idle-action'), action=$('report-action');
+    const pending=sides.some(s=>muxReadings[s]?.pending);
+    const rescan=!task && !pending && sides.find(s=>recordings[s] && !muxReadings[s]?.packets);
+    const model=$('gi-model').value!=='standard';
+    $('gi-idle-models').textContent=model?'Change model':'Set up a model';
+    $('gi-idle-help').textContent=pending?'Reading packets. Ask about programs, PIDs and errors when the scan finishes.':
+        rescan?'Scan the original transport stream to ask about programs, PIDs and errors. No video comparison is needed.':
+        $('report-guide').textContent+' Questions use the measurements from this session.';
+    prompt.hidden=pending || (!rescan && action.hidden);
+    prompt.textContent=rescan?'Scan MPEG-TS '+rescan.toUpperCase():action.textContent;
+    prompt.onclick=prompt.hidden?null:()=>rescan?runMeter(rescan):action.click();
 }
 function sync() {
     const opening=sides.some(side=>recordings[side]?.loading || (!desktop && packetOnly[side] && muxReadings[side]?.pending));
@@ -416,7 +430,9 @@ function gapCursor() {
 }
 function resumeGap(cursor) {
     if (cursor==null || !review?.steps[cursor] || review.steps[cursor].pair!=null) return false;
-    reviewVisit(cursor);
+    // The pair cursor was restored first. Repaint the saved gap even if
+    // Cadence is hidden, without waking hidden charts on playback frames.
+    reviewVisit(cursor,undefined,true);
     return true;
 }
 function resumeBatchPosition(settings) {
@@ -1571,7 +1587,30 @@ const findingPlan=mountFindingPlan($,goal=>{
     setupRequest.focus({preventScroll:true});
     setupRequest.scrollIntoView({block:'nearest'});
 });
-let autoWrite=null;
+let autoWrite=null, reportRevision=0;
+// An answer may outlive a later question, but never a change of evidence.
+// Keep destinations local and separate from the model's plain text.
+function linkSources(after,data) {
+    const revision=reportRevision;
+    const row=document.createElement('div');
+    row.className='gi-sources';
+    row.setAttribute('role','group');
+    row.setAttribute('aria-label','Check against measurements');
+    const heading=document.createElement('span');
+    heading.textContent='Check against measurements';
+    row.append(heading);
+    for (const ref of reportSources(data)) {
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent=ref.label;
+        button.setAttribute('aria-controls','bay-'+ref.tab);
+        button.onclick=()=>{
+            if (revision===reportRevision && button.isConnected) openFinding(ref);
+        };
+        row.append(button);
+    }
+    if (row.childElementCount>1) after.after(row);
+}
 function stopWriting() {
     if (autoWrite) {
         clearTimeout(autoWrite.timer);
@@ -1580,6 +1619,7 @@ function stopWriting() {
     }
     $('gi-written').hidden=true;
     $('gi-written').textContent='';
+    $('gi-overview').querySelector('.gi-sources')?.remove();
 }
 function writerName() {
     if (['ollama','paired-text'].includes($('gi-model').value)) return $('gi-model').selectedOptions[0].textContent;
@@ -1588,20 +1628,265 @@ function writerName() {
 function writerMode(mode) {
     return mode==='local' || mode==='ollama' || mode==='paired-text';
 }
+function modelIssue() {
+    return $('gi-model').value==='ollama' ? localService?.issue() : '';
+}
+function promptPreferences() {
+    const instructions=$('prompt-instructions').value.trim();
+    if(!validGuidance(instructions)) return null;
+    const settings={};
+    if($('gi-model').value==='ollama') {
+        for(const [name,id] of Object.entries({temperature:'temp',top_p:'top',num_predict:'tokens',num_ctx:'context',seed:'seed'})) {
+            const control=$('prompt-'+id);
+            if (!control.validity.valid)return null;
+            if (control.value!=='') settings[name]=Number(control.value);
+        }
+    }
+    return {instructions,settings};
+}
+function updatePromptPreview() {
+    const mode=$('gi-model').value;
+    $('prompt-options').hidden=mode!=='ollama';
+    const prefs=promptPreferences();
+    const show=writerMode(mode) && $('prompt-settings').open;
+    $('prompt-status').textContent=prefs?'':'Check your values and remove links, paths and filenames.';
+    $('prompt-preview').textContent=show && prefs?previewRequest(mode,$('ollama-model').value,
+        $('gsi-question').value.trim(),reportFacts(readings()),$('gi-style').value,prefs.instructions,prefs.settings):'';
+}
 async function writeReport(question,facts,event,signal) {
+    const prefs=promptPreferences();
+    if(!prefs)return null;
+    const {instructions,settings}=prefs;
     if (event ? !event.isTrusted : !$('gi-auto-write').checked || question!=='') return null;
     const mode=$('gi-model').value, style=$('gi-style').value;
     // A paired computer must never receive an automatic summary request.
-    if (mode==='paired-text') return event ? pairedService?.answer(question,facts,event,signal,style) : null;
-    if (mode==='ollama') return localService?.answer(question,facts,event,signal,style);
+    if (mode==='paired-text') return event ? pairedService?.answer(question,facts,event,signal,style,instructions) : null;
+    if (mode==='ollama') return localService?.answer(question,facts,event,signal,style,instructions,settings);
     if (mode!=='local') return null;
-    return desktop || nativeNotes?appleAnswer(question,facts,signal,style):browserAnswer(question,facts,signal,style);
+    return desktop || nativeNotes?appleAnswer(question,facts,signal,style,instructions):browserAnswer(question,facts,signal,style,instructions);
 }
 function readings() {
     const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]));
     return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:desk.timingFinding()?.text};
 }
+// Export allowlisted measurements, never an application snapshot. In particular,
+// file metadata, report IDs, paths, service names and audio samples stay here.
+const analysisTasks=[
+    ['Operator handoff','Summarize the measurements for the next operator. Separate confirmed problems from uncertainty. Identify the most useful next check and why.'],
+    ['Compression efficiency','Compare whole-file bitrate and matched-picture quality. Explain the cost of size savings, account for coverage and propose one controlled encode experiment.'],
+    ['Gaps and cadence','Distinguish preview sampling, rate conversion and unmatched pictures. Identify which evidence could confirm real frame loss.'],
+    ['Transport integrity','Review MPEG-TS program and PID counts, continuity, transport errors and packet timing. Separate recording boundaries from network evidence.'],
+    ['Audio and sync','Use measured sound levels and A/V timing to distinguish fixed offset from drift. State when there is too little evidence.'],
+    ['Quality engineering','Compare VMAF models and coverage. Give a testable hypothesis for the weakest region and explain how to verify it without changing other variables.'],
+    ['Clear explanation','Write for someone new to video engineering. Explain the main tradeoff in everyday language, define technical terms and offer one practical check.']
+];
+function taskPicker(select,field,custom) {
+    select.add(new Option(custom,''));
+    for (const [title,text] of analysisTasks) select.add(new Option(title,text));
+    select.onchange=()=>{
+        field.value=select.value;
+        field.dispatchEvent(new Event('input'));
+        field.focus();
+    };
+    field.addEventListener('input',()=>{if(select.value!==field.value)select.value='';});
+}
+function evidenceForReview(detail) {
+    const data=readings(), r=data.result, q=data.quality;
+    const overview=reportFacts(data);
+    if (detail==='short') return overview;
+    const full=detail==='all', num=n=>Number.isFinite(n)?n:null;
+    const pick=(x,keys)=>Object.fromEntries(keys.filter(k=>Number.isFinite(x?.[k])).map(k=>[k,x[k]]));
+    const decks=sides.map((side,i)=>{
+        const m=r?.metadata?.[i], track=r?.audioTracks?.[i], stream=data.mux[side];
+        const seq=r?.sequences?.[i];
+        const report={deck:side.toUpperCase()};
+        if (seq?.length) {
+            report.video={...pick(m,['bytes','width','height','duration','callbackMisses','clockCorrections']),
+                samples:seq.length,firstUs:num(seq[0].timeUs),lastUs:num(seq.at(-1).timeUs)};
+            if(full)report.previewTimesUs=seq.map(s=>num(s.timeUs));
+        }
+        if (track) {
+            report.audio=pick(track,['sampleRate','duration','silencePct','correlation','start','bins']);
+            report.audio.channels=track.channels.map(c=>({
+                peak:Math.max(...c.max,...Array.from(c.min,Math.abs)),maxRms:Math.max(...c.rms),
+                ...(full?{rmsByBin:Array.from(c.rms,num)}:{})
+            }));
+        }
+        if (stream?.packets) {
+            report.transport=pick(stream,['packets','programs','pids','cc','tei','crc','invalid','tail']);
+            report.transport.videoPids=stream.videos.map(v=>pick(v,['program','pid']));
+            if (full) report.transport.muxErrorsByBin=stream.errors.map(num);
+        }
+        return report;
+    });
+    const metrics={decks};
+    if (r?.pairs?.length) {
+        metrics.previewPairs=r.pairs.length;
+        const pairs=r.pairs, values=pairs.filter(p=>Number.isFinite(p.mse));
+        if(values.length){
+            const worst=values.reduce((a,b)=>a.mse>=b.mse?a:b);
+            metrics.previewMeanRGBMSE=values.reduce((sum,p)=>sum+p.mse,0)/values.length;
+            metrics.worstPreviewZeroBased=pick(worst,['reference','candidate','distance','mse']);
+        }
+        if (full) {
+            metrics.previewColumns=['A index from 0','B index from 0','hash distance','RGB MSE'];
+            metrics.timeline=pairs.map(p=>[p.reference,p.candidate,p.distance,p.mse].map(num));
+        }
+    }
+    if(q) {
+        metrics.vmaf={...pick(q,['count','referenceCount','candidateCount']),workingSize:q.target.map(num),
+            means:pick(q.means,['neg','v1','legacy']),hlgSignalOnly:!!q.hlg};
+        if(full) metrics.vmaf.timeline=vmaf.measurements();
+    }
+    return overview+'\n'+JSON.stringify(metrics);
+}
+
+function mountReview() {
+    const el=key=>$('external-'+key);
+    const box=el('review'), question=el('question'), evidence=el('evidence'), detail=el('detail');
+    const images=el('images'), frames=el('frames'), confirm=el('confirm'), send=el('send');
+    const status=el('status'), check=el('check'), answer=el('answer');
+    const api=reviewConnection();
+    el('direct').hidden=!api;
+    taskPicker(el('task'),question,'Custom question');
+    let pending=null,model='',pictures=[],snapshot='',consent=null;
+    function sync(){
+        const ready=!!(snapshot.trim() && question.value.trim() && question.value.length<=1000);
+        el('save').disabled=!ready;
+        check.disabled=!!pending;
+        confirm.disabled=!ready || !model || !!pending || snapshot.length>48000;
+        send.disabled=confirm.disabled || !confirm.checked || consent!==question.value;
+        el('stop').hidden=!pending;
+        for(const control of [question,detail,images,el('task'),el('refresh')])control.disabled=!!pending;
+    }
+    function revoke(){
+        confirm.checked=false;
+        consent=null;
+        answer.textContent='';
+        status.textContent=model?'Configured locally · '+model+' · OpenAI':'';
+        sync();
+    }
+    function capture(){
+        frames.replaceChildren();
+        pictures=[];
+        if (!images.checked) return;
+        const pair=result?.pairs?.[picturePosition];
+        const indices=gapStep?.indices ?? (pair?[pair.reference,pair.candidate]:[]);
+        indices.forEach((index,i)=>{
+            const sample=result?.sequences?.[i]?.[index];
+            if (!sample?.image) return;
+            const canvas=document.createElement('canvas'), figure=document.createElement('figure');
+            canvas.width=sample.image.width;
+            canvas.height=sample.image.height;
+            canvas.getContext('2d').putImageData(sample.image,0,0);
+            const jpeg=canvas.toDataURL('image/jpeg',0.88);
+            if(!jpeg.startsWith('data:image/jpeg;base64,') || jpeg.length>1398127)return;
+            const label=(i?'B':'A')+' · '+time(sample);
+            const caption=document.createElement('figcaption'), save=document.createElement('button');
+            save.type='button';
+            save.textContent='Save JPEG';
+            save.onclick=()=>canvas.toBlob(blob=>{
+                if (blob)requestDownload('preview-'+(i?'B':'A')+'.jpg',blob,'image/jpeg');
+                else feedback('Could not save this picture.');
+            },'image/jpeg',0.88);
+            caption.textContent=label;
+            figure.append(canvas,caption,save);
+            frames.append(figure);
+            pictures.push({jpeg,label});
+        });
+        if(!pictures.length) {
+            images.checked=false;
+            frames.textContent='Choose a preview pair or a gap picture first.';
+        }
+    }
+    function refresh(){
+        capture();
+        snapshot=evidenceForReview(detail.value);
+        if(pictures.length)snapshot+='\nPreview stills in order · '+pictures.map(p=>p.label).join(', ');
+        evidence.value=snapshot;
+        el('size').textContent=snapshot.length.toLocaleString()+' characters · '+pictures.length+' pictures.'+
+            (snapshot.length>48000?' Save the full report or choose fewer measurements for the API.':'');
+        revoke();
+    }
+    function clear(){
+        pending?.abort();
+        pending=null;
+        model=snapshot=question.value=evidence.value=el('size').textContent='';
+        consent=null;
+        pictures=[];
+        frames.replaceChildren();
+        images.checked=false;
+        detail.selectedIndex=0;
+        box.open=false;
+        revoke();
+    }
+    box.ontoggle=()=>{
+        if (!box.open){confirm.checked=false;consent=null;sync();return;}
+        if (!snapshot) {
+            question.value=$('gsi-question').value.trim() || analysisTasks[0][1];
+            el('task').value=question.value===analysisTasks[0][1]?question.value:'';
+            refresh();
+        }
+    };
+    question.addEventListener('input',revoke);
+    detail.onchange=images.onchange=el('refresh').onclick=refresh;
+    confirm.onchange=event=>{
+        consent=event.isTrusted && confirm.checked ? question.value : null;
+        sync();
+    };
+    el('save').onclick=event=>{
+        if(!event.isTrusted || !snapshot || !question.value.trim())return;
+        requestDownload('VideoBench-review.txt',question.value+'\n\n'+snapshot+'\n','text/plain');
+        status.textContent='Report download requested. Save any selected pictures separately.';
+    };
+    async function request(event,submit) {
+        if (!api || pending || !event.isTrusted || !box.open || $('gi-review').hidden) return;
+        sync();
+        if (submit && send.disabled) return;
+        if (!submit)model='';
+        const job=pending=new AbortController();
+        const payload=submit?{confirmed:true,question:question.value,evidence:snapshot,images:pictures.map(p=>p.jpeg)}:null;
+        revoke();
+        status.textContent=submit?'Waiting for '+model+' · OpenAI…':'Reading local configuration…';
+        const timer=setTimeout(()=>job.abort(),90000);
+        try {
+            const reply=await api(payload,job.signal);
+            if(pending!==job || job.signal.aborted)return;
+            if(reply.error)status.textContent=reply.error;
+            else if(!submit) {
+                model=reply.available && typeof reply.model==='string'?reply.model:'';
+                status.textContent=model?'Configured locally · '+model+' · No report sent.':
+                    'No API key configured. Set OPENAI_API_KEY before launching the local app or server. Or save the report for chat.';
+            } else if(typeof reply.answer==='string' && reply.answer.trim()) {
+                answer.textContent=reply.answer;
+                status.textContent='OpenAI · '+model+' · Check this interpretation against the report.';
+            } else status.textContent='No answer received. Your measurements are unchanged.';
+        } catch {
+            if (pending===job)status.textContent=submit?'No response. Check usage before retrying.':'Could not read local settings. You can still save a report.';
+        } finally {
+            clearTimeout(timer);
+            if(pending===job){
+                if(job.signal.aborted)status.textContent='Stopped waiting. A submitted request may still be billed.';
+                pending=null;
+                sync();
+            }
+        }
+    }
+    check.onclick=event=>request(event,false);
+    send.onclick=event=>request(event,true);
+    el('stop').onclick=()=>{
+        pending?.abort();
+        pending=null;
+        status.textContent='Stopped waiting. A submitted request may still be billed.';
+        sync();
+    };
+    clear();
+    return clear;
+}
+
+const clearExternalReview=mountReview();
 function updateOverview() {
+    updatePromptPreview();
     const data=readings();
     const text=$('gi-review').hidden?'':reportOverview(data);
     $('gi-overview').hidden=!text;
@@ -1623,12 +1908,14 @@ function updateOverview() {
         if (autoWrite!==job || job.result!==result || job.controller.signal.aborted) return;
         job.done=true;
         note.textContent=answer?'Written by '+name+' · '+style+' · '+answer:
-            'No usable summary from '+name+'. The measured results are above.';
+            'No usable summary from '+name+'. '+(modelIssue() || 'Check Models.')+' The measured results are above.';
+        if (answer) linkSources(note,data);
     },500);
 }
 // This panel keeps only the latest exchanges in the current page. Each
 // model request still contains just one question and the measured report.
 function resetChat() {
+    $('gi-response').querySelector('.gi-sources')?.remove();
     $('gi-answer').hidden=$('gi-previous').hidden=$('gi-history').hidden=true;
     $('gi-history').replaceChildren();
     $('gi-history-toggle').setAttribute('aria-expanded','false');
@@ -1638,11 +1925,17 @@ function resetChat() {
     findingPlan.clear();
 }
 function refreshGuide() {
+    clearExternalReview();
+    $('prompt-preview').textContent='';
+    ++reportRevision;
+    stopWriting();
     queueMicrotask(updateOverview);
     ++guideRevision;
     guideJob?.abort();
     resetChat();
     $('gi-review').hidden=!trial.saved && !result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
+    if (!$('gi-review').hidden) localService?.cancelTest();
+    guideIdle();
     if ($('gi-review').hidden) $('gsi-question').value='';
     updateComposer();
 }
@@ -1654,6 +1947,8 @@ function rememberAnswer() {
         line.textContent=$(id).textContent;
         turn.append(line);
     }
+    const sources=$('gi-response').querySelector('.gi-sources');
+    if (sources) turn.lastElementChild.before(sources);
     history.append(turn);
     if (history.childElementCount>5) history.firstElementChild.remove();
     // Keep a long conversation from pushing the latest result down the page.
@@ -1686,9 +1981,9 @@ const guideAdvice={
 };
 // Keep the action with its measurement even when the model changes the
 // order. A report can point to a window without asserting the cause.
-function openFinding({tab,side,kind,pair}) {
+function openFinding({tab,side,kind,pair,anchor}) {
     if (task) { feedback('Finish the current scan before opening a finding.');return; }
-    if (tab==='report') {
+    if (tab==='report' && !anchor) {
         $('gap-analyze').click();
         if (!$('gap-result').hidden) $('gap-result').scrollIntoView({block:'nearest'});
         return;
@@ -1696,7 +1991,11 @@ function openFinding({tab,side,kind,pair}) {
     const target=$('tab-'+tab);
     target.click();
     let focus=target;
-    if (tab==='ts') focus=meter.inspect(side,kind) || target;
+    if (anchor) {
+        focus=$(anchor) || target;
+        if (anchor==='gap-label') $('gap-info').open=true;
+        if (!focus.hasAttribute('tabindex') && focus.tabIndex<0) focus.tabIndex=-1;
+    } else if (tab==='ts') focus=meter.inspect(side,kind) || target;
     else if (pair!=null && result?.pairs[pair]) {
         player.stop();
         visit(pair);
@@ -1807,7 +2106,7 @@ async function explainReadings(event,rev,signal,question) {
         const lead=reportOverview(evidence);
         const label=lead && written?.startsWith(lead+' ')?'Measured results with a suggested check by ':'Written by ';
         status.textContent=written?label+source+'. Check the interpretation against the measured report.':
-            'No usable answer from '+source+'. Showing measurements. Check Models or try a shorter question.';
+            'No usable answer from '+source+'. Showing measurements. '+(modelIssue() || 'Check Models or try a shorter question.');
     } else if (!signal.aborted && summary) {
         answer=summary;
         status.textContent=overview ? 'Based on the available measurements. No model or upload needed.' :
@@ -1823,6 +2122,7 @@ async function explainReadings(event,rev,signal,question) {
     $('gi-from').textContent=written && !signal.aborted?'LLM AI 🧠 · '+source+' · '+style:
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
+    if (written && !signal.aborted) linkSources($('gi-advice'),evidence);
     $('gi-evidence').hidden=!items.length;
     $('gi-advice').hidden=false;
     findingPlan.show(order.map(i=>items[i]));
@@ -1844,6 +2144,12 @@ function updateComposer() {
 async function askReport(event) {
     const button=$('gi-read'), field=$('gsi-question');
     if (!event.isTrusted || guideJob || button.disabled) return;
+    if(writerMode($('gi-model').value) && !promptPreferences()) {
+        $('prompt-settings').open=true;
+        updatePromptPreview();
+        $('prompt-status').scrollIntoView({block:'center'});
+        return;
+    }
     const question=$('gsi-focus').hidden?'':field.value.trim();
     const rev=++guideRevision, response=$('gi-response');
     const controller=guideJob=new AbortController();
@@ -1892,12 +2198,13 @@ $('gsi-question').onkeydown=event=>{
 function guideMode() {
     const mode=$('gi-model').value, writing=writerMode(mode), pairedText=mode==='paired-text';
     $('gi-local-controls').hidden=!writing;
+    updatePromptPreview();
     $('gi-auto-option').hidden=$('gi-auto-write').disabled=pairedText;
     $('gi-style').disabled=!writing;
     $('gsi-focus').hidden=mode==='paired';
     $('gi-disclosure').textContent=pairedText?
-        'Send or Summarize shares your question, writing style and measurements with your paired computer. Your video stays here.':
-        'Each request sends your question, writing style and measurements to '+writerName()+' on this device.';
+        'Send or Summarize shares your question, instructions, writing style and measurements with your paired computer. Your video stays here.':
+        'Each request sends your question, instructions, writing style and measurements to '+writerName()+' on this device.';
     $('gsi-question-label').textContent=mode==='tinybert'?'Search the notes':'Ask about your results';
     $('gsi-question').placeholder=mode==='tinybert'?'Find notes about timing…':'Ask about compression, gaps or sound…';
     $('gsi-about').textContent=writing?'Leave the question blank for a summary.':
@@ -1910,11 +2217,22 @@ guideMode();
 $('gi-model').onchange=()=>{
     stopWriting();
     $('gi-auto-write').checked=false;
+    $('ollama-auto').checked=false;
+    $('ollama-auto-option').hidden=$('gi-model').value!=='ollama';
     $('gsi-question').value='';
     guideMode();
     refreshGuide();
 };
-$('gi-auto-write').onchange=updateOverview;
+$('gi-auto-write').onchange=()=>{
+    $('ollama-auto').checked=$('gi-model').value==='ollama' && $('gi-auto-write').checked;
+    updateOverview();
+};
+$('ollama-auto').onchange=()=>{
+    if ($('gi-model').value!=='ollama') return;
+    localService?.cancelTest();
+    $('gi-auto-write').checked=$('ollama-auto').checked;
+    updateOverview();
+};
 $('gi-style').onchange=()=>{
     // Keep past answers and the draft. Explicit questions require another Send.
     if (!writerMode($('gi-model').value)) return;
@@ -1926,6 +2244,27 @@ $('gi-style').onchange=()=>{
     } else if ($('gi-auto-write').checked) updateOverview();
 };
 $('gsi-question').addEventListener('input',updateComposer);
+$('gsi-question').addEventListener('input',updatePromptPreview);
+$('gi-style').addEventListener('change',updatePromptPreview);
+taskPicker($('prompt-task'),$('prompt-instructions'),'Custom / built-in default');
+$('prompt-settings').ontoggle=updatePromptPreview;
+function promptEdited(){
+    updatePromptPreview();
+    if (!writerMode($('gi-model').value))return;
+    stopWriting();
+    // Never call inference on a keystroke, including when automatic summaries are enabled.
+    if (guideJob)guideJob.abort();
+    if (promptPreferences())$('prompt-status').textContent='Ready for your next question or summary.';
+}
+$('prompt-instructions').oninput=promptEdited;
+$('prompt-options').oninput=promptEdited;
+$('prompt-reset').onclick=()=>{
+    $('prompt-task').selectedIndex=$('prompt-context').selectedIndex=$('gi-style').selectedIndex=0;
+    $('prompt-instructions').value='';
+    for(const input of $('prompt-options').querySelectorAll('input'))input.value=input.defaultValue;
+    promptEdited();
+    $('prompt-status').textContent='Defaults restored.';
+};
 
 function reportLine(id,text,tab) {
     const row=$(id);
@@ -2011,6 +2350,9 @@ function reportTransport(side,d) {
 }
 function reportQuality(data) {
     if (data) dismissQuality();
+    // The VMAF tab redraws its graph and emits the same summary on every
+    // visit. Following a source must not clear the chat or run the model again.
+    if ($('report-quality').textContent===(data?.text || '')) return;
     reportLine('report-quality',data?.text,'vmaf');
 }
 function runMeter(side) {
@@ -3174,7 +3516,7 @@ $('show-gaps').onchange=()=>{
     setReview($('show-gaps').checked);
     visit(next<0?result.pairs.length-1:next);
 };
-function reviewVisit(index,focus) {
+function reviewVisit(index,focus,recalling=false) {
     if(!review)return visit(index);
     const pos=Math.max(0,Math.min(index,review.steps.length-1));
     const step=review.steps[pos];
@@ -3202,7 +3544,7 @@ function reviewVisit(index,focus) {
     }
     const side=focus??(frames[0]?0:1);
     updateFieldTrace();
-    desk.gap(side,step.indices[side]);
+    desk.gap(side,step.indices[side],recalling);
     player.draw(...frames,null,pos,true);
     wipe();
 }

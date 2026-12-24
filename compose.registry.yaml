@@ -1,6 +1,6 @@
 services:
   videobench:
-    image: ghcr.io/groovybits/videobench:0.4.0
+    image: ghcr.io/groovybits/videobench:0.5.0
     ports:
       - "127.0.0.1:${VIDEOBENCH_PORT:-8080}:8080"
     environment:

@@ -1,19 +1,20 @@
-# Ensomnia Labs Perception Studio 0.4.0
+# Ensomnia Labs Perception Studio 0.5.0
 
-Compare a master with a compressed copy and follow an uncertain match back to the pictures around it. Use **Show gaps → Next gap** to see where a comparison left a picture unresolved. Check the report for samples outside the completed windows before calling a frame missing.
-
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install or upgrade](https://github.com/groovybits/videobench/blob/suite-v0.4.0/INSTALL.md) · [Run the CLI and FFmpeg examples](https://github.com/groovybits/videobench/blob/suite-v0.4.0/RELEASE.md#recover-pairs-in-completed-files)
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install or upgrade](https://github.com/groovybits/videobench/blob/suite-v0.5.0/INSTALL.md) · [Release changes](https://github.com/groovybits/videobench/blob/suite-v0.5.0/CHANGELOG.md#videobench-050)
 
 ### What changed
 
-* **Native matching.** FrameAlign and the Rust-backed FFmpeg `framealign` filter use regional detail and neighboring motion to check more matches on completed recordings. A timing hint alone cannot produce a match.
-* **Monitor.** Go straight to full screen. Step through preview pairs, jump between gaps and switch video independently of audio. Press H to uncover the timecode when paused.
-* **LLM AI 🧠.** Open the second tab to ask about the readings. Choose a writing style and try a supported local model. The Mac and localhost player can download models through Ollama. Phone browsers can use an explicitly paired private computer. The measured summary stays in Report.
-* **VideoBench.** Choose a progressive MPEG-TS program and encode its video to MP4 in the browser. The original keeps its audio and packet data.
-* **Versions.** The [suite manifest](https://github.com/groovybits/videobench/blob/suite-v0.4.0/suite.json) pins FrameAlign 0.4.0, FFmpeg PHAlign 0.4.0 and TapeDeck 0.3.0. The ZIP contains source. [Build the Mac app](https://github.com/groovybits/videobench/blob/suite-v0.4.0/desktop/macos/README.md) for build 20.0.
+* Follow each explanation back to its measurements. Edit a task prompt, tune local Ollama inference and test a model on sample data. Optional external review lets you inspect the evidence and select individual pictures before sharing.
+* Switch between encodes without losing your position in a gap. A repeated display of the same VMAF result keeps the conversation intact.
+* On Mac, copying a selected transport program now checks the space needed for a quick encode separately from a batch job.
+* TapeDeck adds storage setup, connection checks and verified backup with an independent restore path.
 
-### How much changed
+[Model settings and privacy](https://github.com/groovybits/videobench/blob/suite-v0.5.0/ANALYZERS.md#prompt-and-model-settings)
 
-In [210 fixed evaluation cases](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md), the native tools found 11,704 of 18,354 eligible pairs (63.77%), up from 10,675 (58.16%). The 176 development cases are separate. Across all 386 comparisons both tools kept all prior matches and added 2,428 with no wrong or duplicate pairs. All 70 cases without targets returned empty maps.
+### Packages
 
-The native comparison used short, normalized recordings. Browser previews use thumbnails and can return different counts. [Review the limits and unresolved cases](https://github.com/groovybits/videobench/blob/suite-v0.4.0/RELEASE.md#verification-scope). Run VMAF only on completed files.
+* VideoBench 0.5.0 is available as a [container](https://github.com/groovybits/videobench/blob/suite-v0.5.0/HOME.md) and a source ZIP. The [Mac build instructions](https://github.com/groovybits/videobench/blob/suite-v0.5.0/desktop/macos/README.md) produce build 21.0.
+* [TapeDeck 0.5.0](https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030) keeps a master and its encodes together. [Reopen a saved experiment](https://github.com/groovybits/videobench/blob/suite-v0.5.0/tools/QUEUE-TAPE.md) or [back up a revision](https://github.com/groovybits/tapedeck/blob/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030/docs/native-storage.md).
+* The [suite manifest](https://github.com/groovybits/videobench/blob/suite-v0.5.0/suite.json) retains FrameAlign and FFmpeg PHAlign 0.4.0. [Run the native comparison](https://github.com/groovybits/videobench/blob/suite-v0.5.0/RELEASE.md#recover-pairs-in-completed-files) or [review the measurement limits](https://github.com/groovybits/videobench/blob/suite-v0.5.0/RELEASE.md#verification-scope).
+
+Keep your recordings and a verified backup before upgrading. The [previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.4.0) remains available for rollback.

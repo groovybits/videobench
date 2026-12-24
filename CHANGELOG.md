@@ -1,5 +1,16 @@
 # Perception Studio changes
 
+## Perception Studio 0.5.0
+
+### VideoBench 0.5.0
+
+* Follow each explanation back to its measurements. Edit a task prompt, tune local Ollama inference and test a model on sample data. Optional external review lets you inspect the evidence and select individual pictures before sharing.
+* Switch between encodes without losing your position in a gap. A repeated display of the same VMAF result keeps the conversation intact.
+* On Mac, copying a selected transport program now checks the space needed for a quick encode separately from a batch job.
+* TapeDeck adds storage setup, connection checks and verified backup with an independent restore path.
+* The [suite manifest](suite.json) pairs the browser player, container image and Mac build 21.0 with TapeDeck 0.5.0. [Install or upgrade](INSTALL.md) and [reopen a saved experiment](tools/QUEUE-TAPE.md).
+* FrameAlign, the WebAssembly matcher and FFmpeg PHAlign retain their 0.4.0 source revisions. [Review the native measurements](RELEASE.md#verification-scope).
+
 ## Perception Studio 0.4.0
 
 ### VideoBench 0.4.0

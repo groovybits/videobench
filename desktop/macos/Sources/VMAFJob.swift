@@ -11,7 +11,7 @@ final class VMAFJob: @unchecked Sendable {
     enum Deck: String, Sendable { case reference = "A", candidate = "B" }
 
     enum Failure: Error {
-        case missing, unsupported, cancelled, timeout, invalid
+        case missing, unsupported, cancelled, timeout, invalid, quickSpace, quickLimit
         case format(Deck), size(Deck), decode(Deck), profile(Deck), changed(Deck)
         case track(Deck), codec(Deck), pixels(Deck), rotation(Deck)
         case unmatched, model, scoring, space, color(Deck), untagged(Deck)
@@ -26,6 +26,8 @@ final class VMAFJob: @unchecked Sendable {
             case .pixels(let side): return "Deck \(side.rawValue) needs planar 8, 10 or 12-bit YUV 4:2:0, 4:2:2 or 4:4:4. RGB and alpha need separate preparation."
             case .profile(let side): return "Deck \(side.rawValue) needs progressive pictures from 320×180 to 3840×2160 in either orientation, with even sides, up to 4:1, 60 fps and 4,096 frames. Use automatic sizing for UHD or long clips. Deck trims do not shorten the file."
             case .rotation(let side): return "Deck \(side.rawValue) has an unsupported display transform. Use one fixed right-angle rotation without mirroring, stretching or shifting the picture."
+            case .quickSpace: return "Quick encoding needs 336 MiB free on the temporary volume. Free up space and try again."
+            case .quickLimit: return "The encoded copies exceed the combined 48 MiB limit. Use a shorter interval, lower bitrate or fewer copies."
             case .space: return "Free space for temporary pictures and both original files. Allow up to 7 GiB plus the two file sizes for high-depth clips."
             case .untagged(let side): return "Deck \(side.rawValue) is missing color tags. Confirm limited-range BT.709 SDR only if you know the source levels."
             case .color(let side): return "Deck \(side.rawValue) needs compatible color tags. Use two BT.709 SDR files or two tagged, limited 10-bit BT.2020 HLG files for a code-value diagnostic. PQ and mixed transfers are unsupported."
@@ -68,6 +70,8 @@ final class VMAFJob: @unchecked Sendable {
                 }
             }
             switch message {
+            case "quick-space": return .quickSpace
+            case "quick-limit": return .quickLimit
             case "scaled-space": return .space
             case "scaled-invalid": return .invalid
             case "scaled-model": return .model

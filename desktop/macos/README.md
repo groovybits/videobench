@@ -4,7 +4,7 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
-**Mac build 20.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
+**Mac build 21.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
 
 After comparing clips, choose **LLM AI 🧠 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 
@@ -12,13 +12,15 @@ Keep a master and two encodes together throughout an experiment. [Save both copi
 
 This build also includes **Show gaps** and [LLM AI 🧠 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
 
-Open **LLM AI 🧠 → Models** after a comparison, or **Set up a model** before it. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can explain a measured report in **LLM AI 🧠**. It receives your question and a short set of measurements. Choose a writing style and use **Send** or **Summarize**. Enable automatic summaries to include a written interpretation in **Report**. With [local Ollama](../../ANALYZERS.md#use-ollama), use **Models → Download and use** to install a preset or custom model. No model or Apple account is required for measurement.
+Open **LLM AI 🧠 → Models** after a comparison, or **Set up a model** before it. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can explain a measured report in **LLM AI 🧠**. It receives your question, optional instructions and a short set of measurements. Choose a writing style and use **Send** or **Summarize**. Enable automatic summaries to include a written interpretation in **Report**. With [local Ollama](../../ANALYZERS.md#use-ollama), use **Models → Download and use** to install a preset or custom model. No model or Apple account is required for measurement.
 
 Use **Choose file** on each deck to select the desired transport program. The Mac makes a temporary playback copy, retaining compatible audio when possible. A re-encoded playback proxy cannot be used as an original in VMAF. **Scan A** and **Scan B** on Mac inspect raw packets only.
 
 Build 12.9 added a [two-bitrate experiment](../../EXPERIMENTS.md#test-two-bitrates) to the shared report. Local tapes can retain the cited pair and two rates. Earlier tapes open without a proposal. Open **File → New Encoding Experiment…** to [edit a recipe](../../EXPERIMENTS.md#first-run-on-a-mac), inspect [broadcast and streaming recordings](../../ANALYZERS.md) and keep local media in TapeDeck. The app retains the native encoder. It supports [portrait and rotated phone recordings for VMAF](../../NATIVE-VMAF.md#phone-recordings). It includes [scene review](../../ANALYZERS.md#review-markers), TapeDeck and [automatic analyzer defaults for TS recordings](../../ANALYZERS.md). The app uses the shared web player. The optional Candle CLI runs separately.
 
-The Mac app wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
+The Mac app wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local recordings stay on the Mac. Loading remote media, downloading models or opening an external link uses the network.
+
+For [optional OpenAI review](../../ANALYZERS.md#optional-openai-review), quit the app and launch its executable from a terminal with `OPENAI_API_KEY` already set. Choose **Check connection** in **LLM AI 🧠**. Only **Send once to OpenAI** shares the reviewed question, evidence and optional stills with OpenAI. You can download the report without a key.
 
 Use **TapeDeck** to open a local tape folder or save the active selection, just as in the File menu. To keep a measured A/B comparison alongside the recipe and worker readbacks, [record a new TapeDeck revision](../../tools/QUEUE-TAPE.md#reopen-a-verified-comparison). **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
 
@@ -67,9 +69,9 @@ In the web player use a playable MP4 for A/B playback or open a TS to graph the 
 
 ## Make a quick copy
 
-Choose **Encode** beside **Analysis**. Pick a local SDR MP4 or MOV in A and choose **Smaller file**, **Balanced** or **Fine detail**. The Mac presets use CRF 28, 22 and 17 respectively. **Advanced settings** lets you adjust the interval, codec, frame rate, size and audio or add variants. Choose **Encode to B** or **Replace B**. A keeps the original.
+Choose **Encode** beside **Analysis**. Pick a local SDR MP4, MOV or a supported recording with its video program selected in A and choose **Smaller file**, **Balanced** or **Fine detail**. The Mac presets use CRF 28, 22 and 17 respectively. **Advanced settings** lets you adjust the interval, codec, frame rate, size and audio or add variants. Choose **Encode to B** or **Replace B**. A keeps the original.
 
-Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. It keeps one to six temporary MP4s with a combined limit of 48 MiB. Choose **Save MP4** to keep the active copy. Choose **Compare clips** for preview analysis or **Run VMAF** for [compatible short MP4s](../../NATIVE-VMAF.md). For larger jobs and reusable output folders, choose **File → New Encoding Experiment…**.
+Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. Start with 336 MiB free on the temporary volume. The app keeps one to six temporary MP4s with a combined limit of 48 MiB. Choose **Save MP4** to keep the active copy. Choose **Compare clips** for preview analysis or **Run VMAF** for [compatible short MP4s](../../NATIVE-VMAF.md). For larger jobs and reusable output folders, choose **File → New Encoding Experiment…**.
 
 ## Select an experiment interval
 

@@ -1,4 +1,4 @@
-import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio040';
+import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio050';
 
 // Personal observations stay in this tab unless saved or exported. Keep them out of the matcher,
 // the measured scores and the pair CSV. One explicit vote makes one record.

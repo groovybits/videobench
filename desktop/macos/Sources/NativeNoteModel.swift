@@ -5,8 +5,8 @@ import FoundationModels
 #endif
 
 // Share this file directly between native macOS and iOS targets.
-// Ranking accepts fixed categories. Explanations use only the short question
-// and the player's numeric evidence. Never pass media or a deck object.
+// Ranking accepts fixed categories. Explanations accept a short question,
+// optional operator guidance and measured evidence. Never pass media or a deck object.
 enum NativeNoteModel {
     private static let notes = [
         "noPairs": "No matching pictures were accepted.",
@@ -51,7 +51,7 @@ enum NativeNoteModel {
 
     enum Request {
         case rank([String])
-        case answer(String, String, AnswerStyle?)
+        case answer(String, String, AnswerStyle?, String?)
 
         init?(_ message: [String: Any]) {
             switch message["op"] as? String {
@@ -60,18 +60,25 @@ enum NativeNoteModel {
                       (2...7).contains(keys.count) else { return nil }
                 self = .rank(keys)
             case "answerReport":
-                guard let question = message["question"] as? String,
+                guard Set(message.keys).isSubset(of: ["op", "question", "evidence", "style", "instructions"]),
+                      let question = message["question"] as? String,
                       let evidence = message["evidence"] as? String,
                       NativeNoteModel.validText(question, limit: 160),
                       NativeNoteModel.validText(evidence, limit: 3200),
                       !evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-                if message.count == 3 {
-                    self = .answer(question, evidence, nil)
-                } else {
-                    guard message.count == 4, let name = message["style"] as? String,
-                          let style = AnswerStyle(rawValue: name) else { return nil }
-                    self = .answer(question, evidence, style)
+                var style: AnswerStyle?
+                if let value = message["style"] {
+                    guard let name = value as? String, let choice = AnswerStyle(rawValue: name) else { return nil }
+                    style = choice
                 }
+                var instructions: String?
+                if let value = message["instructions"] {
+                    guard let text = value as? String, NativeNoteModel.validText(text, limit: 1000) else { return nil }
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return nil }
+                    instructions = trimmed
+                }
+                self = .answer(question, evidence, style, instructions)
             default: return nil
             }
         }
@@ -79,8 +86,9 @@ enum NativeNoteModel {
         @MainActor func response() async -> Any? {
             switch self {
             case .rank(let keys): return await NativeNoteModel.rank(keys)
-            case .answer(let question, let evidence, let style):
-                return await NativeNoteModel.answer(question: question, evidence: evidence, style: style)
+            case .answer(let question, let evidence, let style, let instructions):
+                return await NativeNoteModel.answer(question: question, evidence: evidence, style: style,
+                                                    instructions: instructions)
             }
         }
     }
@@ -93,7 +101,14 @@ enum NativeNoteModel {
         return text.range(of: excluded, options: .regularExpression) == nil
     }
 
-    private static func answer(question: String, evidence: String, style: AnswerStyle?) async -> String? {
+    static func prompt(question: String, evidence: String, instructions: String?) -> String {
+        let query = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let guidance = instructions.map { "\nOperator instructions:\n" + $0 } ?? ""
+        return "Measured evidence:\n" + evidence + "\nQuestion: " +
+            (query.isEmpty ? "Summarize the results." : query) + guidance
+    }
+
+    private static func answer(question: String, evidence: String, style: AnswerStyle?, instructions: String?) async -> String? {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, macOS 26.0, *), !Task.isCancelled, availability == "available" {
             let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: """
@@ -103,8 +118,7 @@ enum NativeNoteModel {
                 Preview gaps alone do not prove lost frames. VMAF only covers matched pictures.
                 Suggest a useful check. No links, markup or commands.
                 """)
-            let query = question.trimmingCharacters(in: .whitespacesAndNewlines)
-            let prompt = "Measured evidence:\n" + evidence + "\nQuestion: " + (query.isEmpty ? "Summarize the results." : query)
+            let prompt = Self.prompt(question: question, evidence: evidence, instructions: instructions)
             do {
                 let result = try await session.respond(to: prompt,
                     options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 240))

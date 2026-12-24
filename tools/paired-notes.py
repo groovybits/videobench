@@ -120,8 +120,13 @@ def rank(model, keys):
 
 
 def valid_request(data):
-    if set(data) != {'question', 'evidence', 'style'}:
+    if set(data) - {'instructions'} != {'question', 'evidence', 'style'}:
         return False
+    if 'instructions' in data:
+        instructions = data['instructions']
+        if (not isinstance(instructions, str) or not instructions.strip()
+                or len(instructions) > 1000 or PRIVATE_TEXT.search(instructions)):
+            return False
     question, evidence, style = data['question'], data['evidence'], data['style']
     return (isinstance(style, str) and style in STYLES
             and isinstance(question, str) and len(question) <= 160
@@ -140,8 +145,10 @@ def figures(text):
     return values
 
 
-def answer(model, question, evidence, style):
+def answer(model, question, evidence, style, instructions=None):
     capabilities = check_model(model)
+    # Keep operator text in the user message and outside measured evidence.
+    guidance = '\nOperator instructions:\n' + instructions.strip() if instructions else ''
     response = ollama('chat', {
         'model': model, 'stream': False, 'keep_alive': '2m',
         'options': {'temperature': 0, 'num_predict': 200, 'num_ctx': 4096},
@@ -153,7 +160,7 @@ def answer(model, question, evidence, style):
                 'Preview gaps alone cannot prove frame loss. VMAF covers matched pictures only. '
                 'Do not claim to have seen the media. Suggest one useful check. No commands, markup or links.'},
             {'role': 'user', 'content': 'Question: ' + (question.strip() or 'Summarize the results.') +
-                '\nMeasured evidence:\n' + evidence}],
+                guidance + '\nMeasured evidence:\n' + evidence}],
         'format': {'type': 'object', 'properties': {'answer': {'type': 'string'}},
                    'required': ['answer'], 'additionalProperties': False}
     })

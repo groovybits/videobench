@@ -87,7 +87,7 @@ final class QuickEncodes {
         try settings.write(to: folder.appendingPathComponent("settings.json"), options: .withoutOverwriting)
         // The worker checks the full CLI schema before starting an encoder.
         try task.invoke([python.path, "-I", "-B", script.path, master.url.path],
-                        ["PATH=" + bin.path, "HOME=" + folder.path, "TMPDIR=" + folder.path, "LC_ALL=C"], folder)
+                        ["PATH=" + bin.path, "HOME=" + folder.path, "TMPDIR=" + folder.path, "LC_ALL=C"], folder, diagnose: true)
         guard master.current else { throw VMAFJob.Failure.invalid }
         let output = folder.appendingPathComponent("variants", isDirectory: true)
         let info = try output.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])

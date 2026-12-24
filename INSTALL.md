@@ -8,7 +8,7 @@ For a local install, download the source from one [numbered suite release](https
 python3 -IB tools/suite.py --list
 ```
 
-[VideoBench 0.4.0](CHANGELOG.md#videobench-040) can encode a selected progressive MPEG-TS program in the browser. Load the recording into A, choose its video PID and select **Encode to B**. The MP4 contains video only. The original audio and packet data stay in the recording. For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). For a second check on a short completed recording, [run native regional recovery](RELEASE.md#recover-pairs-in-completed-files).
+[VideoBench 0.5.0](CHANGELOG.md#videobench-050) can encode a selected progressive MPEG-TS program in the browser. Load the recording into A, choose its video PID and select **Encode to B**. The MP4 contains video only. The original audio and packet data stay in the recording. For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). For a second check on a short completed recording, [run native regional recovery](RELEASE.md#recover-pairs-in-completed-files).
 
 The player and the Mac app use the same interface. TapeDeck keeps recordings and experiments. FrameAlign matches pictures and reports gaps. FFmpeg PHAlign sends corresponding pictures to filters. Use the [upgrade and restore steps](#upgrade-the-player-and-reopen-an-experiment) if you already have saved tapes.
 
@@ -115,7 +115,7 @@ To inspect an export in the browser, choose **TapeDeck → Open folder…** or *
 
 ### Create a Rust library
 
-Install [TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/4972465f4d81ac3d82d2de104347431e37e8291a) with a current Rust toolchain on macOS or Linux. The first build needs internet access. The commands below use the TapeDeck revision pinned by this release and a new local install directory. The manifest key for the library is `gallery`.
+Install [TapeDeck 0.5.0](https://github.com/groovybits/tapedeck/tree/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030) with a current Rust toolchain on macOS or Linux. The first build needs internet access. The commands below use the TapeDeck revision pinned by this release and a new local install directory. The manifest key for the library is `gallery`.
 
 ```sh
 rev=$(python3 -c 'import json; print(json.load(open("suite.json"))["components"]["gallery"]["revision"])')
@@ -138,8 +138,8 @@ Open [the local library](http://127.0.0.1:8787/) and press Control-C in the term
 
 Local storage works without a cloud account. The player has no bucket sign-in or automatic upload. Use the Rust CLI for each transfer.
 
-1. For a new local test service, follow [the isolated MinIO setup](https://github.com/groovybits/tapedeck/blob/4972465f4d81ac3d82d2de104347431e37e8291a/docs/native-storage.md#optional-development-minio) from the **TapeDeck** checkout. Its default S3 API is `http://127.0.0.1:19070`. Keep the new volume separate from any existing archive. Skip this step if you already have a private S3 endpoint.
-2. Create a private bucket and dedicated client account with your storage administrator’s tools. Follow [the destination settings](https://github.com/groovybits/tapedeck/blob/4972465f4d81ac3d82d2de104347431e37e8291a/docs/native-storage.md#configure-the-destination) to supply the endpoint, bucket, region and client credentials to the CLI. Keep keys out of the player, tape folders and shell commands.
+1. For a new local test service, follow [the isolated MinIO setup](https://github.com/groovybits/tapedeck/blob/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030/docs/native-storage.md#optional-development-minio) from the **TapeDeck** checkout. Its default S3 API is `http://127.0.0.1:19070`. Keep the new volume separate from any existing archive. Skip this step if you already have a private S3 endpoint.
+2. Create a private bucket and dedicated client account with your storage administrator’s tools. Follow [the destination settings](https://github.com/groovybits/tapedeck/blob/fe0c3a5c20691e0135d8266bdd85ff75ce0dc030/docs/native-storage.md#configure-the-destination) to supply the endpoint, bucket, region and client credentials to the CLI. Keep keys out of the player, tape folders and shell commands.
 3. In the terminal where you set `STUDIO`, set `TAPE_ID` to the 64-character `id` printed by `add` or `tapedeck list "$STUDIO/library"`. Keep that ID and the chosen prefix (`studio/experiments` below). Save a copy, restore into a separate library and verify it before relying on the backup.
 
 ```sh

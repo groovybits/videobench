@@ -3,6 +3,16 @@
 // startup, including when the browser has evicted the previous installation.
 const cacheName='ensomnia-gsi-tinybert-v1';
 
+// Aggregate counts only. Do not include service names, addresses or any
+// information identifying a recording in a model request.
+function transportCounts(d) {
+    const parts=[];
+    for (const [n,label] of [[d.programs,'program'],[d.pids,'PID']]) {
+        if (Number.isSafeInteger(n) && n>=0) parts.push(n+' '+label+(n===1?'':'s'));
+    }
+    return parts.length?', '+parts.join(', '):'';
+}
+
 // A request for the whole report has no single most relevant finding.
 // Read the current numeric measurements locally, bypassing the ranker.
 // Keep topic-specific questions and the default review on the usual path.
@@ -49,7 +59,7 @@ export function measuredSummary(question,{result,quality:q,mux={}}) {
         const d=mux[side];
         if (!d?.packets) continue;
         const errors=d.errors.reduce((n,x)=>n+x,0);
-        lines.push('TS '+side.toUpperCase()+' · '+d.packets+' packets · '+errors+' mux errors'+(d.tail?' · '+d.tail+' trailing bytes':'')+'.');
+        lines.push('TS '+side.toUpperCase()+' · '+d.packets+' packets · '+errors+' mux errors'+transportCounts(d)+(d.tail?' · '+d.tail+' trailing bytes':'')+'.');
         if (errors || d.tail) next='Open MPEG-TS to inspect the flagged section.';
         else if (!next) next='Check PCR spacing in MPEG-TS.';
     }
@@ -317,7 +327,7 @@ export function reportOverview({result:r,quality:q,mux,timing}={}) {
         const errors=Array.isArray(stream.errors) && stream.errors.length && stream.errors.every(count)
             ? stream.errors.reduce((x,y)=>x+y,0) : null;
         lines.push('MPEG-TS '+side.toUpperCase()+' · '+stream.packets+' packets'+
-            (count(errors)?', '+errors+' mux errors':'')+'.');
+            (count(errors)?', '+errors+' mux errors':'')+transportCounts(stream)+'.');
     }
     return lines.join(' ');
 }
@@ -326,7 +336,11 @@ export function reportOverview({result:r,quality:q,mux,timing}={}) {
 // This is also the fallback on a phone without a generative model. Keep the
 // file-rate calculation independent of alignment and quality measurements.
 export function reportFacts(data) {
-    const facts=[reportOverview(data),measuredSummary('summary',data)];
+    const facts=[reportOverview(data),measuredSummary('summary',{...data,mux:{}})];
+    for (const side of ['a','b']) {
+        const tail=data.mux?.[side]?.tail;
+        if (Number.isSafeInteger(tail) && tail>0) facts.push('TS '+side.toUpperCase()+' · '+tail+' trailing bytes.');
+    }
     const r=data.result;
     if (r && !r.reason && r.gaps?.length) facts.push(r.gaps.length+' unpaired preview ranges.');
     const rates=fileRates(r);
@@ -337,8 +351,44 @@ export function reportFacts(data) {
     return facts.filter(Boolean).join('\n').slice(0,3200);
 }
 
+// Navigation is assembled from the same readings as reportFacts, never
+// from model output. They let the reader check the interpretation.
+export function reportSources({result:r,quality:q,mux,timing}={}) {
+    const sources=[];
+    const add=(label,tab,anchor)=>sources.push({label,tab,anchor});
+    const [a,b]=r?.sequences || [];
+    const n=r?.pairs?.length;
+    if (a?.length || b?.length) {
+        if (r.reason) add('Sample counts','streams','streams-panel');
+        else if (Number.isSafeInteger(n) && n>=0 && n<=Math.min(a?.length,b?.length)) {
+            add('Preview · '+n+(n===1?' pair':' pairs'),'report','report-name');
+            if (n && r.gaps?.length) add(r.gaps.length+(r.gaps.length===1?' gap range':' gap ranges'),'report','gap-label');
+            if (fileRates(r)) add('File bitrates','streams','streams-panel');
+        }
+    }
+    if (Number.isSafeInteger(q?.count) && q.count>0 && q.count<=q.referenceCount &&
+        q.count<=q.candidateCount && Number.isFinite(q.means?.neg) && Math.abs(q.means.neg)<=100)
+        add('VMAF · '+q.count+(q.count===1?' pair':' pairs'),'vmaf','vmaf-overview');
+    const sound=['A','B'].filter((_,i)=>r?.audioTracks?.[i]);
+    if (sound.length) add('Audio · '+sound.join(' + '),'audio','audio-panel');
+    if (timing) add('A/V drift','sync','inspect-drift');
+    for (const side of ['a','b']) {
+        const d=mux?.[side];
+        if (!Number.isSafeInteger(d?.packets) || d.packets<=0) continue;
+        const lead='TS '+side.toUpperCase()+' · ';
+        sources.push({label:lead+d.packets+(d.packets===1?' packet':' packets'),tab:'ts',side,kind:'mux'});
+        if (Number.isSafeInteger(d.tail) && d.tail>0)
+            sources.push({label:lead+d.tail+(d.tail===1?' trailing byte':' trailing bytes'),tab:'ts',side,kind:'tail'});
+    }
+    return sources;
+}
+
 export function measuredAnswer(question,data) {
     const overview=reportOverview(data);
+    if (/\b(?:programs?|services?|pids?|packets?|mpts|spts|mux|transport|mpeg[- ]ts)\b/i.test(question) &&
+        ['a','b'].some(side=>data.mux?.[side]?.packets)) {
+        return measuredSummary('summary',{mux:data.mux});
+    }
     if (/\b(?:compress(?:ion|ed)?|efficien\w*|bit\s?rates?|file sizes?|size savings|smaller|savings?)\b/i.test(question)) {
         const rates=fileRates(data.result)?.map(Math.round);
         const lead=rates?'A averages '+rates[0]+' kb/s and B '+rates[1]+' kb/s. ':

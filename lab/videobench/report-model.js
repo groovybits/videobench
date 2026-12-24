@@ -31,7 +31,7 @@ async function api(path,body) {
         cache:'no-store', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
         ...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
     });
-    if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) throw Error();
+    if (!response.headers.get('content-type')?.startsWith('application/json')) throw Error();
     const reader=response.body.getReader(), decoder=new TextDecoder();
     let text='', size=0;
     for (;;) {
@@ -41,7 +41,15 @@ async function api(path,body) {
         if (size>524288) throw Error();
         text+=decoder.decode(value,{stream:true});
     }
-    return JSON.parse(text+decoder.decode());
+    const data=JSON.parse(text+decoder.decode());
+    if (!response.ok) {
+        // Ollama errors can include device details and absolute paths.
+        // Map them here, without returning the raw text to the UI.
+        if (/insufficient memory|out of memory|requires more (?:system )?memory|failed to allocate|unable to allocate/i.test(data?.error))
+            throw Error('memory');
+        throw Error(response.status===404?'missing':'service');
+    }
+    return data;
 }
 async function available() {
     const {models}=await api('tags');
@@ -59,38 +67,31 @@ function figures(text) {
     return (text.match(/[−+-]?\d+(?:,\d{3})*(?:\.\d+)?(?:\s?%)?/g) || []).map(x=>
         Number(x.replace(/[, %]/g,'').replace('−','-'))+(x.endsWith('%')?'%':''));
 }
-async function explain({model,question,evidence,style='plain'}) {
+export const validGuidance=value=>typeof value==='string' && value.length<=1000 && !privateText.test(value);
+function guidance(instructions) {
+    return instructions.trim()?'\nOperator instructions:\n'+instructions.trim():'';
+}
+function inferenceOptions(settings={}) {
+    const limits={temperature:[0,1.5],top_p:[0.01,1],num_predict:[64,1024],num_ctx:[4096,16384],seed:[0,2147483647]};
+    const options={temperature:0,num_predict:200,num_ctx:4096};
+    for(const [key,value] of Object.entries(settings)){
+        if (!Object.hasOwn(limits,key) || !Number.isFinite(value) ||
+            value<limits[key][0] || value>limits[key][1] ||
+            (!['temperature','top_p'].includes(key) && !Number.isInteger(value))) throw Error('settings');
+        options[key]=value;
+    }
+    return options;
+}
+async function explain({model,question,evidence,style='plain',instructions='',settings,manual=false}) {
+    if (!validGuidance(instructions)) return null;
     if (!localName(model) || !validInput(question,evidence)) return null;
     const info=await api('show',{model});
     if (!weights(info) || !Array.isArray(info.capabilities) || !info.capabilities.includes('completion')) return null;
-    const compression=/\b(?:compression|efficiency|bit\s?rate|file size|smaller|savings?)\b/i.test(question) &&
-        !/\b(?:audio|sound|drift|sync|settings?|encoder|change|adjust|tune|recommend)\b/i.test(question);
-    // A very small model can copy all numbers correctly but swap A and B.
-    // For compression questions and automatic comparisons, quote the app's
-    // own lead and ask for a qualitative check beside it.
-    const lead=evidence.split('\n',1)[0];
-    const small=/^qwen2\.5:0\.5b(?:-|$)/i.test(model) || /^\d{1,3}(?:\.\d+)?M$/i.test(info.details.parameter_size);
-    const grounded=small && lead.includes('average file bitrate') && (compression || !question.trim());
-    const prompt=grounded?
-        'Suggest one practical visual test for an engineer comparing a compressed video with its source. '+
-        'Explain what to inspect and why, in one short sentence. Start with an action verb. '+
-        'Do not restate the report, name the decks, cite numbers, predict quality or claim you saw the video.':
-        'Explain this video report in plain English. Answer the question in two or three short sentences. '+
-        'Quote the supplied measurements exactly. Do not invent numbers, causes, playback observations or test results. '+
-        'Preview gaps alone cannot establish lost frames. VMAF covers matched pictures only. '+
-        'If evidence is missing say what is unknown. End with a useful check. No commands, markup or links.';
-    const facts=grounded?[
-        lead.includes('lower than')?'The encode has a lower file bitrate.':
-            lead.includes('higher than')?'The encode has a higher file bitrate.':'The file bitrates are similar.',
-        lead.includes('VMAF NEG')?'A VMAF score is available for matched pictures.':'There is no VMAF score yet.',
-        lead.includes('Unpaired pictures')?'Some pictures have no match.':'',
-        'How should I inspect fast motion and fine textures for compression artifacts? Mention visible details only.'
-    ].join(' '):evidence;
+    const {messages,grounded,transport,lead}=ollamaPrompt({model,question,evidence,style,instructions},info.details.parameter_size);
     const reply=await api('chat',{
-        model,stream:false,keep_alive:'2m',options:{temperature:0,num_predict:200,num_ctx:4096},
+        model,stream:false,keep_alive:'2m',options:inferenceOptions(settings),
         ...(info.capabilities.includes('thinking')?{think:false}:{}),
-        messages:[{role:'system',content:prompt+styleHint(style)},
-            {role:'user',content:'Question: '+(question.trim() || 'Summarize the results.')+'\nMeasured evidence:\n'+facts}],
+        messages,
         format:{type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false}
     });
     if (reply.done!==true || reply.done_reason==='length' || reply.message?.tool_calls ||
@@ -98,15 +99,70 @@ async function explain({model,question,evidence,style='plain'}) {
     const response=JSON.parse(reply.message.content);
     if (typeof response?.answer!=='string' || Object.keys(response).length!==1) return null;
     const answer=checkedAnswer(response.answer,evidence);
-    if (!answer || !grounded) return answer;
+    if (!answer || !(grounded || transport)) return answer;
     if (figures(answer).length || /\b(?:higher|lower|larger|smaller) than\b/i.test(answer)) return null;
-    return question.trim()?lead+' '+answer:answer;
+    return manual || question.trim()?lead+' '+answer:answer;
+}
+function ollamaPrompt({model,question,evidence,style,instructions},size=''){
+    const compression=/\b(?:compression|efficiency|bit\s?rate|file size|smaller|savings?)\b/i.test(question) &&
+        !/\b(?:audio|sound|drift|sync|settings?|encoder|change|adjust|tune|recommend)\b/i.test(question);
+    // A very small model can copy all numbers correctly but swap A and B.
+    // For compression questions and automatic comparisons, quote the app's
+    // own lead and ask for a qualitative check beside it.
+    const lead=evidence.split('\n',1)[0];
+    const small=/^qwen2\.5:0\.5b(?:-|$)/i.test(model) || /^\d{1,3}(?:\.\d+)?M$/i.test(size);
+    const transport=small && (lead.startsWith('MPEG-TS ') || (lead.includes('MPEG-TS ') && /\b(?:transport|program|PID|PMT|packet|MPEG|PCR|mux)\b/i.test(question+' '+instructions)));
+    const grounded=small && !instructions && lead.includes('average file bitrate') && (compression || !question.trim());
+    const prompt=transport?
+        'Suggest one practical check in the MPEG-TS analyzer for a broadcast engineer. Answer in one short sentence. '+
+        'Do not quote numbers or name decks. Do not invent faults, diagnoses or results.':
+        grounded?
+        'Suggest one practical visual test for an engineer comparing a compressed video with its source. '+
+        'Explain what to inspect and why, in one short sentence. Start with an action verb. '+
+        'Do not restate the report, name the decks, cite numbers, predict quality or claim you saw the video.':
+        'Explain this video report in plain English. Answer the question in two or three short sentences. '+
+        'Quote the supplied measurements exactly. Do not invent numbers, causes, playback observations or test results. '+
+        'Preview gaps alone cannot establish lost frames. VMAF covers matched pictures only. '+
+        'If evidence is missing say what is unknown. End with a useful check. No commands, markup or links.';
+    const facts=transport?[
+        'The measured counts are displayed separately.',
+        /\b(?:[2-9]|\d\d+) programs\b/.test(lead)?'The recording contains multiple programs.':'Check the program map.',
+        /\b[1-9]\d* mux errors\b/.test(lead)?'Mux errors were counted.':'',
+        /trailing bytes/.test(evidence)?'Check the recording boundary.':'',
+        'Suggest one action. Open the program map table (PMT) and compare its video and audio PIDs with the expected service. No PCR interval or network arrival readings were supplied.'
+    ].join(' '):grounded?[
+        lead.includes('lower than')?'The encode has a lower file bitrate.':
+            lead.includes('higher than')?'The encode has a higher file bitrate.':'The file bitrates are similar.',
+        lead.includes('VMAF NEG')?'A VMAF score is available for matched pictures.':'There is no VMAF score yet.',
+        lead.includes('Unpaired pictures')?'Some pictures have no match.':'',
+        'How should I inspect fast motion and fine textures for compression artifacts? Mention visible details only.'
+    ].join(' '):evidence;
+    const messages=[{role:'system',content:prompt+styleHint(style)+guidance(instructions)},
+        {role:'user',content:'Question: '+(question.trim() || 'Summarize the results.')+'\nMeasured evidence:\n'+facts}];
+    return {messages,grounded,transport,lead};
+}
+export function previewRequest(mode,model,question,evidence,style,instructions,settings) {
+    if (mode==='ollama') {
+        const {messages}=ollamaPrompt({model,question,evidence,style,instructions});
+        return messages.map(m=>m.role+'\n'+m.content).join('\n\n')+'\n\nOptions\n'+JSON.stringify(inferenceOptions(settings))+
+            '\nSmall models may receive a simplified check when no custom instructions are set.';
+    }
+    return 'Operator instructions\n'+(instructions || 'Default report summary')+
+        '\nStyle · '+style+'\nQuestion\n'+(question || 'Summarize the results.')+'\nMeasured evidence\n'+evidence;
 }
 function checkedAnswer(answer,evidence) {
     if (typeof answer!=='string' || typeof evidence!=='string') return null;
     const text=answer.trim();
     if (!text || text.length>1200 || /[<>]/.test(text) || privateText.test(text)) return null;
     const supplied=new Set(figures(evidence));
+    // A tiny model may relabel a packet count as a program count. Check
+    // number + unit together before displaying a transport interpretation.
+    if (/MPEG-TS [AB] ·/.test(evidence)) {
+        const counts=s=>[...s.matchAll(/\b(\d[\d,]*)\s+(program|PID|packet|mux error|trailing byte)s?\b/gi)]
+            .map(m=>m[1].replaceAll(',','')+' '+m[2].toLowerCase());
+        const recorded=new Set(counts(evidence));
+        if (counts(text).some(n=>!recorded.has(n))) return null;
+    }
     return figures(text).every(n=>supplied.has(n)) ? text : null;
 }
 
@@ -164,7 +220,10 @@ async function installModel(model){
 if (typeof DedicatedWorkerGlobalScope!=='undefined' && self instanceof DedicatedWorkerGlobalScope && local()) {
     self.onmessage=async ({data})=>{
         try {self.postMessage(data.action==='list'?await available():data.action==='install'?await installModel(data.model):data.action==='answer'?await explain(data):null);}
-        catch {self.postMessage(null);}
+        catch (e) {
+            const code=['memory','service','missing'].includes(e?.message)?e.message:'connection';
+            self.postMessage(data.action==='answer'?{issue:code}:null);
+        }
     };
 }
 
@@ -257,14 +316,14 @@ export function mountPairedService($,noteKey) {
         status.textContent=reply && !reply.failure?'Disconnected. Restart the private server for a new code.':
             'Disconnected here. Stop the private server to end the session there.';
     };
-    return {cancel,async answer(question,evidence,event,signal,style='plain'){
+    return {cancel,async answer(question,evidence,event,signal,style='plain',instructions=''){
         if(!token || writer.disabled || mode.value!=='paired-text' || !event?.isTrusted || ranking ||
             !(event.type==='click'||(event.type==='keydown' && event.key==='Enter')) ||
-            signal?.aborted || !validInput(question,evidence) || !Object.hasOwn(styles,style))return null;
+            signal?.aborted || !validInput(question,evidence) || !validGuidance(instructions) || !Object.hasOwn(styles,style))return null;
         const controller=ranking=new AbortController();
         const stop=()=>controller.abort();
         signal?.addEventListener('abort',stop,{once:true});
-        const reply=await post('answer',{question,evidence,style},token,controller);
+        const reply=await post('answer',{question,evidence,style,...(instructions?{instructions}:{})},token,controller);
         signal?.removeEventListener('abort',stop);
         if(ranking!==controller)return null;
         ranking=null;
@@ -290,8 +349,16 @@ export function mountLocalService($) {
     if (!local()) return null;
     const find=$('ollama-find'), picker=$('ollama-model'), status=$('ollama-status'), mode=$('gi-model');
     const option=mode.querySelector('[value="ollama"]');
+    const test=$('ollama-test'), idleTest=$('gi-idle-test'), idle=$('gi-idle-source');
+    const issues={
+        memory:'Ollama ran out of memory loading this model. Choose a smaller installed model or free memory and retry.',
+        service:'The Ollama runner stopped. Try a smaller model or restart Ollama.',
+        connection:'Could not reach the local model. Check that Ollama is running and use Find models.',
+        missing:'This model is unavailable. Use Find models and choose an installed model.',
+        timeout:'No answer within 90 seconds. Try a smaller installed model.'
+    };
     $('ollama-setup').hidden=false;
-    let cancel=null;
+    let cancel=null, issue='', testing=null;
     function request(data,ms,signal,progress) {
         cancel?.();
         return new Promise(resolve=>{
@@ -305,7 +372,7 @@ export function mountLocalService($) {
                 resolve(value);
             };
             const stop=()=>finish(null);
-            const timer=setTimeout(stop,ms);
+            const timer=setTimeout(()=>finish(data.action==='answer'?{issue:'timeout'}:null),ms);
             cancel=stop;
             if (signal?.aborted) return stop();
             signal?.addEventListener('abort',stop,{once:true});
@@ -323,11 +390,13 @@ export function mountLocalService($) {
     }
     function select() {
         cancel?.();
+        issue='';
+        testing?.abort();
         option.hidden=option.disabled=!picker.value;
         if (picker.value) {
             option.textContent='Ollama · '+picker.value;
             mode.value='ollama';
-            status.textContent='Selected for this session. Choose Done, then LLM AI 🧠.';
+            status.textContent='Selected for this session. Test with sample data or choose Done, then LLM AI 🧠.';
         } else {
             if (mode.value==='ollama') mode.value='standard';
             status.textContent='Ollama off. Measured notes are ready.';
@@ -335,6 +404,9 @@ export function mountLocalService($) {
         mode.dispatchEvent(new Event('change'));
     }
     mode.addEventListener('change',()=>{
+        testing?.abort();
+        test.hidden=idleTest.hidden=mode.value!=='ollama' || !picker.value;
+        idle.textContent=test.hidden?'':'Selected · '+picker.value+'. Test it here without loading a video.';
         if (mode.value==='ollama' || !picker.value) return;
         cancel?.();
         picker.value='';
@@ -355,7 +427,10 @@ export function mountLocalService($) {
     }
     choices.onchange=custom.oninput=choose;
     stopPull.onclick=()=>installing?.abort();
-    $('options-view').addEventListener('close',()=>installing?.abort());
+    $('options-view').addEventListener('close',()=>{
+        installing?.abort();
+        testing?.abort();
+    });
     download.onclick=async event=>{
         if(!event.isTrusted || installing || find.disabled || !$('options-view').open || !$('model-setup').open)return;
         const model=choices.value==='custom'?custom.value.trim():choices.value;
@@ -395,43 +470,77 @@ export function mountLocalService($) {
     };
     find.onclick=async event=>{
         if (!event.isTrusted || find.disabled || !$('options-view').open || !$('model-setup').open) return;
-        picker.replaceChildren(new Option('Choose a model…',''));
-        select();
+        const previous=picker.value;
         picker.disabled=find.disabled=true;
         find.textContent='Finding models…';
         status.textContent='Checking Ollama on this computer…';
         const models=await request({action:'list'},4000);
         find.disabled=false;
         find.textContent='Check models again';
+        if (Array.isArray(models)) {
+            picker.replaceChildren(new Option('Choose a model…',''));
+            for (const name of models) picker.add(new Option(name,name));
+            if (previous && models.includes(previous)) picker.value=previous;
+            else if (previous) select();
+        }
+        picker.disabled=picker.options.length<2;
         if (!Array.isArray(models)) {
             status.textContent='Could not reach Ollama. Start it on this computer and try again. Measured notes still work.';
         } else if (!models.length) {
             status.textContent='No local GGUF models found. Install a text model in Ollama, then check again.';
         } else {
-            for (const name of models) picker.add(new Option(name,name));
-            picker.disabled=false;
             choose();
-            status.textContent='Found '+models.length+(models.length===1?' model.':' models.')+' Choose one for this session.';
+            status.textContent='Found '+models.length+(models.length===1?' model.':' models.')+
+                (picker.value?' Still using '+picker.value+'.':' Choose one for this session.');
         }
         if ($('options-view').open) status.scrollIntoView({block:'nearest'});
     };
-    return {
+    const service={
         cancel:()=>cancel?.(),
-        async answer(question,evidence,event,signal,style='plain') {
+        cancelTest:()=>testing?.abort(),
+        issue:()=>issue,
+        async answer(question,evidence,event,signal,style='plain',instructions='',settings) {
+            issue='';
             const manual=event?.isTrusted && (event.type==='click' || (event.type==='keydown' && event.key==='Enter'));
             const automatic=event===null && question==='' && $('gi-auto-write')?.checked;
             const model=picker.value;
-            if ((!manual && !automatic) || !model || mode.value!=='ollama' || !validInput(question,evidence)) return null;
-            const reply=await request({action:'answer',model,question,evidence,style},90000,signal);
+            if ((!manual && !automatic) || !model || mode.value!=='ollama' || !validInput(question,evidence) || !validGuidance(instructions)) return null;
+            const reply=await request({action:'answer',model,question,evidence,style,instructions,settings,manual},90000,signal);
+            if (reply===null && !signal?.aborted)issue='The reply could not be verified against the measurements. Try a more focused prompt.';
+            if (!signal?.aborted && mode.value==='ollama' && model===picker.value && Object.hasOwn(issues,reply?.issue))
+                issue=issues[reply.issue];
             return !signal?.aborted && mode.value==='ollama' && model===picker.value &&
                 (!automatic || $('gi-auto-write')?.checked) && typeof reply==='string' ? reply : null;
         }
     };
+    test.onclick=idleTest.onclick=async event=>{
+        if(!event.isTrusted || testing || installing || find.disabled || !picker.value || mode.value!=='ollama') return;
+        const fromSetup=event.currentTarget===test;
+        if(fromSetup?!$('options-view').open || !$('model-setup').open:!$('gi-review').hidden)return;
+        const model=picker.value;
+        if(cancel){
+            (fromSetup?status:idle).textContent='Ollama is busy. Finish or cancel the current request first.';
+            return;
+        }
+        test.disabled=idleTest.disabled=true;
+        const controller=testing=new AbortController();
+        const text=message=>{idle.textContent=status.textContent=model+' · '+message;};
+        text('Testing with a sample report. No video or personal data is used.');
+        const reply=await service.answer('What should I check in this transport stream?',
+            'MPEG-TS A · 137 packets, 0 mux errors, 3 programs, 14 PIDs. 37 trailing bytes.',event,controller.signal);
+        testing=null;
+        test.disabled=idleTest.disabled=false;
+        if(picker.value!==model || mode.value!=='ollama')return;
+        text(controller.signal.aborted?'Test canceled.':reply?'Test passed. The model answered a sample report on this computer.':
+            issue || 'No usable reply. Try a different text model. Measured notes are available.');
+    };
+    return service;
 }
 
 // Use the browser's already installed text model. Installation is a separate
 // user action in Model settings. Never hand off a failed prompt to a server.
-export async function browserAnswer(question,evidence,signal,style='plain') {
+export async function browserAnswer(question,evidence,signal,style='plain',instructions='') {
+    if (!validGuidance(instructions))return null;
     const engine=globalThis.LanguageModel;
     if (!engine || signal?.aborted || !validInput(question,evidence)) return null;
     const controller=new AbortController(), stop=()=>controller.abort();
@@ -446,14 +555,14 @@ export async function browserAnswer(question,evidence,signal,style='plain') {
             session=null;
         }
         try {
-            const {modelOptions}=await import('./experiment.js?v=studio040');
+            const {modelOptions}=await import('./experiment.js?v=studio050');
             const options=modelOptions();
             if (signal.aborted || await engine.availability(options)!=='available' || signal.aborted) return null;
             session=await engine.create({...options,signal,initialPrompts:[{role:'system',content:
                 'Explain a video comparison in two or three short sentences of plain English. '+
                 'Use only the supplied measurements. Quote numbers exactly. State what is unknown. '+
                 'Preview gaps alone cannot establish lost frames. VMAF covers matched pictures only. '+
-                'Suggest a useful check. No markup, links or commands.'+styleHint(style)}]});
+                'Suggest a useful check. No markup, links or commands.'+styleHint(style)+guidance(instructions)}]});
             if (signal.aborted) return null;
             signal.addEventListener('abort',dispose,{once:true});
             const reply=await session.prompt('Measured evidence:\n'+evidence+'\nQuestion: '+
@@ -475,9 +584,28 @@ export async function browserAnswer(question,evidence,signal,style='plain') {
 }
 
 
-export async function appleAnswer(question,evidence,signal,style='plain') {
+export async function appleAnswer(question,evidence,signal,style='plain',instructions='') {
+    if (!validGuidance(instructions))return null;
     if (signal?.aborted || !validInput(question,evidence)) return null;
-    const {nativeModelRequest}=await import('./experiment.js?v=studio040');
-    const text=await nativeModelRequest({op:'answerReport',question,evidence,...(styleHint(style)?{style}:{})},signal);
+    const {nativeModelRequest}=await import('./experiment.js?v=studio050');
+    const text=await nativeModelRequest({op:'answerReport',question,evidence,...(instructions?{instructions}:{}),...(styleHint(style)?{style}:{})},signal);
     return signal?.aborted?null:checkedAnswer(text,evidence);
+}
+
+// No provider keys in web content. Only the local operator server or the
+// native message handler can exchange this one reviewed request.
+export function reviewConnection() {
+    const native=globalThis.webkit?.messageHandlers?.externalReview;
+    if(native?.postMessage) return payload=>native.postMessage(payload?{action:'review',payload}:{action:'status'});
+    if(!local() || !document.querySelector('meta[name="videobench-queue"][content="home"]'))return null;
+    return async (payload,signal)=>{
+        const response=await fetch(payload?'/_ai/review':'/_ai/status',{
+            method:payload?'POST':'GET',signal,mode:'same-origin',redirect:'error',
+            credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
+            headers:{'X-VideoBench':'1','Content-Type':'application/json'},
+            ...(payload?{body:JSON.stringify(payload)}:{})
+        });
+        if(!response.headers.get('content-type')?.startsWith('application/json')) throw Error();
+        return response.json();
+    };
 }

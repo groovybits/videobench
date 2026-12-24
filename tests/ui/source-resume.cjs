@@ -9,7 +9,7 @@ function scenario(mac, audible, late, wait, skew) {
     let tick;
     const document={hidden:false}, ui={setAttribute(){}};
     const session=vm.runInNewContext(code+'\nsourceSession',{
-        desktop:mac, document, performance:{now:()=>0}, counter:()=>'', display(){}, show(){}, $:()=>ui,
+        desktop:mac, document, performance:{now:()=>0}, counter:()=>'', display(){}, show(){}, stepLabels(){}, $:()=>ui,
         playbackFrame:fn=>{tick=fn;return ()=>{tick=null;};}
     });
     const clips=['a','b'].map((side,i)=>({

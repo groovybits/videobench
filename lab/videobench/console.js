@@ -534,7 +534,10 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
     const cadenceBay=get('bay-cadence'), syncBay=get('bay-sync');
     cadenceBay.addEventListener('benchactive',()=>{if(gapSample)cadence.gap(...gapSample);else if(result)cadence.update(position);});
     syncBay.addEventListener('benchactive',()=>cursor?.(position));
-    return {show,clear,timingFinding:()=>timing,gap(side,n){gapSample=[side,n];if(!cadenceBay.hidden)cadence.gap(side,n)},cancelAudio(){task?.abort();},async measureAll(current,progress) {
+    return {show,clear,timingFinding:()=>timing,gap(side,n,all=false){
+        gapSample=[side,n];
+        if (all || !cadenceBay.hidden) cadence.gap(side,n);
+    },cancelAudio(){task?.abort();},async measureAll(current,progress) {
         const inputs=scans;
         for (const [i,scan] of inputs.entries()) {
             if (!current() || scans!==inputs || task) return false;

@@ -16,12 +16,18 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   // Remux so the clocks should agree even when a browser drops a presentation.
   encode('-i', source, '-c', 'copy', '-movflags', '+faststart', fixture('phone.mov'));
   encode('-i', source, '-t', '2', '-c', 'copy', fixture('short.mp4'));
+  // B falls below the file decoder's minimum dimensions. The player must
+  // discard the already decoded A and retry both decks in HTML playback.
+  encode('-i', source, '-t', '2', '-an', '-vf', 'scale=144:256', '-c:v', 'libvpx-vp9',
+    '-threads', '2', '-deadline', 'realtime', fixture('small.webm'));
   const choose = (side, name) => p.locator('#' + side).setInputFiles(fixture(name));
   const note = p.locator('#sampling-note');
   async function checkExcerpt(flags, seconds) {
     const count = Number(await text('count'));
-    assert(count >= 25 * seconds && count <= 30 * seconds + 1, count+' pairs. '+await text('status'));
+    assert.equal(count, 30 * seconds, count+' pairs. '+await text('status'));
     assert(await note.isVisible());
+    assert.match(await note.innerText(), /Local file decode/);
+    assert.doesNotMatch(await note.innerText(), /seek preview|used browser playback|missing from callbacks/i);
     assert.match(await note.innerText(), /first (?:4|four)|truncat|excerpt/i);
     await p.emulateMedia({media:'print'});
     assert(await note.isVisible(), 'Printed report lost the excerpt notice');
@@ -54,14 +60,15 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   await click('clear');
   await choose('a', 'phone.mov');
   await choose('b', 'phone.mp4');
-  await p.locator('#span').fill('4');
   await click('compare');
-  await p.waitForFunction(() => document.querySelector('#decoding video')?.currentTime > 0);
+  await p.locator('#placeholder').filter({hasText:/Decoding file A/}).waitFor({timeout:15000});
+  assert.equal(await p.locator('#decoding video').count(), 0);
   await click('stop');
   await done();
   assert.match(await text('status'), /cancelled/i);
   assert.equal(await p.locator('video').count(), 0);
   assert(await p.locator('#compare').isEnabled());
+  await p.locator('#span').fill('4');
   await click('compare');
   await done();
   await checkExcerpt(['1','1'], 4);
@@ -80,6 +87,25 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   await done();
   await checkExcerpt(['1','0'], 2);
   assert.deepEqual(requests, []);
+
+  // Check cancellation during actual HTML playback separately from the
+  // direct file decoder. A failed partial decode cannot leak into the retry.
+  await choose('b', 'small.webm');
+  await click('compare');
+  await p.waitForFunction(() => document.querySelector('#decoding video')?.currentTime > 0,
+    null, {timeout:15000});
+  await click('stop');
+  await done();
+  assert.match(await text('status'), /cancelled/i);
+  assert.equal(await p.locator('video').count(), 0);
+  assert(await p.locator('#compare').isEnabled());
+  await click('compare');
+  await done();
+  assert.match(await note.innerText(), /B · .*Both decks used browser playback/);
+  assert.doesNotMatch(await note.innerText(), /Local file decode/);
+  assert(Number(await text('count')) >= 50, await text('status'));
+  assert.deepEqual(requests, []);
+  console.log('Small WebM on B restarted both decks in browser playback.');
 
   // A large local file need not be buffered by the page. Add a valid MP4
   // padding box so a small, deterministic UHD test crosses the URL byte cap.

@@ -21,7 +21,7 @@ function drive(side,solo) {
     const transport=vm.runInNewContext(code.slice(code.indexOf('export function transport'))
         .replace('export ','')+'\ntransport',{
         document:{getElementById:element,querySelector:element,addEventListener(){}},window:element(),
-        macHost:false,Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
+        macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
         Audio:Decoder,URL:{createObjectURL:()=>''},performance:{now:()=>now},
         playbackFrame:fn=>{frame=fn;return ()=>{frame=null}},
     });
@@ -72,7 +72,7 @@ function fullSource() {
     const ui={setAttribute(){}};
     const session=vm.runInNewContext(body+'\nsourceSession',{
         desktop:false,document:{hidden:false},performance:{now:()=>0},counter:()=>'',
-        display(){},show(){},$:()=>ui,playbackFrame:fn=>{tick=fn;return ()=>{tick=null}},
+        display(){},show(){},stepLabels(){},$:()=>ui,playbackFrame:fn=>{tick=fn;return ()=>{tick=null}},
     });
     const clips=['a','b'].map((side,i)=>{
         const writes=[],video={readyState:4,muted:true,paused:true,seeking:false,ended:false,

@@ -16,6 +16,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     let server: StaticServer
     let web: WKWebView
     let capture = CaptureBridge()
+    private let externalReview = ExternalReview()
     let tapes = TapeController()
     let live = LiveInput()
     let recording = LiveRecording()
@@ -35,6 +36,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         configuration.userContentController.addUserScript(WKUserScript(source: "window.print = function() { window.webkit.messageHandlers.printReport.postMessage(null); };", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if !tools {
             configuration.preferences.inactiveSchedulingPolicy = .none
+            configuration.userContentController.addScriptMessageHandler(externalReview, contentWorld: .page, name: "externalReview")
             configuration.userContentController.addScriptMessageHandler(capture, contentWorld: .page, name: "videoBenchCapture")
         }
         web = WKWebView(frame: .zero, configuration: configuration)
@@ -48,6 +50,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         window.tabbingMode = .disallowed
         super.init(window: window)
         capture.owner = self
+        externalReview.owner = self
         window.delegate = self
         if !tools {
             live.owner = self
@@ -128,7 +131,9 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         live.clear()
         recording.clear()
         tapes.cancel()
+        externalReview.cancel()
         capture.reset()
+        web.configuration.userContentController.removeScriptMessageHandler(forName: "externalReview", contentWorld: .page)
         web.configuration.userContentController.removeScriptMessageHandler(forName: "videoBenchCapture", contentWorld: .page)
         web.stopLoading()
         cancelDownloads()
@@ -271,10 +276,12 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         tapes.navigating()
+        externalReview.cancel()
         capture.reset()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         tapes.cancel()
+        externalReview.cancel()
         capture.reset()
         let alert = NSAlert(); alert.messageText = "Perception Studio needs to reload"
         alert.informativeText = "The video workspace stopped. Reload it, then choose your clips again."
@@ -427,6 +434,8 @@ if CommandLine.arguments.contains("--serve-test") {
         dispatchMain()
     } catch { fputs("\(error)\n", stderr); exit(1) }
 }
+// Consume the optional API credential before creating WebKit or any helpers.
+_ = OpenAIReview.configured
 let app = NSApplication.shared
 let delegate = BenchApp()
 app.delegate = delegate
