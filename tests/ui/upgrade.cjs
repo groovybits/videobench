@@ -87,7 +87,7 @@ async function run(){
     await q('compare').click();
     await q('results').waitFor({timeout:30000});
     await q('tab-report').click();
-    await page.locator('#gi-review summary').click();
+    await page.locator('#gi-review[open] #gi-model').waitFor();
     await q('gi-read').click();
     assert.match(await q('gi-coverage').textContent(),/47 pairs · A 1 of 48 unpaired · B 0 of 47 unpaired/);
     await q('gi-low').fill('610');

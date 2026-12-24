@@ -2,7 +2,7 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.3.3](CHANGELOG.md#videobench-033)** · [Suite downloads 0.3.0](CHANGELOG.md#perception-studio-030) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.3.4](CHANGELOG.md#videobench-034)** · [Suite downloads 0.3.0](CHANGELOG.md#perception-studio-030) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
@@ -21,7 +21,9 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 
 ## Get started
 
-**Make the picture bigger.** Choose **Expand** in the playback controls, then **Full** for full screen. Choose **Back**, press Escape or use × to restore the bench. Tap the picture or move the pointer to reveal hidden controls. The player uses the available window when the browser limits full screen.
+**Step through a comparison.** Pause on a pair and use **−1 pair** or **+1 pair**, or press ← or → with the monitor focused. Turn on **Show gaps** to include unpaired preview frames. The previews can be sampled. Before analysis, **Play** moves by seconds.
+
+**Make the picture bigger.** Choose **Expand** in the playback controls, then **Full** for full screen. Choose **Back**, press Escape or choose **Bench** to restore the bench. Tap the picture or move the pointer to reveal hidden controls. The player uses the available window when the browser limits full screen.
 
 **Live inputs** · Use the [player container](HOME.md#capture-a-feed) or [Mac app](desktop/macos/README.md#monitor-a-live-transport-stream) to sample UDP, RTP, SRT, RTSP or HLS. Check datagram timing for UDP and RTP, then [locate the arrival window](transport/README.md#network-timing) for a packet in the saved recording.
 
@@ -29,9 +31,9 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 
 [Choose your checks](https://ensomnia.net/lab/videobench/#analyzers). Tap **Everything**, review the settings and choose **Apply settings → Done**. Compare two clips and open **Report**. **Results at a glance** appears automatically on phones and computers, even without a model. It shows how much of each preview matched and, when available, how many pairs contributed to VMAF.
 
-**Did the smaller file keep the detail?** Open **Report → GSI 🇺🇸** and ask “How efficient was this encode?” An [installed browser text model](ANALYZERS.md#other-model-options), Apple Intelligence in the native app or [local Ollama](ANALYZERS.md#use-ollama) can write an answer from the measurements. [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) helps find an existing note. **Summarize report** works without a model.
+**Did the smaller file keep the detail?** Open **Report → GSI 🇺🇸** and ask “How efficient was this encode?” An [installed browser text model](ANALYZERS.md#other-model-options), Apple Intelligence in the native app or [local Ollama](ANALYZERS.md#use-ollama) can write an answer from the measurements. [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) helps find an existing note. **Measurements** works without a model. Leave the box empty and choose **Summarize** or type a question and choose **Send**. TinyBERT and paired Ollama show **Find notes** instead.
 
-Choose **Explain results** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.
+Choose **Summarize** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.
 
 **Plan an experiment** appears when GSI 🇺🇸 has a finding to investigate. Choose a finding, read the suggested test and review the settings in **Edit in Analyzers** or **Edit two bitrates** when available. Opening the draft starts no jobs.
 

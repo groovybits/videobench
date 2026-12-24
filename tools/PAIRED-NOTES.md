@@ -17,14 +17,14 @@ python3 -IB tools/paired-notes.py \
 ```
 
 4. Open the printed HTTPS address on the phone. Under **More models**, enter the eight-digit code from the terminal and tap **Pair with Ollama**. Tap **Done**.
-5. Run the analysis. Open **Report → GSI 🇺🇸 → Explain results**. The model can choose a first check when at least two supported findings are available. Review the evidence before drawing conclusions. A failed request leaves the measurements in their original order.
+5. Run the analysis. Open **Report → GSI 🇺🇸 → Find notes**. The model can choose a first check when at least two supported findings are available. Review the evidence before drawing conclusions. A failed request leaves the measurements in their original order.
 6. Choose **Disconnect** in model settings to revoke access. Stop the server with Control-C when finished. Restart it for a new code if you reload, change networks, close the tab or need a different device.
 
 ## What crosses the network
 
 * The private server supplies the same shared player and bundled software to browsers on the network. Static assets are readable before pairing. There is no upload endpoint. Selecting a media URL still contacts the chosen source.
 * Pairing sends the code in a same-origin JSON request. One browser can redeem it within five minutes and five attempts. A per-session bearer token stays in that tab's memory. The server additionally checks the client's IP address. The session ends after 30 minutes, on disconnect or when the server stops. Finishing a running model call after revocation cannot return a ranking.
-* **Explain results** sends two to seven category names, such as `tail` and `muxClear`. The server translates those names to fixed descriptions. It sends no user prompt, media, file name, measured values or report text to Ollama. A trusted local Ollama installation is required. The server checks model metadata at startup and before ranking, rejects remote tags and returns only a validated choice. One ranking can run at once, with a maximum of ten starts per minute.
+* **Find notes** sends two to seven category names, such as `tail` and `muxClear`. The server translates those names to fixed descriptions. It sends no user prompt, media, file name, measured values or report text to Ollama. A trusted local Ollama installation is required. The server checks model metadata at startup and before ranking, rejects remote tags and returns only a validated choice. One ranking can run at once, with a maximum of ten starts per minute.
 * The helper accepts a single RFC 1918 IPv4 bind address or `127.0.0.1` for local tests. Only clients with private addresses or loopback can connect. It requires a matching Host, origin and a TLS connection. The player uses its own browser comparison lock. There is no proxy, discovery service, CORS permission or request logging.
 
 ## Check the behavior

@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.3.4
+
+* **Ask about your report.** The measurements appear first. GSI 🇺🇸 opens with a single action. Choose **Summarize** or type a question and choose **Send**. TinyBERT and paired Ollama offer **Find notes**. Read earlier answers and open supporting measurements without leaving the report. Only the current question and measured facts go to a selected on-device writer.
+* **Step through previews.** Use the labeled buttons or focus the monitor and press ← or →. Each step pauses playback. Step by matched pair or include gaps to see each retained sample. Before inspection the original playback controls step in seconds.
+* **Expand** puts the controls over the picture and fades them during playback. Pause to keep them visible. **Full** enters full screen and **Bench** restores the console. Mac build 19.4 includes the same player. Suite packages remain at 0.3.0.
+
 ## VideoBench 0.3.3
 
 * **Encode a program from MPEG-TS.** Load a recording in A. For a multiplex, select the program and video PID, then choose **Encode to B**. The browser makes a video-only H.264 MP4 from the selected progressive video. Audio and transport measurements stay with the original recording.

@@ -1,12 +1,12 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio031';
-import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, measuredAnswer } from './gsi-browser.js?v=studio031';
-import { mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio031';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio034';
+import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, measuredAnswer } from './gsi-browser.js?v=studio034';
+import { mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio034';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
-import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio032';
+import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio034';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
 import { mountConsole, readout } from './console.js?v=studio031';
@@ -279,8 +279,7 @@ function reset(message, help = '') {
     show('originals',false);
     show('cue-now',false);
     $('timeline').min = 1;
-    $('prev').setAttribute('aria-label','Previous matched pair');
-    $('next').setAttribute('aria-label','Next matched pair');
+    stepLabels('pair');
     show('wipe', false);
     show('empty', true);
     show('results', false);
@@ -1611,22 +1610,52 @@ function updateOverview() {
             'No usable summary from '+name+'. The measured results are above.';
     },500);
 }
-function refreshGuide(hint) {
+// This panel keeps only the latest exchanges in the current page. Each
+// model request still contains just one question and the measured report.
+function resetChat() {
+    $('gi-answer').hidden=$('gi-previous').hidden=$('gi-history').hidden=true;
+    $('gi-history').replaceChildren();
+    $('gi-history-toggle').setAttribute('aria-expanded','false');
+    for (const id of ['gi-advice','gi-status','gi-prompt','gi-from']) $(id).textContent='';
+    $('gi-evidence').hidden=true;
+    $('gi-notes').replaceChildren();
+    findingPlan.clear();
+}
+function refreshGuide() {
     queueMicrotask(updateOverview);
     ++guideRevision;
     guideJob?.abort();
-    findingPlan.clear();
-    $('gi-notes').replaceChildren();
-    $('gi-status').textContent='';
+    resetChat();
     $('gi-review').hidden=!trial.saved && !result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
-    if ($('gi-review').hidden) $('gi-answer').hidden=true;
-    if (!$('gi-answer').hidden) {
-        // Ignore late progress messages from a previous model request.
-        $('gi-status').hidden=true;
-        $('gi-advice').hidden=false;
-        $('gi-advice').textContent=(typeof hint==='string'?hint:'Measurements changed.')+' Choose Explain results again.';
-    }
+    if ($('gi-review').hidden) $('gsi-question').value='';
+    updateComposer();
 }
+function rememberAnswer() {
+    if ($('gi-answer').hidden || $('gi-advice').hidden) return;
+    const history=$('gi-history'), turn=document.createElement('article');
+    for (const id of ['gi-prompt','gi-from','gi-advice','gi-status']) {
+        const line=document.createElement(id==='gi-from'?'b':'p');
+        line.textContent=$(id).textContent;
+        turn.append(line);
+    }
+    history.append(turn);
+    if (history.childElementCount>5) history.firstElementChild.remove();
+    // Keep a long conversation from pushing the latest result down the page.
+    history.hidden=true;
+    $('gi-history-toggle').textContent='Earlier answers ('+history.childElementCount+')';
+    $('gi-history-toggle').setAttribute('aria-expanded','false');
+}
+$('gi-history-toggle').onclick=()=>{
+    const h=$('gi-history');
+    h.hidden=!h.hidden;
+    $('gi-history-toggle').setAttribute('aria-expanded',String(!h.hidden));
+};
+$('gi-clear').onclick=()=>{
+    resetChat();
+    $('gsi-question').value='';
+    updateComposer();
+    ($('gsi-focus').hidden?$('gi-read'):$('gsi-question')).focus();
+};
 // These fixed notes and their links stay available separately from generated text.
 const guideAdvice={
     noPairs:'The previews have no confirmed match. Check that the two clips cover the same scene.',
@@ -1660,7 +1689,7 @@ function openFinding({tab,side,kind,pair}) {
     focus.focus({preventScroll:true});
     focus.scrollIntoView({block:'nearest'});
 }
-async function explainReadings(event,rev,signal) {
+async function explainReadings(event,rev,signal,question) {
     const items=[], links=[];
     const add=(tab,text,action)=>{items.push(text);links.push({tab,...action});};
     const q=vmaf.summary();
@@ -1709,15 +1738,15 @@ async function explainReadings(event,rev,signal) {
     if (!items.length && !facts) { status.textContent='Inspect a recording or compare two clips for more evidence.';return; }
     const mode=$('gi-model').value;
     const remote=mode==='paired', portable=mode==='tinybert', ollama=mode==='ollama';
-    const overview=event.currentTarget===$('gi-summary');
-    const question=overview?'':$('gsi-question').value.trim();
+    const overview=mode==='standard' && !question;
     const summary=overview?measuredSummary('summary',evidence):measuredAnswer(question,evidence);
     const assist=portable || remote;
     let source=remote?$('gi-model').selectedOptions[0].textContent:writerName();
     let first=null, written=null;
-    const writing=(ollama || mode==='local') && !overview;
+    const writing=ollama || mode==='local';
     if (writing && facts) {
         $('gi-cancel').hidden=false;
+        $('gi-read').hidden=true;
         status.textContent='Asking '+source+' about these results…';
         if (event.isTrusted) {
             try {
@@ -1727,6 +1756,7 @@ async function explainReadings(event,rev,signal) {
         }
     } else if (assist && !overview && !summary && items.length>=2) {
         $('gi-cancel').hidden=false;
+        $('gi-read').hidden=true;
         status.textContent=portable?'Finding relevant notes with TinyBERT…':'Asking paired Ollama to choose the first check…';
         const canceled=new Promise(resolve=>signal.addEventListener('abort',()=>{
             if(remote)pairedService?.cancel();
@@ -1745,7 +1775,7 @@ async function explainReadings(event,rev,signal) {
     }
     if(rev!==guideRevision)return;
     if (signal.aborted || !Number.isInteger(first) || first<0 || first>=items.length) first=null;
-    status.textContent=signal.aborted?'Review canceled. Showing measured notes. Choose Explain results to try again.':
+    status.textContent=signal.aborted?'Review canceled. Showing measured notes.':
         first!==null?'First check selected by '+source+'. Measurements unchanged.':
         assist && items.length<2?'One finding. '+(portable?'TinyBERT':'The model')+' was not needed to rank it.':
         portable?'TinyBERT could not prioritize these findings. Showing measured notes.':
@@ -1761,10 +1791,10 @@ async function explainReadings(event,rev,signal) {
         const lead=reportOverview(evidence);
         const label=lead && written?.startsWith(lead+' ')?'Measured results with a suggested check by ':'Written by ';
         status.textContent=written?label+source+'. Check the interpretation against the measured report.':
-            'No usable answer from '+source+'. Showing measurements. Check Model settings or try a shorter question.';
+            'No usable answer from '+source+'. Showing measurements. Check Models or try a shorter question.';
     } else if (!signal.aborted && summary) {
         answer=summary;
-        status.textContent=overview ? 'From your measurements · No model or upload needed.' :
+        status.textContent=overview ? 'Based on the available measurements. No model or upload needed.' :
             'Summary from measurements. No model was needed.';
     } else if (mode==='standard' && question) {
         const topic=[[/audio|sound|sync|drift/,'sync'],[/vmaf|score|quality/,'vmaf'],
@@ -1774,7 +1804,10 @@ async function explainReadings(event,rev,signal) {
         answer=i>=0?items[i]:fallback;
         status.textContent=i>=0?'From your measurements.':'No direct measured answer. Showing the report overview.';
     }
+    $('gi-from').textContent=written && !signal.aborted?'GSI 🇺🇸 · '+source:
+        first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
+    $('gi-evidence').hidden=!items.length;
     $('gi-advice').hidden=false;
     findingPlan.show(order.map(i=>items[i]));
     for(const i of order) {
@@ -1785,60 +1818,73 @@ async function explainReadings(event,rev,signal) {
     }
 }
 $('gi-cancel').onclick=()=>guideJob?.abort();
+function updateComposer() {
+    const field=$('gsi-question'), button=$('gi-read');
+    const mode=$('gi-model').value, search=mode==='tinybert' || mode==='paired';
+    const typed=!!field.value.trim() && mode!=='paired';
+    button.textContent=guideJob?'Working…':search?'Find notes':typed?'Send':'Summarize';
+    field.rows=Math.min(5,Math.max(2,field.value.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/36)),0)));
+}
 async function askReport(event) {
-    const button=event.currentTarget===$('gi-summary')?$('gi-summary'):$('gi-read'), label=button.textContent;
-    if (button.disabled) return;
+    const button=$('gi-read'), field=$('gsi-question');
+    if (!event.isTrusted || guideJob || button.disabled) return;
+    const question=$('gsi-focus').hidden?'':field.value.trim();
     const rev=++guideRevision, response=$('gi-response');
     const controller=guideJob=new AbortController();
+    rememberAnswer();
     findingPlan.clear();
-    if (document.activeElement===$('gsi-question')) $('gsi-question').blur();
-    $('gi-read').disabled=$('gi-summary').disabled=true;
-    button.textContent='Checking…';
+    $('gi-evidence').hidden=true;
+    if (document.activeElement===field) field.blur();
+    button.disabled=field.readOnly=$('gi-clear').disabled=true;
+    updateComposer();
+    $('gi-prompt').textContent=question || (['paired','tinybert'].includes($('gi-model').value)?
+        'Which finding should I check first?':'Summarize this report');
     $('gi-answer').hidden=false;
     $('gi-advice').hidden=true;
     $('gi-status').hidden=false;
+    $('gi-from').textContent='GSI 🇺🇸';
     $('gi-status').textContent='Reviewing measurements…';
-    try { await explainReadings(event,rev,controller.signal); }
+    try { await explainReadings(event,rev,controller.signal,question); }
     catch {
         if (rev===guideRevision) {
             $('gi-notes').replaceChildren();
             $('gi-advice').hidden=true;
-            $('gi-status').textContent='Could not review these measurements. Open the report below or try Explain results again.';
+            $('gi-status').textContent='Could not review these measurements. Try again or open the report below.';
         }
     } finally {
         guideJob=null;
         if (!autoWrite && $('gi-auto-write').checked) queueMicrotask(updateOverview);
         $('gi-cancel').hidden=true;
-        $('gi-read').disabled=$('gi-summary').disabled=false;
-        button.textContent=label;
-        // Tapping a button in mobile WebKit can leave focus on the report
-        // panel. Keep the answer visible, unless the reader moved elsewhere.
+        button.hidden=button.disabled=field.readOnly=$('gi-clear').disabled=false;
+        if (rev===guideRevision) {
+            if (!controller.signal.aborted && !$('gi-advice').hidden) field.value='';
+            $('gi-previous').hidden=false;
+            $('gi-history-toggle').hidden=!$('gi-history').childElementCount;
+        }
+        guideMode();
         if (rev===guideRevision && response.getClientRects().length &&
-            [document.body,$('bay-report'),button,response].includes(document.activeElement)) {
+            [document.body,$('bay-report'),button,response,$('gi-cancel')].includes(document.activeElement)) {
             response.focus({preventScroll:true});
-            response.scrollIntoView({block:matchMedia('(max-width: 700px)').matches?'center':'nearest'});
+            response.scrollIntoView({block:response.offsetHeight>innerHeight/2?'start':'center'});
         }
     }
-};
-$('gi-summary').onclick=$('gi-read').onclick=askReport;
+}
+$('gi-read').onclick=askReport;
 $('gsi-question').onkeydown=event=>{
-    if (event.key==='Enter' && !event.isComposing) { event.preventDefault();askReport(event); }
+    if (event.key==='Enter' && !event.shiftKey && !event.isComposing) {event.preventDefault();askReport(event);}
 };
 function guideMode() {
-    const mode=$('gi-model').value, ollama=mode==='ollama';
-    const writing=ollama || mode==='local';
+    const mode=$('gi-model').value, writing=mode==='ollama' || mode==='local';
     $('gi-local-controls').hidden=!writing;
-    $('gi-summary').textContent=writing?'Measured summary':'Summarize report';
-    $('gi-read').classList.toggle('primary-answer',writing);
-    $('gi-disclosure').textContent='Your question and measured facts go to '+writerName()+
-        ' on this device. Leave out personal details.';
-    $('gsi-question-label').textContent=writing?'Ask a question or leave blank for a summary':
-        mode==='tinybert'?'Search notes or ask about compression':'Ask about a measurement';
-    $('gsi-about').textContent=writing?
-        'Explain results asks the selected model. Measured summary works without a model.':
-        mode==='tinybert'?'TinyBERT finds relevant notes. Summaries and bitrate comparisons use your measurements.':
-        mode==='standard'?'Get measured answers about compression, gaps, audio or VMAF. Open Model settings for a written interpretation where available.':
-        'This mode prioritizes existing notes. Summaries use the measured results.';
+    $('gsi-focus').hidden=mode==='paired';
+    $('gi-disclosure').textContent='Each request sends just this question and the measurements to '+writerName()+' on this device.';
+    $('gsi-question-label').textContent=mode==='tinybert'?'Search the notes':'Ask about your results';
+    $('gsi-question').placeholder=mode==='tinybert'?'Find notes about timing…':'Ask about compression, gaps or sound…';
+    $('gsi-about').textContent=writing?'Leave the question blank for a summary.':
+        mode==='tinybert'?'TinyBERT searches existing findings. Choose a language model in Models for written answers.':
+        mode==='standard'?'Get a summary or ask about a measurement. Choose a language model in Models for a written explanation.':'';
+    $('gsi-about').hidden=!$('gsi-about').textContent;
+    updateComposer();
 }
 guideMode();
 $('gi-model').onchange=()=>{
@@ -1846,12 +1892,10 @@ $('gi-model').onchange=()=>{
     $('gi-auto-write').checked=false;
     $('gsi-question').value='';
     guideMode();
-    refreshGuide('Review mode changed.');
+    refreshGuide();
 };
 $('gi-auto-write').onchange=updateOverview;
-$('gsi-question').addEventListener('input',()=>{
-    if (!$('gi-answer').hidden) refreshGuide('Question changed.');
-});
+$('gsi-question').addEventListener('input',updateComposer);
 
 function reportLine(id,text,tab) {
     const row=$(id);
@@ -3051,6 +3095,7 @@ function selectDeck(side) {
     const sequence = result.sequences[side], name = sides[side].toUpperCase();
     const {image} = sequence[0];
     sizeStage(image);
+    stepLabels('frame');
     $('timeline').max = sequence.length;
     $('timeline').setAttribute('aria-label','Deck '+name+' sample');
     $('image').setAttribute('aria-label','Deck '+name+' independent preview');
@@ -3090,8 +3135,7 @@ function setReview(on) {
     show('timeline',!on);
     show('review-timeline',on);
     $('review-timeline').max=review?.steps.length??1;
-    $('prev').setAttribute('aria-label',on?'Previous picture':'Previous matched pair');
-    $('next').setAttribute('aria-label',on?'Next picture':'Next matched pair');
+    stepLabels(on?'frame':'pair');
     player.labelControls();
 }
 $('show-gaps').onchange=()=>{
@@ -3465,8 +3509,7 @@ function sourceSession(clips) {
     slider.max = Math.round(duration*1000);
     slider.disabled = false;
     slider.setAttribute('aria-label','Elapsed source time');
-    $('prev').setAttribute('aria-label','Back one second');
-    $('next').setAttribute('aria-label','Forward one second');
+    stepLabels('s');
     seek(0);
     return {play, pause, speed, listen, seek, render, cue};
 }
@@ -3726,6 +3769,18 @@ $('cue-now').addEventListener('click', () => {
     sync();
     status('Start points set from the monitor. Play or analyze from here.');
 });
+// Source playback has no frame index. Once analyzed, navigate only the
+// previews actually retained, including unpaired frames when Show gaps is on.
+function stepLabels(unit) {
+    const item=unit==='pair'?'matched preview pair':'sampled preview frame';
+    for(const back of [true,false]){
+        const key=$(back?'prev':'next');
+        const label=unit==='s'?(back?'Back':'Forward')+' one second':(back?'Previous ':'Next ')+item;
+        key.querySelector('span').textContent=(back?'−1 ':'+1 ')+unit;
+        key.setAttribute('aria-label',label);
+        key.title=label+' ('+(back?'←':'→')+')'+(unit==='s'?' · Inspect or compare to step through previews':'');
+    }
+}
 function scrub(delta) {
     const pos = Number($('timeline').value);
     if (movie) movie.seek(pos/1000 + delta);
@@ -3734,8 +3789,24 @@ function scrub(delta) {
 }
 $('review-timeline').oninput=()=>{player.stop();scrub(0)};
 $('timeline').addEventListener('input', () => scrub(0));
-$('prev').addEventListener('click', () => scrub(-1));
-$('next').addEventListener('click', () => scrub(1));
+const monitorPanel=$('timeline').closest('.review');
+for(const key of [$('prev'),$('next')]){
+    key.addEventListener('click',()=>{
+        const focused=document.activeElement===key;
+        scrub(key===$('prev')?-1:1);
+        if(focused && key.disabled)monitorPanel.focus({preventScroll:true});
+    });
+}
+monitorPanel.addEventListener('keydown',event=>{
+    if(event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)return;
+    // Leave all native range, select and other input shortcuts intact.
+    if(event.target!==monitorPanel && !event.target.matches('button'))return;
+    const key=event.key==='ArrowLeft'?$('prev'):event.key==='ArrowRight'?$('next'):null;
+    if(!key)return;
+    event.preventDefault();
+    // Use the same capture-phase pause as a click, even during playback.
+    if(!event.repeat && !key.disabled)key.click();
+});
 $('jump').addEventListener('click', () => {
     if (!result?.pairs.length || !result.gaps.length) return;
     if(review){

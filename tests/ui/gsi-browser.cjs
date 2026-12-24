@@ -103,7 +103,7 @@ async function test(url,type) {
             await q('gsi-question').fill(question);
             if (single) await q('gsi-question').press('Enter');
             else await q('gi-read').tap();
-            await q('gi-read').filter({hasText:'Explain results'}).waitFor();
+            await page.locator('#gi-read:enabled').waitFor();
             assert(await q('gi-advice').isVisible());
             assert(await q('gi-response').evaluate(el=>{
                 const r=el.getBoundingClientRect();
@@ -169,10 +169,10 @@ async function test(url,type) {
         assert.deepEqual(await explain('Did the file end with an incomplete packet?'),notes);
         if(out) {await q('gi-review').scrollIntoViewIfNeeded();await page.screenshot({path:join(out,type.name()+'-report.png')});}
         await q('gsi-question').fill('Tell me about the transport clock');
-        assert.match(await q('gi-advice').innerText(),/Question changed/);
-        assert(await q('gi-plan-toggle').isHidden());
-        assert.equal(await q('gi-measured').textContent(),'');
-        assert.equal(await q('gi-notes').textContent(),'');
+        assert.match(await q('gi-prompt').innerText(),/incomplete packet/);
+        assert.match(await q('gi-advice').innerText(),/last complete packet/);
+        assert.equal(await q('gi-history').locator('article').count(),5);
+        assert.equal(await q('gi-notes').locator('li').count(),2);
         await q('ts-scan-a').setInputFiles({name:'whole.ts',mimeType:'video/mp2t',buffer:buffer.subarray(0,136*188)});
         await q('report-mux-a').filter({hasText:/136 packets/}).waitFor({state:'attached'});
         await q('tab-report').click();
@@ -182,7 +182,8 @@ async function test(url,type) {
         assert.match(one[0],/136 packets/);
         assert.match(await q('gi-advice').innerText(),/PCR spacing/);
         await q('gi-model').selectOption('standard');
-        assert.match(await q('gi-advice').innerText(),/Review mode changed/);
+        assert(await q('gi-answer').isHidden());
+        assert.equal(await q('gi-history').textContent(),'');
         assert.equal(await q('gi-notes').textContent(),'');
         await q('gi-model').selectOption('tinybert');
         await options();

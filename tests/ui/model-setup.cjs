@@ -38,7 +38,7 @@ require('./local-player.cjs')(async page=>{
     await q('demo').click();
     await q('results').waitFor({timeout:30000});
     await q('tab-report').click();
-    await page.locator('#gi-review summary').click();
+    await page.locator('#gi-review[open] #gi-model').waitFor();
     assert.deepEqual(await calls(),[]);
     await q('model-open').click();
     await install.waitFor();

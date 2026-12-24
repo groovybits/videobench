@@ -18,7 +18,7 @@ localPlayer(async (page,file)=>{
     await q('compare').click();
     await q('results').waitFor({timeout:30000});
     await q('tab-report').click();
-    await page.locator('#gi-review summary').click();
+    await page.locator('#gi-review[open] #gi-model').waitFor();
     await q('gi-read').click();
     const observed=await q('gi-observation').textContent();
     console.log(await q('gi-trial').innerText());

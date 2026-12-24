@@ -4,7 +4,7 @@
 
 Start in **Report**. If you see a picture glitch, note its time and inspect the surrounding frames. For a broadcast or streaming recording, compare that interval with the program clock and packet errors in **MPEG-TS**. A timing coincidence alone cannot establish the cause.
 
-In **Report → GSI 🇺🇸 → Explain results**, inspect the matched preview pair with the largest RGB difference. The report keeps both clocks, hash distance and unpaired counts visible. A suitable capture offers a [two-bitrate experiment](EXPERIMENTS.md#test-two-bitrates). Check or change the rates and save the proposal with the clips in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). A gap alone cannot tell you what caused a picture problem.
+In **Report → GSI 🇺🇸 → Summarize**, inspect the matched preview pair with the largest RGB difference. The report keeps both clocks, hash distance and unpaired counts visible. A suitable capture offers a [two-bitrate experiment](EXPERIMENTS.md#test-two-bitrates). Check or change the rates and save the proposal with the clips in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). A gap alone cannot tell you what caused a picture problem.
 
 ## Set up your checks
 
@@ -21,7 +21,7 @@ Browser multiplex selections contain video only. Audio needs a playable track. O
 | VMAF | Matched pictures from two completed local files | Optional after Compare or a browser TS scan. The [scoring profile](NATIVE-VMAF.md) applies to the full files. No live VMAF. |
 | GSI 🇺🇸 transport hints | Error counts by position in the recording | On for TS recordings. A [small model](tools/transport-ai/README.md) can flag clustered, recurring or distributed errors. It cannot diagnose the network. |
 
-**Report** shows **Results at a glance** automatically on every platform. Choose **GSI 🇺🇸 → Summarize report** for more detail. Preview gaps alone cannot show that the encoder dropped pictures. The separate VMAF pass scores only matched pairs. Check its coverage alongside the score.
+**Report** shows **Results at a glance** automatically on every platform. In **GSI 🇺🇸**, type a question and press **Send** or Enter. Use Shift+Enter for a line break. The panel keeps up to five earlier answers in memory. **Clear chat** removes them. Each request uses the current question and report only. Choose **GSI 🇺🇸 → Summarize** for more detail. Preview gaps alone cannot show that the encoder dropped pictures. The separate VMAF pass scores only matched pairs. Check its coverage alongside the score.
 
 For compression, the overview compares whole-file average bitrates for complete local clips with matched pictures and durations within 1%. Partial selections and transport streams are excluded. Those rates include sound and container overhead. A lower rate tells you how much data you saved per second. Inspect the same scene on both decks to see whether you also lost detail.
 
@@ -47,11 +47,11 @@ When the report locates a peak in relative audio drift, follow it to **A/V sync*
 
 ## Plan an experiment from a finding
 
-1. Choose **Report → GSI 🇺🇸 → Explain results → Plan an experiment**. The first finding follows the report order. Choose a different one to see the measurement, the question to test and what to compare. The plan works with **Measured answers** alone.
+1. Choose **Report → GSI 🇺🇸 → Summarize → Plan an experiment**. The first finding follows the report order. Choose a different one to see the measurement, the question to test and what to compare. The plan works with **Measurements** alone.
 2. Choose **Edit in Analyzers**. For example, a continuity error suggests checking the same program and PID in another capture. Change the suggested checks, read the switch preview and select **Apply settings** only if the proposal fits. Applying may start a transport scan. To discard unapplied edits, choose **Done**.
 3. A verified picture comparison can also offer **Edit two bitrates**. Inspect the cited preview pair and edit both targets. The largest RGB difference and the worst VMAF score can occur at different pictures. A packet error on its own cannot justify a bitrate test. Use **Review in Encode** before starting either copy. For [queue workers](tools/VARIANT-QUEUE.md), export the settings there and use the original master.
 
-**Cancel review** returns to the measured order. Choose **Explain results** to retry. Switching modes, editing a question or replacing measurements clears the previous finding list and its plan. A missing or unavailable model leaves the measured notes usable. A remote model request may finish on the paired computer after cancellation. Its late answer is discarded. No plan automatically runs an encode, updates a tape or sends measurements to a paired model.
+**Stop** returns to the measured order. Drafting a question keeps the last answer visible. Changing the answer source or the measurements clears the chat and its experiment plan. A missing or unavailable model leaves the measured notes usable. A remote model request may finish on the paired computer after cancellation. Its late answer is discarded. No plan automatically runs an encode, updates a tape or sends measurements to a paired model.
 
 A transport recording needs one more step before encoding. [Copy the selected service’s video to MP4](INSTALL.md#test-a-recorded-program-on-two-workers) and run four variants on two workers. Keep the TS and arrival report separately. Copying video alone leaves the other programs, audio and packet timing behind.
 
@@ -78,8 +78,8 @@ Choose **Show gaps**, pick speaker **A** or **B** and press **Play**. The chosen
 ### Search a report on your phone
 
 1. Open [model setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. The same button appears in **Report → GSI 🇺🇸**. No account, file picker or Apple Intelligence setting is required. Installation selects TinyBERT automatically.
-2. Inspect a file or compare recordings. In **Report → GSI 🇺🇸**, ask an English question such as “Does the file end with an incomplete packet?” and tap **Explain results**. With two or more findings, the closest matching category comes first. With an empty question, measured anomalies take priority. With one finding, there is nothing to reorder.
-3. Tap a finding to inspect its evidence. Switch to **Measured answers** for the original order. Use **Analyzers → Remove model** to free its storage.
+2. Inspect a file or compare recordings. In **Report → GSI 🇺🇸**, ask an English question such as “Does the file end with an incomplete packet?” and tap **Find notes**. With two or more findings, the closest matching category comes first. With an empty question, measured anomalies take priority. With one finding, there is nothing to reorder.
+3. Tap a finding to inspect its evidence. Switch to **Measurements** for the original order. Use **Analyzers → Remove model** to free its storage.
 
 This [TinyBERT cross-encoder](gsi-wasm/README.md) ranks the available report categories. It cannot answer arbitrary questions, examine pixels, prove a cause or change a score. Your question stays in the browser. Installation checks both downloads and runs a test question. WebGPU handles dense layers where the device passes a comparison with WebAssembly. WebAssembly also works on its own. The report identifies the path used. The model is saved in this browser for reuse where storage permits. Clearing website data, private browsing or automatic eviction may require another tap. Loading the player still requires its own assets.
 
@@ -87,20 +87,20 @@ This [TinyBERT cross-encoder](gsi-wasm/README.md) ranks the available report cat
 
 If a trusted computer runs Ollama, you can serve a [private paired player](tools/PAIRED-NOTES.md) over HTTPS. Pair with its short-lived code. Only the selected finding categories go to that service. The public player does not look for a private server. The [iOS application target](desktop/ios/README.md) is for development.
 
-Open **Analyzers → More models · Check this device**, or **Report → GSI 🇺🇸 → Model settings**. Measured notes, picture checks and the small bundled TS classifier work without a language model. Text assistance cannot change a score, edit a tape or run an experiment.
+Open **Analyzers → More models · Check this device**, or **Report → GSI 🇺🇸 → Models**. Measured notes, picture checks and the small bundled TS classifier work without a language model. Text assistance cannot change a score, edit a tape or run an experiment.
 
-* A browser with the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) checks text and image support separately. Choose **Download** only if offered. The browser manages the download and storage. It can require several GB. Select **Use built-in model**. With the text model installed, enter a question about the report and choose **Explain results** for a locally written answer. The optional image check appears when inspecting a gap.
+* A browser with the [Prompt API](https://developer.chrome.com/docs/ai/prompt-api) checks text and image support separately. Choose **Download** only if offered. The browser manages the download and storage. It can require several GB. Select **Use built-in model**. With the text model installed, enter a question about the report and choose **Send** for a locally written answer. The optional image check appears when inspecting a gap.
 * On an eligible Mac running macOS 26, the desktop app checks the [Apple on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel). If needed, enable Apple Intelligence in System Settings and check again after setup. The Mac and development iOS apps can use your question and selected measurements to write an explanation on the device. Mac image comparisons use local measurements.
-* If the current phone or browser does not expose an eligible model, use **Measured answers**. Installing another app does not expose its model to a web page.
+* If the current phone or browser does not expose an eligible model, use **Measurements**. Installing another app does not expose its model to a web page.
 
 ## Use Ollama
 
-VideoBench 0.3.1 on Mac or a local browser install can use Ollama on the same computer. The public site never looks for a local server. Use a trusted local service with cloud features disabled.
+VideoBench on Mac or a local browser install can use Ollama on the same computer. The public site never looks for a local server. Use a trusted local service with cloud features disabled.
 
 1. If you have Ollama running with local GGUF weights, skip setup. Otherwise start Docker or Podman. Run `./tools/start-local-model.sh` from the checkout. First use downloads a pinned [community CPU image](https://github.com/alpine-docker/ollama) and [Qwen 2.5 0.5B](https://ollama.com/library/qwen2.5:0.5b), about 398 MB for the model. It keeps the weights in a named volume. See [Compose setup](compose.model.yaml) for the manual alternative.
 2. Open the Mac app or [start the player locally](HOME.md) from the same source. In **Analyzers → More models · Check this device**, choose **Find models**. Select a local text model. Choose **Done**.
-3. After analysis, open **Report → GSI 🇺🇸**. Ask “How much bitrate did I save, and what should I check for lost detail?” Choose **Explain results** or press Enter. Leave the question blank to request an overview. Even a single finding can be explained.
-4. For an automatic summary from a local text model, check **Write a summary after each analysis**. The option is off by default. Automatic requests omit your typed question. The measured overview works either way.
+3. After analysis, open **Report → GSI 🇺🇸**. Ask “How much bitrate did I save, and what should I check for lost detail?” Choose **Send** or press Enter. Leave the question blank to request an overview. Even a single finding can be explained.
+4. For an automatic summary from a local text model, check **Summarize each new analysis automatically**. The option is off by default. Automatic requests omit your typed question. The measured overview works either way.
 5. Stop the optional helper with `podman stop perception-studio-model` or `docker stop perception-studio-model`. The next start reuses the model.
 
 Very small local models can reverse the two decks when repeating a percentage. For those models, VideoBench keeps the measured bitrate comparison and asks the model for a visual check. Lower bitrate by itself does not establish better picture quality.

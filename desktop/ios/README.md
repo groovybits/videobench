@@ -1,6 +1,6 @@
 # Perception Studio for iPhone and iPad
 
-This development target runs the shared VideoBench player in a native WebKit view. Open a recording or run the demo. In **Analyzers → GSI 🇺🇸**, expand **More models**, check the device, then select **Use built-in model** if offered. In **Report → GSI 🇺🇸**, ask a question and tap **Explain results**. Leave the question blank for a summary. Enable **Write a summary after each analysis** to include a model interpretation in the main report for this session. The measured overview appears even without a model.
+This development target runs the shared VideoBench player in a native WebKit view. Open a recording or run the demo. In **Analyzers → GSI 🇺🇸**, expand **More models**, check the device, then select **Use built-in model** if offered. In **Report → GSI 🇺🇸**, ask a question and tap **Send**. Leave the question blank for a summary. Enable **Summarize each new analysis automatically** to include a model interpretation in the main report for this session. The measured overview appears even without a model.
 
 The app supports iOS 18 and later. On-device writing requires a build with Foundation Models, iOS 26 or later and an available Apple Intelligence model. The bridge takes a short question and a summary of measured facts. It returns plain text. The player checks reported numbers against the evidence and falls back to measured results when an answer is unavailable or fails validation. Check the interpretation against the measurements. The app excludes clips, filenames and custom tape labels from its evidence. Leave personal details out of your question. TinyBERT searches notes. It cannot generate answers. Neither model changes scores.
 
@@ -27,7 +27,7 @@ The first command validates the project syntax, stages the player, checks the sh
 
 ## 0.5 iOS feasibility
 
-* **Use the browser today.** Tap **Analyzers → GSI 🇺🇸 → Install model** for TinyBERT, compare clips, then open **Report → GSI 🇺🇸 → Explain results → Plan an experiment**. The browser can rank measured findings and prepare an editable trial. You decide whether to run it. Automated tests exercised the real model in phone-sized WebKit and Chromium, including cancellation, retry, and WebAssembly fallback after simulated GPU loss.
+* **Use the browser today.** Tap **Analyzers → GSI 🇺🇸 → Install model** for TinyBERT, compare clips, then open **Report → GSI 🇺🇸 → Find notes → Plan an experiment**. The browser can rank measured findings and prepare an editable trial. You decide whether to run it. Automated tests exercised the real model in phone-sized WebKit and Chromium, including cancellation, retry, and WebAssembly fallback after simulated GPU loss.
 * **Build the native app with Xcode 26** for Apple Intelligence integration. Install the iOS SDK and a simulator, run the unsigned build above and check that the app opens the bundled demo. The available build environment passed Swift type-checking through Mac Catalyst. WebKit tests used simulated Apple replies. An iOS build, native Apple inference and signed installation remain unverified.
 
 ## Current boundary

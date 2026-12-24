@@ -44,7 +44,9 @@ run(async (p,fixture)=>{
     await q('gsi-question').press('Enter');
     await q('gi-advice').filter({hasText:/kb.s and B .*kb.s/}).waitFor({timeout:5000});
     console.log(await q('gi-advice').textContent());
-    await q('gi-summary').click();
+    assert.equal(await q('gsi-question').inputValue(),'');
+    assert.match(await q('gi-read').textContent(),/Summarize/);
+    await q('gi-read').click();
     assert.match(await q('gi-advice').textContent(),/File-decoded preview.*1185 pairs/);
     assert.match(await q('gi-status').textContent(),/No model/);
     await q('b').setInputFiles(gap);

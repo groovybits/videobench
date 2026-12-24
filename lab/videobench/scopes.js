@@ -237,7 +237,18 @@ function monitorSize(monitor, row) {
     const size=make('button',null,'tv-key');
     size.type='button';
     size.id='enlarge';
-    const close=make('button','×','monitor-close');
+    const close=make('button',null,'monitor-close');
+    const icon=(button,path)=>{
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        svg.setAttribute('viewBox','0 0 24 24');
+        svg.setAttribute('aria-hidden','true');
+        const line=document.createElementNS(svg.namespaceURI,'path');
+        line.setAttribute('d',path);
+        svg.append(line);
+        button.append(svg);
+    };
+    icon(close,'M5 9l7 7 7-7');
+    close.append('Bench');
     close.type='button';
     close.title='Return to bench';
     close.setAttribute('aria-label',close.title);
@@ -245,15 +256,20 @@ function monitorSize(monitor, row) {
     row.append(size);
     const native=()=>document.fullscreenElement===monitor || document.webkitFullscreenElement===monitor;
     let suspended=[], pending=false, scroll, timer;
+    // Controls stay visible during pause, keyboard operation and pointer drags.
+    // Follow the transport state even when playback ends without a click.
+    const play=row.querySelector('#play');
+    const running=()=>play.getAttribute('aria-pressed')==='true';
     function showControls() {
         clearTimeout(timer);
         monitor.classList.remove('quiet');
-        if(monitor.dataset.view)timer=setTimeout(()=>{
-            if(!monitor.querySelector(':focus-visible'))
+        if(monitor.dataset.view && running())timer=setTimeout(()=>{
+            if(running() && !monitor.querySelector(':focus-visible, :active'))
                 monitor.classList.add('quiet');
         },2300);
     }
-    for(const event of ['pointermove','pointerdown','keydown','focusin','click'])
+    new MutationObserver(showControls).observe(play,{attributes:true,attributeFilter:['aria-pressed']});
+    for(const event of ['pointermove','pointerdown','pointerup','pointercancel','keydown','focusin','click'])
         monitor.addEventListener(event,showControls);
     function view(next) {
         if(next && !monitor.dataset.view) {
@@ -282,7 +298,11 @@ function monitorSize(monitor, row) {
         close.hidden=!next;
         const [label,title]=!next ? ['Expand','Expand picture monitor'] :
             next==='wide' ? ['Full','Enter full screen'] : ['Back','Restore bench layout'];
-        size.textContent=label;
+        size.replaceChildren();
+        icon(size,!next ? 'M3 5h18v14H3z' : next==='wide' ?
+            'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6' :
+            'M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3');
+        size.append(make('span',label));
         size.title=title;
         size.setAttribute('aria-label',title);
     }

@@ -44,7 +44,7 @@ require('./local-player.cjs')(async p=>{
             await p.waitForFunction(()=>window.hold===null);
             await q('gi-cancel').click();
         }
-        await q('gi-read').filter({hasText:'Explain results'}).waitFor();
+        await p.locator('#gi-read:enabled').waitFor();
 
         assert.match(await q('gi-status').textContent(),pattern);
         await q('gi-plan-toggle').click();
