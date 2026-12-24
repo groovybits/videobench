@@ -195,6 +195,74 @@ class Tests(unittest.TestCase):
                 expected = 'TIMEOUT' if code == -errno.ETIMEDOUT else 'DISCONNECT'
                 self.assertEqual(error.exception.args[0], app[expected])
 
+    def test_srt_timeout_preserves_only_verified_recordings(self):
+        app = runpy.run_path(str(APP))
+        first = sp.CompletedProcess([], app['TIMEOUT'], TS)
+        probe = sp.run
+        cap = app['MIB']
+        noise = (b'G' + bytes(187)) * 7
+
+        def run(calls, attempts, output, kind='srt'):
+            def dispatch(cmd, **kwargs):
+                if cmd[0] == 'ffprobe':
+                    self.assertGreater(kwargs['timeout'], 0)
+                    self.assertLessEqual(kwargs['timeout'], 4)
+                    return probe(cmd, **kwargs)
+                self.assertEqual(int(cmd[-1]), cap - (len(TS) if attempts else 0))
+                item = calls.pop(0)
+                if isinstance(item, BaseException):
+                    raise item
+                return item
+            with mock.patch.object(sp, 'run', side_effect=dispatch), mock.patch.object(time, 'sleep'):
+                url = {'srt': 'srt://127.0.0.1:4567', 'rtsp': 'rtsp://127.0.0.1:4567/live',
+                       'hls': 'http://127.0.0.1:4567/live.m3u8'}[kind]
+                return app['sample'](kind, url, output, 4, cap,
+                                     retry_once=len(calls) == 2, attempts=attempts)
+
+        for code, payload, outcome in [
+            (None, None, None), (app['TIMEOUT'], LONG, 'timeout'),
+            (app['DISCONNECT'], LONG, 'disconnected'), (8, b'', 'receive-error'),
+            (0, b'', 'transport-data'), (0, TS[:-1], 'transport-data'),
+            (0, noise, 'verification'), (0, LONG, 'received')
+        ]:
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as folder:
+                attempts, output = [], Path(folder) / 'capture.ts'
+                calls = [first] if code is None else [first, sp.CompletedProcess([], code, payload)]
+                result = run(calls, attempts, output)
+                self.assertEqual(attempts, ['timeout'] + ([outcome] if outcome else []))
+                replaced = outcome == 'received'
+                self.assertEqual(result.get('retained_attempt'), None if replaced else 1)
+                self.assertEqual(output.read_bytes(), LONG if replaced else TS)
+                self.assertEqual(result['bytes'], output.stat().st_size)
+                self.assertEqual(list(Path(folder).iterdir()), [output])
+
+        # A prefix just below the cap can fit even if a retry cannot.
+        stuffing = bytes.fromhex('471fff10') + bytes(184)
+        near = TS + stuffing * ((cap - len(TS)) // 188)
+        with tempfile.TemporaryDirectory() as folder:
+            attempts, output = [], Path(folder) / 'capture.ts'
+            calls = [sp.CompletedProcess([], app['TIMEOUT'], near), AssertionError('Unexpected retry')]
+            result = run(calls, attempts, output)
+            self.assertEqual(attempts, ['timeout'])
+            self.assertEqual(result['retained_attempt'], 1)
+            self.assertEqual(output.read_bytes(), near)
+
+        for calls, kind, error in [
+            ([first, sp.CompletedProcess([], 7, b'')], 'srt', 7),
+            ([first, sp.CompletedProcess([], 0, bytes(cap))], 'srt', 7),
+            ([first, sp.TimeoutExpired([], 1)], 'srt', 8),
+            ([first, sp.CompletedProcess([], -15, b'')], 'srt', 8),
+            ([sp.CompletedProcess([], app['TIMEOUT'], TS[:-1])], 'srt', 6),
+            ([sp.CompletedProcess([], app['TIMEOUT'], noise)], 'srt', 9),
+            ([sp.CompletedProcess([], app['TIMEOUT'], b'')], 'srt', 8),
+            ([first], 'rtsp', 8), ([first], 'hls', 8)
+        ]:
+            with self.subTest(error=error, kind=kind), tempfile.TemporaryDirectory() as folder:
+                with self.assertRaises(app['Stop']) as fault:
+                    run(calls, [], Path(folder) / 'capture.ts', kind)
+                self.assertEqual(fault.exception.args[0], error)
+                self.assertEqual(list(Path(folder).iterdir()), [])
+
     def test_srt_library_selection(self):
         app = runpy.run_path(str(APP))
         full = Path('/opt/homebrew/Cellar/ffmpeg-full/9/lib/libavformat.63.1.101.dylib')

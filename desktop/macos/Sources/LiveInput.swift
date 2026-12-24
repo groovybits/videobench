@@ -307,7 +307,7 @@ struct LivePanel: View {
                 if live.isClient {
                     entry("Stream address · no sign-in or query parameters", placeholder, $live.endpoint)
                     Toggle("Retry once", isOn: $live.retryOnce).toggleStyle(.checkbox)
-                        .help("Try once more after a disconnect, timeout or expired live segment. Save only the new attempt.")
+                        .help("Try once more after a disconnect, timeout or expired live segment. Attempts are never combined.")
                 } else {
                     entry(live.multicast ? "Multicast group · IPv4:port" : "Local or multicast IPv4:port",
                           "127.0.0.1:5000", $live.address)
@@ -459,7 +459,9 @@ private struct DeliveryReadout: View {
                     }
                 } else if let data {
                     let short = data.shortSRTMessage(window: live.duration) != nil
-                    Text(data.status != 0 ? "No usable sample" : short ? "Short sample" : "Verified locally")
+                    let saved = data.retainedAttempt == 1 ? "First recording kept" :
+                        short ? "Short sample" : "Verified locally"
+                    Text(data.status != 0 ? "No usable sample" : saved)
                         .foregroundStyle(data.status == 0 && !short ? mint : .orange)
                 }
             }
@@ -477,14 +479,15 @@ private struct DeliveryReadout: View {
                     ForEach(Array(data.attempts.enumerated()), id: \.offset) { index, attempt in
                         if index > 0 { Image(systemName: "arrow.right").foregroundStyle(quiet) }
                         let ok = attempt == "received"
-                        Label("Attempt \(index + 1) · " + attempt.replacingOccurrences(of: "-", with: " "),
+                        let kept = data.retainedAttempt == index + 1 ? " · saved" : ""
+                        Label("Attempt \(index + 1) · " + attempt.replacingOccurrences(of: "-", with: " ") + kept,
                               systemImage: ok ? "checkmark.circle" : "exclamationmark.circle")
                             .foregroundStyle(ok ? mint : .orange)
                     }
                 }
             } else {
                 Text(live.running ? "Receiving and verifying the sample locally…" :
-                        "Retry once can reopen an interrupted feed. Only the new attempt supplies the recording.")
+                        "Retry once opens a fresh connection. Recordings from separate attempts always stay separate.")
             }
             Text(guidance).fixedSize(horizontal: false, vertical: true)
             Text("This receiver delivers media without packet arrival timestamps. Open the recording to inspect its program clocks and continuity counters.")

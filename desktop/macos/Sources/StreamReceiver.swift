@@ -11,11 +11,18 @@ struct StreamReceipt: Decodable, Sendable {
     let overload: Bool
     let packets, bytes: Int?
     let duration: Double?
+    let retainedAttempt: Int?
     func shortSRTMessage(window: Int) -> String? {
-        guard status == 0, protocolName == "srt", let duration, duration < Double(window) else {
+        guard status == 0, protocolName == "srt", let duration, retainedAttempt != nil || duration < Double(window) else {
             return nil
         }
-        let prefix = retries == 0 ? "Captured" : "Reconnected. The new stream provided"
+        let prefix: String
+        if retainedAttempt == 1 {
+            prefix = retries == 0 ? "Timed out. Kept the first recording of" :
+                "Retry did not produce a usable clip. Kept the first recording of"
+        } else {
+            prefix = retries == 0 ? "Captured" : "Reconnected. The new stream provided"
+        }
         return "\(prefix) \(duration) s in a \(window) s window. A short clip can mean a quiet source or an interruption. Try a longer window."
     }
 
@@ -24,6 +31,7 @@ struct StreamReceipt: Decodable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case schema, protocolName = "protocol", stop, status, retries, timeouts, attempts
+        case retainedAttempt = "retained_attempt"
         case overload, packets, bytes, duration, format, remux
     }
 
@@ -39,11 +47,18 @@ struct StreamReceipt: Decodable, Sendable {
         else { throw StreamFailure.invalid }
 
         if r.status != 0 {
-            guard let message = StreamFailure.messages[r.stop] else { throw StreamFailure.invalid }
+            guard r.retainedAttempt == nil, let message = StreamFailure.messages[r.stop] else { throw StreamFailure.invalid }
             throw StreamFailure(message, receipt: r)
         }
+        let failedReplacement = ["timeout", "disconnected", "receive-error", "transport-data",
+                                 "verification", "duration"]
+        let keptOriginal = r.retainedAttempt == 1 && kind == "srt" && r.attempts.first == "timeout" &&
+            r.attempts.dropFirst().allSatisfy { failedReplacement.contains($0) }
+        let received = r.retainedAttempt == nil && r.attempts.last == "received" &&
+            r.attempts.dropLast().allSatisfy { $0 == "timeout" || $0 == "disconnected" }
         guard r.stop == "saved", r.format == "mpegts", r.remux == false,
-              r.attempts.last == "received", let bytes = r.bytes, let secondsRead = r.duration,
+              keptOriginal || received, r.timeouts == r.attempts.filter({ $0 == "timeout" }).count,
+              let bytes = r.bytes, let secondsRead = r.duration,
               (564...32 * 1024 * 1024).contains(bytes), bytes.isMultiple(of: 188),
               r.packets == bytes / 188, secondsRead > 0, secondsRead <= Double(seconds)
         else { throw StreamFailure.invalid }

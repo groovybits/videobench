@@ -15,6 +15,32 @@ try MainActor.assumeIsolated {
     let message = short.shortSRTMessage(window: 2)
     precondition(message?.contains("1.0 s in a 2 s window") == true && message?.contains("Reconnected") == true)
     precondition(short.shortSRTMessage(window: 1) == nil)
+    func retained(_ attempts: [String], _ timeouts: Int, _ index: Int = 1,
+                  kind: String = "srt", retry: Bool = true) -> StreamReceipt? {
+        var wire = shortReceipt
+        wire["attempts"] = attempts
+        wire["retries"] = attempts.count - 1
+        wire["timeouts"] = timeouts
+        wire["protocol"] = kind
+        wire["retained_attempt"] = index
+        return try? StreamReceipt.verify(JSONSerialization.data(withJSONObject: wire),
+            exitCode: 0, kind: kind, seconds: 2, retry: retry)
+    }
+    for second in ["timeout", "receive-error", "disconnected", "transport-data", "verification", "duration"] {
+        let kept = retained(["timeout", second], second == "timeout" ? 2 : 1)
+        let warning = kept?.shortSRTMessage(window: 2)
+        precondition(warning?.contains("Kept the first recording") == true)
+        precondition(warning?.contains("Reconnected") == false)
+    }
+    precondition(retained(["timeout"], 1, retry: false)?.retainedAttempt == 1)
+    precondition(retained(["timeout"], 0) == nil)
+    precondition(retained(["timeout"], 1, 2) == nil)
+    precondition(retained(["timeout"], 1, kind: "rtsp") == nil)
+    precondition(retained(["timeout", "timeout"], 2, retry: false) == nil)
+    precondition(retained(["disconnected", "timeout"], 1) == nil)
+    for second in ["received", "byte-limit", "deadline", "probe-timeout", "destination"] {
+        precondition(retained(["timeout", second], 1) == nil)
+    }
     let receiver = StreamReceiver()
     let endpoint = readLine()!
     var result: Result<StreamReceipt, Error>?

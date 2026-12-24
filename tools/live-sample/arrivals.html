@@ -118,7 +118,19 @@ function verify(r){
     check(outcomes.includes(r.stop) && (r.stop==='saved')===(r.status===0));
     check(integer(r.retries)&&integer(r.timeouts)&&typeof r.overload==='boolean');
     check(Array.isArray(r.attempts)&&r.attempts.length<=2&&r.attempts.every(x=>x==='received'||outcomes.includes(x)));
-    if(!r.status) check(integer(r.bytes)&&integer(r.packets)&&r.packets*188===r.bytes&&Number.isFinite(r.duration)&&r.duration>0);
+    check(r.retries===Math.max(0,r.attempts.length-1));
+    if(r.status) check(r.retained_attempt==null);
+    else {
+      check(integer(r.bytes)&&integer(r.packets)&&r.packets>=3&&r.bytes<=32*1024*1024&&r.packets*188===r.bytes);
+      check(Number.isFinite(r.duration)&&r.duration>0&&r.duration<=30&&!r.overload);
+      check(r.timeouts===r.attempts.filter(a=>a==='timeout').length);
+      if(r.retained_attempt!=null){
+        check(r.protocol==='srt'&&r.retained_attempt===1&&r.attempts[0]==='timeout');
+        check(r.attempts.length===1||['timeout','disconnected','receive-error','transport-data','verification','duration'].includes(r.attempts[1]));
+      } else {
+        check(r.attempts.at(-1)==='received'&&(r.attempts.length===1||['timeout','disconnected'].includes(r.attempts[0])));
+      }
+    }
     return;
   }
   check(r.schema==='transport-iat/1' && ['udp','rtp'].includes(r.mode) && Object.keys(stops).includes(r.stop));
@@ -205,7 +217,9 @@ function display(r){
       ['Timeouts',r.timeouts,true],['Overload',r.overload?'Yes':'No',r.overload]]);
     $('events').hidden=!!r.status;
     if(!r.status) stats('events',[['TS packets',r.packets],['Bytes',r.bytes],['Media duration',sec(1000*r.duration)]]);
-    $('note').textContent=(r.attempts.length?r.attempts.join(' → ')+'. ':'')+
+    const kept=r.retained_attempt===1?'Kept the first SRT recording after a timeout. A quiet source can look like an interruption. ':
+      !r.status&&r.retries?'Only the second connection supplied this recording. ':'';
+    $('note').textContent=kept+(r.attempts.length?r.attempts.join(' → ')+'. ':'')+
       'The protocol client did not measure datagram arrival times. Media duration cannot supply them.';
     return;
   }

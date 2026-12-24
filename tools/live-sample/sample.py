@@ -366,6 +366,7 @@ def collect(kind, text, seconds, cap, env, retry_once, attempts):
     cmd = [sys.executable, '-IB', '-c',
            "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])['receive']())",
            str(Path(__file__).resolve()), kind, str(seconds)]
+    retained = None
     for index in range(2 if retry_once else 1):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -377,17 +378,29 @@ def collect(kind, text, seconds, cap, env, retry_once, attempts):
             attempts.append('deadline')
             raise Stop(8) from None
         code = got.returncode
+        require(len(got.stdout) <= cap, 7)
         if code == 0:
             attempts.append('received')
-            return got.stdout
+            return got.stdout, retained
         attempts.append(REASONS.get(code, 'receive-error'))
+        # Keep the original bytes until a retry succeeds. A quiet SRT
+        # source may time out despite delivering a valid short recording.
+        # Never join attempts. The usual packet and probe checks run below.
+        if kind == 'srt' and code == TIMEOUT and index == 0 and got.stdout:
+            retained = got.stdout
         # Keep the same TS byte budget even if a segment or RTP frame was
         # truncated after some data had already reached the supervisor.
         cap -= len(got.stdout)
         del got
         if (not retry_once or index or code not in (DISCONNECT, TIMEOUT)
                 or time.monotonic() + RETRY_DELAY + seconds >= deadline):
+            if retained and code in (TIMEOUT, DISCONNECT, 8):
+                return None, retained
             raise Stop(code if code in ERRORS else 8)
+        # Insufficient headroom to start a second recording is different
+        # from actually exceeding the shared byte limit.
+        if retained and cap < 188*3:
+            return None, retained
         require(cap >= 188*3, 7)
         time.sleep(RETRY_DELAY)
 
@@ -397,7 +410,25 @@ def sample(kind, text, output, seconds, cap, *, retry_once=False, attempts=None)
     require(output.suffix == '.ts' and output.parent.is_dir() and not os.path.lexists(output), 10)
     endpoint(kind, text)
     env = {'PATH': os.environ.get('PATH', os.defpath), 'LC_ALL': 'C'}
-    data = collect(kind, text, seconds, cap, env, retry_once, attempts if attempts is not None else [])
+    attempts = attempts if attempts is not None else []
+    data, retained = collect(kind, text, seconds, cap, env, retry_once, attempts)
+    # A failed replacement must never bury a usable first recording.
+    # Share the original probe budget. Cancellation, deadlines, destination
+    # errors and byte limits always stop the job.
+    deadline = time.monotonic() + 4
+    if data is not None:
+        try:
+            return verify_and_save(kind, data, output, seconds, cap, env, deadline)
+        except Stop as error:
+            if not retained or error.args not in ((6,), (9,), (11,)):
+                raise
+            attempts[-1] = REASONS[error.args[0]]
+    result = verify_and_save(kind, retained, output, seconds, cap, env, deadline)
+    result['retained_attempt'] = 1
+    return result
+
+
+def verify_and_save(kind, data, output, seconds, cap, env, deadline):
     require(188*3 <= len(data) <= cap and len(data) % 188 == 0 and
             data[::188] == b'\x47' * (len(data)//188), 6)
     # Seekable fd 0 is the sole allowed input. Avoid filenames, auto-detection,
@@ -406,10 +437,13 @@ def sample(kind, text, output, seconds, cap, *, retry_once=False, attempts=None)
         with tempfile.NamedTemporaryFile(dir=output.parent) as tmp:
             tmp.write(data)
             tmp.seek(0)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise Stop(9, 'probe-timeout')
             probe = subprocess.run(['ffprobe', '-v', 'quiet', '-protocol_whitelist', 'fd',
                 '-f', 'mpegts', '-probesize', '1048576', '-analyzeduration', '1000000', '-i', 'fd:',
                 '-show_entries', 'stream=codec_type:format=duration', '-of', 'json'], stdin=tmp,
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, timeout=4)
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, timeout=remaining)
             require(probe.returncode == 0, 9)
             info = json.loads(probe.stdout)
             require(any(t.get('codec_type') in ('audio', 'video') for t in info.get('streams', [])), 9)

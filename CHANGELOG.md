@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 0.5.9 · Perception Studio 0.5.0
+
+* The Mac and command-line SRT receivers can keep a playable first recording when the sender goes quiet. A successful retry still supplies the entire replacement. Recordings from separate connections are never joined.
+* Check the saved attempt and media length in the Mac delivery panel or the local arrival monitor. A timeout alone cannot tell you whether the connection broke.
+
 ## VideoBench 0.5.8 · Perception Studio 0.5.0
 
 * Switch back to a saved comparison and open **Audio** to see its readings. Playback gives the first picture at a gap more time to load.
