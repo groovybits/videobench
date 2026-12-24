@@ -1,5 +1,5 @@
 // GroovyVideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel } from './experiment.js?v=visiongap133';
+import { reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes } from './experiment.js?v=ts133';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=groovy8';
 import { example, demoTones } from './demo.js?v=tones1';
@@ -8,8 +8,8 @@ import { mountPreview, prepareActivity } from './preview.js?v=markers132';
 import { mountRatings } from './ratings.js?v=patch81';
 import { mountConsole, readout } from './console.js?v=gap133';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=meter11';
-import { mountTransport, mountPacketMonitor } from './transport.js?v=pid13';
-import { mountVmaf } from './quality.js?v=encode132';
+import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=ts133';
+import { mountVmaf } from './quality.js?v=ts133';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -119,6 +119,7 @@ function showSetup(open) {
 setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expanded') !== 'true'));
 
 function sync() {
+    const opening=sides.some(side=>recordings[side]?.loading || (!desktop && packetOnly[side] && muxReadings[side]?.pending));
     $('options-open').disabled=!!task;
     const online=!!(fromURL.a || fromURL.b);
     recordingOptions(online);
@@ -137,25 +138,26 @@ function sync() {
     $('vmaf-quick').disabled = $('vmaf-open').disabled = !!task;
     for (const side of sides) {
         $(side).disabled = !!task;
+        $('ts-video-'+side).disabled=!!task || !recordings[side]?.options?.length;
         if (desktop) $('scan-'+side).disabled = !!task || !files[side] || fromURL[side] || isTransportPreview(files[side]);
         $('eject-'+side).disabled=!!task||!$('pick-'+side).classList.contains('picked');
         feedState[side].input.disabled=feedState[side].button.disabled=!!task;
     }
     const available = sides.filter(side => files[side]);
-    $('inspect').disabled = !!task || !available.length;
+    $('inspect').disabled = !!task || opening || !available.length;
     show('analysis-range', available.some(side => !fromURL[side]));
     $('span').disabled = !!task;
     $('avc-control').disabled = !!task;
     $('full').disabled = !!task || (!$('span').value && !$('span').validity.badInput);
     show('inspect', !$('inspect').disabled);
     show('local-actions', !$('inspect').disabled);
-    show('watch', !$('inspect').disabled && !movie && available.every(side => !fromURL[side]));
+    show('watch', !$('inspect').disabled && !movie && available.every(side => !fromURL[side] && !recordings[side]?.video));
     display('inspect', available.length === 1 ? 'Inspect deck ' + available[0].toUpperCase() : 'Inspect separately');
     for (const side of sides) {
         show('cue-'+side, !!files[side] && !fromURL[side]);
         for (const key of ['start-', 'back-', 'ahead-', 'zero-']) $(key+side).disabled = !!task;
     }
-    $('compare').disabled = !(files.a && files.b) || !!task;
+    $('compare').disabled = !(files.a && files.b) || !!task || opening;
     $('demo').disabled = !!task;
     $('clear').disabled = !!task || !(files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
     show('compare', !task);
@@ -232,6 +234,7 @@ function choose(side, file, remote = false) {
     if (side === 'a') referenceSelection = !remote && file instanceof File ? {file} : null;
     if (desktop && remote) $('picture-on').checked=false;
     selectLocal(side,remote ? null : file);
+    forgetVideo(side);
     packetOnly[side]=false;
     recordings[side]=null;
     scoredScan=null;
@@ -1191,7 +1194,7 @@ function recordingOptions(online) {
     queueVmaf.disabled=queueBlocked;
     tsQueue.disabled=queueBlocked || !!task;
     tsQueue.checked=queueVmaf.checked;
-    const label=raw && !desktop?'VMAF after TS scan':'VMAF after Compare';
+    const label=raw && !desktop?'VMAF after program selection':'VMAF after Compare';
     display('ts-queue-name',label);
     display('queue-label',label);
     display('input-kind',online?'URL input · Offline passes unavailable':
@@ -1203,14 +1206,14 @@ function recordingOptions(online) {
     display('ts-quality',both?'Run VMAF':'Choose VMAF clips');
     const note=online?'Live feeds and URL inputs skip offline audio and VMAF.':
         queueBlocked?'For VMAF, load both progressive originals on the decks without field processing or a converted preview.':
-        raw?'Packet scans have no playback audio. VMAF reads two complete single-video files.':
+        raw && sides.some(side=>packetOnly[side] && !files[side])?'On each tape select the video for Compare and VMAF. The packet graphs still cover every program.':
+        raw?'VMAF reads each selected video to the end. Multiplex selections contain video only.':
         'Score two full local files now or with the next comparison.';
     display('ts-quality-note',note);
     display('options-note',note);
 }
 
-// A browser packet scan never reaches the paired player. Queue the same
-// offline scorer once for these two source identities, after the last scan.
+// If requested, score once after both TS sources have a selected video.
 let scoredScan=null;
 function queueScannedPair() {
     if (desktop || !sides.some(side=>packetOnly[side]) || !queueVmaf.checked ||
@@ -1308,7 +1311,7 @@ function showArchivedTrial(draft) {
 function explainPreview() {
     if (!result?.pairs.length) return;
     const prior=trial.snapshot();
-    const originalFiles=!!comparisonSnapshot() && !sides.some(k=>fromURL[k] || isTransportPreview(localFiles[k]));
+    const originalFiles=!!comparisonSnapshot() && !sides.some(k=>fromURL[k] || recordings[k]?.video || isTransportPreview(localFiles[k]));
     const draft=reviewDraft({
         id:crypto.randomUUID?.(),originalFiles,decks:'ab',a:$('start-a').value,
         span:$('span').value,report:tapeReport()
@@ -1339,7 +1342,9 @@ $('gap-analyze').onclick=()=>{
     display('gap-observed',evidence.observed);
     display('gap-change',evidence.changes);
     display('gap-check','Check next · '+evidence.check);
-    display('gap-hint','Optional. Only this preview grid goes to an installed on-device model. No upload or download.');
+    show('gap-model',!desktop);
+    display('gap-hint',desktop?'These observations use picture and timing measurements. The Mac model ranks text notes only.':
+        'Optional. Only this preview grid goes to an installed on-device model. No upload or download.');
     $('gap-model').disabled=false;
     show('gap-result',true);
 };
@@ -1402,15 +1407,22 @@ async function explainReadings() {
     const assist=$('gi-model').value==='local';
     let first=null;
     if (assist && items.length>=2) {
-        status.textContent='Checking for an installed browser model…';
+        status.textContent='Checking for an on-device text model…';
         try {
-            const {prioritizeNotes}=await import('./transport-ai.js?v=review13');
-            if(rev!==guideRevision)return;
-            first=await prioritizeNotes(items);
+            if (desktop) first=await rankNativeNotes(items);
+            else if (globalThis.LanguageModel) {
+                const {prioritizeNotes}=await import('./transport-ai.js?v=review13');
+                if(rev!==guideRevision)return;
+                const model=globalThis.LanguageModel;
+                first=await prioritizeNotes(items,{
+                    availability:()=>model.availability(modelOptions()),
+                    create:settings=>model.create({...modelOptions(),...settings})
+                });
+            }
         } catch { /* The measured notes are complete without inference. */ }
     }
     if(rev!==guideRevision)return;
-    status.textContent=first!==null?'First check selected by the browser model. Measurements unchanged.':
+    status.textContent=first!==null?'First check selected by the on-device model. Measurements unchanged.':
         assist && items.length>=2?'Local model unavailable. Showing measured notes in standard order.':'Based on the available measurements.';
     const order=items.map((_,i)=>i);
     if(first!==null)order.unshift(...order.splice(first,1));
@@ -1482,11 +1494,14 @@ function reportTransport(side,d) {
     muxReadings[side]=d;
     const title=side.toUpperCase()+' · TS · ';
     const text=!d?'':d.pending?'Reading packets…':d.failed?'Scan unavailable · Check MPEG-TS':
-        (d.original?'Original · ':'Scan only · ')+d.programs+' programs · '+d.pids+' PIDs · '+
+        (d.original || !desktop?'Original · ':'Scan only · ')+d.programs+' programs · '+d.pids+' PIDs · '+
         d.packets.toLocaleString()+' packets · '+d.cc+' CC · '+d.tei+' TEI · '+d.crc+' CRC · '+d.invalid+
         ' malformed'+(d.tail?' · '+d.tail+' trailing bytes':'');
     reportLine('report-mux-'+side,text && title+text,'ts');
-    if (d?.packets) queueScannedPair();
+    if (d?.packets) programOptions(side,d);
+    else if (d?.failed && !desktop && packetOnly[side] && !files[side])
+        status('Deck '+side.toUpperCase()+' · Cannot read the program map. Check MPEG-TS for details.',true);
+    if (!desktop && recordings[side] && !task) sync();
 }
 function reportQuality(data) {
     reportLine('report-quality',data?.text,'vmaf');
@@ -1503,6 +1518,7 @@ function autoTransport(side,file,selection) {
 }
 $('options-open').onclick=()=>extraOptions.showModal();
 $('options-close').onclick=()=>extraOptions.close();
+mountModelSetup($);
 $('auto-mux').onchange=()=>{
     for (const side of sides) {
         if (!recordings[side]) continue;
@@ -1527,7 +1543,7 @@ async function afterMeasurement(data,inspect) {
             reportLine('report-sound',!finished?'Audio scan cancelled':scanned?'Audio measured · '+scanned+' · Open levels':'No audio readings · Check Audio','audio');
             if (!finished) return;
         }
-        if (!inspect && current() && $('auto-vmaf').checked) {
+        if (!inspect && current() && $('auto-vmaf').checked && !vmaf.summary()) {
             if (sides.some(side=>scanMode(side)!=='off' || isTransportPreview(files[side]))) {
                 reportLine('report-quality','VMAF skipped · Use progressive originals without a converted TS preview','vmaf');
                 return;
@@ -1590,6 +1606,7 @@ function isTransportPreview(file) {
 const selected = {a:null,b:null};
 const tsReport = mountTransport(() => player.stop());
 const vmaf = mountVmaf({desktop, selected, localFiles, saveRows, onSummary:reportQuality,
+    pendingVideo:()=>!desktop && sides.find(side=>packetOnly[side] && !localFiles[side]),
     hasScan: () => sides.some(side => scanMode(side)!=='off'),
     picture: () => pictureEnabled() ? sides.map(side=>pictureOptions(side)) : null,
     match: (decks,signal) => compareWindows(decks,{a:0,b:0},signal,true),
@@ -1612,6 +1629,96 @@ function showTransportSummary() {
     });
 }
 if (desktop) $('ts-deck-guide').textContent='Choose a .ts on either deck for playback and graphs. Scan below for packets only, including unsupported video codecs.';
+// The graph can inspect any PID without changing a picture already under
+// review. The deck alone owns the decoder selection and its cache identity.
+function forgetVideo(side) {
+    recordings[side]?.controller?.abort();
+    $('ts-video-'+side).replaceChildren();
+    show('ts-select-'+side,false);
+    display('ts-ready-'+side,'');
+}
+function programNote(side,text,problem=false) {
+    display('ts-ready-'+side,text);
+    $('ts-ready-'+side).classList.toggle('problem',problem);
+}
+function programOptions(side,data) {
+    const recording=recordings[side];
+    if (desktop || !recording || recording.options || !data?.packets) return;
+    const select=$('ts-video-'+side), videos=data.videos;
+    recording.options=videos;
+    select.replaceChildren();
+    if (videos.length!==1) select.add(new Option(videos.length?'Choose a program…':'No video found',''));
+    for (const v of videos) select.add(new Option('Program '+v.program+' · PID '+v.pid+' · '+v.codec,v.program+':'+v.pid));
+    show('ts-select-'+side,true);
+    if (videos.length===1) return void loadProgram(side);
+    programNote(side,videos.length?'Choose the picture for playback, comparison and VMAF.':'Check the program tables in MPEG-TS.',!videos.length);
+    sync();
+    if (!task && !result) display('help',videos.length?'Choose the video below tape '+side.toUpperCase()+'.':'See MPEG-TS for packet details.');
+}
+async function loadProgram(side) {
+    const r=recordings[side], control=$('ts-video-'+side);
+    if (!r?.options || desktop || task) return;
+    const track=r.options.find(v=>v.program+':'+v.pid===control.value);
+    r.controller?.abort();
+    const controller=r.controller=new AbortController(), {signal}=controller;
+    const active=()=>!signal.aborted && recordings[side]===r;
+    r.video=null;
+    files[side]=null;
+    scoredScan=null;
+    r.loading=!!track;
+    selectLocal(side,null);
+    invalidateComparisons(side);
+    if (side==='a') referenceSelection=null;
+    $('name-'+side).title='Choose a program';
+    $('start-'+side).value='0';
+    deckId[side]=++selectionId;
+    reset(track?'Opening video '+side.toUpperCase()+'…':'Choose a program','Packet graphs use the original recording.');
+    programNote(side,track?'Reading program '+track.program+'…':'Select a video to continue.');
+    sync();
+    if (!track) { status('Select a video on deck '+side.toUpperCase()+'.');return; }
+    try {
+        // Preserve the original single-program input and its digest when
+        // possible. A multiplex must supply exactly the chosen video.
+        const isolate=r.options.length>1 || muxReadings[side]?.programs>1 || !!(r.file.size%188);
+        const file=isolate ? await selectTransportVideo(r.file,track.program,track.pid,signal) : r.file;
+        if (!active()) return;
+        r.video=files[side]=file;
+        if (side==='a') referenceSelection={file};
+        selectLocal(side,file);
+        const title='Program '+track.program+' · Video PID '+track.pid;
+        $('name-'+side).title=title;
+        meter.follow(side,track);
+        const trim=file.transportTrim;
+        const limits=trim ? [
+            'Video only',
+            trim.skippedPackets ? trim.skippedPackets+' leading video packets before first access point skipped' : '',
+            trim.head+trim.tail ? (trim.head+trim.tail)+' boundary bytes excluded' : '',
+            trim.omittedSEI ? trim.omittedSEI+' empty bar-data messages replaced with filler' : '',
+            'Meter uses original'
+        ].filter(Boolean).join(' · ') : '';
+        programNote(side,isolate?limits:'Ready · '+title);
+        display('placeholder',files.a && files.b?'Ready to compare':'Ready to inspect');
+        display('help',files.a && files.b?'Choose Compare clips to play both pictures.':'Inspect this video or load the other deck.');
+        status('Deck '+side.toUpperCase()+' · '+title+'. Inspect or compare to start playback.');
+    } catch(error) {
+        if (!active()) return;
+        if (r.options.length===1 && control.options.length===1) control.add(new Option('Retry selection…',''),0);
+        control.value='';
+        const message=error?.message || 'Could not open this program.';
+        programNote(side,message,true);
+        display('placeholder','Program unavailable');
+        display('help','Check the packet graph or select another video.');
+        status('Deck '+side.toUpperCase()+' · '+message,true);
+    } finally {
+        if (active()) {
+            r.loading=false;
+            sync();
+            if (r.video) queueScannedPair();
+        }
+    }
+}
+for (const side of sides) $('ts-video-'+side).onchange=()=>loadProgram(side);
+
 function scanRecording(side,file,manual=false) {
     if(task || !file)return;
     if(!/\.ts$/i.test(file.name) || file.size<188 || file.size>EQUALITY_BYTES) {
@@ -1622,12 +1729,10 @@ function scanRecording(side,file,manual=false) {
     deckId[side]=++selectionId;
     choose(side,null);
     packetOnly[side]=true;
-    // The scanner has no playback timeline. Offline scoring can still read
-    // the original if the selected file has exactly one video service.
-    if (!desktop) selectLocal(side,file);
+    // A raw multiplex is not a VMAF input. Wait for a unique or explicit choice.
     const name=file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128);
     display('name-'+side,'TS · '+name);
-    $('name-'+side).title=name+' · Packet scan only';
+    $('name-'+side).title=name+(desktop?' · Packet scan only':' · Reading programs');
     $('pick-'+side).classList.add('picked');
     reset('Transport monitor','Review program traffic and clocks in MPEG-TS.');
     recordings[side]={file};
@@ -1638,7 +1743,7 @@ function scanRecording(side,file,manual=false) {
     }
     $('tab-ts').click();
     runMeter(side);
-    status('Deck '+side.toUpperCase()+' · Packet scan only. '+(desktop?'Choose file on the deck for playback.':'Single-video recordings can run VMAF. Use the Mac app for playback.'));
+    status('Deck '+side.toUpperCase()+(desktop?' · Packet scan only. Choose file on the deck for playback.':' · Reading programs and packet clocks…'));
 }
 for (const side of sides) {
     const picker=$('ts-scan-'+side);
@@ -1903,6 +2008,129 @@ async function captureVisible(signal, id, read) {
     }
 }
 
+// A single outstanding I420 frame from the same FFmpeg worker used by VMAF.
+// No HTML video clock, intermediate movie, WebCodecs or external media URL.
+async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress}={}) {
+    check(signal);
+    if (!(file instanceof File) || file.size<3*188 || file.size>EQUALITY_BYTES)
+        throw new ClipError('Choose one local TS recording up to 256 MiB.');
+    const head=new Uint8Array(await file.slice(0,3*188).arrayBuffer());
+    check(signal);
+    if (file.size%188 || ![0,188,376].every(i=>head[i]===0x47))
+        throw new ClipError('Choose a complete recording with 188-byte TS packets.');
+    const endUs=span==null ? Infinity : startUs+Math.round(span*1e6);
+    if (!Number.isSafeInteger(startUs) || startUs<0 ||
+        (span!=null && (!Number.isSafeInteger(endUs) || endUs<=startUs)))
+        throw new ClipError('Choose a valid TS start and analysis length.');
+
+    // The decoder box-filters large frames first. Average the remaining I420
+    // cells into a limited-range BT.709 preview, even without VideoFrame.
+    function render({width:w,height:h,bytes},width,height) {
+        const image=new ImageData(width,height), rgba=image.data, size=w*h;
+        let p=0;
+        for (let y=0;y<height;y++) {
+            const top=Math.floor(y*h/height), bottom=Math.max(top+1,Math.floor((y+1)*h/height));
+            for (let x=0;x<width;x++) {
+                const left=Math.floor(x*w/width), right=Math.max(left+1,Math.floor((x+1)*w/width));
+                let luma=0,u=0,v=0;
+                for (let row=top;row<bottom;row++) for (let col=left;col<right;col++) {
+                    const chroma=size+(row>>1)*(w>>1)+(col>>1);
+                    luma+=bytes[row*w+col];
+                    u+=bytes[chroma];
+                    v+=bytes[chroma+size/4];
+                }
+                const n=(right-left)*(bottom-top), level=(luma/n-16)*255/219;
+                u=u/n-128;
+                v=v/n-128;
+                rgba[p++]=level+1.792741*v;
+                rgba[p++]=level-.213249*u-.532909*v;
+                rgba[p++]=level+2.112402*u;
+                rgba[p++]=255;
+            }
+        }
+        return image;
+    }
+    const worker=new Worker(new URL('./engine/quality-worker.js?v=ts133',import.meta.url),{type:'module'});
+    async function pull(request) {
+        let stop,timer;
+        try {
+            return await new Promise((resolve,reject)=>{
+                const failed=()=>reject(new ClipError('The local TS decoder stopped. Try a shorter recording.'));
+                stop=()=>reject(signal.reason);
+                timer=setTimeout(failed,DECK_LIMIT);
+                signal.addEventListener('abort',stop,{once:true});
+                worker.onerror=worker.onmessageerror=failed;
+                worker.onmessage=({data})=>data.error ? reject(new ClipError(data.error)) : resolve(data);
+                try { worker.postMessage(request); } catch { failed(); }
+            });
+        } finally {
+            clearTimeout(timer);
+            signal.removeEventListener('abort',stop);
+            worker.onmessage=worker.onerror=worker.onmessageerror=null;
+        }
+    }
+    try {
+        let frame=await pull({tsPreview:file});
+        const {sourceWidth:width,sourceHeight:height,originUs}=frame;
+        if (![width,height].every(n=>Number.isInteger(n) && n>=180 && n<=3840) ||
+            !Number.isSafeInteger(originUs) || width/height>4 || width/height<.25)
+            throw new ClipError('The TS decoder did not return a supported video clock and size.');
+        const aspect=width/height, shape=expected && Math.abs(aspect/expected-1)<=.015 ? expected : aspect;
+        const [w,h]=grid(shape,PREVIEW_PIXELS);
+        const samples=[];
+        let previous=-1, lastStep=0, decoded=0, assumed709=false, reduced;
+        while (!frame.end) {
+            check(signal);
+            const {us:timeUs,bytes,width:fw,height:fh}=frame;
+            if (++decoded>4096 || !Number.isSafeInteger(timeUs) || timeUs>=300000000 ||
+                (decoded===1 ? timeUs!==0 : timeUs-previous<8332) || originUs!==frame.originUs)
+                throw new ClipError('Choose a TS clip with increasing timestamps, up to 4,096 pictures and five minutes.');
+            if (width!==frame.sourceWidth || height!==frame.sourceHeight || fw*height!==fh*width ||
+                !(bytes instanceof Uint8Array) || bytes.length!==fw*fh*3/2)
+                throw new ClipError('The TS picture format changed during decoding.');
+            if (frame.hlg) throw new ClipError('Use an SDR recording for preview. Check matched HLG recordings in VMAF.');
+            assumed709 ||= frame.assumed;
+            if (decoded>1) lastStep=timeUs-previous;
+            previous=timeUs;
+            if (timeUs>=endUs) break;
+            if (timeUs>=startUs) {
+                // TS has no reliable count hint. Retain every PTS. If needed,
+                // shrink the old and new pictures identically for 4,096 slots.
+                if (!reduced && (samples.length+1)*w*h>DECK_PIXELS) {
+                    const [rw,rh]=grid(shape,DECK_PIXELS/4096);
+                    const src=canvas(w,h), dst=canvas(rw,rh);
+                    reduced=image=>{
+                        src.putImageData(image,0,0);
+                        dst.drawImage(src.canvas,0,0,rw,rh);
+                        return dst.getImageData(0,0,rw,rh);
+                    };
+                    for (const [i,row] of samples.entries()) {
+                        if (!(i%64)) { await new Promise(r=>setTimeout(r,0)); check(signal); }
+                        row.image=reduced(row.image);
+                    }
+                }
+                const image=render(frame,w,h);
+                samples.push({timeUs,interrupted:false,image:reduced ? reduced(image) : image});
+            }
+            if (decoded%24===1) progress?.(decoded,timeUs);
+            check(signal);
+            frame=await pull({next:true});
+        }
+        check(signal);
+        if (samples.length<3) throw new ClipError('Fewer than three TS pictures in this range. Choose a longer excerpt.');
+        // The adapter supplies PTS, not the duration of the last frame. An
+        // excerpt ends on the requested boundary. At EOF estimate its tail
+        // from the final interval without modifying any observed timestamp.
+        const durationUs=frame.end ? previous+lastStep : previous;
+        const truncated=startUs>0 || !frame.end || endUs<durationUs;
+        const metadata={width,height,originUs,ts:true,assumed709,durationEstimated:true,
+            duration:durationUs/1e6,analysisDuration:(Math.min(endUs,durationUs)-startUs)/1e6,
+            mime:'video/mp2t',bytes:file.size,remote:false,seek:false,overview:false,
+            decoded,retained:samples.length};
+        return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
+    } finally { worker.terminate(); }
+}
+
 async function localClips(signal, starts, inspect, job = {}) {
     const clips = [];
     let key;
@@ -1920,9 +2148,10 @@ async function localClips(signal, starts, inspect, job = {}) {
         display('placeholder', 'Opening ' + id + '…');
         display('help', job.background ? 'Checking local video…' : 'Keep this tab visible');
         status('Checking clip ' + id + '…');
-        const mime = await readHeader(file, id, signal);
+        const isTS=!desktop && !fromURL[side] && recordings[side]?.video===file;
+        const mime=isTS?'video/mp2t':await readHeader(file, id, signal);
         check(signal);
-        if (file.type !== mime) files[side] = file.slice(0, file.size, mime);
+        if (!isTS && file.type !== mime) files[side] = file.slice(0, file.size, mime);
         if (side === 'a' && referenceSelection) {
             key = referenceKey(starts.a, inspect, mime, job, pairedScan);
             const cached = await takeReference(key, signal);
@@ -1939,6 +2168,22 @@ async function localClips(signal, starts, inspect, job = {}) {
             if (identical) {
                 clips.push(clips[0]);
                 break;
+            }
+        }
+        if (isTS) {
+            try {
+                const clip=await tsPreview(file,{startUs:starts[side],span:$('span').valueAsNumber || null,
+                    expected:inspect ? undefined : clips[0]?.aspect, signal,
+                    progress:(n,us)=>{
+                        display('placeholder','Decoding TS '+id+' · '+n+' pictures');
+                        display('help',(us/1e6).toFixed(1)+' s · Local decoder');
+                    }});
+                check(signal);
+                clips.push(clip);
+                continue;
+            } catch (error) {
+                check(signal);
+                throw new ClipError(id+' · '+error.message);
             }
         }
         if (job.nativeJob && !fromURL[side]) {
@@ -2405,6 +2650,8 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
+        ...sides.map((side,i)=>result.metadata?.[i]?.ts ? side.toUpperCase()+' · TS preview · Last picture duration estimated.'+
+            (result.metadata[i].assumed709?' Missing color tags. Preview assumes limited BT.709.':'') : ''),
         ...sides.map((side,i) => result.metadata?.[i]?.scan ? side.toUpperCase()+' · '+scanSummary(result.metadata[i])+'. See Cadence for field timing.' : ''),
         result.metadata?.[0]?.reused ? 'Reused local A preview.' : '',
         ...sides.map((side,i)=>result.metadata?.[i]?.avc ? side.toUpperCase()+' · AVC decoder preview.' :
@@ -2482,6 +2729,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     visit(afterGap);
     if(review && review.steps[0].pair==null)reviewVisit(0);
     let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Use Loop and Play to repeat the scored sample.'
+                    : result.metadata?.some(m=>m?.ts) ? 'TS decoder · Drag the divider or step through matched pairs.'
                     : native ? 'Mac decoder · Drag the divider or step through matched pairs.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
     if (review) note='Show gaps includes unpaired pictures. Only verified pairs count toward scores. Drag the divider or step through pictures.';

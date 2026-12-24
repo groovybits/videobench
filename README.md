@@ -12,7 +12,7 @@ The [analyzers](ANALYZERS.md) show observations from your clips. Optional local 
 
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
-The web and [Mac 12.11](desktop/macos/README.md) development previews include changes since the [coordinated Beta 12 release](RELEASE.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
+The web and [Mac 12.12](desktop/macos/README.md) development previews include changes since the [coordinated Beta 12 release](RELEASE.md). Live monitoring, production editing and publishing are later milestones. VMAF runs on completed recordings.
 
 ## Try your first comparison
 
@@ -43,6 +43,8 @@ Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**
 Choose **Tapes** to open **TapeDeck**, the GroovyVideoBench archive. The web player can save and reopen decks in the same browser profile. Mac uses folders you choose. On Mac, **MPEG-TS** can open a local recording and select one program from a multiplex for playback. For aligned packet and caption evidence, open an optional [paired report](transport/README.md) under **Streams**.
 
 Load a master in A and compare up to six encodes in B. Follow the picture and audio traces to a moment worth inspecting, then rate the result and export your observations.
+
+**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Compare clips** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **Analyzers → Set up a local model** for optional help with [report notes](ANALYZERS.md#local-model-setup).
 
 **Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.
 

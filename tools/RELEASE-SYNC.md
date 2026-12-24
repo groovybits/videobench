@@ -2,6 +2,14 @@
 
 Run [release_sync.py](release_sync.py) before announcing a coordinated release. This is a read-only audit for a trusted Mac with Python 3.11+ and Git. It reads public GitHub, Cargo and Labs endpoints, validates the Mac player files, and runs version and filter-list commands on the installed FrameAlign and custom FFmpeg. It never loads footage, reads account credentials, installs anything, creates tags, or publishes packages. Run the existing suite tests, image checks, app packaging, installation and deployment procedures separately.
 
+## When to synchronize
+
+At every new numbered suite beta, release candidate and stable release, update all affected distribution channels and verify the full set. Record the suite tag alongside each component version. Reuse a published package only for an unchanged source pin and verified digest. Refresh the tap manifest even when both recipes are unchanged. Between milestones, label development previews and rolling images separately from issued artifacts.
+
+* Read back four project tags, the GitHub release and attached manifest, GHCR version and architecture digests, Compose pin and Docker/Podman startup. Track separate local analysis images as local builds.
+* Verify both Cargo archives, Homebrew receipts and installed commands, the Mac app, demos, shared Labs player, TapeDeck, public roadmap, research and release notes. Include the public cask once distribution signed.
+* Record Mac, iPhone, iPad and Android build and store states from the [store checklist](../STORE-READINESS.md). Keep “planned”, “in testing” and “available” separate. Missing credentials or a store review leave that channel pending.
+
 ## Prepare the pins
 
 1. Smoke-test launch, comparison, export, the CLI, both filter outputs and demo aliases first. Run the automated suite against the candidate and record the environment and coverage limits. Record the reviewed 40-character VideoBench commit and intended desktop build **before** publication. Derive the other four commits from its `suite.json`. Keep the WebAssembly core and native core on the same revision. Use the package versions in `components.core` and `components.filter` rather than substituting the suite number. The two Rust crates are `framealign` and `ffmpeg-phalign`. AudioAlign and AVAlign ship within the same set. Installing the graph helper alone does not install FFmpeg.

@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=markers132">
-<link rel="stylesheet" href="./console.css?v=visiongap133">
+<link rel="stylesheet" href="./console.css?v=ts133">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=visiongap133"></script>
+<script type="module" src="./bench.js?v=ts133"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -55,6 +55,14 @@
   <dialog id="options-view" aria-labelledby="options-title">
     <div class="row"><h2 id="options-title">Analyzers</h2><button class="console-key" type="button" id="options-close">Done</button></div>
     <p class="gi-brand">Fueled by Groovy Super Intelligence (GSI 🇺🇸)</p>
+    <details id="model-setup">
+      <summary>Set up a local model</summary>
+      <p id="model-help"></p>
+      <button type="button" class="console-key" id="model-check">Check this device</button>
+      <button type="button" class="console-key" id="model-install" hidden>Download</button>
+      <progress id="model-progress" aria-label="Model download" max="100" hidden></progress>
+      <p id="model-status" role="status"></p>
+    </details>
     <p id="input-kind">Choose the checks to run on your recordings.</p>
     <label><input type="checkbox" autocomplete="off" id="auto-mux" checked><span><b>Transport stream</b>Scan packets when you load a TS recording. Turn off to skip the scan. Scan A and Scan B still work manually.</span></label>
     <label><input type="checkbox" autocomplete="off" id="auto-audio"><span><b>Audio and A/V drift</b>Measure available local soundtracks after Inspect or Compare. This can take the full playing time per deck.</span></label>
@@ -114,6 +122,11 @@
               Eject
             </button>
           </div>
+          <div id="ts-select-a" class="ts-select" hidden>
+            <label for="ts-video-a">Video A</label>
+            <select id="ts-video-a" aria-describedby="ts-ready-a" autocomplete="off"></select>
+            <small id="ts-ready-a" role="status"></small>
+          </div>
           <div class="cue" id="cue-a" hidden>
             <label for="start-a">Start <b>A</b> · s</label>
             <button type="button" id="back-a" aria-label="A back one second">−</button>
@@ -152,6 +165,11 @@
             <span id="variant-count">B</span>
             <select id="variant" aria-label="Active encode on B"></select>
           </label>
+          <div id="ts-select-b" class="ts-select" hidden>
+            <label for="ts-video-b">Video B</label>
+            <select id="ts-video-b" aria-describedby="ts-ready-b" autocomplete="off"></select>
+            <small id="ts-ready-b" role="status"></small>
+          </div>
           <div class="cue" id="cue-b" hidden>
             <label for="start-b">Start <b>B</b> · s</label>
             <button type="button" id="back-b" aria-label="B back one second">−</button>
@@ -247,7 +265,8 @@
         <option value="standard">Measured notes</option><option value="local">Local language model</option>
       </select></label>
       <button class="console-key" type="button" id="gi-read">Explain results</button>
-      <p>Use measured notes or let an installed browser model choose the first check. No download or upload.</p>
+      <button id="model-open" class="console-key" type="button">Set up a model</button>
+      <p>Measured notes work immediately. An optional local model can suggest what to check first.</p>
       <p id="gi-status" role="status"></p><ol id="gi-notes"></ol>
       <section id="gi-gap" aria-label="Visual gap review" hidden>
         <button id="gap-analyze" class="console-key" type="button">Inspect gap pictures</button>
@@ -318,7 +337,7 @@
   <div class="bay" id="bay-ts" role="tabpanel" aria-labelledby="tab-ts" tabindex="0" hidden>
     <section class="instrument-card">
       <h2>Transport monitor</h2>
-      <p id="ts-deck-guide">Choose a .ts recording to graph its packets locally. Up to 256 MiB per deck. TS playback is available on Mac.</p>
+      <p id="ts-deck-guide">Choose a .ts recording to graph its packets locally. Up to 256 MiB per deck. Choose a video on each deck to compare. The program and PID controls here change the packet graphs only.</p>
       <div class="instrument-buttons" id="ts-pick">
         <button type="button" class="console-key" id="ts-pick-a">Scan A…</button>
         <button type="button" class="console-key" id="ts-pick-b">Scan B…</button>

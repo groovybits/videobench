@@ -1022,3 +1022,17 @@ header nav a{white-space:nowrap}
 #gi-gap #gap-grid{width:100%;height:auto;display:block;max-width:720px;border-radius:4px}
 #gi-review #gap-observed,#gi-review #gap-change{font:500 .79rem/1.45 var(--mono);color:#c3ebe5;white-space:pre-line;overflow-wrap:anywhere}
 #gi-review #gap-check{color:#ffd0a0}
+
+/* Keep a multiplex choice beside its tape, independent of the packet graphs. */
+.ts-select:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;contain:inline-size;gap:3px 7px;margin:6px 0;font-size:.78rem}
+.ts-select label{color:var(--aqua);font-weight:bold}
+#ts-select-b label{color:var(--warm)}
+.ts-select select{width:100%;min-width:0;color:#f1f6f8;background:#132129;border:1px solid #74848a;border-radius:5px;padding:6px 2px;font:inherit;text-overflow:ellipsis}
+.ts-select small{grid-column:1/-1;font-size:.74rem;line-height:1.28;color:#d7e6e9;overflow-wrap:anywhere}
+.ts-select small.problem{color:#ffc291}
+#model-setup{padding:9px 11px;background:#102128;border:1px solid #406866;border-radius:6px;color:#e2f3f3}
+#model-setup summary{color:var(--aqua);cursor:pointer;font-weight:700}
+#model-setup .console-key,#model-open{margin:4px 0}
+#model-setup progress{width:100%;accent-color:var(--aqua)}
+#model-setup p{margin:6px 0;line-height:1.4}
+@media (pointer:coarse){.ts-select select,#model-setup .console-key,#model-open{min-height:44px}}

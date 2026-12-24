@@ -2,7 +2,7 @@
 
 **Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**Development preview** · Mac 12.11 and the shared web interface include [unpaired picture review](ANALYZERS.md#inspect-gap-pictures), [Tools & setup](https://ensomnia.net/lab/videobench/tools.html), recorded signal analysis and the TapeDeck shelf. The published release and its reproducible versions are listed below. The [roadmap](ROADMAP.md) distinguishes the preview from planned features.
+**Development preview** · Mac 12.12 and the shared web interface include [unpaired picture review](ANALYZERS.md#inspect-gap-pictures), [Tools & setup](https://ensomnia.net/lab/videobench/tools.html), recorded signal analysis and the TapeDeck shelf. The published release and its reproducible versions are listed below. The [roadmap](ROADMAP.md) distinguishes the preview from planned features.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
@@ -253,7 +253,7 @@ The existing regression suites protect working behavior. A new feature that brea
 | 9.3 | Reopen tapes | Exercise explicit local saves, quota errors, source replacement and the shared web and Mac player. |
 | 9.4 | Check decoder timing and exports | Skip empty edits, keep recorded pictures and compare both input orders against known timestamps. |
 
-**[Store preparation](STORE-READINESS.md) · After Beta 9** · Prepare Mac, iPhone and iPad builds for TestFlight and an Android build for Google Play testing. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
+**[Store preparation](STORE-READINESS.md) · Betas 13–16** · Prepare Mac, iPhone and iPad builds for TestFlight and an Android App Bundle for Google Play testing. [Synchronize and report all channels](tools/RELEASE-SYNC.md) at each numbered suite beta, release candidate and stable release. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
 
 #### Beta 10 · 0.2.0-beta.10
 

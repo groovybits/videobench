@@ -18,7 +18,7 @@ const decoderHash='df3027ccdef025bacd05490a4da3a97a2ccfa393110741936f194199922b6
 const reasons=[
     '', 'Choose a nonempty recording up to 256 MiB.',
     'Unrecognized container. Choose a self-contained movie or recording.',
-    'Choose one video track. Extract the desired program first for a multiplex.',
+    'Choose one video track. For MPEG-TS, select the program and video PID on the deck.',
     'The local decoder does not support this codec or pixel format.',
     'Use even dimensions from 320 × 180 to 3840 × 2160 in either orientation, up to a 4:1 aspect ratio.',
     'Deinterlace fields before measuring picture quality.',
@@ -403,12 +403,15 @@ async function score(decks,pairs) {
         alignment:{reference_count:counts[0],candidate_count:counts[1],pairs}};
 }
 
-// Decode upright pictures for the MP4 writer without running alignment or VMAF.
+// Decode upright pictures for the MP4 writer or a local TS preview.
 // Each request grants one frame. The caller terminates this worker on cancel.
-async function encodeSource(file) {
+async function pictureSource(file,preview=false) {
     const e=await openLocal(file,true);
     const w=e.video_width(), h=e.video_height();
-    const scale=Math.max(w,h)===3840 && !(w%4 || h%4) ? 2 : 1;
+    // Reduce TS planes inside the bounded decoder before transferring them.
+    // Preserve the writer's original scale and never change its clock.
+    const scale=preview ? [6,3,2].find(n=>!(w%(2*n) || h%(2*n)) && w*h>=n*n*320*180) ?? 1 :
+        Math.max(w,h)===3840 && !(w%4 || h%4) ? 2 : 1;
     if(scale!==1) checked(e.video_output_scale(scale));
     const width=w/scale, height=h/scale;
     let origin;
@@ -424,7 +427,7 @@ async function encodeSource(file) {
         origin ??=time;
         const bytes=new Uint8Array(e.memory.buffer,pos,width*height*3/2).slice();
         self.postMessage({width,height,us:time-origin,hlg:!!e.video_hlg(),assumed:!!e.video_assumed(),
-            bytes},[bytes.buffer]);
+            sourceWidth:w,sourceHeight:h,originUs:origin,bytes},[bytes.buffer]);
     }
     self.onmessage=()=>{
         try { send(); }
@@ -436,9 +439,9 @@ async function encodeSource(file) {
 let inputs;
 self.onmessage=async ({data})=>{
     try {
-        if (data.encode instanceof File && !inputs) {
+        if ((data.encode instanceof File || data.tsPreview instanceof File) && !inputs) {
             self.onmessage=null;
-            await encodeSource(data.encode);
+            await pictureSource(data.encode ?? data.tsPreview, data.tsPreview instanceof File);
         } else if (data.files && !inputs) {
 
             inputs=[];

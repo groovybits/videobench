@@ -699,7 +699,7 @@ async function demoPair(pair) {
   return true;
 }
 
-export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasScan=()=>false,picture=()=>null,match,onSummary}) {
+export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,match,onSummary}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -939,10 +939,14 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,hasS
       }
     }
   }
-  const helpText=()=>hasScan()?scanLimit:complete()?'Run VMAF to check both files and score matching frames.':
+  const helpText=()=>hasScan()?scanLimit:pendingVideo()?
+    'Close this window and choose the video under tape '+pendingVideo().toUpperCase()+'. If scanning is off, turn on Transport stream in Analyzers.':
+    complete()?([localFiles.a,localFiles.b].some(file=>file.transportTrim)?
+        'VMAF reads the selected program from its first access point. File checks use the video-only decoder copy. Packet graphs use the full recording.':
+        'Run VMAF to check both files and score matching frames.'):
     'Choose '+(!localFiles.a && !localFiles.b?'a reference and an encode':(!localFiles.a?'a reference in A':'an encode in B'))+' above.';
   for (const side of ['a','b']) el(side).onclick=()=>document.getElementById(side).click();
-  el('browser').textContent='Local decoding · MOV, MP4, MKV, WebM, MXF, AVI and compatible recordings. Your videos stay on this device.';
+  el('browser').textContent='Local decoding · MOV, MP4, MKV, WebM, MXF, AVI and supported TS programs. Your videos stay on this device.';
   function open(start=false,guard) {
     if(view.open)return;
     pause();

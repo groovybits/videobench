@@ -309,6 +309,145 @@ export function drawGapSheet(canvas,{rows}) {
     tile.width=tile.height=1;
 }
 
+// Use the same modalities and language for setup, availability and inference.
+export function modelOptions(images=false) {
+    const expectedInputs=[{type:'text',languages:['en']}];
+    if (images) expectedInputs.push({type:'image'});
+    return {expectedInputs,expectedOutputs:[{type:'text',languages:['en']}]};
+}
+
+// Send only fixed categories to the Mac app. A new or unrecognized report
+// line leaves all measured notes in their original order.
+function nativeNoteKey(line) {
+    if (typeof line!=='string') return null;
+    if (line.startsWith('No matching pictures were accepted.')) return 'noPairs';
+    if (/^\d+ preview pairs · \d+ unpaired range/.test(line)) return 'gap';
+    if (/^All \d+ preview pairs lined up\./.test(line)) return 'aligned';
+    if (line.startsWith('Both soundtracks were measured.')) return 'audio';
+    if (/^Deck [AB] ends with \d+ extra bytes\./.test(line)) return 'tail';
+    if (/^Deck [AB] · /.test(line)) {
+        if (line.includes(' packets. No mux errors counted.')) return 'muxClear';
+        if (/ packets\. \d+ mux errors\./.test(line)) return 'muxError';
+    }
+    if (/^\d+ picture pairs contributed to VMAF\./.test(line))
+        return line.includes(' unpaired positions')?'qualityGap':'quality';
+    return null;
+}
+
+async function nativeModelRequest(request) {
+    const bridge=globalThis.webkit?.messageHandlers?.videoBenchCapture;
+    if (!bridge) return null;
+    let timer;
+    try {
+        const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),12000);});
+        return await Promise.race([bridge.postMessage(request),timeout]);
+    } catch { return null; }
+    finally { clearTimeout(timer); }
+}
+
+export async function rankNativeNotes(items) {
+    if (!Array.isArray(items) || items.length<2 || items.length>7) return null;
+    const keys=items.map(nativeNoteKey);
+    if (keys.includes(null)) return null;
+    const index=await nativeModelRequest({op:'rankNotes',keys});
+    return Number.isInteger(index) && index>=0 && index<keys.length ? index : null;
+}
+
+export function mountModelSetup($) {
+    const panel=$('model-setup'), dialog=$('options-view'), check=$('model-check');
+    const install=$('model-install'), meter=$('model-progress'), status=$('model-status');
+    const labels=new Map([['available','ready'],['downloadable','download available'],
+        ['downloading','downloading'],['unavailable','unavailable']]);
+    const native=!!globalThis.webkit?.messageHandlers?.videoBenchCapture;
+    $('model-help').textContent=native ?
+        'Measured notes and gap pictures work without a model. Apple Intelligence can prioritize text notes on this Mac. Only the types of observations are used. The app cannot install the model or change your settings.' :
+        'Measured notes and gap pictures work without a model. A local model can prioritize notes or suggest what to inspect. Downloads can use several GB. Use an unmetered connection. Your clips stay on this device.';
+    let request=null;
+    async function refresh(message='') {
+        if (check.disabled) return;
+        check.disabled=true;
+        install.hidden=true;
+        request=null;
+        status.textContent=native?'Checking the on-device text model…':'Checking text and image support…';
+        try {
+            if (native) {
+                const state=await nativeModelRequest({op:'modelAvailability'});
+                const messages=new Map([
+                    ['available','Text · ready. In Report, select Local language model to prioritize notes.'],
+                    ['disabled','Apple Intelligence is off. You can enable it in System Settings → Apple Intelligence & Siri.'],
+                    ['preparing','The on-device model is not ready. Check again later.'],
+                    ['ineligible','This Mac is not eligible for Apple Intelligence.'],
+                    ['unsupported','Use macOS 26 or later and a build with Foundation Models support.']
+                ]);
+                status.textContent=messages.get(state) ?? 'The on-device text model is unavailable. Measured notes are ready.';
+                return;
+            }
+            const model=globalThis.LanguageModel;
+            if (typeof model?.availability!=='function' || typeof model.create!=='function') {
+                status.textContent='The browser model API is unavailable here. For optional model help, try desktop Chrome on a supported computer.';
+                return;
+            }
+            const options=[modelOptions(),modelOptions(true)];
+            const states=await Promise.all(options.map(async config=>{
+                try {return await model.availability(config);} catch {return null;}
+            }));
+            const [text,image]=states.map(state=>labels.get(state) ?? 'could not check');
+            status.textContent=message+'Text · '+text+'. Images · '+image+'.';
+            // One explicit click authorizes one session. An image-capable
+            // session also accepts text. Recheck both modes after it closes.
+            const mode=[1,0].find(i=>states[i]==='downloadable');
+            if (mode!==undefined) {
+                request={model,options:options[mode]};
+                install.textContent=mode?'Download model for text and images':'Download text model';
+                install.hidden=false;
+            } else if (states.includes('downloading')) {
+                status.textContent+=' The browser is downloading. Check again when it finishes.';
+            } else if (!states.includes('available')) {
+                status.textContent+=' Try desktop Chrome on a supported computer with enough free space.';
+            }
+            if (states[0]==='available') status.textContent+=' In Report, select Local language model to prioritize notes.';
+            if (states[1]==='available') status.textContent+=' Use Ask local vision model after inspecting a gap.';
+        } finally { check.disabled=false; }
+    }
+    panel.addEventListener('toggle',()=>{if (panel.open && dialog.open) refresh();});
+    check.onclick=()=>refresh();
+    $('model-open').onclick=()=>{
+        if (!dialog.open) $('options-open').click();
+        if (!dialog.open) return;
+        if (panel.open) refresh();
+        else panel.open=true;
+        panel.querySelector('summary').focus();
+        panel.scrollIntoView({block:'nearest'});
+    };
+    install.onclick=async event=>{
+        if (!request || !event.isTrusted || !dialog.open || !panel.open || navigator.userActivation?.isActive===false) return;
+        const {model,options}=request;
+        request=null;
+        check.disabled=install.disabled=true;
+        meter.removeAttribute('value');
+        meter.hidden=false;
+        status.textContent='Waiting for the browser to prepare the model…';
+        let session,message='',active=true;
+        try {
+            session=await model.create({...options,monitor(monitor) {
+                monitor.addEventListener('downloadprogress',({loaded})=>{
+                    if (!active || !Number.isFinite(loaded) || loaded<0 || loaded>1) return;
+                    meter.value=Math.floor(loaded*100);
+                    status.textContent='Downloading model · '+meter.value+'%';
+                });
+            }});
+        } catch {
+            message='Setup did not finish. Check disk space, browser permissions and your connection. ';
+        } finally {
+            active=false;
+            try {session?.destroy();} catch {}
+            meter.hidden=true;
+            check.disabled=install.disabled=false;
+            await refresh(message);
+        }
+    };
+}
+
 // A local multimodal model can suggest one check. Never let text inside a
 // frame or generated prose become a UI command, diagnosis or measurement.
 const visionHints=new Map([
@@ -322,7 +461,7 @@ const visionHints=new Map([
 export async function askGapModel(grid,signal,model=globalThis.LanguageModel) {
     const unavailable='No installed image model available here. The local picture measurements above still work.';
     if(!model || signal.aborted)return unavailable;
-    const options={expectedInputs:[{type:'text',languages:['en']},{type:'image'}],expectedOutputs:[{type:'text',languages:['en']}]};
+    const options=modelOptions(true);
     const timeout=new AbortController();
     const cancel=()=>timeout.abort();
     signal.addEventListener('abort',cancel,{once:true});

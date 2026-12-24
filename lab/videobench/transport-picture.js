@@ -553,3 +553,188 @@ export function createPacketMeter(size) {
         }
     };
 }
+
+// Reuse the scanner's PSI assembler and MPEG-2 CRC. Re-read this File rather
+// than trusting the last program map seen by the meter. This is a video-only
+// decoder input. Packet positions in the meter refer to the untouched source.
+export async function selectTransportVideo(file, program, pid, signal) {
+    signal?.throwIfAborted();
+    const validPID=n=>Number.isInteger(n) && n>=16 && n<=8190;
+    check(file instanceof File && file.size>=3*packet && file.size<=256*mib,
+        'Choose a 188-byte MPEG-TS recording up to 256 MiB.');
+    check(Number.isInteger(program) && program>=1 && program<=65535 && validPID(pid),
+        'Choose a program and a video PID.');
+    const invalid=()=>{throw Error('Incomplete, damaged or unsupported program tables.');};
+    const pat={pid:0,n:0,out:0}, video={pid};
+    let pmt, pcr, type, pictures=0, clocks=0, skippedPackets=0, omittedSEI=0;
+    const chunkSize=2048*packet, parts=[];
+    const buffer=new Uint8Array(chunkSize);
+    let used=0, size=0;
+    function emit(a) {
+        size+=packet;
+        check(size<=256*mib,'Selected stream exceeds 256 MiB.');
+        if (used===chunkSize) {
+            parts.push(new Blob([buffer]));
+            used=0;
+        }
+        buffer.set(a,used);
+        used+=packet;
+    }
+    // Keep the original table IDs, versions, PCR, selected ES descriptors
+    // and program descriptors. Recalculate section_length, CRC and table CCs.
+    function rewrite(state,a,head,first,end) {
+        const bytes=new Uint8Array(head+end-first+4);
+        bytes.set(a.subarray(0,head));
+        bytes.set(a.subarray(first,end),head);
+        const view=new DataView(bytes.buffer);
+        view.setUint16(1,0xb000 | (bytes.length-3));
+        view.setUint32(bytes.length-4,sectionCRC(bytes.subarray(0,-4)));
+        state.bytes=bytes;
+        state.original=a.slice();
+    }
+    function table(id,a) {
+        const state=id===0 ? pat : pmt;
+        if (sectionCRC(a) || a[0]!== (id===0?0:2) || (a[1]&240)!==176 ||
+            (a[5]&193)!==193 || a[6] || a[7]) invalid();
+        if (state.original) {
+            check(state.original.length===a.length && state.original.every((v,i)=>v===a[i]),
+                'Program tables changed. Choose a recording with one stable program map.');
+        } else if (id===0) {
+            const end=a.length-4, seen=new Set();
+            if ((end-8)%4) invalid();
+            for (let i=8;i<end;i+=4) {
+                const service=word(a,i), index=word(a,i+2)&8191;
+                if (!validPID(index) || seen.has(service) || index===pid) invalid();
+                seen.add(service);
+                if (service!==program) continue;
+                pmt={pid:index,n:0,out:0};
+                rewrite(state,a,8,i,i+4);
+            }
+            check(pmt,'Selected program is absent from the recording.');
+        } else {
+            const end=a.length-4, map=readPMT(a,end);
+            if (!map || word(a,3)!==program || !validPID(map.pcr) || map.pcr===id) invalid();
+            pcr=map.pcr;
+            const head=12+(word(a,10)&4095);
+            for (let i=head;i<end;) {
+                const next=i+5+(word(a,i+3)&4095);
+                if ((word(a,i+1)&8191)===pid) {
+                    type=a[i];
+                    check([1,2,0x10,0x1b,0x24].includes(a[i]),
+                        'Choose MPEG-1, MPEG-2, MPEG-4, H.264 or HEVC video.');
+                    rewrite(state,a,head,i,next);
+                }
+                i=next;
+            }
+            check(state.bytes,'Selected video PID is absent from this program.');
+        }
+        for (let i=0;i<state.bytes.length;) {
+            const b=new Uint8Array(packet).fill(255);
+            b.set([0x47,(i?0:64)|(id>>8),id,0x10|(state.out++&15),0]);
+            const offset=i?4:5;
+            b.set(state.bytes.subarray(i,i+packet-offset),offset);
+            emit(b);
+            i+=packet-offset;
+        }
+    }
+    // A live recording can begin in the middle of a GOP. Wait for a
+    // signalled access point or sequence header, then let the strict decoder
+    // decide whether that sequence is complete. Never retry after corruption.
+    function accessPoint(a,offset) {
+        for (let i=offset;i+3<packet;i++) {
+            if (a[i] || a[i+1] || a[i+2]!==1) continue;
+            const code=a[i+3];
+            if (type===0x1b && (code&31)===9 || type===0x24 && (code>>1&63)===35) continue;
+            if (type===0x1b) return (code&31)===7;
+            if (type===0x24) return (code>>1&63)===32;
+            if (type===0x10) return code===0xb0 || (code&240)===32;
+            return code===0xb3;
+        }
+        return false;
+    }
+    // FFmpeg's strict ATSC parser rejects the empty GA94 type 6 bar-data
+    // message. Only replace a complete, isolated AVC SEI NAL with zero bar
+    // flags, all reserved bits set and an immediate rbsp stop bit. Require
+    // the following start code in this same packet. Leave mixed messages,
+    // captions, timing SEI, picture NALs and PES headers unchanged.
+    const emptyBars=[6,4,9,0xb5,0,0x31,0x47,0x41,0x39,0x34,6,15,128];
+    function decoderSEI(a,offset) {
+        for (let i=offset;i+19<=packet;i++) {
+            if (a[i] || a[i+1] || a[i+2]!==1) continue;
+            const n=i+3, kind=a[n]&31;
+            if (kind<6) return;
+            if (kind!==6 || !emptyBars.every((v,k)=>a[n+k]===v)) continue;
+            const next=n+emptyBars.length;
+            if (a[next] || a[next+1] || !(a[next+2]===1 || (!a[next+2] && a[next+3]===1))) continue;
+            a[n+1]=3; // filler_payload of the same size
+            a.fill(255,n+3,n+12);
+            omittedSEI++;
+        }
+    }
+    function inspect(a) {
+        check(a[0]===0x47,'Expected aligned 188-byte MPEG-TS packets.');
+        const id=word(a,1)&8191;
+        const state=id===pid ? video : id===0 ? pat : id===pmt?.pid ? pmt : null;
+        if (!state && id!==pcr) return;
+        const payload=!!(a[3]&16), start=a[1]&64, adapted=a[3]&32;
+        const offset=adapted?5+a[4]:4, flags=adapted && a[4]?a[5]:0;
+        check(!(a[1]&128) && !(a[3]&192) && !(flags&128) && (payload?offset<packet:offset===packet),
+            'Selected transport packets are damaged, scrambled or discontinuous.');
+        if (id===pcr && (flags&16)) {
+            check(a[4]>=7 && (a[10]&126)===126 && (word(a,10)&511)<300,'Invalid program clock.');
+            clocks++;
+            // Another stream may carry the PCR. Retain only the adaptation
+            // clock in that case, never its PES or a second video track.
+            if (id!==pid) {
+                const b=new Uint8Array(packet).fill(255);
+                b.set([0x47,id>>8,id,0x20,183,0x10]);
+                b.set(a.subarray(6,12),6);
+                emit(b);
+            }
+        }
+        if (!state) return;
+        const cc=a[3]&15;
+        check(state.cc===undefined || cc===((state.cc+Number(payload))&15),
+            'Continuity error on the selected video or program tables.');
+        state.cc=cc;
+        if (state!==video) {
+            if (payload) feedTable(state,a,offset,start,table,invalid);
+            return;
+        }
+        if (start) {
+            check(payload && offset+9<=packet && !word(a,offset) && a[offset+2]===1 &&
+                (a[offset+3]&240)===224 && (a[offset+6]&240)===128,
+                'Expected a clear video PES header.');
+            if (pictures || (pmt?.bytes && ((flags&64) || accessPoint(a,offset+9+a[offset+8]))))
+                pictures++;
+            if (pictures && type===0x1b) decoderSEI(a,offset+9+a[offset+8]);
+        }
+        if (!pictures) { skippedPackets++; return; }
+        emit(a);
+    }
+    // Establish alignment once. Never search for a new sync inside the file.
+    const prefix=new Uint8Array(await file.slice(0,6*packet).arrayBuffer());
+    let head=0;
+    while (head<packet && !(prefix[head]===0x47 && prefix[head+packet]===0x47 &&
+        prefix[head+2*packet]===0x47)) head++;
+    check(head<packet && file.size-head>=3*packet,
+        'Expected aligned 188-byte MPEG-TS packets.');
+    const tail=(file.size-head)%packet, end=file.size-tail;
+    if (tail) {
+        const last=new Uint8Array(await file.slice(end).arrayBuffer());
+        check(last[0]===0x47 && tail>=3 && (word(last,1)&8191)!==pid,
+            'The final transport packet is damaged or cuts off the selected video.');
+    }
+    for (let offset=head;offset<end;offset+=chunkSize) {
+        const bytes=new Uint8Array(await file.slice(offset,Math.min(end,offset+chunkSize)).arrayBuffer());
+        signal?.throwIfAborted();
+        check(bytes.length===Math.min(chunkSize,end-offset),'The recording changed. Choose it again.');
+        for (let i=0;i<bytes.length;i+=packet) inspect(bytes.subarray(i,i+packet));
+    }
+    check(!pat.n && pmt?.bytes && !pmt.n && pictures && clocks,
+        'Incomplete program tables, video or program clock.');
+    parts.push(buffer.subarray(0,used));
+    const selected=new File(parts,'Program-'+program+'-PID-'+pid+'.ts',{type:'video/mp2t',lastModified:0});
+    selected.transportTrim={head,tail,skippedPackets,omittedSEI};
+    return selected;
+}

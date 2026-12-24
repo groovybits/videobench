@@ -1,8 +1,22 @@
 # GroovyVideoBench on the app stores
 
-**Planned after Beta 9.** Prepare the Mac App Store, App Store for iPhone and iPad, and Google Play versions. Our goal is to offer the same core comparison workflow with stable 0.2.0. Each store controls its own review timing. A working desktop preview or a browser test on a phone does not establish store availability.
+**Beta 13 development.** Prepare the Mac App Store, App Store for iPhone and iPad, and Google Play versions. Our goal is to offer the same core comparison workflow with stable 0.2.0. Each store controls its own review timing. A working desktop preview or a browser test on a phone does not establish store availability.
 
-## What Christi needs to decide
+## Store builds by milestone
+
+Keep Mac, iPhone, iPad and Android on the same comparison engine and player revision. Report each platform separately at every major beta and release, including a missing build or an unsubmitted version.
+
+| Milestone | Store work |
+| --- | --- |
+| Beta 13 | Record the shared asset versions, supported actions and features that need a native helper. The current Mac preview is locally signed. Mobile users can use the browser. |
+| Beta 14 | Create the sandboxed Mac variant and iOS/iPadOS and Android app targets. Bundle the player and matcher. Connect native file picking and report export. Keep live hardware permissions separate from file analysis. |
+| Beta 15 | Exercise local save, reopen and delete on the simulator or emulator. Prepare a self-contained comparison path, signed test archives, privacy disclosures and dependency notices. |
+| Beta 16 | Check upgrades, rollback and reproducible packages. Track TestFlight for Apple and Play internal or closed testing for Android. Record outstanding account or distribution prerequisites separately. |
+| RC1 to stable | Review installation and licensing evidence for each artifact. Track store submission, review and availability independently of the suite tag. |
+
+**Distribution options.** The launch plan is free on all platforms. [Google Play](https://support.google.com/googleplay/android-developer/answer/6334373?hl=en) cannot convert an app offered free into a paid download under the same package name. Consider optional paid features separately if needed. Before submitting, check each actual build for redistributable media and models, codec rights, [LGPL obligations](https://opensource.org/license/lgpl-2.1), matching source and a practical way to replace covered libraries where required. Verify store terms and billing rules for the chosen channel. Preserve a working local comparison without an account or cloud service.
+
+## Publisher decisions
 
 1. **Choose the publisher.** Check for existing accounts first. Apple lists an individual or sole proprietor under their legal name. An eligible organization can enroll under its legal entity name with a D‑U‑N‑S number and signing authority. Google Play also checks identity and generally requires a D‑U‑N‑S number for organizations. Review the public contact details before enrolling. See [Apple enrollment](https://developer.apple.com/help/account/membership/program-enrollment/) and [Google’s account requirements](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en).
 2. **Confirm accounts and costs.** Apple requires two-factor authentication. The [Apple Developer Program](https://developer.apple.com/programs/) costs US$99 a year and covers all three Apple devices. [Play Console](https://support.google.com/googleplay/android-developer/answer/6112435?hl=en) charges US$25 once for a new account. The account holder handles identity verification, agreements and payment.
@@ -23,9 +37,9 @@ For each platform, record the exact suite revision, app version and build number
 
 | Platform | Test channel | Current status |
 | --- | --- | --- |
-| Mac | TestFlight | Planned |
-| iPhone | TestFlight | Planned |
-| iPad | TestFlight | Planned |
-| Android | Google Play testing | Planned |
+| Mac | TestFlight | Local ad hoc build only. Store build pending. |
+| iPhone | TestFlight | Browser available. Native target pending. |
+| iPad | TestFlight | Browser available. Native target pending. |
+| Android | Google Play testing | Browser available. Native target pending. |
 
 [Release roadmap](ROADMAP.md) · [Release checks](RELEASE.md) · [Labs](https://ensomnia.net/lab/roadmap/)

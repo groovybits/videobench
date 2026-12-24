@@ -51,6 +51,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         didSet { progress = nil }
     }
     private var generated: QuickEncodes?
+    private var ranking: Task<Void, Never>?
 
     // One sequential pull per deck. Never use a caller-supplied path, slot
     // or service ID to look up a recording. Selection owns all three.
@@ -428,6 +429,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         activity = nil
     }
     func reset() {
+        ranking?.cancel()
+        ranking = nil
         transport?.cancel()
         transport = nil
         cancelVMAF()
@@ -452,6 +455,24 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let side = data["side"] as? String ?? ""
         switch op {
+        case "modelAvailability", "rankNotes":
+            guard let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
+            else { reply(nil, "Unavailable"); return }
+            if op == "modelAvailability" {
+                guard data.count == 1 else { reply(nil, "Unavailable"); return }
+                reply(NativeNoteModel.availability, nil)
+                return
+            }
+            guard data.count == 2, let keys = data["keys"] as? [String], (2...7).contains(keys.count),
+                  ranking == nil else { reply(NSNull(), nil); return }
+            ranking = Task { @MainActor [weak self] in
+                let index = await NativeNoteModel.rank(keys)
+                guard !Task.isCancelled, let self else { reply(NSNull(), nil); return }
+                self.ranking = nil
+                guard let index else { reply(NSNull(), nil); return }
+                reply(index, nil)
+            }
+            return
         case "transportChunk":
             transportChunk(side, data, reply: reply)
             return

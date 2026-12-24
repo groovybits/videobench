@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture, packetCount, createPacketMeter } from './transport-picture.js?v=pid13';
+import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=ts133';
+export { selectTransportVideo };
 
 // Display the native pair map only. Browser preview samples use different clocks.
 const mib = 1024 * 1024, cycle = 2 ** 33;
@@ -1818,7 +1819,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             line.append(name,gauge,value);bars.append(line);
         }
         el('detail').textContent='Largest PIDs across the mux · '+d.duplicates+' duplicates · '+d.discontinuities+
-            ' signalled discontinuities. '+(job.original?'Program changes affect this monitor only.':'');
+            ' signalled discontinuities. '+((job.original || !native)?'Graph controls affect this monitor only. Choose playback video on the deck.':'');
     }
     function chooseStream(job) {
         const p=job.data.programs.find(p=>p.program===job.program);
@@ -1904,7 +1905,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             job.top=[...data.pids].sort((a,b)=>b.packets-a.packets).slice(0,5);
             if(!data.programs.some(p=>p.program===job.program))job.program=data.programs[0]?.program;
             job.note=(data.programs.length>1?'MPTS · '+data.programs.length+' programs':
-                data.programs.length?'Single program':'No complete PAT')+(original?' · Original TS':' · Scan only');
+                data.programs.length?'Single program':'No complete PAT')+(original || !native?' · Original TS':' · Scan only');
             if(original && data.programs.some(p=>p.program===job.service &&
                 p.streams.some(t=>t.kind==='video' && t.pid===job.videoPID))) job.clock=job.pendingClock;
             if(job.head)job.note+=' · '+job.head+' leading bytes excluded';
@@ -1915,11 +1916,20 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         if(jobs[side]!==job)return;
         const d=job.data;
         onReading(side,d ? {packets:d.packets,programs:d.programs.length,pids:d.pids.length,cc:d.cc,
+            videos:d.programs.flatMap(p=>p.streams.filter(t=>t.kind==='video').map(t=>({
+                program:p.program,pid:t.pid,codec:t.codec
+            }))),
             tei:d.tei,crc:d.crc,invalid:d.invalid,tail:d.tail_bytes,original:!!job.original,errors:d.errors.slice()} : {failed:true});
         refresh();
         if(active===side)display();
     }
-    return {scan,update,reset(side) {
+    return {scan,update,follow(side,track) {
+        const job=jobs[side];
+        if (!job?.data || job.original) return;
+        job.program=track.program;
+        job.pid=track.pid;
+        if (active===side) display();
+    },reset(side) {
         jobs[side]=null;
         onReading(side,null);
         refresh();

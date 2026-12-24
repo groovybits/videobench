@@ -88,7 +88,7 @@ The existing regression suites protect working behavior. A new feature that brea
 | 9.3 | Reopen tapes | Exercise explicit local saves, quota errors, source replacement and the shared web and Mac player. |
 | 9.4 | Check decoder timing and exports | Skip empty edits, keep recorded pictures and compare both input orders against known timestamps. |
 
-**[Store preparation](STORE-READINESS.md) · After Beta 9** · Prepare Mac, iPhone and iPad builds for TestFlight and an Android build for Google Play testing. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
+**[Store preparation](STORE-READINESS.md) · Betas 13–16** · Prepare Mac, iPhone and iPad builds for TestFlight and an Android App Bundle for Google Play testing. [Synchronize and report all channels](tools/RELEASE-SYNC.md) at each numbered suite beta, release candidate and stable release. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
 
 ## Beta 10 · Run and save experiments
 
@@ -155,6 +155,8 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 **Available in the development preview** · Follow [measured notes](ANALYZERS.md) to a picture or packet interval and [test two bitrates](EXPERIMENTS.md#test-two-bitrates). Save a proposal with both clocks, paired samples and clips in TapeDeck. Optional local models can classify packet error patterns or prioritize an existing note. The measurements work independently.
 
+**Transport and local assistance** · [Choose a program](ANALYZERS.md#choose-a-transport-program) per tape for browser comparison and offline VMAF. Inspect gaps with the surrounding pictures. [Check local model availability](ANALYZERS.md#local-model-setup) before opting into help with report notes.
+
 **13.1 · Analyzer preview available** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local Groovy Super Intelligence (GSI 🇺🇸) hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
 
 **13.2 · Scene review verified in development** · [Inspect cuts, flashes, brief changes, repeats and possible breaks](ANALYZERS.md#review-markers). Keep unpaired samples on their own clock. Save the marker evidence and available partner times as CSV. The generated controls exercise short sampled sequences. No automatic cuts or changes to matching.
@@ -183,7 +185,7 @@ Test constrained setting recommendations on independent material. Produce a shor
 
 ## Beta 15 · Cuts and social renditions
 
-**15.1 · TapeDeck storage** · Keep local saves as the default. Offer S3-compatible storage for originals, TS segments, playlists, thumbnails, event timelines, arbitrary attachments and reports. Write the inventory last. Restore and verify it before opening the tape. Preserve timing, discontinuities and the nearest safe decode point for an interval. Distinguish raw capture chunks from independently decodable HLS segments.
+**15.1 · TapeDeck storage** · Keep local saves as the default. Start with Amazon S3 and support compatible storage for originals, TS segments, playlists, thumbnails, event timelines, arbitrary attachments and reports. Write the inventory last. Restore and verify it before opening the tape. Preserve timing, discontinuities and the nearest safe decode point for an interval. Distinguish raw capture chunks from independently decodable HLS segments.
 
 **15.2 · Reversible edits** · Choose a master from TapeDeck. Keep, remove or reorder approved ranges on source clocks. Preserve audio sync and the original. Show where another aligned tape might fill a gap. A proposed break never authorizes a cut.
 
@@ -210,5 +212,14 @@ Freeze all four source revisions, settings, model versions, report schemas, test
 Promote one coordinated set only after checking the actual downloads, registry versions, site and installed applications. Publish supported workflows, reproducible examples, performance limits, abstentions, installation and rollback instructions.
 
 ## After stable
+
+### One media library for broadcast and streaming
+
+The goal is one media management system for recording, scheduling, playback and playout. A producer should be able to use the same tape, cues, captions, quality evidence and schedule for an on-air channel and an internet stream. These are planned extensions after the first stable release.
+
+1. **Record and schedule.** Turn an ingest window into a tape with original clocks, service identifiers and a recording log. Build a rundown with cue points, time zones, repeats, conflicts, missing assets and fallback media. Rehearse playback before scheduled playout. Keep an as-run log and record the output for comparison.
+2. **Package TS as HLS.** Map each service to its own presentation. Group synchronized renditions of the same content in a multivariant playlist. Reuse compatible encodes or create a ladder. Align segment boundaries and retain supported languages, captions, color metadata and ad cues. Follow [Apple’s HLS authoring specification](https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html) and [HLS variant rules](https://www.rfc-editor.org/rfc/rfc8216.html#section-6.2.4).
+3. **Build broadcast outputs.** Select an HLS rendition and its associated tracks for a single-program TS, or multiplex several services into an MPTS. Recreate program tables, PIDs, timestamps, PCR and bitrate pacing. Map supported SCTE-35 and timed metadata in each direction. Retain unmapped data with the source and report any omissions. Validate A/V sync, captions, cues, discontinuities and picture coverage on a round trip. Preserve the source for exact restoration.
+4. **Rehearse live delivery and cloud operation.** Start with file conversion, then test bounded live pipelines in both directions with reconnects, overload and failover. Measure sustained speed, latency and clock drift for each profile before claiming real-time support. VMAF stays offline. Reuse the local and S3 archives, with AWS as the first cloud deployment target. Keep storage, processing and public distribution separately controlled.
 
 Keep edge-case recovery research and new matching methods on separate branches after MVP. Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.

@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## Beta 13 development · Transport program selection and Mac 12.12
+
+* Inspect and compare compatible local MPEG-TS recordings in the browser. A deck with one video selects it automatically. Choose a program and PID independently for each multiplex. Original packet graphs remain available. Changing the video clears the earlier comparison and score.
+* Run offline VMAF on the selected picture streams. [Decoder copy limits](ANALYZERS.md#choose-a-transport-program) describe audio, capture boundaries, ancillary data and file identity.
+* Open **Analyzers → Set up a local model**. Supported browsers offer explicit installation and progress. Supported Macs can use the Apple on-device text model to prioritize existing observations. Measured reports work without either model.
+
 ## Beta 13 development · Visual gap review and Mac 12.11
 
 * [Inspect a gap](ANALYZERS.md#inspect-gap-pictures) on the web and Mac. GSI 🇺🇸 shows the selected preview, its verified neighbors, the largest regional luma changes and the shift in deck timing.
