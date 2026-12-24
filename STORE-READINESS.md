@@ -1,20 +1,10 @@
 # GroovyVideoBench on the app stores
 
-**Beta 13 development.** Prepare the Mac App Store, App Store for iPhone and iPad, and Google Play versions. Our goal is to offer the same core comparison workflow with stable 0.2.0. Each store controls its own review timing. A working desktop preview or a browser test on a phone does not establish store availability.
+**Deferred until after stable 0.2.0.** Finish the shared product, branding, bug fixes and stability work first. Revisit the priority of the Mac App Store, iPhone, iPad and Android alongside the other post-release projects. No store build, submission or approval is a release requirement. No submission date has been set.
 
-## Store builds by milestone
+The current Mac preview uses a local signature. Phone and tablet users can use the web player. The direct Mac build and responsive web player continue to receive fixes. The following checklist is for use only if store work is resumed.
 
-Keep Mac, iPhone, iPad and Android on the same comparison engine and player revision. Report each platform separately at every major beta and release, including a missing build or an unsubmitted version.
-
-| Milestone | Store work |
-| --- | --- |
-| Beta 13 | Record the shared asset versions, supported actions and features that need a native helper. The current Mac preview is locally signed. Mobile users can use the browser. |
-| Beta 14 | Create the sandboxed Mac variant and iOS/iPadOS and Android app targets. Bundle the player and matcher. Connect native file picking and report export. Keep live hardware permissions separate from file analysis. |
-| Beta 15 | Exercise local save, reopen and delete on the simulator or emulator. Prepare a self-contained comparison path, signed test archives, privacy disclosures and dependency notices. |
-| Beta 16 | Check upgrades, rollback and reproducible packages. Track TestFlight for Apple and Play internal or closed testing for Android. Record outstanding account or distribution prerequisites separately. |
-| RC1 to stable | Review installation and licensing evidence for each artifact. Track store submission, review and availability independently of the suite tag. |
-
-**Distribution options.** The launch plan is free on all platforms. [Google Play](https://support.google.com/googleplay/android-developer/answer/6334373?hl=en) cannot convert an app offered free into a paid download under the same package name. Consider optional paid features separately if needed. Before submitting, check each actual build for redistributable media and models, codec rights, [LGPL obligations](https://opensource.org/license/lgpl-2.1), matching source and a practical way to replace covered libraries where required. Verify store terms and billing rules for the chosen channel. Preserve a working local comparison without an account or cloud service.
+**Distribution options.** GroovyVideoBench is free. [Google Play](https://support.google.com/googleplay/android-developer/answer/6334373?hl=en) cannot convert an app offered free into a paid download under the same package name. Consider optional paid features separately if needed. Before submitting, check each actual build for redistributable media and models, codec rights, [LGPL obligations](https://opensource.org/license/lgpl-2.1), matching source and a practical way to replace covered libraries where required. Verify store terms and billing rules for the chosen channel. Preserve a working local comparison without an account or cloud service.
 
 ## Publisher decisions
 
@@ -29,7 +19,7 @@ Keep Mac, iPhone, iPad and Android on the same comparison engine and player revi
 - **Apple builds.** Use the [required Xcode and SDK versions](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a/) and sign the Apple targets. Sandbox the Mac App Store build. It must work without Homebrew, an external Python interpreter or a separate FFmpeg installation. Keep the external encoding tool in the independent desktop distribution until a self-contained equivalent is ready. Test through TestFlight. Follow [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) 2.2, 2.4.5, 2.5.2 and 4.2.
 - **Android build.** Use a [system picker](https://support.google.com/googleplay/android-developer/answer/16935362?hl=en) for selected clips. Build an [Android App Bundle](https://developer.android.com/guide/app-bundle), configure [Play App Signing](https://developer.android.com/studio/publish/upload-bundle), check the [target API](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en) and verify [16 KB page support](https://developer.android.com/guide/practices/page-sizes) for native libraries. Start with internal testing, then use closed testing.
 - **Review the distribution.** Inventory dependencies, notices, source and relinking obligations for each build. Review [FFmpeg licensing](https://ffmpeg.org/legal.html) before bundling encoders. Verify local processing, remote stream requests and third-party SDK behavior against the in-app and public privacy policy. Complete [Apple App Privacy](https://developer.apple.com/app-store/app-privacy-details/), [export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) and [Google Play disclosures](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
-- **Before RC1.** Use automated checks for permissions, interruptions, low storage, upgrade and recovery where supported. Record platform limits. Prepare screenshots, support and privacy URLs, age ratings and reviewer instructions using public test clips. Recheck current store requirements before submission.
+- **Before a store submission.** Use automated checks for permissions, interruptions, low storage, upgrade and recovery where supported. Record platform limits. Prepare screenshots, support and privacy URLs, age ratings and reviewer instructions using public test clips. Recheck current store requirements before submission.
 
 ## How to tell when a version is available
 
@@ -37,9 +27,9 @@ For each platform, record the exact suite revision, app version and build number
 
 | Platform | Test channel | Current status |
 | --- | --- | --- |
-| Mac | TestFlight | Local ad hoc build only. Store build pending. |
-| iPhone | TestFlight | Browser available. Native target pending. |
-| iPad | TestFlight | Browser available. Native target pending. |
-| Android | Google Play testing | Browser available. Native target pending. |
+| Mac | TestFlight | Local ad hoc build only. Store build deferred. |
+| iPhone | TestFlight | Browser available. Native target deferred. |
+| iPad | TestFlight | Browser available. Native target deferred. |
+| Android | Google Play testing | Browser available. Native target deferred. |
 
 [Release roadmap](ROADMAP.md) · [Release checks](RELEASE.md) · [Labs](https://ensomnia.net/lab/roadmap/)

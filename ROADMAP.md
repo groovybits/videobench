@@ -88,7 +88,7 @@ The existing regression suites protect working behavior. A new feature that brea
 | 9.3 | Reopen tapes | Exercise explicit local saves, quota errors, source replacement and the shared web and Mac player. |
 | 9.4 | Check decoder timing and exports | Skip empty edits, keep recorded pictures and compare both input orders against known timestamps. |
 
-**[Store preparation](STORE-READINESS.md) · Betas 13–16** · Prepare Mac, iPhone and iPad builds for TestFlight and an Android App Bundle for Google Play testing. [Synchronize and report all channels](tools/RELEASE-SYNC.md) at each numbered suite beta, release candidate and stable release. Aim for store distribution with stable 0.2.0. Track testing, submission, approval and verified downloads separately for each platform.
+**Distribution** · [Synchronize the active channels](tools/RELEASE-SYNC.md) at every numbered suite beta, release candidate and stable release. Continue direct Mac and browser updates.
 
 ## Beta 10 · Run and save experiments
 
@@ -197,9 +197,11 @@ Test constrained setting recommendations on independent material. Produce a shor
 
 **16.1 · One GroovyVideoBench suite** · Give the player, TapeDeck archive, FrameAlign engine and FFmpeg PHAlign filters one installation guide and a version list built from the release manifest. Make the roles and entry points clear across the app, site, command line and downloads.
 
+**Brand and workflow check** · Use the same names, artwork and version labels in GroovyVideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
+
 **16.2 · Upgrade existing installations** · Preserve saved tapes, reports, links, service names and scripts. Check any repository or package rename against an existing installation before switching distribution names. Keep earlier releases reproducible.
 
-**16.3 · Package and restore** · Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check desktop browsers, mobile layouts, Mac builds, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set. Track [Mac, iOS and Android store preparation](STORE-READINESS.md) separately from signed or approved availability.
+**16.3 · Package and restore** · Verify Docker, Compose, Podman and GHCR images on ARM64 and AMD64, default one-at-a-time jobs, queue progress and configurable concurrency. Keep local files on the device in the web player. Confirm bounded resource use, malformed-input handling, interrupted jobs and isolated local services. Check desktop browsers, mobile layouts, Mac builds, Homebrew, Cargo, FFmpeg aliases and reproducible demos. Keep a matching rollback set.
 
 **Exit check** · Clean install, upgrade and restore the previous version. Open an existing tape from an old link and reopen a saved experiment. Compare output maps, quality models, resource hashes and public release notes to the installed binaries.
 
@@ -209,9 +211,13 @@ Freeze all four source revisions, settings, model versions, report schemas, test
 
 ## Stable 0.2.0 · Ship the tested set
 
+**Stabilization** · Freeze features and ship a coordinated bug-fix candidate. Resolve crashes, lost results, wrong scores and broken playback, export or upgrade paths. Repeat the affected workflows and publish the remaining limitations.
+
 Promote one coordinated set only after checking the actual downloads, registry versions, site and installed applications. Publish supported workflows, reproducible examples, performance limits, abstentions, installation and rollback instructions.
 
 ## After stable
+
+**[App stores](STORE-READINESS.md)** · Decide whether to prioritize Mac App Store, iPhone, iPad and Android builds alongside the other post-release work. Finish the shared workflows, consistent branding and a stable bug-fix release first. GroovyVideoBench remains free.
 
 ### One media library for broadcast and streaming
 

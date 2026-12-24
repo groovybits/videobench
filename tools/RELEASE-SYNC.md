@@ -8,7 +8,7 @@ At every new numbered suite beta, release candidate and stable release, update a
 
 * Read back four project tags, the GitHub release and attached manifest, GHCR version and architecture digests, Compose pin and Docker/Podman startup. Track separate local analysis images as local builds.
 * Verify both Cargo archives, Homebrew receipts and installed commands, the Mac app, demos, shared Labs player, TapeDeck, public roadmap, research and release notes. Include the public cask once distribution signed.
-* Record Mac, iPhone, iPad and Android build and store states from the [store checklist](../STORE-READINESS.md). Keep “planned”, “in testing” and “available” separate. Missing credentials or a store review leave that channel pending.
+* Keep the [store checklist](../STORE-READINESS.md) deferred until priorities are revisited after stable. Check the direct Mac build, web player and phone layouts with the active channels.
 
 ## Prepare the pins
 

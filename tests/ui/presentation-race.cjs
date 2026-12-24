@@ -16,8 +16,11 @@ const code=[
   section('function check(signal)','function canvas('),
   // Exercise browser capture with no Mac bridge or instrument DOM in this VM.
   section('function validSize(video','const desktop ='),
-  'const desktop = undefined;',
-  section('let referenceSelection','// A canvas may ignore'),
+  'const desktop = undefined, recordings = {a:null,b:null};',
+  // Module workers require a real module URL. The transport UI test covers
+  // their path. Keep the MP4 capture clock here in the classic-script VM.
+  section('let referenceSelection','async function tsPreview('),
+  section('async function localClips(','// A canvas may ignore'),
   'localClips'
 ].join('\n');
 
