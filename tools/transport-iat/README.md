@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 rustc --edition=2021 -O main.rs -o "$tmp/transport-iat"
 "$tmp/transport-iat" --listen 127.0.0.1:5000 --mode udp --seconds 5
 "$tmp/transport-iat" --listen 127.0.0.1:5000 --mode udp --seconds 5 --progress yes
-"$tmp/transport-iat" --listen 127.0.0.1:5000 --mode rtp --sample example.ts
+"$tmp/transport-iat" --listen 127.0.0.1:5000 --mode rtp --sample example.ts > example.iat.json
 ```
 
 The examples expect an existing sender on the local machine. Use a specific local IPv4 address and port 1024–65535. For multicast, use the group address in `--listen GROUP:PORT` and select the local address with `--interface LOCAL_IPV4`. Wildcard binds and hostnames are rejected. Pin the sender with `--source IPv4:PORT` or the first valid sender wins. RTP also locks to its first valid SSRC. Use RTP v2 with static MPEG-TS payload type 33.
@@ -29,6 +29,10 @@ Exit 0 means at least one accepted datagram, 2 means none, and 1 signals a confi
 ## Inspect the arrival timeline
 
 In **MPEG-TS → Network timing · IAT** in VideoBench, choose **Open IAT report**. Use a receiver summary or the last snapshot of a JSON Lines progress file. The final JSON report adds `timeline.window_ms` (250) and `timeline.bins`. Read rows in order from the start of the capture. For example, row 0 covers the first quarter second. Row 1 starts at 250 ms. A 30-second run needs at most 120 rows. The last row may be partial when an input limit stops the run.
+
+To link timing to packets, save the sample and the final report from the same run. The last command above writes `example.ts` and `example.iat.json`. On the Mac app use **Save TS** and **Save IAT…** after a UDP or RTP capture. Scan the unmodified recording in **MPEG-TS** and open its IAT report.
+
+With `--sample`, the receiver can add `sample_sha256` to the final report by hashing exactly the accepted TS bytes. This uses `/usr/bin/shasum` on macOS or `/usr/bin/sha256sum` elsewhere. If the utility is unavailable, timing remains usable independently. VideoBench shows **Recording verified** only when the fingerprint and packet count match a complete recording of 188-byte packets. Select a packet section or follow a finding to see which 250 ms receiver window contains the packet. The chart shows the peak interval in that window. A specific packet's arrival time cannot be inferred from the peak.
 
 Each row counts accepted `datagrams` and `ts_packets`. Each interval belongs to the row of its second datagram, including the first arrival after a pause. When `intervals` is zero, `min_ns`, `mean_ns` and `max_ns` are null. Leave that part of the graph blank. An observed interval of zero is a real value. The first datagram contributes to traffic counts even though it has no preceding interval.
 

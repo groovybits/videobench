@@ -92,6 +92,38 @@ class Variants(unittest.TestCase):
         self.assertFalse(list(self.root.glob('VB*')))
         self.assertFalse(list(self.root.glob('.part-*')))
 
+    def test_operator_retry_preserves_attempts_and_worker_ownership(self):
+        self.init(1, attempts=1)
+        panel = api['panel'](self.root)
+        self.assertEqual(panel('cancel/VB01', None)[0], 400)
+        self.assertEqual(panel('cancel/VB02', '0')[0], 404)
+        self.assertEqual(panel('retry/VB01', '0')[0], 409)
+        with closing(api['connect'](self.root)) as db:
+            sweep = db.execute('SELECT * FROM sweep').fetchone()
+            first = api['claim'](self.root, db, sweep, '/private/path')
+            with api['write'](db):
+                api['retry'](db, first['token'], 1, '/private/path')
+            code, state = panel('status', None)
+            self.assertEqual(code, 200)
+            self.assertNotIn('/private/path', json.dumps(state))
+            self.assertNotIn('sha256', json.dumps(state))
+            self.assertEqual(state['jobs'][0]['state'], 'failed')
+            self.assertEqual(command('retry', self.root, '--variant', 'VB01')['count'], 1)
+            self.assertEqual(command('retry', self.root, '--variant', 'VB01')['count'], 0)
+            second = api['claim'](self.root, db, sweep, 'replacement')
+            self.assertEqual(second['attempts'], 2)
+            self.assertEqual(panel('cancel/VB01', '1')[0], 409)
+            self.assertEqual(panel('cancel/VB01', '2')[0], 200)
+            self.assertEqual(panel('retry/VB01', '2')[0], 200)
+        command('worker', self.root)
+        self.assertEqual(command('status', self.root, '--verify')['jobs'][0]['attempts'], 3)
+        self.assertEqual(panel('retry/VB01', '3')[0], 409)
+        self.assertEqual(panel('cancel/VB01', '3')[0], 409)
+        self.root.rename(self.root.with_name('old'))
+        self.init(1)
+        self.assertEqual(panel('cancel/VB01', '0')[0], 409)
+        self.assertEqual(command('status', self.root)['jobs'][0]['state'], 'queued')
+
     def test_heartbeat_keeps_quiet_worker_and_progress(self):
         self.init(1)
         original = api['avc'].encode
@@ -122,6 +154,7 @@ class Variants(unittest.TestCase):
             jobs = [api['claim'](self.root, db, sweep, 'original') for _ in specs]
             for job, spec in zip(jobs, specs):
                 api['encode'](self.root, db, sweep, job, cfg, spec)
+            self.assertEqual(api['panel'](self.root)('cancel/VB01', '1')[0], 409)
             # Simulate a crash after one atomic rename, before SQLite committed.
             api['working'](self.root, jobs[0]['token']).rename(self.root / 'VB01')
         self.assertIsNone(command('worker', self.root))

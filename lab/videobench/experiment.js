@@ -374,29 +374,128 @@ export function nativeNoteKey(line) {
     return null;
 }
 
+// A model may rank a measured line. Only these fixed tests can be
+// proposed, and the operator edits the proposal before applying it.
+const findingTests={
+    noPairs:['No pairs','Do the two clips contain the same scene?',
+        'Inspect the decks independently. Set each start to the same action and compare again. Without a verified overlap there is no quality comparison.', 'audio'],
+    gap:['Unpaired pictures','Is the gap present in both the picture and the sound?',
+        'Review the pictures on both sides of the gap. Compare a shorter interval around it and check A/V sync. Missing preview samples alone cannot prove a dropped frame.', 'audio'],
+    aligned:['Aligned pictures','Does the largest preview difference persist in the original frames?',
+        'Inspect the pair and compare it against the worst scored picture. Keep the scene, frame rate and dimensions fixed when testing two rates.', 'vmaf'],
+    audio:['Audio timing','Is there a constant delay or a change over time?',
+        'Compare A/V sync near the beginning and end of the same passage. Use windows with a reliable sound match. Silence alone cannot establish drift.', 'audio'],
+    muxError:['Packet errors','Does the same PID show errors in another recording?',
+        'Compare the same program in both captures. Check the affected PID, error type and nearby pictures. Use receiver timestamps to check arrival timing.', 'mux'],
+    muxClear:['Transport clock','Is PCR spacing steady for the same program?',
+        'Compare the PCR plots for that program in two recordings. Check marked peaks against the picture. A gap in the plot can mean no clock sample was present.', 'mux'],
+    tail:['Incomplete packet','Does the incomplete packet recur on a fresh capture?',
+        'Check the final byte offset in each recording. Compare where the recordings stopped before inferring corruption.', 'mux'],
+    quality:['Picture quality','Does a higher bitrate preserve detail at the same picture?',
+        'Locate the worst pair and compare two rates with the same scene and scale. Check both scores at a shared reference picture.', 'vmaf'],
+    qualityGap:['Scored coverage','Did both quality runs cover the same pictures?',
+        'Check the omitted positions and compare only shared reference pictures. A higher mean alone cannot explain a coverage change.', 'vmaf']
+};
+export function mountFindingPlan($,edit) {
+    const panel=$('gi-plan'), pick=$('gi-pick'), rates=$('gi-rates'), settings=$('gi-settings');
+    const toggle=$('gi-plan-toggle');
+    let findings=[];
+    function clear() {
+        findings=[];
+        panel.hidden=toggle.hidden=true;
+        toggle.setAttribute('aria-expanded','false');
+        toggle.textContent='Plan an experiment';
+        pick.replaceChildren();
+        for(const id of ['gi-measured','gi-question','gi-method','gi-limits']) $(id).textContent='';
+    }
+    function update() {
+        const selected=findings[pick.selectedIndex];
+        if(!selected)return;
+        const {key,line}=selected;
+        const [,question,method,check]=findingTests[key];
+        $('gi-measured').textContent=line;
+        $('gi-question').textContent=question;
+        $('gi-method').textContent=method;
+        rates.hidden=!['aligned','gap','quality','qualityGap'].includes(key) ||
+            $('gi-trial').hidden || $('gi-controls').hidden || $('gi-inspect').hidden;
+        settings.disabled=$('auto-'+check).disabled;
+        $('gi-limits').textContent=settings.disabled?
+            'This check needs compatible recordings. Open Analyzers for input requirements.':
+            'Review the proposed checks before applying. Current checks stay selected.';
+    }
+    pick.onchange=update;
+    toggle.onclick=()=>{
+        panel.hidden=!panel.hidden;
+        toggle.setAttribute('aria-expanded',String(!panel.hidden));
+        toggle.textContent=panel.hidden?'Plan an experiment':'Close experiment draft';
+        if(!panel.hidden) {
+            update();
+            panel.scrollIntoView({block:'nearest'});
+        }
+    };
+    rates.onclick=()=>{
+        if(rates.hidden)return;
+        $('gi-low').focus({preventScroll:true});
+        $('gi-controls').scrollIntoView({block:'center'});
+    };
+    settings.onclick=()=>{
+        const selected=findings[pick.selectedIndex];
+        if(!selected || settings.disabled)return;
+        const check=findingTests[selected.key][3];
+        const goals={audio:'audio sync',mux:'TS packets',ai:'error patterns',vmaf:'VMAF'};
+        const enabled=k=>!$('auto-'+k).disabled && $('auto-'+k).checked;
+        const list=Object.keys(goals).filter(k=>k===check ||
+            (enabled(k) && (k!=='ai' || enabled('mux') || check==='mux')));
+        edit('Check '+list.map(k=>goals[k]).join(', '));
+    };
+    return {clear,show(lines){
+        clear();
+        for(const line of lines) {
+            const key=nativeNoteKey(line);
+            if(!Object.hasOwn(findingTests,key))continue;
+            const deck=line.match(/^Deck [AB]/)?.[0];
+            pick.add(new Option((deck?deck+' · ':'')+findingTests[key][0],String(findings.length)));
+            findings.push({key,line});
+        }
+        toggle.hidden=!findings.length;
+    }};
+}
+
 // The iOS target exposes model ranking alone. Do not use this capability
 // check to enable any desktop-only media or filesystem operations.
 export const nativeNotes=globalThis.webkit?.messageHandlers?.videoBenchNotes;
 function modelBridge() {
     return nativeNotes || globalThis.webkit?.messageHandlers?.videoBenchCapture;
 }
-async function nativeModelRequest(request) {
+async function nativeModelRequest(request,signal) {
     const bridge=modelBridge();
-    if (!bridge) return null;
-    let timer;
+    if (!bridge || signal?.aborted) return null;
+    let timer,stop;
     try {
-        const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),12000);});
+        const timeout=new Promise(resolve=>{
+            stop=()=>{
+                if (request.op==='rankNotes') {
+                    try { Promise.resolve(bridge.postMessage({op:'cancelRank'})).catch(()=>{}); } catch {}
+                }
+                resolve(null);
+            };
+            timer=setTimeout(stop,12000);
+            signal?.addEventListener('abort',stop,{once:true});
+        });
         return await Promise.race([bridge.postMessage(request),timeout]);
     } catch { return null; }
-    finally { clearTimeout(timer); }
+    finally {
+        clearTimeout(timer);
+        if (stop)signal?.removeEventListener('abort',stop);
+    }
 }
 
-export async function rankNativeNotes(items) {
+export async function rankNativeNotes(items,signal) {
     if (!Array.isArray(items) || items.length<2 || items.length>7) return null;
     const keys=items.map(nativeNoteKey);
     if (keys.includes(null)) return null;
-    const index=await nativeModelRequest({op:'rankNotes',keys});
-    return Number.isInteger(index) && index>=0 && index<keys.length ? index : null;
+    const index=await nativeModelRequest({op:'rankNotes',keys},signal);
+    return !signal?.aborted && Number.isInteger(index) && index>=0 && index<keys.length ? index : null;
 }
 
 export function mountModelSetup($) {

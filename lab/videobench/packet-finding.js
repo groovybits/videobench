@@ -1,6 +1,19 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // A packet position is a file coordinate. Only a verified original PES
 // mapping can take us from a recording to a picture in the current result.
+// Audio meters use presentation time. An audio bin alongside a picture
+// describes rendered sound, not the arrival time of an audio PES.
+function audioContext(track,sample,pid) {
+    if(!pid || !track || !Number.isSafeInteger(sample?.timeUs)) return '';
+    const at=sample.timeUs/1e6-track.start;
+    if(!(at>=0 && at<track.duration && track.sampleRate>0 && track.binFrames>0)) return '';
+    const index=Math.floor(at*track.sampleRate/track.binFrames);
+    const values=track.channels?.slice(0,2).map(c=>c.rms?.[index]);
+    if(!values?.length || !values.every(n=>Number.isFinite(n) && n>=0)) return '';
+    const db=n=>n===0?'silent':(20*Math.log10(n)).toFixed(1)+' dBFS';
+    return ' Audio PID '+pid+' · rendered RMS at '+(sample.timeUs/1e6).toFixed(3)+' s · '+values.map(db).join(' / ')+'.';
+}
+
 function nearby(event,job,result) {
     const {clock,videoPID,service}=job;
     const side=event.side==='a'?0:1;
@@ -30,7 +43,8 @@ function nearby(event,job,result) {
     const index=result.pairs.findIndex(pair=>pair[field]===nearest.i);
     const {packet,pts}=nearest.point;
     const label='Program '+service+' · nearest mapped sample '+(nearest.i+1)+
-        ' in this interval at packet '+packet+' · PTS '+pts+' (90 kHz).';
+        ' in this interval at packet '+packet+' · PTS '+pts+' (90 kHz).'+
+        audioContext(result.audioTracks?.[side],samples[nearest.i],job.audioPID);
     if(index<0) return label+' Unpaired.';
     event.pair=index;
     return label+' Pair '+(index+1)+' gives context only.';

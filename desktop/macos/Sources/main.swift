@@ -411,7 +411,7 @@ func selfTest() throws {
     try expect(server.reply(method: "POST", target: base + "index.html", headers: headers).status == 405, "No mutation")
     let range = server.reply(method: "GET", target: base + "engine/framealign.wasm", headers: ["host":"127.0.0.1:0", "range":"bytes=0-3"])
     try expect(range.status == 206 && range.body == Data([0, 97, 115, 109]), "Range")
-    try expect(server.reply(method: "GET", target: "/\(server.token)/lab/workshop-small.webp", headers: headers).status == 200, "Demo artwork")
+    try expect(server.reply(method: "GET", target: base + "lab-card.webp", headers: headers).status == 200, "Demo test card")
     print("PASS: assets, WASM MIME, worker, demo, capability, traversal, Host, Origin, methods, ranges")
 }
 

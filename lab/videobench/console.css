@@ -923,6 +923,11 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #options-view label:has(input:checked:enabled) b{color:var(--aqua)}
 #options-view button{min-height:38px;min-width:64px}
 #bay-report:has(#extra-report:not([hidden])) .idle{display:none}
+#tape-review:not([hidden]){margin:0 0 9px;padding:8px 11px;color:#cfe5eb;background:#0d242a;border-left:3px solid var(--aqua);font:500 .8rem/1.5 var(--mono);overflow-wrap:anywhere}
+#tape-review summary{color:#a4ecdc;cursor:pointer;font-weight:650}
+#tape-review p{margin:6px 0}
+#tape-window #library-open{padding:4px 14px 12px;margin:12px 0;background:#122b32;border-radius:7px}
+#tape-window #library-open .save-line{justify-content:flex-start}
 #report-run:not([hidden]){display:grid;gap:5px;margin:0 0 9px;border-left:3px solid #ffb385;background:#10242b;border-radius:4px;padding:8px 10px;color:#cae1e5;font:500 .77rem/1.45 var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #report-run strong{color:#9fe9d5}
 #extra-report{display:grid;gap:4px;margin-bottom:9px}
@@ -1239,3 +1244,15 @@ header nav a{white-space:nowrap}
  .ts-select:not([hidden]),#ts-readings .ts-service{display:grid;grid-template-columns:minmax(0,1fr)}
  .ts-select select,#ts-readings .ts-service select{box-sizing:border-box;width:100%}
 }
+
+/* Keep the next experiment next to the evidence, including on small screens. */
+#gi-review #gi-cancel[hidden],#gi-review #gi-plan-toggle[hidden],#gi-review #gi-plan[hidden],#gi-review #gi-rates[hidden]{display:none}
+#gi-plan{border-block:1px solid #375664;margin:8px 0 4px;padding:3px 0}
+#gi-review #gi-plan-toggle{color:var(--aqua);min-height:44px;line-height:1.35;white-space:normal;max-width:100%;margin:4px 0}
+#gi-review #gi-question{font-weight:650;color:#e9f9ee}
+#gi-review #gi-measured{color:#c3ebe5;font:500 .79rem/1.45 var(--mono)}
+#gi-review #gi-plan label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+#gi-review #gi-plan select{font-size:1rem;min-height:44px;width:100%}
+#gi-review #gi-plan button,#gi-review #gi-cancel{min-height:44px;height:auto;max-width:100%;white-space:normal;line-height:1.3;margin:4px 0}
+#gi-review #gi-settings{background:var(--aqua);color:#062b24}
+#gi-plan small,#gi-controls small{display:block;line-height:1.45;margin:6px 0;color:#b3cad2}

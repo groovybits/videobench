@@ -163,6 +163,12 @@ private final class NoteBridge: NSObject, WKScriptMessageHandlerWithReply {
               server.localPath(current) == "lab/videobench/index.html",
               let data = message.body as? [String: Any], let op = data["op"] as? String
         else { reply(nil, "Unavailable"); return }
+        if op == "cancelRank", data.count == 1 {
+            ranking?.cancel()
+            ranking = nil
+            reply(true, nil)
+            return
+        }
         if op == "modelAvailability", data.count == 1 {
             reply(NativeNoteModel.availability, nil)
             return

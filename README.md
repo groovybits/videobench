@@ -2,13 +2,13 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.2.2](CHANGELOG.md#videobench-022)** · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.3.0](CHANGELOG.md#videobench-030)** · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
 [Open the bench](https://ensomnia.net/lab/videobench/) · [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Try a recipe](EXPERIMENTS.md#try-one-change-at-a-time) · [Open TapeDeck](https://ensomnia.net/lab/videobench/#shelf)
 
-**0.2.0 · [Install or upgrade the suite](INSTALL.md)** · [Read the frame matching results](tests/suite/RC1.md) and see what the player can miss. Check both encodes and their measurements with the [recovery guide](INSTALL.md#upgrade-the-player-and-reopen-an-experiment).
+**0.3.0 · [Install or upgrade the suite](INSTALL.md)** · [Read the frame matching results](tests/suite/RC1.md) and see what the player can miss. Check both encodes and their measurements with the [recovery guide](INSTALL.md#upgrade-the-player-and-reopen-an-experiment).
 
 **[Roadmap to 0.5](ROADMAP.md)** · 0.3 connects the studio, content library and encoder workers. 0.4 improves frame matching. 0.5 prepares the public release.
 
@@ -21,19 +21,23 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 
 ## Get started
 
-**Live inputs** · Use the [player container](HOME.md#capture-a-feed) or [Mac app](desktop/macos/README.md#monitor-a-live-transport-stream) to sample UDP, RTP, SRT, RTSP or HLS. Check datagram timing for UDP and RTP, then open the recording for file analysis.
+**Live inputs** · Use the [player container](HOME.md#capture-a-feed) or [Mac app](desktop/macos/README.md#monitor-a-live-transport-stream) to sample UDP, RTP, SRT, RTSP or HLS. Check datagram timing for UDP and RTP, then [locate the arrival window](transport/README.md#network-timing) for a packet in the saved recording.
 
 **Fueled by GSI 🇺🇸**
 
 [Choose your checks](https://ensomnia.net/lab/videobench/#analyzers). Tap **Everything**, read the proposed settings and choose **Apply settings → Done**. Look for a hitch in motion, a late sound or a change in detail, then inspect the corresponding measurements. No model setup is needed. On the current main branch, you can also [use a local Ollama model](ANALYZERS.md#use-ollama) in the Mac app or a local browser installation.
 
-**On your phone or computer** open [GSI 🇺🇸 setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. VideoBench verifies TinyBERT and selects it automatically. After a comparison, ask a question in **Report → GSI 🇺🇸**, then tap **Explain results**. The model finds the closest report entry. The measurements stay intact. This feature is in the web player and on main after 0.2.0.
+**On your phone or computer** open [GSI 🇺🇸 setup](https://ensomnia.net/lab/videobench/#gsi) and tap **Install model · 6 MB**. VideoBench verifies TinyBERT and selects it automatically. After a comparison, ask a question in **Report → GSI 🇺🇸**, then tap **Explain results**. The model finds the closest report entry. The measurements stay intact.
 
 The [analyzers](ANALYZERS.md) show observations from your clips. Optional local models can flag packet error patterns or bring a relevant observation to the top. Open **Report → GSI 🇺🇸 → Explain results** to inspect a paired picture, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save the recipe with its evidence in TapeDeck.
 
+**Plan an experiment** appears when GSI 🇺🇸 has a finding to investigate. Choose a finding, read the suggested test and review the settings in **Edit in Analyzers** or **Edit two bitrates** when available. Opening the draft starts no jobs.
+
+With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **Analyzers → Open encoder workers** to track each variant, cancel a job or retry a failure. [Reopen the finished test](tools/QUEUE-TAPE.md#reopen-a-verified-comparison) in TapeDeck with its recipe and recorded evidence. The hosted player has no access to your workers.
+
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
-Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0/tools/tape-archive/STORAGE.md). VMAF runs on completed recordings.
+Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/native-storage.md). VMAF runs on completed recordings.
 
 ## Try your first comparison
 
@@ -59,7 +63,7 @@ Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**
 
 [Run an encoding experiment](EXPERIMENTS.md) on Mac or from the command line to compare up to six encodes, change frame rate, add audio and repeat a saved run.
 
-[Open the tape shelf](https://ensomnia.net/lab/videobench/#shelf) · [Stream public tapes in TapeDeck](https://ensomnia.net/hls-video-gallery/) · [Build the browser preview](tools/tape-window/)
+[Open the tape shelf](https://ensomnia.net/lab/videobench/#shelf) · [Stream public HLS samples](https://ensomnia.net/hls-video-gallery/) · [Build the browser preview](tools/tape-window/)
 
 Choose **TapeDeck** to open the VideoBench archive. The web player can save and reopen decks in the same browser profile. Mac uses folders you choose. On Mac, **MPEG-TS** can open a local recording and select one program from a multiplex for playback. For aligned packet and caption evidence, open an optional [paired report](transport/README.md) under **Streams**.
 
@@ -77,17 +81,17 @@ Load a master in A and compare up to six encodes in B. Follow the picture and au
 
 **14.1** · [Save two encodes in one tape](EXPERIMENTS.md#keep-both-encodes-in-tapedeck). Reopen the reference, both outputs and their measured previews together. Switch between B1 and B2 at their saved starts, then save a new experiment without overwriting the first.
 
-**Keep a result.** On a trusted browser, open **Saved results → Save current result** for each comparison you want to keep. Later, load the same videos in the same order, set the original starts and analysis length and choose **Reopen result**. The player checks the full contents of each file. See [storage limits and removal](SECURITY.md#saved-results). On Mac, export a CSV before closing the window to keep the measurements. In the [Mac development build](desktop/macos/README.md#local-tapes-on-the-mac), **File → Save Local Tape…** copies the active media and cues to a folder you can reopen after quitting.
+**Keep a result.** On a trusted browser, open **Saved results → Save current result** for each comparison you want to keep. Later, load the same videos in the same order, set the original starts and analysis length and choose **Reopen result**. The player checks the full contents of each file. See [storage limits and removal](SECURITY.md#saved-results). On Mac, export a CSV before closing the window to keep the measurements. In the [Mac app](desktop/macos/README.md#local-tapes-on-the-mac), **File → Save Local Tape…** copies the active media and cues to a folder you can reopen after quitting.
 
-[Run an encoding experiment](EXPERIMENTS.md) · [Try generated clips](tests/ui/PLAYBACK-LAB.md) · [Mac preview](desktop/macos/README.md) · [Release checks](RELEASE.md#beta-3-to-stable)
+[Run an encoding experiment](EXPERIMENTS.md) · [Try generated clips](tests/ui/PLAYBACK-LAB.md) · [Mac app](desktop/macos/README.md) · [Release checks](RELEASE.md#beta-3-to-stable)
 
-Perception Studio brings together VideoBench, TapeDeck, FrameAlign and the FFmpeg filters. Existing tapes, commands and links still work.
+Perception Studio brings together VideoBench, TapeDeck, FrameAlign and the FFmpeg filters. [Native TapeDeck](INSTALL.md#optional-offline-tapedeck-storage) stores a separate library from the browser shelf.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Stable 0.2.0.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0) for available builds. For rollback use the [RC1 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-rc.1).
+**Stable 0.3.0.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and [native TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/ead272f39c702289aba6de76157e08bbb8ff8847). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.3.0) for available builds. For rollback use the [0.2.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0).
 
-**Perception Studio · 0.2.0** · [Roadmap](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**Perception Studio · 0.3.0** · [Roadmap](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -109,7 +113,7 @@ If a short local clip misses picture callbacks, the player can retry that deck o
 
 ## Try a missing frame
 
-Select **Run demo** on the empty bench. Choose **Loop** and **Play** to repeat the original 23 matched pairs. The graphs and report count each pair once.
+Select **Run demo** on the empty bench. The test card includes moving targets. A has 24 samples from a three-second, 24 fps clock. The burned-in timecode advances three frames per sample. B skips sample 10 at `00:00:01:03`. Choose **Loop** and **Play** to repeat the 23 matched pairs. The graphs and report count each pair once.
 
 In **Cadence**, select **Gap ›** to inspect the missing picture with its neighbors. Use **Before** and **After** to switch between the surrounding pairs. Or step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Switch the speaker between A and B to hear two test tones. **Audio** graphs both tones immediately. **A/V sync** measures a 125 ms change after B skips a picture. For your own videos choose **Measure A** and **Measure B** in **Audio** after comparing clips.
 
@@ -140,7 +144,7 @@ If playback stalls, VideoBench keeps the completed deck. It can keep a usable pa
 
 ## How the four tools fit together
 
-Open a tape in [TapeDeck](https://ensomnia.net/hls-video-gallery/). Compare the master and encode in VideoBench. Use FrameAlign for the same matching engine in a script, or use FFmpeg PHAlign to pass aligned pictures to the next filter. Keep the accepted pairs, gaps and source clocks with the report.
+Open a tape in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). Compare the master and encode in VideoBench. Use FrameAlign for the same matching engine in a script, or use FFmpeg PHAlign to pass aligned pictures to the next filter. Keep the accepted pairs, gaps and source clocks with the report.
 
 Run `python3 -IB tools/suite.py --list` to see the four tools and their pinned sources without installing anything. The [installation guide](INSTALL.md) covers the player, command-line tools and recovery.
 

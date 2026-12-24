@@ -40,7 +40,8 @@ export function mountBrowserModel($,noteKey) {
         worker=null;
         pending?.(null);
     }
-    function request(data,ms) {
+    const openWorker=()=>new Worker(new URL('./engine/gsi-worker.js?v=gsi030',import.meta.url),{type:'module',credentials:'omit'});
+    function request(data,ms,signal) {
         return new Promise(resolve=>{
             const finish=value=>{
                 if (finish!==pending) return;
@@ -53,6 +54,10 @@ export function mountBrowserModel($,noteKey) {
             worker.onerror=event=>{event.preventDefault();finish(null);};
             worker.onmessage=({data:msg})=>{
                 if (pending!==finish) return;
+                if (signal?.aborted) {
+                    if (!msg.phase) finish(null);
+                    return;
+                }
                 if (msg.phase) {
                     if (state==='loading') {
                         meter.removeAttribute('value');
@@ -63,7 +68,7 @@ export function mountBrowserModel($,noteKey) {
                     info('Downloading TinyBERT · '+msg.percent+'%');
                 } else finish(msg);
             };
-            worker.postMessage(data);
+            try { worker.postMessage(data); } catch { finish(null); }
         });
     }
     function status() {
@@ -79,7 +84,7 @@ export function mountBrowserModel($,noteKey) {
         render(action==='restore'?'Opening the saved model…':'Starting the download…');
         let reply;
         try {
-            worker=new Worker(new URL('./engine/gsi-worker.js?v=gsi030',import.meta.url),{type:'module',credentials:'omit'});
+            worker=openWorker();
             reply=await request({action},action==='restore'?30000:120000);
         } catch { /* A blocked worker leaves the regular report available. */ }
         if (id!==generation) return;
@@ -153,14 +158,38 @@ export function mountBrowserModel($,noteKey) {
             } catch { /* Session-only installation is still possible. */ }
         })();
     }
+    let draining=null;
     return {
-        async rank(items) {
-            if (state!=='ready' || pending) return null;
+        async rank(items,signal) {
+            // A session-only model has no cached copy. Let an abandoned
+            // request drain before reusing that worker, without redownloading.
+            if (draining) await draining;
+            if (signal?.aborted || state!=='ready' || pending) return null;
             const keys=items.map(noteKey);
             if (keys.includes(null)) return null;
             const id=generation;
-            const reply=await request({action:'rank',keys,question:question.value.trim()},18000);
-            if (id!==generation) return null;
+            const cancel=()=>{
+                // A cached worker can be interrupted even in synchronous
+                // Wasm. Restore its verified weights on the next review.
+                if (stored && id===generation) close();
+            };
+            signal?.addEventListener('abort',cancel,{once:true});
+            let reply;
+            try {
+                if (!worker && stored) {
+                    worker=openWorker();
+                    const loaded=await request({action:'restore'},30000,signal);
+                    if (!loaded?.ready) throw Error('restore');
+                }
+                if (id!==generation || signal?.aborted)return null;
+                draining=request({action:'rank',keys,question:question.value.trim()},18000,signal);
+                reply=await draining;
+            } catch { /* Fall back to the measured report. */ }
+            finally {
+                signal?.removeEventListener('abort',cancel);
+                draining=null;
+            }
+            if (id!==generation || signal?.aborted)return null;
             if (!Number.isInteger(reply?.index) || reply.index<0 || reply.index>=keys.length) {
                 close();
                 state='failed';

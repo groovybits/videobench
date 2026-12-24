@@ -26,6 +26,11 @@ localPlayer(async (page,file)=>{
     assert.match(await q('gi-coverage').textContent(),/47 pairs · A 1 of 48 unpaired · B 0 of 47 unpaired/);
     assert(await q('gi-controls').isVisible());
     assert(await q('encoder-view').isHidden());
+    await q('gi-plan-toggle').click();
+    assert.match(await q('gi-measured').innerText(),/47 preview pairs/);
+    await q('gi-rates').click();
+    assert(await q('gi-low').evaluate(el=>document.activeElement===el));
+    assert(await q('encoder-view').isHidden());
     await q('gi-inspect').click();
     assert.equal(await q('timeline').inputValue(),observed.match(/Pair (\d+)/)[1]);
     await q('gi-low').fill('4100');
@@ -107,7 +112,7 @@ localPlayer(async (page,file)=>{
     await single.waitFor();
     // Read only this synthetic profile. Verify all three files byte for byte.
     const archived=await page.evaluate(async()=>{
-        const {tapeTransaction}=await import('./result-store.js?v=stable020');
+        const {tapeTransaction}=await import('./result-store.js?v=studio03');
         const cards=await tapeTransaction('readonly',store=>store.getAll());
         const media=await tapeTransaction('readonly',(_,store)=>store.get(cards.find(c=>c.title==='Both outputs').id));
         const single=await tapeTransaction('readonly',(_,store)=>store.get(cards.find(c=>c.title==='Active only').id));
@@ -137,7 +142,7 @@ localPlayer(async (page,file)=>{
     // Measure each generated file at its own cue, then start a new page so
     // neither the current result nor a parked comparison can mask lost data.
     const readTape=title=>page.evaluate(async title=>{
-        const {tapeTransaction}=await import('./result-store.js?v=stable020');
+        const {tapeTransaction}=await import('./result-store.js?v=studio03');
         const cards=await tapeTransaction('readonly',store=>store.getAll());
         return cards.find(card=>card.title===title);
     },title);

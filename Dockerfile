@@ -20,6 +20,7 @@ COPY tools/transport-iat/loopback.py /opt/live/
 WORKDIR /app
 COPY tools/serve.py tools/verify.py ./tools/
 COPY tools/encode-variants.py tools/framealign-lab tools/variant-queue.py tools/queue-tape.py ./tools/
+COPY tools/worker-panel/ ./tools/worker-panel/
 RUN install -d -m 0700 -o 65532 -g 65532 /jobs
 COPY lab/ ./lab/
 ARG VIDEOBENCH_REVISION

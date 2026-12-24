@@ -26,6 +26,38 @@ run(async p=>{
     await p.setViewportSize({width,height:844});
     assert(await p.locator('#ts-arrivals').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
+  // Same length, same packet count, different recording. Only the original
+  // bytes link. An empty trailing window never acquires a packet.
+  const packets=Buffer.alloc(28*188,255);
+  for(let i=0;i<28;i++)packets.set([0x47,1,0,16+((i+(i>=24?2:0))%16)],i*188);
+  const other=Buffer.from(packets);other[20]^=1;
+  const exact={...sample,sample_bytes:packets.length,
+      sample_sha256:require('node:crypto').createHash('sha256').update(packets).digest('hex')};
+  const scan=async bytes=>p.locator('#ts-scan-a').setInputFiles({name:'same.ts',mimeType:'video/mp2t',buffer:bytes});
+  await pick(JSON.stringify(exact));
+  await scan(other);
+  await p.locator('#ts-readings').waitFor();
+  assert.match(await by('binding').innerText(),/Independent/);
+  await scan(packets);
+  await p.getByText(/Recording verified · Deck A/).waitFor();
+  await p.locator('#ts-section').press('Home');
+  assert.equal(await by('slider').inputValue(),'0');
+  await p.click('#tab-report');
+  await p.locator('#report-mux-a button').click();
+  assert.match(await p.locator('#ts-finding').innerText(),/packet 24 .*Receiver 0.25–0.50 s · peak IAT 200.000 ms/);
+  assert.equal(await by('slider').inputValue(),'1');
+  await by('clear').click();
+  assert(await p.locator('#ts-finding').isHidden());
+  await pick(JSON.stringify(exact));
+  await p.getByText(/Recording verified · Deck A/).waitFor();
+  await scan(other);
+  await p.locator('#ts-readings').waitFor();
+  assert.match(await by('binding').innerText(),/Independent/);
+  for (const invalid of [{stop:'progress'},{sample_bytes:188},{sample_sha256:'fake'}]) {
+    await pick(JSON.stringify({...exact,...invalid}));
+    await p.getByText(/Cannot read this report/).waitFor();
+  }
+  console.log('PASS bind receiver windows in either order, reject partial and same-size mismatches, follow CC fault');
   sample.iat.histogram.counts[1]=17;
   await pick(JSON.stringify(sample));
   await by('report').waitFor({state:'hidden'});

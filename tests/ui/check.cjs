@@ -41,6 +41,8 @@ run(async ({p, click, text, done, fixture, requests, openTools}) => {
   assert.match(await text('details'), /Adjacent gap A 10/);
   await p.locator('#gap-info summary').click();
   assert.equal(await text('gaps'), 'A 10');
+  assert.match(await text('status'), /00:00:01:03/);
+  assert.equal(await text('identity'), 'Test card');
   await checkMap(24, 10);
   await click('clear');
 
@@ -153,7 +155,7 @@ run(async ({p, click, text, done, fixture, requests, openTools}) => {
   await tools.close();
   await p.bringToFront();
   await compare('portrait.webm', 'portrait.webm');
-  assert.match(await text('sampling-note'), /^Identical files · Both decks use the same decoded pictures\. Full clip · A 0\.000 s – 0\.900 s · B 0\.000 s – 0\.900 s\.$/);
+  assert.match(await text('sampling-note'), /^Identical files · Verified byte for byte\. Both decks share one preview\. Coverage counts captured samples only\. Full clip · A 0\.000 s – 0\.900 s · B 0\.000 s – 0\.900 s\.$/);
   assert.equal(await p.locator('.q-report').count(),0);
   assert.equal(await text('count'), '10');
 

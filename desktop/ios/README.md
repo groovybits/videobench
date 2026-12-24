@@ -2,7 +2,7 @@
 
 This development target runs the shared VideoBench player in a native WebKit view. Open a recording or run the demo. In **Analyzers → GSI 🇺🇸**, expand **More models**, check the device, then select **Use built-in model** if offered. Go to **Report → GSI 🇺🇸 → Explain results** to prioritize a finding. The model needs at least two findings to choose between.
 
-The app supports iOS 18 and later. Apple ranking requires a build with Foundation Models, iOS 26 or later and an available Apple Intelligence model. When unavailable, use measured notes or the optional bundled TinyBERT model. Neither ranking path changes scores. The Apple bridge accepts only model availability and lists of two to seven known finding categories. It returns a position in that list. Images, clips, filenames and free-form report text stay outside that bridge.
+The app supports iOS 18 and later. Apple ranking requires a build with Foundation Models, iOS 26 or later and an available Apple Intelligence model. When unavailable, use measured notes or the optional bundled TinyBERT model. Neither ranking path changes scores. The Apple bridge accepts only availability checks, ranking requests for two to seven known finding categories and cancellation of the current ranking. It returns a position in that list. Images, clips, filenames and free-form report text stay outside that bridge.
 
 ## Build
 
@@ -24,6 +24,11 @@ node desktop/ios/phone-model.cjs
 ```
 
 The first command validates the project syntax, stages the player, checks the shared manifest and type-checks the Swift sources. It reports a Mac Catalyst fallback when the iPhoneOS SDK is missing. The second uses Playwright with WebKit installed and a loopback server. It tests the phone-only message interface with simulated replies, including rejection of a bad result and a synthetic MPEG-TS scan. These checks do not establish a signed iOS build or on-device Apple inference.
+
+## 0.5 iOS feasibility
+
+* **Use the browser today.** Tap **Analyzers → GSI 🇺🇸 → Install model** for TinyBERT, compare clips, then open **Report → GSI 🇺🇸 → Explain results → Plan an experiment**. The browser can rank measured findings and prepare an editable trial. You decide whether to run it. Automated tests exercised the real model in phone-sized WebKit and Chromium, including cancellation, retry, and WebAssembly fallback after simulated GPU loss.
+* **Build the native app with Xcode 26** for Apple Intelligence integration. Install the iOS SDK and a simulator, run the unsigned build above and check that the app opens the bundled demo. The available build environment passed Swift type-checking through Mac Catalyst. WebKit tests used simulated Apple replies. An iOS build, native Apple inference and signed installation remain unverified.
 
 ## Current boundary
 

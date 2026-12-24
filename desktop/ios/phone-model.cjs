@@ -34,6 +34,10 @@ async function run() {
             Object.defineProperty(window,'webkit',{value:{messageHandlers:{videoBenchNotes:{
                 async postMessage(message) {
                     test.calls.push(message);
+                    if(message.op==='rankNotes' && test.hold) {
+                        test.hold=false;
+                        return new Promise(resolve=>{test.finishLate=resolve;});
+                    }
                     return message.op==='modelAvailability'?test.state:test.index;
                 }
             }}}});
@@ -63,15 +67,24 @@ async function run() {
             await q('gi-read').filter({hasText:'Explain results'}).waitFor();
             return q('gi-notes').locator('li').allTextContents();
         };
+        await page.evaluate(()=>{testPhone.hold=true;});
+        await q('gi-read').click();
+        await page.waitForFunction(()=>!!testPhone.finishLate);
+        await q('gi-cancel').click();
+        await q('gi-status').filter({hasText:/Review canceled/}).waitFor();
+        assert.match(await q('gi-notes').locator('li').first().textContent(),/137 packets/);
         const sorted=await notes();
+        assert.match(await q('gi-status').innerText(),/Apple Intelligence/);
+        await page.evaluate(()=>testPhone.finishLate(0));
+        assert.deepEqual(await q('gi-notes').locator('li').allTextContents(),sorted);
         assert.match(sorted[0],/37 extra bytes/);
         assert.match(sorted[1],/137 packets/);
         await page.evaluate(()=>{testPhone.index=42;});
         assert.deepEqual(await notes(),[sorted[1],sorted[0]]);
         const availability={op:'modelAvailability'}, rank={op:'rankNotes',keys:['muxClear','tail']};
-        assert.deepEqual(await calls(),[availability,availability,rank,rank]);
+        assert.deepEqual(await calls(),[availability,availability,rank,{op:'cancelRank'},rank,rank]);
         assert.deepEqual(errors,[]);
-        console.log('PASS phone-only model setup, category routing, fallback and local requests in mobile WebKit');
+        console.log('PASS phone-only model setup, category routing, cancel, restart, late result rejection, fallback and local requests in mobile WebKit');
     } finally { server.kill(); await browser?.close(); }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

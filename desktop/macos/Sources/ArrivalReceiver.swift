@@ -59,6 +59,9 @@ struct ArrivalReport: Decodable, Sendable {
     let ts_packets, transport_errors, continuity_errors, discontinuities, duplicates, sample_bytes: Int
     let timeline: ArrivalTimeline
     let iat: ArrivalIAT
+    // Keep the validated final JSON verbatim, including null timing values.
+    // Never pass a partial snapshot or a file location to the player.
+    var timingJSON: String?
 }
 
 private struct ArrivalFailure: LocalizedError {
@@ -247,7 +250,11 @@ final class ArrivalReceiver {
                 pending.removeSubrange(...newline)
                 switch report.stop {
                 case "progress": update(report)
-                case "deadline", "sample-limit", "input-limit": final = report
+                case "deadline", "sample-limit", "input-limit":
+                    final = report
+                    if report.sample_bytes > 0 {
+                        final?.timingJSON = String(data: row, encoding: .utf8)
+                    }
                 default: throw ArrivalFailure.malformed
                 }
             }

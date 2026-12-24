@@ -125,23 +125,41 @@ export async function triageTransport(input,backend='auto') {
 }
 // Let an optional, already-installed browser model prioritize verified notes.
 // Its free text is never displayed, executed or used as measurement data.
-export async function prioritizeNotes(items, engine=globalThis.LanguageModel) {
-    if (!engine || items.length<2) return null;
+export async function prioritizeNotes(items, engine=globalThis.LanguageModel, external) {
+    if (!engine || items.length<2 || external?.aborted) return null;
     const controller=new AbortController(), {signal}=controller;
-    let session;
-    const timer=setTimeout(()=>controller.abort(),10000);
-    try {
-        if(await engine.availability()!=='available' || signal.aborted)return null;
-        session=await engine.create({signal});
-        const choices=items.map((_,i)=>String(i));
-        const text=await session.prompt(
-            'For a video engineer, choose the most important observation to check first. Prioritize missing evidence and timing faults before quality. Return its id.\n'+
-            items.map((item,i)=>i+' '+item).join('\n'),
-            {signal,responseConstraint:{type:'object',properties:{id:{type:'string',enum:choices}},required:['id'],additionalProperties:false}});
-        const {id}=JSON.parse(text);
-        return !signal.aborted && choices.includes(id)?Number(id):null;
-    } catch { return null; }
-    finally { clearTimeout(timer);session?.destroy?.(); }
+    const stop=()=>controller.abort();
+    external?.addEventListener('abort',stop,{once:true});
+    const timer=setTimeout(stop,10000);
+    // Some hosts ignore AbortSignal during device checks and session setup.
+    // Leave their late results outside the next review and dispose the session.
+    const canceled=new Promise(resolve=>signal.addEventListener('abort',()=>resolve(null),{once:true}));
+    async function rank() {
+        let session;
+        const dispose=()=>{
+            try { session?.destroy?.(); } catch {}
+            session=null;
+        };
+        try {
+            if(await engine.availability()!=='available' || signal.aborted)return null;
+            session=await engine.create({signal});
+            if (signal.aborted)return null;
+            signal.addEventListener('abort',dispose,{once:true});
+            const choices=items.map((_,i)=>String(i));
+            const text=await session.prompt(
+                'For a video engineer, choose the most important observation to check first. Prioritize missing evidence and timing faults before quality. Return its id.\n'+
+                items.map((item,i)=>i+' '+item).join('\n'),
+                {signal,responseConstraint:{type:'object',properties:{id:{type:'string',enum:choices}},required:['id'],additionalProperties:false}});
+            const {id}=JSON.parse(text);
+            return !signal.aborted && choices.includes(id)?Number(id):null;
+        } catch { return null; }
+        finally {
+            signal.removeEventListener('abort',dispose);
+            dispose();
+        }
+    }
+    try { return await Promise.race([rank(),canceled]); }
+    finally { clearTimeout(timer);external?.removeEventListener('abort',stop); }
 }
 
 // This local phrase matcher can only propose four switches. It does not

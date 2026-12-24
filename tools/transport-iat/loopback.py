@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Generated H.264 TS, local loopback only. Pass the compiled CLI as argv[1]."""
+import hashlib
 import json
 from pathlib import Path
 import select
@@ -77,7 +78,7 @@ def check_snapshots(report, progress):
     assert 1 <= len(snapshots) <= 3
     previous = 0
     for row in snapshots:
-        assert row.keys() == info.keys() and row["stop"] == "progress"
+        assert row.keys() == info.keys() - {"sample_sha256"} and row["stop"] == "progress"
         assert previous + 250 <= row["elapsed_ms"] < 1000
         previous = row["elapsed_ms"]
         assert row["accepted"] <= info["accepted"]
@@ -116,6 +117,8 @@ for mode, progress in [("udp", False), ("udp", True), ("rtp", True)]:
         assert HOST.encode() not in report and str(out).encode() not in report
         info = check_snapshots(report, progress)
         assert info["sample_bytes"] == len(video) and out.read_bytes() == video
+        assert info["sample_sha256"] == hashlib.sha256(video).hexdigest()
+        assert b"sample_sha256" not in b"".join(report.splitlines()[:-1])
         assert info["invalid"] == info["filtered"] == 1
         assert info["continuity_errors"] == info["transport_errors"] == 0
         assert info["accepted"] == len(groups) == info["iat"]["intervals"]+1

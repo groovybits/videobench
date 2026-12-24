@@ -1,5 +1,17 @@
 # Perception Studio changes
 
+## Perception Studio 0.3.0
+
+### VideoBench 0.3.0
+
+Start with **Run demo**. Watch the moving targets on the vintage test card. The clocks on the card show 24 fps source timecode sampled eight times per second. B softens the image and omits sample 10 at `00:00:01:03`. Choose **Show gaps** to see the missing picture and use the wipe to compare the fine lines. This is an illustration for comparing motion and detail, not a calibrated color reference.
+
+* **Inspect a recording.** See all PID traces together and follow a packet error into the picture and audio. Open the corresponding UDP or RTP arrival report. VideoBench links receiver timing to a recording only when the packet count and SHA-256 match. On Mac, use **Save IAT** to keep the timing report.
+* **Plan the next test.** Choose **Report → GSI 🇺🇸 → Explain results → Plan an experiment**. Review the measurements, edit the settings and decide whether to run the test. A local model can rank findings. The measurements also work without it.
+* **Run the batch.** Open **Workers** on a local queue server. Check progress, cancel or retry an encode and reopen completed variants with their recipe, tracks and cues in [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.3.0). Each revision keeps its own files. Browser saves stay in their original profile.
+
+[Run the worker interruption test](tests/queue/restart.py) · [Verify recovered pairs](tests/ui/queue-review.cjs) · [Check receiver timing](tests/ui/arrival-report.cjs)
+
 ## After 0.2.0
 
 ### VideoBench 0.2.2

@@ -470,6 +470,33 @@ fn run(config: Config) -> Result<bool> {
     result
 }
 
+// Fingerprint the exact accepted bytes, never a pathname reopened after saving.
+// The socket is already closed. A missing platform utility leaves a useful
+// standalone timeline, but never a guessed association with a deck.
+fn sample_id(bytes: &[u8]) -> Option<String> {
+    use std::process::{Command, Stdio};
+    let mut command = if cfg!(target_os = "macos") {
+        let mut cmd = Command::new("/usr/bin/shasum");
+        cmd.args(["-a", "256"]);
+        cmd
+    } else {
+        Command::new("/usr/bin/sha256sum")
+    };
+    let mut child = command
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let sent = child.stdin.take()?.write_all(bytes);
+    let output = child.wait_with_output().ok()?;
+    sent.ok()?;
+    let hex = std::str::from_utf8(&output.stdout).ok()?.split_whitespace().next()?;
+    (output.status.success() && hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| hex.to_ascii_lowercase())
+}
+
 fn capture(config: Config, output: Option<SyncSender<String>>) -> Result<bool> {
     let socket =
         UdpSocket::bind(config.listen).map_err(|_| "Cannot bind the selected endpoint.")?;
@@ -531,12 +558,15 @@ fn capture(config: Config, output: Option<SyncSender<String>>) -> Result<bool> {
     let elapsed = start.elapsed();
     drop(socket);
     let accepted = flow.stats.iat.window().datagrams > 0;
+    let mut final_report = flow.report(reason, elapsed);
     if let (Some(path), Some(data)) = (&config.sample, &flow.bytes) {
         if accepted {
             save(path, data)?;
+            if let Some(id) = sample_id(data) {
+                final_report.insert_str(1, &format!(r#""sample_sha256":"{id}","#));
+            }
         }
     }
-    let final_report = flow.report(reason, elapsed);
     if let Some(tx) = output {
         // Only the final report can wait for the writer, after socket close.
         tx.send(final_report)

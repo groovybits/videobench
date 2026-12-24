@@ -41,6 +41,19 @@ async function test(url,type) {
         const q=id=>page.locator('#'+id);
         page.on('pageerror',e=>issues.push(e.message));
         page.on('console',e=>{if(e.type()==='error')console.error(type.name(),e.text().slice(0,160));});
+        // Keep one request pending to test cancellation deterministically.
+        // The next request uses the unmodified cached worker and real weights.
+        await page.addInitScript(()=>{
+            const send=Worker.prototype.postMessage;
+            Worker.prototype.postMessage=function(...args){
+                if (args[0]?.action==='rank' && window.holdRank) {
+                    window.holdRank=false;
+                    window.rankPaused=true;
+                    return;
+                }
+                return send.apply(this,args);
+            };
+        });
         await page.goto(url+'#gsi');
         const options=async()=>{
             const btn=q('options-open');
@@ -106,10 +119,39 @@ async function test(url,type) {
             assert.match(status,single?/One finding\. TinyBERT was not needed/:loseGPU?/TinyBERT · WebAssembly/:/TinyBERT · Web(GPU|Assembly)/);
             return notes;
         };
+        await page.evaluate(()=>window.holdRank=true);
+        await q('gi-read').tap();
+        await page.waitForFunction(()=>window.rankPaused);
+        await q('gi-cancel').tap();
+        await q('gi-status').filter({hasText:/Review canceled.*measured notes/}).waitFor();
+        assert.match(await q('gi-notes').locator('li').first().innerText(),/137 packets/);
+        assert(await q('gi-cancel').isHidden());
         const notes=await explain('');
+        assert.equal(requests.length,2,'restart uses cached weights');
         assert.match(notes[0],/37 extra bytes/);
         assert.match(notes[1],/137 packets/);
         assert.match(await q('gi-advice').innerText(),/last complete packet/);
+        await q('gi-plan-toggle').tap();
+        assert.equal(await q('gi-measured').textContent(),notes[0]);
+        assert.match(await q('gi-question').innerText(),/incomplete packet/);
+        assert(await q('gi-plan').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+        assert(await q('gi-rates').isHidden(),'TS counters alone cannot justify an encoding trial');
+        await q('gi-pick').selectOption('1');
+        assert.equal(await q('gi-measured').textContent(),notes[1]);
+        assert.match(await q('gi-question').innerText(),/PCR spacing/);
+        const before=await q('auto-mux').isChecked();
+        await q('gi-settings').tap();
+        await q('options-view').waitFor();
+        assert.match(await q('setup-proposal').textContent(),/TS on/);
+        assert.match(await q('setup-request').inputValue(),/TS packets/);
+        assert(!/137|37|synthetic/.test(await q('setup-request').inputValue()));
+        await q('setup-request').fill('Audio only');
+        assert.match(await q('setup-proposal').textContent(),/TS off/);
+        await q('options-close').tap();
+        assert.equal(await q('auto-mux').isChecked(),before,'review must not apply switches');
+        assert.equal(await q('gi-measured').textContent(),notes[1]);
+        await q('gi-plan-toggle').tap();
+        assert(await q('gi-plan').isHidden());
         const clocks=await explain('What was the PCR timing and clock spacing?');
         assert.deepEqual(clocks,[notes[1],notes[0]]);
         assert.match(await q('gi-advice').innerText(),/PCR spacing/);
@@ -118,6 +160,8 @@ async function test(url,type) {
         if(out) {await q('gi-review').scrollIntoViewIfNeeded();await page.screenshot({path:join(out,type.name()+'-report.png')});}
         await q('gsi-question').fill('Tell me about the transport clock');
         assert.match(await q('gi-advice').innerText(),/Question changed/);
+        assert(await q('gi-plan-toggle').isHidden());
+        assert.equal(await q('gi-measured').textContent(),'');
         assert.equal(await q('gi-notes').textContent(),'');
         await q('ts-scan-a').setInputFiles({name:'whole.ts',mimeType:'video/mp2t',buffer:buffer.subarray(0,136*188)});
         await q('report-mux-a').filter({hasText:/136 packets/}).waitFor({state:'attached'});
@@ -140,7 +184,7 @@ async function test(url,type) {
         assert.equal(await page.evaluate(async()=>(await indexedDB.databases()).some(d=>d.name==='ensomnia-gsi-tinybert-v1')),false);
         assert.equal(requests.length,2);
         assert.deepEqual(issues,[]);
-        console.log('PASS',type.name(),'install, cache reuse, measured evidence, two questions, removal and privacy');
+        console.log('PASS',type.name(),'install, cache reuse, cancel and restart, editable experiment, measured evidence, removal and privacy');
     } finally { await browser.close(); }
 }
 (async()=>{

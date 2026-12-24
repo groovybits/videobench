@@ -1,17 +1,17 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes, nativeNoteKey, nativeNotes } from './experiment.js?v=evidence030';
-import { mountBrowserModel } from './gsi-browser.js?v=gsi030';
-import { mountLocalService, mountPairedService } from './report-model.js?v=evidence030';
-import { suggestedChecks } from './transport-ai.js?v=audio020';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes, nativeNoteKey, nativeNotes } from './experiment.js?v=studio03';
+import { mountBrowserModel } from './gsi-browser.js?v=studio03';
+import { mountLocalService, mountPairedService } from './report-model.js?v=studio03';
+import { suggestedChecks } from './transport-ai.js?v=studio03';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
-import { example, demoTones } from './demo.js?v=tones1';
+import { example, demoTones } from './demo.js?v=studio03';
 import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gsi030';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
 import { mountConsole, readout } from './console.js?v=evidence030';
-import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=stable020';
-import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio022';
+import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder } from './result-store.js?v=studio03';
+import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio03';
 import { mountVmaf } from './quality.js?v=stable020';
 import { loadFeed, validateFeedURL } from './feed.js';
 
@@ -309,6 +309,8 @@ function reset(message, help = '') {
     display('position', 'Pair —');
 }
 function choose(side, file, remote = false) {
+    $('tape-review').hidden=true;
+    $('tape-review').replaceChildren();
     // A fresh selection invalidates even a same-name, same-size replacement.
     if (side === 'a') referenceSelection = !remote && file instanceof File ? {file} : null;
     if (desktop && remote) $('picture-on').checked=false;
@@ -1481,14 +1483,26 @@ $('gap-model').onclick=async()=>{
     }
 };
 
-let guideRevision=0;
+let guideRevision=0, guideJob=null;
 const localService=nativeNotes ? null : mountLocalService($,refreshGuide,nativeNoteKey);
 const pairedService=mountPairedService($,nativeNoteKey);
 const browserModel=mountBrowserModel($,nativeNoteKey);
+const findingPlan=mountFindingPlan($,goal=>{
+    if(task || extraOptions.open) {
+        feedback('Finish the current task before editing checks.');
+        return;
+    }
+    $('options-open').click();
+    if(!extraOptions.open) return;
+    setupRequest.value=goal;
+    previewChecks();
+    setupRequest.focus({preventScroll:true});
+    setupRequest.scrollIntoView({block:'nearest'});
+});
 function refreshGuide(hint) {
-    localService?.cancel();
-    pairedService?.cancel();
     ++guideRevision;
+    guideJob?.abort();
+    findingPlan.clear();
     $('gi-notes').replaceChildren();
     $('gi-status').textContent='';
     $('gi-review').hidden=!trial.saved && !result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
@@ -1534,8 +1548,7 @@ function openFinding({tab,side,kind,pair}) {
     focus.focus({preventScroll:true});
     focus.scrollIntoView({block:'nearest'});
 }
-async function explainReadings(event,rev) {
-    localService?.cancel();
+async function explainReadings(event,rev,signal) {
     const items=[], links=[];
     const add=(tab,text,action)=>{items.push(text);links.push({tab,...action});};
     const q=vmaf.summary();
@@ -1566,7 +1579,7 @@ async function explainReadings(event,rev) {
         add('ts',lead+(errors?errors+' mux errors. '+(event?
             'Peak section '+(event.bin+1)+' of '+d.errors.length+'. '+event.text:'Inspect the affected PIDs.')+
             ' A recording alone cannot prove network loss.':
-            'No mux errors counted. File timestamps cannot measure network arrivals.'),{side,kind:'mux'});
+            'No mux errors counted. '+(receiverSummary(side) || 'File timestamps cannot measure network arrivals.')),{side,kind:'mux'});
         if (d.tail) add('ts','Deck '+side.toUpperCase()+' ends with '+d.tail+' extra bytes. '+
             (meter.finding(side,'tail')?.text || 'Check the end of the recording.'),{side,kind:'tail'});
     }
@@ -1584,33 +1597,42 @@ async function explainReadings(event,rev) {
     const ollama=remote || $('gi-model').value==='ollama';
     const portable=$('gi-model').value==='tinybert';
     const assist=portable || ollama || $('gi-model').value==='local';
-    let source=remote?'private Ollama':ollama?'Ollama':'the on-device model';
+    let source=ollama?$('gi-model').selectedOptions[0].textContent:
+        (desktop || nativeNotes)?'Apple Intelligence':'the built-in browser model';
     let first=null;
     if (assist && items.length>=2) {
+        $('gi-cancel').hidden=false;
         status.textContent=portable?'Finding relevant notes with TinyBERT…':ollama?'Asking Ollama to choose the first check…':'Checking for an on-device text model…';
-        try {
+        const service=remote?pairedService:localService;
+        const canceled=new Promise(resolve=>signal.addEventListener('abort',()=>{
+            if(ollama)service?.cancel();
+            resolve(null);
+        },{once:true}));
+        async function rank() {
             if (portable) {
-                const choice=await browserModel.rank(items);
-                if (choice) {
-                    first=choice.index;
-                    source='TinyBERT · '+choice.backend;
-                }
-            } else if (ollama) first=await (remote?pairedService:localService)?.rank(items,event) ?? null;
-            else if (desktop || nativeNotes) first=await rankNativeNotes(items);
-            else if (globalThis.LanguageModel) {
-                const {prioritizeNotes}=await import('./transport-ai.js?v=audio020');
-                if(rev!==guideRevision)return;
+                const choice=await browserModel.rank(items,signal);
+                if (choice) source='TinyBERT · '+choice.backend;
+                return choice?.index;
+            }
+            if (ollama) return service?.rank(items,event);
+            if (desktop || nativeNotes) return rankNativeNotes(items,signal);
+            if (globalThis.LanguageModel) {
+                const {prioritizeNotes}=await import('./transport-ai.js?v=studio03');
+                if(signal.aborted)return null;
                 const model=globalThis.LanguageModel;
-                first=await prioritizeNotes(items,{
+                return prioritizeNotes(items,{
                     availability:()=>model.availability(modelOptions()),
                     create:settings=>model.create({...modelOptions(),...settings})
-                });
+                },signal);
             }
-        } catch { /* The measured notes are complete without inference. */ }
+        }
+        try {first=await Promise.race([rank(),canceled]);}
+        catch { /* The measured notes are complete without inference. */ }
     }
     if(rev!==guideRevision)return;
-    if (!Number.isInteger(first) || first<0 || first>=items.length) first=null;
-    status.textContent=first!==null?'First check selected by '+source+'. Measurements unchanged.':
+    if (signal.aborted || !Number.isInteger(first) || first<0 || first>=items.length) first=null;
+    status.textContent=signal.aborted?'Review canceled. Showing measured notes. Choose Explain results to try again.':
+        first!==null?'First check selected by '+source+'. Measurements unchanged.':
         assist && items.length<2?'One finding. '+(portable?'TinyBERT':'The model')+' was not needed to rank it.':
         portable?'TinyBERT could not prioritize these findings. Showing measured notes.':
         remote?'Private Ollama unavailable. Check pairing in Model settings. Showing measured notes.':
@@ -1620,6 +1642,7 @@ async function explainReadings(event,rev) {
     if(first!==null)order.unshift(...order.splice(first,1));
     $('gi-advice').textContent=guideAdvice[nativeNoteKey(items[order[0]])] || 'Open a finding to inspect its measurements.';
     $('gi-advice').hidden=false;
+    findingPlan.show(order.map(i=>items[i]));
     for(const i of order) {
         const li=document.createElement('li'), link=document.createElement('button');
         link.type='button';link.textContent=items[i];
@@ -1627,10 +1650,13 @@ async function explainReadings(event,rev) {
         li.append(link);list.append(li);
     }
 }
+$('gi-cancel').onclick=()=>guideJob?.abort();
 $('gi-read').onclick=async event=>{
     const button=$('gi-read');
     if (button.disabled) return;
     const rev=++guideRevision, response=$('gi-response');
+    const controller=guideJob=new AbortController();
+    findingPlan.clear();
     if (document.activeElement===$('gsi-question')) $('gsi-question').blur();
     button.disabled=true;
     button.textContent='Checking…';
@@ -1638,7 +1664,7 @@ $('gi-read').onclick=async event=>{
     $('gi-advice').hidden=true;
     $('gi-status').hidden=false;
     $('gi-status').textContent='Reviewing measurements…';
-    try { await explainReadings(event,rev); }
+    try { await explainReadings(event,rev,controller.signal); }
     catch {
         if (rev===guideRevision) {
             $('gi-notes').replaceChildren();
@@ -1646,6 +1672,8 @@ $('gi-read').onclick=async event=>{
             $('gi-status').textContent='Could not review these measurements. Open the report below or try Explain results again.';
         }
     } finally {
+        guideJob=null;
+        $('gi-cancel').hidden=true;
         button.disabled=false;
         button.textContent='Explain results';
         // Tapping a button in mobile WebKit can leave focus on the report
@@ -1699,7 +1727,7 @@ async function explainMux(side,d) {
     const requested=$('ai-backend').value;
     let text='Local model unavailable.';
     try {
-        const {triageTransport}=await import('./transport-ai.js?v=audio020');
+        const {triageTransport}=await import('./transport-ai.js?v=studio03');
         if(patternToken[side]!==token)return;
         const data=await triageTransport({packets:d.packets,errors:d.errors},requested);
         if (data?.label==='clear') text='No mux errors counted. No error pattern to check.';
@@ -1720,15 +1748,25 @@ function refreshPatterns() {
     for(const side of sides) explainMux(side,muxReadings[side]);
 }
 $('auto-ai').onchange=$('ai-backend').onchange=refreshPatterns;
-function reportTransport(side,d) {
-    explainMux(side,d);
-    muxReadings[side]=d;
+function receiverSummary(side) {
+    const r=meter.timing(side);
+    if(!r)return '';
+    return r.mode.toUpperCase()+' · '+r.accepted.toLocaleString()+' datagrams'+
+        (r.iat.intervals?' · Peak IAT '+(r.iat.max_ns/1e6).toFixed(2)+' ms':' · No measured interval');
+}
+function renderMuxLine(side,d) {
     const title=side.toUpperCase()+' · TS · ';
     const text=!d?'':d.pending?'Reading packets…':d.failed?'Scan unavailable · Check MPEG-TS':
         (d.original || !desktop?'Original · ':'Scan only · ')+d.programs+' programs · '+d.pids+' PIDs · '+
         d.packets.toLocaleString()+' packets · '+d.cc+' CC · '+d.tei+' TEI · '+d.crc+' CRC · '+d.invalid+
         ' malformed'+(d.tail?' · '+d.tail+' trailing bytes':'');
-    reportLine('report-mux-'+side,text && title+text,'ts');
+    const timing=d?.packets && receiverSummary(side);
+    reportLine('report-mux-'+side,text && title+text+(timing?' · '+timing:''),'ts');
+}
+function reportTransport(side,d) {
+    explainMux(side,d);
+    muxReadings[side]=d;
+    renderMuxLine(side,d);
     if (d?.packets) programOptions(side,d);
     else if (d?.failed && !desktop && packetOnly[side] && !files[side])
         status('Deck '+side.toUpperCase()+' · Cannot read the program map. Check MPEG-TS for details.',true);
@@ -1821,6 +1859,10 @@ async function afterMeasurement(data,inspect) {
 }
 const meter = mountPacketMonitor(desktop, {
     onReading:reportTransport,
+    onTiming:()=>{
+        for(const side of sides)if(muxReadings[side]?.packets)renderMuxLine(side,muxReadings[side]);
+        refreshGuide('Receiver evidence changed.');
+    },
     getResult: () => result,
     seek: i => { player.stop(); visit(i); }
 });
@@ -2276,16 +2318,21 @@ async function captureVisible(signal, id, read) {
     }
 }
 
+// Associate only the two File objects from a verified TapeDeck export. A
+// replaced deck or a similarly named manual selection is a different pair.
+const queuePairs=new WeakMap();
 // A single outstanding I420 frame from the same FFmpeg worker used by VMAF.
 // No HTML video clock, intermediate movie, WebCodecs or external media URL.
-async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress}={}) {
+async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress,queue=false}={}) {
     check(signal);
     if (!(file instanceof File) || file.size<3*188 || file.size>EQUALITY_BYTES)
         throw new ClipError('Choose one local TS recording up to 256 MiB.');
-    const head=new Uint8Array(await file.slice(0,3*188).arrayBuffer());
-    check(signal);
-    if (file.size%188 || ![0,188,376].every(i=>head[i]===0x47))
-        throw new ClipError('Choose a complete recording with 188-byte TS packets.');
+    if (!queue) {
+        const head=new Uint8Array(await file.slice(0,3*188).arrayBuffer());
+        check(signal);
+        if (file.size%188 || ![0,188,376].every(i=>head[i]===0x47))
+            throw new ClipError('Choose a complete recording with 188-byte TS packets.');
+    }
     const endUs=span==null ? Infinity : startUs+Math.round(span*1e6);
     if (!Number.isSafeInteger(startUs) || startUs<0 ||
         (span!=null && (!Number.isSafeInteger(endUs) || endUs<=startUs)))
@@ -2391,15 +2438,15 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         // from the final interval without modifying any observed timestamp.
         const durationUs=frame.end ? previous+lastStep : previous;
         const truncated=startUs>0 || !frame.end || endUs<durationUs;
-        const metadata={width,height,originUs,ts:true,assumed709,durationEstimated:true,
+        const metadata={width,height,originUs,...(queue?{queue:true}:{ts:true}),assumed709,durationEstimated:true,
             duration:durationUs/1e6,analysisDuration:(Math.min(endUs,durationUs)-startUs)/1e6,
-            mime:'video/mp2t',bytes:file.size,remote:false,seek:false,overview:false,
+            mime:queue?'video/mp4':'video/mp2t',bytes:file.size,remote:false,seek:false,overview:false,
             decoded,retained:samples.length};
         return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
     } finally { worker.terminate(); }
 }
 
-async function localClips(signal, starts, inspect, job = {}) {
+async function localClips(signal, starts, inspect, job = {}, playbackOnly=false) {
     const clips = [];
     let key;
     let identical = false;
@@ -2409,6 +2456,11 @@ async function localClips(signal, starts, inspect, job = {}) {
     const pairedScan=!!job.nativeJob && !inspect && sides.some(side=>scanMode(side)!=='off');
     if (pairedScan && sides.some(side=>fromURL[side]))
         throw new ClipError('Choose local files on both decks to compare fields, or inspect the decks separately.');
+    // MP4 sample duration can end at the final PTS. Mixing the playback
+    // clock and a direct decoder then loses the tail and can mix color
+    // conversions. Read both on the same bounded decoder or retry both.
+    const queue=!playbackOnly && !desktop && queuePairs.get(files.a)?.has(files.b) &&
+        sides.every(s=>!fromURL[s] && files[s].size<=EQUALITY_BYTES && starts[s]<300000000);
     for (const side of sides) {
         const id = side.toUpperCase();
         const file = files[side];
@@ -2419,8 +2471,8 @@ async function localClips(signal, starts, inspect, job = {}) {
         const isTS=!desktop && !fromURL[side] && recordings[side]?.video===file;
         const mime=isTS?'video/mp2t':await readHeader(file, id, signal);
         check(signal);
-        if (!isTS && file.type !== mime) files[side] = file.slice(0, file.size, mime);
-        if (side === 'a' && referenceSelection) {
+        if (!isTS && !queue && file.type !== mime) files[side] = file.slice(0, file.size, mime);
+        if (side === 'a' && referenceSelection && !queue && !playbackOnly) {
             key = referenceKey(starts.a, inspect, mime, job, pairedScan);
             const cached = await takeReference(key, signal);
             check(signal);
@@ -2438,12 +2490,13 @@ async function localClips(signal, starts, inspect, job = {}) {
                 break;
             }
         }
-        if (isTS) {
+        if (isTS || queue) {
             try {
-                const clip=await tsPreview(file,{startUs:starts[side],span:$('span').valueAsNumber || null,
+                if (queue && mime!=='video/mp4') throw new ClipError('Use browser playback for this file.');
+                const clip=await tsPreview(file,{queue,startUs:starts[side],span:$('span').valueAsNumber || null,
                     expected:inspect ? undefined : clips[0]?.aspect, signal,
                     progress:(n,us)=>{
-                        display('placeholder','Decoding TS '+id+' · '+n+' pictures');
+                        display('placeholder',(queue?'Decoding tape ':'Decoding TS ')+id+' · '+n+' pictures');
                         display('help',(us/1e6).toFixed(1)+' s · Local decoder');
                     }});
                 check(signal);
@@ -2451,6 +2504,11 @@ async function localClips(signal, starts, inspect, job = {}) {
                 continue;
             } catch (error) {
                 check(signal);
+                if (queue) {
+                    clips.length=0;
+                    display('help','Switching both decks to browser playback…');
+                    return localClips(signal,starts,inspect,job,true);
+                }
                 throw new ClipError(id+' · '+error.message);
             }
         }
@@ -2470,7 +2528,7 @@ async function localClips(signal, starts, inspect, job = {}) {
         }
         // Keep the preview request attached to this deck through slow retries
         // and seek fallback. No sample or clock is carried across attempts.
-        const preview = trustedPreview && $('avc-control').checked && !fromURL[side] &&
+        const preview = !playbackOnly && trustedPreview && $('avc-control').checked && !fromURL[side] &&
             mime === 'video/mp4' && file.size <= 256*1024*1024 ? {attempted:false} : null;
         for (const seek of [false, true]) {
             if (seek) {
@@ -2918,7 +2976,8 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
-        ...sides.map((side,i)=>result.metadata?.[i]?.ts ? side.toUpperCase()+' · TS preview · Last picture duration estimated.'+
+        ...sides.map((side,i)=>result.metadata?.[i]?.ts || result.metadata?.[i]?.queue ?
+            side.toUpperCase()+(result.metadata[i].ts?' · TS':' · TapeDeck')+' preview · Last picture duration estimated.'+
             (result.metadata[i].assumed709?' Missing color tags. Preview assumes limited BT.709.':'') : ''),
         ...sides.map((side,i) => result.metadata?.[i]?.scan ? side.toUpperCase()+' · '+scanSummary(result.metadata[i])+'. See Cadence for field timing.' : ''),
         result.metadata?.[0]?.reused ? 'Reused local A preview.' : '',
@@ -2973,7 +3032,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     show('gap-option',gaps.length>0);
     show('gi-gap',gaps.length>0);
     setReview(!demo && gaps.length>0);
-    display('identity', demo ? 'Robot demo' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
+    display('identity', demo ? 'Test card' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
     display('count', pairs.length);
     display('grid', width + ' × ' + height + ' previews');
     display('quality', psnr(mean));
@@ -2996,8 +3055,9 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     signals.show(result, i => { player.stop(); visit(i); });
     visit(afterGap);
     if(review && review.steps[0].pair==null)reviewVisit(0);
-    let note = demo ? 'Demo · A has 24 samples. B has less detail and skips sample 10. Use Loop and Play to repeat the scored sample.'
+    let note = demo ? 'Demo · Source timecode · 24 fps sampled at 8 Hz. B skips sample 10 (00:00:01:03). Choose Show gaps to inspect it.'
                     : result.metadata?.some(m=>m?.ts) ? 'TS decoder · Drag the divider or step through matched pairs.'
+                    : result.metadata?.some(m=>m?.queue) ? 'Local FFmpeg decoder · Drag the divider or step through matched pairs.'
                     : native ? 'Mac decoder · Drag the divider or step through matched pairs.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
     if (review) note='Show gaps includes unpaired pictures. Only verified pairs count toward scores. Drag the divider or step through pictures.';
@@ -3290,13 +3350,13 @@ async function run(demo, inspect = false) {
     if (demo) for (const side of sides) {
         choose(side,null);
         $('pick-'+side).classList.add('picked');
-        display('name-'+side,side==='a'?'Robot demo · Master':'Robot demo · Copy');
+        display('name-'+side,side==='a'?'Test card · Master':'Test card · Copy');
     }
     if(!demo)for(const side of sides){feedState[side].input.value='';feedState[side].box.open=false}
     const controller = new AbortController();
     task = {demo, controller, background: !!desktop && !demo};
     const {signal} = controller;
-    reset(demo ? 'Preparing the robot demo…' : 'Checking clips…');
+    reset(demo ? 'Preparing the moving test card…' : 'Checking clips…');
     status('Preparing local previews…');
     sync();
     if (!inspect && !demo) offerQuality();
@@ -3310,7 +3370,7 @@ async function run(demo, inspect = false) {
             status(message + ' · Cancel to leave the queue.');
         }, async () => {
             check(signal);
-            display('placeholder', demo ? 'Preparing the robot demo…' : 'Checking clips…');
+            display('placeholder', demo ? 'Preparing the moving test card…' : 'Checking clips…');
             status('Preparing local previews…');
             if (task.background && sides.some(side=>files[side] && !fromURL[side])) {
                 task.nativeJob = true;
@@ -4404,6 +4464,70 @@ function mountTapes() {
     // A paired tape uses the original A/B slots plus the other B file, so an
     // older reader can still load the active comparison. Never infer a run
     // from filenames, a draft recipe, or two manually selected files.
+    // The queue export is a local archive. Reopening must never start an
+    // encoder, create a live score or change the current pair on a bad import.
+    function renderReceipt(review,settings) {
+        const box=$('tape-review');
+        const details=el('details','');
+        const preview=settings.preview;
+        const line=preview?coverageLine(preview):'no saved comparison';
+        details.append(el('summary','TapeDeck · '+review.variant+' · '+line));
+        details.append(el('p','Saved cues · A '+settings.startMs[0]/1000+' s · B '+settings.startMs[1]/1000+
+            ' s · '+(settings.lengthMs==null?'to end':settings.lengthMs/1000+' s')+'. Compare to measure the open files.'));
+        if(preview) {
+            const flags=[preview.seek?'Approximate seek times':'',
+                ...['skipped','partial','truncated'].filter(k=>preview[k].some(Boolean))
+                    .map(k=>k+' on '+sides.filter((s,i)=>preview[k][i]).join(', ').toUpperCase())].filter(Boolean);
+            if(flags.length) details.append(el('p','Capture notes · '+flags.join(' · ')));
+        }
+        details.append(el('strong','Encoding history · '+review.tracks.length+' variants'));
+        for(const [i,t] of review.tracks.entries()) {
+            const settings=review.recipe?.variants[i];
+            const row=[t.id===review.variant?t.id+' · open':t.id,
+                settings?.bitrate_kbps?settings.bitrate_kbps+' kb/s':settings?.crf!=null?'CRF '+settings.crf:null,
+                settings?.preset,t.codec,t.width && t.height?t.width+' × '+t.height:null,
+                t.frames?t.frames+' frames':null,(t.bytes/1048576).toFixed(2)+' MiB',
+                t.attempts?t.attempts+' attempt'+(t.attempts===1?'':'s'):null].filter(Boolean);
+            details.append(el('p',row.join(' · ')));
+        }
+        if(review.history.length)details.append(el('p','Saved reviews · '+
+            review.history.map(h=>h.variant+' ('+h.pairs+' pairs)').join(' · ')));
+        details.append(el('small','Tape '+review.tape_id.slice(0,12)+' · Both open files match this export. Other tracks are listed from the receipt.'));
+        box.replaceChildren(details);
+        box.hidden=false;
+    }
+    const picker=$('library-files'), folder=$('library-folder');
+    $('library-open').hidden=!!desktop;
+    $('library-pick').onclick=()=>picker.click();
+    $('library-browse').hidden=!('webkitdirectory' in folder);
+    $('library-browse').onclick=()=>folder.click();
+    for(const input of [picker,folder])input.onchange=()=>{
+        const chosen=Array.from(input.files);
+        input.value='';
+        if(!chosen.length || desktop)return;
+        work(async()=>{
+            message('Checking both recordings and the saved results locally…');
+            const ticket=++generation;
+            let verified;
+            try {
+                verified=await verifyTapeFolder(chosen);
+            } catch(error) {
+                message('Could not open that export. '+(error?.message || 'Choose both media files, Tape.json and Review.json together.'));
+                return;
+            }
+            if(ticket!==generation || !dialog.open || task)return;
+            const {tape,review,media}=verified;
+            const {settings}=tape;
+            const card={originalFiles:true,decks:'ab',title:'TapeDeck '+review.variant,
+                a:String(settings.startMs[0]/1000),b:String(settings.startMs[1]/1000),
+                span:settings.lengthMs==null?'':String(settings.lengthMs/1000)};
+            if(!await restore(media,card))return;
+            queuePairs.set(media.a,new WeakSet([media.b]));
+            renderReceipt(review,settings);
+            $('tab-report').click();
+            status('Reopened '+review.variant+' with verified files and saved cues. Open TapeDeck in Report for the recipe and previous measurements.');
+        });
+    };
     async function restore(media,card) {
         const run=card.run;
         let outputs;
@@ -4467,6 +4591,7 @@ function mountTapes() {
         if (recovered.length) notes.unshift('Original filename unavailable on '+recovered.join(' and ')+'.');
         status('Loaded '+card.title+'. '+(notes.length ? 'Saved preview · '+notes.join(' ')+' ' : '')+
             'Play or run a fresh analysis. Saved measurements stay on the shelf.');
+        return true;
     }
     function exportReport(card) {
         const link = el('a','');

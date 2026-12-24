@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=evidence030';
-import { packetFinding } from './packet-finding.js?v=evidence030';
+import { packetFinding } from './packet-finding.js?v=studio03';
 export { selectTransportVideo };
 
 // Display the native pair map only. Browser preview samples use different clocks.
@@ -1635,6 +1635,17 @@ export function readArrivalReport(text) {
     }
     const sum=key=>bins.reduce((n,b)=>n+b[key],0);
     valid(sum('datagrams')===r.accepted && sum('ts_packets')===r.ts_packets && sum('intervals')===iat.intervals);
+    if (r.sample_sha256!==undefined) {
+        valid(typeof r.sample_sha256==='string' && /^[0-9a-f]{64}$/.test(r.sample_sha256) &&
+            r.stop!=='progress' && int(r.sample_bytes,188,32*mib) && r.sample_bytes===188*r.ts_packets &&
+            iat.intervals===r.accepted-1);
+        let prior=false;
+        for(const b of bins) {
+            valid((b.ts_packets===0)===(b.datagrams===0) && b.ts_packets<=b.datagrams*348);
+            valid(b.intervals===b.datagrams-Number(!prior && b.datagrams>0));
+            if(b.datagrams)prior=true;
+        }
+    }
     const hist=iat.histogram;
     if (hist!==undefined) {
         valid(Array.isArray(hist.upper_ns) && hist.upper_ns.length===arrivalEdges.length &&
@@ -1645,12 +1656,55 @@ export function readArrivalReport(text) {
     return r;
 }
 
-function mountArrivals(el) {
+// Each clock bin owns the contiguous TS packets accepted in that 250 ms
+// window. Do not interpolate timestamps, use the PCR clock or infer loss.
+export function arrivalWindow(r,packet) {
+    if(!r || !int(packet,0,r.ts_packets-1)) return null;
+    let end=0;
+    for(const [index,b] of r.timeline.bins.entries()) {
+        end+=b.ts_packets;
+        if(packet>=end) continue;
+        const label=(index/4).toFixed(2)+'–'+((index+1)/4).toFixed(2)+' s';
+        return {index,first:end-b.ts_packets,last:end-1,
+            text:'Receiver '+label+' · '+(b.intervals?'peak IAT '+arrivalMs(b.max_ns):'no timed interval')+
+                (int(b.rtp_gap_slots,1,Number.MAX_SAFE_INTEGER)?' · '+b.rtp_gap_slots+' RTP sequence gaps':'')+'.'};
+    }
+    return null;
+}
+
+function mountArrivals(el,jobs,changed) {
     const input=el('arrival-file'), report=el('arrival-report'), status=el('arrival-status');
-    if (!input) return;
-    let generation=0;
+    if (!input) return {sync(){},show(){}};
+    let generation=0, current=null;
+    const binding=el('arrival-binding');
+    function sync() {
+        const matched=[];
+        for(const [side,job] of Object.entries(jobs)) {
+            if(!job?.data) continue;
+            job.arrival=current?.sample_sha256 && current.sample_sha256===job.hash &&
+                current.ts_packets===job.data.packets && !job.head && !job.data.tail_bytes ? current : null;
+            if(job.arrival)matched.push(side.toUpperCase());
+        }
+        binding.hidden=!current;
+        binding.textContent=!current?'':matched.length?'Recording verified · Deck '+matched.join(' and ')+
+            '. Select a packet section or follow a finding to locate its arrival window.':
+            !current.sample_sha256?'Independent timing only. This report has no recording fingerprint.':
+            'Independent timing. Scan the original matching TS file to link it.';
+    }
+    function show(job,packet) {
+        const window=arrivalWindow(job?.arrival,packet);
+        const slider=el('arrival-slider');
+        if(window && !report.hidden && slider.oninput) {
+            slider.value=String(window.index);
+            slider.oninput();
+        }
+        return window;
+    }
     const clear=()=>{
         ++generation;
+        current=null;
+        sync();
+        changed();
         input.value='';
         report.hidden=true;
         el('arrival-buckets').replaceChildren();
@@ -1658,6 +1712,9 @@ function mountArrivals(el) {
         status.textContent='Open a UDP or RTP receiver report. Plain TS files do not record network arrivals.';
     };
     const draw=r=>{
+        current=r;
+        sync();
+        changed();
         const {iat,timeline:{bins}}=r;
         status.textContent=r.mode.toUpperCase()+' · '+r.accepted.toLocaleString()+' datagrams · '+
             r.ts_packets.toLocaleString()+' TS packets'+(r.stop==='progress'?' · Partial capture':'');
@@ -1711,6 +1768,15 @@ function mountArrivals(el) {
             buckets.append(line);
         });
     };
+    window.addEventListener('studio-arrival',({detail})=>{
+        if(typeof detail!=='string' || detail.length>65536) return;
+        try {
+            const r=readArrivalReport(detail);
+            clear();
+            draw(r);
+            el('arrivals').open=true;
+        } catch { status.textContent='Could not read the receiver timing. The TS can still be inspected.'; }
+    });
     el('arrival-open').onclick=()=>input.click();
     el('arrival-clear').onclick=clear;
     document.getElementById('clear')?.addEventListener('click',clear);
@@ -1730,12 +1796,17 @@ function mountArrivals(el) {
             status.textContent='Cannot read this report. Choose transport-iat/1 JSON or JSON Lines up to 4 MiB.';
         }
     };
+    return {sync,show};
 }
 
-export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onReading=()=>{}}={}) {
+export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onReading=()=>{}, onTiming=()=>{}}={}) {
     const el=id=>document.getElementById('ts-'+id);
-    mountArrivals(el);
     const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
+    const arrivals=mountArrivals(el,jobs,()=>{
+        unmark();
+        if(jobs[active]?.data)display();
+        onTiming();
+    });
     const program=el('program'), stream=el('stream');
     const detail=el('finding');
     let marked=null, markedResult=null;
@@ -1820,7 +1891,8 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             const found=row.points[index];
             const field=result.sequences[i][index]?.origin?.field;
             row.line.textContent=(index==null?'':('Sample '+(index+1)+(field?' · '+field:'')+' · '))+
-                (found?'PTS '+found.pts+' · Packet '+found.packet+' · Byte '+found.byte:'Packet unavailable');
+                (found?'PTS '+found.pts+' · Packet '+found.packet+' · Byte '+found.byte:'Packet unavailable')+
+                (found?' '+(arrivalWindow(jobs[sides[i]]?.arrival,found.packet)?.text??''):'');
         }
     }
     function refresh() {
@@ -1989,7 +2061,11 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             const n=d.bins[index], first=Math.ceil(index*d.packets/d.bins.length);
             const label='Section '+(index+1)+'/'+d.bins.length+' · '+
                 (n?'Packets '+first+'–'+(first+n-1)+(d.errors[index]?' · '+d.errors[index]+' mux errors':''):'No packets');
-            el('bin').textContent=label;
+            const start=n && arrivalWindow(job.arrival,first), end=n && arrivalWindow(job.arrival,first+n-1);
+            const timing=start?(start.index===end.index?start.text:
+                'Receiver '+(start.index/4).toFixed(2)+'–'+((end.index+1)/4).toFixed(2)+' s (multiple windows).'):'';
+            el('bin').textContent=label+(timing?' · '+timing:'');
+            if(start)arrivals.show(job,marked?.bin===index?marked.packet:first);
             section.setAttribute('aria-valuetext',label);
             mixer.setAttribute('aria-label',el('traces').textContent+' · '+rows.length+
                 ' PIDs by packet position. '+label);
@@ -2066,7 +2142,9 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         note.textContent='Latest program map. Packet counts, CC errors and TEI flags cover the recording. '+
             (rate?'TS rates use PCR packets '+rate.first+'–'+rate.last+' ('+rate.samples+' samples). ':
                 'Rates need three consecutive PCR samples up to 100 ms apart. ')+
-            'PCR spacing measures the encoded clock. Plain TS has no network arrival times (IAT).';
+            'PCR spacing measures the encoded clock. '+(job.arrival?
+                'Receiver timing comes from the report linked to this exact recording.':
+                'Plain TS has no network arrival times (IAT).');
         pidMap.replaceChildren(title,rows,note);
         if (retain) rows.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
     }
@@ -2147,7 +2225,15 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     stream.onchange=()=>{unmark();const job=jobs[active];job.pid=Number(stream.value);draw(job);};
 
     function finding(side,kind) {
-        return packetFinding(side,jobs[side],getResult(),kind);
+        const job=jobs[side], event=packetFinding(side,job,getResult(),kind);
+        if(!event || event.bin==null) return event;
+        const owners=job.data.programs.filter(p=>p.pcr===event.pid || p.pmt===event.pid ||
+            p.streams.some(t=>t.pid===event.pid));
+        if(owners.length && !event.text.includes('Program '))event.text+=' '+
+            (owners.length>1?'Shared by programs ':'Program ')+owners.map(p=>p.program).join(', ')+'.';
+        const match=arrivalWindow(job.arrival,event.packet);
+        if(match)event.text+=' '+match.text;
+        return event;
     }
     function inspect(side,kind) {
         const job=jobs[side];
@@ -2167,6 +2253,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         display();
         if(!marked)return el('meter-note');
         if(marked.pair!=null)seek(marked.pair);
+        if(arrivals.show(job,marked.packet))el('arrivals').open=true;
         detail.hidden=false;
         detail.textContent='Deck '+side.toUpperCase()+' · '+
             (marked.bin==null?'':'Section '+(marked.bin+1)+' of '+job.data.errors.length+' · ')+marked.text;
@@ -2176,11 +2263,12 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     async function scan(side,file,selection) {
         unmark();
         const job=jobs[side]={note:'Reading transport packets…'};
+        arrivals.sync();
         active=side;display();
         onReading(side,{pending:true});
         try {
             const original=!!selection;
-            let size=file.size, offset=0, grant, meter;
+            let size=file.size, offset=0, grant, meter, captured;
             if(original && !await selection)throw Error('Choose the recording again from the source deck.');
             do {
                 if(jobs[side]!==job)return;
@@ -2206,6 +2294,11 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 const head=job.head??0;
                 meter??=createPacketMeter(size-head);
                 if(!bytes.length)throw Error('Recording changed. Choose it again.');
+                // The receiver saves at most 32 MiB. Use the original packet
+                // bytes on both paths, never the remux for playback.
+                if(!offset && size<=32*mib && size%188===0 && !head && globalThis.crypto?.subtle)
+                    captured=new Uint8Array(size);
+                captured?.set(bytes,offset);
                 // Retain original byte coordinates even when a recording
                 // starts inside a packet. Never realign later corruption.
                 meter.push(bytes.subarray(Math.max(0,head-offset)));offset+=bytes.length;
@@ -2213,6 +2306,11 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 if(active===side)el('meter-note').textContent=side.toUpperCase()+' · '+job.note;
             } while(offset<size);
             const data=meter.finish();
+            if(captured && offset===size) {
+                const digest=await crypto.subtle.digest('SHA-256',captured).catch(()=>null);
+                if(jobs[side]!==job)return;
+                if(digest)job.hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+            }
             job.rates=meter.rates;
             job.byPID=new Map(data.pids.map(row=>[row.pid,row]));
             job.ranked=[...data.pids].sort((a,b)=>b.packets-a.packets||a.pid-b.pid);
@@ -2238,6 +2336,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         }
         if(jobs[side]!==job)return;
         const d=job.data;
+        arrivals.sync();
         onReading(side,d ? {packets:d.packets,programs:d.programs.length,pids:d.pids.length,cc:d.cc,
             videos:d.programs.flatMap(p=>p.streams.filter(t=>t.kind==='video').map(t=>({
                 program:p.program,pid:t.pid,codec:t.codec
@@ -2246,7 +2345,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         refresh();
         if(active===side)display();
     }
-    return {scan,update,finding,inspect,follow(side,track) {
+    return {scan,update,finding,inspect,timing:side=>jobs[side]?.arrival,follow(side,track) {
         const job=jobs[side];
         if (!job?.data || job.original) return;
         if(active===side)unmark();
@@ -2256,6 +2355,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     },reset(side) {
         unmark();
         jobs[side]=null;
+        arrivals.sync();
         onReading(side,null);
         refresh();
         if(!jobs[active])active=jobs.a?'a':'b';

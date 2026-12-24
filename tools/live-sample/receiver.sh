@@ -7,7 +7,8 @@ case "${1:-}" in
   tape) shift; exec python3 -IB -u /app/tools/queue-tape.py "$@" ;;
   --help|-h|'')
     echo 'VideoBench · player (default) | jobs | tape | viewer (output HTML) | self-test | receiver'
-    echo 'jobs init | worker | status | cancel · tape export | verify | open'
+    echo 'jobs init | worker | status | cancel | retry · tape export | verify | open'
+    echo 'player --variant-queue /jobs/NAME  monitor one initialized local sweep'
     echo 'srt | hls | rtsp  --connect --seconds 5 --output /work/sample.ts   (address on stdin)'
     echo 'udp | rtp  --listen IPv4:port --seconds 5 --sample /work/sample.ts [--progress yes]'
     echo 'self-test   generated SRT, UDP and RTP on loopback'

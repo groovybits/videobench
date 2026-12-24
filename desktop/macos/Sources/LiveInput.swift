@@ -140,7 +140,30 @@ final class LiveInput: ObservableObject {
     func open(packetsOnly: Bool) {
         guard let sample = sampleURL, let lease = sampleLease,
               let controller = owner?.appDelegate?.makeWindow() else { return }
-        controller.recording.prepare(sample, lease: lease, packetsOnly: packetsOnly)
+        controller.recording.prepare(sample, lease: lease, packetsOnly: packetsOnly, timing: report?.timingJSON)
+    }
+
+    func saveTiming() {
+        guard hasSample, let json = report?.timingJSON,
+              let window = owner?.window, window.attachedSheet == nil else { return }
+        let panel = NSSavePanel()
+        panel.title = "Save receiver timing"
+        panel.nameFieldStringValue = "Live sample.iat.json"
+        panel.message = "Keep this timing report with the saved TS. Open both in MPEG-TS to follow packet arrivals."
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let target = panel.url else { return }
+            do {
+                guard target.pathExtension.lowercased() == "json",
+                      try target.deletingLastPathComponent().resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true
+                else { throw CocoaError(.fileWriteInvalidFileName) }
+                try Data(json.utf8).write(to: target, options: .withoutOverwriting)
+                self?.warning = false
+                self?.message = "Timing saved. Keep the matching TS with it."
+            } catch {
+                self?.warning = true
+                self?.message = "Choose a new .json name on a local disk with free space."
+            }
+        }
     }
 
     func save() {
@@ -176,12 +199,14 @@ final class LiveRecording {
     private var pending: URL?
     private var packetsOnly = false
     private var waiting = false
-    func prepare(_ url: URL, lease: AnyObject, packetsOnly: Bool) {
+    private var timing: String?
+    func prepare(_ url: URL, lease: AnyObject, packetsOnly: Bool, timing: String? = nil) {
+        self.timing = timing
         self.lease = lease
         self.pending = url
         self.packetsOnly = packetsOnly
     }
-    func clear() { waiting = false; pending = nil; lease = nil }
+    func clear() { waiting = false; pending = nil; lease = nil; timing = nil }
     func loaded(_ owner: BenchWindow) {
         guard pending != nil, !waiting, let url = owner.web.url,
               owner.server.localPath(url) == "lab/videobench/index.html" else { return }
@@ -195,9 +220,12 @@ final class LiveRecording {
                 const timer = setTimeout(done, 5000);
                 window.addEventListener('groovytapeready', done);
             });
+            if (window.groovyTape && timingJSON) {
+                window.dispatchEvent(new CustomEvent('studio-arrival', { detail: timingJSON }));
+            }
             return !!window.groovyTape;
             """
-        owner.web.callAsyncJavaScript(ready, arguments: [:], in: nil, in: .page) { [weak self, weak owner] response in
+        owner.web.callAsyncJavaScript(ready, arguments: ["timingJSON": timing ?? ""], in: nil, in: .page) { [weak self, weak owner] response in
             guard let self, self.pending != nil, let owner else { return }
             guard case .success(let ok) = response, ok as? Bool == true,
                   owner.web.url == url, !owner.isLive else { self.refused(owner); return }
@@ -369,6 +397,10 @@ struct LivePanel: View {
                     Button("Inspect packets") { live.open(packetsOnly: true) }
                         .help("Read the raw TS, even without a playable program.")
                     Spacer()
+                    if live.report?.timingJSON != nil {
+                        Button("Save IAT…") { live.saveTiming() }
+                            .help("Save the arrival measurements for this recording.")
+                    }
                     Button("Save TS…") { live.save() }
                 }
                 .controlSize(.large).disabled(!live.hasSample)
@@ -377,7 +409,7 @@ struct LivePanel: View {
                     Button("Clear") { live.clear() }.controlSize(.large)
                         .disabled(live.running || (live.receipt == nil && live.report == nil && !live.warning))
                 }
-                Text("A new capture replaces this temporary sample. Save the TS to keep it. Open recordings stay available in their own windows.")
+                Text("Open a recording to see its timing. Save the TS and IAT before the next capture to keep both.")
                     .font(.callout).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
             }
             .padding(22).frame(maxWidth: 950).frame(maxWidth: .infinity)

@@ -75,7 +75,10 @@ export function mountPairedService($,noteKey) {
     let token=null, ranking=null, expiry;
     $('paired-setup').hidden=false;
     mode.addEventListener('change',()=>{notice.hidden=mode.value!=='paired';});
-    const cancel=()=>ranking?.abort();
+    const cancel=()=>{
+        ranking?.abort();
+        ranking=null;
+    };
     function reset(message) {
         cancel();
         clearTimeout(expiry);
@@ -147,6 +150,7 @@ export function mountPairedService($,noteKey) {
         if(keys.length<2 || keys.length>7 || !keys.every(k=>Object.hasOwn(names,k)))return null;
         const controller=ranking=new AbortController();
         const reply=await post('rank',{keys},token,controller);
+        if(ranking!==controller)return null;
         ranking=null;
         if(controller.signal.aborted)return null;
         if(reply?.failure===401 || reply?.failure===410)reset('Pairing expired. Restart the private server for a new code.');

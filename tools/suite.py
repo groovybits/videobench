@@ -91,7 +91,7 @@ def check(remote):
                 require(f'version = "{entry["version"]}"' in manifest and
                         f'name = "{entry["crate"]}"' in manifest, 'Wrong crate in ' + repo)
             if name == 'gallery':
-                require((path / 'VERSION').read_text().strip() == entry['version'], 'Incorrect Gallery version')
+                require((path / 'VERSION').read_text().strip() == entry['version'], 'Incorrect TapeDeck version')
         print(repo, rev, 'verified')
 
 

@@ -15,7 +15,8 @@ async function test() {
             viewport:{width:390,height:844},hasTouch:true,isMobile:true});
         const posts=[],issues=[];
         const url=base+'/videobench/';
-        let publicPage=true;
+        let publicPage=true,intercept;
+        const held=new Promise(resolve=>{intercept=resolve;});
         await context.route('**/*',route=>{
             const req=route.request(), target=new URL(req.url());
             if (target.protocol==='blob:') return route.continue();
@@ -27,6 +28,10 @@ async function test() {
                 posts.push(target.pathname);
                 if(target.pathname==='/videobench/_rank/') {
                     const body=req.postDataJSON();
+                    if (phase==='held rank') {
+                        intercept(route);
+                        return;
+                    }
                     if(JSON.stringify(body)!=='{"keys":["muxClear","tail"]}') issues.push('invalid rank payload');
                 }
             }
@@ -83,7 +88,15 @@ async function test() {
         assert(await q('paired-disclosure').isVisible());
         await q('gi-read').evaluate(el=>el.click());
         assert.equal(posts.length,2);
+        phase='held rank';
         await q('gi-read').click();
+        const stalled=await held;
+        await q('gi-cancel').click();
+        await q('gi-status').filter({hasText:/Review canceled/}).waitFor();
+        assert.match(await q('gi-notes').locator('li').first().innerText(),/137 packets/);
+        phase='retry';
+        await q('gi-read').click();
+        await stalled.abort().catch(()=>{});
         await q('gi-status').filter({hasText:/First check selected by/}).waitFor();
         assert.match(await q('gi-notes').locator('li').first().innerText(),/37 extra bytes/);
         phase='disconnect';
@@ -91,9 +104,9 @@ async function test() {
         await q('paired-disconnect').click();
         await status(/Disconnected\./);
         assert.equal(await q('gi-model').inputValue(),'standard');
-        assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/','/videobench/_rank/','/videobench/_unpair/']);
+        assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/','/videobench/_rank/','/videobench/_rank/','/videobench/_unpair/']);
         assert.deepEqual(issues,[]);
-        console.log('PASS WebKit static isolation, wrong code, pairing, approved category ranking and disconnect');
+        console.log('PASS WebKit static isolation, wrong code, pairing, cancel and retry, approved category ranking and disconnect');
     } finally {await browser.close();}
 }
 // Playwright action logs may contain typed input. Keep them off the console.

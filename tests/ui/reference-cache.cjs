@@ -25,7 +25,7 @@ const code = [
 const file = (data='a',type='video/mp4') => new File([data],'same.mp4',{type,lastModified:42});
 const noop = () => {};
 function bench(mac=false) {
-  const inputs = {span:{valueAsNumber:NaN}, 'avc-control':{checked:false}};
+  const inputs = {span:{valueAsNumber:NaN}, 'avc-control':{checked:false}, 'tape-review':{replaceChildren:noop}};
   const state = {loads:[], checks:[], headers:[], native:true, current:()=>true, widthB:2,
     tweak:noop, span:inputs.span, preview:inputs['avc-control'], starts:{a:0,b:0}};
   const image = width => ({width,height:width,data:new Uint8ClampedArray(width*width*4)});

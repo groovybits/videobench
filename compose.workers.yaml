@@ -2,10 +2,9 @@
 x-job: &job
   image: ${VIDEOBENCH_IMAGE:-localhost/ensomnia-videobench:local}
   build: .
-  network_mode: none
   read_only: true
   cap_drop: [ALL]
-  security_opt: [no-new-privileges:true]
+  security_opt: ["no-new-privileges:true"]
   pids_limit: 128
   tmpfs:
     - /tmp:rw,nosuid,nodev,noexec,size=64m
@@ -16,16 +15,26 @@ x-job: &job
 services:
   worker:
     <<: *job
-    command: ["jobs","worker","/jobs/${RUN_ID:-run01}"]
+    network_mode: none
+    command: ["jobs","worker","/jobs/${RUN_ID:-run01}","--idle-seconds","${WORKER_IDLE_SECONDS:-0}"]
     deploy:
       replicas: 2
   control:
     <<: *job
+    network_mode: none
     profiles: [tools]
     command: ["jobs","status","/jobs/${RUN_ID:-run01}"]
     volumes:
       - encodes:/jobs
       - ${JOB_INPUT:-./recordings}:/input:ro
       - ${JOB_OUTPUT:-./restored}:/output
+  studio:
+    <<: *job
+    profiles: [monitor]
+    ports:
+      - "127.0.0.1:${VIDEOBENCH_PORT:-8080}:8080"
+    environment:
+      VIDEOBENCH_PORT: "${VIDEOBENCH_PORT:-8080}"
+    command: ["player","--variant-queue","/jobs/${RUN_ID:-run01}"]
 volumes:
   encodes: {}

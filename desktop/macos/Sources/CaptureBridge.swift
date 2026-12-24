@@ -485,9 +485,16 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let side = data["side"] as? String ?? ""
         switch op {
-        case "modelAvailability", "rankNotes":
+        case "modelAvailability", "rankNotes", "cancelRank":
             guard let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
             else { reply(nil, "Unavailable"); return }
+            if op == "cancelRank" {
+                guard data.count == 1 else { reply(nil, "Unavailable"); return }
+                ranking?.cancel()
+                ranking = nil
+                reply(true, nil)
+                return
+            }
             if op == "modelAvailability" {
                 guard data.count == 1 else { reply(nil, "Unavailable"); return }
                 reply(NativeNoteModel.availability, nil)

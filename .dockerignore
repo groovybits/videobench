@@ -7,6 +7,11 @@ tools/*
 !tools/encode-variants.py
 !tools/framealign-lab
 !tools/variant-queue.py
+!tools/worker-panel/
+tools/worker-panel/*
+!tools/worker-panel/index.html
+!tools/worker-panel/panel.css
+!tools/worker-panel/panel.js
 !tools/queue-tape.py
 !lab/
 !lab/assets/
@@ -18,6 +23,7 @@ tools/*
 !lab/videobench/
 !lab/videobench/index.html
 !lab/videobench/tools.html
+!lab/videobench/lab-card.webp
 !lab/videobench/*.css
 !lab/videobench/*.js
 !lab/videobench/engine/

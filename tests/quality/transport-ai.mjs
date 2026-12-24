@@ -38,7 +38,20 @@ assert.equal(await prioritizeNotes(two,browser('{"id":"6"}')),null);
 assert.equal(await prioritizeNotes(two,browser('imagined score')),null);
 assert.equal(await prioritizeNotes(two,{availability:async()=>'downloadable',create:()=>assert.fail()}),null);
 assert.equal(disposed,3);
-console.log('PASS review only returns a valid evidence index and skips unavailable models.');
+const cancel=new AbortController();
+let started;
+const ready=new Promise(resolve=>{started=resolve;});
+const delayed=prioritizeNotes(two,{availability:async()=>'available',create:async()=>({
+    prompt(){started();return new Promise(()=>{});},
+    destroy(){disposed++;}
+})},cancel.signal);
+await ready;
+cancel.abort();
+assert.equal(await delayed,null);
+assert.equal(disposed,4);
+assert.equal(await prioritizeNotes(two,browser('{"id":"0"}')),0);
+assert.equal(disposed,5);
+console.log('PASS review validates evidence, skips unavailable models and releases an interrupted browser session before retry.');
 const {suggestedChecks}=await import('../../lab/videobench/transport-ai.js');
 assert.deepEqual(suggestedChecks('check audio sync and packet errors, skip VMAF').checks,
     {mux:true,audio:true,vmaf:false,ai:false});

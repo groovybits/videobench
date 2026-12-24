@@ -70,6 +70,11 @@ const result={sequences:[[samples[2],samples[0]],samples],metadata:[{decoded:2},
     pairs:[{reference:0,candidate:0},{reference:1,candidate:2}]};
 const b=packetFinding('b',job,result);
 assert.equal(b.pair,1);
+const sound={...result,audioTracks:[null,{start:0,duration:.1,sampleRate:1000,binFrames:50,
+    channels:[{rms:[0,.5]},{rms:[.5,0]}]}]};
+assert.match(packetFinding('b',{...job,audioPID:257},sound).text,/Audio PID 257 · rendered RMS at 0.080 s · -6.0 dBFS \/ silent/);
+assert.doesNotMatch(packetFinding('b',job,sound).text,/rendered RMS/);
+assert.doesNotMatch(packetFinding('b',{...job,audioPID:257},result).text,/rendered RMS/);
 assert.equal(b.byte,head+45*188);
 assert.match(b.text,/Program 202 .*sample 3 .*packet 44 .*PTS 97200/);
 assert.equal(packetFinding('a',job,result).pair,0);

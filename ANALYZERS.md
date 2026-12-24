@@ -41,6 +41,14 @@ Open **Report → GSI 🇺🇸** after checking a recording. Select a transport 
 
 When the report locates a peak in relative audio drift, follow it to **A/V sync** and listen around the indicated time. The closest matched picture is a place to investigate. It cannot prove lip sync within either recording.
 
+## Plan an experiment from a finding
+
+1. Choose **Report → GSI 🇺🇸 → Explain results → Plan an experiment**. The first finding follows the report order. Choose a different one to see the measurement, the question to test and what to compare. The plan works with **Measured notes** alone.
+2. Choose **Edit in Analyzers**. For example, a continuity error suggests checking the same program and PID in another capture. Change the suggested checks, read the switch preview and select **Apply settings** only if the proposal fits. Applying may start a transport scan. To discard unapplied edits, choose **Done**.
+3. A verified picture comparison can also offer **Edit two bitrates**. Inspect the cited preview pair and edit both targets. The largest RGB difference and the worst VMAF score can occur at different pictures. A packet error on its own cannot justify a bitrate test. Use **Review in Encode** before starting either copy. For [queue workers](tools/VARIANT-QUEUE.md), export the settings there and use the original master.
+
+**Cancel review** returns to the measured order. Choose **Explain results** to retry. Switching modes, editing a question or replacing measurements clears the previous finding list and its plan. A missing or unavailable model leaves the measured notes usable. A remote model request may finish on the paired computer after cancellation. Its late answer is discarded. No plan automatically runs an encode, updates a tape or sends measurements to a paired model.
+
 ## Listen across a gap
 
 Choose **Show gaps**, pick speaker **A** or **B** and press **Play**. The chosen soundtrack advances continuously even when only the opposite picture is available. After an edit, the displayed pair can move away from that audio clock. Pause and play at a paired picture to cue the sound to that point. A missing partner stays visible and never counts toward a quality score.

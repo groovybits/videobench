@@ -210,13 +210,21 @@ def encode(root, db, sweep, row, cfg, spec):
 
 def worker(root, db, sweep, args):
     cfg, specs = lab['validate_settings'](json.loads(sweep['recipe']))
+    idle_since = None
     while True:
         row = claim(root, db, sweep, args.name)
         if not row:
-            if args.once or not db.execute("SELECT 1 FROM jobs WHERE state IN ('running','queued')").fetchone():
+            if args.once:
                 break
+            if db.execute("SELECT 1 FROM jobs WHERE state IN ('running','queued')").fetchone():
+                idle_since = None
+            else:
+                idle_since = idle_since or time.monotonic()
+                if time.monotonic() - idle_since >= args.idle_seconds:
+                    break
             time.sleep(0.25)
             continue
+        idle_since = None
         emit(event='claimed', id=row['id'], worker=args.name, attempts=row['attempts'])
         try:
             encode(root, db, sweep, row, cfg, specs[int(valid_id(row['id'])[2:])-1])
@@ -235,20 +243,86 @@ def worker(root, db, sweep, args):
     return int(bool(db.execute("SELECT 1 FROM jobs WHERE state='failed'").fetchone()))
 
 
+def change(db, action, variant, attempt=None):
+    # Recheck under the write lock. A stale click cannot stop a replacement
+    # worker or revoke a lease that already committed its publication.
+    if variant is not None:
+        valid_id(variant)
+    if action == 'cancel':
+        return db.execute("""UPDATE jobs SET state='cancelled', stage='cancelled',
+            deadline=NULL, token=NULL, error=NULL WHERE state IN ('running','queued')
+            AND stage!='publishing' AND (? IS NULL OR id=?)
+            AND (? IS NULL OR attempts=?)""", (variant, variant, attempt, attempt)).rowcount
+    if action != 'retry' or variant is None:
+        raise Problem('Choose one variant to retry.')
+    # Preserve the attempt count in the export. A manual restart after the
+    # automatic budget is spent authorizes one additional attempt only.
+    return db.execute("""UPDATE jobs SET state='queued', stage='retry', worker=NULL,
+        error=NULL, frame=0, progress=0 WHERE id=? AND state IN ('failed','cancelled')
+        AND (? IS NULL OR attempts=?)""", (variant, attempt, attempt)).rowcount
+
+
+def panel(root):
+    """Bind a local monitor to a single initialized queue. Never publish paths or receipts."""
+    path = root/'queue.sqlite3'
+    pinned = path.stat()
+    with closing(connect(root)) as db:
+        sweep = db.execute('SELECT recipe,attempts FROM sweep').fetchone()
+        if sweep is None:
+            raise Problem('Queue has not been initialized.')
+        recipe, _ = lab['validate_settings'](json.loads(sweep['recipe']))
+    ids = [f'VB{i+1:02d}' for i in range(len(recipe['variants']))]
+
+    def request(action, attempt):
+        operation, _, variant = action.partition('/')
+        if action != 'status':
+            if operation not in ('cancel','retry') or variant not in ids:
+                return 404, {}
+            if not re.fullmatch(r'[0-9]{1,9}', attempt or ''):
+                return 400, {}
+        if root.is_symlink() or path.is_symlink() or not os.path.samestat(pinned, path.stat()):
+            return 409, {'error':'changed'}
+        with closing(connect(root)) as db:
+            if action != 'status':
+                with write(db):
+                    if not change(db, operation, variant, int(attempt)):
+                        return 409, {'error':'stale'}
+            rows = [dict(row) for row in db.execute("""SELECT id,state,stage,attempts,
+                    frame,progress,deadline,worker,error FROM jobs ORDER BY id LIMIT 7""")]
+        if [row['id'] for row in rows] != ids:
+            return 409, {'error':'changed'}
+        for row, spec in zip(rows, recipe['variants']):
+            deadline = row.pop('deadline')
+            row['expired'] = bool(deadline and row['stage'] != 'publishing' and deadline <= time.time())
+            # Only render bounded, non-path worker labels. No exception strings:
+            # an OS error can contain a full private filename.
+            if not re.fullmatch(r'[A-Za-z0-9_-]{1,32}', row['worker'] or ''):
+                row['worker'] = None
+            error = row.pop('error')
+            row['reason'] = ('Lease expired' if error == 'Lease expired' else
+                             'Check input, encoder and free space' if error else None)
+            row['settings'] = spec
+        return 200, {'jobs':rows, 'attempt_limit':sweep['attempts'], 'seconds':recipe['seconds']}
+    return request
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
-    init, run, status, cancel = [commands.add_parser(x) for x in ('init', 'worker', 'status', 'cancel')]
-    for command in (init, run, status, cancel):
+    init, run, status, cancel, restart = [commands.add_parser(x) for x in ('init', 'worker', 'status', 'cancel', 'retry')]
+    for command in (init, run, status, cancel, restart):
         command.add_argument('queue', type=avc.local_path)
     init.add_argument('master', type=avc.local_path)
     init.add_argument('recipe', type=avc.local_path)
     init.add_argument('--attempts', type=int, choices=range(1, 11), default=3)
     init.add_argument('--lease-seconds', type=int, choices=range(2, 3601), metavar='2..3600', default=30)
-    run.add_argument('--once', action='store_true')
+    lifespan = run.add_mutually_exclusive_group()
+    lifespan.add_argument('--once', action='store_true')
+    lifespan.add_argument('--idle-seconds', type=int, choices=range(0,3601), metavar='0..3600', default=0)
     run.add_argument('--name', default=socket.gethostname())
     status.add_argument('--verify', action='store_true')
-    cancel.add_argument('--variant', choices=[f'VB{i:02d}' for i in range(1, 7)])
+    for command in (cancel, restart):
+        command.add_argument('--variant', choices=[f'VB{i:02d}' for i in range(1, 7)], required=command is restart)
     args = parser.parse_args()
     root = args.queue
     if args.action == 'init':
@@ -258,15 +332,13 @@ def main():
         sweep = db.execute('SELECT * FROM sweep').fetchone()
         if args.action == 'worker':
             return worker(root, db, sweep, args)
-        if args.action == 'cancel':
+        if args.action in ('cancel','retry'):
             with write(db):
                 publish(root, db)
                 if args.variant and not db.execute('SELECT 1 FROM jobs WHERE id=?', (args.variant,)).fetchone():
                     raise Problem('Unknown variant.')
-                count = db.execute("""UPDATE jobs SET state='cancelled', stage='cancelled',
-                    deadline=NULL, token=NULL WHERE state IN ('running','queued') AND (? IS NULL OR id=?)""",
-                                   (args.variant, args.variant)).rowcount
-            emit(event='cancelled', count=count)
+                count = change(db, args.action, args.variant)
+            emit(event='cancelled' if args.action == 'cancel' else 'requeued', count=count)
             return 0
         rows = [dict(row) for row in db.execute("""SELECT id,state,stage,attempts,worker,frame,progress,
                 deadline AS lease_expires_at,

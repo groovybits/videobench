@@ -4,8 +4,11 @@ import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+from pathlib import Path
+import runpy
 import secrets
 import signal
+import sqlite3
 import threading
 import time
 import webbrowser
@@ -96,6 +99,32 @@ def static_site():
     return assets
 
 
+def worker_panel(assets, directory):
+    # Supply an explicit, private sweep at startup. The browser never chooses
+    # the folder, uploads a master, starts a process or sees any recording.
+    tools = Path(__file__).resolve().parent
+    jobs = runpy.run_path(str(tools/'variant-queue.py'))
+    try:
+        panel = jobs['panel'](directory)
+    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError,
+            jobs['Problem'], argparse.ArgumentTypeError) as exc:
+        raise SystemExit('Choose a trusted, initialized local variant queue.') from exc
+    for name in ('index.html', 'panel.css', 'panel.js'):
+        path = tools/'worker-panel'/name
+        assets['/variants/' + name] = (TYPES[path.suffix], path.read_bytes())
+    assets['/variants/'] = assets['/variants/index.html']
+    mime, page = assets['/videobench/']
+    marker = b'<a href="https://ensomnia.net/lab/">Back to Labs '
+    if page.count(marker) != 1:
+        raise ValueError('Missing Labs navigation link')
+    page = page.replace(marker, b'<a href="/variants/" target="_blank" rel="noopener">Workers ')
+    page = page.replace(b'<p id="options-note">',
+                        b'<a href="/variants/" target="_blank" rel="noopener">Open encoder workers &#8599;</a>'
+                        b'<p id="options-note">')
+    assets['/videobench/'] = assets['/videobench/index.html'] = (mime, page)
+    return panel
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 10
 
@@ -145,6 +174,16 @@ class Handler(BaseHTTPRequestHandler):
         if 'Transfer-Encoding' in self.headers or self.headers.get_all('Content-Length') not in (None, ['0']):
             return self.reply(400)
         target = self.requestline.split()[1]
+        if target.startswith('/_variants/') and self.server.variants is not None:
+            attempts = self.headers.get_all('X-Variant-Attempt', [])
+            if len(attempts) > 1:
+                return self.reply(400)
+            try:
+                code, data = self.server.variants(target[len('/_variants/'):], self.headers.get('X-Variant-Attempt'))
+                payload = json.dumps(data, allow_nan=False).encode()
+            except (OSError, sqlite3.Error, TypeError, ValueError):
+                return self.reply(503)
+            return self.reply(code, payload)
         if target not in ('/_queue/join', '/_queue/poll', '/_queue/release', '/_queue/status'):
             return self.reply(404)
         tickets = self.headers.get_all('X-Job', [])
@@ -161,6 +200,7 @@ def main():
     parser.add_argument('--container', action='store_true',
                         help='Listen on all container interfaces. Publish to 127.0.0.1 only.')
     parser.add_argument('--jobs', type=int, default=os.getenv('VIDEOBENCH_JOBS', '1'))
+    parser.add_argument('--variant-queue', type=Path, help='Monitor and control one trusted, initialized sweep')
     parser.add_argument('--open', action='store_true', help='Open the workbench in a browser')
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
@@ -170,6 +210,7 @@ def main():
     if not 1 <= args.jobs <= 4:
         parser.error('--jobs must be between 1 and 4')
     assets = static_site()
+    variants = worker_panel(assets, args.variant_queue) if args.variant_queue else None
     address = '0.0.0.0' if args.container else '127.0.0.1'
     with ThreadingHTTPServer((address, args.port), Handler) as server:
         port = args.public_port or server.server_port
@@ -177,6 +218,7 @@ def main():
         if port == 80:
             server.hosts.update(('127.0.0.1', 'localhost'))
         server.jobs = Jobs(args.jobs)
+        server.variants = variants
         server.assets = assets
         url = f'http://127.0.0.1:{port}/videobench/'
         try:

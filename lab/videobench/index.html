@@ -34,20 +34,20 @@
 <meta name="twitter:description" content="Compare video encodes frame by frame, measure VMAF and check A/V drift. Inspect MPEG-TS timing, captions and metadata in Perception Studio.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-preview-v3.jpg">
 <meta name="twitter:image:alt" content="VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","isPartOf":{"@type":"SoftwareApplication","name":"Ensomnia Labs Perception Studio"},"description":"Compare video encodes frame by frame, measure VMAF and check A/V drift. Inspect MPEG-TS timing, captions and metadata in Perception Studio.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.2","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-preview-v3.jpg","width":2400,"height":1260,"caption":"VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/videobench-preview-v3.jpg"},"headline":"VideoBench · Perception Studio | Ensomnia Labs","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export","Paired preview evidence and two-rate experiments"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","isPartOf":{"@type":"SoftwareApplication","name":"Ensomnia Labs Perception Studio"},"description":"Compare video encodes frame by frame, measure VMAF and check A/V drift. Inspect MPEG-TS timing, captions and metadata in Perception Studio.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.3.0","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-preview-v3.jpg","width":2400,"height":1260,"caption":"VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/videobench-preview-v3.jpg"},"headline":"VideoBench · Perception Studio | Ensomnia Labs","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export","Paired preview evidence and two-rate experiments"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=studio022">
+<link rel="stylesheet" href="./console.css?v=studio03">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=studio022"></script>
+<script type="module" src="./bench.js?v=studio03"></script>
 </head>
-<body data-playback-limit-seconds="0" data-player-build="0.2.2">
+<body data-playback-limit-seconds="0" data-player-build="0.3.0">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em><small class="lab-motto">The lab that never sleeps.</small></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><a id="player-version" href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0" title="View the 0.2.0 suite download">0.2.2</a></div><div class="bench-name"><h1 class="gvb">Video<span>Bench</span></h1><small class="bench-motto">Perception Studio</small></div></div>
+    <div><div class="eyebrow"><a id="player-version" href="https://github.com/groovybits/videobench/releases/tag/suite-v0.3.0" title="View the 0.3.0 suite download">0.3.0</a></div><div class="bench-name"><h1 class="gvb">Video<span>Bench</span></h1><small class="bench-motto">Perception Studio</small></div></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" title="Open TapeDeck to save or reopen local tests" aria-haspopup="dialog" aria-controls="tape-window">TapeDeck</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener" aria-label="Tools and setup">Tools<span> &amp; setup</span> ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
@@ -298,6 +298,7 @@
       <button id="delivery-open" type="button" aria-haspopup="dialog" aria-controls="delivery-view" disabled>Check export</button>
       <span id="blind-guide"></span>
     </div>
+    <div id="tape-review" hidden></div>
     <div id="report-run" aria-label="Two-encode experiment" hidden></div>
     <div id="quality-offer" role="group" aria-labelledby="offer-label" hidden>
       <span id="offer-label" aria-live="polite">Score both full files with VMAF?</span>
@@ -323,11 +324,24 @@
         <input id="gsi-question" type="text" maxlength="160" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" placeholder="Try “Why is the sound late?”">
       </label>
       <button class="console-key" type="button" id="gi-read" aria-controls="gi-answer">Explain results</button>
+      <button class="console-key" type="button" id="gi-cancel" hidden>Cancel review</button>
       <section id="gi-answer" aria-label="Review of measurements" hidden>
         <div id="gi-response" tabindex="-1" role="status" aria-atomic="true">
           <p id="gi-advice" hidden></p>
           <p id="gi-status"></p>
         </div>
+        <button class="console-key" type="button" id="gi-plan-toggle" aria-controls="gi-plan" aria-expanded="false" hidden>Plan an experiment</button>
+        <section id="gi-plan" aria-label="Experiment draft" hidden>
+          <label>Finding <select id="gi-pick" autocomplete="off"></select></label>
+          <div aria-live="polite">
+            <p id="gi-measured"></p>
+            <p id="gi-question"></p>
+            <p id="gi-method"></p>
+          </div>
+          <button class="console-key" type="button" id="gi-settings">Edit in Analyzers</button>
+          <button class="console-key" type="button" id="gi-rates" hidden>Edit two bitrates</button>
+          <small id="gi-limits"></small>
+        </section>
         <ol id="gi-notes"></ol>
       </section>
       <button class="console-key" type="button" id="gsi-quick">Install model · 6 MB</button>
@@ -365,6 +379,7 @@
             <button class="console-key" type="button" id="gi-save">Save with tape</button>
           </div>
           <p id="gi-recipe-note" role="status"></p>
+          <small>For a worker queue, choose Review in Encode → Export Mac / CLI settings. Use that recipe with the original master.</small>
         </div>
       </section>
     </details>
@@ -414,13 +429,14 @@
       <details id="ts-arrivals">
         <summary>Network timing · IAT</summary>
         <p>Measure the time between UDP or RTP datagrams. One datagram can carry several TS packets. In the Mac app choose File → Live Input (⌘L) to capture a feed.</p>
-        <p>Review an independent timing report here. Socket buffering affects arrival times. The capture is separate from decks A and B.</p>
+        <p>Open the IAT report and scan its original TS on either deck. Matching file fingerprints link the graphs. Socket buffering can affect arrival times.</p>
         <div class="instrument-buttons">
           <button type="button" class="console-key" id="ts-arrival-open">Open IAT report…</button>
           <input type="file" id="ts-arrival-file" accept=".json,.jsonl,.ndjson,application/json" hidden>
           <a href="https://github.com/groovybits/videobench/tree/main/tools/transport-iat" target="_blank" rel="noopener noreferrer">Receiver guide ↗</a>
         </div>
         <p id="ts-arrival-status" role="status">Open a UDP or RTP receiver report. Plain TS files do not record network arrivals.</p>
+        <p id="ts-arrival-binding" role="status" hidden></p>
         <div id="ts-arrival-report" hidden>
           <p id="ts-arrival-metrics"></p>
           <figure>
@@ -764,6 +780,16 @@
     <button type="button" id="mac-open-tape">Open local tape…</button>
     <button type="button" id="mac-save-pair" hidden>Save both encodes…</button>
     <button type="button" id="mac-save-tape">Save local tape…</button>
+  </div>
+  <div id="library-open" hidden>
+    <h3>Open a TapeDeck experiment</h3>
+    <p>Choose the exported folder, or select both recordings, Tape.json and Review.json together. The recordings stay on this device.</p>
+    <div class="save-line">
+      <button type="button" id="library-browse">Open folder…</button>
+      <button type="button" id="library-pick">Select four files…</button>
+      <input type="file" id="library-folder" webkitdirectory multiple hidden>
+      <input type="file" id="library-files" multiple hidden accept=".mp4,.mov,.webm,.json">
+    </div>
   </div>
   <div id="browser-tapes">
   <div class="save-line">

@@ -25,14 +25,33 @@ The bundle stores the master as `A.mp4`, VB01 as `B.mp4`, then `VB02.mp4` and so
 
 ## Open in native TapeDeck
 
-Build the [Rust CLI](https://github.com/groovybits/tapedeck) and put it on PATH. Keep the SHA-256 printed by export as `PIN`. Give the whole export folder to the importer. The library must be outside the export.
+Install [TapeDeck 0.3.0](../INSTALL.md#optional-offline-tapedeck-storage) and put it on PATH. Keep the SHA-256 printed by export as `PIN`. Give the whole export folder to the importer. The library must be outside the export.
 
 ```sh
 tapedeck import-queue ./library "Evening color test" ./take-01 "$PIN"
 tapedeck serve ./library
 ```
 
-Open **http://127.0.0.1:8787/**. Select the tape and switch variants. The master keeps its original start time. Each encode starts at the beginning of the excerpt. Keep the source export for the full recipe and worker metadata. The library keeps both receipt digests, the cue, duration and verified recordings. Use the [storage guide](https://github.com/groovybits/tapedeck/blob/main/docs/native-storage.md) for private MinIO and S3 transfers.
+Open [the local viewer](http://127.0.0.1:8787/). Select the tape and switch variants. The master keeps its original start time. Each encode starts at the beginning of the excerpt. The library retains the sweep, recording hashes, available worker readbacks and cues. Keep the raw export and worker logs if you need additional detail. Press Control-C to stop the viewer.
+
+## Reopen a verified comparison
+
+Set `TAPE_ID` to the `id` printed by `import-queue`. Choose a variant from the tape, for example `VB02` for the second encode. Use a fresh output directory each time.
+
+```sh
+tapedeck verify ./library "$TAPE_ID"
+tapedeck open ./library "$TAPE_ID" VB02 ./pair-02
+```
+
+In browser VideoBench choose **TapeDeck → Open folder…** and select `pair-02`. Alternatively use **Select four files…** for both recordings, `Tape.json` and `Review.json` together. The browser checks the files and restores the cues. Open **Report → TapeDeck** for the recipe and available measurements. The pair reader accepts MP4, MOV and WebM up to 256 MiB per file. Keep the tape ID separately so you can identify the intended revision.
+
+To add a measurement, open the pair on the Mac, run a comparison and use **TapeDeck → Save local tape…** to save the measured A/B folder as `measured-02`. Record it against the same variant.
+
+```sh
+tapedeck record ./library "$TAPE_ID" VB02 ./measured-02
+```
+
+Keep the new ID. Repeat `open` with that ID and a new destination to include the latest numeric preview and history. The previous tape remains available. See [what survives a review](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/reviews.md) and [private MinIO or S3 backups](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/native-storage.md).
 
 ## Reproduce the check
 

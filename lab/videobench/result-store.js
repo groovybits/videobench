@@ -259,3 +259,149 @@ export async function tapeTransaction(mode, operation) {
         });
     } finally { db.close(); }
 }
+
+// One offline pair from "tapedeck open". Treat all JSON and names as untrusted.
+// The receipt binds the selected track and media to the comparison. It establishes
+// internal consistency only. Authenticating the publisher requires a separate pin.
+const tapeInteger=(v,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+const tapeHash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+const tapeKeys=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&
+    Object.keys(v).every(k=>keys.includes(k));
+const tapeTwo=v=>Array.isArray(v)&&v.length===2;
+
+function tapeVariant(v) {
+    if (!tapeKeys(v,['preset','codec','pixel_format','fps','crf','bitrate_kbps','max_gop',
+        'max_b_frames','width','height','audio_kbps']) ||
+        !('preset' in v) || ('crf' in v)===('bitrate_kbps' in v) || ('width' in v)!==('height' in v)) return false;
+    return Object.entries(v).every(([field,x])=>{
+        switch (field) {
+            case 'preset': return ['ultrafast','superfast','veryfast','faster','fast','medium','slow','slower','veryslow'].includes(x);
+            case 'codec': return ['libx264','libx265'].includes(x);
+            case 'pixel_format': return typeof x==='string'&&/^yuv4(20|22|44)p(10le)?$/.test(x);
+            case 'fps': return ['24000/1001','24','25','30000/1001','30','50','60000/1001','60'].includes(x);
+            case 'crf': return tapeInteger(x,0,51);
+            case 'bitrate_kbps': return tapeInteger(x,1,1000000);
+            case 'max_gop': return tapeInteger(x,1,600);
+            case 'max_b_frames': return tapeInteger(x,0,16);
+            case 'width': return tapeInteger(x,16,3840);
+            case 'height': return tapeInteger(x,16,2160);
+            case 'audio_kbps': return [96,128,160,192,256,320].includes(x);
+            default: return false;
+        }
+    });
+}
+
+function tapeTrack(t,i) {
+    return tapeKeys(t,['id','bytes','sha256','codec','frames','width','height','attempts','manifest_sha256','elapsed_ms'])&&
+        t.id==='VB'+String(i+1).padStart(2,'0')&&tapeInteger(t.bytes,1)&&tapeHash(t.sha256)&&
+        (t.codec===undefined||['h264','hevc'].includes(t.codec))&&
+        (t.manifest_sha256===undefined||tapeHash(t.manifest_sha256))&&
+        (t.elapsed_ms==null||tapeInteger(t.elapsed_ms))&&
+        ['frames','width','height','attempts'].every(k=>t[k]===undefined||tapeInteger(t[k],1));
+}
+
+function tapeReview(r) {
+    if (!tapeKeys(r,['schema','tape_id','variant','tape_sha256','recipe','tracks','history'])||
+        r.schema!=='ensomnia.review.v1'||!tapeHash(r.tape_id)||!tapeHash(r.tape_sha256)||
+        !Array.isArray(r.tracks)||r.tracks.length<1||r.tracks.length>16||!r.tracks.every(tapeTrack)||
+        !r.tracks.some(t=>t.id===r.variant)||!Array.isArray(r.history)||r.history.length>64||
+        !r.history.every(h=>tapeKeys(h,['variant','parent','pairs'])&&tapeHash(h.parent)&&
+            r.tracks.some(t=>t.id===h.variant)&&tapeInteger(h.pairs,0,16000))) return false;
+    const q=r.recipe;
+    return q===null||(tapeKeys(q,['schema','seconds','start_seconds','variants'])&&
+        q.schema==='videobench.sweep.v1'&&Array.isArray(q.variants)&&q.variants.length<=6&&
+        q.variants.length===r.tracks.length&&q.variants.every(tapeVariant)&&
+        (q.start_seconds===undefined||tapeInteger(q.start_seconds,0,2147483647))&&
+        (q.seconds==='end'||tapeInteger(q.seconds,1,2147483647)));
+}
+
+function tapeSettings(s,review) {
+    const limit=Math.floor(Number.MAX_SAFE_INTEGER/1000);
+    if (!tapeKeys(s,['sides','startMs','lengthMs','preview','experiment'])||
+        !tapeTwo(s.sides)||s.sides[0]!=='a'||s.sides[1]!=='b'||
+        !tapeTwo(s.startMs)||!s.startMs.every(n=>tapeInteger(n,0,limit))||
+        (s.lengthMs!=null&&!tapeInteger(s.lengthMs,1,limit))) return false;
+    const p=s.preview, e=s.experiment;
+    const saved=review.history.filter(h=>h.variant===review.variant).at(-1);
+    if (!saved) {
+        const q=review.recipe;
+        return p==null&&e==null&&(!q||(s.startMs[0]===(q.start_seconds??0)*1000&&s.startMs[1]===0&&
+            (q.seconds==='end'?s.lengthMs==null:s.lengthMs===q.seconds*1000)));
+    }
+    if (!tapeKeys(p,['timesUs','pairs','skipped','partial','truncated','seek'])||typeof p.seek!=='boolean'||
+        !['skipped','partial','truncated'].every(k=>tapeTwo(p[k])&&p[k].every(v=>typeof v==='boolean'))||
+        !tapeTwo(p.timesUs)||!p.timesUs.every(seq=>Array.isArray(seq)&&seq.length>0&&seq.length<=16000&&
+            seq.every((time,i)=>tapeInteger(time)&&(i===0||time>seq[i-1])))||
+        !Array.isArray(p.pairs)||p.pairs.length!==saved.pairs||
+        !p.pairs.every((row,i)=>tapeTwo(row)&&row.every((index,side)=>
+            tapeInteger(index,0,p.timesUs[side].length-1)&&(i===0||index>p.pairs[i-1][side])))) return false;
+    if (e==null) return true;
+    if (!tapeKeys(e,['rates','pairIndex','mse','distance'])||!tapeTwo(e.rates)||
+        !e.rates.every(rate=>tapeInteger(rate,1,20000))||e.rates[0]>=e.rates[1]||
+        !Number.isFinite(e.mse)||e.mse<=0||e.mse>65025||!tapeInteger(e.distance,0,64)||
+        p.pairs.length<3||!tapeInteger(e.pairIndex,0,p.pairs.length-1)||
+        p.seek||p.skipped.some(Boolean)||p.partial.some(Boolean)||s.startMs[0]%1000) return false;
+    const elapsed=p.timesUs[0][p.pairs[e.pairIndex][0]]-s.startMs[0]*1000;
+    return elapsed>=0&&(s.lengthMs==null||(!(s.lengthMs%1000)&&elapsed<s.lengthMs*1000));
+}
+
+export async function verifyTapeFolder(files) {
+    if (!globalThis.crypto?.subtle) throw new Error('Use HTTPS or localhost to verify a TapeDeck comparison.');
+    const selected=new Map();
+    const choose='Choose one TapeDeck export with Tape.json, Review.json, A and B.';
+    let directory;
+    for (const file of files) {
+        if (!(file instanceof File)) throw new Error(choose);
+        const path=file.webkitRelativePath||file.name;
+        const parent=path.slice(0,-file.name.length);
+        if ((parent&&!/^[^/]+\/$/.test(parent))||!path.endsWith(file.name)||
+            (directory!==undefined&&directory!==parent)) throw new Error(choose);
+        directory=parent;
+        if (file.name==='.DS_Store') continue;
+        if (!/^(?:(?:Tape|Review)\.json|[AB]\.(?:mp4|mov|webm))$/.test(file.name)||
+            selected.has(file.name)||!file.size||selected.size>=4) throw new Error(choose);
+        selected.set(file.name,file);
+    }
+    const index=selected.get('Tape.json'),receipt=selected.get('Review.json');
+    if (selected.size!==4||!index||!receipt) throw new Error(choose);
+    if (index.size>4*1024*1024||receipt.size>65536) throw new Error('This comparison exceeds the TapeDeck report limits.');
+    const read=async file=>{
+        try {
+            const data=await file.arrayBuffer();
+            if (data.byteLength===file.size) return data;
+        } catch { /* Do not repeat local file paths in errors. */ }
+        throw new Error('A selected file changed or became unavailable. Choose the original export again.');
+    };
+    const hash=async bytes=>Array.from(await digest(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+    const parse=bytes=>{
+        try {return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
+        catch {throw new Error('Unreadable TapeDeck metadata. Export the pair again.');}
+    };
+    const review=parse(await read(receipt));
+    const raw=await read(index);
+    if (!tapeReview(review)||await hash(raw)!==review.tape_sha256)
+        throw new Error('The TapeDeck receipt does not match this comparison. Export the pair again.');
+    const tape=parse(raw);
+    if (!tapeKeys(tape,['format','decks','settings'])||tape.format!=='groovy-tape/1'||!tapeTwo(tape.decks)||
+        !tapeSettings(tape.settings,review)) throw new Error('Invalid saved cues or frame pairs. Export the comparison again.');
+    const track=review.tracks.find(t=>t.id===review.variant);
+    const media={};
+    for (const [i,side] of ['a','b'].entries()) {
+        const deck=tape.decks[i],letter=side.toUpperCase();
+        if (!tapeKeys(deck,['side','label','ext','bytes','sha256'])||deck.side!==side||
+            !['mp4','mov','webm'].includes(deck.ext)||!tapeInteger(deck.bytes,1)||!tapeHash(deck.sha256)||
+            deck.label!==(i?review.variant:'master')+'.'+deck.ext||
+            (i&&(deck.sha256!==track.sha256||deck.bytes!==track.bytes)))
+            throw new Error('Deck '+letter+' does not match the saved track. Export the pair again.');
+        const file=selected.get(letter+'.'+deck.ext);
+        if (!file||file.size!==deck.bytes) throw new Error('Choose the original deck '+letter+' file from this export.');
+        if (file.size>MAX_SAVED_BYTES) throw new Error('Deck '+letter+' exceeds the browser limit of 256 MiB per file.');
+        media[side]=file;
+    }
+    // Web Crypto hashes whole inputs. Read one clip at a time.
+    for (const [i,file] of [media.a,media.b].entries()) {
+        if (await hash(await read(file))!==tape.decks[i].sha256)
+            throw new Error('Deck '+(i?'B':'A')+' has changed. Choose the original TapeDeck export.');
+    }
+    return {media,tape,review};
+}

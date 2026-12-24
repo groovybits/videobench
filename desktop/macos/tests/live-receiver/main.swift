@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import Foundation
+import CryptoKit
 
 try MainActor.assumeIsolated {
     let args = CommandLine.arguments
@@ -64,6 +65,10 @@ try MainActor.assumeIsolated {
         precondition(report.mode == mode && report.received == (original.count + 1315) / 1316)
         precondition(report.rtp?.gap_slots == (mode == "rtp" ? 1 : nil))
         precondition(report.ts_packets * 188 == original.count && report.continuity_errors == 0)
+        let saved = try JSONSerialization.jsonObject(with: Data(report.timingJSON!.utf8)) as! [String:Any]
+        let digest = SHA256.hash(data: original).map { String(format: "%02x", $0) }.joined()
+        precondition(saved["sample_sha256"] as? String == digest)
+        precondition(!report.timingJSON!.contains(args[3]))
         let sample = receiver.sampleURL!
         do {
             let lease = receiver.sampleLease!

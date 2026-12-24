@@ -1,31 +1,20 @@
 # Perception Studio · Release roadmap
 
-**Stable 0.2.0 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0). The numbered betas are complete. The stable release carries forward the RC1 engine and report formats.
+**Released · Stable 0.3.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
-[Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
-
-**Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
-
-### 0.2.2 · Current player
-
-[VideoBench 0.2.2](CHANGELOG.md#videobench-022) is the current web and local Mac update. The [downloadable suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0) remains at 0.2.0. The four instruments in the [Labs toolbox](https://ensomnia.net/lab/#tools) serve different parts of one experiment.
-
-| Instrument | Available now |
-| --- | --- |
-| VideoBench | Compare master and encode, see all PIDs, overlay traffic or isolate one PID. Review captured [UDP and RTP timing](transport/README.md#network-timing) independently of the TS clock. |
-| [TapeDeck](https://github.com/groovybits/tapedeck) | Native Rust library with WebAssembly search, [verified batch import](tools/QUEUE-TAPE.md#open-in-native-tapedeck), cue-aware A/B playback and private MinIO or S3 save and restore. Available from source. Existing browser and Mac saves remain separate. |
-| FrameAlign | Match pictures and examine gaps with the Rust command line. |
-| FFmpeg PHAlign | Pass aligned frames to downstream FFmpeg filters for quality analysis. |
+[Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
 ### 0.3 · One working studio
 
-1. **Connect the evidence.** Trace a [report finding](ANALYZERS.md#follow-a-finding) to picture, sound, program and PID. Finish the path from the live capture to a saved result with its own arrival clock. Check clean and faulty SPTS and MPTS examples.
-2. **GSI 🇺🇸.** Link [local search](ANALYZERS.md#search-a-report-on-your-phone) to an editable experiment. Show the supporting measurements, what model ran and when there is too little evidence. Test cancellation and restart on WebGPU, WebAssembly, the Apple bridge and [explicit private pairing](tools/PAIRED-NOTES.md). Compare new models against the [same technical questions](gsi-wasm/TRANSPORT.md) before adding downloads. Starting a job remains the operator’s decision.
-3. **Complete the [TapeDeck library](https://github.com/groovybits/tapedeck/blob/main/ROADMAP.md).** Save recipes, tracks, reports and history alongside the master and variants. Reopen the same comparison and its results from VideoBench after a restart. Keep local storage simple and remote storage optional. Verify interrupted transfers and recovery in isolated MinIO.
-4. **Connect the [encoder queue](tools/VARIANT-QUEUE.md).** Surface progress, cancellation, retries and failures for two container workers in the studio. Use expiring leases and verify outputs before accepting them. Score only finished files with VMAF.
-5. **Finish the workflow.** Check that web, Mac and container controls explain success, unavailability and recovery. Ship the suite together with matching documentation, version identifiers and build evidence.
+[VideoBench 0.3.0](CHANGELOG.md#videobench-030) connects the studio tools. Choose **Run demo** to follow a moving target around the vintage test card. The copy omits frame 10 and softens the fine lines.
 
-**0.3 is ready when** a fresh install can ingest a recording, find a packet issue, queue four variants on two workers, lose one worker mid-job, finish without duplicate outputs and reopen every verified result in the same tape after restart. Run the workflow with and without a model. Keep the fixed alignment tests as regression checks.
+| Start with | Follow through |
+| --- | --- |
+| [VideoBench](https://ensomnia.net/lab/videobench/) | Compare two clips. Follow packet findings into picture, sound, service and PID. [Receiver timing](transport/README.md#network-timing) links to the matching recording when its fingerprint and packet count agree. |
+| [GSI 🇺🇸](ANALYZERS.md) | Start from measured evidence. Select a finding, adjust the suggested experiment and run it when ready. Model ranking is optional. |
+| [Encoder workers](tools/VARIANT-QUEUE.md) | Inspect local progress, cancel or retry work. [Replay an interruption](tests/queue/restart.py) with four encodes on two workers and [check the results](tests/ui/queue-review.cjs). |
+| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.3.0) | Keep the master, encodes, recipe, tracks and review history together. Reopen the selected pair after restart. Private MinIO or S3 storage is optional. |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.3.0) and [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.3.0) | Run the same pinned matching code as 0.2.0. See the [fixed comparison results](tests/suite/RC1.md). |
 
 ### 0.4 · Trust the pairs
 

@@ -46,12 +46,46 @@ docker compose -f compose.workers.yaml run --rm control tape export "/jobs/$RUN_
 
 Wait for both workers to exit or check progress from a second terminal. Keep the named volume across restarts. Choose a fresh `RUN_ID` each time you initialize another sweep.
 
+## Watch the workers in VideoBench
+
+To follow a local sweep from the browser, start the monitor **after** `init`. Pick one of these two routes.
+
+```sh
+# Queue in a local directory named run
+python3 -B tools/serve.py --variant-queue run --open
+
+# Container queue on the named volume, in the same Compose project as the workers
+export RUN_ID=run01
+docker compose -f compose.workers.yaml up -d studio
+```
+
+Open **[VideoBench](http://127.0.0.1:8080/videobench/) → Workers**. On smaller screens use **Analyzers → Open encoder workers**. The [worker panel](http://127.0.0.1:8080/variants/) displays the recipe settings, frame count, progress, worker, attempt and stage for each variant. It flags expired leases and distinguishes a failed job from an interrupted connection. Closing the panel leaves workers running.
+
+* **Cancel** stops a queued or active variant. Once a worker has committed to saving a checked output, cancellation is disabled.
+* **Retry** puts a failed or cancelled variant back in the same queue. After the automatic limit, each manual retry grants one more attempt. A finished variant stays finished.
+* A retry needs a worker. If both workers have exited, run the same worker command again without reinitializing. To allow two minutes for interactive retries, add `--idle-seconds 120` to the local worker command or set `WORKER_IDLE_SECONDS=120` before starting the Compose workers.
+
+Only run this monitor on a trusted machine. Anyone who can reach this loopback service can change job states. Keep the published port on 127.0.0.1. The operator chooses one trusted queue on startup. No browser request can supply a path, transfer a recording or start a worker. The player’s separate browser comparison queue remains independent. The hosted site and the default home server have no worker endpoint.
+
 ## Inspect and recover
 
 - `status run` prints JSON with the recipe, master SHA-256 and a job list. Check `state`, `stage`, `worker`, `frame`, `progress` (0–100), `attempts`, `lease_expires_at` (Unix seconds) and `error`. Worker stdout emits a JSON line at claim and completion of each attempt. A slot such as `VB02` keeps its identity even if it finishes first.
 - `status run --verify` returns success and `"verified":true` only for a complete sweep with matching master, rendition and manifest digests. Each finished job contains a relative path such as `VB02/VB02.mp4`. Its sibling `manifest.json` records the encoder, clocks, settings and readback. Keep the queue private.
-- `cancel run --variant VB02` cancels one queued or active job. Omit the variant to cancel all unfinished work. The worker discards a cancelled encode at its next progress update or final check. A variant already committed for publication finishes. Cancelled slots stay cancelled, so the complete sweep cannot verify.
-- Workers take one lease at a time and renew it during long reads, encoding and verification. They wait for other active jobs until the queue drains. Use `worker run --once` for one available attempt. Restart a worker on the same folder after interruption. It reclaims expired jobs, so an interrupted job may be re-encoded. Defaults are `init ... --lease-seconds 30 --attempts 3`, counting the initial attempt. Repeated failure leaves the job marked `failed`. Fix the input or settings and initialize a new folder.
+- `cancel run --variant VB02` cancels one queued or active job. Omit the variant to cancel all unfinished work. The worker discards a cancelled encode at its next progress update or final check. A variant already committed for publication finishes. Use `retry run --variant VB02` to explicitly requeue a cancelled or failed job.
+- Workers take one lease at a time and renew it during long reads, encoding and verification. They wait for other active jobs until the queue drains. Use `worker run --once` for one available attempt. Restart a worker on the same folder after interruption. It reclaims expired jobs, so an interrupted job may be re-encoded. Defaults are `init ... --lease-seconds 30 --attempts 3`, counting the initial attempt. Repeated failure leaves the job marked `failed`. Retry after transient issues such as low disk space. To change the input or settings, initialize a new folder.
 - Only the current unexpired owner can prepare a result. The worker records checksums in SQLite before publishing the whole output directory by rename. After an interrupted publication another worker can check the prepared or renamed files and finish that same transaction without creating a second rendition. Conflicting files stop publication.
 
 Run `python3 -IB tests/queue/variants.py` to exercise worker loss during a four-variant sweep, lease renewal, progress, cancellation, bounded retries, publication recovery and tamper detection. The tests use generated video and temporary directories.
+
+## Reproduce a worker interruption
+
+Build the current worker image once. Use either Docker or Podman. These commands need a running local container engine, FFmpeg with libx264 in the image and Python 3.10+ on the host.
+
+```sh
+podman build -t localhost/ensomnia-videobench:local .
+python3 -IB tests/queue/restart.py --engine podman --tapedeck tapedeck
+```
+
+The test generates a six-second 640×360 master at 24 fps. Two workers encode a five-second excerpt at four quality settings. The test interrupts one container during encoding, restarts it, verifies that only the interrupted variant was retried and checks all output hashes and the portable export. With the [native TapeDeck CLI](https://github.com/groovybits/tapedeck) on PATH, the last step imports the bundle and reopens each pair in a fresh process to check the recipe, both videos and the one-second start offset. Omit `--tapedeck tapedeck` to stop at export verification. Use `--output NEW_DIRECTORY` to keep generated samples and a receipt for local review. The test uses its own volume, no host mounts and no network access inside the containers.
+
+For a browser check with Playwright available, run `node tests/queue/worker-panel.cjs chromium webkit`. Set `CHROME_PATH` to use an installed Chrome binary. This checks the local controls with generated media, a real worker, request validation and narrow-screen layout.

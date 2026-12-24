@@ -6,6 +6,8 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Mac build 18.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
 
+After comparing clips, choose **Report → GSI 🇺🇸 → Explain results**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
+
 Keep a master and two encodes together throughout an experiment. [Save both copies, rate them blind and check an export](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck). The in-app edit preview is silent. Rendering with audio requires the command-line helper and a supported master.
 
 This build also includes **Show gaps** and [GSI 🇺🇸 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
@@ -18,7 +20,7 @@ Build 12.9 added a [two-bitrate experiment](../../EXPERIMENTS.md#test-two-bitrat
 
 The Mac app wraps the [shared VideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
-Use **TapeDeck** to open a local tape folder or save the active selection, just as in the File menu. **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
+Use **TapeDeck** to open a local tape folder or save the active selection, just as in the File menu. To keep a measured A/B comparison alongside the recipe and worker readbacks, [record a new TapeDeck revision](../../tools/QUEUE-TAPE.md#reopen-a-verified-comparison). **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
 
 ## Monitor a live transport stream
 
@@ -28,7 +30,8 @@ In the Mac app, switch from **File** to **Live** in the title bar or choose **Fi
 2. To restrict the sender, enter its IPv4 address and source port. Otherwise the first valid sender wins. The receiver expects complete 188-byte TS packets. RTP requires payload type 33 and keeps one SSRC.
 3. Set 1–30 seconds. Choose **Start capture** on a feed you are authorized to receive. Cancel or return to File to discard a running capture. Each recording stops at the duration, 32 MiB sample limit or [receiver input limits](../../tools/transport-iat/README.md).
 4. Hover over a quarter-second window to see its mean and peak datagram spacing and traffic. Click to hold a window, use the arrow keys to step and choose **Latest** to follow. A blank interval means no timing measurement. A skipped RTP sequence number can still arrive late. The socket clock includes buffering and scheduling. Kernel drops are unknown.
-5. Choose **Open recording** for playback in a new File window or **Inspect packets** for raw MPEG-TS analysis, including PCR spacing. Program playback needs local FFmpeg and FFprobe plus a decodable keyframe. **Save TS** writes the accepted packets to a new local file. Save before replacing a sample or closing its window. The TS file alone cannot reconstruct the network arrival graph.
+5. Choose **Open recording** for playback in a new File window or **Inspect packets** for raw MPEG-TS analysis, including PCR spacing. Program playback needs local FFmpeg and FFprobe plus a decodable keyframe. **Save TS…** writes the accepted packets to a new local file. Choose **Save IAT…** to keep the arrival report with it before replacing the sample or closing the window.
+6. In **MPEG-TS**, scan the saved TS and choose **Network timing · IAT → Open IAT report**. When **Recording verified** appears, select a packet section to [find its arrival window](../../transport/README.md#network-timing). The fingerprint and packet count must match. A TS file alone cannot reconstruct datagram arrivals.
 
 For **HLS**, **RTSP** or **SRT**, enter a [supported stream address](../../tools/live-sample/README.md) and choose **Start capture**. **Retry once** discards the failed attempt before reconnecting. Check duration, packet count, timeouts and overload. These clients do not expose datagram timing. They need Homebrew Python 3 and FFprobe with the fd protocol. Unencrypted SRT caller support is bundled. Use trusted networks.
 
@@ -237,7 +240,7 @@ The shell serves only bundled assets on a random loopback port with a per-launch
 
 ## Playback and exports
 
-Run the built-in demo, try both file pickers, switch sound from A to B, scrub, open Tools, save a CSV, then cancel a second save and close the window. For a full-length test using two **different encodes of the same zero-based sequence**, export the pairs report and compare it with both decoded timelines using FFprobe.
+Run the moving test card demo and check that B skips sample 10 of 24. Try both file pickers, switch sound from A to B, scrub, open Tools, save a CSV, then cancel a second save and close the window. For a full-length test using two **different encodes of the same zero-based sequence**, export the pairs report and compare it with both decoded timelines using FFprobe.
 
 ```sh
 python3 desktop/macos/tests/check-export.py pairs.csv reference.mp4 encode.mp4 --require-clean

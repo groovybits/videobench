@@ -1,7 +1,7 @@
 #!/bin/sh
 # Paths must be absolute. See RELEASE.md for the exact commits and prerequisites.
 set -eu
-: "${core:?FrameAlign checkout}" "${filter:?FFmpeg bridge checkout}" "${ph:?PHAlign tests checkout}" "${gallery:?Gallery checkout}"
+: "${core:?FrameAlign checkout}" "${filter:?FFmpeg bridge checkout}" "${ph:?PHAlign tests checkout}" "${gallery:?TapeDeck checkout}"
 : "${cli:?FrameAlign program}" "${ff:?Patched FFmpeg}"
 export PYTHONDONTWRITEBYTECODE=1
 python3 tools/suite.py
@@ -26,14 +26,5 @@ python3 "$filter/test_audioalign.py" "$cli" "$ff" --vmaf
 python3 "$filter/test_scene_overview.py" "$cli" "$ff"
 python3 "$filter/test_sadd.py" "$ff"
 python3 "$filter/test_formats.py" "$ff"
-if python3 -c 'import json,sys; sys.exit("rog" not in json.load(open("suite.json"))["components"])'; then
-    : "${rog:?Legacy filter checkout}" "${rd:?Legacy FFmpeg}"
-    python3 "$rog/test_native.py" --ffmpeg "$rd"
-    python3 "$rog/test_edges.py" "$rd"
-    python3 "$rog/test_formats.py" "$rd"
-    python3 "$rog/test_sequences.py" "$rd"
-    python3 "$rog/test_align_events.py"
-else
-    cargo test --locked --manifest-path "$gallery/tools/tape-archive/Cargo.toml"
-fi
-make -C "$gallery" validate
+cargo test --locked --manifest-path "$gallery/Cargo.toml"
+(cd "$gallery" && node web/check-wasm.cjs)
