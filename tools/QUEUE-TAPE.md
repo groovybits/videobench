@@ -25,7 +25,7 @@ The bundle stores the master as `A.mp4`, VB01 as `B.mp4`, then `VB02.mp4` and so
 
 ## Open in native TapeDeck
 
-Install [TapeDeck 0.3.0](../INSTALL.md#optional-offline-tapedeck-storage) and put it on PATH. Keep the SHA-256 printed by export as `PIN`. Give the whole export folder to the importer. The library must be outside the export.
+Install [TapeDeck 0.2.3](../INSTALL.md#optional-offline-tapedeck-storage) and put it on PATH. Keep the SHA-256 printed by export as `PIN`. Give the whole export folder to the importer. The library must be outside the export.
 
 ```sh
 tapedeck import-queue ./library "Evening color test" ./take-01 "$PIN"
@@ -51,7 +51,7 @@ To add a measurement, open the pair on the Mac, run a comparison and use **TapeD
 tapedeck record ./library "$TAPE_ID" VB02 ./measured-02
 ```
 
-Keep the new ID. Repeat `open` with that ID and a new destination to include the latest numeric preview and history. The previous tape remains available. See [what survives a review](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/reviews.md) and [private MinIO or S3 backups](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/native-storage.md).
+Keep the new ID. Repeat `open` with that ID and a new destination to include the latest numeric preview and history. The previous tape remains available. See [what survives a review](https://github.com/groovybits/tapedeck/blob/suite-v0.2.3/docs/reviews.md) and [private MinIO or S3 backups](https://github.com/groovybits/tapedeck/blob/suite-v0.2.3/docs/native-storage.md).
 
 ## Reproduce the check
 

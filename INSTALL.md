@@ -35,7 +35,7 @@ Load `recordings/example.ts` on either deck. Use [UDP or RTP](tools/transport-ia
 
 ### Optional offline TapeDeck storage
 
-Install [TapeDeck 0.3.0](https://github.com/groovybits/tapedeck/tree/ead272f39c702289aba6de76157e08bbb8ff8847) with a current Rust toolchain on macOS or Linux. The first build needs internet access. The commands below use the TapeDeck revision pinned by this release and a new local install directory. The manifest key for the library is `gallery`.
+Install [TapeDeck 0.2.3](https://github.com/groovybits/tapedeck/tree/ead272f39c702289aba6de76157e08bbb8ff8847) with a current Rust toolchain on macOS or Linux. The first build needs internet access. The commands below use the TapeDeck revision pinned by this release and a new local install directory. The manifest key for the library is `gallery`.
 
 ```sh
 rev=$(python3 -c 'import json; print(json.load(open("suite.json"))["components"]["gallery"]["revision"])')
@@ -53,7 +53,7 @@ tapedeck serve ../library
 
 Open [the local library](http://127.0.0.1:8787/) and press Control-C in the terminal when finished. Playback depends on browser codec support. For packet analysis open the original TS in VideoBench. To save encodes and measurements together, [import an experiment](tools/QUEUE-TAPE.md#open-in-native-tapedeck).
 
-The library works without a server or cloud account. For a second copy, [configure private MinIO or S3](https://github.com/groovybits/tapedeck/blob/suite-v0.3.0/docs/native-storage.md), create a dedicated bucket and set the client credentials in your environment. Set `TAPE_ID` to the 64-character ID from `add`. Save and restore explicitly into a separate local library.
+The library works without a server or cloud account. For a second copy, [configure private MinIO or S3](https://github.com/groovybits/tapedeck/blob/suite-v0.2.3/docs/native-storage.md), create a dedicated bucket and set the client credentials in your environment. Set `TAPE_ID` to the 64-character ID from `add`. Save and restore explicitly into a separate local library.
 
 ```sh
 tapedeck save ../library "$TAPE_ID" studio/experiments

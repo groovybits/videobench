@@ -1,17 +1,17 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes, nativeNoteKey, nativeNotes } from './experiment.js?v=studio03';
-import { mountBrowserModel } from './gsi-browser.js?v=studio03';
-import { mountLocalService, mountPairedService } from './report-model.js?v=studio03';
-import { suggestedChecks } from './transport-ai.js?v=studio03';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes, nativeNoteKey, nativeNotes } from './experiment.js?v=studio023';
+import { mountBrowserModel } from './gsi-browser.js?v=studio023';
+import { mountLocalService, mountPairedService } from './report-model.js?v=studio023';
+import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
-import { example, demoTones } from './demo.js?v=studio03';
+import { example, demoTones } from './demo.js?v=studio023';
 import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gsi030';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
 import { mountConsole, readout } from './console.js?v=evidence030';
-import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder } from './result-store.js?v=studio03';
-import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio03';
+import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, verifyTapeFolder } from './result-store.js?v=studio023';
+import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio023';
 import { mountVmaf } from './quality.js?v=stable020';
 import { loadFeed, validateFeedURL } from './feed.js';
 
@@ -1617,7 +1617,7 @@ async function explainReadings(event,rev,signal) {
             if (ollama) return service?.rank(items,event);
             if (desktop || nativeNotes) return rankNativeNotes(items,signal);
             if (globalThis.LanguageModel) {
-                const {prioritizeNotes}=await import('./transport-ai.js?v=studio03');
+                const {prioritizeNotes}=await import('./transport-ai.js?v=studio023');
                 if(signal.aborted)return null;
                 const model=globalThis.LanguageModel;
                 return prioritizeNotes(items,{
@@ -1727,7 +1727,7 @@ async function explainMux(side,d) {
     const requested=$('ai-backend').value;
     let text='Local model unavailable.';
     try {
-        const {triageTransport}=await import('./transport-ai.js?v=studio03');
+        const {triageTransport}=await import('./transport-ai.js?v=studio023');
         if(patternToken[side]!==token)return;
         const data=await triageTransport({packets:d.packets,errors:d.errors},requested);
         if (data?.label==='clear') text='No mux errors counted. No error pattern to check.';

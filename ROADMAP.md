@@ -1,20 +1,26 @@
 # Perception Studio · Release roadmap
 
-**Released · Stable 0.3.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Released · Stable 0.2.3** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
-### 0.3 · One working studio
+### 0.2.3 · Connected instruments
 
-[VideoBench 0.3.0](CHANGELOG.md#videobench-030) connects the studio tools. Choose **Run demo** to follow a moving target around the vintage test card. The copy omits frame 10 and softens the fine lines.
+[VideoBench 0.2.3](CHANGELOG.md#videobench-023) connects the studio tools. Choose **Run demo** to follow a moving target around the vintage test card. The copy omits frame 10 and softens the fine lines.
 
 | Start with | Follow through |
 | --- | --- |
 | [VideoBench](https://ensomnia.net/lab/videobench/) | Compare two clips. Follow packet findings into picture, sound, service and PID. [Receiver timing](transport/README.md#network-timing) links to the matching recording when its fingerprint and packet count agree. |
 | [GSI 🇺🇸](ANALYZERS.md) | Start from measured evidence. Select a finding, adjust the suggested experiment and run it when ready. Model ranking is optional. |
 | [Encoder workers](tools/VARIANT-QUEUE.md) | Inspect local progress, cancel or retry work. [Replay an interruption](tests/queue/restart.py) with four encodes on two workers and [check the results](tests/ui/queue-review.cjs). |
-| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.3.0) | Keep the master, encodes, recipe, tracks and review history together. Reopen the selected pair after restart. Private MinIO or S3 storage is optional. |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.3.0) and [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.3.0) | Run the same pinned matching code as 0.2.0. See the [fixed comparison results](tests/suite/RC1.md). |
+| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.2.3) | Keep the master, encodes, recipe, tracks and review history together. Reopen the selected pair after restart. Private MinIO or S3 storage is optional. |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.3) and [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.3) | Run the same pinned matching code as 0.2.0. See the [fixed comparison results](tests/suite/RC1.md). |
+
+### 0.3 · One working studio
+
+Finish the path from a received recording to a repeatable experiment. Start with a fresh installation, find the affected service, picture and receiver window, then use the evidence to set up a four-encode test. Repeat it without a model. Recover an interrupted job on two workers and reopen the saved results from the same tape after restart.
+
+**0.3 is ready when** these steps work together from the public instructions, preserve the original media and show clear progress, recovery and fallback choices. Check the free web, desktop and container builds against the same release. Keep the matching code fixed during this step.
 
 ### 0.4 · Trust the pairs
 

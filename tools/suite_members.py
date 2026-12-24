@@ -20,6 +20,6 @@ def repositories(version):
     if re.fullmatch(r"0\.2\.0-(?:alpha\.\d+|beta\.[1-7](?:\.[1-9][0-9]*)?)", version):
         raise ValueError("Use the verification tools in the original tag for releases before Beta 8")
     members = ACTIVE.copy()
-    if version.startswith("0.2."):
+    if version.split("-")[0] in ("0.2.0", "0.2.1", "0.2.2"):
         members["gallery"] = "hls-video-gallery"
     return members
