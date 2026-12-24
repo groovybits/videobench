@@ -100,29 +100,19 @@ fn scan(
     let mut reasons = vec![Reason::Distant; a.hashes.len()];
     let mut center = 0usize;
     let mut locked = false;
-    for (i, &hash) in a.hashes.iter().enumerate() {
-        let Some(hash) = hash else {
-            reasons[i] = Reason::Flat;
-            locked = false;
-            center = center.saturating_add(1);
-            continue;
-        };
-        if let Some(j) = hints.get(i).copied().flatten() {
-            if center.abs_diff(j) > search {
-                center = j;
-                locked = false;
-            }
-        }
-        let mut image = Hit::new();
-        let mut bits = Hit::new();
-        let mut width = if locked { radius } else { search };
-        let mut previous = 0..0;
-        loop {
-            let start = center.saturating_sub(width);
-            let stop = center
-                .saturating_add(width)
-                .saturating_add(1)
-                .min(b.hashes.len());
+    let mut resume = 0usize;
+    let probe = |i: usize,
+                 center: usize,
+                 width: usize,
+                 previous: std::ops::Range<usize>,
+                 image: &mut Hit,
+                 bits: &mut Hit| {
+        let start = center.saturating_sub(width);
+        let stop = center
+            .saturating_add(width)
+            .saturating_add(1)
+            .min(b.hashes.len());
+        if let Some(hash) = a.hashes[i] {
             for j in start..stop {
                 if previous.contains(&j) {
                     continue;
@@ -133,15 +123,91 @@ fn scan(
                 // Even blocked and out-of-cutoff frames compete as runners-up.
                 image.add(j, cost(&a.grids[i], &b.grids[j]), distance);
             }
-            let valid = image.best <= LIMIT
-                && image.bits <= cutoff
-                && image.clear(LEAD)
-                && !blocked[image.index].duplicate
-                && !blocked[image.index].near;
+        }
+        start..stop
+    };
+    let valid_hit = |image: Hit| {
+        image.best <= LIMIT
+            && image.bits <= cutoff
+            && image.clear(LEAD)
+            && !blocked[image.index].duplicate
+            && !blocked[image.index].near
+    };
+    let hint = |i: usize, center: usize| {
+        hints
+            .get(i)
+            .copied()
+            .flatten()
+            .filter(|j| center.abs_diff(*j) > search)
+    };
+    for (i, hash) in a.hashes.iter().enumerate() {
+        if let Some(j) = hint(i, center) {
+            center = j;
+            locked = false;
+        }
+        let mut image = Hit::new();
+        let mut bits = Hit::new();
+        let mut width = if locked { radius } else { search };
+        let mut previous = 0..0;
+        loop {
+            let range = probe(i, center, width, previous, &mut image, &mut bits);
+            let valid = valid_hit(image);
+            // Hold a proven diagonal only across one or two uncertain pictures.
+            // Look ahead without steering the scan. If the prediction never
+            // resumes, recover here, at the first miss, including at EOF.
+            let expand = width < search && (!valid || image.index != center);
+            if expand {
+                // An exact challenger may be part of a crossing. Send it
+                // through the ordinary reciprocal and ordering checks.
+                if i >= resume
+                    && (image.best != 0 || image.bits != 0)
+                    && i >= 2
+                    && (1..=2).all(|d| {
+                        picks[i - d].is_some_and(|p| !p.needs_run && p.image.index + d == center)
+                    })
+                {
+                    for d in 1..=2 {
+                        let (k, j) = (i + d, center + d);
+                        if k >= a.hashes.len() || j >= b.hashes.len() || hint(k, j).is_some() {
+                            break;
+                        }
+                        let mut next = Hit::new();
+                        probe(k, j, radius, 0..0, &mut next, &mut Hit::new());
+                        if valid_hit(next) && next.index == j {
+                            resume = k;
+                            break;
+                        }
+                        // Two misses can hide an insertion plus a deletion.
+                        // Preserve a possible match within that short gap.
+                        if (next.best == 0 && next.bits == 0)
+                            || (d == 1
+                                && ((valid && image.index == j)
+                                    || (valid_hit(next) && next.index == center)))
+                        {
+                            break;
+                        }
+                    }
+                }
+                if i < resume {
+                    reasons[i] = if hash.is_none() {
+                        Reason::Flat
+                    } else if bits.best <= cutoff {
+                        Reason::Ambiguous
+                    } else {
+                        Reason::Distant
+                    };
+                    break;
+                }
+            }
+            if hash.is_none() {
+                reasons[i] = Reason::Flat;
+                locked = false;
+                break;
+            }
             // Check for an edit before changing the offset. A near neighbor
             // inside the narrow window can hide a better hit beyond it.
-            if width < search && (!valid || center != image.index) {
-                previous = start..stop;
+            if expand {
+                previous = range;
                 width = search;
                 continue;
             }
@@ -312,6 +378,78 @@ pub fn track_with_relock(
     }
 }
 
+/// Review-only suggestions between two independent accepted pairs. Never
+/// feed these back into tracking, scoring or the count of matched pictures.
+pub(crate) fn likely_pairs(
+    [a, b]: [&Clip; 2],
+    [ta, tb]: [&[i64]; 2],
+    map: &Alignment,
+    cutoff: u32,
+    radius: usize,
+) -> Vec<[usize; 3]> {
+    let mut rows = Vec::new();
+    if map.pairs.len() < 2
+        || a.hashes.len() != ta.len()
+        || b.hashes.len() != tb.len()
+        || a.grids.len() != ta.len()
+        || b.grids.len() != tb.len()
+    {
+        return rows;
+    }
+    let ra = repeats(a);
+    let rb = repeats(b);
+    // Use the ordinary competitor window around the predicted partner.
+    // Even a claimed or flat neighbor can contradict a weak suggestion.
+    let unique = |picture: &Grid, deck: &Clip, j: usize, best: u32| {
+        let start = j.saturating_sub(radius);
+        let end = (j + radius + 1).min(deck.grids.len());
+        (start..end).all(|k| k == j || cost(picture, &deck.grids[k]) > best)
+    };
+    for anchors in map.pairs.windows(2) {
+        let (l, r, _) = anchors[0];
+        let (u, v, _) = anchors[1];
+        if u <= l + 1 || v <= r + 1 || u - l != v - r {
+            continue;
+        }
+        // A single clock discontinuity, competing identity or rejected
+        // picture stops the whole run. Use extended precision for signed PTS.
+        let offset = |i: usize, j: usize| i128::from(ta[i]) - i128::from(tb[j]);
+        let consistent = (1..=u - l).all(|d| {
+            let (i, j) = (l + d, r + d);
+            let step = (i128::from(ta[i]) - i128::from(ta[i - 1]))
+                .min(i128::from(tb[j]) - i128::from(tb[j - 1]));
+            step > 0 && 4 * (offset(i, j) - offset(l, r)).abs() < step
+        });
+        if !consistent {
+            continue;
+        }
+        let checkpoint = rows.len();
+        for d in 1..u - l {
+            let (i, j) = (l + d, r + d);
+            let (Some(ha), Some(hb)) = (a.hashes[i], b.hashes[j]) else {
+                rows.truncate(checkpoint);
+                break;
+            };
+            let bits = (ha ^ hb).count_ones();
+            let best = cost(&a.grids[i], &b.grids[j]);
+            if map.left[i] != Reason::Ambiguous
+                || map.right[j] != Reason::Ambiguous
+                || ra[i].duplicate
+                || rb[j].duplicate
+                || bits > cutoff
+                || best > LIMIT
+                || !unique(&a.grids[i], b, j, best)
+                || !unique(&b.grids[j], a, i, best)
+            {
+                rows.truncate(checkpoint);
+                break;
+            }
+            rows.push([i, j, bits as usize]);
+        }
+    }
+    rows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,6 +461,36 @@ mod tests {
             hashes: vec![Some(0); cells.len()],
             grids: cells.iter().map(|&v| [v; SIDE * SIDE / 4]).collect(),
         }
+    }
+
+    #[test]
+    fn likely_review_never_scores_or_overwrites_a_gap() {
+        use Reason::{Ambiguous, Conflict, Matched};
+        let a = clip(&[100, 110, 120, 130]);
+        let mut b = clip(&[99, 109, 118, 129]);
+        let pts = [0, 40000, 80000, 120000];
+        let mut map = Alignment {
+            pairs: vec![(0, 0, 0), (3, 3, 0)],
+            resolved_left: vec![],
+            left: vec![Matched, Ambiguous, Ambiguous, Matched],
+            right: vec![Matched, Ambiguous, Ambiguous, Matched],
+        };
+        let inspect =
+            |b: &Clip, t: &[i64], m: &Alignment| likely_pairs([&a, b], [&pts, t], m, 8, 4);
+        assert_eq!(inspect(&b, &pts, &map), [[1, 1, 0], [2, 2, 0]]);
+        assert_eq!(map.pairs.len(), 2);
+        assert_eq!(map.left[1], Ambiguous);
+        assert!(inspect(&b, &[0, 40000, 120000, 160000], &map).is_empty());
+        assert!(inspect(&b, &[], &map).is_empty());
+        map.right[2] = Conflict;
+        assert!(inspect(&b, &pts, &map).is_empty());
+        map.right[2] = Ambiguous;
+        b.hashes[2] = Some(0xffff);
+        assert!(inspect(&b, &pts, &map).is_empty());
+        assert!(inspect(&clip(&[99, 109, 109, 129]), &pts, &map).is_empty());
+        assert!(inspect(&clip(&[99, 118, 109, 129]), &pts, &map).is_empty());
+        map.pairs[1].1 = 2;
+        assert!(inspect(&clip(&[99, 109, 118, 129]), &pts, &map).is_empty());
     }
 
     #[test]
@@ -377,6 +545,69 @@ mod tests {
         assert!(result.resolved_left.is_empty());
         assert_eq!(result.left, [Reason::Conflict; 6]);
         assert_eq!(result.right, [Reason::Conflict; 6]);
+    }
+
+    #[test]
+    fn held_predictions_do_not_assign_a_flat_or_off_center_challenger() {
+        let mut a = clip(&[100, 200, 300, 511, 500, 600, 700]);
+        let b = clip(&[100, 200, 300, 900, 500, 600, 700]);
+        for blanks in 0..=1 {
+            if blanks == 1 {
+                a.hashes[2] = None;
+            }
+            let (proposals, reasons) = scan(&a, &b, 1, 5, 8, &repeats(&b), &[]);
+            assert!(proposals[3].is_none());
+            assert_eq!(reasons[3], Reason::Ambiguous);
+            if blanks == 1 {
+                assert_eq!(reasons[2], Reason::Flat);
+            }
+            assert_eq!(proposals[4].unwrap().image.index, 4);
+            let expected = (0..7)
+                .filter(|&i| i != 3 && !(blanks == 1 && i == 2))
+                .map(|i| (i, i, 0))
+                .collect::<Vec<_>>();
+            assert_eq!(track(&a, &b, 1, 5, 8, 4).pairs, expected);
+            assert_eq!(track(&b, &a, 1, 5, 8, 4).pairs, expected);
+        }
+    }
+
+    #[test]
+    fn opposing_edits_can_leave_a_real_shifted_pair_inside_two_misses() {
+        let a = clip(&[100, 200, 300, 400, 500, 600]);
+        let b = clip(&[100, 200, 800, 301, 500, 600]);
+        assert_eq!(
+            track(&a, &b, 1, 4, 8, 4).pairs,
+            [(0, 0, 0), (1, 1, 0), (2, 3, 0), (4, 4, 0), (5, 5, 0)]
+        );
+        assert_eq!(
+            track(&b, &a, 1, 4, 8, 4).pairs,
+            [(0, 0, 0), (1, 1, 0), (3, 2, 0), (4, 4, 0), (5, 5, 0)]
+        );
+    }
+
+    #[test]
+    fn persistent_edit_recovers_at_first_miss_even_near_the_tail() {
+        for n in 3..=8 {
+            let a = clip(&[100, 200, 300, 400, 500, 600, 700, 800][..n]);
+            let b = clip(&[100, 200, 35, 45, 300, 400, 500, 600, 700, 800][..n + 2]);
+            let want = (0..n)
+                .map(|i| (i, if i < 2 { i } else { i + 2 }, 0))
+                .collect::<Vec<_>>();
+            assert_eq!(track(&a, &b, 1, 5, 8, 4).pairs, want);
+            let rev = want.iter().map(|&(i, j, d)| (j, i, d)).collect::<Vec<_>>();
+            assert_eq!(track(&b, &a, 1, 5, 8, 4).pairs, rev);
+        }
+    }
+
+    #[test]
+    fn distant_sequence_hint_preempts_a_pending_hold() {
+        let a = clip(&[100, 200, 300, 400, 500, 600, 700]);
+        let b = clip(&[100, 200, 30, 416, 510, 620, 710, 50, 400, 500, 600, 700]);
+        let hints = [None, None, None, Some(8)];
+        let (found, _) = scan(&a, &b, 1, 3, 8, &repeats(&b), &hints);
+        for (i, pick) in found.iter().enumerate().skip(3) {
+            assert_eq!(pick.unwrap().image.index, i + 5);
+        }
     }
 
     #[test]

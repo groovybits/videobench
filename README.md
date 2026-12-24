@@ -2,7 +2,7 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.6.5](CHANGELOG.md#videobench-065--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.6.6](CHANGELOG.md#videobench-066--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
@@ -61,9 +61,11 @@ Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](htt
 
 ## Try your first comparison
 
-Choose **Encode** above the decks on a narrow screen or beside **Analysis** on a wider screen. Pick the original in A, try **Balanced** and select **Encode to B**. The original stays in A. Choose **Compare clips**, **Save MP4** or **Run VMAF** when the copy is ready.
+Load a local recording in A. VideoBench starts inspecting it. Add an encode in B to compare them. Choose **Play both** at any time. Replacing either recording clears the old report. Use **Analyze** after changing settings. To work manually, turn off **Analyzers → Analyze on load**.
 
-**Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264, HEVC and ProRes 422. If B already holds a clip, choose **Replace B**. The result tells you whether compatible AAC audio was copied. **Compare clips** reads supported local MOV and browser-encoded pairs directly from the files. If either side cannot use the decoder, both switch to playback. Check the capture note before drawing conclusions about missing pictures.
+To make a copy, choose **Encode → Balanced → Encode to B**. Close the encoder to start the comparison. **Save MP4** keeps the copy. **VMAF** scores supported full files separately. Save the pair in TapeDeck after scoring to reopen the graphs later.
+
+**Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264, HEVC and ProRes 422. If B already holds a clip, choose **Replace B**. The result tells you whether compatible AAC audio was copied. **Analyze** reads supported local MOV and browser-encoded pairs directly from the files. If either side cannot use the decoder, both switch to playback. Check the capture note before drawing conclusions about missing pictures.
 
 Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**. [Check the scoring profile](NATIVE-VMAF.md) first. The web and Mac players can open supported MOV, MP4, WebM, Matroska and MXF recordings for scoring. Compare two BT.709 SDR clips or use the separate HLG signal diagnostic. Check which pairs were scored and the working size. Supported browsers and the Mac app process local files on your device.
 
@@ -89,7 +91,7 @@ Choose **TapeDeck** to open the VideoBench archive. The web player can save and 
 
 Load a master in A and compare up to six encodes in B. Follow the picture and audio traces to a moment worth inspecting, then rate the result and export your observations.
 
-**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Compare clips** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. The browser preview is silent. To save a copy of A with sound, choose **Encode**. The browser copies compatible AAC from the selected program and reports its PID or explains why the copy is silent. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
+**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Analyze** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. The browser preview is silent. To save a copy of A with sound, choose **Encode**. The browser copies compatible AAC from the selected program and reports its PID or explains why the copy is silent. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
 
 **Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.
 
@@ -162,12 +164,12 @@ Load a local MP4, MOV or WebM on A, B or both. The browser must support the code
 
 **Play** opens one or two local files in the monitor, muted. Playback continues to the end by default. [Self-hosted playback limit](RELEASE.md#what-to-try-in-the-player). Scrub, loop, adjust speed, switch the A/B speakers or drag the wipe. Both decks follow elapsed time from their chosen starts. A shorter deck holds its last picture and goes silent while the other continues. This view uses native playback and can show unrelated footage. It does not establish correspondence or compute a score. **Set starts here** copies the monitor clocks into the start fields while both loaded decks still have footage.
 
-**Inspect** and **Compare clips** run from each local start to the end by default. Enter seconds in **Analysis length** for a shorter interval. Allow at least three pictures per loaded deck. Start with a short selection on a phone.
+**Inspect** and **Analyze** run from each local start to the end by default. Enter seconds in **Analysis length** for a shorter interval. Allow at least three pictures per loaded deck. Start with a short selection on a phone.
 
 The browser captures presented pictures and adjusts preview resolution to fit memory. For long selections, **Overview** samples across the interval, up to 16,000 pictures per deck. Match and timing reports describe the captured samples. Use native decode to check exact frame numbers.
 
 * **Inspect deck A** or **Inspect deck B** opens a single source. With two loaded, **Inspect separately** skips matching. Select A or B to play, step, scrub or loop that deck. Each keeps its own position. Sound starts muted. Choosing a speaker also selects that deck in independent mode. **Save signals** exports each loaded timeline to `videobench-signals.csv`.
-* **Compare clips** looks for the same pictures in both excerpts. For example, if B has a five-second introduction, try A at `0` and B at `5`. The paired CSV retains each source clock in `a_time_us` and `b_time_us`. The difference `b_minus_a_us` includes the chosen offset. The page, printout and CSV (`a_truncated`, `b_truncated`) flag excerpts separately from capture problems.
+* **Analyze** looks for the same pictures in both excerpts. For example, if B has a five-second introduction, try A at `0` and B at `5`. The paired CSV retains each source clock in `a_time_us` and `b_time_us`. The difference `b_minus_a_us` includes the chosen offset. The page, printout and CSV (`a_truncated`, `b_truncated`) flag excerpts separately from capture problems.
 * **Zero pairs** means the matcher found no reliable correspondence in these excerpts. Both decks remain playable independently. A dash means matching was skipped, including for incompatible display aspect ratios or too few samples. In analysis mode, wipe, difference, pair scores and pair CSV require accepted pairs.
 
 **Identical local files with the same start** can share one decode. VideoBench checks equal-sized files up to 256 MiB byte for byte. Larger files and inconclusive checks use independent decodes. In comparison mode the matcher still runs. In a paired CSV, `identical_files=1` records that both decks share one decode. This is a self-comparison and cannot test whether independent decodes dropped different pictures.

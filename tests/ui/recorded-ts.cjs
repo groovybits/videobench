@@ -84,7 +84,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         buffer:require('node:fs').readFileSync(fixture('sound-a.mp4'))});
     await settings(true,true,true);
     assert(await q('ts-queue').isEnabled());
-    assert.match(await q('ts-queue-name').textContent(),/Compare/);
+    assert.match(await q('ts-queue-name').textContent(),/VMAF after analysis/);
     await q('b').setInputFiles({name:'Two · 2 · P3 (TS preview).mp4',mimeType:'video/mp4',
         buffer:require('node:fs').readFileSync(fixture('sound-b.mp4'))});
     await settings(true,true,true);

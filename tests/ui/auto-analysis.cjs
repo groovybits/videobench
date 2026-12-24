@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Generated files only. Changing decks must never commit an obsolete preview.
+const assert=require('node:assert/strict');
+require('./local-player.cjs')(async(page,file)=>{
+    const q=id=>page.locator('#'+id);
+    const load=(id,name)=>q(id).setInputFiles(file(name+'.mp4'));
+    const ready=()=>q('results').waitFor({timeout:30000});
+    const counts=()=>page.evaluate(()=>window.measured);
+    let scores=0;
+    page.on('worker',worker=>{if (worker.url().includes('quality-worker.js')) scores++;});
+    await page.evaluate(()=>{
+        window.measured=0;
+        document.addEventListener('benchmeasured',()=>window.measured++);
+    });
+    await q('options-open').click();
+    assert(await q('auto-preview').isChecked());
+    assert(!await q('auto-vmaf').isChecked());
+    await q('auto-audio').uncheck();
+    await q('options-close').click();
+    await load('a','a');
+    assert.equal(await q('inspect').innerText(),'Analyze');
+    await q('stop').waitFor();
+    assert(await q('play-a').isEnabled());
+    // Load B while A is being inspected. The old job releases its decoder.
+    await load('b','b');
+    await ready();
+    assert.equal(await q('count').textContent(),'47',await q('status').textContent());
+    assert.equal(await counts(),1);
+    assert(await q('offer-add').isVisible());
+    assert.equal(await q('compare').innerText(),'Analyze');
+    await page.setViewportSize({width:390,height:844});
+    await load('b','b');
+    assert(await q('results').isHidden());
+    assert.equal(await q('count').textContent(),'');
+    await q('stop').waitFor();
+    await q('watch').click();
+    await page.waitForFunction(()=>document.querySelector('#play').getAttribute('aria-pressed')==='true');
+    assert.equal(await page.locator('#originals video').count(),2);
+    await q('watch').click();
+    assert.equal(await counts(),1);
+    // Rapid B and A changes collapse into a single fresh comparison.
+    await load('b','b');
+    await load('a','b');
+    await ready();
+    assert.match(await q('sampling-note').innerText(),/Identical files/);
+    assert.equal(await counts(),2);
+    await q('eject-a').click();
+    await load('b','a');
+    await ready();
+    assert.match(await q('sampling-note').innerText(),/Independent inspection/);
+    assert.match(await q('unpaired-b').innerText(),/samples/);
+    assert.equal(await counts(),2);
+    await load('a','a');
+    await q('stop').waitFor();
+    await q('stop').click();
+    await q('stop').waitFor({state:'hidden'});
+    await page.waitForTimeout(1050);
+    assert(await q('results').isHidden() && await q('compare').isEnabled());
+    await q('options-open').click();
+    await q('auto-preview').uncheck();
+    await q('options-close').click();
+    await load('b','b');
+    await page.waitForTimeout(1050);
+    assert(await q('stop').isHidden() && await q('results').isHidden());
+    await q('compare').click();
+    await ready();
+    assert.equal(await counts(),3);
+    assert.equal(scores,0);
+    assert(!await q('auto-vmaf').isChecked());
+    console.log('PASS solo and paired automatic analysis, interruption, replacement, play, stop, opt-out and manual analysis. No automatic scoring.');
+},'video');

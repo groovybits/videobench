@@ -594,7 +594,7 @@ export function nativeCSV({map,series,working}) {
 function drawQuality(container, data) {
   container.replaceChildren();
   const {map,series,count}=data;
-  if (data.working) {
+  if (data.working?.sources) {
     const {sources,target,kernel,assumed709}=data.working;
     const assumed=assumed709.map((v,i)=>v?'AB'[i]:'').filter(Boolean).join(' and ');
     const source=i=>sources[i].join('×')+(data.working.rotation?.[i]?' ↻ '+data.working.rotation[i]+'°':'');
@@ -640,6 +640,7 @@ function drawQuality(container, data) {
   });
   add(container,'p','', 'Frame indices start at 0. Dark orange columns mark unpaired reference frames. Breaks in the trace indicate a gap in either file. Means cover scored pairs only.');
   add(container,'p','', 'NEG limits credit for enhancement. V1 uses a three-picture-height viewing distance. Compare runs with the same model. Lower CAMBI means less banding. ADM, AIM, VIF and motion are model inputs, not quality grades.');
+  const scored=new Set(map.pairs.map(([a])=>a));
   function render(i) {
     const r=series[Number(metric.value)], [a,b]=map.pairs[i];
     slider.value=String(i);
@@ -652,7 +653,7 @@ function drawQuality(container, data) {
     ctx.fillStyle='#213938';
     for(let j=1;j<5;j++) ctx.fillRect(0,h*j/5,w,1);
     ctx.fillStyle='#613728';
-    for(let j=0;j<map.reference_count;j++) if(!map.pairs.some(p=>p[0]===j)) ctx.fillRect(j*dx,0,dx,h);
+    for(let j=0;j<map.reference_count;j++) if(!scored.has(j)) ctx.fillRect(j*dx,0,dx,h);
     ctx.strokeStyle='#77eacc';ctx.lineWidth=3;ctx.beginPath();
     map.pairs.forEach(([left,right],j)=>{
       const prev=map.pairs[j-1], px=x(left), py=y(r.values[j]);
@@ -719,7 +720,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   function cached() {
     const item=cache.get(localFiles.a)?.get(localFiles.b);
     if (item?.key===key()) return item;
-    return !localFiles.a && !localFiles.b ? report : null;
+    return !localFiles.a && !localFiles.b && !report?.archived ? report : null;
   }
   let report=null, operation=null, revision=0;
   // A report opened without its original files can be inspected separately,
@@ -851,6 +852,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       'Phone rotation is applied before B fits A. ')+'Only matched frames count. Choose two progressive BT.709 clips or two BT.2020 HLG clips. Both files are read to the end, regardless of deck start and length.';
     readings.hidden=el('csv').hidden=el('json').hidden=!entry;
     el('help').open=false;
+    el('help').hidden=el('sources').hidden=false;
     readings.replaceChildren();
     if (entry) drawQuality(readings,entry.data);
     overview();
@@ -863,7 +865,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       b.disabled=!!operation;
     }
     assume.disabled=!!operation;
-    run.hidden=!!operation;
+    run.hidden=!!operation || !!report?.archived;
     run.textContent=report?'Score again':feedback.dataset.state==='error'?'Retry VMAF':'Run VMAF';
     run.disabled=!!operation || !complete() || hasScan();
     el('choose').disabled=!!operation || hasScan();
@@ -1060,7 +1062,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   file.onchange=()=>{const input=file.files[0];file.value='';if (input) evaluate(input);};
   el('csv').onclick=()=>{if(report)saveRows(nativeCSV(report.data),'framealign-vmaf.csv');};
   el('json').onclick=()=>{
-    if(!report)return;
+    if(!report?.text)return;
     const a=document.createElement('a');
     a.download='quality.json';
     a.href=URL.createObjectURL(new Blob([report.text],{type:'application/json'}));
@@ -1092,9 +1094,43 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       assumed709:working.assumed709.slice(),kernel:working.kernel,format:working.scoring_format
     };
   }
+  // A tape stores exactly the numeric series shown by the original scorer.
+  // Unlike an imported quality.json it contains no arbitrary report fields.
+  function tapeGraph() {
+    const item=cached();
+    if (operation || !item?.generated || !summary()) return;
+    const {series,map}=item.data;
+    return {schema:'videobench.vmaf-graph.v1',columns:series.map(s=>s.key),
+      rows:map.pairs.map((pair,i)=>[...pair,...series.map(s=>s.values[i])])};
+  }
+
+  // Called only for a verified, validated revision. Keep historical results
+  // out of the scoring cache, live progress strip and new comparison settings.
+  function openTapeGraph(v,graph) {
+    if (view.open) return;
+    if (operation) return open();
+    pause();
+    const {columns,rows}=graph;
+    const data={
+      count:rows.length,
+      map:{reference_count:v.counts[0],candidate_count:v.counts[1],pairs:rows.map(row=>row.slice(0,3))},
+      working:{target:v.target,scoring_format:v.format,diagnostic:v.signal},
+      series:columns.map((name,i)=>summarize(
+        fields.find(([key])=>key===name) || diagnostics.find(([key])=>key===name),
+        rows.map(row=>row[i+3])))
+    };
+    present({data,archived:true});
+    sync();
+    el('sources').hidden=el('help').hidden=el('json').hidden=true;
+    note('Saved VMAF · '+v.target.join(' × ')+' · '+(v.kernel==='identity'?'No scaling':v.kernel)+
+      (v.signal==='bt709'?' · BT.709':' · HLG signal only')+
+      (v.assumed709.some(Boolean)?' · BT.709 assumed on '+['A','B'].filter((_,i)=>v.assumed709[i]).join(' and '):''));
+    view.showModal();
+    view.scrollTop=0;
+  }
   function resetInline() {
     if(operation?.inline) cancel();
     hideStrip();
   }
-  return {changed,open,runAfterCompare,waitingForAudio,summary,measurements,tapeEvidence,resetInline};
+  return {changed,open,runAfterCompare,waitingForAudio,summary,measurements,tapeEvidence,tapeGraph,openTapeGraph,resetInline};
 }

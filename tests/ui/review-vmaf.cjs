@@ -5,13 +5,20 @@ const {execFileSync}=require('node:child_process');
 const fs=require('node:fs'), path=require('node:path');
 const run=require('./local-player.cjs');
 run(async(page,file)=>{
+    // Count actual scoring workers across reloads. The two explicit runs
+    // below also serve as a positive control for this observation.
+    let scoringRuns=0;
+    page.on('worker',worker=>{
+        if (new URL(worker.url()).pathname.endsWith('/quality-worker.js')) scoringRuns++;
+    });
     const q=id=>page.locator('#'+id);
     const clickChoice=async(large,small)=> (await q(large).isVisible()?q(large):q(small)).click();
     const shelf=()=>clickChoice('show-tapes','quick-tapes');
     const download=async(button,where)=>{
         const [job]=await Promise.all([page.waitForEvent('download'),button.click()]);
         await job.saveAs(where);
-        return JSON.parse(fs.readFileSync(where));
+        const text=fs.readFileSync(where,'utf8');
+        return where.endsWith('.csv')?text.trimEnd().split(/\r?\n/).map(line=>line.split(',')):JSON.parse(text);
     };
     const cli=(cmd,...args)=>JSON.parse(execFileSync(process.env.TAPEDECK||'tapedeck',
         [cmd,file('library'),...args]));
@@ -37,9 +44,36 @@ run(async(page,file)=>{
         await q('vmaf-close').click();
         return report;
     };
+    // The preview stops a second early. Check the saved full-file graph
+    // through the deliberate A 15 gap and beyond the end of that preview.
+    async function checkGraph(source,expectedRuns) {
+        await q('tape-review').getByRole('button',{name:'View saved graphs'}).click();
+        const readings=q('vmaf-readings');
+        await readings.locator('canvas.vm-trace').waitFor();
+        const slider=readings.locator('.vm-position');
+        const {pairs}=source.alignment;
+        const after=pairs.findIndex(([a])=>a>15);
+        assert(after>0);
+        assert.equal(await slider.getAttribute('max'),String(pairs.length-1));
+        for (const i of [after-1,after,pairs.length-1]) {
+            await slider.fill(String(i));
+            const expected=[i,...pairs[i].slice(0,2)].map(String);
+            expected.push(source.frames[i].metrics.neg.toFixed(2));
+            assert.deepEqual(await readings.locator('.vm-readout b').allTextContents(),expected);
+        }
+        const [cols,...rows]=await download(q('vmaf-csv'),file('restored.csv'));
+        assert.deepEqual(cols.slice(0,4),['pair','reference_frame','encode_frame','distance']);
+        for (const model of ['neg','v1','legacy']) assert(cols.includes(model));
+        assert.equal(rows.length,pairs.length);
+        rows.forEach((row,i)=>assert.deepEqual(row.map(Number),
+            [i,...pairs[i],...cols.slice(4).map(k=>source.frames[i].metrics[k])]));
+        await q('vmaf-close').click();
+        assert.equal(scoringRuns,expectedRuns,'Restoring the graph started another score');
+    }
     // Score before running Compare. The archived score must not invent
     // a preview or a 0-pair failed comparison.
     const first=await score();
+    assert.equal(scoringRuns,1);
     await shelf();
     const only=await save('Score only');
     assert.match(await q('tape-message').innerText(),/Full-file VMAF saved/);
@@ -48,6 +82,7 @@ run(async(page,file)=>{
     cli('open',initial.id,'VB01',single);
     const standalone=await download(only.getByRole('button',{name:/Tape.json/}),path.join(single,'Tape.json'));
     assert.equal(standalone.settings.preview,null);
+    assert.equal(standalone.settings.vmaf_graph.schema,'videobench.vmaf-graph.v1');
     assert.deepEqual(standalone.settings.vmaf.source_sha256,first.source_sha256);
     assert.equal(standalone.settings.vmaf.scored,first.frames.length);
     const checkOnly=async()=>{
@@ -63,7 +98,8 @@ run(async(page,file)=>{
     await shelf();
     await only.getByRole('button',{name:'Load',exact:true}).click();
     await checkOnly();
-    console.log('PASS VMAF-only → shelf → reload → verified visible summary');
+    await checkGraph(first,1);
+    console.log('PASS VMAF-only → shelf → reload → interactive graph without rescoring');
     await page.reload();
     for(const side of ['a','b'])await q(side).setInputFiles(file(side+'.mp4'));
     // Keep the preview deliberately shorter than the two complete VMAF inputs.
@@ -72,12 +108,14 @@ run(async(page,file)=>{
     await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled,null,{timeout:30000});
     assert(Number(await q('count').textContent())>0,await q('status').textContent());
     const report=await score();
+    assert.equal(scoringRuns,2);
     await shelf();
     const row=await save('Original measurement');
     assert.match(await row.innerText(),/Saved VMAF/);
     const tape=await download(row.getByRole('button',{name:/Tape.json/}),path.join(pair,'Tape.json'));
     const {settings:{vmaf:v,preview,lengthMs}}=tape;
     assert.equal(lengthMs,1000);
+    assert.equal(tape.settings.vmaf_graph.rows.length,report.frames.length);
     assert(preview.timesUs[0].length<48);
     assert.deepEqual(v.counts,[48,47]);
     assert.equal(v.scored,report.frames.length);
@@ -125,23 +163,40 @@ run(async(page,file)=>{
     await shelf();
     await row.getByRole('button',{name:'Load',exact:true}).click();
     await inspect();
+    await checkGraph(report,2);
+    console.log('PASS 1 s preview and full-file graph after reload without rescoring');
     await page.reload();
     await shelf();
     await q('library-files').setInputFiles(['A.mp4','B.mp4','Tape.json','Review.json'].map(n=>path.join(folder,n)));
     await inspect();
+    await checkGraph(report,2);
     console.log('PASS Web VMAF → shelf → Rust record → selected review → Report. Imported scores excluded.');
     // Same recording bytes with a known transport marker are not an
     // original file. Also check a genuine change to the deck identities.
     const before=await q('tape-review').innerText();
     await shelf();
-    for(const change of ['proxy','swap']) {
+    // Swap two different NEG values. Counts, means, byte length and source
+    // digests stay identical, so only binding the graph itself detects this.
+    for(const change of ['quality','proxy','swap']) {
         const storage=await page.evaluate(async change=>{
             const {tapeTransaction,loadTapeMedia}=await import('./result-store.js');
             const cards=await tapeTransaction('readonly',s=>s.getAll());
-            const {id}=cards.find(c=>c.vmaf && c.report);
+            const {id}=cards.find(c=>c.title===(change==='quality'?'Score only':'Original measurement'));
             const raw=await tapeTransaction('readonly',(_,s)=>s.get(id));
             const members=raw.members||raw;
-            if (change==='proxy') {
+            if (change==='quality') {
+                const {quality}=await loadTapeMedia(id);
+                const graph=JSON.parse(await quality.text());
+                const k=3+graph.columns.indexOf('neg');
+                const [a]=graph.rows,b=graph.rows.find(row=>row[k]!==a[k]);
+                if (k<3 || !b) throw Error('Missing distinct NEG scores');
+                [a[k],b[k]]=[b[k],a[k]];
+                const edited=new File([JSON.stringify(graph)],quality.name,
+                    {type:quality.type,lastModified:quality.lastModified});
+                if (edited.size!==quality.size) throw Error('Modified graph changed size');
+                if (raw.members) members.quality.data=await edited.arrayBuffer();
+                else members.quality=edited;
+            } else if (change==='proxy') {
                 const {a,b}=await loadTapeMedia(id);
                 if (a.name!=='a.mp4'||b.name!=='b.mp4') throw Error('File metadata changed');
                 const name='sample (TS preview).mp4';
@@ -155,9 +210,10 @@ run(async(page,file)=>{
             await tapeTransaction('readwrite',(_,s)=>s.put(raw,id));
             return raw.format||'File';
         },change);
-        await row.getByRole('button',{name:'Load',exact:true}).click();
+        const target=change==='quality'?only:row;
+        await target.getByRole('button',{name:'Load',exact:true}).click();
         await q('tape-message').filter({hasText:/does not match/}).waitFor();
-        await row.getByRole('button',{name:/Tape.json/}).click();
+        await target.getByRole('button',{name:/Tape.json/}).click();
         await q('tape-message').filter({hasText:/Could not verify/}).waitFor();
         console.log('PASS',storage,change,'blocked on restore and export');
     }
@@ -173,5 +229,7 @@ run(async(page,file)=>{
     await shelf();
     await q('library-files').setInputFiles(['A.mp4','B.mp4','Tape.json','Review.json'].map(n=>path.join(output,n)));
     await checkOnly();
+    await checkGraph(first,2);
+    assert.equal(scoringRuns,2,'Restoring or inspecting a tape reran VMAF');
     console.log('PASS VMAF-only → Rust record → selected review → verified visible summary');
 },'video');

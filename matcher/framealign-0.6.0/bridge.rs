@@ -130,7 +130,7 @@ fn compare(
         check_mixes: !cli_defaults,
         recover_overlays: !cli_defaults,
     };
-    let (mut result, _) = engine::compare_prepared(&left, &right, &tuning, file_recovery)?;
+    let (mut result, _) = engine::compare_prepared(&left, &right, &tuning, file_recovery, clocks)?;
     let mut seed = None;
     if let Some(pass) = regional {
         let first = trace::review(&left, &right, [a, b], &result.map, clocks);

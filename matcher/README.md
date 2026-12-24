@@ -3,7 +3,7 @@
 Christi Kennedy · Ensomnia Labs · LGPL-2.1-or-later
 
 This archive contains the browser adapter, the FrameAlign 0.6.0
-Rust sources, a native reference runner and a local parity test. The library
+Rust sources at revision `e2616d6fd42527119a53bef236e75f24857e61eb`, a native reference runner and a local parity test. The library
 matches decoded picture samples. It receives no audio or media files.
 
 ## Completed sample matching

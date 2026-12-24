@@ -19,11 +19,11 @@ require('./local-player.cjs')(async(page, fixture) => {
         const [chooser]=await Promise.all([page.waitForEvent('filechooser'),q('report-action').click()]);
         assert.equal(await chooser.element().getAttribute('id'),'a');
         await chooser.setFiles(fixture('sound-a.mp4'));
-        await check('File loaded','Add encode','Inspect deck A');
+        await check('File loaded','Add encode','Analyze');
         await q('b').setInputFiles(fixture('sound-b.mp4'));
-        await check('File loaded','File loaded','Compare clips');
+        await check('File loaded','File loaded','Analyze');
         await q('eject-a').click();
-        await check('Add reference','File loaded','Inspect deck B');
+        await check('Add reference','File loaded','Analyze');
         await q('clear').click();
     }
     await q('a').setInputFiles(fixture('sound-a.mp4'));

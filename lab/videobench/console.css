@@ -2039,3 +2039,17 @@ header nav a{white-space:nowrap}
  #tape-window #demo-run{grid-area:auto/1/auto/-1}
  #tape-window .demo-encode-actions button{flex:1 1 auto}
 }
+
+/* Play and Analyze share the primary row. Independent inspection and
+   clearing the decks remain secondary actions. */
+@media screen{
+ .rack .controller{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .rack .controller #local-actions{display:contents}
+ .rack .controller:has(#watch:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rack .controller #inspect{grid-column:auto;margin:0}
+ .rack .controller #inspect.primary:enabled{color:#0f3126}
+ .rack .controller:has(#watch:not([hidden])) #inspect{font-size:clamp(.7rem,.85vw,.84rem)}
+ .rack .controller #clear{min-width:74px}
+ .rack .controller:has(#watch:not([hidden])) #clear{grid-column:2}
+ .rack .controller #stop{color:#402314;background:linear-gradient(#ffcfab,#f7a570)}
+}

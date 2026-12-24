@@ -17,7 +17,7 @@ Open the complete folder to switch encodes and save a batch review. For library 
 
 1. In VideoBench, choose **TapeDeck**. If you kept the export digest separately, expand **Check a worker export** and paste it before opening the folder. Without it, the browser checks consistency against the selected index only.
 2. Choose **Open folder…** and select `take-01`. If your browser lacks a folder picker, choose **Select files…** and select all the files together. Use the complete export including `Queue.json`. The browser checks the recipe, cues, master and each encode before replacing the decks. The limit is 256 MiB per recording.
-3. Select an encode on deck B and press **Compare clips**. Switch back to a measured slot to reopen its comparison and position in this session. **Report → TapeDeck** shows the selected variant, settings and worker attempts. Changing the source or analysis settings invalidates affected results.
+3. Select an encode on deck B and press **Analyze**. Switch back to a measured slot to reopen its comparison and position in this session. **Report → TapeDeck** shows the selected variant, settings and worker attempts. Changing the source or analysis settings invalidates affected results.
 
 Opening the export runs no new encodes and writes nothing to your library. Use the native importer below for an archived revision with a tape ID and review history.
 
@@ -39,7 +39,7 @@ On the web or Mac, open the **complete** worker export and compare one or more e
 
 1. Choose **TapeDeck → Save review**. Wait for **Review saved** before closing the window.
 2. Reopen the same export on the same device, using the same app or browser profile and site. The player checks the recordings again. **Report → TapeDeck** shows saved counts and the last position for each measured encode. Deck B returns to the selected encode. The wipe, cue points and length come back too.
-3. Choose **Compare clips** to decode the pictures again. The player returns to your place only if the cues, sample timestamps and pair indices still agree. A real gap remains unpaired. Check a different section by changing a cue. Save again to replace the local review with the current settings and applicable results.
+3. Choose **Analyze** to decode the pictures again. The player returns to your place only if the cues, sample timestamps and pair indices still agree. A real gap remains unpaired. Check a different section by changing a cue. Save again to replace the local review with the current settings and applicable results.
 4. **TapeDeck → Remove saved review** removes this batch’s saved notes. The export and your open comparison stay intact.
 
 A review keeps numeric preview timestamps, matched indices, hash distances, mean squared errors, capture flags and the last 24 save entries. It uses the original scan and picture settings. A review contains no media, audio, model output or VMAF results. It lives in local browser storage or Mac Application Support, separate from the export. Clearing site data can remove browser reviews. Use the native library below to keep portable revisions.
@@ -108,12 +108,12 @@ To run the same encode settings again, use [TapeDeck recipe export](https://gith
 
 ## Keep a full-file VMAF measurement with a pair
 
-1. Load two finished local files in A and B. Run **VMAF** and wait for confirmation that both files match. **Compare clips** is optional. It adds a separate preview, which can cover just an excerpt. VMAF always scores the full files.
+1. Load two finished local files in A and B. Run **VMAF** and wait for confirmation that both files match. **Analyze** is optional. It adds a separate preview, which can cover just an excerpt. VMAF always scores the full files.
 2. In **TapeDeck** choose **Save tape** or **Save active only**. On Mac use **File → Save Local Tape** for a portable folder. A score-only tape has no preview. A measured preview can also have zero matches. A queue or an experiment containing both variants does not carry a VMAF result. Live sources, selected TS programs, proxies and imported reports do not qualify.
 3. On a browser shelf row marked **Saved VMAF**, choose **Tape.json ↓**. Put the download in a fresh folder with copies of the original files named as shown, for example `A.mov` and `B.mp4`. Keep the original extensions. Use MP4, MOV or WebM for this transfer. Follow the `tapedeck record` and `open` steps above for the selected variant.
-4. In **Report → TapeDeck**, compare the full-file counts, target, signal and scored means separately from the preview. The saved details show software and model versions. Download the VMAF report separately if you need per-frame scores. HLG code values are diagnostic only.
+4. In **Report → TapeDeck**, compare the full-file counts, target, signal and scored means separately from the preview. The saved details show software and model versions. Choose **View saved graphs** to explore the scored pairs and download CSV without running VMAF again. Earlier tapes that contain only means still show those means. HLG code values are diagnostic only.
 
-Keep the JSON private. It contains the ordered file fingerprints, score summary and any preview measurements. It excludes the recordings and raw VMAF report. Browser storage is local to the site and may disappear when a private window closes. If the browser refuses to store file objects, the shelf can retry once with up to 64 MiB of combined recording bytes. Storage quotas still apply.
+Keep the JSON private. It contains the ordered file fingerprints, score summary, measured graph values and any preview measurements. It excludes the recordings and raw VMAF report. Browser storage is local to the site and may disappear when a private window closes. If the browser refuses to store file objects, the shelf can retry once with up to 64 MiB of combined recording bytes. Storage quotas still apply.
 
 ## Reproduce the check
 

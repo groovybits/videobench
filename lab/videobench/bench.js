@@ -6,14 +6,14 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones } from './demo.js?v=studio023';
-import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=studio063';
+import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio066';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=studio065';
 import { mountConsole, readout } from './console.js?v=studio063';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
-import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, verifyTapeFolder, tapeRecipe, tapeVmaf, measuredTapeSettings, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio061';
+import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, measuredTapeSettings, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio066';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio056';
-import { mountVmaf } from './quality.js?v=studio063';
+import { mountVmaf } from './quality.js?v=studio066';
 import { loadFeed, validateFeedURL } from './feed.js';
 
 const $ = id => document.getElementById(id);
@@ -78,6 +78,38 @@ function status(text, problem = false) {
 // No URL is used unless the visitor activates that deck's Load button.
 // The feed worker receives only the address, never a local File or result.
 const feedState={};
+// Direct deck loads own one pending preview. A second pick supersedes it.
+// Restores, saved results and demo reels have their own explicit workflows.
+let previewTimer;
+function cancelPreviewStart() {
+    if (previewTimer===undefined) return;
+    clearTimeout(previewTimer);
+    previewTimer=undefined;
+    status('Ready. Choose Play or Analyze.');
+}
+function previewOnLoad() {
+    cancelPreviewStart();
+    if (!$('auto-preview').checked || hasLiveInput() || document.querySelector('dialog[open]') ||
+        sides.some(k=>packetOnly[k] && !files[k]) || (!files.a && !files.b)) return;
+    const solo=!files.a || !files.b;
+    previewTimer=setTimeout(()=>{
+        previewTimer=undefined;
+        if (task || result || movie || (!desktop && document.hidden) ||
+            document.querySelector('dialog[open]') || !$('auto-preview').checked) return;
+        void run(false,solo,null,true);
+    },solo ? 900 : 550);
+    status(solo?'Analysis starts automatically. Add another clip to compare.':
+        'Analyzing both decks automatically. Choose Play both for playback instead.');
+}
+// The queue and native decoder must release the old job before the next
+// selection takes over. Preserve both picks if A and B arrive during cleanup.
+function interruptPreview(action) {
+    cancelPreviewStart();
+    if (!task?.automatic) return false;
+    (task.next ??= []).push(action);
+    task.controller.abort();
+    return true;
+}
 // Associate segment validation with the specific Blob, never a name or a deck.
 const hlsSegments = new WeakSet();
 const hasLiveInput=()=>sides.some(side=>hlsSegments.has(files[side]));
@@ -97,7 +129,7 @@ for (const side of sides) {
     controls.append(input,button);box.append(toggle,controls,help);$('feed-'+side).append(box);
     feedState[side]={input,button,box};
     input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();button.click()}});
-    box.addEventListener('toggle',()=>{if(!box.open)input.value=''});
+    box.addEventListener('toggle',()=>{if(!box.open)input.value='';else cancelPreviewStart();});
     button.addEventListener('click',async()=>{
         if(task)return;
         try {validateFeedURL(input.value)}
@@ -116,7 +148,7 @@ for (const side of sides) {
             box.open=false;
             if (data.kind === 'hls' && Number.isFinite(data.duration) &&
                 data.duration >= 1 && data.duration <= CLIP_SECONDS) hlsSegments.add(data.file);
-            select(side,[data.file],true);
+            select(side,[data.file],{remote:true,automatic:true});
             if(data.kind==='hls')status('Loaded one HLS segment in deck '+side.toUpperCase()+'. Compare only overlapping excerpts.');
         }
     });
@@ -128,6 +160,15 @@ for (const side of sides) {
         sync();status('Deck '+side.toUpperCase()+' ejected.');
     });
 }
+for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b',
+    'options-open','encoder-open','encoder-quick','load-a','load-b',
+    'saved-results','vmaf-quick','vmaf-open','vmaf-inspect','show-tapes','quick-tapes']) {
+    const key=$(id);
+    key.addEventListener('click',event=>{
+        if (interruptPreview(()=>key.click())) event.stopImmediatePropagation();
+    },true);
+}
+$('auto-preview').onchange=cancelPreviewStart;
 const ratings=mountRatings($('ratings'),saveRows);
 const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
 // The review cursor is separate from the accepted pair map used by scores,
@@ -198,23 +239,24 @@ function updateGuide(opening, available) {
         };
     }
     let guide, control;
-    if (task || opening) guide='Analysis controls return when the current step finishes.';
+    if (task?.automatic) guide='Analyzing the loaded clips. Play, replace a clip or choose Stop at any time.';
+    else if (task || opening) guide='Analysis controls return when the current step finishes.';
     else if (!track.hidden) {
         guide='Choose a video on '+(waiting.length===2?'each deck':'deck '+selection.toUpperCase())+
             '. Packet graphs still cover the original recording.';
         control=track;
     } else if (available.length===2) {
-        guide=encodePair ? 'B'+(activeVariant+1)+' selected. Compare to refresh its preview. Save both copies in TapeDeck.' :
-            'Compare two versions of the same footage. For unrelated clips, choose Inspect separately.';
+        guide=encodePair ? 'B'+(activeVariant+1)+' selected. Analyze to refresh its preview. Save both copies in TapeDeck.' :
+            'Analyze compares both clips. For unrelated footage, choose Inspect separately.';
         control=$('compare');
     } else if (available.length===1) {
-        guide='Inspect this clip now or add '+(available[0]==='a'?'an encode in B':'a reference in A')+' to compare.';
+        guide='Analyze this clip or add '+(available[0]==='a'?'an encode in B':'a reference in A')+' to compare.';
         control=$('inspect');
     } else if (packetOnly.a || packetOnly.b) {
         guide=desktop?'Scan shows packets only. Use Choose file on the deck for playback.':'Open MPEG-TS to check the packet scan and video programs.';
         control=$('tab-ts');
     } else {
-        guide='Start with an original in A. Add a copy in B, or open a saved pair in TapeDeck.';
+        guide='Load an original in A and a copy in B. Each new selection replaces the current report.';
         control=$('a');
     }
     display('report-guide',guide);
@@ -238,29 +280,30 @@ function guideIdle() {
     prompt.onclick=prompt.hidden?null:()=>rescan?runMeter(rescan):action.click();
 }
 function sync() {
+    const locked=!!task && !task.automatic;
     const opening=sides.some(side=>recordings[side]?.loading || (!desktop && packetOnly[side] && muxReadings[side]?.pending));
-    $('options-open').disabled=!!task;
+    $('options-open').disabled=locked;
     const live=hasLiveInput();
     recordingOptions(live);
     $('options-open').title=live?'HLS sample · Offline passes unavailable':'Choose which checks run on recordings';
-    $('encoder-quick').disabled = $('encoder-open').disabled = !!task;
-    $('variant').disabled = !!task;
+    $('encoder-quick').disabled = $('encoder-open').disabled = locked;
+    $('variant').disabled = locked;
     if (desktop) {
         for (const control of $('picture-settings').querySelectorAll('select,input')) control.disabled=!!task;
         show('picture-options',pictureEnabled());
         show('picture-size',$('picture-target').value==='custom');
         display('picture-state',pictureEnabled()?'· On':'· Off');
     }
-    $('saved-results').disabled = !!task;
+    $('saved-results').disabled = locked;
     $('ts-inspect').disabled = $('ts-open').disabled = !!task;
-    $('vmaf-inspect').disabled = $('ts-pick-a').disabled = $('ts-pick-b').disabled = !!task;
-    $('vmaf-quick').disabled = $('vmaf-open').disabled = !!task;
+    $('ts-pick-a').disabled = $('ts-pick-b').disabled = !!task;
+    $('vmaf-inspect').disabled = $('vmaf-quick').disabled = $('vmaf-open').disabled = locked;
     for (const side of sides) {
-        $(side).disabled = !!task;
-        $('ts-video-'+side).disabled=!!task || !recordings[side]?.options?.length;
+        $(side).disabled = locked;
+        $('ts-video-'+side).disabled=locked || !recordings[side]?.options?.length;
         if (desktop) $('scan-'+side).disabled = !!task || !files[side] || fromURL[side] || isTransportPreview(files[side]);
-        $('eject-'+side).disabled=!!task||!$('pick-'+side).classList.contains('picked');
-        feedState[side].input.disabled=feedState[side].button.disabled=!!task;
+        $('eject-'+side).disabled=locked||!$('pick-'+side).classList.contains('picked');
+        feedState[side].input.disabled=feedState[side].button.disabled=locked;
     }
     const available = sides.filter(side => files[side]);
     $('inspect').disabled = !!task || opening || !available.length;
@@ -268,19 +311,22 @@ function sync() {
     $('span').disabled = !!task;
     $('avc-control').disabled = !!task;
     $('full').disabled = !!task || (!$('span').value && !$('span').validity.badInput);
-    show('inspect', !$('inspect').disabled);
-    const playback=playbackKeys(!!task || opening);
-    show('local-actions', !$('inspect').disabled || playback);
+    const solo=available.length===1;
+    const playback=playbackKeys(locked || opening);
     show('watch', playback);
-    display('inspect', available.length === 1 ? 'Inspect deck ' + available[0].toUpperCase() : 'Inspect separately');
+    // One Analyze key, whether it will inspect one clip or align two.
+    // Keep independent analysis available for unrelated footage.
+    show('inspect', playback || (!task && solo));
+    $('inspect').classList.toggle('primary',solo);
+    display('inspect',solo?'Analyze':'Inspect separately');
     for (const side of sides) {
         show('cue-'+side, !!files[side] && !fromURL[side]);
         for (const key of ['start-', 'back-', 'ahead-', 'zero-']) $(key+side).disabled = !!task;
     }
     $('compare').disabled = !(files.a && files.b) || !!task || opening;
-    $('show-tapes').disabled = $('quick-tapes').disabled = !!task;
-    $('clear').disabled = !!task || !(files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
-    show('compare', !task);
+    $('show-tapes').disabled = $('quick-tapes').disabled = locked;
+    $('clear').disabled = locked || !(files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
+    show('compare', !task && !solo);
     show('stop', !!task);
     const fold = !!movie || (!!result?.pairs.length && available.length === 2);
     setup.hidden = !fold;
@@ -289,6 +335,7 @@ function sync() {
     updatePairSummary();
 }
 function reset(message, help = '') {
+    cancelPreviewStart();
     extraRun=null;
     vmaf.resetInline();
     dismissQuality();
@@ -384,14 +431,16 @@ function choose(side, file, remote = false) {
 }
 $('span').addEventListener('input', () => {
     if (task) return;
+    cancelPreviewStart();
     invalidateComparisons();
-    if (result || trial.saved) reset('Analysis range changed', 'Choose Inspect or Compare.');
+    if (result || trial.saved) reset('Analysis range changed', 'Choose Analyze.');
     sync();
 });
 $('avc-control').addEventListener('change', () => {
     if (task) return;
+    cancelPreviewStart();
     invalidateComparisons();
-    if (result || trial.saved) reset('Decoder changed', 'Choose Inspect or Compare.');
+    if (result || trial.saved) reset('Decoder changed', 'Choose Analyze.');
     sync();
 });
 $('full').addEventListener('click', () => {
@@ -408,7 +457,7 @@ function clear() {
     for (const side of sides) choose(side, null);
     reset('Ready for a clip', 'Choose a file to inspect or open TapeDeck for demo reels.');
     sync();
-    status('Inspect one deck or load both to compare.');
+    status('Load one clip to analyze it or both to compare.');
 }
 // One completed local comparison per B slot. A new selection always gets a
 // fresh identity, even for files with equal names, sizes and modification dates.
@@ -612,8 +661,10 @@ function clearVariants() {
     $('variant').replaceChildren();
     show('variant-switch',false);
 }
-async function switchVariant(index) {
-    if (task || !variants[index] || index === activeVariant) return;
+async function switchVariant(index,automatic=false) {
+    if (!variants[index] || index===activeVariant) return;
+    if (automatic && interruptPreview(()=>switchVariant(index,true))) return;
+    if (task) return;
     parkVariant();
     if (activeVariant >= 0) {
         variants[activeVariant].cue = $('start-b').value;
@@ -634,7 +685,7 @@ async function switchVariant(index) {
     }
     $('variant').value = String(index);
     display('variant-count','B '+(index+1)+' / '+variants.length);
-    reset('Encode '+(index+1)+' selected','Check the start times, then play or compare.');
+    reset('Encode '+(index+1)+' selected','Choose Play or Analyze.');
     const saved = item.saved;
     if (saved && sides.every(side=>saved.files[side]===localFiles[side]) &&
         sameComparison(saved.snapshot.result,saved.snapshot)) {
@@ -658,23 +709,26 @@ async function switchVariant(index) {
         } catch {
             task=null;
             if (variants[activeVariant]!==item) return;
-            reset('Could not reopen this comparison','Compare the selected files again.');
+            reset('Could not reopen this comparison','Choose Analyze for the selected files.');
         }
     }
     item.saved=null;
     labelVariant(item,false);
     sync();
-    status(files.a ? 'Reference A stays loaded. Compare to measure this encode.' : 'Load a reference or inspect this encode.');
+    status(files.a ? 'Reference A stays loaded. Analyze to measure this encode.' : 'Load a reference or analyze this encode.');
+    if (automatic && !item.review && !item.outcome) previewOnLoad();
 }
 // Some native pickers update the visible option before committing change on blur.
 // switchVariant ignores a repeated index, including the subsequent change event.
 for (const event of ['input','change'])
-    $('variant').addEventListener(event,e=>switchVariant(Number(e.target.value)));
-function select(side, list, remote = false, dropped = false) {
-    if (task || !list.length) return;
+    $('variant').addEventListener(event,e=>switchVariant(Number(e.target.value),true));
+function select(side, list, {remote=false,dropped=false,automatic=false}={}) {
+    if (!list.length) return;
+    if (automatic && interruptPreview(()=>select(side,list,{remote,dropped,automatic}))) return;
+    if (task) return;
     if (!remote && Array.from(list).some(f=>/\.ts$/i.test(f.name))) {
         if(list.length!==1)return status('Scan one TS recording per deck.',true);
-        return scanRecording(side,list[0]);
+        return scanRecording(side,list[0],{automatic});
     }
     if (side === 'b') {
         if (!remote && list.length>1) {
@@ -692,7 +746,7 @@ function select(side, list, remote = false, dropped = false) {
                 return {file,cue:'0',id:++selectionId,title,option};
             });
             show('variant-switch',true);
-            switchVariant(0);
+            switchVariant(0,automatic);
             return;
         }
         clearVariants();
@@ -708,22 +762,24 @@ function select(side, list, remote = false, dropped = false) {
     const ready = files.a && files.b;
     const local = !fromURL.a && !fromURL.b;
     reset(ready ? 'Ready to compare' : 'Deck loaded', ready ?
-        'Compare matching footage or inspect separately.' :
-        'Inspect deck '+side.toUpperCase()+' or load '+(side==='a'?'B':'A')+' to compare.');
+        'Analyze matching footage or inspect separately.' :
+        'Analyze deck '+side.toUpperCase()+' or load '+(side==='a'?'B':'A')+' to compare.');
     sync();
-    if(valid && !remote) queueScannedPair();
+    if(valid && automatic && !remote && !$('auto-preview').checked) queueScannedPair();
     if (!valid) status('Choose one nonempty video per deck.', true);
     else if (isTransportPreview(file)) status('Temporary TS preview. Measurements describe this converted copy. Choose the original for VMAF or encoding.');
-    else status(local ? 'Set your start times and choose Play, Inspect or Compare.' :
-        ready ? 'Keep this tab visible during comparison.' : 'Inspect one deck or add a second clip to compare.');
+    else status(local ? 'Play or analyze the loaded clips.' :
+        ready ? 'Keep this tab visible during analysis.' : 'Analyze one deck or add a second clip to compare.');
+    if (valid && automatic) previewOnLoad();
 }
 for (const side of sides) {
     const start = $('start-'+side);
     function changed() {
         if (task || !files[side]) return;
+        cancelPreviewStart();
         invalidateComparisons(side);
         if (result || movie || trial.saved) reset('Start changed', 'Run the preview again to apply the new times.');
-        status('Start times changed. Play, inspect or compare from the new starts.');
+        status('Start times changed. Choose Play or Analyze.');
         sync();
     }
     start.addEventListener('input', changed);
@@ -739,16 +795,16 @@ for (const side of sides) {
         });
     }
     const zone = $('pick-' + side);
-    $(side).addEventListener('change', e => select(side, e.target.files));
+    $(side).addEventListener('change', e => select(side, Array.from(e.target.files),{automatic:true}));
     zone.addEventListener('dragover', e => {
         e.preventDefault();
-        if (!task) zone.classList.add('over');
+        if (!task || task.automatic) zone.classList.add('over');
     });
     zone.addEventListener('dragleave', () => zone.classList.remove('over'));
     zone.addEventListener('drop', e => {
         e.preventDefault();
         zone.classList.remove('over');
-        select(side, e.dataTransfer.files,false,true);
+        select(side, Array.from(e.dataTransfer.files),{dropped:true,automatic:true});
     });
 }
 // Prevent dropping a file outside a picker from navigating away.
@@ -980,7 +1036,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
                 } catch { finish(error('The browser could not play this clip.')); }
             };
             show('resume-deck', true);
-            deadline = setTimeout(() => finish(error('Playback paused. Compare again and tap Play when prompted.')), 60000);
+            deadline = setTimeout(() => finish(error('Playback paused. Choose Analyze and tap Play when prompted.')), 60000);
         }
         deadline = setTimeout(stalled, DECK_LIMIT);
         function expectProgress(ms = IDLE_LIMIT) {
@@ -1419,12 +1475,12 @@ function recordingOptions(live) {
     }
     tsQueue.disabled=queueBlocked || !!task;
     tsQueue.checked=queueVmaf.checked;
-    const label=raw && !desktop?'VMAF after program selection':'VMAF after Compare';
+    const label=raw && !desktop?'VMAF after program selection':'VMAF after analysis';
     display('ts-queue-name',label);
     display('queue-label',label);
     display('input-kind',live?'HLS sample · Offline checks paused':
         recorded?'TS recording · Check packets, pictures and sound.':
-        'Recordings · Picture, timing and audio checks start automatically. Transport checks apply to TS files.');
+        'Recordings · Choose the checks to run on your clips.');
     show('ts-offline',recorded && !live);
     const both=!!(scoreFile('a') && scoreFile('b'));
     $('ts-quality').disabled=!!task || queueBlocked;
@@ -1432,10 +1488,10 @@ function recordingOptions(live) {
     const note=live?'Offline audio and VMAF resume when you load recordings.':
         !canScore()?'For native VMAF, open the downloaded files with Choose file.':
         queueBlocked?'For VMAF, load both progressive originals on the decks without field processing or a converted preview.':
-        raw && sides.some(side=>packetOnly[side] && !files[side])?'On each tape select the video for Compare and VMAF. The packet graphs still cover every program.':
+        raw && sides.some(side=>packetOnly[side] && !files[side])?'Select the video to analyze on each tape. The packet graphs still cover every program.':
         raw?'VMAF reads each selected video to the end. Multiplex selections contain video only.':
         reelKind()?'Demo reels include VMAF by default. Turn it off to skip the full-file score.':
-        'Keep VMAF off to decide during Compare. You can also run it later from the report.';
+        'You can add VMAF during analysis. You can also run it later from the report.';
     display('ts-quality-note',note);
     display('options-note',note);
 }
@@ -1502,7 +1558,7 @@ setupApply.onclick=()=>{
     }
     forgetPlan();
     setupRequest.value='';
-    $('setup-proposal').textContent='Applied. Choose Done, then Inspect or Compare clips.';
+    $('setup-proposal').textContent='Applied. Choose Done, then Analyze.';
     $('setup-proposal').scrollIntoView({block:'nearest'});
 };
 let extraRun=null;
@@ -2183,7 +2239,7 @@ async function explainReadings(event,rev,signal,question) {
     }
     const list=$('gi-notes'), status=$('gi-status');
     list.replaceChildren();
-    if (!items.length && trial.saved) { status.textContent='Saved evidence. Compare again for a fresh report.';return; }
+    if (!items.length && trial.saved) { status.textContent='Saved evidence. Choose Analyze for a fresh report.';return; }
     const evidence=readings();
     const facts=reportFacts(evidence);
     if (!items.length && !facts) { status.textContent='Inspect a recording or compare two clips for more evidence.';return; }
@@ -2657,18 +2713,18 @@ if (desktop) {
             if (task) return;
             invalidateComparisons(side);
             vmaf.changed();
-            reset('Field settings changed','Inspect or compare to apply your selection.');
+            reset('Field settings changed','Choose Analyze to apply your selection.');
             sync();
-            status('Deck '+side.toUpperCase()+' · '+control.selectedOptions[0].text+'. Choose Inspect or Compare.');
+            status('Deck '+side.toUpperCase()+' · '+control.selectedOptions[0].text+'. Choose Analyze.');
         };
     }
     $('picture-settings').addEventListener('input', event=>{
         if (task) return;
         invalidateComparisons(event.target.id.endsWith('-b')?'b':'a');
         vmaf.changed();
-        reset('Picture settings changed','Inspect or compare to apply these settings.');
+        reset('Picture settings changed','Choose Analyze to apply these settings.');
         sync();
-        status('Cadence · Picture settings changed. Choose Inspect or Compare.');
+        status('Cadence · Picture settings changed. Choose Analyze.');
     });
     show('scan-controls',true);
 }
@@ -2747,7 +2803,8 @@ function programOptions(side,data) {
     sync();
     if (!task && !result) display('help',videos.length?'Select the program to compare on each tape.':'See MPEG-TS for packet details.');
 }
-async function loadProgram(side,cue='0') {
+async function loadProgram(side,cue='0',explicit=false) {
+    if (explicit && interruptPreview(()=>loadProgram(side,cue,true))) return;
     const r=recordings[side], control=$('ts-video-'+side);
     if (!r?.options || desktop || task) return;
     const track=r.options.find(v=>v.program+':'+v.pid===control.value);
@@ -2793,9 +2850,9 @@ async function loadProgram(side,cue='0') {
             ? 'Saved video only · '+title+' · Meter reads the selected copy'
             : isolate?limits:'Ready · '+title);
         display('placeholder',files.a && files.b?'Ready to compare':'Ready to inspect');
-        display('help',files.a && files.b?'Choose Compare clips to play both pictures.':
+        display('help',files.a && files.b?'Choose Play both to review the pictures.':
             sides.some(s=>packetOnly[s] && !files[s])?'Check the other deck for a program to compare.':'Inspect this video or load the other deck.');
-        status('Deck '+side.toUpperCase()+' · '+title+'. Inspect or compare to start playback.');
+        status('Deck '+side.toUpperCase()+' · '+title+'. Choose Play or Analyze.');
     } catch(error) {
         if (!active()) return;
         if (r.options.length===1 && control.options.length===1) control.add(new Option('Retry selection…',''),0);
@@ -2809,13 +2866,16 @@ async function loadProgram(side,cue='0') {
         if (active()) {
             r.loading=false;
             sync();
-            if (r.video) queueScannedPair();
+            if (r.video) {
+                if ((r.automatic || explicit) && $('auto-preview').checked) previewOnLoad();
+                else if (!r.archived) queueScannedPair();
+            }
         }
     }
 }
-for (const side of sides) $('ts-video-'+side).onchange=()=>loadProgram(side);
+for (const side of sides) $('ts-video-'+side).onchange=()=>loadProgram(side,'0',true);
 
-function scanRecording(side,file,manual=false,replay=null) {
+function scanRecording(side,file,{manual=false,replay=null,automatic=false}={}) {
     if(task || !file)return;
     if(!/\.ts$/i.test(file.name) || file.size<188 || file.size>EQUALITY_BYTES) {
         status('Choose one .ts recording up to 256 MiB.',true);
@@ -2831,7 +2891,7 @@ function scanRecording(side,file,manual=false,replay=null) {
     $('name-'+side).title=name+(desktop?' · Packet scan only':' · Reading programs');
     $('pick-'+side).classList.add('picked');
     reset('Transport monitor','Review program traffic and clocks in MPEG-TS.');
-    recordings[side]={file,replay};
+    recordings[side]={file,replay,automatic};
     sync();
     if (!manual && !$('auto-mux').checked) {
         status('TS scan off · Turn on Transport stream in Analyzers or use Scan in MPEG-TS.');
@@ -2844,7 +2904,7 @@ function scanRecording(side,file,manual=false,replay=null) {
 for (const side of sides) {
     const picker=$('ts-scan-'+side);
     $('ts-pick-'+side).onclick=()=>picker.click();
-    picker.onchange=()=>{scanRecording(side,picker.files[0],true);picker.value='';};
+    picker.onchange=()=>{scanRecording(side,picker.files[0],{manual:true});picker.value='';};
 }
 $('ts-inspect').onclick=()=>$('ts-open').click();
 $('bay-ts').addEventListener('benchactive',showTransportSummary);
@@ -3113,7 +3173,7 @@ async function captureVisible(signal, id, read) {
 const queuePairs=new WeakMap();
 // A newly encoded B is eligible for direct decoding even when A is MP4.
 // This identifies the input path only. Every picture still needs a match.
-const localEncodes=new WeakSet();
+const localEncodes=new WeakMap();
 // Playback may tone-map dark HLG pictures before the matcher sees them.
 // Probe only eligible local MP4 metadata. A stalled read, missing module or
 // unknown profile must leave both decks on the ordinary playback path.
@@ -3148,7 +3208,7 @@ async function hlgPreviewPair(a,b,signal) {
 }
 // A single outstanding I420 frame from the same FFmpeg worker used by VMAF.
 // No HTML video clock, intermediate movie, WebCodecs or external media URL.
-async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress,queue=false,movie=false,mime,hlgCount,pixelBudget=DECK_PIXELS}={}) {
+async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortController().signal,progress,queue=false,movie=false,mime,hlgCount,transportReference,pixelBudget=DECK_PIXELS}={}) {
     check(signal);
     if (!(file instanceof File) || file.size<3*188 || file.size>EQUALITY_BYTES)
         throw new ClipError('Choose one local TS recording up to 256 MiB.');
@@ -3221,7 +3281,12 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         // Reserve a stable grid up front on phones. An inaccurate count hint
         // never changes the timestamps or caps the actual number of pictures.
         const slots=movie ? Math.min(4096,Math.max(1,frame.hint || 4096)) : 1;
-        const [w,h]=grid(shape,Math.min(PREVIEW_PIXELS,pixelBudget/slots));
+        // A TS may have no frame-count hint while its MP4 copy has one. For
+        // equal source sizes, sample both directly on A's bounded grid. A
+        // second, canvas-only resize of B would distort preview PSNR.
+        const shared=transportReference?.metadata.width===width && transportReference.metadata.height===height
+            ? transportReference.samples[0].image : null;
+        const [w,h]=shared ? [shared.width,shared.height] : grid(shape,Math.min(PREVIEW_PIXELS,pixelBudget/slots));
         const samples=[];
         let previous=-1, lastStep=0, decoded=0, assumed709=false, reduced;
         while (!frame.end) {
@@ -3348,6 +3413,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
                 if (queue && mime!=='video/mp4') throw new ClipError('Use browser playback for this file.');
                 if (hlgPair && mime!=='video/mp4') throw new ClipError('Expected an HLG MP4.');
                 const clip=await tsPreview(file,{queue,movie,mime,hlgCount:hlgPair?.[side],
+                    transportReference:movie && transportCopy && side==='b' ? clips[0] : null,
                     startUs:starts[side],span:$('span').valueAsNumber || null,
                     expected:inspect ? undefined : clips[0]?.aspect, signal,
                     progress:(n,us)=>{
@@ -3668,7 +3734,7 @@ async function retryMissedMP4(original,starts,signal) {
 
 // This tracks inputs to completed matcher calls, not decoder losses or
 // proof of an edit. Older saved reports only recorded the accepted pairs.
-function coverageNote({reason,windowCoverage,pairs}) {
+function coverageNote({reason,windowCoverage,pairs,copyHints}) {
     if (reason) return 'No pairing attempted.';
     if (!windowCoverage) return '';
     const checked=windowCoverage.map(mask=>mask.reduce((n,v)=>n+v,0));
@@ -3677,6 +3743,7 @@ function coverageNote({reason,windowCoverage,pairs}) {
     const counts=([a,b])=>'A '+a+' · B '+b+'.';
     return [
         unresolved.some(Boolean) ? 'Unresolved in matching windows · '+counts(unresolved) : '',
+        copyHints?.size ? copyHints.size+' likely pairs in this encode. Adjacent pictures look nearly identical. Timing and picture order agree. These remain unscored.' : '',
         outside.some(Boolean) ? 'Untested outside matching windows · '+counts(outside) : ''
     ].filter(Boolean).join(' ');
 }
@@ -3710,7 +3777,7 @@ function summarize(sequences, pairs) {
                 ranges.push(sides[j].toUpperCase() + ' ' + (start[j]+1) + last);
             }
         }
-        if (ranges.length) gaps.push({pos:Math.min(i, pairs.length-1), label:ranges.join(' and ')});
+        if (ranges.length) gaps.push({start:start[0],pos:Math.min(i, pairs.length-1), label:ranges.join(' and ')});
     }
     return {sequences, pairs, gaps, used, mean:pairs.length ? total / pairs.length : null};
 }
@@ -3902,12 +3969,15 @@ function reviewVisit(index,focus,recalling=false) {
     $('next').disabled=pos===review.steps.length-1;
     const frames=step.indices.map((n,i)=>n==null?null:result.sequences[i][n]);
     const who=frames[0]?(frames[1]?'A + B':'A'):'B';
-    display('gap-badge','Unpaired · '+who+(frames.every(Boolean)?' · By order':' only'));
+    const likely=result.copyHints?.get(step.indices[0])?.candidate===step.indices[1] && frames.every(Boolean);
+    display('gap-badge',likely?'Likely pair · Unscored':'Unpaired · '+who+(frames.every(Boolean)?' · By order':' only'));
     show('gap-badge',true);
-    display('position','Unpaired '+who);
+    display('position',likely?'Likely pair':'Unpaired '+who);
     const outside=step.indices.flatMap((n,i)=>n!=null && result.windowCoverage?.[i][n]===0 ? [sides[i].toUpperCase()] : []);
     const why=outside.length ? 'Outside matching windows on '+outside.join(' and ')+'. ' : '';
-    display('details','Unpaired '+who+' · '+why+(frames.every(Boolean)?'Shown by order within the gap. No verified timing or score.':'No verified partner or score.'));
+    display('details',likely?'A '+(step.indices[0]+1)+' and B '+(step.indices[1]+1)+
+        ' · Timing and picture order agree. Nearly identical neighbors prevent a unique match. No score.':
+        'Unpaired '+who+' · '+why+(frames.every(Boolean)?'Shown by order within the gap. No verified timing or score.':'No verified partner or score.'));
     for(const [i,key] of sides.entries()){
         const n=step.indices[i];
         drawStrip(i,n??undefined);
@@ -4061,7 +4131,8 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     show('jump', !!gaps.length && !!pairs.length);
     for (const gap of gaps) {
         const item = document.createElement('li');
-        item.textContent = gap.label;
+        const start=gap.start;
+        item.textContent = gap.label+(result.copyHints?.has(start)?' · Likely pairs · Unscored':'');
         $('gaps').append(item);
     }
     show('results', true);
@@ -4414,7 +4485,8 @@ async function watch(target) {
         sync();
     }
 }
-async function run(demo, inspect = false, autoplay = null) {
+async function run(demo, inspect = false, autoplay = null, automatic = false) {
+    cancelPreviewStart();
     if (task || (!demo && !(inspect ? files.a || files.b : files.a && files.b))) return;
     if (!demo && sides.some(k => files[k] && !fromURL[k]) && !$('span').checkValidity()) {
         status('Use a positive analysis length in seconds, or leave it empty for the full clip.',true);
@@ -4434,7 +4506,7 @@ async function run(demo, inspect = false, autoplay = null) {
     }
     if(!demo)for(const side of sides){feedState[side].input.value='';feedState[side].box.open=false}
     const controller = new AbortController();
-    task = {demo, controller, background: !!desktop && !demo};
+    task = {demo, controller, automatic, background: !!desktop && !demo};
     const {signal} = controller;
     reset(demo ? 'Preparing the moving test card…' : 'Checking clips…');
     status('Preparing local previews…');
@@ -4449,7 +4521,7 @@ async function run(demo, inspect = false, autoplay = null) {
             display('placeholder', message);
             compareLamps(message);
             display('help', 'Starts automatically when a slot opens.');
-            status(message + ' · Cancel to leave the queue.');
+            status(message + ' · Choose Stop to leave the queue.');
         }, async () => {
             check(signal);
             display('placeholder', demo ? 'Preparing the moving test card…' : 'Checking clips…');
@@ -4464,7 +4536,7 @@ async function run(demo, inspect = false, autoplay = null) {
             compareLamps('Aligning samples');
             display('placeholder', 'Aligning samples…');
             display('help', 'FrameAlign · Rust in WebAssembly');
-            status('Comparing both sequences…');
+            status(inspect?'Inspecting the selected video…':'Comparing both sequences…');
             // A verified self-comparison has one shared sample sequence. Even
             // repeated or black pictures have known positions in this case.
             const shared = identical && sequences[0] === sequences[1];
@@ -4488,6 +4560,13 @@ async function run(demo, inspect = false, autoplay = null) {
             check(signal);
             const data = {...summarize(sequences, pairs),reason,starts,metadata};
             if (windowCoverage) data.windowCoverage=windowCoverage;
+            // Track the selection, including the chosen service. Replacing A
+            // invalidates the relationship even when filenames are unchanged.
+            if (!demo && !reason && !seek && ![...skipped,...partial,...truncated].some(Boolean) &&
+                localEncodes.get(localFiles.b)===deckId.a && data.gaps.length) {
+                const hints=likelyCopyPairs(data);
+                if (hints.size) data.copyHints=hints;
+            }
             if (demo) data.tones = demoTones(sequences);
             return {data, skipped, truncated, seek, identical, partial};
         }).finally(async () => {
@@ -4514,11 +4593,18 @@ async function run(demo, inspect = false, autoplay = null) {
         const reason = signal.aborted ? signal.reason : e;
         const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message : signal.aborted ? 'Comparison cancelled.'
             : 'Could not compare the samples. Try a supported browser with WebAssembly enabled and two short, playable clips.';
-        reset('Comparison stopped', message);
-        status(message, true);
+        if (task.next?.length) {
+            reset('Ready to analyze','Choose Play or Analyze.');
+            status('Ready. Choose Play or Analyze.');
+        } else {
+            reset('Comparison stopped', message);
+            status(message, true);
+        }
     } finally {
         compareLamps();
+        const next=task.next;
         task = null;
+        if (next) for (const action of next) queueMicrotask(action);
         sync();
         if (completed && !signal.aborted) document.dispatchEvent(new Event('benchmeasured'));
     }
@@ -4593,7 +4679,7 @@ $('cue-now').addEventListener('click', () => {
     const oldA=$('start-a').valueAsNumber;
     movie.cue();
     invalidateComparisons(oldA===$('start-a').valueAsNumber ? 'b' : 'a');
-    reset('Start points set', 'Choose Inspect or Compare to analyze from here.');
+    reset('Start points set', 'Choose Analyze to use these starts.');
     sync();
     status('Start points set from the monitor. Play or analyze from here.');
 });
@@ -4607,7 +4693,7 @@ function stepLabels(unit) {
         key.querySelector('span').textContent=(back?'−1 ':'+1 ')+unit;
         key.setAttribute('aria-label',label);
         key.setAttribute('aria-keyshortcuts',back?'ArrowLeft ,':'ArrowRight .');
-        key.title=label+' ('+(back?'←':'→')+')'+(unit==='s'?' · Inspect or compare to step through previews':'');
+        key.title=label+' ('+(back?'←':'→')+')'+(unit==='s'?' · Analyze to step through previews':'');
     }
 }
 function scrub(delta) {
@@ -4773,6 +4859,7 @@ document.addEventListener('visibilitychange', () => {
         task.controller.abort(new ClipError('Comparison stopped while the tab was hidden. Keep the tab visible and retry.'));
 });
 window.addEventListener('pagehide', () => {
+    if (task?.next) task.next.length=0;
     task?.controller.abort();
     clear();
 });
@@ -4841,7 +4928,7 @@ function fileMeasurement() {
     if (score && tapeVmaf(score,score.source_sha256)) return score;
 }
 
-function showFileMeasurement(container,v) {
+function showFileMeasurement(container,v,graph) {
     const title=document.createElement('strong'), info=document.createElement('p'), tools=document.createElement('small');
     const mean=k=>(v.mean_milli[k]/1000).toFixed(3);
     const assumed=sides.flatMap((k,i)=>v.assumed709[i]?[k.toUpperCase()]:[]).join(' and ');
@@ -4853,6 +4940,20 @@ function showFileMeasurement(container,v) {
     tools.textContent=v.target.join(' × ')+' · '+scaling+' · '+v.format+' · VideoBench '+v.player+
         ' · '+v.engine+' · libvmaf '+v.version+' · '+Object.values(v.models).join(' · ');
     container.append(title,info,tools);
+    if (graph) {
+        const view=document.createElement('button');
+        view.type='button';
+        view.className='console-key';
+        view.textContent='View saved graphs';
+        view.setAttribute('aria-haspopup','dialog');
+        view.setAttribute('aria-controls','vmaf-view');
+        view.onclick=()=>vmaf.openTapeGraph(v,graph);
+        container.append(view);
+    } else {
+        const note=document.createElement('small');
+        note.textContent='Summary only. This revision has no saved frame scores.';
+        container.append(note);
+    }
 }
 
 function reviewPosition(number,count) {
@@ -4913,7 +5014,8 @@ function mountMacTapes() {
                 return JSON.stringify({...base,preview:null,experiment:null,run:{active:activeVariant,tracks}});
             }
             const preview=nativePreview(result) ?? variants[activeVariant]?.outcome?.preview ?? null;
-            return JSON.stringify({...base,preview,vmaf:fileMeasurement(),
+            const score=fileMeasurement();
+            return JSON.stringify({...base,preview,vmaf:score,vmaf_graph:score && vmaf.tapeGraph(),
                 experiment:comparisonSnapshot() ? trial.snapshot() : null});
         },
         prepare(json) {
@@ -4933,6 +5035,10 @@ function mountMacTapes() {
             decks.map(d=>items.find(f=>f.name===d.side.toUpperCase()+'.'+d.ext && f.size===d.bytes));
         if (!source || source.some(f=>!f) || items.length!==source.length) {
             status('Tape files changed. Open the original folder again.',true);
+            return;
+        }
+        if ('vmaf_graph' in settings && !measuredTapeSettings(settings,decks.map(d=>d.sha256))) {
+            status('The saved VMAF graphs do not match this tape. Reopen the original folder.',true);
             return;
         }
         const run=settings.run;
@@ -5014,7 +5120,7 @@ function mountMacTapes() {
             details.append(summary);
             if (measured) {
                 details.open=true;
-                showFileMeasurement(details,settings.vmaf);
+                showFileMeasurement(details,settings.vmaf,settings.vmaf_graph);
                 parts.push('Saved full-file VMAF is in Report.');
                 $('tab-report').click();
             }
@@ -5054,7 +5160,7 @@ function mountSavedResults() {
         player.stop();
         update();
         note(!save.disabled?'Ready to save this result.':!reopen.disabled?
-            'Compare to save a new result or reopen one for these files.':'Choose a local reference and encode to save or reopen.');
+            'Analyze to save a new result or reopen one for these files.':'Choose a local reference and encode to save or reopen.');
         drawer.showModal();
     });
     function cancel() {
@@ -5133,8 +5239,10 @@ function mountSavedResults() {
                 const found=await loadComparison(key,signal);
                 if (!current()) return;
                 if (!found) return note('No saved result matches both files and these settings.');
-                if (!valid(found,selected)) return note('Saved result is incomplete or incompatible. Compare again.');
+                if (!valid(found,selected)) return note('Saved result is incomplete or incompatible. Choose Analyze.');
                 const data=found.result;
+                // A reopened file no longer carries the original encoding session.
+                delete data.copyHints;
                 // Rebuild derived values from checked images and pair indices.
                 await prepareActivity(data.sequences,signal);
                 if (!current()) return;
@@ -5351,7 +5459,14 @@ function mountEncoderEditor(selectDeckFiles) {
     advanced.append(keepSound,extra,pairFields,download);
     const hint=node('p','encoder-hint');
     const done=node('div','vm-actions');
-    const compare=button('Compare clips'), quality=button('Run VMAF');
+    const compare=button('Analyze'), quality=button('Run VMAF');
+    // Only a new source or successful encode can arm this close. Saving a
+    // pair, choosing VMAF, or explicitly starting analysis takes precedence.
+    let changedDeck=false;
+    dialog.addEventListener('close',()=>{
+        if (changedDeck && !task && !result && !movie) previewOnLoad();
+        changedDeck=false;
+    });
     done.append(compare,quality);
     done.classList.add('encode-done');
     done.hidden=true;
@@ -5710,9 +5825,10 @@ function mountEncoderEditor(selectDeckFiles) {
                 }
             }
             if (!currentRun()) return;
-            if (!desktop) for (const file of outputs) localEncodes.add(file);
+            for (const file of outputs) localEncodes.set(file,deckId.a);
             if(replay && localFiles.b!==replay.b) throw Error('B changed. Your new selection was kept.');
             selectDeckFiles('b',outputs);
+            changedDeck=true;
             // The modal covers the B selector. Give each output its own save
             // action while the original order and target rates are known.
             done.replaceChildren(compare,quality);
@@ -5757,6 +5873,7 @@ function mountEncoderEditor(selectDeckFiles) {
     source.onclick=()=>$('a').click();
     $('a').addEventListener('change',()=>{
         if(!dialog.open)return;
+        changedDeck=true;
         done.hidden=true;
         meter.reset();
         refresh();
@@ -5778,8 +5895,8 @@ function mountEncoderEditor(selectDeckFiles) {
     dialog.oncancel=e=>{if(job){e.preventDefault();cancel();}};
     window.addEventListener('pagehide',cancel);
     close.onclick=()=>dialog.close();
-    compare.onclick=()=>{dialog.close();$('compare').click();};
-    quality.onclick=()=>{dialog.close();vmaf.open(true);};
+    compare.onclick=()=>{changedDeck=false;dialog.close();$('compare').click();};
+    quality.onclick=()=>{changedDeck=false;dialog.close();vmaf.open(true);};
     function saveCopy(f) {
         const a=node('a');
         a.href=URL.createObjectURL(f);
@@ -5829,7 +5946,7 @@ function mountTapes() {
             broadcastReels.add(file);
             dialog.close();
             showSetup(true);
-            if (!desktop) return scanRecording('a',file,true);
+            if (!desktop) return scanRecording('a',file,{manual:true});
             select('a',[file]);
             $('tab-ts').click();
             if (!$('auto-mux').checked) runMeter('a');
@@ -5961,7 +6078,7 @@ function mountTapes() {
         const chosen=trackReviews.findIndex(h=>h.review_id&&h.review_id===review.selected_review_id);
         const position=chosen<0?'':reviewPosition(chosen+1,trackReviews.length)+' · ';
         details.append(el('summary','TapeDeck · '+review.variant+' · '+position+line+(settings.vmaf?' · VMAF':'')));
-        if (settings.vmaf) showFileMeasurement(details,settings.vmaf);
+        if (settings.vmaf) showFileMeasurement(details,settings.vmaf,settings.vmaf_graph);
         if(review.recipe) {
             const i=review.tracks.findIndex(t=>t.id===review.variant);
             offerRecipe(details,{...review.recipe,variants:[review.recipe.variants[i]]},review.variant);
@@ -5985,9 +6102,9 @@ function mountTapes() {
                 details.append(el('p',label+lines.join(' · ')));
             }
             details.append(el('p','Saved history · '+saved.history.map(([i,n])=>review.tracks[i].id+' ('+n+' pairs)').join(' · ')));
-            details.append(el('p','Compare to refresh the pictures. The player returns to your saved pair when the times and pair map agree.'));
+            details.append(el('p','Analyze to refresh the pictures. The player returns to your saved pair when the times and pair map agree.'));
         } else details.append(el('p','Saved cues · A '+settings.startMs[0]/1000+' s · B '+settings.startMs[1]/1000+
-            ' s · '+(settings.lengthMs==null?'to end':settings.lengthMs/1000+' s')+'. Compare to measure the open files.'));
+            ' s · '+(settings.lengthMs==null?'to end':settings.lengthMs/1000+' s')+'. Analyze to measure the open files.'));
         if(preview) {
             const flags=[preview.seek?'Approximate seek times':'',
                 ...['skipped','partial','truncated'].filter(k=>preview[k].some(Boolean))
@@ -6047,7 +6164,7 @@ function mountTapes() {
         $('tab-report').click();
         if (restoreFailed) return status('Export verified. Saved review unavailable. Showing original export settings.',true);
         if (settings.vmaf) return status('Verified both files. Saved full-file VMAF is in Report.');
-        if (saved) return status('Saved review reopened. Compare to refresh pictures and resume at a matching pair.');
+        if (saved) return status('Saved review reopened. Analyze to refresh pictures and resume at a matching pair.');
         status(outputs.length>1?'Verified '+outputs.length+' encodes. Switch on deck B and compare each with the master.':
             'Reopened '+review.variant+' with verified files and saved cues. Open TapeDeck in Report for the recipe and previous measurements.');
     }
@@ -6106,6 +6223,8 @@ function mountTapes() {
             lengthMs:card.span===''?null:Math.round(Number(card.span)*1000),
             preview,vmaf:card.vmaf};
         if (card.experiment && savedReview(card)) settings.experiment=card.experiment;
+        if ('quality' in card || 'quality' in media)
+            settings.vmaf_graph=await loadTapeGraph(card.quality,media.quality);
         if (!measuredTapeSettings(settings,card.vmaf.source_sha256)) return null;
         const decks=[];
         for (const side of sides) {
@@ -6157,13 +6276,15 @@ function mountTapes() {
             if (stamp!==generation || task) return;
             if (!ok) return message('The saved program or recording changed. The current decks are unchanged.');
         }
-        const measured='vmaf' in card;
+        const measured='vmaf' in card || 'quality' in card || 'quality' in media;
+        let graph;
         if (measured) {
             const stamp=generation;
             message('Verifying both recordings for the saved VMAF score…');
             const pair=await measuredPair(card,media);
             if (stamp!==generation || task) return;
             if (!pair) return message('The saved measurement does not match these recordings. The current decks are unchanged.');
+            graph=pair.settings.vmaf_graph;
         }
         if ((files.a || files.b || result) && !confirm('Replace the current decks and report? Saved tapes will stay in your archive.')) return;
         clear();
@@ -6178,7 +6299,7 @@ function mountTapes() {
                     return track;
                 })};
             } else if (card.transport?.[k]) {
-                scanRecording(k,restored[k],false,{pick:card.transport[k],cue:card[k]});
+                scanRecording(k,restored[k],{replay:{pick:card.transport[k],cue:card[k]}});
             } else {
                 select(k,k==='b' && queueOutputs ? queueOutputs : [restored[k]]);
                 $('start-'+k).value = card[k];
@@ -6189,7 +6310,7 @@ function mountTapes() {
         dialog.close();
         if (run) {
             status('Loaded both encodes · B'+(run.active+1)+' selected. '+(run.tracks[run.active].report?
-                'Report shows the saved counts. Compare for a fresh preview.':'Compare to measure this copy.'));
+                'Report shows the saved counts. Choose Analyze for a fresh preview.':'Analyze to measure this copy.'));
             return;
         }
         if (!recovered.length) showArchivedTrial(savedReview(card));
@@ -6197,7 +6318,7 @@ function mountTapes() {
             const box=$('tape-review'), details=el('details','');
             details.open=true;
             details.append(el('summary','TapeDeck · Saved VMAF'+(card.report?' · '+card.report.pairs.length+' preview pairs':' · Full files')));
-            showFileMeasurement(details,card.vmaf);
+            showFileMeasurement(details,card.vmaf,graph);
             for (const note of reportNotes(card.report)) details.append(el('p',note));
             box.replaceChildren(details);
             box.hidden=false;
@@ -6229,7 +6350,7 @@ function mountTapes() {
     }
     function downloadReport(data,filename) {
         const link = el('a','');
-        link.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,filename==='Tape.json'?0:2)],{type:'application/json'}));
         link.download = filename;
         link.click();
         setTimeout(()=>URL.revokeObjectURL(link.href),2000);
@@ -6253,7 +6374,7 @@ function mountTapes() {
         if (card.report) bar.append(action('Report ↓',()=>exportReport(card)));
         if (card.vmaf && !('transport' in card)) {
             row.append(el('small','Saved VMAF · Load to verify. Tape.json includes '+
-                (card.report?'preview times, ':'')+'file fingerprints and scores.'));
+                (card.report?'preview times, ':'')+'file fingerprints and '+(card.quality?'scores with graphs.':'scores.')));
             bar.append(action('Tape.json ↓',()=>work(async()=>{
                 const stamp=generation;
                 message('Checking the saved files…');
@@ -6292,7 +6413,7 @@ function mountTapes() {
             if (draft) {
                 row.append(el('small','Bitrate test · '+card.experiment.rates.join(' / ')+' kb/s · Pair '+(draft.observed.peak.pairIndex+1)));
                 bar.append(action('Recipe ↓',()=>downloadSettings(draft.trial.recipe)));
-            } else row.append(el('small','Recipe unavailable. Compare again to verify this tape.'));
+            } else row.append(el('small','Recipe unavailable. Choose Analyze to verify this tape.'));
         }
         bar.append(action('Delete',()=>work(async()=>{
             if (!confirm('Delete “'+card.title+'” and its saved media and report from this browser?')) return;
@@ -6345,8 +6466,11 @@ function mountTapes() {
             media.other=variants[1-activeVariant].file;
         } else {
             const memo=comparisonSnapshot() && trial.snapshot(), score=fileMeasurement();
-            if (score) card.vmaf=score;
             if (memo && savedReview({...card,experiment:memo})) card.experiment=memo;
+            if (score) {
+                card.vmaf=score;
+                await attachTapeGraph(card,media,vmaf.tapeGraph());
+            }
         }
         if (!desktop && !both) {
             const saved={};
@@ -6453,7 +6577,13 @@ function mountTapes() {
         if (!desktop && sides.some(k=>recordings[k]?.video)) message(info.textContent+
             ' The active tape keeps the program and video PID. An isolated video saves only that picture stream.');
         if (fileMeasurement()) message(info.textContent+(canSavePair()?
-            ' Choose Save active only to include full-file VMAF for this pair.':' Includes the full-file VMAF scores for this pair.'));
+            ' Choose Save active only to keep the VMAF graphs for this pair.':' Includes full-file VMAF scores and graphs for this pair.'));
+        else if (canSave() && sides.every(k=>localFiles[k])) {
+            const eligible=sides.every(k=>!recordings[k] && fullFile(localFiles[k]));
+            message(info.textContent+(eligible?
+                ' No VMAF graphs in this save. Run VMAF on this pair first to include them.':
+                ' Only complete original files can save VMAF graphs.'));
+        }
         dialog.showModal();
         controls();
         if (!desktop) refresh();

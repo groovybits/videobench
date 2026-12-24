@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.6.6 · Perception Studio 0.6.0
+
+* Load one local clip for automatic inspection or add a second to compare. **Play both** takes priority. Use **Analyze** to apply changes. Turn off **Analyze on load** in Analyzers for manual operation. VMAF stays optional.
+* Matched previews use a common sampling grid for selected MPEG-TS programs and encodes. FrameAlign checks neighboring picture order and follows confirmed runs on each side of an edit. Likely pairs are labeled separately and stay out of scores.
+* Save a measured local pair in TapeDeck. Choose **Report → TapeDeck → View saved graphs** to inspect the full-file VMAF graph and export scores without recalculating. Older summaries remain readable.
+* The browser and Mac player include the newer FrameAlign revision identified in Matcher source. The coordinated CLI and container release remains 0.6.0.
+
 ## VideoBench 0.6.5 · Perception Studio 0.6.0
 
 * TapeDeck opens to **My tapes**. Choose your own reference and encodes, save a pair or reopen an experiment. **Test tapes** holds all seven optional examples, including single-program and multi-program MPEG-TS.

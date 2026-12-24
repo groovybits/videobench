@@ -39,8 +39,9 @@
   },
   "browser_matcher": {
     "source": "groovybits/framealign",
-    "revision": "20db51885d061657785e6649a8cac135105d247a",
-    "version": "0.6.0"
+    "revision": "e2616d6fd42527119a53bef236e75f24857e61eb",
+    "version": "0.6.0",
+    "player_maintenance": "0.6.6"
   },
   "test_support": {
     "ph": {

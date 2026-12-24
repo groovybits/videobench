@@ -8,6 +8,7 @@ import tarfile
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import release_sync as m
 
@@ -33,6 +34,71 @@ class Checks(unittest.TestCase):
         self.folder = TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.root = Path(self.folder.name)
+
+    def test_player_only_matcher(self):
+        tag = "suite-v0.6.0"
+        native = {"source": "groovybits/framealign", "version": "0.6.0", "revision": "a" * 40}
+        browser = {**native, "revision": "b" * 40, "player_maintenance": "0.6.6"}
+        spec = {"version": "0.6.0", "stage": "stable", "tag": tag, "browser_matcher": native,
+                "release": "https://github.com/groovybits/videobench/releases/tag/" + tag,
+                "components": {"videobench": {"source": "groovybits/videobench", "revision": tag},
+                               "core": {**native, "crate": "framealign"},
+                               "filter": {"source": "groovybits/ffmpeg-phalign", "crate": "ffmpeg-phalign",
+                                          "version": "0.6.0", "revision": "c" * 40},
+                               "gallery": {"source": "groovybits/tapedeck", "revision": "d" * 40}}}
+        updated = {**spec, "browser_matcher": browser}
+        notice = ("FrameAlign 0.6.0 for WebAssembly\nhttps://github.com/groovybits/framealign/tree/"
+                  + browser["revision"] + "\n" + m.digest(b"wasm") + "\n").encode()
+        archive = io.BytesIO()
+        with ZipFile(archive, "w") as z:
+            z.writestr("videobench-engine/NOTICE.txt", notice)
+        assets = {"NOTICE.txt": notice, "framealign.wasm": b"wasm", "source.zip": archive.getvalue()}
+        for invalid in (None, "0.6.0", "0.6.5", "0.7.1", "0.6.7-beta.1"):
+            pin = {**browser, "player_maintenance": invalid}
+            with self.subTest(player=invalid), self.assertRaises(ValueError):
+                m.check_browser({**spec, "browser_matcher": pin}, invalid if invalid != "0.6.5" else "0.6.6",
+                                assets.__getitem__)
+        for change in ({"revision": "b" * 39}, {"revision": "x" * 40}, {"version": "0.6.1"},
+                       {"source": "other/framealign"}, {"extra": True}, {"revision": native["revision"]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                m.check_browser({**spec, "browser_matcher": {**browser, **change}}, "0.6.6", assets.__getitem__)
+        with self.assertRaises(ValueError):
+            m.check_browser(updated)
+        with self.assertRaises(ValueError):
+            m.check_browser({**spec, "browser_matcher": {**native, "revision": "b"*40}}, "0.6.6", assets.__getitem__)
+        for name, value in (("framealign.wasm", b"other"), ("NOTICE.txt", notice.replace(b"b"*40, b"a"*40)),
+                            ("NOTICE.txt", notice + b"extra\n")):
+            with self.subTest(asset=name), self.assertRaises(ValueError):
+                m.check_browser(updated, "0.6.6", {**assets, name: value}.__getitem__)
+
+        # Simulate the two committed manifests. The desktop needs the UI pin,
+        # but GitHub's suite asset checksum still covers the original bytes.
+        revision, ui = "1" * 40, "2" * 40
+        index = (spec["release"] + ' data-player-build="0.6.6" <a id="player-version" href="/">0.6.6</a>').encode()
+        files = {"index.html": index, "tools.html": b"tools", "bench.js": b"bench",
+                 **{"engine/" + name: data for name, data in assets.items()}}
+        manifest = {revision: enc(spec), ui: (json.dumps(updated, indent=2) + "\n").encode()}
+
+        def git(args, **kwargs):
+            if args[-2] == "-t":
+                return b"commit\n"
+            if args[-2] == "show":
+                return manifest[args[-1].split(":")[0]]
+            if args[-2] == "blob":
+                return files[args[-1]]
+            self.assertIn("ls-tree", args)
+            return b"".join(f"100644 blob {name}\tlab/videobench/{name}\0".encode() for name in files)
+
+        with patch.object(m.subprocess, "check_output", git):
+            actual, raw, stamped = m.release_input(self.root, revision, ui)
+            self.assertEqual(actual, updated)
+            self.assertEqual(raw, enc(spec))
+            self.assertIn(b"0.6.6+22222222", stamped["lab/videobench/index.html"])
+            with self.assertRaises(ValueError):
+                m.release_input(self.root, ui, ui)
+            manifest[ui] = manifest[ui].replace(b"c" * 40, b"e" * 40)
+            with self.assertRaises(ValueError):
+                m.release_input(self.root, revision, ui)
 
     def test_sparse_registry(self):
         comp = {"crate": "framealign", "version": "1.2.3-beta.1", "revision": "a" * 40}

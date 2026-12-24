@@ -222,12 +222,11 @@ pub fn report(
     a: Input<'_>,
     b: Option<Input<'_>>,
     times: [Option<&[i64]>; 2],
-    mean: bool,
+    method: &str,
 ) -> String {
     let mut x = a.shots();
     let mut y = b.map(Input::shots).unwrap_or_default();
     let linked = b.is_some_and(|other| link(a, &mut x, other, &mut y));
-    let method = if mean { "mean64" } else { "median63" };
     let mut out = format!(r#"{{"hash":"{method}","compared":{linked},"left":"#);
     json(&mut out, a, &x, times[0]);
     if let Some(other) = b {
@@ -344,7 +343,7 @@ mod tests {
         };
         let shots = a.shots();
         assert_eq!((shots[0].start, shots[0].end), (0, 1));
-        assert!(report(a, None, [None, None], true).contains(r#""start_us":null"#));
+        assert!(report(a, None, [None, None], "mean64").contains(r#""start_us":null"#));
     }
     #[test]
     fn oversized_search_never_confers_uniqueness() {

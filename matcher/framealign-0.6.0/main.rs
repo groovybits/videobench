@@ -17,7 +17,10 @@ mod input;
 pub mod mean64;
 mod mixture;
 mod neighborhood;
+#[cfg(all(feature = "opencv-phash", not(target_family = "wasm")))]
+mod opencv_phash;
 mod overlay;
+mod position;
 mod rate_repeat;
 mod recovery;
 mod refine;
@@ -49,7 +52,7 @@ const HELP: &str =
     "FrameAlign - match pictures in two local files, streams or bounded live captures
 
 Usage: framealign [OPTIONS] REFERENCE CANDIDATE
-       framealign --vmaf [-o quality.json] REFERENCE.mp4 CANDIDATE.mp4
+       framealign --vmaf [--alignment off] [-o quality.json] REFERENCE.mp4 CANDIDATE.mp4
        framealign --scenes [OPTIONS] INPUT
        framealign --audio-fingerprints REFERENCE [CANDIDATE]
        framealign --audio-align REFERENCE CANDIDATE
@@ -63,6 +66,11 @@ Usage: framealign [OPTIONS] REFERENCE CANDIDATE
   streams as 48 kHz mono. AV mode runs the full video checks independently.
 
   -o, --output FILE   Write a new JSON report. Default is stdout.
+  --alignment on|off  Match by content (on, default) or assume synchronized
+                      inputs (off). Off pairs by decoded position only, labels
+                      both tails, and never reports a verified match.
+  --opencv-phash      Use system OpenCV on the same luma (native Cargo feature)
+  --opencv-native-luma Use OpenCV on source-sized 8-bit luma (limited by default)
   --phash METHOD      DCT pHash threshold: median63 (default) or mean64
   --max-distance N    Maximum different hash bits, 0-63 (default 8)
   --margin N          Minimum hash lead over runner-up, 1-63 (default 4)
@@ -95,7 +103,7 @@ Usage: framealign [OPTIONS] REFERENCE CANDIDATE
   --frames N          Stop after at most N pictures per side
   --cadence-report    Report field order, observed rates and non-unit pair steps
   --timeline-events   Report observed clock, quiet-run and two-sided gaps (needs --sadd)
-  --gap-spans         Report unmatched intervals on both inputs before output limits
+  --gap-spans         Show unmatched intervals and unscored likely pairs for review
   --max-pairs N       Return only the first N pairs after analysis (0 means all)
   --timeout SECONDS   Wall-clock deadline per capture (default duration + 30 on streams)
   --left-video N      Select reference video by zero-based video ordinal
@@ -119,6 +127,7 @@ or FRAMEALIGN_FFMPEG set to its executable. For short clips, up to
 
 #[derive(Debug)]
 struct Options {
+    positional: bool,
     files: [PathBuf; 2],
     output: Option<PathBuf>,
     distance: u32,
@@ -142,6 +151,8 @@ struct Options {
     regional_clock: bool,
     single: bool,
     mean64: bool,
+    opencv_phash: bool,
+    opencv_native_luma: bool,
     check_mixes: bool,
     recover_overlays: bool,
     radius: usize,
@@ -160,6 +171,26 @@ struct Options {
 }
 
 impl Options {
+    fn hash_label(&self) -> &'static str {
+        if self.opencv_native_luma {
+            "opencv64-native-luma"
+        } else if self.opencv_phash {
+            "opencv64"
+        } else if self.mean64 {
+            "mean64"
+        } else {
+            "median63"
+        }
+    }
+
+    fn hash_fn(&self) -> Option<features::HashFn> {
+        #[cfg(all(feature = "opencv-phash", not(target_family = "wasm")))]
+        if self.opencv_phash {
+            return Some(opencv_phash::hash);
+        }
+        None
+    }
+
     fn output_count(&self, available: usize) -> usize {
         match self.max_pairs {
             0 => available,
@@ -183,6 +214,8 @@ fn number(arg: Option<OsString>, flag: &str, min: u32) -> Result<u32, String> {
 fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
     let mut selections = [source::Select::default(), source::Select::default()];
     let (mut duration, mut frames, mut timeout) = (None, None, None);
+    let mut alignment = None;
+    let mut recognition_option = None;
     let mut max_pairs = 0;
     let mut gap_spans = false;
     let mut cadence_report = false;
@@ -209,6 +242,8 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
     let mut regional_clock = false;
     let mut explicit_median = false;
     let mut mean64 = false;
+    let mut opencv_phash = false;
+    let mut opencv_native_luma = false;
     let mut check_mixes = false;
     let mut recover_overlays = false;
     let mut radius = None;
@@ -217,7 +252,43 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
     let mut raw = [None, None];
     let (mut distance, mut margin) = (8, 4);
     while let Some(arg) = args.next() {
+        // Only capture, stream selection and output settings make sense when
+        // recognition is disabled. Catch even explicitly supplied defaults.
+        if let Some(s) = arg.to_str().filter(|s| s.starts_with('-')) {
+            if !matches!(
+                s,
+                "-" | "--"
+                    | "--alignment"
+                    | "--duration"
+                    | "--frames"
+                    | "--max-pairs"
+                    | "--gap-spans"
+                    | "--timeout"
+                    | "--output"
+                    | "-o"
+                    | "--left-raw"
+                    | "--right-raw"
+                    | "--left-video"
+                    | "--right-video"
+                    | "--left-program"
+                    | "--right-program"
+                    | "--left-range"
+                    | "--right-range"
+            ) {
+                recognition_option = Some(s.to_owned());
+            }
+        }
         match arg.to_str() {
+            Some("--alignment") => {
+                if alignment.is_some() {
+                    return Err("duplicate --alignment".into());
+                }
+                alignment = Some(match args.next().as_deref().and_then(|v| v.to_str()) {
+                    Some("on") => false,
+                    Some("off") => true,
+                    _ => return Err("--alignment requires on or off".into()),
+                });
+            }
             Some("-") => files.push(PathBuf::from("-")),
             Some("--duration") => {
                 duration = Some(
@@ -292,6 +363,15 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
             }
             Some("--guard-replays") => guard_replays = true,
             Some("--scenes") => scenes = true,
+            Some(flag @ ("--opencv-phash" | "--opencv-native-luma")) => {
+                if !cfg!(all(feature = "opencv-phash", not(target_family = "wasm"))) {
+                    return Err(format!(
+                        "{flag} requires a native build with --features opencv-phash"
+                    ));
+                }
+                opencv_phash = true;
+                opencv_native_luma |= flag == "--opencv-native-luma";
+            }
             Some("--phash") => {
                 mean64 = match args.next().as_deref().and_then(|s| s.to_str()) {
                     Some("mean64") => true,
@@ -355,6 +435,12 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
                 return Err(format!("unknown option {s}. Use --help for usage"))
             }
             _ => files.push(PathBuf::from(arg)),
+        }
+    }
+    let positional = alignment.unwrap_or(false);
+    if positional {
+        if let Some(flag) = recognition_option {
+            return Err(format!("{flag} cannot be combined with --alignment off"));
         }
     }
     let single = scenes && files.len() == 1;
@@ -515,6 +601,7 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
         return Err("--search must cover --window".into());
     }
     Ok(Action::Run(Box::new(Options {
+        positional,
         files,
         output,
         distance,
@@ -538,6 +625,8 @@ fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Action, String> {
         regional_clock,
         single,
         mean64,
+        opencv_phash,
+        opencv_native_luma,
         check_mixes,
         recover_overlays,
         radius,
@@ -572,7 +661,7 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
             },
             None,
             [clock.monotonic_pts(n), None],
-            opts.mean64,
+            opts.hash_label(),
         );
         let data = format!("{{\"scenes\":{view},\"left_timing\":{}}}\n", clock.json(n));
         write_report(
@@ -583,6 +672,23 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
         return Ok(0);
     }
     let ((left, lclock), (right, rclock)) = decode::both(&opts)?;
+    if opts.positional {
+        let (decode::Capture::Count(l), decode::Capture::Count(r)) = (left, right) else {
+            return Err("expected position counts".into());
+        };
+        let n = l.min(r);
+        let data = position::report(l, r, &lclock, &rclock, opts.output_count(n), opts.gap_spans);
+        write_report(
+            &opts,
+            data.as_bytes(),
+            &format!("alignment off | {n} assumed positions | 0 verified matches"),
+        )?;
+        return Ok(0);
+    }
+    let (decode::Capture::Pictures(left), decode::Capture::Pictures(right)) = (left, right) else {
+        return Err("expected picture features".into());
+    };
+    let (left, right) = (*left, *right);
     let tuning = engine::Tuning {
         distance: opts.distance,
         margin: opts.margin,
@@ -611,7 +717,16 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
             review: mut mixtures,
         },
         recovery,
-    ) = engine::compare_prepared(&left, &right, &tuning, opts.file_recovery)?;
+    ) = engine::compare_prepared(
+        &left,
+        &right,
+        &tuning,
+        opts.file_recovery,
+        [
+            lclock.monotonic_pts(left.colors.len()).unwrap_or_default(),
+            rclock.monotonic_pts(right.colors.len()).unwrap_or_default(),
+        ],
+    )?;
     let mut hints = (opts.trace_gaps || opts.regional).then(|| {
         trace::review(
             &left,
@@ -627,7 +742,7 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
     let mut seed = None;
     let mut extra = None;
     if opts.regional {
-        use framealign::regional::{recover, Source};
+        use framealign::regional::{recover_with_hash, Source};
         let (w, h) = lclock
             .regional_size()
             .ok_or("unsupported regional picture layout")?;
@@ -659,7 +774,26 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
             .flatten()
             .map(|r| (r.reference as usize, r.candidate as usize))
             .collect();
-        let mut review = recover(sources, w, h, &fixed, &gaps, opts.regional_clock)?;
+        let mut review = recover_with_hash(
+            sources,
+            w,
+            h,
+            &fixed,
+            &gaps,
+            opts.regional_clock,
+            opts.hash_fn(),
+        )?;
+        // Regional gates use pictures. Their reported distances must use the
+        // same cached hash as the primary pass, including low-contrast tiles.
+        let rescore = |pairs: &mut [(usize, usize, u32)]| {
+            if opts.opencv_phash {
+                for (i, j, bits) in pairs {
+                    *bits = (left.clip.raw[*i] ^ right.clip.raw[*j]).count_ones();
+                }
+            }
+        };
+        rescore(&mut review.added);
+        rescore(&mut review.program);
         if let Some(summary) = mixtures.as_mut() {
             summary.recheck_aperture(&mut a, &review.aperture_checked);
         }
@@ -686,9 +820,11 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
             added.retain(|&[i, _]| a.left[i] == align::Reason::Matched);
             ticker_added.retain(|&[i, _]| a.left[i] == align::Reason::Matched);
         }
-        let interior = regional::interior(sources, (w, h), &a.pairs);
+        let mut interior = regional::interior(sources, (w, h), &a.pairs);
+        rescore(&mut interior);
         added.extend(a.merge_program(&interior));
-        let sync = regional::synchronous(sources, (w, h), &a.pairs);
+        let mut sync = regional::synchronous(sources, (w, h), &a.pairs);
+        rescore(&mut sync);
         added.extend(a.merge_program(&sync));
         added.sort_unstable();
         let withheld = !repeat_gaps.is_empty()
@@ -786,6 +922,17 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
     } = right;
     let emitted = opts.output_count(a.pairs.len());
     let mut data = report::json(&a, &opts, &lclock, &rclock, &recovered);
+    if opts.gap_spans && opts.refine && !opts.global {
+        if let (Some(l), Some(r)) = (
+            lclock.monotonic_pts(a.left.len()),
+            rclock.monotonic_pts(a.right.len()),
+        ) {
+            let likely =
+                window::likely_pairs([&first, &second], [l, r], &a, opts.distance, opts.radius);
+            data.truncate(data.trim_end().len() - 1);
+            data.push_str(&format!(",\n  \"likely_pairs_unscored\": {likely:?}\n}}\n"));
+        }
+    }
     if opts.cadence_report {
         fn deck(t: &timing::Timing, n: usize) -> clock_runs::Deck<'_> {
             clock_runs::Deck {
@@ -893,7 +1040,7 @@ fn compute(opts: Options, sound: Option<audio_cli::Measurement>) -> Result<u8, S
                 lclock.monotonic_pts(first.hashes.len()),
                 rclock.monotonic_pts(second.hashes.len()),
             ],
-            opts.mean64,
+            opts.hash_label(),
         );
         data.truncate(data.trim_end().len() - 1);
         data.push_str(&format!(",\n  \"scenes\": {view}\n}}\n"));
@@ -1121,6 +1268,26 @@ mod range_tests {
             Err("expected analysis".into())
         }
     }
+    #[test]
+    fn opencv_is_native_and_opt_in() {
+        let plain = parsed("a b").unwrap();
+        assert_eq!(plain.hash_label(), "median63");
+        assert!(plain.hash_fn().is_none());
+        let flag = parsed("--opencv-phash --phash mean64 a b");
+        if cfg!(all(feature = "opencv-phash", not(target_family = "wasm"))) {
+            let o = flag.unwrap();
+            assert!(o.mean64 && o.hash_fn().is_some());
+            assert_eq!(o.hash_label(), "opencv64");
+            assert!(!o.opencv_native_luma);
+            let native = parsed("--opencv-native-luma --max-distance 20 a b").unwrap();
+            assert_eq!(native.hash_label(), "opencv64-native-luma");
+            assert!(native.opencv_phash && native.opencv_native_luma && native.distance == 20);
+            assert_eq!((o.distance, o.margin), (plain.distance, plain.margin));
+        } else {
+            assert!(flag.err().unwrap().contains("--features opencv-phash"));
+        }
+    }
+
     #[test]
     fn range_is_per_input_and_optional() {
         assert_eq!(parsed("a b").unwrap().ranges, [None, None]);

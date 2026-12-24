@@ -75,6 +75,19 @@ pub(crate) fn prepare_batch(
     trace: bool,
     file_recovery: bool,
 ) -> Result<Prepared, String> {
+    prepare_with_hash(input, limit, config, trace, file_recovery, None)
+}
+
+pub(crate) type HashFn = fn(&[u8; SIDE * SIDE]) -> Result<u64, String>;
+
+pub(crate) fn prepare_with_hash(
+    input: impl Read,
+    limit: usize,
+    config: Config,
+    trace: bool,
+    file_recovery: bool,
+    override_hash: Option<HashFn>,
+) -> Result<Prepared, String> {
     let mut thumbnails = Vec::new();
     let mut signatures = Vec::new();
     let Config {
@@ -109,10 +122,17 @@ pub(crate) fn prepare_batch(
         input
             .read_exact(&mut frame[1..])
             .map_err(|e| format!("truncated thumbnail: {e}"))?;
-        hashes.push(match &mean {
+        let baseline = match &mean {
             Some(h) => h.hash(&frame),
             None => hasher.hash(&frame),
-        });
+        };
+        // Hold frame eligibility fixed. Even a valid raw pHash must never
+        // promote a contrast-rejected tile into a tracking anchor.
+        let replacement = override_hash
+            .filter(|_| baseline.is_some() || texture)
+            .map(|hash| hash(&frame))
+            .transpose()?;
+        hashes.push(baseline.map(|x| replacement.unwrap_or(x)));
         if context {
             let n = hashes.len() - 1;
             if n >= 2 {
@@ -125,10 +145,8 @@ pub(crate) fn prepare_batch(
             history[n % 2] = frame;
         }
         if texture {
-            let hash = hashes
-                .last()
-                .copied()
-                .flatten()
+            let hash = replacement
+                .or(baseline)
                 .unwrap_or_else(|| mean.as_ref().expect("texture requires mean64").raw(&frame));
             raw.push(hash);
         }

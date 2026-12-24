@@ -42,7 +42,12 @@ pub(super) fn refine_rows(data: &Data<'_>, mut model: Model, height: usize) -> O
 
 // Rebuild compact comparison planes from the original decks. No corrected
 // pixels are stored in a source deck or passed to a quality filter.
-fn common_view(data: &Data<'_>, model: &Model, k: usize) -> Option<crate::features::Prepared> {
+fn common_view(
+    data: &Data<'_>,
+    model: &Model,
+    k: usize,
+    hash: Option<crate::features::HashFn>,
+) -> Result<crate::features::Prepared, String> {
     let n = data.decks[k].times.len();
     let mut small = Vec::with_capacity(n * crate::STRIDE);
     for t in 0..n {
@@ -77,16 +82,21 @@ fn common_view(data: &Data<'_>, model: &Model, k: usize) -> Option<crate::featur
         context: true,
         guard_chroma: true,
     };
-    crate::features::prepare(small.as_slice(), n, config).ok()
+    crate::features::prepare_with_hash(small.as_slice(), n, config, false, false, hash)
 }
 
 // Repeat the temporal, replay and color tests on the shared area, keeping
 // fixed pairs only as context. These decisions cannot create a new offset.
-pub(super) fn shared(data: &Data<'_>, model: &Model, fine: Vec<Pair>, fixed: &[Pair]) -> Vec<Pair> {
+pub(super) fn shared(
+    data: &Data<'_>,
+    model: &Model,
+    fine: Vec<Pair>,
+    fixed: &[Pair],
+    hash: Option<crate::features::HashFn>,
+) -> Result<Vec<Pair>, String> {
     use crate::align::{Alignment, Reason};
-    let [Some(a), Some(b)] = [0, 1].map(|k| common_view(data, model, k)) else {
-        return vec![];
-    };
+    let a = common_view(data, model, 0, hash)?;
+    let b = common_view(data, model, 1, hash)?;
     let mut map = Alignment {
         pairs: fixed.iter().chain(&fine).map(|&(i, j)| (i, j, 0)).collect(),
         left: vec![Reason::Ambiguous; a.clip.grids.len()],
@@ -103,12 +113,13 @@ pub(super) fn shared(data: &Data<'_>, model: &Model, fine: Vec<Pair>, fixed: &[P
     crate::excursion::screen(&a.clip.grids, &b.clip.grids, &mut map);
     crate::replay::screen(&a.clip, &b.clip, &a.colors, &b.colors, &mut map);
     let (Some(left), Some(right)) = (&a.track, &b.track) else {
-        return vec![];
+        return Ok(vec![]);
     };
     crate::chroma::screen(left, right, &mut map);
-    fine.into_iter()
+    Ok(fine
+        .into_iter()
         .filter(|&(i, j)| map.left[i] == Reason::Matched && map.right[j] == Reason::Matched)
-        .collect()
+        .collect())
 }
 
 // Require a quiet set of independent luma phase estimates. Cancellation

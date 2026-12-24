@@ -125,6 +125,52 @@ enum Tape {
         }
     }
 
+    // Full-file picture IDs do not index the independently sampled preview.
+    // Each row starts with the A and B IDs and their 64-bit hash distance.
+    struct VMAFGraph: Codable, Equatable {
+        let schema: String
+        let columns: [String]
+        let rows: [[Double]]
+
+        private static let metrics = ["neg","v1","legacy","psnr_y","psnr_cb","psnr_cr",
+                                      "float_ssim","cambi_full_reference","cambi_source","cambi"]
+        private static let features = ["integer_adm2","integer_aim","integer_vif_scale0","integer_vif_scale1",
+                                       "integer_vif_scale2","integer_vif_scale3","integer_motion2","integer_motion3"]
+
+        // Only called with a validated summary. Preserve any gaps in its source IDs.
+        fileprivate func valid(for score: VMAF) -> Bool {
+            guard schema == "videobench.vmaf-graph.v1", rows.count == score.scored,
+                  columns.starts(with: Self.metrics),
+                  columns.count <= Self.metrics.count + Self.features.count else { return false }
+            var available = Self.features[...]
+            for name in columns.dropFirst(Self.metrics.count) {
+                guard let index = available.firstIndex(of:name) else { return false }
+                available = available[(index + 1)...]
+            }
+            var previousA = -1, previousB = -1
+            var sums = [0.0, 0.0, 0.0]
+            for row in rows {
+                guard row.count == 3 + columns.count,
+                      row.allSatisfy({ $0.isFinite && abs($0) <= 10000 }),
+                      let a = Int(exactly:row[0]), a > previousA, a < score.counts[0],
+                      let b = Int(exactly:row[1]), b > previousB, b < score.counts[1],
+                      let distance = Int(exactly:row[2]), (0...64).contains(distance)
+                else { return false }
+                previousA = a
+                previousB = b
+                for i in sums.indices {
+                    guard (0...100).contains(row[i + 3]) else { return false }
+                    sums[i] += row[i + 3]
+                }
+            }
+            // Match JS Math.round(mean * 1000), including ties on nonnegative scores.
+            return sums.indices.allSatisfy { i in
+                let milli = (sums[i] / Double(rows.count) * 1000).rounded(.toNearestOrAwayFromZero)
+                return score.mean_milli[columns[i]] == Int(milli)
+            }
+        }
+    }
+
     struct Settings: Codable {
         let sides: [String]
         let startMs: [Int]
@@ -133,6 +179,7 @@ enum Tape {
         var experiment: Experiment? = nil
         var run: Run? = nil
         var vmaf: VMAF? = nil
+        var vmaf_graph: VMAFGraph? = nil
 
         // A and B remain the two logical decks. Only an explicit two-encode
         // save uses three physical members, in the original encode order.
@@ -144,9 +191,10 @@ enum Tape {
             guard [["a"],["b"],["a","b"]].contains(sides), startMs.count == 2,
                   startMs.allSatisfy({ (0...bound).contains($0) }),
                   lengthMs.map({ (1...bound).contains($0) }) ?? true,
-                  preview?.valid ?? true else { return false }
+                  preview?.valid ?? true, vmaf_graph == nil || vmaf != nil else { return false }
             if let vmaf {
-                guard sides == ["a","b"], run == nil, vmaf.valid else { return false }
+                guard sides == ["a","b"], run == nil, vmaf.valid,
+                      vmaf_graph?.valid(for:vmaf) ?? true else { return false }
                 if let preview {
                     guard preview.strictlyOrdered, preview.timesUs.allSatisfy({ !$0.isEmpty })
                     else { return false }
@@ -599,6 +647,12 @@ extension Tape.Settings {
                 else { throw Tape.Failure.invalid }
             }
             vmaf = try fields.decode(Tape.VMAF.self, forKey:.vmaf)
+        }
+        if fields.contains(.vmaf_graph) {
+            guard vmaf != nil,
+                  try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.vmaf_graph).allKeys.count == 3
+            else { throw Tape.Failure.invalid }
+            vmaf_graph = try fields.decode(Tape.VMAFGraph.self, forKey:.vmaf_graph)
         }
     }
 }

@@ -81,6 +81,84 @@ func testTrial(_ files: [String: Pick]) throws {
     print("PASS numeric experiment round trip, bounds, timing, preview and malformed records")
 }
 
+func testGraph(_ files: [String:Pick], _ score: Tape.Settings) throws {
+    let base = ["neg","v1","legacy","psnr_y","psnr_cb","psnr_cr","float_ssim",
+                "cambi_full_reference","cambi_source","cambi"]
+    let columns = base + ["integer_adm2","integer_motion3"]
+    var rows = [[Double]]()
+    for i in 0..<47 {
+        // A has an unpaired picture. The preview has different sample IDs.
+        let ids = [Double(i < 8 ? i : i + 1),Double(i),Double(i == 0 ? 64 : 0)]
+        rows.append(ids + [84,87,85,36,37,38,0.98,1.2,0.1,1.3,0.9,2.25])
+    }
+    rows[0][3] = 83.98 // The NEG mean rounds up to 84,000 thousandths.
+    let graph = Tape.VMAFGraph(schema:"videobench.vmaf-graph.v1", columns:columns, rows:rows)
+    var scored = score
+    scored.vmaf_graph = graph
+    let data = try JSONEncoder().encode(scored)
+    let incoming = try JSONDecoder().decode(Tape.Settings.self,from:data)
+    let folder = try Tape.save(incoming,files:files,inside:library,progress:progress())
+    let tape = try Tape.reopen(folder,progress:progress())
+    let transfer = try JSONEncoder().encode(tape.transfer)
+    let sent = try JSONDecoder().decode(Tape.Manifest.self,from:transfer)
+    check(sent.settings.vmaf_graph == graph && sent.settings.vmaf == score.vmaf &&
+          sent.settings.preview == nil, "Mac bridge returns the graph with the original score")
+    var preview = settings
+    preview.vmaf = scored.vmaf
+    preview.vmaf_graph = graph
+    let combined = try Tape.save(preview,files:files,inside:library,progress:progress())
+    let report = try Tape.reopen(combined,progress:progress()).manifest.settings
+    check(report.vmaf_graph == graph && report.preview?.pairs == settings.preview?.pairs,
+          "graph independent of preview samples")
+    try fm.removeItem(at:combined)
+
+    var broken = scored
+    broken.vmaf = nil
+    expectRefusal("save graph without summary") {
+        _ = try Tape.save(broken,files:files,inside:library,progress:progress())
+    }
+    func valid(_ names: [String], _ values: [[Double]]) -> Bool {
+        var candidate = score
+        candidate.vmaf_graph = .init(schema:graph.schema,columns:names,rows:values)
+        return candidate.valid
+    }
+    check(valid(base,rows.map { Array($0.dropLast(2)) }), "required metrics alone")
+    check(!valid(base + ["integer_motion3","integer_adm2"],rows) &&
+          !valid(base + ["integer_aim","integer_aim"],rows) &&
+          !valid(base + ["integer_aim","extra"],rows), "feature order, repeats and unknown names")
+    var wrong = columns
+    wrong.swapAt(0,1)
+    check(!valid(wrong,rows) && !valid(columns,Array(rows.dropLast())), "column order and scored count")
+    for (column,value) in [(0,0.0),(1,0.0),(0,48.0),(1,47.0),(0,1.5),(1,1.5),
+                           (2,-1.0),(2,65.0),(2,0.5),(3,101.0),(4,-1.0),(5,86.0),
+                           (6,10001.0),(7,-10001.0),(8,Double.infinity),(9,Double.nan)] {
+        var altered = rows
+        altered[1][column] = value
+        check(!valid(columns,altered), "invalid graph value in column \(column)")
+    }
+    let file = folder.appendingPathComponent("Tape.json")
+    var manifest = try JSONSerialization.jsonObject(with:transfer) as! [String:Any]
+    var snapshot = manifest["settings"] as! [String:Any]
+    let original = snapshot["vmaf_graph"] as! [String:Any]
+    func refuseGraph(_ value: Any) throws {
+        snapshot["vmaf_graph"] = value
+        manifest["settings"] = snapshot
+        try JSONSerialization.data(withJSONObject:manifest).write(to:file)
+        expectRefusal("malformed graph on disk") { _ = try Tape.reopen(folder,progress:progress()) }
+    }
+    try refuseGraph(NSNull())
+    for (key,value) in [("schema","unknown"), ("extra",true),
+                         ("rows",Array(rows.dropLast()) + [[1.0]])] as [(String,Any)] {
+        var altered = original
+        altered[key] = value
+        try refuseGraph(altered)
+    }
+    snapshot.removeValue(forKey:"vmaf")
+    try refuseGraph(original)
+    try fm.removeItem(at:folder)
+    print("PASS saved VMAF graph, Mac transfer, independent preview and malformed graph checks")
+}
+
 func testScore(_ files: [String:Pick], _ hashes: [String]) throws {
     var only = Tape.Settings(sides:["a","b"],startMs:[0,0],lengthMs:nil,preview:nil)
     only.vmaf = Tape.VMAF(schema:"videobench.vmaf.v1", scope:"full-files",
@@ -104,6 +182,7 @@ func testScore(_ files: [String:Pick], _ hashes: [String]) throws {
     expectRefusal("changed deck order") {
         _ = try Tape.save(only,files:["a":files["b"]!, "b":files["a"]!],inside:library,progress:progress())
     }
+    try testGraph(files,only)
     only.experiment = trial().experiment
     check(!only.valid,"no experiment without a preview")
     try fm.removeItem(at:saved)

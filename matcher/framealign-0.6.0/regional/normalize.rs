@@ -431,7 +431,8 @@ pub(super) fn proposals(
     w: usize,
     h: usize,
     fixed: &[Pair],
-) -> (Vec<Pair>, Vec<Pair>) {
+    hash: Option<crate::features::HashFn>,
+) -> Result<(Vec<Pair>, Vec<Pair>), String> {
     let n = decks.map(|d| d.times.len());
     let short = n[0].min(n[1]);
     if short < 12
@@ -441,7 +442,7 @@ pub(super) fn proposals(
         || h < 64
         || fixed.len() * 2 >= short
     {
-        return Default::default();
+        return Ok(Default::default());
     }
     let (mut shortest, mut longest) = (u64::MAX, 0u64);
     for src in decks {
@@ -452,31 +453,31 @@ pub(super) fn proposals(
         }
     }
     if shortest < 8000 || longest - shortest > 1500 {
-        return Default::default();
+        return Ok(Default::default());
     }
     let data = Data { decks, w, h };
     let Some(model) = levels(&data)
         .or_else(|| border(&data))
         .or_else(|| aperture(&data))
     else {
-        return Default::default();
+        return Ok(Default::default());
     };
     let mut cuts = vec![];
     let mut primary = candidates(&data, &model, fixed, false, &mut cuts);
     if primary.is_empty() || model.crop == [0, 0] {
-        return (primary, vec![]);
+        return Ok((primary, vec![]));
     }
     // Refine interior proposals without changing their coordinates.
     // A single bracketed cut has its own checks below.
     let Some(model) = field::refine_margin(&data, model) else {
-        return (primary, vec![]);
+        return Ok((primary, vec![]));
     };
     let mut fine = candidates(&data, &model, fixed, true, &mut cuts);
     fine.retain(|p| primary.binary_search(p).is_ok());
     if fine.is_empty() {
-        return (primary, vec![]);
+        return Ok((primary, vec![]));
     }
-    let mut checked: Vec<_> = field::shared(&data, &model, fine, fixed)
+    let mut checked: Vec<_> = field::shared(&data, &model, fine, fixed, hash)?
         .into_iter()
         .filter(|&(i, j)| field::independent(&data, &model, i, j))
         .collect();
@@ -489,7 +490,7 @@ pub(super) fn proposals(
             if super::search::noncrossing(ends.to_vec(), &context).len() == 2 {
                 let mut anchors = fixed.to_vec();
                 anchors.extend_from_slice(&checked);
-                if field::shared(&data, &model, ends.to_vec(), &anchors).len() == 2
+                if field::shared(&data, &model, ends.to_vec(), &anchors, hash)?.len() == 2
                     && field::endpoints(&data, &model, *ends)
                 {
                     primary.extend(*ends);
@@ -500,7 +501,7 @@ pub(super) fn proposals(
             }
         }
     }
-    (primary, checked)
+    Ok((primary, checked))
 }
 
 // A cut removes the reciprocal neighbor needed for a normal three-picture
@@ -709,7 +710,7 @@ mod tests {
                 times: &pts,
                 sound: None,
             });
-            proposals(decks, w, h, fixed).0
+            proposals(decks, w, h, fixed, None).unwrap().0
         };
         let mut b = a.clone();
         for pic in b.chunks_exact_mut(stride) {

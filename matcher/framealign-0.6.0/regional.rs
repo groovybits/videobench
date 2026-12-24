@@ -343,6 +343,20 @@ pub fn recover(
     hints: &[(usize, usize)],
     shared_clock: bool,
 ) -> Result<Review, String> {
+    recover_with_hash(sources, width, height, fixed, hints, shared_clock, None)
+}
+
+/// Let the CLI use its selected hash on reconstructed common-aperture tiles.
+#[doc(hidden)]
+pub fn recover_with_hash(
+    sources: [Source<'_>; 2],
+    width: usize,
+    height: usize,
+    fixed: &[(usize, usize)],
+    hints: &[(usize, usize)],
+    shared_clock: bool,
+    hash: Option<crate::features::HashFn>,
+) -> Result<Review, String> {
     for src in sources {
         let n = src.times.len();
         if dimensions(width, height, n) != Some(src.pictures.len())
@@ -395,7 +409,7 @@ pub fn recover(
     ));
     report.initial_withheld.sort_unstable();
     report.initial_withheld.dedup();
-    let (mut normalized, checked) = normalize::proposals(sources, width, height, fixed);
+    let (mut normalized, checked) = normalize::proposals(sources, width, height, fixed, hash)?;
     let same_length = sources[0].times.len() == sources[1].times.len();
     let mut program = if same_length {
         Vec::new()

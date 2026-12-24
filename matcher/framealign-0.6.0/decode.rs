@@ -22,16 +22,23 @@ fn read_frames(input: impl Read, limit: usize, refine: bool) -> Result<Clip, Str
     Ok(read_planes(input, limit, refine, false, false, false, false)?.0)
 }
 
-type ResultClip = (Prepared, crate::timing::Timing);
+pub enum Capture {
+    Pictures(Box<Prepared>),
+    Count(usize),
+}
+type ResultClip = (Capture, crate::timing::Timing);
 use crate::source::Kind;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-pub fn single(opts: &crate::Options) -> Result<ResultClip, String> {
+pub fn single(opts: &crate::Options) -> Result<(Prepared, crate::timing::Timing), String> {
     if opts.kinds[0] == Kind::File && opts.raw[0].is_none() {
         crate::hls::check(&opts.files[0], opts.timeout.is_some())?;
     }
-    decode(opts, 0, &AtomicBool::new(false))
+    match decode(opts, 0, &AtomicBool::new(false))? {
+        (Capture::Pictures(data), clock) => Ok((*data, clock)),
+        _ => Err("scene overview needs pictures".into()),
+    }
 }
 
 // Capture both feeds at once. A failed decoder cancels the other capture.
@@ -88,15 +95,25 @@ fn decode(opts: &crate::Options, index: usize, stop: &AtomicBool) -> Result<Resu
     }
     let color = opts.sadd || opts.scenes || opts.guard_replays || opts.guard_chroma;
     let mean64 = opts.mean64;
-    let layout = if color {
+    let positional = opts.positional;
+    let layout = if positional {
+        // One raw byte per decoded picture. No thumbnail, hash or similarity test.
+        "scale=1:1:flags=neighbor,format=gray"
+    } else if color {
         "split=2[grayin][colorin];[grayin]scale=32:32:flags=area,format=gray[yl];[colorin]scale=32:32:flags=area,format=yuv444p,extractplanes=u+v[cb][cr];[yl][cb][cr]vstack=inputs=3"
     } else {
         "scale=32:32:flags=area,format=gray"
     };
     let regional = opts.regional;
+    let native = opts.opencv_native_luma;
     let packed;
     let layout = if regional {
         packed = crate::regional_decode::layout(layout);
+        &packed
+    } else if native {
+        // Interleave untouched source Y and the ordinary comparison tiles
+        // in one pipe, with a single decoder and one timestamp stream.
+        packed = format!("split=2[src][thumb];[src]extractplanes=y[pack];[thumb]{layout}[th];[pack][th]xstack=inputs=2:layout=0_0|0_h0:fill=black,format=gray");
         &packed
     } else {
         layout
@@ -139,7 +156,7 @@ fn decode(opts: &crate::Options, index: usize, stop: &AtomicBool) -> Result<Resu
         "-threads:v",
         "1",
     ]);
-    if regional {
+    if regional || native {
         // A fractional start can round two distinct PTS to one wrapped
         // packet at the nominal frame rate. Keep the microsecond clock
         // through the private Y4M pipe. showinfo remains authoritative.
@@ -150,7 +167,11 @@ fn decode(opts: &crate::Options, index: usize, stop: &AtomicBool) -> Result<Resu
     }
     cmd.args([
         "-f",
-        if regional { "yuv4mpegpipe" } else { "rawvideo" },
+        if regional || native {
+            "yuv4mpegpipe"
+        } else {
+            "rawvideo"
+        },
         "pipe:1",
     ])
     .stdin(if kind == Kind::Stdin {
@@ -179,16 +200,54 @@ fn decode(opts: &crate::Options, index: usize, stop: &AtomicBool) -> Result<Resu
     let trace = opts.trace_gaps || regional || opts.cadence_recovery;
     let file_recovery = opts.file_recovery;
     let limit = if trace { crate::trace::MAX } else { MAX_FRAMES };
+    let override_hash = opts.hash_fn();
+    #[cfg(all(feature = "opencv-phash", not(target_family = "wasm")))]
+    let full = opts.ranges[index] == Some("full");
     let worker = std::thread::spawn(move || {
-        if regional {
-            let decoded = crate::regional_decode::unpack(frames, limit)?;
-            let mut data =
-                features::prepare_batch(&decoded.small[..], limit, config, true, file_recovery)?;
-            data.pictures = decoded.pictures;
-            Ok((data, Some((decoded.width, decoded.height))))
-        } else {
-            features::prepare_batch(frames, limit, config, trace, file_recovery).map(|f| (f, None))
+        if positional {
+            return crate::position::count(frames, limit).map(|n| (Capture::Count(n), None));
         }
+        let pictures = move || {
+            if regional {
+                let decoded = crate::regional_decode::unpack(frames, limit)?;
+                #[cfg(all(feature = "opencv-phash", not(target_family = "wasm")))]
+                if native {
+                    return crate::opencv_phash::regional(decoded, limit, config, file_recovery);
+                }
+                let mut data = features::prepare_with_hash(
+                    &decoded.small[..],
+                    limit,
+                    config,
+                    true,
+                    file_recovery,
+                    override_hash,
+                )?;
+                data.pictures = decoded.pictures;
+                Ok((data, Some((decoded.width, decoded.height))))
+            } else {
+                #[cfg(all(feature = "opencv-phash", not(target_family = "wasm")))]
+                if native {
+                    return crate::opencv_phash::decode(
+                        frames,
+                        limit,
+                        config,
+                        trace,
+                        file_recovery,
+                        full,
+                    );
+                }
+                features::prepare_with_hash(
+                    frames,
+                    limit,
+                    config,
+                    trace,
+                    file_recovery,
+                    override_hash,
+                )
+                .map(|f| (f, None))
+            }
+        };
+        pictures().map(|(data, shape)| (Capture::Pictures(Box::new(data)), shape))
     });
     let start = Instant::now();
     let status = loop {
@@ -232,6 +291,11 @@ fn decode(opts: &crate::Options, index: usize, stop: &AtomicBool) -> Result<Resu
         return Err(format!("failed decoding {label} ({status}) {note}"));
     }
     let (hashes, shape) = hashes;
+    if native
+        && !matches!(&hashes, Capture::Pictures(data) if timing.native_luma_size(data.clip.hashes.len()) == shape)
+    {
+        return Err("--opencv-native-luma needs fixed-size 8-bit luma and one timestamp per decoded picture".into());
+    }
     if regional && timing.regional_size() != shape {
         return Err("regional recovery requires fixed-size limited-range yuv420p".into());
     }

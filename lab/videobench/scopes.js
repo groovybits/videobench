@@ -203,6 +203,41 @@ export function playbackFrame(draw) {
     return cancel;
 }
 
+// A locally encoded copy can contain two nearly identical neighbors. The matcher
+// rightly refuses to use a virtual tie as proof. Keep the order for review
+// only when aligned RGB evidence is stronger than exchanging the neighbors.
+export function likelyCopyPairs({pairs,sequences:[a,b],metadata,windowCoverage}) {
+    const hints=new Map();
+    if (!windowCoverage || !a.length || a.length!==b.length ||
+        !metadata?.every(m=>m?.decoded===a.length && !m.overview && !m.seek && !m.scan?.active) ||
+        pairs.some(p=>p.reference!==p.candidate) ||
+        [a,b].some(seq=>seq.some((frame,i)=>!Number.isSafeInteger(frame.timeUs) ||
+            (i>0 && frame.timeUs<=seq[i-1].timeUs))) ||
+        a.some((frame,i)=>Math.abs(frame.timeUs-b[i].timeUs)>2)) return hints;
+    function error(x,y) {
+        const p=x.image,q=y.image;
+        if (p.width!==q.width || p.height!==q.height) return Infinity;
+        let sum=0;
+        for (let k=0;k<p.data.length;k+=4) {
+            sum+=Math.abs(p.data[k]-q.data[k])+Math.abs(p.data[k+1]-q.data[k+1])+
+                Math.abs(p.data[k+2]-q.data[k+2]);
+        }
+        return sum/(p.width*p.height*3);
+    }
+    for (let k=1;k<pairs.length;k++) {
+        const i=pairs[k-1].reference+1, j=i+1;
+        if (pairs[k].reference!==j+1 || !windowCoverage.every(mask=>mask[i] && mask[j])) continue;
+        // Require small, nonzero changes on both decks. Exact duplicates
+        // and a better or equally good swapped order remain unresolved.
+        const x=error(a[i],a[j]),y=error(b[i],b[j]);
+        if (!(x>0 && y>0 && x<1 && y<1)) continue;
+        const left=error(a[i],b[i]),right=error(a[j],b[j]);
+        if (Math.max(left,right)>6 || left+right>=error(a[i],b[j])+error(a[j],b[i])) continue;
+        for (const n of [i,j]) hints.set(n,{candidate:n,reason:'similar-neighbors'});
+    }
+    return hints;
+}
+
 // Display-only. Align the edges at accepted pairs. Within each hole, walk
 // the two lists independently from the first unused sample. An equal ordinal
 // is just a viewing convenience, never a match or an inferred time offset.

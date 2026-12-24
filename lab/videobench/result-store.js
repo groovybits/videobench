@@ -388,7 +388,7 @@ export async function loadTapeMedia(id) {
     let bytes=0;
     for (const [side,member] of Object.entries(raw.members)) {
         const {name,type,lastModified,data}=member;
-        if (!['a','b','other'].includes(side) || !(data instanceof ArrayBuffer) || !data.byteLength ||
+        if (!['a','b','other','quality'].includes(side) || !(data instanceof ArrayBuffer) || !data.byteLength ||
             (bytes+=data.byteLength)>inlineLimit || typeof name!=='string' || typeof type!=='string' ||
             !Number.isSafeInteger(lastModified)) throw new Error('Incomplete tape.');
         media[side]=new File([data],name,{type,lastModified});
@@ -565,9 +565,69 @@ function tapeEvery(items,test) {
     return true;
 }
 
+// The graph belongs to one full-file measurement. The first three columns
+// of each row are source frame IDs and their hash distance, never preview IDs.
+const graphMetrics=['neg','v1','legacy','psnr_y','psnr_cb','psnr_cr','float_ssim',
+    'cambi_full_reference','cambi_source','cambi'];
+const graphInputs=['integer_adm2','integer_aim','integer_vif_scale0','integer_vif_scale1',
+    'integer_vif_scale2','integer_vif_scale3','integer_motion2','integer_motion3'];
+function tapeGraph(graph,v) {
+    if (!v || !tapeKeys(graph,['schema','columns','rows']) ||
+        graph.schema!=='videobench.vmaf-graph.v1') return false;
+    const {columns,rows}=graph;
+    if (!Array.isArray(columns) || columns.length<graphMetrics.length ||
+        columns.length>graphMetrics.length+graphInputs.length ||
+        !graphMetrics.every((key,i)=>columns[i]===key) ||
+        !Array.isArray(rows) || rows.length!==v.scored) return false;
+    let last=-1;
+    for (let i=graphMetrics.length;i<columns.length;i++) {
+        const index=graphInputs.indexOf(columns[i]);
+        if (index<=last) return false;
+        last=index;
+    }
+    const sums=[0,0,0];
+    for (let i=0;i<rows.length;i++) {
+        const row=rows[i];
+        if (!Array.isArray(row) || row.length!==3+columns.length ||
+            !tapeInteger(row[0],i?rows[i-1][0]+1:0,v.counts[0]-1) ||
+            !tapeInteger(row[1],i?rows[i-1][1]+1:0,v.counts[1]-1) ||
+            !tapeInteger(row[2],0,64)) return false;
+        for (let j=3;j<row.length;j++) {
+            const value=row[j];
+            if (!Number.isFinite(value) || Math.abs(value)>10000) return false;
+            if (j<6) {
+                if (value<0 || value>100) return false;
+                sums[j-3]+=value;
+            }
+        }
+    }
+    return sums.every((sum,i)=>Math.round(sum/rows.length*1000)===v.mean_milli[columns[i]]);
+}
+
+// Store rows alongside the recordings so listing a shelf loads only summaries.
+// The same transaction covers the small card, graph bytes and both originals.
+async function graphHash(bytes) {
+    return Array.from(await digest(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+}
+export async function attachTapeGraph(card,media,graph) {
+    const bytes=new TextEncoder().encode(JSON.stringify(graph));
+    media.quality=new File([bytes],'scores.json',{type:'application/json'});
+    card.quality={bytes:bytes.length,sha256:await graphHash(bytes)};
+}
+export async function loadTapeGraph(ref,file) {
+    if (!tapeKeys(ref,['bytes','sha256']) || !tapeInteger(ref.bytes,1,4*1024*1024) ||
+        !tapeHash(ref.sha256) || !(file instanceof File) || file.size!==ref.bytes) return null;
+    try {
+        const bytes=await file.arrayBuffer();
+        if (bytes.byteLength===ref.bytes && await graphHash(bytes)===ref.sha256)
+            return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    } catch { /* Invalid or unavailable bytes. Never silently downgrade to a summary. */ }
+    return null;
+}
+
 function tapeCues(s) {
     const limit=Math.floor(Number.MAX_SAFE_INTEGER/1000);
-    return tapeKeys(s,['sides','startMs','lengthMs','preview','experiment','vmaf'])&&
+    return tapeKeys(s,['sides','startMs','lengthMs','preview','experiment','vmaf','vmaf_graph'])&&
         tapeTwo(s.sides)&&s.sides[0]==='a'&&s.sides[1]==='b'&&
         tapeTwo(s.startMs)&&tapeEvery(s.startMs,n=>tapeInteger(n,0,limit))&&
         (s.lengthMs==null||tapeInteger(s.lengthMs,1,limit));
@@ -582,7 +642,7 @@ function tapeSettings(s,review,hashes) {
     if (saved) return measuredTapeSettings(s,hashes)&&(s.preview?.pairs.length??0)===saved.pairs&&
         (!s.vmaf||review.schema==='ensomnia.review.v2');
     const q=review.recipe;
-    return tapeCues(s)&&s.preview==null&&s.experiment==null&&!('vmaf' in s)&&
+    return tapeCues(s)&&s.preview==null&&s.experiment==null&&!('vmaf' in s)&&!('vmaf_graph' in s)&&
         (!q||(s.startMs[0]===(q.start_seconds??0)*1000&&s.startMs[1]===0&&
             (q.seconds==='end'?s.lengthMs==null:s.lengthMs===q.seconds*1000)));
 }
@@ -590,7 +650,8 @@ function tapeSettings(s,review,hashes) {
 // Local shelf exports have no receipt yet. Apply the same measurement
 // checks here and compare the saved pair count independently on import.
 export function measuredTapeSettings(s,hashes) {
-    if (!tapeCues(s)||('vmaf' in s&&!tapeVmaf(s.vmaf,hashes))) return false;
+    if (!tapeCues(s)||('vmaf' in s&&!tapeVmaf(s.vmaf,hashes))||
+        ('vmaf_graph' in s&&!tapeGraph(s.vmaf_graph,s.vmaf))) return false;
     const p=s.preview, e=s.experiment;
     // No sampled timeline was captured. Keep this distinct from a preview
     // that was captured but had no paired frames.

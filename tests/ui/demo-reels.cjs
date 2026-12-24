@@ -72,7 +72,11 @@ require('./local-player.cjs')(async p=>{
     await click('encoder-run');
     await el('encoder-status').filter({hasText:/Copy ready in B|Encoding stopped/}).waitFor({timeout:70000});
     assert.match(await text('encoder-status'),/Copy ready in B/);
+    assert(await el('results').isHidden());
     await click('encoder-close');
+    await el('results').waitFor({timeout:30000});
+    assert(+await text('count')>0,await text('status'));
+    assert(await el('report-quality').isHidden());
     const copy=await text('name-b');
     let confirmed=false;
     p.once('dialog',async dialog=>{confirmed=true;await dialog.dismiss();});

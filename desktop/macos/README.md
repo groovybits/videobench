@@ -45,11 +45,11 @@ Live has no VMAF path. Run VMAF only on compatible completed files. The browser 
 
 ## Compare different sizes
 
-Load both local movies, then open **Cadence → Size & luma**. Enable picture fitting, choose the reference size or a custom target and select **Compare clips**. Use Homebrew FFmpeg, FFprobe and Python 3. The [picture guide](../../PICTURE-QUALITY.md#compare-different-picture-sizes) explains the two range selectors, crop margins and output borders. The Mac reads the same plan as the CLI. The source luma counts are available through the CLI. For [matched VMAF](#matched-vmaf), leave picture fitting off to use A’s display size automatically.
+Load both local movies, then open **Cadence → Size & luma**. Enable picture fitting, choose the reference size or a custom target and select **Analyze**. Use Homebrew FFmpeg, FFprobe and Python 3. The [picture guide](../../PICTURE-QUALITY.md#compare-different-picture-sizes) explains the two range selectors, crop margins and output borders. The Mac reads the same plan as the CLI. The source luma counts are available through the CLI. For [matched VMAF](#matched-vmaf), leave picture fitting off to use A’s display size automatically.
 
 ## Deinterlace an input
 
-Load the local files with **Choose file** and open **Cadence → Deinterlace**. For 25 interlaced frames per second with the top field first, choose **Top first · one per field** to compare with 50p. Leave the progressive deck on **Off**. Choose **Compare clips** or **Inspect**. Step the monitor to see the retained field and source PTS. The order override appears when your choice disagrees with the flags.
+Load the local files with **Choose file** and open **Cadence → Deinterlace**. For 25 interlaced frames per second with the top field first, choose **Top first · one per field** to compare with 50p. Leave the progressive deck on **Off**. Choose **Analyze** or **Inspect**. Step the monitor to see the retained field and source PTS. The order override appears when your choice disagrees with the flags.
 
 Field preparation uses Homebrew FFmpeg and FFprobe. When comparing fields, load two local movies with the file pickers. Both decks use the same FFmpeg preview conversion. An Off or progressive input skips BWDIF and retains its original timing. With both controls off, the normal player stays in use. The Mac checks up to 32,000 input pictures and uses at most 256 MiB of temporary RGBA data per prepared deck. A compatible TS stream copy uses its own movie clock. To trace raw TS timestamps use the [two-file command](../../PICTURE-QUALITY.md#compare-interlaced-and-progressive-video) with one video stream. Converted playback proxies cannot supply fields.
 
@@ -71,7 +71,7 @@ In the web player use a playable MP4 for A/B playback or open a TS to graph the 
 
 Choose **Encode** beside **Analysis**. Pick a local SDR MP4, MOV or a supported recording with its video program selected in A and choose **Smaller file**, **Balanced** or **Fine detail**. The Mac presets use CRF 28, 22 and 17 respectively. **Advanced settings** lets you adjust the interval, codec, frame rate, size and audio or add variants. Choose **Encode to B** or **Replace B**. A keeps the original.
 
-Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. Start with 336 MiB free on the temporary volume. The app keeps one to six temporary MP4s with a combined limit of 48 MiB. Choose **Save MP4** to keep the active copy. Choose **Compare clips** for preview analysis or **Run VMAF** for [compatible short MP4s](../../NATIVE-VMAF.md). For larger jobs and reusable output folders, choose **File → New Encoding Experiment…**.
+Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. Start with 336 MiB free on the temporary volume. The app keeps one to six temporary MP4s with a combined limit of 48 MiB. Choose **Save MP4** to keep the active copy. Choose **Analyze** for preview analysis or **Run VMAF** for [compatible short MP4s](../../NATIVE-VMAF.md). For larger jobs and reusable output folders, choose **File → New Encoding Experiment…**.
 
 ## Select an experiment interval
 

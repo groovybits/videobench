@@ -165,6 +165,31 @@ assert.deepEqual(reopened.tape.settings.vmaf,score);
 const settings=reopened.tape.settings;
 assert.equal(measuredTapeSettings(settings,hashes),true);
 assert.equal(measuredTapeSettings(result.tape.settings,hashes),true);
+// A full-file chart uses file IDs. The preview here has no matches and
+// cannot supply missing points. The graph deliberately skips reference 15.
+const graph={schema:'videobench.vmaf-graph.v1',
+    columns:['neg','v1','legacy','psnr_y','psnr_cb','psnr_cr','float_ssim',
+        'cambi_full_reference','cambi_source','cambi','integer_adm2','integer_motion3'],
+    rows:Array.from({length:score.scored},(_,i)=>
+        [i+Number(i>=15),i,2,91.734,94.6,95.01,40,42,43,.96,0,1,1,.98,.6])};
+const scoredGraph={...settings,vmaf_graph:graph};
+assert(measuredTapeSettings(scoredGraph,hashes));
+const withGraph=await verifyTapeFolder(pinned(t=>Object.assign(t.settings,{vmaf:score,vmaf_graph:graph})));
+assert.deepEqual(withGraph.tape.settings.vmaf_graph,graph);
+for (const mutate of [
+    s=>delete s.vmaf, s=>s.vmaf_graph=null, s=>s.vmaf_graph.extra='unexpected',
+    (_,g)=>g.schema='invalid', (_,g)=>g.columns[3]='vmaf', (_,g)=>g.columns.pop(),
+    (_,g)=>g.columns[10]='integer_motion3', (_,g)=>g.columns.splice(10,2,'integer_aim','integer_adm2'),
+    (_,g)=>g.rows.pop(), (_,g)=>delete g.rows[2], (_,g)=>delete g.rows[0][7],
+    (_,g)=>g.rows[1][0]=0, (_,g)=>g.rows[2][1]=1, (_,g)=>g.rows.at(-1)[1]=47,
+    (_,g)=>g.rows[0][2]=65, (_,g)=>g.rows[0][3]=91, (_,g)=>g.rows[0][4]=101,
+    (_,g)=>g.rows[0][5]='95.01', (_,g)=>g.rows[0][6]=Infinity, (_,g)=>g.rows[0][7]=10001
+]) {
+    const sample=structuredClone(scoredGraph);
+    mutate(sample,sample.vmaf_graph);
+    assert.equal(measuredTapeSettings(sample,hashes),false,String(mutate));
+}
+console.log('PASS saved VMAF graph, sparse source IDs, model means, optional diagnostics and malformed evidence');
 assert.equal(measuredTapeSettings(settings,hashes.toReversed()),false);
 for (const preview of [null,undefined]) {
     const only={...settings,preview};
@@ -224,8 +249,8 @@ const workerFiles=()=>[...clips,selected('Queue.json',receipt),selected('sweep.j
     selected('Tape.json',JSON.stringify(worker))];
 await verifyTapeFolder(workerFiles());
 assert.deepEqual(nativeQueueFiles({...worker,queue},clips),clips);
-for (const value of [score,null]) {
-    worker.settings.vmaf=value;
+for (const settings of [{vmaf:score},{vmaf:null},{vmaf_graph:graph},{vmaf:score,vmaf_graph:graph}]) {
+    worker.settings={sides:['a','b'],startMs:[0,0],lengthMs:null,...settings};
     await assert.rejects(verifyTapeFolder(workerFiles()),/VMAF/);
     assert.equal(nativeQueueFiles({...worker,queue},clips),null);
 }

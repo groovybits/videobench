@@ -183,6 +183,12 @@ impl Timing {
         (!self.misaligned && self.scan_flags.len() == count).then_some(self.scan_flags.as_slice())
     }
 
+    pub(crate) fn native_luma_size(&self, count: usize) -> Option<(usize, usize)> {
+        self.size
+            .filter(|_| !self.misaligned && self.frames == count && self.depth == Some(8))
+            .map(|(w, h)| (w as usize, h as usize))
+    }
+
     pub(crate) fn regional_size(&self) -> Option<(usize, usize)> {
         self.size
             .filter(|_| !self.incompatible && !self.misaligned)

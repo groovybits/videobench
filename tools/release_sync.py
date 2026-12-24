@@ -20,6 +20,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 # relative to this file only, then restore the original import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
+    from suite import check_browser
     from suite_members import release_stage, repositories
     from verify import player_version, stamp_player
 finally:
@@ -69,7 +70,7 @@ def release_input(source, revision, ui_revision):
     for sha in set((revision, ui_revision)):
         require(git("cat-file", "-t", sha) == b"commit\n", "unexpected object type")
     raw = git("show", revision + ":suite.json")
-    require(git("show", ui_revision + ":suite.json") == raw, "UI revision changed the suite manifest")
+    ui_raw = git("show", ui_revision + ":suite.json")
     spec = json.loads(raw)
     version = spec["version"]
     stage = release_stage(version)
@@ -87,8 +88,7 @@ def release_input(source, revision, ui_revision):
         if key in ("core", "filter"):
             require(c["crate"] == repo and re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", c["version"]),
                     "invalid crate for " + key)
-    require(all(spec["browser_matcher"][k] == components["core"][k] for k in ("source", "revision", "version")),
-            "browser matcher and native core differ")
+    check_browser(spec)
     files = {}
     for row in git("ls-tree", "-rz", ui_revision, "lab/").split(b"\0")[:-1]:
         meta, path = row.decode().split("\t", 1)
@@ -99,6 +99,16 @@ def release_input(source, revision, ui_revision):
         require(files.get("lab/videobench/" + name), "missing player asset " + name)
     require(spec["release"].encode() in files["lab/videobench/index.html"], "player links another suite")
     entry = "lab/videobench/index.html"
+    if ui_raw != raw:
+        # Keep the tagged manifest bytes for GitHub release verification.
+        # Only the reviewed UI and the installed app use the maintenance pin.
+        browser = json.loads(ui_raw)["browser_matcher"]
+        require(ui_revision != revision and browser != spec["browser_matcher"]
+                and ui_raw == (json.dumps({**spec, "browser_matcher": browser}, indent=2) + "\n").encode(),
+                "UI revision changed the suite manifest outside the browser pin")
+        spec = {**spec, "browser_matcher": browser}
+        check_browser(spec, player_version(files[entry]),
+                      lambda name: files["lab/videobench/engine/" + name])
     files[entry] = stamp_player(files[entry], ui_revision)
     return spec, raw, files
 
@@ -324,7 +334,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True, help="local VideoBench repository")
     parser.add_argument("--revision", required=True, help="reviewed full release commit")
-    parser.add_argument("--ui-revision", help="approved hotfix commit with identical suite.json")
+    parser.add_argument("--ui-revision", help="approved player commit, optionally with a browser maintenance pin")
     parser.add_argument("--site-manifest", required=True, type=Path, help="reviewed lab path-to-SHA256 JSON")
     parser.add_argument("--stage", required=True, type=Path, help="reviewed Labs stage/lab with original assets")
     parser.add_argument("--team-id", help="also require this Developer ID team and a notarized installed app")

@@ -1,5 +1,6 @@
 """Check the coordinated release against local checkouts or public GitHub tags."""
 from hashlib import sha256
+from io import BytesIO
 import argparse
 import sys
 import json
@@ -7,6 +8,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from zipfile import ZipFile
 
 # Isolated Python (-I) omits the script directory. Load the trusted sibling
 # relative to this file only, then restore the original import path.
@@ -19,8 +21,6 @@ finally:
 
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = json.loads((ROOT / 'suite.json').read_text())
-tag = spec['tag']
 
 
 def require(value, message):
@@ -33,7 +33,38 @@ def git(path, *args):
                                    timeout=45, env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'}).strip()
 
 
+def check_browser(spec, player=None, asset=None):
+    """Coordinated tags require exact native pins. Only a newer player may opt out."""
+    native = {k: spec['components']['core'][k] for k in ('source', 'revision', 'version')}
+    browser = spec['browser_matcher']
+    if browser == native:
+        return
+    version = spec['version']
+    revision = browser.get('revision')
+    if not (player and asset and spec['stage'] == release_stage(version) == 'stable'
+            and re.fullmatch(r'[0-9]+\.[0-9]+\.[1-9][0-9]*', player)
+            and player.rsplit('.', 1)[0] == version.rsplit('.', 1)[0]
+            and int(player.split('.')[-1]) > int(version.split('.')[-1])
+            and isinstance(revision, str) and re.fullmatch('[0-9a-f]{40}', revision)
+            and revision != native['revision']
+            and browser == {**native, 'revision': revision, 'player_maintenance': player}):
+        raise ValueError('Browser matcher and native core differ without a valid player maintenance pin')
+    notice = asset('NOTICE.txt')
+    lines = notice.decode().splitlines()
+    expected = f"https://github.com/{native['source']}/tree/{revision}"
+    if ([line for line in lines if line.startswith('https://github.com/groovybits/framealign/tree/')] != [expected]
+            or f"FrameAlign {native['version']} for WebAssembly" not in lines
+            or sha256(asset('framealign.wasm')).hexdigest() not in lines):
+        raise ValueError('Browser matcher pin or module digest differs from NOTICE.txt')
+    with ZipFile(BytesIO(asset('source.zip'))) as archive:
+        path = 'videobench-engine/NOTICE.txt'
+        if archive.namelist().count(path) != 1 or archive.read(path) != notice:
+            raise ValueError('Browser matcher notice differs from source.zip')
+
+
 def check(remote):
+    spec = json.loads((ROOT / 'suite.json').read_text())
+    tag = spec['tag']
     version = spec['version']
     stage = release_stage(version)
     require(stage, 'Invalid suite version')
@@ -65,9 +96,11 @@ def check(remote):
                 'Player metadata and release card differ')
     members = repositories(version)
     require(set(spec['components']) == set(members), 'Incomplete release set')
-    require(spec['browser_matcher'] == {k: spec['components']['core'][k]
-                                        for k in ('source','revision','version')},
-            'Browser matcher and native core differ')
+    try:
+        check_browser(spec, None if remote else player,
+                      lambda name: (ROOT / 'lab/videobench/engine' / name).read_bytes())
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
     require(set(spec['test_support']) == {'ph'}, 'Missing package integration checks')
     require(set(spec['components']['filter']['filters']) == {'framealign','phalign','audioalign','avalign'},
             'Incomplete filter list')
@@ -110,6 +143,7 @@ if __name__ == '__main__':
     mode.add_argument('--list', action='store_true', help='Display the release manifest without checking installations')
     args = parser.parse_args()
     if args.list:
+        spec = json.loads((ROOT / 'suite.json').read_text())
         members = repositories(spec['version'])
         require(set(spec['components']) == set(members) == set(NAMES), 'Incomplete release set')
         print('Perception Studio', spec['version'], '(release manifest)')
