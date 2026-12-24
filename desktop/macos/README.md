@@ -2,7 +2,7 @@
 
 **Your video lab. From signal to screen.** By Ensomnia Labs · The lab that never sleeps.
 
-**Mac build 16.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
+**Mac build 17.0 · Live inputs** · [Choose File or Live](#monitor-a-live-transport-stream) in the regular Mac app.
 
 Mac build 14.0 brings the four Beta 14 development steps into one app. [Save both copies, rate them blind and check an export](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck). The in-app edit preview is silent. Rendering with audio requires the command-line helper and a supported master.
 

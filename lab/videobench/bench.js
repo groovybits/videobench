@@ -7,7 +7,7 @@ import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './sc
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=share144';
 import { mountConsole, readout } from './console.js?v=handoff153';
-import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=beta16';
+import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=rc1';
 import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=ts133';
 import { mountVmaf } from './quality.js?v=ts133';
 import { loadFeed, validateFeedURL } from './feed.js';

@@ -6,7 +6,7 @@ Use a master and a copy to find where an encode lost detail. Check a broadcast o
 
 [Open the bench](https://ensomnia.net/lab/videobench/) · [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Try a recipe](EXPERIMENTS.md#try-one-change-at-a-time) · [Open TapeDeck](https://ensomnia.net/lab/videobench/#shelf)
 
-**Beta 16 · [Install or upgrade the suite](INSTALL.md)** · Keep saved experiments when switching player versions. Check both encodes and their measurements with the [recovery guide](INSTALL.md#upgrade-the-player-and-reopen-an-experiment).
+**RC1 · [Install or upgrade the suite](INSTALL.md)** · [Read the frame matching results](tests/suite/RC1.md) and see what the player can miss. Check both encodes and their measurements with the [recovery guide](INSTALL.md#upgrade-the-player-and-reopen-an-experiment).
 
 **Live inputs** · Use the [player container](HOME.md#capture-a-feed) or [Mac app](desktop/macos/README.md#monitor-a-live-transport-stream) to sample UDP, RTP, SRT, RTSP or HLS. Check datagram timing for UDP and RTP, then open the recording for file analysis.
 
@@ -16,7 +16,7 @@ The [analyzers](ANALYZERS.md) show observations from your clips. Optional local 
 
 **Show gaps** keeps unpaired previews on screen. Select **Next gap → Report → GSI 🇺🇸 → Inspect gap pictures** to [see the pictures and clocks around a gap](ANALYZERS.md#inspect-gap-pictures). Use the optional local image model for one extra suggestion if available.
 
-Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-beta.15/tools/tape-archive/STORAGE.md). VMAF runs on completed recordings.
+Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-rc.1/tools/tape-archive/STORAGE.md). VMAF runs on completed recordings.
 
 ## Try your first comparison
 
@@ -68,9 +68,9 @@ The player has used the GroovyVideoBench name since Beta 7. Beta 6 ships as Vide
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 16 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16) for available builds. For rollback use the [Beta 15 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15).
+**RC1 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-rc.1) for available builds. For rollback use the [Beta 16 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16).
 
-**GroovyVideoBench suite · Beta 16** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
+**GroovyVideoBench suite · RC1** · [Roadmap to stable](ROADMAP.md) · [Public roadmap](https://ensomnia.net/lab/roadmap/) · [Coordinated release](RELEASE.md) · [Versions](suite.json) · [Privacy and security](SECURITY.md) · [Engineering notes](https://ensomnia.net/lab/news/videobench/)
 
 [Open the workbench](https://ensomnia.net/lab/videobench/) · [Changelog](CHANGELOG.md) · [FrameAlign](https://github.com/groovybits/framealign) · [FFmpeg integration](https://github.com/groovybits/ffmpeg-phalign)
 
@@ -125,7 +125,7 @@ If playback stalls, VideoBench keeps the completed deck. It can keep a usable pa
 
 Open a tape in [TapeDeck](https://ensomnia.net/hls-video-gallery/). Compare the master and encode in GroovyVideoBench. Use FrameAlign for the same matching engine in a script, or use FFmpeg PHAlign to pass aligned pictures to the next filter. Keep the accepted pairs, gaps and source clocks with the report.
 
-Run `python3 -IB tools/suite.py --list` to see the four tools and their pinned sources without installing anything. The [packaging plan](ROADMAP.md#beta-16--install-upgrade-and-roll-back) covers the shared installer and migration.
+Run `python3 -IB tools/suite.py --list` to see the four tools and their pinned sources without installing anything. The [installation guide](INSTALL.md) covers the player, command-line tools and recovery.
 
 ## Run locally
 

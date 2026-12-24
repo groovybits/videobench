@@ -2,7 +2,7 @@
 
 [Install the suite](INSTALL.md) · [Update a container and check saved work](INSTALL.md#upgrade-the-player-and-reopen-an-experiment)
 
-**Beta 16 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16) for available builds. For rollback use the [Beta 15 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15).
+**RC1 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-rc.1) for available builds. For rollback use the [Beta 16 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16).
 
 Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and check that the example finds **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Compare clips** for shared footage. See [the playback guide](README.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local media stays on the device. If you save tapes or results, the browser keeps them in this profile for this address.
 
@@ -10,21 +10,21 @@ Start one copy on the computer where you want to use it. Open [VideoBench on thi
 
 ### Docker or Podman
 
-Use the [Beta 16 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [RC1 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64 once the version tag is available. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.16
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-rc.1
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-beta.16
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.2.0-rc.1
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The image is prepared when the suite manifest changes. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-beta.16/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.2.0-rc.1/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -40,7 +40,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-beta.16.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.2.0-rc.1.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
@@ -76,7 +76,7 @@ Open `arrivals.html` and drop the JSONL file onto it. Raw arrival spacing is ava
 
 ## Store recordings in MinIO
 
-[TapeDeck storage](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-beta.16/tools/tape-archive/STORAGE.md#run-minio-locally-with-compose) can start a private MinIO server on demand. Use the same `recordings` folder as the receiver for input. The storage job saves a recording or tape to a dedicated volume, then stops the server. Restore to a fresh directory and open the verified media in the player. No cloud account is needed.
+[TapeDeck storage](https://github.com/groovybits/hls-video-gallery/blob/suite-v0.2.0-rc.1/tools/tape-archive/STORAGE.md#run-minio-locally-with-compose) can start a private MinIO server on demand. Use the same `recordings` folder as the receiver for input. The storage job saves a recording or tape to a dedicated volume, then stops the server. Restore to a fresh directory and open the verified media in the player. No cloud account is needed.
 
 ## Set the queue size
 

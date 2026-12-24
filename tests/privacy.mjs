@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-for (const [page, entry] of [['index.html', 'bench.js?v=beta16'], ['tools.html', 'tools.js?v=beta16']]) {
+for (const [page, entry] of [['index.html', 'bench.js?v=rc1'], ['tools.html', 'tools.js?v=rc1']]) {
   const html = file(page);
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
   assert.equal(policy.length, 1);

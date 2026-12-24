@@ -1,6 +1,6 @@
 # GroovyVideoBench · Release roadmap
 
-**Beta 16 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.16) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.16). Each beta has one coordinated release. Complete its checks and verify the installed builds before moving on.
+**RC1 · [Release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-rc.1)** · [FrameAlign 0.3.0-beta.10](https://github.com/groovybits/framealign/tree/suite-v0.2.0-rc.1) and [FFmpeg PHAlign 0.2.0-beta.10](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-rc.1). The numbered betas are complete. Stable 0.2.0 is next.
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#beta-3-to-stable) · [Run an experiment](EXPERIMENTS.md) · [Test clips](tests/ui/PLAYBACK-LAB.md) · [Labs roadmap](https://ensomnia.net/lab/roadmap/)
 
@@ -40,7 +40,7 @@ Groovy Super Intelligence (GSI 🇺🇸) helps choose checks and explain evidenc
 | **15 · Monitor and archive** | Select a live source, identify a timing or packet issue and rehearse a safe handoff. Save a bounded sample and inspect it offline. |
 | **16 · Install** | Install one current set and recover a saved tape or report after an interruption. |
 
-The numbered steps below are work within each beta. The [release manifest](suite.json) tracks coordinated tags. Changes land on main. Release the app, site and containers together at the numbered milestone. Keep the existing regression set fixed, check affected workflows during development and run the full regression at the coordinated candidate. Reopen matching work only for a regression. Reserve independent evaluation for RC1. Defer new ideas to the next release unless they prevent one of these workflows.
+The numbered steps below are work within each beta. The [release manifest](suite.json) tracks coordinated tags. Changes land on main. Release the app, site and containers together at the numbered milestone. Keep the existing regression set fixed, check affected workflows during development and run the full regression at the coordinated candidate. Reopen matching work only for a regression. Keep independent results separate from the regression set. Defer new ideas to the next release unless they prevent one of these workflows.
 
 **Earlier releases · Betas 7–13**
 
@@ -63,7 +63,7 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 | 8.3 · Passed · Cadence and clock reporting | Explain field order, rate conversions, timestamps, repeats, inserted and dropped frames using existing matches. | Verify reports against known timestamps for standard broadcast rates and variable-rate video. Keep generated pictures separate from original source frames. |
 | Output fix · Passed | Keep independent filter consumers running. | [74 checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_drain.py) covered downstream trims, empty maps and frame limits. A seven-frame trim leaves all 60 frames on the untrimmed branch. |
 
-The existing regression suites protect working behavior. A new feature that breaks it must be corrected or held back. Known misses stay visible, with no percentage target for moving on. Two reserved sources remain sealed until the independent RC1 review.
+The existing regression suites protect working behavior. A new feature that breaks it must be corrected or held back. Known misses stay visible, with no percentage target for moving on. The two independent sources were opened once for the RC1 review.
 
 ## Beta 9 · Playback and reliability
 
@@ -203,11 +203,11 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 ## RC1 · Freeze and reproduce
 
-**In progress · RC1 preparation** · Freeze all four source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Separate regressions from existing limits. At release review, decide which issues need testing or fixes based on affected workflows and severity. Repeat the affected checks for any changed candidate.
+**RC1 · [Reproduce the review](tests/suite/RC1.md)** · The fixed 386 comparisons reproduced the saved traces. Two held-out sources contributed a separate 68 comparisons. Neither input order produced a wrong or extra pair. Coverage and the number of comparisons with no answer are reported separately for each group.
 
 ## Stable 0.2.0 · Ship the tested set
 
-**Stabilization** · Fix issues on the same revision line after feature freeze. Resolve crashes, lost results, wrong scores and broken playback, export or upgrade paths. Repeat the affected workflows and publish the remaining limitations.
+**In progress · Stable 0.2.0** · Fix issues on the same revision line after feature freeze. Resolve crashes, lost results, wrong scores and broken playback, export or upgrade paths. Repeat the affected workflows and publish the remaining limitations.
 
 Promote one coordinated set only after checking the actual downloads, registry versions, site and installed applications. Publish supported workflows, reproducible examples, performance limits, abstentions, installation and rollback instructions.
 

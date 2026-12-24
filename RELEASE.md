@@ -1,23 +1,23 @@
-# GroovyVideoBench suite · Beta 16
+# GroovyVideoBench suite · RC1
 
 **Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**Beta 16** · [Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 16.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
+**RC1** · [Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 17.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 16 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16) for available builds. For rollback use the [Beta 15 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15).
+**RC1 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.6.0). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-rc.1) for available builds. For rollback use the [Beta 16 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16).
 
 [Install and recover](INSTALL.md) · [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.16` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-rc.1` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [GroovyVideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.16) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.16) | Rust CLI and library, source version `0.3.0-beta.10` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.16) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
-| [TapeDeck](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.16) | Version 1.6.0, delivery and quality inspection |
+| [GroovyVideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-rc.1) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-rc.1) | Rust CLI and library, source version `0.3.0-beta.10` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-rc.1) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
+| [TapeDeck](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-rc.1) | Version 1.6.0, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -94,6 +94,7 @@ The [Beta 3 benchmark design](https://github.com/groovybits/ffmpeg-phalign/blob/
 | Beta 4 | 8,304 / 18,354 | 45.24% | 0 | 0 | 39 |
 | Beta 5 | 8,884 / 18,354 | 48.40% | 0 | 0 | 39 |
 | Beta 6 | 10,675 / 18,354 | 58.16% | 0 | 0 | 35 |
+| [RC1](tests/suite/RC1.md) | 10,675 / 18,354 | 58.16% | 0 | 0 | 35 |
 
 [Reproduce the fixed Beta 6 replay](https://github.com/groovybits/ffmpeg-phalign/blob/19363470a2092dee390c783d71be6defa2ca12b8/benchmark/experiments/beta6/RESULTS.md). Both native paths retained all 8,884 previous matches and recovered 1,791. Picture changes contributed 895, compression 264, field processing 422 and edits 210. The two quiet sources contributed 1,012 of that total. The development split gained 976 pairs to reach 9,737/15,365.
 
@@ -102,7 +103,7 @@ Separate checks resolved all four file-boundary errors. Two errors remain where 
 
 [Reproduce the fixed Beta 5 replay](https://github.com/groovybits/ffmpeg-phalign/blob/28118a8fb3584fe6400ef49eebe9a4f78ae50709/benchmark/experiments/beta5/RESULTS.md). Both native paths kept all 8,304 previous pairs and recovered 580 of the 808 proposed positions. Coverage rose from 45.24% to 48.40% with no wrong or lost pairs across the fixed comparisons.
 
-The [Beta 4 replay](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/beta4/RESULTS.md) supplies an earlier pair map. Its [later field checks](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/beta4/FIELDS.md) remain separate. These familiar clips informed development. The same two reserve sources remain sealed until RC1.
+The [Beta 4 replay](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/beta4/RESULTS.md) supplies an earlier pair map. Its [later field checks](https://github.com/groovybits/ffmpeg-phalign/blob/d316034349b1aa662f8d1d824a7a7e11cf614cb9/benchmark/experiments/beta4/FIELDS.md) remain separate. These familiar clips informed development. [RC1 evaluated the two independent sources separately](tests/suite/RC1.md).
 
 **Transport checks.** On [four generated comparisons](https://github.com/groovybits/ffmpeg-phalign/blob/28118a8fb3584fe6400ef49eebe9a4f78ae50709/benchmark/experiments/beta5/TRANSPORT.md) with missing HLS segments or MPEG-TS clock jumps and resets, both native tools retained all 172 previous pairs and recovered 18, reaching 190 of 210. All four use the same source. They test captured transport files, outside the fixed benchmark.
 
@@ -119,7 +120,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.16
+tag=suite-v0.2.0-rc.1
 for repo in videobench framealign ffmpeg-phalign hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -228,7 +229,7 @@ This is a testing release. The experimental AVC reader is optional. WebKit can r
 | 8.3 · Passed · Cadence and clock reporting | Explain field order, rate conversions, timestamps, repeats, inserted and dropped frames using existing matches. | Verify reports against known timestamps for standard broadcast rates and variable-rate video. Keep generated pictures separate from original source frames. |
 | Output fix · Passed | Keep independent filter consumers running. | [74 checks](https://github.com/groovybits/ffmpeg-phalign/blob/5207c1717d9a778e74d006c3a26dbacbbceddac9/verify_drain.py) covered downstream trims, empty maps and frame limits. A seven-frame trim leaves all 60 frames on the untrimmed branch. |
 
-The existing regression suites protect working behavior. A new feature that breaks it must be corrected or held back. Known misses stay visible, with no percentage target for moving on. Two reserved sources remain sealed until the independent RC1 review.
+The existing regression suites protect working behavior. A new feature that breaks it must be corrected or held back. Known misses stay visible, with no percentage target for moving on. The two independent sources were opened once for the RC1 review.
 
 #### Beta 9 · 0.2.0-beta.9
 
@@ -378,11 +379,11 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 #### RC1 · 0.2.0-rc.1
 
-**In progress · RC1 preparation** · Freeze all four source revisions, settings, model versions, report schemas, test manifests and scoring rules. Open the two independent review sources once. Rebuild on clean systems. Publish verified, shareable evidence and known limitations. Separate regressions from existing limits. At release review, decide which issues need testing or fixes based on affected workflows and severity. Repeat the affected checks for any changed candidate.
+**RC1 · [Reproduce the review](tests/suite/RC1.md)** · The fixed 386 comparisons reproduced the saved traces. Two held-out sources contributed a separate 68 comparisons. Neither input order produced a wrong or extra pair. Coverage and the number of comparisons with no answer are reported separately for each group.
 
 #### Stable · 0.2.0
 
-**Stabilization** · Fix issues on the same revision line after feature freeze. Resolve crashes, lost results, wrong scores and broken playback, export or upgrade paths. Repeat the affected workflows and publish the remaining limitations.
+**In progress · Stable 0.2.0** · Fix issues on the same revision line after feature freeze. Resolve crashes, lost results, wrong scores and broken playback, export or upgrade paths. Repeat the affected workflows and publish the remaining limitations.
 
 Promote one coordinated set only after checking the actual downloads, registry versions, site and installed applications. Publish supported workflows, reproducible examples, performance limits, abstentions, installation and rollback instructions.
 

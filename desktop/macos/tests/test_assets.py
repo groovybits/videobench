@@ -39,14 +39,16 @@ class AssetTests(unittest.TestCase):
             shutil.copyfile(ROOT / name, root / name)
         return root
 
-    def test_desktop_build_tracks_suite_beta(self):
+    def test_desktop_build_tracks_suite(self):
         version = json.loads((ROOT / "suite.json").read_bytes())["version"]
-        if "-beta." not in version:
-            self.skipTest("Build numbering here applies only to coordinated betas")
+        if version == "0.2.0-rc.1":
+            expected = "17.0"
+        elif "-beta." in version:
+            beta = version.split("-beta.")[1]
+            expected = {"10": "10.1", "11": "11.5", "12": "12.12"}.get(beta, beta if "." in beta else beta + ".0")
+        else:
+            self.skipTest("No build number specified for this suite version")
         builder = runpy.run_path(str(ROOT / "desktop/macos/build.py"))
-        # Direct controls and progress updates retain their respective suite versions.
-        beta = version.split("-beta.")[1]
-        expected = {"10": "10.1", "11": "11.5", "12": "12.12"}.get(beta, beta if "." in beta else beta + ".0")
         self.assertEqual(builder["BUILD"], expected)
         self.assertTrue(builder["PREVIEW_ID"].endswith(".b" + builder["BUILD"].replace(".", "-")))
 

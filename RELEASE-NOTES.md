@@ -1,13 +1,9 @@
-# GroovyVideoBench · Beta 16
+# GroovyVideoBench · RC1
 
-[Install the suite](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.16/INSTALL.md) or [update a container and check saved work](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.16/INSTALL.md#upgrade-the-player-and-reopen-an-experiment). The guide covers the player, Mac build, local MinIO storage, Homebrew and Cargo. Use `python3 -IB tools/suite.py --list` in the source folder to see the four component versions.
+[Install or update](https://github.com/groovybits/videobench/blob/suite-v0.2.0-rc.1/INSTALL.md) · [Reproduce the review](https://github.com/groovybits/videobench/blob/suite-v0.2.0-rc.1/tests/suite/RC1.md) · [Previous release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.16)
 
-If you run the player at home, reopen the same address in the same browser profile. Switching from `127.0.0.1` to `localhost` opens a different shelf. Keep the original media and exported reports.
+Use GroovyVideoBench to compare a master and its encodes, inspect unmatched pictures, check A/V drift and inspect a transport recording. Run VMAF on finished files. Save the experiment in TapeDeck. Live capture is a bounded sample in the container and Mac build.
 
-**Saved results** now honors Cancel when a pending Delete all has yet to commit. [Two cancellation checks](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.16/tests/ui/result-store.cjs) preserved all six saved comparisons, including when the clear request was already queued. Once deletion commits, cancelling cannot recover the records.
+The Rust CLI and FFmpeg framealign filter reproduced the previous results across 386 fixed comparisons. In a separate review of two previously unseen sources they returned 3,625 of 5,978 eligible pairs (60.64%). They missed 2,353 and returned zero wrong or extra pairs in that review. A missing match alone does not prove a dropped frame. Browser previews sample pictures differently.
 
-In a [generated upgrade and rollback](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.16/tests/ui/upgrade.cjs), Chrome reopened both saved encodes and their reports without starting another comparison. The reference and both encodes retained the same file hashes.
-
-The release ZIP contains source. The matching engine remains unchanged. The suite includes TapeDeck 1.6.0, FrameAlign 0.3.0-beta.10 and FFmpeg PHAlign 0.2.0-beta.10. Use completed files for VMAF.
-
-[Changes](https://github.com/groovybits/videobench/blob/suite-v0.2.0-beta.16/CHANGELOG.md) · [Previous suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.15)
+The ZIP contains source. The container supports Linux AMD64 and ARM64. Local Mac build 17.0 uses the same player. FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and TapeDeck 1.6.0 remain pinned.

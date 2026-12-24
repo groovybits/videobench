@@ -1,5 +1,11 @@
 # GroovyVideoBench changes
 
+## RC1 · Frame matching review
+
+* Replayed 386 fixed comparisons with the Rust CLI and the FFmpeg framealign filter. All ordered traces reproduced. The matching code and package versions stayed fixed.
+* [Run the independent review](tests/suite/RC1.md) with the two held-out sources. It found 3,625 of 5,978 original picture pairs and left 2,353 unanswered. It returned no wrong or extra pairs on those clips.
+* [Install or roll back](INSTALL.md) using the coordinated source and container tags. The local Mac build is 17.0.
+
 ## Beta 16 · Install and recover
 
 * [Install the suite](INSTALL.md) from a numbered release, check the four versions and verify a saved experiment after an update. The guide covers Docker, Podman, local MinIO, the Mac build and both command-line packages.
