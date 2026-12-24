@@ -20,8 +20,12 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert.equal(await video.inputValue(),'');
         assert.deepEqual(await video.evaluate(s=>[...s.options].map(o=>o.value).sort()),['','101:256','202:512']);
     }
+    await q('choose-track').click();
+    assert(await a.evaluate(el=>el===document.activeElement));
     await a.selectOption('101:256');
     assert(await q('compare').isDisabled());
+    await q('choose-track').click();
+    assert(await b.evaluate(el=>el===document.activeElement));
     await b.selectOption('202:512');
     const compare=async()=>{
         await q('compare').click();

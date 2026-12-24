@@ -13,7 +13,7 @@ Can a smaller file keep the detail in a camera pan?
 
 ## Test two bitrates
 
-In the Beta 13.3 development preview, load a local master into A and an encode into B. Choose **Compare clips → Report → GSI 🇺🇸 → Explain results**. This experiment works without a language model. An available browser model can prioritize measured notes when requested.
+In Beta 13, load a local master into A and an encode into B. Choose **Compare clips → Report → GSI 🇺🇸 → Explain results**. This experiment works without a language model. An available browser model can prioritize measured notes when requested.
 
 1. Choose **Inspect pair**. The report points to the largest mean squared RGB difference among paired preview samples. It shows the pair number, both source times, hash distance and unpaired counts. Check the picture before attributing a difference to compression. Scaling, color conversion or a mistaken pairing can change the same reading.
 2. Set two increasing target bitrates from 1 to 20,000 kb/s. The starting values of 1,500 and 4,000 are example rates. Keep the source and interval fixed. A valid test requires at least three ordered pairs, a nonzero difference, reliable capture on both sides and separate local inputs. Warnings and approximate timing remain visible. A missing partner cannot contribute a quality reading.
@@ -25,7 +25,7 @@ In the Beta 13.3 development preview, load a local master into A and an encode i
 
 **Mac and command line.** Use the same two-rate recipe with x264 fast, 8-bit 4:2:0, video only and source size. Start A and length use whole seconds. Leave the length blank to encode from the start cue to the end. The browser and x264 can give different results at the same target rate. Keep comparisons within one encoder. To use the exported settings on a trusted master from the checkout, run `tools/framealign-lab --config settings.json --out run-01 master.mp4`.
 
-**Evidence.** The [generated example](tests/ui/experiment.cjs) drops one picture from a 48-picture control. It verifies the selected pair against the saved map, keeps the missing picture in the report, reopens the recipe and downloads both distinct outputs. The [numeric checks](tests/experiment.mjs) also exercise the actual CLI parser. The [Mac bridge test](tests/ui/mac-experiment.cjs) checks the requested interval and authorization boundary using a simulated host. Rating the two copies is a separate step. Automatic blind ordering and storing both outcomes together remain [in progress](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions).
+**Evidence.** The [generated example](tests/ui/experiment.cjs) drops one picture from a 48-picture control. It verifies the selected pair against the saved map, keeps the missing picture in the report, reopens the recipe and downloads both distinct outputs. The [numeric checks](tests/experiment.mjs) also exercise the actual CLI parser. The [Mac bridge test](tests/ui/mac-experiment.cjs) checks the requested interval and authorization boundary using a simulated host. Rating the two copies is a separate step. Automatic blind ordering and storing both outcomes together are [planned for Beta 14](ROADMAP.md#beta-14--saved-experiments-and-exports).
 
 ## Plan encodes from a phone or browser
 
@@ -35,7 +35,7 @@ In the Beta 13.3 development preview, load a local master into A and an encode i
 
 **Encode to B** shows an activity bar while reading the source, then the current frame and progress when the total is known. Mac batches show which copy is running. The bar stops short of 100% until the player checks the output and loads B. Cancel stops the active job.
 
-**Phone recordings in the Beta 13 preview.** Start with the original MOV in A. The browser applies 90°, 180° or 270° rotation before encoding. The saved picture is upright even when a player ignores rotation metadata. The automatic size fits a 4K portrait recording into 1080 × 1920. The size and color profile appear when the copy is ready.
+**Phone recordings in Beta 13.** Start with the original MOV in A. The browser applies 90°, 180° or 270° rotation before encoding. The saved picture is upright even when a player ignores rotation metadata. The automatic size fits a 4K portrait recording into 1080 × 1920. The size and color profile appear when the copy is ready.
 
 * Choose one completed, non-fragmented H.264 or HEVC MOV or MP4. The phone decoder handles progressive, square-pixel BT.709 SDR and limited BT.2020 HLG, up to 3840 × 2160 in either orientation. Mirrors and custom angles require an upright export. Missing SDR tags are reported as an assumption.
 * The browser needs HTTPS or localhost and WebCodecs H.264 encoding. The whole input must fit all three limits of 256 MiB, 120 seconds and 3,600 pictures. At 60 fps, 3,600 pictures cover one minute.

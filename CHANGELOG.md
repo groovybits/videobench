@@ -1,5 +1,12 @@
 # GroovyVideoBench changes
 
+## Beta 13 · Decks, analysis and experiments
+
+* See the state of A and B on the Report tab. Start the demo, inspect a single clip or compare both from there. Jump to the next missing program on a multiplex. Find the same TapeDeck name in the browser, on the phone layout and in the Mac app.
+* Save both results together and review blind in the [next planned beta](ROADMAP.md#beta-14--saved-experiments-and-exports).
+
+The coordinated release includes the browser and Mac changes below. [Inspect unpaired pictures](ANALYZERS.md#inspect-gap-pictures), [choose a transport program](ANALYZERS.md#choose-a-transport-program) or [compare two bitrates](EXPERIMENTS.md#test-two-bitrates). The shared Mac build is 13.0. FrameAlign and FFmpeg PHAlign retain their Beta 12 source revisions.
+
 ## Beta 13 development · Transport program selection and Mac 12.12
 
 * Inspect and compare compatible local MPEG-TS recordings in the browser. A deck with one video selects it automatically. Choose a program and PID independently for each multiplex. Original packet graphs remain available. Changing the video clears the earlier comparison and score.

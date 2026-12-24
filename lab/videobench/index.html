@@ -34,22 +34,22 @@
 <meta name="twitter:description" content="Compare video encodes frame by frame, run offline VMAF and check A/V drift. Inspect MPEG-TS recordings and reopen test clips in TapeDeck.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg">
 <meta name="twitter:image:alt" content="GroovyVideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench","description":"Compare video encodes frame by frame, run offline VMAF and check A/V drift. Inspect MPEG-TS recordings and reopen test clips in TapeDeck.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.12","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg","width":2400,"height":1260,"caption":"GroovyVideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg"},"headline":"GroovyVideoBench | Your video lab. From signal to screen.","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export","Paired preview evidence and two-rate experiments"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"GroovyVideoBench","description":"Compare video encodes frame by frame, run offline VMAF and check A/V drift. Inspect MPEG-TS recordings and reopen test clips in TapeDeck.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0-beta.13","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg","width":2400,"height":1260,"caption":"GroovyVideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/groovyvideobench-preview-v2.jpg"},"headline":"GroovyVideoBench | Your video lab. From signal to screen.","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export","Paired preview evidence and two-rate experiments"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
 <link rel="stylesheet" href="./bench.css?v=beta10">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=markers132">
-<link rel="stylesheet" href="./console.css?v=ts133">
+<link rel="stylesheet" href="./console.css?v=beta13">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=ts133"></script>
+<script type="module" src="./bench.js?v=beta13"></script>
 </head>
 <body data-playback-limit-seconds="0">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em><small class="lab-motto">The lab that never sleeps.</small></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12" title="Beta 13 development preview · View the latest coordinated Beta 12 release">Beta 13 dev</a></div><div class="bench-name"><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1><small class="bench-motto">Your video lab. From signal to screen.</small></div></div>
+    <div><div class="eyebrow"><a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13" title="View the coordinated Beta 13 release">Beta 13</a></div><div class="bench-name"><h1 class="gvb"><em>Groovy</em>Video<span>Bench</span></h1><small class="bench-motto">Your video lab. From signal to screen.</small></div></div>
   </div>
-  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" title="Open TapeDeck to save or reopen local tests" aria-haspopup="dialog" aria-controls="tape-window">Tapes</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener" aria-label="Tools and setup">Tools<span> &amp; setup</span> ↗</a><a href="../">Back to Labs ↗</a></nav>
+  <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" title="Open TapeDeck to save or reopen local tests" aria-haspopup="dialog" aria-controls="tape-window">TapeDeck</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener" aria-label="Tools and setup">Tools<span> &amp; setup</span> ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
 <main id="main">
   <dialog id="options-view" aria-labelledby="options-title">
@@ -84,8 +84,8 @@
     </div>
   </dialog>
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
-  <div class="quick-tools" role="group" aria-label="Tapes, encoding and quality">
-    <button id="quick-tapes" title="Open TapeDeck to save or reopen local tests" type="button" aria-haspopup="dialog" aria-controls="tape-window">Tapes</button>
+  <div class="quick-tools" role="group" aria-label="TapeDeck, encoding and quality">
+    <button id="quick-tapes" title="Open TapeDeck to save or reopen local tests" type="button" aria-haspopup="dialog" aria-controls="tape-window">TapeDeck</button>
     <button id="encoder-quick" type="button" aria-haspopup="dialog" aria-controls="encoder-view">Encode</button>
     <button id="vmaf-quick" type="button" aria-haspopup="dialog" aria-controls="vmaf-view">VMAF</button>
   </div>
@@ -210,7 +210,7 @@
         </div>
         </div>
         <span id="gap-badge" hidden></span>
-        <div id="empty"><div id="decoding" aria-hidden="true"></div><strong id="placeholder">Starting GroovyVideoBench…</strong><span id="help">Choose a clip to begin.</span><button id="resume-deck" type="button" class="primary key" hidden>Play clip</button></div>
+        <div id="empty"><div id="decoding" aria-hidden="true"></div><strong id="placeholder">Starting GroovyVideoBench…</strong><span id="help">Choose a clip to begin.</span><button type="button" id="choose-track" class="primary key" hidden></button><button id="resume-deck" type="button" class="primary key" hidden>Play clip</button></div>
       </div>
       </div>
       <div class="transport">
@@ -250,8 +250,12 @@
     <div class="idle receipt">
       <span class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</span>
       <strong>Alignment report</strong>
-      <div class="paper-tracks" aria-hidden="true"><span>A</span><span>B</span></div>
-      <p>Inspect a deck or compare two clips to see your report here.</p>
+      <div class="paper-tracks" aria-label="Deck status">
+        <span>A <b id="ready-a">Add reference</b></span>
+        <span>B <b id="ready-b">Add encode</b></span>
+      </div>
+      <p id="report-guide">Load a reference in A and a copy in B, or try the demo.</p>
+      <button type="button" id="report-action" hidden></button>
     </div>
     <section id="extra-report" aria-label="Additional measurements" hidden>
       <div id="report-mux-a" hidden></div>

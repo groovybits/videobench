@@ -2,7 +2,7 @@
 
 **Your video lab. From signal to screen.** By Ensomnia Labs · The lab that never sleeps.
 
-Mac development build 12.12 includes **Show gaps** and [GSI 🇺🇸 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
+Mac build 13.0 includes **Show gaps** and [GSI 🇺🇸 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
 
 Open **Analyzers → Set up a local model** to check the Mac. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can prioritize a measured note in **Report → GSI 🇺🇸**. It receives only categories such as a gap or a packet error. The app validates the selected index. No model or Apple account is required for measurement.
 
@@ -10,7 +10,7 @@ Use **Choose file** on each deck to select the desired transport program. The Ma
 
 Build 12.9 added a [two-bitrate experiment](../../EXPERIMENTS.md#test-two-bitrates) to the shared report. Local tapes can retain the cited pair and two rates. Earlier tapes open without a proposal. Open **File → New Encoding Experiment…** to [edit a recipe](../../EXPERIMENTS.md#first-run-on-a-mac), inspect [broadcast and streaming recordings](../../ANALYZERS.md) and keep local media in TapeDeck. The app retains the native encoder. It supports [portrait and rotated phone recordings for VMAF](../../NATIVE-VMAF.md#phone-recordings). It includes [scene review](../../ANALYZERS.md#review-markers), TapeDeck and [automatic analyzer defaults for TS recordings](../../ANALYZERS.md). The app uses the shared web player. The optional Candle CLI and live sampling commands run separately.
 
-This development build wraps the [shared GroovyVideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
+The Mac app wraps the [shared GroovyVideoBench player](../../lab/videobench/) in a Swift AppKit window. It uses system WebKit with native file selection and report saving. Local media stays on the Mac. Loading remote media or opening an external link uses the network.
 
 Use **Tapes** to open a local tape folder or save the active selection, just as in the File menu. **MPEG-TS** and **VMAF** have their own tabs beside the stream and picture instruments.
 

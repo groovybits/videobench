@@ -12,7 +12,7 @@ If a run stops, look beside **Retry VMAF** for the reason. Check the deck named 
 
 ## Phone recordings
 
-In the development preview, choose the original MOV in A and the encode in B. A phone can store a portrait picture sideways and tell the player how to turn it. The browser and Mac apply standard 90°, 180° and 270° display rotations before matching and scoring. Reflections, arbitrary angles and changing transforms need an upright export.
+In Beta 13, choose the original MOV in A and the encode in B. A phone can store a portrait picture sideways and tell the player how to turn it. The browser and Mac apply standard 90°, 180° and 270° display rotations before matching and scoring. Reflections, arbitrary angles and changing transforms need an upright export.
 
 The report shows each stored size, clockwise rotation where present, and the grid actually measured. A 3840 × 2160 recording turned 90° normally scores at 1080 × 1920. A longer portrait run may score at 360 × 640. Use the same grid when comparing results. An HLG signal check does not predict HDR viewing quality.
 

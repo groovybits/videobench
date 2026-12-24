@@ -1036,3 +1036,19 @@ header nav a{white-space:nowrap}
 #model-setup progress{width:100%;accent-color:var(--aqua)}
 #model-setup p{margin:6px 0;line-height:1.4}
 @media (pointer:coarse){.ts-select select,#model-setup .console-key,#model-open{min-height:44px}}
+
+/* The idle receipt shows source state. It disappears when readings arrive. */
+.receipt .paper-tracks{display:grid;gap:6px;margin:12px 0;text-align:left}
+.receipt .paper-tracks span{display:flex;align-items:baseline;gap:10px;font-weight:700}
+.receipt .paper-tracks span::after{display:none}
+.paper-tracks b{flex:1;min-width:0;padding:4px 7px;font:600 .78rem/1.35 var(--mono);border-left:3px solid #76867f;background:#dddfd4;color:#40524c;overflow-wrap:anywhere}
+.paper-tracks b[data-state="loaded"]{background:#cfebda;border-color:#297b65;color:#145643}
+.paper-tracks b[data-state="choose"]{background:#ffe2be;border-color:#ac511d;color:#763305}
+#report-action{margin-top:12px;padding:7px 12px;min-height:36px;max-width:100%;border:1px solid #173e39;border-radius:5px;font:650 .86rem/1.25 system-ui;background:#19534b;color:#fff;box-shadow:0 2px 0 #133d36;cursor:pointer}
+#report-action:hover{background:#25685e}
+#report-action:focus-visible{outline:3px solid #22544b;outline-offset:2px}
+.ts-select.needs-video select{color:#ffd5b2;border-color:#efa466;background:#30231f}
+.ts-select select:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
+#choose-track{padding:6px 14px;min-height:36px;font-size:.9rem}
+#empty:has(#choose-track:not([hidden]))::before{display:none}
+@media(pointer:coarse){#report-action,#choose-track{min-height:44px}}

@@ -1,23 +1,23 @@
-# GroovyVideoBench suite · Beta 12
+# GroovyVideoBench suite · Beta 13
 
 **Your video lab. From signal to screen.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**Development preview** · Mac 12.12 and the shared web interface include [unpaired picture review](ANALYZERS.md#inspect-gap-pictures), [Tools & setup](https://ensomnia.net/lab/videobench/tools.html), recorded signal analysis and the TapeDeck shelf. The published release and its reproducible versions are listed below. The [roadmap](ROADMAP.md) distinguishes the preview from planned features.
+**Beta 13** · The shared player and Mac build 13.0 include [unpaired picture review](ANALYZERS.md#inspect-gap-pictures), [Tools & setup](https://ensomnia.net/lab/videobench/tools.html), recorded signal analysis and the TapeDeck shelf. [Choose a transport program](ANALYZERS.md#choose-a-transport-program) in the browser or [try two bitrates](EXPERIMENTS.md#test-two-bitrates). The Mac app is available as [buildable source](desktop/macos/README.md).
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [Native replay](tests/suite/BETA7.md)
 
-**Beta 12 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12) for available builds. For rollback use the [Beta 11 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.11).
+**Beta 13 prerelease.** The [manifest](suite.json) pins FrameAlign 0.3.0-beta.10, FFmpeg PHAlign 0.2.0-beta.10 and the TapeDeck archive (released as HLS Video Gallery 1.5.4). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.13) for available builds. For rollback use the [Beta 12 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0-beta.12).
 
 [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest assigns `suite-v0.2.0-beta.12` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+The manifest assigns `suite-v0.2.0-beta.13` to four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one prerelease. Native package versions below identify the source builds. Use the pinned sources to reproduce the tests. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [GroovyVideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.12) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.12) | Rust CLI and library, source version `0.3.0-beta.10` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.12) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
-| [TapeDeck](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.12) | Version 1.5.4, delivery and quality inspection |
+| [GroovyVideoBench](https://github.com/groovybits/videobench/tree/suite-v0.2.0-beta.13) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.3.0-beta.10](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.2.0-beta.13) | Rust CLI and library, source version `0.3.0-beta.10` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.2.0-beta.13) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.2.0-beta.10` |
+| [TapeDeck](https://github.com/groovybits/hls-video-gallery/tree/suite-v0.2.0-beta.13) | Version 1.5.4, delivery and quality inspection |
 
 ## Recover pairs in completed files
 
@@ -77,7 +77,7 @@ Local playback runs to the end by default, including on Labs. To limit playback 
 
 **Compare clips** and **Inspect separately** analyze the rest of each local file. Set **Analysis length** in seconds for a shorter selection. For long intervals, **Overview** samples across the selection. The browser can miss presentations. Only accepted pairs receive comparison scores. [URL limits](SECURITY.md) remain four seconds, 240 pictures, 20 MiB and 1080p per deck.
 
-**Run VMAF** in Beta 12 scores matched pictures from completed local files of different sizes. The [picture guide](PICTURE-QUALITY.md#offline-vmaf-in-the-browser-and-mac-app) explains the 8-bit scoring limits and how the reference size affects the frame budget.
+**Run VMAF** scores matched pictures from completed local files of different sizes. The [picture guide](PICTURE-QUALITY.md#offline-vmaf-in-the-browser-and-mac-app) explains the 8-bit scoring limits and how the reference size affects the frame budget.
 
 **Run demo** includes a missing picture and two tones. Choose **Loop** and **Play** to repeat the same 23 scored pairs. The graphs, printout and CSV describe one sample.
 
@@ -119,7 +119,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. PHP runs the Gallery access tests. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.2.0-beta.12
+tag=suite-v0.2.0-beta.13
 for repo in videobench framealign ffmpeg-phalign hls-video-gallery
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -320,49 +320,47 @@ Use AudioAlign and AVAlign to compare fingerprints, channel layout, levels, sile
 
 #### Beta 13 · 0.2.0-beta.13
 
-**Scenes, ratings and encoder decisions**
+**Decks, analysis and experiments**
 
-**Available in the development preview** · Follow [measured notes](ANALYZERS.md) to a picture or packet interval and [test two bitrates](EXPERIMENTS.md#test-two-bitrates). Save a proposal with both clocks, paired samples and clips in TapeDeck. Optional local models can classify packet error patterns or prioritize an existing note. The measurements work independently.
+**Available in Beta 13** · Follow [measured notes](ANALYZERS.md) to a picture or packet interval and [test two bitrates](EXPERIMENTS.md#test-two-bitrates). Save a proposal with both clocks, paired samples and clips in TapeDeck. Optional local models can classify packet error patterns or prioritize an existing note. The measurements work independently.
 
-**13.1 · Analyzer preview available** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local Groovy Super Intelligence (GSI 🇺🇸) hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
+**13.1 · Analyzers** · [Select optional measurements](ANALYZERS.md), inspect program PIDs, review ten-second thumbnails and try local Groovy Super Intelligence (GSI 🇺🇸) hints. Test bounded command-line feed samples. Keep offline scoring separate from live work.
 
-**13.2 · Scene review verified in development** · [Inspect cuts, flashes, brief changes, repeats and possible breaks](ANALYZERS.md#review-markers). Keep unpaired samples on their own clock. Save the marker evidence and available partner times as CSV. The generated controls exercise short sampled sequences. No automatic cuts or changes to matching.
+**13.2 · Scene review** · [Inspect cuts, flashes, brief changes, repeats and possible breaks](ANALYZERS.md#review-markers). Keep unpaired samples on their own clock. Save the marker evidence and available partner times as CSV. The generated controls exercise short sampled sequences. No automatic cuts or changes to matching.
 
-**13.3 · In progress · Groovy Super Intelligence (GSI 🇺🇸) reports and experiments** · Inspect the largest paired preview difference with its sample coverage. Change the suggested rates, review before encoding and reopen the test from a tape. The initial proposal uses a fixed rule. The cause remains uncertain until you check the pictures and test a change.
+**13.3 · Groovy Super Intelligence (GSI 🇺🇸) reports and experiments** · Inspect the largest paired preview difference with its sample coverage. Change the suggested rates, review before encoding and reopen the test from a tape. The initial proposal uses a fixed rule. The cause remains uncertain until you check the pictures and test a change.
 
-Next, keep both outputs, software versions, measurements and reviewer notes with the experiment. Compare the same source interval blind, check the result against the original observation and branch from a saved run. A model may propose a change but cannot run arbitrary commands.
+**13.4 · Start with the decks** · The idle Report shows which source is loaded and offers the next action. For a multiplex, jump to the video selector for the missing deck. Choose **TapeDeck** to reopen a saved test. [Run the deck checks](tests/ui/deck-guide.cjs) and [compare two programs](tests/ui/ts-video.cjs) using generated clips.
 
-**Encoder decisions** · Compare models on grounded explanations. Check optional recommendations with new encodes, blind ratings and measured tradeoffs. Use available CPU or GPU acceleration. Check support before offering Intel, NVIDIA, Apple and mobile execution paths. Compare the Rust Candle CPU and Metal paths, browser WebGPU and WebAssembly fallback. Treat CUDA and dedicated accelerators as optional until verified. A model may suggest a setting or explain an observation. It cannot substitute a score or change the match map.
-
-Mark and split scenes using perceptual and pixel differences. Index scene fingerprints, repeated shots and possible commercial or break segments. Keep candidate labels distinct from confirmed identifications. Compare runs across scenes and variants by quality, size, speed and coverage. Add randomized blind review, repeat trials, reviewer notes and attributable exports. A single opinion stays an individual score.
-
-Test constrained setting recommendations on independent material. Produce a shortlist under a declared bitrate, quality or time budget. Require a confirming encode and show the cost of each choice. Never reward missing measurements.
-
-**Exit check** · Use a known problem to reproduce a report, review the cited evidence and run its proposed experiment. Check that missing evidence stays unknown. Reopen the tape, compare the results blind and verify a recommended setting against the actual encode. Distinguish cuts from flashes and check repeats and false break alarms.
+**Release check** · Load, eject and replace a source, choose each program independently and compare the intended pictures. Review an unpaired picture without adding it to the score. Open the evidence behind a proposed test and approve the settings before encoding.
 
 #### Beta 14 · 0.2.0-beta.14
 
-**Live inputs and primary/spare rehearsal**
+**Saved experiments and exports**
 
-**14.1 · File or Live** · Start with native UDP unicast, multicast and RTP. Use [rscap](https://github.com/groovybits/rscap) and [rsllm](https://github.com/groovybits/rsllm) as Rust references for opt-in capture. Timestamp each datagram before splitting it into transport packets. Show inter-arrival time by flow separately from PCR spacing, continuity errors and capture drops. An ordinary TS recording cannot reconstruct network arrival times.
+**14.1 · In progress · Keep both results in TapeDeck** · Start with local saves. Keep the reference, both outputs, actual settings, sizes, software versions, measurements and missing coverage together. Reopen at the same source moment and branch a new experiment without overwriting the first.
 
-**14.2 · Receivers and load** · Add supported HLS, RTSP and SRT profiles. Expose build requirements and distinguish raw network timing from delivery through a player or receiver. Bound queues and memory, show skipped work, handle clock resets and reconnects, and keep credentials out of reports. Live mode disables VMAF. Save a completed sample for the full file pass.
+**14.2 · Compare blind** · Randomize the labels, rate both encodes at the same reference positions, repeat and reveal. Keep reviewer notes and individual ratings separate from scores. Compare quality, size, speed and coverage by scene. Test a proposed setting with a confirming encode under the chosen bitrate, quality or time budget. Missing evidence stays unknown.
 
-**14.3 · Primary and spare** · Use picture and optional audio evidence to estimate delay and drift. Show which feed to hold and when confidence falls. Rehearse switching, leaving the actual decision with the operator. Keep the FFmpeg alignment filter focused on synchronized outputs.
+**14.3 · Reversible edits** · Index scene fingerprints and repeated segments. Keep candidate breaks separate from confirmed markers. Choose ranges to keep, remove or reorder on source clocks. Preserve the master and audio sync. Show where another aligned tape might fill a gap. Every cut requires approval.
 
-**Exit check** · Rehearse a handoff on recordings and controlled feeds. Verify both clocks, audio continuity, stale-feed refusal, lost packets, quiet content, latency and peak memory. Automatic production switching remains separate.
+**14.4 · Social renditions** · Compare framing, captions, audio, size, quality and coverage for each destination. Let Groovy Super Intelligence (GSI 🇺🇸) suggest settings and draft copy from approved material. Confirm by encoding and measuring. Export locally first. Require approval of the exact media, text, account and audience before publishing.
+
+**Exit check** · Reopen a saved test, compare the two outcomes blind, undo a cut and verify a locally exported rendition. Confirm that cancelling a post sends nothing.
 
 #### Beta 15 · 0.2.0-beta.15
 
-**Cuts and social renditions**
+**Live inputs and archive storage**
 
-**15.1 · TapeDeck storage** · Keep local saves as the default. Offer S3-compatible storage for originals, TS segments, playlists, thumbnails, event timelines, arbitrary attachments and reports. Write the inventory last. Restore and verify it before opening the tape. Preserve timing, discontinuities and the nearest safe decode point for an interval. Distinguish raw capture chunks from independently decodable HLS segments.
+**15.1 · File or Live** · Start with native UDP unicast, multicast and RTP. Use [rscap](https://github.com/groovybits/rscap) and [rsllm](https://github.com/groovybits/rsllm) as Rust references for opt-in capture. Timestamp each datagram before splitting it into transport packets. Show inter-arrival time by flow separately from PCR spacing, continuity errors and capture drops. An ordinary TS recording cannot reconstruct network arrival times.
 
-**15.2 · Reversible edits** · Choose a master from TapeDeck. Keep, remove or reorder approved ranges on source clocks. Preserve audio sync and the original. Show where another aligned tape might fill a gap. A proposed break never authorizes a cut.
+**15.2 · Receivers and load** · Add supported HLS, RTSP and SRT profiles. Expose build requirements and distinguish raw network timing from delivery through a player or receiver. Bound queues and memory, show skipped work, handle clock resets and reconnects, and keep credentials out of reports. Live mode disables VMAF. Save a completed sample for the full file pass.
 
-**15.3 · Social renditions** · Compare framing, captions, audio, size, quality and coverage for each destination. Let Groovy Super Intelligence (GSI 🇺🇸) suggest settings and draft copy from approved material. Confirm by encoding and measuring. Export locally first. Require approval of the exact media, text, account and audience before publishing.
+**15.3 · Primary and spare** · Use picture and optional audio evidence to estimate delay and drift. Show which feed to hold and when confidence falls. Rehearse switching, leaving the actual decision with the operator. Keep the FFmpeg alignment filter focused on synchronized outputs.
 
-**Exit check** · Restore the master, replay edits without timing drift, verify each rendition and confirm that cancelled or unapproved posts send nothing.
+**15.4 · TapeDeck storage** · Keep local saves as the default. Offer S3-compatible storage for originals, TS segments, playlists, thumbnails, event timelines, arbitrary attachments and reports. Write the inventory last. Restore and verify it before opening the tape. Preserve timing, discontinuities and the nearest safe decode point for an interval. Distinguish raw capture chunks from independently decodable HLS segments.
+
+**Exit check** · Rehearse a handoff with two feeds. Check both clocks, audio continuity, stale input, lost packets, quiet content, latency and memory limits. Save a bounded recording and restore it with the same timestamps. Automatic on-air switching stays separate.
 
 #### Beta 16 · 0.2.0-beta.16
 
@@ -370,7 +368,7 @@ Test constrained setting recommendations on independent material. Produce a shor
 
 **16.1 · One GroovyVideoBench suite** · Give the player, TapeDeck archive, FrameAlign engine and FFmpeg PHAlign filters one installation guide and a version list built from the release manifest. Make the roles and entry points clear across the app, site, command line and downloads.
 
-**Brand and workflow check** · Use the same names, artwork and version labels in GroovyVideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
+**Final brand and workflow check** · Use the same names, artwork and version labels in GroovyVideoBench, TapeDeck, Labs, the direct Mac build, demos and downloads. Follow the path from opening a tape through playback, comparison, export and reopening. Fix confusing controls and broken links before the freeze.
 
 **16.2 · Upgrade existing installations** · Preserve saved tapes, reports, links, service names and scripts. Check any repository or package rename against an existing installation before switching distribution names. Keep earlier releases reproducible.
 

@@ -118,6 +118,59 @@ function showSetup(open) {
 }
 setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expanded') !== 'true'));
 
+// Keep the receipt and monitor tied to the same controls that run the analysis.
+// A packet scan does not imply that the deck has a decodable picture.
+function updateGuide(opening, available) {
+    const waiting=sides.filter(side=>packetOnly[side] && !files[side] &&
+        !desktop && recordings[side]?.options?.length && !recordings[side].loading);
+    for (const side of sides) {
+        const video=recordings[side]?.video;
+        const ready=$('ready-'+side);
+        ready.textContent=files[side] ? (video ? $('name-'+side).title : fromURL[side]?'URL loaded':'File loaded') :
+            waiting.includes(side)?'Choose a program':recordings[side]?.loading?'Opening video…':
+            packetOnly[side]?(muxReadings[side]?.pending?'Scanning…':'Packets only'):
+            side==='a'?'Add reference':'Add encode';
+        ready.dataset.state=files[side]?'loaded':waiting.includes(side)?'choose':'empty';
+        $('ts-select-'+side).classList.toggle('needs-video',waiting.includes(side));
+    }
+    const track=$('choose-track'), action=$('report-action');
+    const selection=waiting[0];
+    track.hidden=!selection || !!task || !!result || !!movie || opening;
+    track.onclick=null;
+    if (!track.hidden) {
+        track.textContent='Choose video '+selection.toUpperCase();
+        track.onclick=()=>{
+            showSetup(true);
+            const field=$('ts-video-'+selection);
+            field.focus({preventScroll:true});
+            field.scrollIntoView({block:'center'});
+        };
+    }
+    let guide, control;
+    if (task || opening) guide='Analysis controls return when the current step finishes.';
+    else if (!track.hidden) {
+        guide='Choose a video on '+(waiting.length===2?'each deck':'deck '+selection.toUpperCase())+
+            '. Packet graphs still cover the original recording.';
+        control=track;
+    } else if (available.length===2) {
+        guide='Compare two versions of the same footage. For unrelated clips, choose Inspect separately.';
+        control=$('compare');
+    } else if (available.length===1) {
+        guide='Inspect this clip now or add '+(available[0]==='a'?'an encode in B':'a reference in A')+' to compare.';
+        control=$('inspect');
+    } else if (packetOnly.a || packetOnly.b) {
+        guide=desktop?'Scan shows packets only. Use Choose file on the deck for playback.':'Open MPEG-TS to check the packet scan and video programs.';
+        control=$('tab-ts');
+    } else {
+        guide='Load the original in A and a copy in B. Try the demo to explore the report.';
+        control=$('demo');
+    }
+    display('report-guide',guide);
+    action.hidden=!control || control.disabled || !!result || !!movie;
+    action.textContent=control===track && !track.hidden?track.textContent:
+        control===$('tab-ts')?'View MPEG-TS':control?.textContent.trim() || '';
+    action.onclick=action.hidden?null:()=>control.click();
+}
 function sync() {
     const opening=sides.some(side=>recordings[side]?.loading || (!desktop && packetOnly[side] && muxReadings[side]?.pending));
     $('options-open').disabled=!!task;
@@ -165,6 +218,7 @@ function sync() {
     const fold = !!movie || (!!result?.pairs.length && available.length === 2);
     setup.hidden = !fold;
     showSetup(!fold);
+    updateGuide(opening,available);
 }
 function reset(message, help = '') {
     extraRun=null;
@@ -278,7 +332,7 @@ function clear() {
     ratings.clear();
     $('span').value = '';
     for (const side of sides) choose(side, null);
-    reset('Ready for a clip', 'Load deck A or B to begin.');
+    reset('Ready for a clip', 'Inspect one clip, compare two, or try Run demo.');
     sync();
     status('Inspect one deck or load both to compare.');
 }
@@ -498,8 +552,9 @@ function select(side, list, remote = false, dropped = false) {
     choose(side, valid ? file : null, remote);
     const ready = files.a && files.b;
     const local = !fromURL.a && !fromURL.b;
-    reset(ready ? 'Ready to compare' : 'Deck loaded', local ? 'Play or analyze from each start to the end.' :
-        ready ? 'Compare matching footage or inspect separately.' : 'Inspect this deck or load the other clip.');
+    reset(ready ? 'Ready to compare' : 'Deck loaded', ready ?
+        'Compare matching footage or inspect separately.' :
+        'Inspect deck '+side.toUpperCase()+' or load '+(side==='a'?'B':'A')+' to compare.');
     sync();
     if(valid && !remote) queueScannedPair();
     if (!valid) status('Choose one nonempty video per deck.', true);
@@ -1653,7 +1708,7 @@ function programOptions(side,data) {
     if (videos.length===1) return void loadProgram(side);
     programNote(side,videos.length?'Choose the picture for playback, comparison and VMAF.':'Check the program tables in MPEG-TS.',!videos.length);
     sync();
-    if (!task && !result) display('help',videos.length?'Choose the video below tape '+side.toUpperCase()+'.':'See MPEG-TS for packet details.');
+    if (!task && !result) display('help',videos.length?'Select the program to compare on each tape.':'See MPEG-TS for packet details.');
 }
 async function loadProgram(side) {
     const r=recordings[side], control=$('ts-video-'+side);
@@ -1698,7 +1753,8 @@ async function loadProgram(side) {
         ].filter(Boolean).join(' · ') : '';
         programNote(side,isolate?limits:'Ready · '+title);
         display('placeholder',files.a && files.b?'Ready to compare':'Ready to inspect');
-        display('help',files.a && files.b?'Choose Compare clips to play both pictures.':'Inspect this video or load the other deck.');
+        display('help',files.a && files.b?'Choose Compare clips to play both pictures.':
+            sides.some(s=>packetOnly[s] && !files[s])?'Check the other deck for a program to compare.':'Inspect this video or load the other deck.');
         status('Deck '+side.toUpperCase()+' · '+title+'. Inspect or compare to start playback.');
     } catch(error) {
         if (!active()) return;
