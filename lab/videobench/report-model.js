@@ -443,6 +443,32 @@ function requestComputer(host,path,data,key,signal) {
         } catch {stop();}
     });
 }
+// Existing status regions announce the specific action and outcome. The tab
+// reflects all active model requests, including work started from Report.
+export function mountModelActivity(tab) {
+    const icon=document.createElement('span');
+    icon.className='ai-brain';
+    icon.setAttribute('aria-hidden','true');
+    icon.textContent='🧠';
+    tab.replaceChildren(tab.textContent.replace('🧠',''),icon);
+    const active=new Set();
+    return async (signal,work)=>{
+        if(signal.aborted)return null;
+        const finish=()=>{
+            active.delete(finish);
+            if(!active.size)tab.removeAttribute('aria-busy');
+        };
+        active.add(finish);
+        tab.setAttribute('aria-busy','true');
+        signal.addEventListener('abort',finish,{once:true});
+        try {return await work();}
+        finally {
+            signal.removeEventListener('abort',finish);
+            finish();
+        }
+    };
+}
+
 export function mountPairedService($,noteKey) {
     const hosted=labsPlayer();
     if (!hosted && (location.protocol!=='https:' || location.pathname.split('/')[1]!=='videobench' ||

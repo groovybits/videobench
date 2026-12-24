@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.6.4 · Perception Studio 0.6.0
+
+* Look for the brain while LLM AI prepares an answer. A pair of bubbling test tubes by the monitor lights up during comparison, audio preparation for VMAF and scoring. The progress bar still shows the measured work. Both indicators respect reduced motion.
+
 ## VideoBench 0.6.3 · Perception Studio 0.6.0
 
 * Open **TapeDeck** to try heavy compression, six missing frames, a 200 ms audio delay or scaling from 720p to 360p. **Run demo** starts the compression test. Audio and VMAF run on the loaded files by default. The quick card is still available separately.

@@ -1824,3 +1824,50 @@ header nav a{white-space:nowrap}
     display:flex;position:absolute;top:4px;left:25%;width:50%;height:12px;min-height:0;z-index:2;pointer-events:none}
  main:has(#deck-setup[aria-expanded=false]) .review>.bar:has(#compare-lamps:not([aria-hidden])) :is(h2,.screen-mode){display:none}
 }
+
+/* The two tubes show activity only. Numeric progress belongs to the meters. */
+.lab-tubes{display:none}
+@media screen{
+ .review:not([data-view]):not(:fullscreen) .lab-tubes:has(+ #compare-lamps:not([aria-hidden])),
+ #vmaf-strip:not([hidden]):is([data-state="busy"],[data-state="queued"]) .lab-tubes{
+   display:inline-flex;flex:none;align-items:center;gap:4px;width:23px;height:16px;
+   justify-content:center;pointer-events:none;align-self:center}
+ .lab-tubes:has(+ #compare-lamps){margin-inline-end:-4px}
+ .review .lab-tubes i{
+   --reagent:#63edc4;--level:42%;
+   position:relative;box-sizing:border-box;display:block;width:7px;height:16px;
+   color:var(--reagent);border:1px solid #bddee3;border-radius:1px 1px 5px 5px;
+   background:linear-gradient(90deg,#ffffff55,transparent 45%),
+     linear-gradient(#0a2027 0 var(--level),#eeffff var(--level),var(--reagent) calc(var(--level) + 1px),#071c2733 140%);
+   box-shadow:0 2px 5px -1px currentColor}
+ .review .lab-tubes i+i{--reagent:#ffab72;--level:58%}
+ .lab-tubes i::before,.lab-tubes i::after{content:"";position:absolute}
+ .lab-tubes i::before{top:-2px;left:-2px;width:9px;height:2px;background:#d8f3f3;border-radius:2px}
+ .lab-tubes i::after{width:2px;height:2px;left:1px;top:2px;border-radius:50%;background:#ecffff;box-shadow:1px 3px 0 currentColor}
+}
+@media screen and (prefers-reduced-motion:no-preference){
+ .lab-tubes i::after{animation:vb-bubbles 1.14s ease-in infinite}
+ .lab-tubes i+i::after{animation-delay:-.54s;animation-duration:1.33s}
+}
+@keyframes vb-bubbles{
+ 0%{transform:translate(1px,6px) scale(.65);opacity:0}
+ 22%,78%{opacity:1}
+ 51%{transform:translate(0,1px)}
+ 100%{transform:translate(1px,-6px) scale(1.12);opacity:0}
+}
+@media screen and (max-width:420px){
+ #vmaf-details:has(.lab-tubes){gap:5px;padding-inline:4px}
+ #vmaf-strip[data-state=busy] #vmaf-level{min-width:24px;flex-basis:24px}
+}
+
+/* The tab keeps its width while a question or automatic report is running. */
+#tab-gsi .ai-brain{display:inline-block;pointer-events:none;transform-origin:50% 85%}
+#tab-gsi[aria-busy=true] .ai-brain{filter:drop-shadow(0 0 3px #ffad9f)}
+@media (prefers-reduced-motion:no-preference){
+ #tab-gsi[aria-busy=true] .ai-brain{animation:ai-brain-bounce .85s ease-in-out infinite}
+ @keyframes ai-brain-bounce{
+  0%,70%,100%{transform:translateY(0)}
+  34%{transform:translateY(-.26em) rotate(-5deg)}
+  58%{transform:translateY(0) scale(1.06,.94)}
+ }
+}

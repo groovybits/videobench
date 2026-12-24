@@ -1,7 +1,7 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio051';
 import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio054';
-import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio058';
+import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio064';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
@@ -1590,13 +1590,14 @@ $('gap-model').onclick=async()=>{
     $('gap-model').disabled=true;
     display('gap-hint','Checking for an installed image model…');
     try {
-        const hint=await askGapModel($('gap-grid'),controller.signal);
+        const hint=await withModelActivity(controller.signal,()=>askGapModel($('gap-grid'),controller.signal));
         if (visionJob===controller)display('gap-hint',hint);
     } finally {
         if(visionJob===controller){visionJob=null;$('gap-model').disabled=false;}
     }
 };
 
+const withModelActivity=mountModelActivity($('tab-gsi'));
 let guideRevision=0, guideJob=null;
 const localService=nativeNotes ? null : mountLocalService($);
 const pairedService=mountPairedService($,nativeNoteKey);
@@ -1970,7 +1971,8 @@ function mountReview() {
         status.textContent=submit?'Waiting for '+model+' · OpenAI…':'Reading local configuration…';
         const timer=setTimeout(()=>job.abort(),90000);
         try {
-            const reply=await api(payload,job.signal);
+            const reply=submit ? await withModelActivity(job.signal,()=>api(payload,job.signal))
+                : await api(payload,job.signal);
             if(pending!==job || job.signal.aborted)return;
             if(reply.error)status.textContent=reply.error;
             else if(!submit) {
@@ -2024,7 +2026,8 @@ function updateOverview() {
         note.hidden=false;
         const name=writerName(), style=$('gi-style').selectedOptions[0].textContent;
         note.textContent='Writing a summary with '+name+'…';
-        const answer=await writeReport('',facts,null,job.controller.signal).catch(()=>null);
+        const answer=await withModelActivity(job.controller.signal,
+            ()=>writeReport('',facts,null,job.controller.signal)).catch(()=>null);
         if (autoWrite!==job || job.result!==result || job.controller.signal.aborted) return;
         job.done=true;
         const lead=reportOverview(data);
@@ -2195,7 +2198,7 @@ async function explainReadings(event,rev,signal,question) {
         if (event.isTrusted) {
             try {
                 if (autoWrite && !autoWrite.done) stopWriting();
-                written=await writeReport(question,facts,event,signal);
+                written=await withModelActivity(signal,()=>writeReport(question,facts,event,signal));
             } catch { /* Keep the measurements visible even if the service stops. */ }
         }
     } else if (assist && !overview && !summary && items.length>=2) {
@@ -2214,7 +2217,7 @@ async function explainReadings(event,rev,signal,question) {
             }
             if (remote) return pairedService?.rank(items,event);
         }
-        try {first=await Promise.race([rank(),canceled]);}
+        try {first=await withModelActivity(signal,()=>Promise.race([rank(),canceled]));}
         catch { /* The measured notes are complete without inference. */ }
     }
     if(rev!==guideRevision)return;

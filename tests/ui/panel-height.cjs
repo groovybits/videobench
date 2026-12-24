@@ -59,14 +59,19 @@ run(async ({p:page}) => {
             const lights=document.getElementById('compare-lamps');
             document.getElementById('demo-run').click();
             const frame=lights.getBoundingClientRect();
-            const lamp={width:frame.width,active:!lights.hasAttribute('aria-hidden'),
+            const tubes=lights.previousElementSibling;
+            const lamp={tubes:tubes.getBoundingClientRect().width,
+                bubbles:getComputedStyle(tubes.firstElementChild,'::after').animationName,width:frame.width,active:!lights.hasAttribute('aria-hidden'),
                 unknown:!lights.hasAttribute('aria-valuenow'),animation:getComputedStyle(lights,'::after').animationName};
             if(cancel) document.getElementById('stop').click();
             return lamp;
         },reduced);
         assert(lamp.width>0 && lamp.active && lamp.unknown,JSON.stringify(lamp));
+        assert(lamp.tubes>0);
+        assert.equal(lamp.bubbles,reduced?'none':'vb-bubbles');
         assert.equal(lamp.animation,reduced?'none':'lamp-travel');
         await page.waitForFunction(()=>document.getElementById('compare-lamps').getAttribute('aria-hidden')==='true');
+        assert.equal(await page.locator('.review .lab-tubes:visible').count(),0);
         if (!reduced) {
             await q('results').waitFor();
             for(const [w,h] of sizes) await inspect(w,h);
