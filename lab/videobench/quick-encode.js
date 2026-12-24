@@ -43,7 +43,7 @@ async function movieIndex(file, signal, generated = false, scanAudio = false) {
         check(n < 96, badClock);
         const box = header(await read(i, i + 16), 0, file.size - i);
         if (scanAudio) {
-            check(box.type!=='moof',badClock);
+            check(box.type!=='moof','Use a complete, non-fragmented MOV or MP4.');
             if (box.type==='mdat') ranges.push({start:i+box.start,end:i+box.end});
         }
         if (generated) {
@@ -63,18 +63,32 @@ async function movieIndex(file, signal, generated = false, scanAudio = false) {
     check(moov && (!generated || payload),badClock);
     return {moov,payload,ranges};
 }
+// Decode only formats compiled into the phone worker. It still verifies
+// progressive pictures, color, orientation and timestamps on every frame.
+const codecs=new Map([
+    ['avc1','H.264'],['avc3','H.264'],['hvc1','HEVC'],['hev1','HEVC'],
+    ['dvh1','HEVC base layer'],['dvhe','HEVC base layer'],
+    ['apch','ProRes 422 HQ'],['apcn','ProRes 422'],['apcs','ProRes 422 LT'],['apco','ProRes 422 Proxy']
+]);
 async function videoInfo(file, signal, phone = false) {
-    const {moov}=await movieIndex(file,signal);
-    const media = boxes(moov, 'trak').map(t => boxes(t, 'mdia')[0])
-        .find(m => boxes(m, 'hdlr')[0].getUint32(8) === 0x76696465);
-    const mdhd = boxes(media, 'mdhd')[0];
-    const table = boxes(boxes(media, 'minf')[0], 'stbl')[0];
-    const descriptions = boxes(table, 'stsd')[0];
+    const {moov,ranges}=await movieIndex(file,signal,false,phone);
+    if (phone) check(ranges.length && !boxes(moov,'mvex').length,
+        'Use a complete, non-fragmented MOV or MP4.');
+    const tracks=boxes(moov,'trak').map(t=>single(t,'mdia'))
+        .filter(m=>single(m,'hdlr').getUint32(8)===0x76696465);
+    check(tracks.length===1,'Found '+tracks.length+' video tracks. Choose a file with one video track.');
+    const [media]=tracks;
+    const mdhd=single(media,'mdhd');
+    const table=single(single(media,'minf'),'stbl');
+    const descriptions=single(table,'stsd');
     if (phone) {
-        check(descriptions.getUint32(4) === 1 &&
-            ['avc1','hvc1','hev1'].includes(header(descriptions,8,descriptions.byteLength).type),
-            'Choose a MOV or MP4 with one H.264 or HEVC picture track.');
-        return {mdhd,table};
+        check(descriptions.getUint32(4)===1,'Video format changes within this track. Choose one continuous recording.');
+        const entry=header(descriptions,8,descriptions.byteLength);
+        check(entry.end===descriptions.byteLength,badClock);
+        const codec=entry.type.replace(/[^a-z0-9 ._-]/gi,'?');
+        check(codecs.has(codec),
+            'This recording uses '+codec+'. Choose a compatible H.264, HEVC or ProRes 422 track in MOV or MP4.');
+        return {mdhd,table,codec};
     }
     const entry = boxes(descriptions, 'avc1', 8)[0];
     const pasp = boxes(entry, 'pasp', 78);
@@ -234,7 +248,7 @@ async function videoClock(file, rows, signal) {
     const hz = mdhd.getUint32(wide ? 20 : 12);
     const ticks = wide ? Number(mdhd.getBigUint64(24)) : mdhd.getUint32(16);
     check(hz && ticks > 0 && ticks < 0xffffffff, badClock);
-    check(ticks <= hz * 120, 'Choose a clip of 120 seconds or less.');
+    checkLength(rows.length,ticks/hz);
     const stts = boxes(table, 'stts')[0];
     let span = 0;
     for (let i = 8; i < stts.byteLength; i += 8) span += stts.getUint32(i) * stts.getUint32(i + 4);
@@ -259,7 +273,7 @@ function sampleClock(mdhd,table,maximum,subtitle=false) {
     const hz=mdhd.getUint32(mdhd.getUint8(0)===1 ? 20 : 12);
     const stts=single(table,'stts'), size=single(table,'stsz');
     const count=size.getUint32(8);
-    check(count>0 && count<=maximum,maximum===3600?'Choose a clip with at most 3,600 frames.':badClock);
+    check(count>0 && count<=maximum,badClock);
     const n=stts.getUint32(4);
     check(hz && n && n<=count && stts.byteLength===8+n*8,badClock);
     let frames=0, duration=0;
@@ -274,10 +288,16 @@ function sampleClock(mdhd,table,maximum,subtitle=false) {
 }
 
 async function phoneClock(file, signal) {
-    const {mdhd,table}=await videoInfo(file,signal,true);
-    const {count,hz,duration}=sampleClock(mdhd,table,3600);
-    check(duration<=120*hz,'Choose a clip of 120 seconds or less.');
-    return {count,hz:1000000,ticks:Math.round(duration*1000000/hz),order:[],deltas:[],range709:false};
+    const {mdhd,table,codec}=await videoInfo(file,signal,true);
+    const {count,hz,duration}=sampleClock(mdhd,table,65536);
+    checkLength(count,duration/hz);
+    return {codec,count,hz:1000000,ticks:Math.round(duration*1000000/hz),order:[],deltas:[],range709:false};
+}
+
+function checkLength(count,seconds) {
+    const max=Math.max(1,Math.min(120,Math.floor(3600*seconds/count)));
+    check(seconds<=120 && count<=3600,'This clip has '+count+' frames in '+seconds.toFixed(1)+
+        ' s. Browser limits are 3,600 frames and 120 s. Try a trimmed copy of about '+max+' s or less.');
 }
 
 function single(view,type,start=0) {
@@ -377,14 +397,20 @@ export async function renditionMetadata(file,signal) {
 
 function readPicture(worker,request) {
     return new Promise((resolve,reject)=>{
-        worker.onmessage=({data})=>data.error ? reject(Error(data.error.replace('two limited-range BT.2020 HLG clips','one limited-range BT.2020 HLG recording'))) : resolve(data);
+        worker.onmessage=({data})=>{
+            if (!data.error) return resolve(data);
+            const reason=data.error.startsWith('The color profile is unsupported.') ?
+                'Color tags are incomplete, conflicting or unsupported. Use the original BT.709 SDR or limited BT.2020 HLG recording.' :
+                data.error;
+            reject(Error(reason));
+        };
         worker.onerror=worker.onmessageerror=()=>reject(Error('Could not open the local video decoder. Reload the player.'));
         worker.postMessage(request);
     });
 }
 
-function fitHD(w,h) {
-    const scale=Math.min(1,1920/Math.max(w,h),1080/Math.min(w,h));
+function fitHD(w,h,long=1920,short=1080) {
+    const scale=Math.min(1,long/Math.max(w,h),short/Math.min(w,h));
     return [w,h].map(n=>Math.round(n*scale/2)*2);
 }
 
@@ -618,6 +644,39 @@ function dimensions(w,h) {
     return [w,h].every(n => Number.isInteger(n) && n >= 16 && n <= 1920 && !(n % 2)) && w * h <= 2073600;
 }
 
+// Keep explicit sizes. Only Auto may use a smaller picture after all
+// full-size candidates fail. Level bounds use H.264 Table A-1 (Baseline).
+async function encoderSettings(width,height,bitrate,framerate,auto,wait) {
+    const sizes=[[width,height]];
+    if (auto && (Math.max(width,height)>1280 || Math.min(width,height)>720))
+        sizes.push(fitHD(width,height,1280,720));
+    for (const [w,h] of sizes) {
+        if (!dimensions(w,h)) continue;
+        const blocks=Math.ceil(w/16)*Math.ceil(h/16);
+        const levels=[[31,3600,108000,14000000],[32,5120,216000,20000000],
+            [40,8192,245760,20000000],[41,8192,245760,50000000],[42,8704,522240,50000000]];
+        const candidates=['avc1.42002a'];
+        for (const [level,frame,rate,bps] of levels) {
+            if (blocks<=frame && blocks*framerate<=rate && bitrate<=bps)
+                candidates.push('avc1.42e0'+level.toString(16));
+        }
+        for (const latencyMode of ['quality','realtime']) for (const codec of candidates) {
+            const settings={codec,width:w,height:h,bitrate,framerate,avc:{format:'avc'},latencyMode};
+            // Some implementations throw for a profile instead of reporting unsupported.
+            const supported=await wait(async()=>{
+                try { return (await VideoEncoder.isConfigSupported(settings)).supported; }
+                catch(error) {
+                    if (error instanceof TypeError || error?.name==='NotSupportedError') return false;
+                    throw error;
+                }
+            });
+            if (supported) return settings;
+        }
+    }
+    throw Error('No H.264 encoder accepted '+width+' × '+height+' at '+framerate.toFixed(1)+
+        ' fps. Try a smaller size or a lower bitrate.');
+}
+
 class ColorMismatch extends RangeError {}
 function verifyColor(color, range709) {
     if (!color) return;
@@ -649,8 +708,8 @@ export async function encodeBrowser(file, settings, signal, onProgress = () => {
 
 async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,onAudio}, signal, onProgress, onStage, originalPlanes) {
     signal?.throwIfAborted();
-    check(globalThis.isSecureContext && globalThis.VideoEncoder && globalThis.VideoDecoder && globalThis.EncodedVideoChunk,
-        'This browser needs WebCodecs H.264 decoding and encoding in a secure context.');
+    check(globalThis.isSecureContext && globalThis.VideoEncoder && globalThis.VideoFrame,
+        'H.264 encoding requires a secure browser with VideoEncoder and VideoFrame support.');
     check(file instanceof File && file.size > 0, 'Choose a local MOV or MP4 file.');
     check(file.size <= 256 * MiB, 'This file is '+Math.ceil(file.size/MiB)+' MiB. Choose a recording up to 256 MiB or use the Mac app.');
     check(Number.isInteger(kbps) && kbps >= 1 && kbps <= 20000, 'Choose a whole bitrate from 1 to 20,000 kb/s.');
@@ -685,21 +744,38 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
     try {
         let track, clock, picture, w, h;
         onStage('timing');
-        try { track = await wait(() => readTrack(file, job)); }
+        const auto=width==null && height==null;
+        // The AVC fast path understands only AVC in MP4. MOV and phones
+        // without a native decoder use the bounded local decoder directly.
+        const local=originalPlanes || /[.]mov$/i.test(file.name) || file.type==='video/quicktime' ||
+            !globalThis.VideoDecoder || !globalThis.EncodedVideoChunk;
+        if (!local) try { track = await wait(() => readTrack(file, job)); }
         catch (error) {
             job.throwIfAborted();
-            if (error.message==='fragment') throw Error('Use a non-fragmented MOV or MP4.');
+            if (error.message==='fragment' || error.message==='fragmented') throw Error('Use a non-fragmented MOV or MP4.');
             if (!['display transform','dimensions','avc1','multiple payloads','sample bytes','edit list',
                 'nonzero start','trim or delay','presentation range'].includes(error.message))
                 throw Error('Choose a complete MOV or MP4 with one video track ('+error.message+').');
         }
         const {rows,config}=track || {};
-        if (originalPlanes || !track || track.turn || /[.]mov$/i.test(file.name) || file.type==='video/quicktime') {
+        let nativeDecode=false;
+        if (track && !track.turn) {
+            try { nativeDecode=(await wait(()=>VideoDecoder.isConfigSupported(config))).supported; }
+            catch(error) {
+                job.throwIfAborted();
+                if (!(error instanceof TypeError) && error?.name!=='NotSupportedError') throw error;
+            }
+        }
+        if (!nativeDecode) {
             clock=await wait(()=>phoneClock(file,job));
             onStage('decoding',originalPlanes?'Preserving the original color range':'Opening the recording on this device');
             heartbeat(true);
             worker=new Worker(new URL('./engine/quality-worker.js?v=encode132',import.meta.url),{type:'module'});
-            picture=await wait(()=>readPicture(worker,{encode:file}));
+            try { picture=await wait(()=>readPicture(worker,{encode:file})); }
+            catch(error) {
+                job.throwIfAborted();
+                throw Error(codecs.get(clock.codec)+' ('+clock.codec+') · '+error.message);
+            }
             heartbeat();
             check(!picture.end,'No complete video frames were found.');
             if (originalPlanes) check(!picture.hlg && !picture.assumed,'The decoder could not verify the original BT.709 color range.');
@@ -713,10 +789,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
             check(dimensions(w,h) && [66,77,88,100].includes(config.description[1]),
                 'Choose an 8-bit H.264 video with even dimensions up to 1080p.');
             if (width==null && height==null) { width=w; height=h; }
-            check(rows.length<=3600,'Choose a clip with at most 3,600 frames.');
             clock=await wait(()=>videoClock(file,rows,job));
-            check((await wait(() => VideoDecoder.isConfigSupported(config))).supported,
-                'This browser cannot decode the selected H.264 clip.');
         }
         check(dimensions(width,height), 'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
         const {order, deltas, hz, range709} = clock;
@@ -726,10 +799,12 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         const profile=picture?.hlg ? '8-bit HLG base layer' :
             picture?.assumed ? 'Assumed limited BT.709' : 'BT.709';
         onStage('preparing',picture ? width+' × '+height+' · '+profile : '');
-        const settings = {codec:'avc1.42002a', width, height, bitrate:kbps * 1000,
-            framerate:Math.max(1, Math.min(60, hz / nominal)), avc:{format:'avc'}, latencyMode:'quality'};
-        check((await wait(() => VideoEncoder.isConfigSupported(settings))).supported,
-            'This browser cannot encode H.264 with those settings.');
+        const settings=await encoderSettings(width,height,kbps*1000,Math.max(1,Math.min(60,hz/nominal)),auto,wait);
+        const smaller=width!==settings.width || height!==settings.height;
+        const realtime=settings.latencyMode==='realtime';
+        ({width,height}=settings);
+        if (smaller || realtime) onStage('preparing',width+' × '+height+(smaller?' · Auto fit':'')+
+            (realtime?' · Low latency':'')+(picture?' · '+profile:''));
         const samples = [], keys = [];
         let description, size = 0, decoded = 0, lastKey = -Infinity, color;
         onProgress(0, count);
@@ -778,7 +853,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
                 {primaries:'bt2020',transfer:'hlg',matrix:'bt2020-ncl',fullRange:false} :
                 {primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false};
             while (!picture.end) {
-                while(encoder.encodeQueueSize>=4 || decoded-samples.length>=48) {
+                while(encoder.encodeQueueSize>=(realtime?1:4) || decoded-samples.length>=48) {
                     try { await wait(()=>new Promise(resolve=>{wake=resolve;})); }
                     finally { wake=undefined; }
                 }
@@ -816,7 +891,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
             decoder.configure(config);
             for (let i = 0; i < count; i++) {
                 // Bound both decoder lookahead for B pictures and encoder backlog.
-                while (i - decoded >= 24 || encoder.encodeQueueSize >= 6 || decoded - samples.length >= 48) {
+                while (i - decoded >= 24 || encoder.encodeQueueSize >= (realtime ? 1 : 6) || decoded - samples.length >= 48) {
                     try { await wait(() => new Promise(resolve => { wake = resolve; })); }
                     finally { wake = undefined; }
                 }

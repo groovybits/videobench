@@ -95,7 +95,7 @@ function emptyPanel(panel) {
     panel.replaceChildren();
 }
 
-function trace(host, label, color, rows, limits, axes, clock, jump) {
+function trace(host, label, color, rows, limits, axes, clock, jump, focus) {
     const box=add(host,'figure','trace');
     const title=add(box,'figcaption');
     add(title,'b','',label);
@@ -116,6 +116,11 @@ function trace(host, label, color, rows, limits, axes, clock, jump) {
         ' · '+gaps+(gaps===1?' gap':' gaps'));
     const pen=chart.getContext('2d'), ctx=base.getContext('2d');
     let width,height,left,right,top,bottom,scale,hover,selected;
+    if (Number.isInteger(focus) && available(rows[focus])) {
+        selected=rows[focus];
+        current.textContent='A '+selected.timeLabel+' · '+selected.offsetLabel;
+        chart.setAttribute('aria-label',chart.getAttribute('aria-label')+' · Marked window '+current.textContent);
+    }
     const x=p=>left+p*(right-left);
     const y=v=>bottom-(bottom-top)*(Math.min(high,Math.max(low,v))-low)/(high-low);
     function paint() {
@@ -349,23 +354,23 @@ function handoffCard(panel,result,points,sound,seek) {
     confirm.addEventListener('change',refresh);
 }
 
-export function mountConsole({files,seek,stop,saveRows,inspectGap}) {
+export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged}) {
     const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap});
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
     const idle=document.querySelectorAll('.bay .idle');
     const driftByTracks = new WeakMap();
-    let task,tracks=[],buttons=[],scans=[],cursor,result,position=0,gapSample=null;
+    let task,tracks=[],buttons=[],scans=[],cursor,result,position=0,gapSample=null,timing=null;
     function clear() {
         task?.abort(); task=null;
         get('instruments').hidden=true;
-        tracks=[]; buttons=[]; scans=[]; cursor=null; result=null; position=0; gapSample=null;
+        tracks=[]; buttons=[]; scans=[]; cursor=null; result=null; position=0; gapSample=null; timing=null;
         for (const el of idle) el.hidden=false;
         for (const el of [sources,sound,sync]) emptyPanel(el);
         cadence.clear();
     }
     function showSync() {
-        emptyPanel(sync); cursor=null;
+        emptyPanel(sync); cursor=null; timing=null;
         const panel=add(sync,'article','meter');
         add(panel,'h3','','Timing across matched pictures');
         const pts=videoOffsets(result);
@@ -374,7 +379,7 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap}) {
             return;
         }
         const span=Math.max(1,pts.at(-1).elapsed,(tracks[0]?.duration||0)*1000);
-        function trend(title,rows,k,color) {
+        function trend(title,rows,k,color,focus) {
             let bottom=Infinity,top=-Infinity;
             for (const p of rows) if (Number.isFinite(p[k])) {
                 bottom=Math.min(bottom,p[k]);
@@ -384,7 +389,7 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap}) {
             return trace(panel,title,color,rows.map(p=>({x:p.time/span,y:p[k],gap:p.gap,pair:p.pair,
                 timeLabel:sec(p.time+result.starts.a/1000),offsetLabel:ms(p[k])})),[bottom-pad,top+pad],
                 ['A '+sec(result.starts.a/1000),ms(bottom)+' to '+ms(top),sec(result.starts.a/1000+span)],
-                fraction=>result.starts.a/1000+fraction*span,k==='video'?seek:null);
+                fraction=>result.starts.a/1000+fraction*span,k==='video'?seek:null,focus);
         }
         cursor=trend('Video offset · B − A',pts.map(p=>({...p,time:p.elapsed})),'video',ink[0]);
         cursor(position);
@@ -417,9 +422,20 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap}) {
             add(panel,'p','','No reliable drift estimate. Fewer than two windows had distinct shared sound and stable picture timing.');
             return;
         }
-        trend('Relative A/V drift · estimate',windows,'drift',ink[1]);
+        const peak=good.reduce((a,b)=>Math.abs(b.drift)>Math.abs(a.drift)?b:a);
+        const time=sec(peak.time+result.starts.a/1000);
+        const label=peak.drift===0?'No relative change in usable windows':
+            'Largest relative change '+ms(peak.drift)+' at A '+time;
+        const summary=label+' · '+good.length+' of '+windows.length+' windows usable.';
+        const action=key(panel,peak.drift===0?'Inspect first usable window':
+            'Inspect pair '+(peak.pair+1)+' near '+time,()=>seek(peak.pair));
+        action.id='inspect-drift';
+        timing={pair:peak.pair,text:summary,action};
+        // The horizontal axis represents windows of audio, not frame indices.
+        // Keep missing data blank and mark only the measured window.
+        trend('Relative A/V drift · estimate',windows,'drift',ink[1],windows.indexOf(peak));
         stats(panel,[['Usable windows',good.length+' / '+windows.length],['Last change',ms(good.at(-1).drift)],
-            ['Largest change',ms(good.reduce((a,b)=>Math.abs(a.drift)>Math.abs(b.drift)?a:b).drift)],
+            ['Largest change',ms(peak.drift)],
             ['Min correlation',good.reduce((low,p)=>Math.min(low,p.r),1).toFixed(2)]]);
         if (result.tones) add(panel,'p','','Demo · B skips one picture at 8 fps. Its sound continues, so it falls 125 ms behind the picture.');
         add(panel,'p','caveat','Positive means B sound moved later relative to picture than at the first accepted window. The estimate compares 400 ms of sound every 250 ms, searching ±300 ms around the picture match. Amber blanks indicate insufficient evidence. Browser playback timing can vary. This cannot establish absolute lip sync.');
@@ -474,6 +490,7 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap}) {
                 tracks[i]=null;
                 driftByTracks.delete(tracks);
                 showSync();
+                audioChanged?.();
                 for (const b of buttons) b.disabled=b!==button;
                 button.textContent='Cancel';
                 emptyPanel(out);
@@ -491,6 +508,7 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap}) {
                     tracks[i]=data;
                     displayTrack(data);
                     showSync();
+                    audioChanged?.();
                 } catch (err) {
                     if (task===controller) hint.textContent=controller.signal.aborted?'Scan cancelled.':err.message;
                 } finally {
@@ -515,7 +533,7 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap}) {
     const cadenceBay=get('bay-cadence'), syncBay=get('bay-sync');
     cadenceBay.addEventListener('benchactive',()=>{if(gapSample)cadence.gap(...gapSample);else if(result)cadence.update(position);});
     syncBay.addEventListener('benchactive',()=>cursor?.(position));
-    return {show,clear,gap(side,n){gapSample=[side,n];if(!cadenceBay.hidden)cadence.gap(side,n)},cancelAudio(){task?.abort();},async measureAll(current,progress) {
+    return {show,clear,timingFinding:()=>timing,gap(side,n){gapSample=[side,n];if(!cadenceBay.hidden)cadence.gap(side,n)},cancelAudio(){task?.abort();},async measureAll(current,progress) {
         const inputs=scans;
         for (const [i,scan] of inputs.entries()) {
             if (!current() || scans!==inputs || task) return false;

@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from suite_members import NAMES, release_stage, repositories
+    from verify import player_version
 finally:
     sys.path.pop(0)
 
@@ -43,12 +44,16 @@ def check(remote):
     workflow = (ROOT / '.github/workflows/suite.yml').read_text()
     require(f"tags: ['{tag}']" in workflow, 'Release workflow must trigger on the exact suite tag')
     html = (ROOT / 'lab/videobench/index.html').read_text()
-    require(spec['release'] in html and '"softwareVersion":"' + version + '"' in html, 'Incorrect web version')
+    player = player_version(html.encode())
+    require(spec['release'] in html and '"softwareVersion":"' + player + '"' in html, 'Incorrect web version')
+    require(player == version or (player.rsplit('.',1)[0] == version.rsplit('.',1)[0] and
+            re.fullmatch(r'\d+\.\d+\.\d+', player) and stage == 'stable' and
+            int(player.split('.')[-1]) > int(version.split('.')[-1])), 'Player outside suite series')
     image = 'ghcr.io/groovybits/videobench:' + version
     for name in ['compose.registry.yaml', 'lab/videobench/tools.js', 'HOME.md']:
         require(image in (ROOT / name).read_text(), 'Wrong player image in ' + name)
     tools = (ROOT / 'lab/videobench/tools.html').read_text()
-    require('"softwareVersion":"' + version + '"' in tools, 'Incorrect tools version')
+    require('"softwareVersion":"' + player + '"' in tools, 'Incorrect tools version')
     require('/' + tag + '/compose.registry.yaml' in tools, 'Tools must link the matching Compose file')
     members = repositories(version)
     require(set(spec['components']) == set(members), 'Incomplete release set')

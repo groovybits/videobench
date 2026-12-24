@@ -4,6 +4,10 @@
 tools/*
 !tools/serve.py
 !tools/verify.py
+!tools/encode-variants.py
+!tools/framealign-lab
+!tools/variant-queue.py
+!tools/queue-tape.py
 !lab/
 !lab/assets/
 !lab/assets/mark.svg

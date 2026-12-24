@@ -1,0 +1,83 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A00000000000000000000001 = {
+			isa = PBXProject;
+			buildConfigurationList = A00000000000000000000010;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			knownRegions = (en, Base);
+			mainGroup = A00000000000000000000003;
+			productRefGroup = A00000000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A00000000000000000000002,);
+		};
+		A00000000000000000000002 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000011;
+			buildPhases = (A0000000000000000000000C, A0000000000000000000000D, A0000000000000000000000E,);
+			buildRules = ();
+			dependencies = ();
+			name = PerceptionStudio;
+			productName = PerceptionStudio;
+			productReference = A00000000000000000000005;
+			productType = "com.apple.product-type.application";
+		};
+		A00000000000000000000003 = {
+			isa = PBXGroup;
+			children = (A00000000000000000000006, A00000000000000000000007, A00000000000000000000008, A00000000000000000000004, A00000000000000000000016,);
+			sourceTree = "<group>";
+		};
+		A00000000000000000000004 = {isa = PBXGroup; children = (A00000000000000000000005,); name = Products; sourceTree = "<group>";};
+		A00000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = PerceptionStudio.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		A00000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerceptionStudio.swift; sourceTree = SOURCE_ROOT;};
+		A00000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../macos/Sources/NativeNoteModel.swift; sourceTree = SOURCE_ROOT;};
+		A00000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../macos/Sources/StaticServer.swift; sourceTree = SOURCE_ROOT;};
+		A00000000000000000000009 = {isa = PBXBuildFile; fileRef = A00000000000000000000006;};
+		A0000000000000000000000A = {isa = PBXBuildFile; fileRef = A00000000000000000000007;};
+		A0000000000000000000000B = {isa = PBXBuildFile; fileRef = A00000000000000000000008;};
+		A0000000000000000000000C = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A00000000000000000000009, A0000000000000000000000A, A0000000000000000000000B,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0000000000000000000000D = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
+		A0000000000000000000000E = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/stage.py",
+				"$(SRCROOT)/../macos/scripts/stage-assets.py",
+				"$(SRCROOT)/../../tools/verify.py",
+				"$(SRCROOT)/../../lab",
+				"$(SRCROOT)/../../matcher",
+				"$(SRCROOT)/../../quality-wasm",
+				"$(SRCROOT)/../../decoder-wasm",
+				"$(SRCROOT)/../../suite.json",
+			);
+			name = "Verify and package shared VideoBench";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Web",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/release-manifest.json",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "exec /usr/bin/python3 -IB \"$SRCROOT/stage.py\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\n";
+		};
+		A00000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000012, A00000000000000000000013,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		A00000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000014, A00000000000000000000015,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
+		A00000000000000000000012 = {isa = XCBuildConfiguration; buildSettings = {SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SDKROOT = iphoneos;}; name = Debug;};
+		A00000000000000000000013 = {isa = XCBuildConfiguration; buildSettings = {SWIFT_OPTIMIZATION_LEVEL = "-O"; SDKROOT = iphoneos;}; name = Release;};
+		A00000000000000000000014 = {isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000016; buildSettings = {}; name = Debug;};
+		A00000000000000000000015 = {isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000016; buildSettings = {}; name = Release;};
+		A00000000000000000000016 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Studio.xcconfig; sourceTree = SOURCE_ROOT;};
+	};
+	rootObject = A00000000000000000000001;
+}

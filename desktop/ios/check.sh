@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -eu
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+plutil -lint PerceptionStudio.xcodeproj/project.pbxproj
+/usr/bin/python3 -IB stage.py "$tmp/PerceptionStudio.app"
+/usr/bin/python3 -IB ../macos/scripts/stage-assets.py --check "$tmp/PerceptionStudio.app"
+set -- -parse-as-library -typecheck -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
+    PerceptionStudio.swift ../macos/Sources/StaticServer.swift ../macos/Sources/NativeNoteModel.swift
+if sdk=$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null); then
+    xcrun --sdk iphoneos swiftc -sdk "$sdk" -target arm64-apple-ios18.0 "$@"
+    echo "PASS iOS type check"
+else
+    echo "SKIP iPhoneOS SDK unavailable. Checking the UIKit code with Mac Catalyst."
+    sdk=$(xcrun --sdk macosx --show-sdk-path)
+    xcrun --sdk macosx swiftc -sdk "$sdk" -target "$(uname -m)-apple-ios18.0-macabi" \
+        -F "$sdk/System/iOSSupport/System/Library/Frameworks" -I "$sdk/System/iOSSupport/usr/include" "$@"
+    echo "PASS Mac Catalyst type check"
+fi

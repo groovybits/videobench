@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=ts133';
+import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=evidence030';
+import { packetFinding } from './packet-finding.js?v=evidence030';
 export { selectTransportVideo };
 
 // Display the native pair map only. Browser preview samples use different clocks.
@@ -1608,6 +1609,13 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     const el=id=>document.getElementById('ts-'+id);
     const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
     const program=el('program'), stream=el('stream');
+    const detail=el('finding');
+    let marked=null, markedResult=null;
+    function unmark() {
+        marked=markedResult=null;
+        detail.hidden=true;
+        detail.textContent='';
+    }
     const pidMap=document.createElement('section');
     pidMap.id='ts-pid-map';
     pidMap.setAttribute('aria-label','Program PID map');
@@ -1666,6 +1674,10 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     }
     function update(pos) {
         position=pos;
+        if(marked && getResult()!==markedResult) {
+            unmark();
+            if(jobs[active]?.data)draw(jobs[active]);
+        }
         if(!native || (!link && !jobs.a?.original && !jobs.b?.original))return;
         const result=getResult();
         if(link?.result!==result && (result || link))rebuild(result);
@@ -1729,7 +1741,13 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             ctx.fillStyle='#becfd0';ctx.textAlign='center';ctx.font='500 27px monospace';
             ctx.fillText('No measured intervals',w/2,h/2+9);
         }
-        canvas.setAttribute('aria-label',description+' by packet position, start to end. Red marks a multiplex error.');
+        const bin=marked?.bin;
+        if(Number.isInteger(bin)) {
+            ctx.strokeStyle='#fff';ctx.lineWidth=2;
+            ctx.strokeRect(bin*dx+1,1,Math.max(1,dx-2),h-2);
+        }
+        canvas.setAttribute('aria-label',description+' by packet position, start to end. Red marks a multiplex error.'+
+            (Number.isInteger(bin)?' Selected section '+(bin+1)+' of '+values.length+'.':''));
         const interactive=id==='traffic' && native;
         if(interactive)canvas.onclick=event=>{
             const index=binPair(event.offsetX/canvas.clientWidth);
@@ -1855,13 +1873,42 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         else program.value=String(j.program);
         chooseStream(j);
     }
-    for(const side of sides)el('side-'+side).onclick=()=>{active=side;display();};
+    for(const side of sides)el('side-'+side).onclick=()=>{unmark();active=side;display();};
     program.onchange=()=>{
+        unmark();
         const job=jobs[active];job.program=Number(program.value);job.pid=null;chooseStream(job);
     };
-    stream.onchange=()=>{const job=jobs[active];job.pid=Number(stream.value);draw(job);};
+    stream.onchange=()=>{unmark();const job=jobs[active];job.pid=Number(stream.value);draw(job);};
+
+    function finding(side,kind) {
+        return packetFinding(side,jobs[side],getResult(),kind);
+    }
+    function inspect(side,kind) {
+        const job=jobs[side];
+        if(!job?.data)return;
+        unmark();
+        active=side;
+        marked=finding(side,kind);
+        if(marked)markedResult=getResult();
+        // Follow a PID in the monitor only. Never change the playback program
+        // or invent a program association for a PID shared by several services.
+        if(marked && job.byPID.has(marked.pid)) {
+            const belongs=job.data.programs.filter(p=>p.pcr===marked.pid || p.pmt===marked.pid ||
+                p.streams.some(t=>t.pid===marked.pid));
+            if(belongs.length===1)job.program=belongs[0].program;
+            job.pid=marked.pid;
+        }
+        display();
+        if(!marked)return el('meter-note');
+        if(marked.pair!=null)seek(marked.pair);
+        detail.hidden=false;
+        detail.textContent='Deck '+side.toUpperCase()+' · '+
+            (marked.bin==null?'':'Section '+(marked.bin+1)+' of '+job.data.errors.length+' · ')+marked.text;
+        return detail;
+    }
 
     async function scan(side,file,selection) {
+        unmark();
         const job=jobs[side]={note:'Reading transport packets…'};
         active=side;display();
         onReading(side,{pending:true});
@@ -1923,13 +1970,15 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         refresh();
         if(active===side)display();
     }
-    return {scan,update,follow(side,track) {
+    return {scan,update,finding,inspect,follow(side,track) {
         const job=jobs[side];
         if (!job?.data || job.original) return;
+        if(active===side)unmark();
         job.program=track.program;
         job.pid=track.pid;
         if (active===side) display();
     },reset(side) {
+        unmark();
         jobs[side]=null;
         onReading(side,null);
         refresh();

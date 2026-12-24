@@ -79,5 +79,6 @@ jobs:
           trap 'docker logout ghcr.io' EXIT
           docker buildx build --platform linux/amd64,linux/arm64 --push \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --build-arg "VIDEOBENCH_REVISION=$GITHUB_SHA" \
             --tag "$IMAGE:sha-$GITHUB_SHA" --tag "$IMAGE:edge" .
           docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA"

@@ -67,9 +67,9 @@ TYPES = {
 def static_site():
     # Snapshot only the distribution. No request path ever reaches the filesystem.
     if __package__:
-        from .verify import FILES, SITE, verify_tools
+        from .verify import FILES, SITE, verify_tools, stamp_player
     else:
-        from verify import FILES, SITE, verify_tools
+        from verify import FILES, SITE, verify_tools, stamp_player
     assets = {}
     for name in FILES:
         path = SITE / name
@@ -80,6 +80,7 @@ def static_site():
             # Serve the static tool page intact. Only the player uses queue requests.
             verify_tools(data)
         elif name == 'videobench/index.html':
+            data = stamp_player(data, os.environ.get('VIDEOBENCH_REVISION'))
             marker = b'<meta name="videobench-queue" content="static">'
             policy = b"connect-src 'none'"
             if data.count(marker) != 1 or data.count(policy) != 1:

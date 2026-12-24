@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 from html.parser import HTMLParser
 import json
+import os
 import re
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -17,7 +18,7 @@ APP = [
     'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'scopes.js', 'feed.js', 'quality.js',
     'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'engine/NOTICE.txt', 'engine/source.zip', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip',
     'engine/capture-worker.js', 'engine/avc-clock.js', 'engine/avc-bounded.js',
-    'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
+    'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
     'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
     'engine/decoder-source.zip', 'engine/DECODER-NOTICE.txt', 'engine/decoder.wasm', 'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',
 ]
@@ -27,6 +28,27 @@ FILES = ASSETS + ['videobench/' + f for f in APP]
 def require(ok, message):
     if not ok:
         raise SystemExit(message)
+
+
+def player_version(data):
+    versions = re.findall(rb'data-player-build="([0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-z0-9.-]+)?)"', data)
+    require(len(versions) == 1, 'Expected one player version')
+    return versions[0].decode()
+
+
+def stamp_player(data, revision):
+    """Stamp the pinned player after commit. Never guess a revision for a source archive."""
+    if not revision or b'id="player-version"' not in data:
+        return data
+    require(re.fullmatch('[a-f0-9]{40}', revision), 'Use the full player Git revision')
+    number = player_version(data)
+    require('+' not in number, 'Player already stamped')
+    label = number + '+' + revision[:8]
+    html = data.decode()
+    for pattern in (r'(data-player-build="){}(")', r'(<a id="player-version" [^>]*>){}(</a>)'):
+        html, count = re.subn(pattern.format(re.escape(number)), lambda m: m[1] + label + m[2], html)
+        require(count == 1, 'Player badge and version must agree')
+    return html.encode()
 
 
 class ToolsHead(HTMLParser):
@@ -74,6 +96,11 @@ def verify():
             files.add(p.relative_to(SITE).as_posix())
     require(files == set(FILES), f'Unexpected or missing paths {files ^ set(FILES)}')
     verify_tools((SITE / 'videobench/tools.html').read_bytes())
+    index = (SITE / 'videobench/index.html').read_bytes()
+    version = player_version(index)
+    stamp_player(index, '0' * 40)
+    for page in (index, (SITE / 'videobench/tools.html').read_bytes()):
+        require(f'"softwareVersion":"{version}"'.encode() in page, 'Stale player metadata')
     model_worker = (ENGINE / 'gsi-worker.js').read_text()
     for name in ('gsi-v1.bin', 'gsi.wasm'):
         asset = (ENGINE / name).read_bytes()
@@ -129,6 +156,8 @@ def compare():
         if name.endswith('/'):
             name += 'index.html'
         local = (SITE / name).read_bytes()
+        if name == 'videobench/index.html':
+            local = stamp_player(local, os.environ.get('VIDEOBENCH_REVISION'))
         request = Request(url, headers={'Accept-Encoding':'identity', 'Cache-Control':'no-cache', 'User-Agent':'VideoBench-release-check'})
         with urlopen(request, timeout=20) as response:
             require(response.status == 200 and response.geturl() == url, f'Unexpected response for {name}')

@@ -64,6 +64,97 @@ if (typeof DedicatedWorkerGlobalScope!=='undefined' && self instanceof Dedicated
     };
 }
 
+// Only the operator's HTTPS server advertises this capability. Never read
+// an endpoint, code or session from the location, a tape or browser storage.
+export function mountPairedService($,noteKey) {
+    if (location.protocol!=='https:' || location.pathname.split('/')[1]!=='videobench' ||
+        !document.querySelector('meta[name="videobench-pairing"][content="same-origin"]')) return null;
+    const mode=$('gi-model'), option=mode.querySelector('[value="paired"]');
+    const enter=$('paired-code'), connect=$('paired-connect'), leave=$('paired-disconnect');
+    const status=$('paired-status'), notice=$('paired-disclosure');
+    let token=null, ranking=null, expiry;
+    $('paired-setup').hidden=false;
+    mode.addEventListener('change',()=>{notice.hidden=mode.value!=='paired';});
+    const cancel=()=>ranking?.abort();
+    function reset(message) {
+        cancel();
+        clearTimeout(expiry);
+        token=null;
+        enter.value='';
+        connect.hidden=$('paired-label').hidden=false;
+        leave.hidden=option.disabled=option.hidden=notice.hidden=true;
+        option.textContent='Private Ollama';
+        status.textContent=message;
+        if (mode.value==='paired') mode.value='standard';
+    }
+    async function post(path,data,key,controller=new AbortController()) {
+        const timer=setTimeout(()=>controller.abort(),path==='rank'?30000:9000);
+        try {
+            const headers={'Content-Type':'application/json'};
+            if (key) headers.Authorization='Bearer '+key;
+            const r=await fetch('/videobench/_'+path+'/',{
+                method:'POST',headers,body:JSON.stringify(data),cache:'no-store',
+                credentials:'omit',mode:'same-origin',redirect:'error',referrerPolicy:'origin',signal:controller.signal
+            });
+            if (!r.ok) return {failure:r.status};
+            if(!r.headers.get('content-type')?.startsWith('application/json'))return null;
+            return await r.json();
+        } catch {return null;}
+        finally {clearTimeout(timer);}
+    }
+    connect.onclick=async event=>{
+        if(!event.isTrusted || connect.disabled || token || !$('options-view').open || !$('model-setup').open)return;
+        const code=enter.value;
+        if (!/^\d{8}$/.test(code)) {
+            status.textContent='Enter all eight digits from your computer.';
+            enter.focus();
+            return;
+        }
+        enter.value='';
+        enter.disabled=connect.disabled=true;
+        status.textContent='Checking the one-time code…';
+        const reply=await post('pair',{code});
+        enter.disabled=connect.disabled=false;
+        if(typeof reply?.token!=='string' || !/^[A-Za-z0-9_-]{43}$/.test(reply.token) || !localName(reply.model)){
+            status.textContent=reply?.failure===401?'Code not accepted. Check the eight digits and try again.':
+                reply?.failure===503?'Model unavailable. Check Ollama on the paired computer.':
+                'Could not pair. Restart the private server for a fresh code.';
+            return;
+        }
+        token=reply.token;
+        option.textContent='Private Ollama · '+reply.model;
+        option.hidden=option.disabled=leave.hidden=false;
+        connect.hidden=$('paired-label').hidden=true;
+        mode.value='paired';
+        mode.dispatchEvent(new Event('change'));
+        status.textContent='Paired for up to 30 minutes in this tab. Choose Done, then Explain results in Report.';
+        expiry=setTimeout(()=>reset('Session ended. Restart the private server for a new code.'),1800000);
+    };
+    leave.onclick=async event=>{
+        if (!event.isTrusted || !token)return;
+        const key=token;
+        reset('Disconnecting…');
+        mode.dispatchEvent(new Event('change'));
+        connect.disabled=true;
+        const reply=await post('unpair',{},key);
+        connect.disabled=false;
+        status.textContent=reply && !reply.failure?'Disconnected. Restart the private server for a new code.':
+            'Disconnected here. Stop the private server to end the session there.';
+    };
+    return {cancel,async rank(items,event) {
+        if(!token || !event?.isTrusted || mode.value!=='paired' || ranking)return null;
+        const keys=items.map(noteKey);
+        if(keys.length<2 || keys.length>7 || !keys.every(k=>Object.hasOwn(names,k)))return null;
+        const controller=ranking=new AbortController();
+        const reply=await post('rank',{keys},token,controller);
+        ranking=null;
+        if(controller.signal.aborted)return null;
+        if(reply?.failure===401 || reply?.failure===410)reset('Pairing expired. Restart the private server for a new code.');
+        const i=reply?.index;
+        return Number.isInteger(i) && i>=0 && i<keys.length?i:null;
+    }};
+}
+
 export function mountLocalService($,invalidate,noteKey) {
     if (!local()) return null;
     const find=$('ollama-find'), picker=$('ollama-model'), status=$('ollama-status'), mode=$('gi-model');

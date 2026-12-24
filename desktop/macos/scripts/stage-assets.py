@@ -3,6 +3,7 @@
 import argparse
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -30,6 +31,9 @@ def player_files():
             raise SystemExit(f"Invalid asset path: {name}")
         path = "lab/" + name
         data = (ROOT / path).read_bytes()
+        if name == "videobench/index.html":
+            version = verify.player_version(data)
+            data = verify.stamp_player(data, os.environ.get("VIDEOBENCH_REVISION"))
         files["Web/" + path] = data
         records.append({"path": path, "size": len(data), "sha256": sha256(data).hexdigest()})
 
@@ -38,7 +42,7 @@ def player_files():
     revision = sha256(json.dumps(records, sort_keys=True, separators=(",", ":")).encode())
     manifest = {
         "product": "VideoBench Desktop",
-        "upstreamUIVersion": suite["version"],
+        "upstreamUIVersion": version,
         "upstreamRevision": "sha256:" + revision.hexdigest(),
         "provenance": "Shared lab/ assets from the VideoBench source tree",
         "browserMatcher": suite["browser_matcher"],

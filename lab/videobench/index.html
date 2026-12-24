@@ -34,20 +34,20 @@
 <meta name="twitter:description" content="Compare video encodes frame by frame, measure VMAF and check A/V drift. Inspect MPEG-TS timing, captions and metadata in Perception Studio.">
 <meta name="twitter:image" content="https://ensomnia.net/lab/videobench-preview-v3.jpg">
 <meta name="twitter:image:alt" content="VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","isPartOf":{"@type":"SoftwareApplication","name":"Ensomnia Labs Perception Studio"},"description":"Compare video encodes frame by frame, measure VMAF and check A/V drift. Inspect MPEG-TS timing, captions and metadata in Perception Studio.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.0","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-preview-v3.jpg","width":2400,"height":1260,"caption":"VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/videobench-preview-v3.jpg"},"headline":"VideoBench · Perception Studio | Ensomnia Labs","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export","Paired preview evidence and two-rate experiments"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"VideoBench","isPartOf":{"@type":"SoftwareApplication","name":"Ensomnia Labs Perception Studio"},"description":"Compare video encodes frame by frame, measure VMAF and check A/V drift. Inspect MPEG-TS timing, captions and metadata in Perception Studio.","url":"https://ensomnia.net/lab/videobench/","author":{"@type":"Person","name":"Christi Kennedy","url":"https://ensomnia.net/lab/about/"},"softwareVersion":"0.2.1","codeRepository":"https://github.com/groovybits/videobench","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"JavaScript and WebAssembly. Local browser encoding requires WebCodecs and HTTPS or localhost.","image":{"@type":"ImageObject","url":"https://ensomnia.net/lab/videobench-preview-v3.jpg","width":2400,"height":1260,"caption":"VideoBench compares two encodes of a coffee-drinking robot with an A/B wipe, dual tape decks, a waveform and a vectorscope.","contentUrl":"https://ensomnia.net/lab/videobench-preview-v3.jpg"},"headline":"VideoBench · Perception Studio | Ensomnia Labs","isAccessibleForFree":true,"featureList":["FrameAlign video alignment in WebAssembly","A/B wipe and difference view","Frame gaps and cadence","Waveform and vectorscope","Audio levels and relative A/V drift","Local H.264 encoding","On-demand VMAF scoring","VMAF report import","CSV export","Local video processing","Recorded MPEG-TS packet analysis","Scene review markers","TapeDeck local media library","Encoding recipe export","Paired preview evidence and two-rate experiments"],"publisher":{"@type":"Organization","name":"Ensomnia Labs","url":"https://ensomnia.net/lab/","slogan":"The lab that never sleeps."}}</script>
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=gsi030">
+<link rel="stylesheet" href="./console.css?v=evidence030">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=gsi030"></script>
+<script type="module" src="./bench.js?v=evidence030"></script>
 </head>
-<body data-playback-limit-seconds="0" data-player-build="0.2.0">
+<body data-playback-limit-seconds="0" data-player-build="0.2.1">
 <a class="skip" href="#main">Skip to comparison</a>
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em><small class="lab-motto">The lab that never sleeps.</small></span></a>
   <div class="intro">
-    <div><div class="eyebrow"><a href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0" title="View the coordinated 0.2.0 release">0.2.0</a></div><div class="bench-name"><h1 class="gvb">Video<span>Bench</span></h1><small class="bench-motto">Perception Studio</small></div></div>
+    <div><div class="eyebrow"><a id="player-version" href="https://github.com/groovybits/videobench/releases/tag/suite-v0.2.0" title="View the 0.2.0 suite download">0.2.1</a></div><div class="bench-name"><h1 class="gvb">Video<span>Bench</span></h1><small class="bench-motto">Perception Studio</small></div></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><button type="button" id="show-tapes" title="Open TapeDeck to save or reopen local tests" aria-haspopup="dialog" aria-controls="tape-window">TapeDeck</button><a class="tools-link" href="./tools.html" target="_blank" rel="noopener" aria-label="Tools and setup">Tools<span> &amp; setup</span> ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
@@ -88,6 +88,16 @@
       <button type="button" class="console-key" id="model-install" hidden>Download</button>
       <progress id="model-progress" aria-label="Model download" max="100" hidden></progress>
       <button type="button" class="console-key" id="model-use" hidden>Use built-in model</button>
+      <div id="paired-setup" hidden>
+        <b>Pair with this private computer</b>
+        <p>Enter the code shown where you started VideoBench. When you press Explain results, this computer receives only finding types such as “gap” or “audio”. Your media and question stay on this device.</p>
+        <label id="paired-label">One-time code
+          <input id="paired-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8 digits" spellcheck="false">
+        </label>
+        <button class="console-key" type="button" id="paired-connect">Pair with Ollama</button>
+        <button class="console-key" type="button" id="paired-disconnect" hidden>Disconnect</button>
+        <p role="status" id="paired-status"></p>
+      </div>
       <div id="ollama-setup" hidden>
         <b>Use Ollama on this computer</b>
         <p>Find models on port 11434. Choose one to rank checks when you press Explain results. Only types of findings go to Ollama. Use a trusted local service with cloud features off.</p>
@@ -306,7 +316,9 @@
         <option value="standard">Measured notes</option><option value="local">Built-in language model</option>
         <option value="tinybert" disabled hidden>TinyBERT · local</option>
         <option value="ollama" disabled hidden>Ollama</option>
+        <option value="paired" disabled hidden>Private Ollama</option>
       </select></label>
+      <p id="paired-disclosure" hidden>Explain results sends finding types to your paired computer. Your videos and questions stay here.</p>
       <label id="gsi-focus" hidden>Ask about a finding in English
         <input id="gsi-question" type="text" maxlength="160" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="go" placeholder="Try “Why is the sound late?”">
       </label>
@@ -403,7 +415,8 @@
           <button type="button" class="console-key" id="ts-side-a" aria-pressed="true">Deck A</button>
           <button type="button" class="console-key" id="ts-side-b" aria-pressed="false">Deck B</button>
         </div>
-        <p id="ts-meter-note" role="status"></p>
+        <p id="ts-meter-note" role="status" tabindex="-1"></p>
+        <p id="ts-finding" role="status" tabindex="-1" hidden></p>
         <div id="ts-patterns" hidden aria-live="polite"></div>
         <div id="ts-readings" hidden>
           <label class="ts-service">Program<select id="ts-program"></select></label>

@@ -35,6 +35,12 @@ The browser retains the complete recording for analysis. For a multiplex or a pa
 
 Run the generated [selector and clock check](tests/ts-video.mjs) with `node tests/ts-video.mjs` and the [browser comparison](tests/ui/ts-video.cjs) with `node tests/ui/ts-video.cjs` and the UI test prerequisites.
 
+## Follow a finding
+
+Open **Report → GSI 🇺🇸** after checking a recording. Select a transport finding to see which deck, PID and packet need attention. A truncated tail can identify a byte offset even when there is no complete packet. On Mac, a verified packet-to-picture link can move the player to the corresponding pair. Without that evidence the picture stays where you left it. A packet error alone cannot establish why a picture changed.
+
+When the report locates a peak in relative audio drift, follow it to **A/V sync** and listen around the indicated time. The closest matched picture is a place to investigate. It cannot prove lip sync within either recording.
+
 ## Listen across a gap
 
 Choose **Show gaps**, pick speaker **A** or **B** and press **Play**. The chosen soundtrack advances continuously even when only the opposite picture is available. After an edit, the displayed pair can move away from that audio clock. Pause and play at a paired picture to cue the sound to that point. A missing partner stays visible and never counts toward a quality score.
@@ -50,6 +56,8 @@ Choose **Show gaps**, pick speaker **A** or **B** and press **Play**. The chosen
 This [TinyBERT cross-encoder](gsi-wasm/README.md) ranks the available report categories. It cannot answer arbitrary questions, examine pixels, prove a cause or change a score. Your question stays in the browser. Installation checks both downloads and runs a test question. WebGPU handles dense layers where the device passes a comparison with WebAssembly. WebAssembly also works on its own. The report identifies the path used. The model is saved in this browser for reuse where storage permits. Clearing website data, private browsing or automatic eviction may require another tap. Loading the player still requires its own assets.
 
 ### Other model options
+
+If a trusted computer runs Ollama, you can serve a [private paired player](tools/PAIRED-NOTES.md) over HTTPS. Pair with its short-lived code. Only the selected finding categories go to that service. The public player does not look for a private server. The [iOS application target](desktop/ios/README.md) is for development.
 
 Open **Analyzers → More models · Check this device**, or **Report → GSI 🇺🇸 → Model settings**. Measured notes, picture checks and the small bundled TS classifier are ready without a language model. Text assistance can place one existing observation first. It cannot change a score, edit a tape or run an experiment.
 

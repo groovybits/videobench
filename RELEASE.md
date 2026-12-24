@@ -1,5 +1,7 @@
 # Perception Studio · 0.2.0
 
+For each batch of visible changes, including Labs branding, run `python3 -B tools/bump_player.py` once before committing. Use the same clean source for web and Mac. Set `VIDEOBENCH_REVISION` to the full commit from `git rev-parse HEAD` during staging and verification. The badge reads `0.2.1+abcd1234` with the first eight Git digits. Keep suite downloads and registry versions pinned until the next coordinated release.
+
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
 **Stable 0.2.0** · [Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 18.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.

@@ -1,7 +1,7 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes, nativeNoteKey } from './experiment.js?v=gsi030';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, modelOptions, rankNativeNotes, nativeNoteKey, nativeNotes } from './experiment.js?v=evidence030';
 import { mountBrowserModel } from './gsi-browser.js?v=gsi030';
-import { mountLocalService } from './report-model.js?v=audio020';
+import { mountLocalService, mountPairedService } from './report-model.js?v=evidence030';
 import { suggestedChecks } from './transport-ai.js?v=audio020';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
@@ -9,9 +9,9 @@ import { example, demoTones } from './demo.js?v=tones1';
 import { transport, deltaImage, counter, playbackFrame, reviewSteps } from './scopes.js?v=gsi030';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
 import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=stable020';
-import { mountConsole, readout } from './console.js?v=stable020';
+import { mountConsole, readout } from './console.js?v=evidence030';
 import { comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction } from './result-store.js?v=stable020';
-import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=stable020';
+import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=evidence030';
 import { mountVmaf } from './quality.js?v=stable020';
 import { loadFeed, validateFeedURL } from './feed.js';
 
@@ -110,10 +110,11 @@ let review=null, gapStep=null;
 const player=transport({getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=audio020');
+    const {renditionMetadata}=await import('./quick-encode.js?v=phone021');
     return renditionMetadata(file,signal);
 }});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
+    audioChanged:refreshGuide,
     inspectGap: (side,sample) => {
         if(!result?.pairs.length)return;
         player.stop();
@@ -1428,6 +1429,7 @@ function explainPreview() {
         span:$('span').value,report:tapeReport()
     },prior?.rates);
     trial.show(draft);
+    return draft?.observed?.peak;
 }
 
 // Review only the selected gap. Clear its pixels and cancel model work on
@@ -1453,8 +1455,8 @@ $('gap-analyze').onclick=()=>{
     display('gap-observed',evidence.observed);
     display('gap-change',evidence.changes);
     display('gap-check','Check next · '+evidence.check);
-    show('gap-model',!desktop);
-    display('gap-hint',desktop?'These observations use picture and timing measurements. The Mac model ranks text notes only.':
+    show('gap-model',!desktop && !nativeNotes);
+    display('gap-hint',desktop || nativeNotes?'These observations use picture and timing measurements. The Apple model ranks text notes only.':
         'Optional. Only this preview grid goes to an installed on-device model. No upload or download.');
     $('gap-model').disabled=false;
     show('gap-result',true);
@@ -1473,41 +1475,73 @@ $('gap-model').onclick=async()=>{
 };
 
 let guideRevision=0;
-const localService=mountLocalService($,refreshGuide,nativeNoteKey);
+const localService=nativeNotes ? null : mountLocalService($,refreshGuide,nativeNoteKey);
+const pairedService=mountPairedService($,nativeNoteKey);
 const browserModel=mountBrowserModel($,nativeNoteKey);
 function refreshGuide() {
     localService?.cancel();
+    pairedService?.cancel();
     ++guideRevision;
     $('gi-notes').replaceChildren();
     $('gi-status').textContent='';
     $('gi-review').hidden=!trial.saved && !result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
 }
+// Keep the action with its measurement even when the model changes the
+// order. A report can point to a window without asserting the cause.
+function openFinding({tab,side,kind,pair}) {
+    if (task) { feedback('Finish the current scan before opening a finding.');return; }
+    if (tab==='report') {
+        $('gap-analyze').click();
+        if (!$('gap-result').hidden) $('gap-result').scrollIntoView({block:'nearest'});
+        return;
+    }
+    const target=$('tab-'+tab);
+    target.click();
+    let focus=target;
+    if (tab==='ts') focus=meter.inspect(side,kind) || target;
+    else if (pair!=null && result?.pairs[pair]) {
+        player.stop();
+        visit(pair);
+        if (tab==='sync') focus=desk.timingFinding()?.action || target;
+    }
+    focus.focus({preventScroll:true});
+    focus.scrollIntoView({block:'nearest'});
+}
 async function explainReadings(event) {
     localService?.cancel();
     const rev=++guideRevision, items=[], links=[];
-    const add=(tab,text)=>{items.push(text);links.push(tab);};
+    const add=(tab,text,action)=>{items.push(text);links.push({tab,...action});};
     const q=vmaf.summary();
-    explainPreview();
+    const peakPicture=explainPreview();
     if (result) {
         const [a,b]=result.sequences, paired=result.pairs.length;
         if (a.length && b.length && !result.reason) {
             if (!paired) add('cadence','No matching pictures were accepted. Inspect each deck separately before interpreting quality.');
             else if(result.gaps.length) add('report',paired+' preview pairs · '+result.gaps.length+
                 (result.gaps.length===1?' unpaired range.':' unpaired ranges.')+' Choose Inspect gap pictures to check an unpaired preview against its neighbors.');
-            else add('picture','All '+paired+' preview pairs lined up. Check the filmstrip for changes between sampled pictures.');
+            else add('picture','All '+paired+' preview pairs lined up. '+(peakPicture?
+                'Inspect pair '+(peakPicture.pairIndex+1)+' for the largest preview difference.':
+                'Check the filmstrip for changes between sampled pictures.'),{pair:peakPicture?.pairIndex});
         }
-        if (result.audioTracks?.filter(Boolean).length===2)
-            add('sync','Both soundtracks were measured. Check for drift where the two decks share distinct sound. A flat trace alone cannot confirm lip sync.');
+        if (result.audioTracks?.filter(Boolean).length===2) {
+            const timing=desk.timingFinding();
+            add('sync','Both soundtracks were measured. '+(timing?
+                timing.text+' Inspect pair '+(timing.pair+1)+' near the marked window.':
+                'No reliable relative drift estimate. Open A/V sync to see why.'),{pair:timing?.pair});
+        }
     }
     for (const side of sides) {
         const d=muxReadings[side];
         if (!d?.packets) continue;
         const errors=d.errors.reduce((s,n)=>s+n,0);
         const lead='Deck '+side.toUpperCase()+' · '+d.packets.toLocaleString()+' packets. ';
-        const peak=d.errors.indexOf(Math.max(...d.errors));
-        add('ts',lead+(errors?errors+' mux errors. The highest count is in section '+(peak+1)+' of 96 on the packet graph. Check the affected PIDs in MPEG-TS. The recording alone cannot prove network loss.':
-            'No mux errors counted. The recording shows clock spacing but does not measure network arrivals.'));
-        if (d.tail) add('ts','Deck '+side.toUpperCase()+' ends with '+d.tail+' extra bytes. Confirm whether the recording stopped mid-packet.');
+        const event=meter.finding(side,'mux');
+        add('ts',lead+(errors?errors+' mux errors. '+(event?
+            'Peak section '+(event.bin+1)+' of '+d.errors.length+'. '+event.text:'Inspect the affected PIDs.')+
+            ' A recording alone cannot prove network loss.':
+            'No mux errors counted. File timestamps cannot measure network arrivals.'),{side,kind:'mux'});
+        if (d.tail) add('ts','Deck '+side.toUpperCase()+' ends with '+d.tail+' extra bytes. '+
+            (meter.finding(side,'tail')?.text || 'Check the end of the recording.'),{side,kind:'tail'});
     }
     if(q) {
         const unmatched=q.referenceCount+q.candidateCount-2*q.count;
@@ -1519,10 +1553,11 @@ async function explainReadings(event) {
     list.replaceChildren();
     if (!items.length && trial.saved) { status.textContent='Saved evidence. Compare again for a fresh report.';return; }
     if (!items.length) { status.textContent='Inspect a recording or compare two clips for more evidence.';return; }
-    const ollama=$('gi-model').value==='ollama';
+    const remote=$('gi-model').value==='paired';
+    const ollama=remote || $('gi-model').value==='ollama';
     const portable=$('gi-model').value==='tinybert';
     const assist=portable || ollama || $('gi-model').value==='local';
-    let source=ollama?'Ollama':'the on-device model';
+    let source=remote?'private Ollama':ollama?'Ollama':'the on-device model';
     let first=null;
     if (assist && items.length>=2) {
         status.textContent=portable?'Finding relevant notes with TinyBERT…':ollama?'Asking Ollama to choose the first check…':'Checking for an on-device text model…';
@@ -1533,8 +1568,8 @@ async function explainReadings(event) {
                     first=choice.index;
                     source='TinyBERT · '+choice.backend;
                 }
-            } else if (ollama) first=await localService?.rank(items,event) ?? null;
-            else if (desktop) first=await rankNativeNotes(items);
+            } else if (ollama) first=await (remote?pairedService:localService)?.rank(items,event) ?? null;
+            else if (desktop || nativeNotes) first=await rankNativeNotes(items);
             else if (globalThis.LanguageModel) {
                 const {prioritizeNotes}=await import('./transport-ai.js?v=audio020');
                 if(rev!==guideRevision)return;
@@ -1550,6 +1585,7 @@ async function explainReadings(event) {
     status.textContent=first!==null?'First check selected by '+source+'. Measurements unchanged.':
         assist && items.length<2?'One observation. There is nothing to reorder.':
         portable?'TinyBERT could not prioritize these findings. Showing measured notes.':
+        remote?'Private Ollama unavailable. Check pairing in Model settings. Showing measured notes.':
         ollama?'Ollama could not select a check. Showing measured notes in standard order.':
         assist?'Local model unavailable. Showing measured notes in standard order.':'Based on the available measurements.';
     const order=items.map((_,i)=>i);
@@ -1557,16 +1593,7 @@ async function explainReadings(event) {
     for(const i of order) {
         const li=document.createElement('li'), link=document.createElement('button');
         link.type='button';link.textContent=items[i];
-        link.onclick=()=>{
-            if (links[i]==='report') {
-                $('gap-analyze').click();
-                if (!$('gap-result').hidden) $('gap-result').scrollIntoView({block:'nearest'});
-                return;
-            }
-            const target=$('tab-'+links[i]);
-            target.click();
-            target.focus();
-        };
+        link.onclick=()=>{if (rev===guideRevision) openFinding(links[i]);};
         li.append(link);list.append(li);
     }
 }
@@ -1588,7 +1615,12 @@ function reportLine(id,text,tab) {
         const btn=document.createElement('button');
         btn.type='button';
         btn.textContent=text;
-        btn.onclick=()=>{$('tab-'+tab).click();$('tab-'+tab).focus();};
+        btn.onclick=()=>{
+            if (tab==='ts') {
+                const side=id.slice(-1);
+                openFinding({tab,side,kind:muxReadings[side]?.tail && !muxReadings[side].errors.some(Boolean)?'tail':'mux'});
+            } else {$('tab-'+tab).click();$('tab-'+tab).focus();}
+        };
         row.append(btn);
     }
     refreshGuide();
@@ -3753,7 +3785,12 @@ function encoderMeter(status, node) {
         info.textContent='Ready to compare';
         clock.textContent=time((performance.now()-start)/1000)+' elapsed';
     }
-    return {panel,begin,show,native,finish,reset};
+    function fail(error) {
+        const where=lastStage+(previous?' · '+previous+'%':'');
+        const reason=String(error?.message || error?.name || error || 'Unknown error').slice(0,280);
+        reset('Encoding stopped · '+where+'. '+reason);
+    }
+    return {panel,begin,show,native,finish,reset,fail};
 }
 
 // Quick actions use the loaded A deck. Settings export is always optional.
@@ -3923,7 +3960,7 @@ function mountEncoderEditor(selectDeckFiles) {
         hint.textContent=isTransportPreview(localFiles.a)?'This is a converted TS preview. Choose a source movie to encode.':
             plan.checked?'Export a recipe to use with the Mac experiment editor.':
             web()?(twoRates?'B1 uses the lower rate. Save both copies in TapeDeck. ':'')+
-                'MOV or MP4 · H.264 or HEVC · Up to 2 min, 3,600 frames and 256 MiB. Phone rotation is automatic. Each H.264 copy can use up to 64 MiB.':
+                'MOV or MP4 · H.264, HEVC base layer or ProRes 422. Use BT.709 SDR or limited BT.2020 HLG. Auto rotates phone video and can step down to 720p. Up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
             'Your reference stays in A. '+(count>1?'Switch between copies in B.':'The copy loads into B.')+' Up to 48 MiB of output.';
     }
     function setProfile(i) {
@@ -4114,7 +4151,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=audio020');
+                const {encodeBrowser}=await import('./quick-encode.js?v=phone021');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;
@@ -4169,7 +4206,7 @@ function mountEncoderEditor(selectDeckFiles) {
             done.scrollIntoView({block:'nearest'});
         } catch(error) {
             if (currentRun()) {
-                meter.reset(String(error?.message || error || 'Encoding failed.').slice(0,280));
+                meter.fail(error);
                 meter.panel.scrollIntoView({block:'nearest'});
             }
         } finally {

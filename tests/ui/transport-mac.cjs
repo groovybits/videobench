@@ -20,7 +20,14 @@ require('./browser.cjs')(async ({p,fixture,click,done,requests})=>{
         const bytes=Buffer.concat([Buffer.alloc(leadingBytes),readFileSync(path)]);
         // Deliberately leave one B timestamp unresolved.
         const picturePackets=frames.slice(0,8).map(f=>[f.pts-frames[0].pts,f.pts,+f.pkt_pos+leadingBytes]);
-        if(multi)picturePackets.splice(4,1);
+        if(multi) {
+            picturePackets.splice(4,1);
+            // Keep the original packet positions and mark a known video PES.
+            const offset=picturePackets[2][2];
+            assert.equal(bytes[offset],0x47);
+            assert.equal(bytes.readUInt16BE(offset+1)&8191,pid);
+            bytes[offset+1]|=128;
+        }
         return {size:bytes.length,program,pid,audioPID:pid+1,picturePackets,leadingBytes,
             data:bytes.toString('base64')};
     }
@@ -96,6 +103,19 @@ require('./browser.cjs')(async ({p,fixture,click,done,requests})=>{
     assert.match(await panel.innerText(),/Sample 5 · Packet unavailable/);
     await click('next');
     assert.equal(await slider.inputValue(),'6');
+    await click('ts-side-a');
+    await click('tab-report');
+    await p.locator('#gi-review summary').click();
+    await click('gi-read');
+    const fault=el('gi-notes').locator('button').filter({hasText:/transport error flag/});
+    assert.match(await fault.innerText(),/Deck B .*PID 258.*Pair 3/);
+    await fault.click();
+    assert.equal(await el('ts-meter').getAttribute('data-side'),'b');
+    assert.equal(await el('ts-program').inputValue(),'202');
+    assert.equal(await el('ts-stream').inputValue(),'258');
+    assert.equal(await slider.inputValue(),'3');
+    assert.equal(await el('timeline').inputValue(),'3');
+    assert((await el('ts-finding').innerText()).includes('byte '+b.picturePackets[2][2]));
     for(const width of [1280,390,320]) {
         await p.setViewportSize({width,height:820});
         assert(await el('bay-ts').evaluate(e=>document.documentElement.scrollWidth<=innerWidth+1 &&
@@ -103,6 +123,7 @@ require('./browser.cjs')(async ({p,fixture,click,done,requests})=>{
     }
     await click('clear');
     assert(await panel.isHidden());
+    assert(await el('ts-finding').isHidden());
     assert.deepEqual(requests,[]);
     console.log('PASS SPTS/MPTS selected program, original packet/byte, field clock, missing PTS, navigation and clear.');
 });

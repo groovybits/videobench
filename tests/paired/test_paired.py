@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Temporary HTTPS loopback and simulated local model. No Ollama or user data."""
+from http.client import HTTPSConnection
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+from pathlib import Path
+import ssl
+import subprocess
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+spec = spec_from_file_location('paired', Path(__file__).resolve().parents[2] / 'tools/paired-notes.py')
+paired = module_from_spec(spec)
+spec.loader.exec_module(paired)
+LOCAL = '127.0.0.1'
+MODEL = 'test:latest'
+KEYS = {'keys': ['muxClear', 'tail']}
+SHOW = {'details': {'format': 'gguf'}, 'capabilities': ['completion']}
+CHAT = {'done': True, 'message': {'content': '{"index":1}'}}
+
+
+def certificate(root):
+    cert, key, cfg = (root / name for name in ('cert.pem', 'key.pem', 'config.cnf'))
+    cfg.write_text('[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n'
+                   '[dn]\nCN=127.0.0.1\n[ext]\nsubjectAltName=IP:127.0.0.1\n')
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+                    '-config', cfg, '-out', cert, '-keyout', key], check=True, capture_output=True)
+    return cert, key
+
+
+class TestPrivate(unittest.TestCase):
+    def test_model_and_bind(self):
+        for addr in ('0.0.0.0', '::', 'public.example', '203.0.113.1', '169.254.0.1'):
+            with self.assertRaises(ValueError):
+                paired.private_ip(addr)
+        self.assertEqual(paired.private_ip('192.168.5.10'), '192.168.5.10')
+        for name in ('other:cloud', 'http://example.com', '../../name', 'name test', 'test:one:two'):
+            with self.assertRaises(ValueError):
+                paired.model_name(name)
+        for info in ({**SHOW, 'remote_host': 'https://remote.invalid'}, {**SHOW, 'remote_model': 'elsewhere'},
+                     {**SHOW, 'details': {'format': 'other'}}, {**SHOW, 'capabilities': ['embedding']}):
+            with patch.object(paired, 'ollama', return_value=info) as api:
+                with self.assertRaises(ValueError):
+                    paired.rank(MODEL, KEYS['keys'])
+                api.assert_called_once_with('show', {'model': MODEL})
+        for answer in ('{"index":true}', '{"index":0.0}', '{"index":2}', '{"index":-1}',
+                       '{"index":0,"extra":1}', '{"index":0,"index":1}', 'unknown'):
+            with patch.object(paired, 'ollama', side_effect=[SHOW, {'done': True, 'message': {'content': answer}}]):
+                with self.assertRaises(ValueError):
+                    paired.rank(MODEL, KEYS['keys'])
+
+    @patch.object(paired, 'rank', return_value=0)
+    def test_lifetime_and_limits(self, rank):
+        now = 0
+        session = paired.Pairing(MODEL, lambda: now)
+        code = {'code': session.code}
+        now = 300
+        self.assertEqual(session.dispatch(LOCAL, paired.PAIR, '', code)[0], 410)
+        session = paired.Pairing(MODEL, lambda: now)
+        bad = {'code': f'{(int(session.code) + 1) % 100000000:08}'}
+        for _ in range(5):
+            self.assertNotEqual(session.dispatch(LOCAL, paired.PAIR, '', bad)[0], 200)
+        self.assertEqual(session.dispatch(LOCAL, paired.PAIR, '', {'code': session.code})[0], 429)
+        session = paired.Pairing(MODEL, lambda: now)
+        session.code = '00000001'
+        _, result = session.dispatch(LOCAL, paired.PAIR, '', {'code': session.code})
+        auth = 'Bearer ' + result['token']
+        self.assertEqual(session.dispatch('10.0.0.1', paired.RANK, auth, KEYS)[0], 401)
+        for _ in range(10):
+            self.assertEqual(session.dispatch(LOCAL, paired.RANK, auth, KEYS), (200, {'index': 0}))
+        self.assertEqual(session.dispatch(LOCAL, paired.RANK, auth, KEYS)[0], 429)
+        now += 60
+        self.assertEqual(session.dispatch(LOCAL, paired.RANK, auth, KEYS)[0], 200)
+        now += 1740
+        self.assertEqual(session.dispatch(LOCAL, paired.RANK, auth, KEYS)[0], 401)
+        self.assertEqual(rank.call_count, 11)
+
+    def test_disconnect_during_rank(self):
+        session = paired.Pairing(MODEL)
+        _, result = session.dispatch(LOCAL, paired.PAIR, '', {'code': session.code})
+        auth = 'Bearer ' + result['token']
+        entered, resume = threading.Event(), threading.Event()
+
+        def pending(model, keys):
+            entered.set()
+            resume.wait(4)
+            return 1
+
+        response = []
+        with patch.object(paired, 'rank', side_effect=pending):
+            worker = threading.Thread(target=lambda: response.append(session.dispatch(LOCAL, paired.RANK, auth, KEYS)))
+            worker.start()
+            try:
+                self.assertTrue(entered.wait(3))
+                self.assertEqual(session.dispatch(LOCAL, paired.RANK, auth, KEYS)[0], 429)
+                self.assertEqual(session.dispatch(LOCAL, paired.UNPAIR, auth, {}), (200, {}))
+            finally:
+                resume.set()
+                worker.join(4)
+            self.assertEqual(response, [(401, {})])
+
+    def test_loopback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cert, key = certificate(Path(tmp))
+            server = paired.PrivateServer(LOCAL, 0, cert, key, MODEL)
+            self.addCleanup(server.server_close)
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            self.addCleanup(server.shutdown)
+            context = ssl.create_default_context(cafile=str(cert))
+        origin = 'https://' + server.host
+
+        def call(path, expected, data=None, token=None, **headers):
+            conn = HTTPSConnection(LOCAL, server.server_port, timeout=5, context=context)
+            try:
+                headers = {'Content-Type': 'application/json', 'Origin': origin, **headers}
+                if token:
+                    headers['Authorization'] = 'Bearer ' + token
+                body = data if isinstance(data, bytes) else json.dumps(data).encode() if data is not None else None
+                conn.request('POST' if body is not None else 'GET', path, body, headers)
+                reply = conn.getresponse()
+                self.assertEqual(reply.status, expected)
+                self.assertIsNone(reply.getheader('Access-Control-Allow-Origin'))
+                self.assertEqual(reply.getheader('Cache-Control'), 'no-store')
+                raw = reply.read()
+                return json.loads(raw) if body and raw else raw
+            finally:
+                conn.close()
+
+        marker = b'<meta name="videobench-pairing" content="same-origin">'
+        self.assertNotIn(marker, paired.static_site()['/videobench/'][1])
+        for path in ('/videobench/', '/videobench/index.html'):
+            page = call(path, 200)
+            self.assertEqual(page.count(marker), 1)
+            self.assertIn(b"connect-src 'self'", page)
+            self.assertIn(b'videobench-queue" content="static"', page)
+            self.assertFalse(server.pairing.code.encode() in page)
+        call('/videobench/', 403, Host='other.invalid')
+        code = {'code': server.pairing.code}
+        call(paired.PAIR, 403, code, Origin='https://other.invalid')
+        call(paired.PAIR, 400, code, **{'Content-Type': 'text/plain'})
+        call(paired.PAIR + '?q=1', 404, code)
+        call(paired.RANK, 401, KEYS)
+        result = call(paired.PAIR, 200, code)
+        self.assertEqual(result['model'], MODEL)
+        token = result['token']
+        self.assertEqual(len(token), 43)
+        call(paired.PAIR, 410, code)
+        with patch.object(paired, 'ollama', side_effect=[SHOW, CHAT]) as api:
+            for body in ({**KEYS, 'model': 'other'}, {'keys': ['tail']}, {'keys': ['tail', 'text']},
+                         {'keys': ['tail'] * 8}, {'keys': [[], 'tail']}, {'prompt': 'text'},
+                         b'{"keys":[],"keys":["muxClear","tail"]}', b' ' * 513):
+                call(paired.RANK, 400, body, token)
+            api.assert_not_called()
+            self.assertEqual(call(paired.RANK, 200, KEYS, token), {'index': 1})
+            self.assertEqual(api.call_count, 2)
+            op, payload = api.call_args.args
+            self.assertEqual((op, payload['model'], payload['stream']), ('chat', MODEL, False))
+            self.assertIn('Incomplete final packet', payload['messages'][0]['content'])
+            self.assertEqual(payload['format']['properties']['index']['enum'], [0, 1])
+            api.side_effect = OSError('backend unavailable')
+            self.assertEqual(call(paired.RANK, 503, KEYS, token), {})
+        self.assertEqual(call(paired.UNPAIR, 200, {}, token), {})
+        call(paired.RANK, 401, KEYS, token)
+
+
+if __name__ == '__main__':
+    unittest.main()

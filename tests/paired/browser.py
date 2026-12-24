@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Run an isolated phone-sized WebKit test with a real HTTPS loopback server."""
+from pathlib import Path
+import json
+import subprocess
+import sys
+import tempfile
+import threading
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_paired import paired, certificate, LOCAL, MODEL, SHOW, CHAT
+
+
+def run():
+    with tempfile.TemporaryDirectory() as tmp:
+        cert, key = certificate(Path(tmp))
+        with paired.PrivateServer(LOCAL, 0, cert, key, MODEL) as server:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                # The code goes directly to the child through a pipe, never the command line.
+                test = {'base': 'https://' + server.host, 'code': server.pairing.code}
+                with patch.object(paired, 'ollama', side_effect=[SHOW, CHAT]) as api:
+                    subprocess.run(['node', Path(__file__).with_suffix('.cjs')], input=json.dumps(test),
+                                   text=True, check=True, timeout=65)
+                    assert api.call_count == 2
+                    assert [c.args[0] for c in api.call_args_list] == ['show', 'chat']
+                    assert server.pairing.token is None
+            finally:
+                server.shutdown()
+
+
+if __name__ == '__main__':
+    run()

@@ -471,7 +471,12 @@ header .gvb em{color:#ffbc8d;font-weight:750;font-style:italic;letter-spacing:-.
 header .gvb span{color:#92edd4}
 @media screen and (max-width:1060px){header .intro .eyebrow span{display:none}}
 @media screen and (max-width:420px){header .intro .gvb{font-size:clamp(.95rem,4.7vw,1.21rem)}}
-@media screen and (max-width:383px){header .intro .eyebrow{display:none}}
+header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
+@media screen and (max-width:383px){
+ header .intro>div{flex-direction:column-reverse;gap:1px;align-items:flex-start}
+ header .intro .eyebrow a{padding:1px 0;line-height:1.2}
+ header .intro .bench-name .bench-motto{display:none}
+}
 
 /* A short first reading and a longer measurement need the same space.
    Fit columns to the instrument width, never to the current frame's digits. */
@@ -959,6 +964,9 @@ header .gvb span{color:#92edd4}
 #gi-review li button{text-align:left;background:transparent;border:0;font:inherit;color:#effcfa;border-bottom:1px solid #375664;padding:8px 0;white-space:normal}
 #gi-review li button:hover{color:var(--aqua)}
 #gi-review li button::after{content:' ↗';color:var(--aqua)}
+#ts-finding:not([hidden]){margin:6px 0;padding:8px 10px;border-left:3px solid var(--warm);background:#1d292f;color:#ffe1c9;font:550 .8rem/1.5 var(--mono);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#ts-finding:focus,#inspect-drift:focus{outline:2px solid var(--aqua);outline-offset:2px}
+#inspect-drift{margin-top:6px;color:var(--aqua);min-height:40px;white-space:normal}
 #options-view .gi-brand{color:var(--aqua);font:600 .78rem var(--mono)}
 #options-view .setup-assist{background:#11242c;border:1px solid #495e6a;border-radius:6px;padding:10px}
 #options-view .setup-assist label{display:block;border:0;padding:0 0 5px;font-weight:650;color:#f1f4f8}
@@ -1154,6 +1162,10 @@ header nav a{white-space:nowrap}
 #options-view .row{position:sticky;top:0;z-index:1;padding:.35rem 0;background:#17272e}
 
 #ollama-setup{margin-top:10px;padding-top:10px;border-top:1px solid #526a72}
+#paired-setup:not([hidden]){margin-top:10px;padding-top:10px;border-top:1px solid #526a72}
+#paired-code{min-width:0;width:9em;font:600 16px var(--mono);padding:8px;background:#0b191e;color:#e4eef1;border:1px solid #526a72;border-radius:4px}
+#paired-setup [hidden],#paired-setup[hidden],#gi-review #paired-disclosure[hidden]{display:none}
+#gi-review #paired-disclosure{color:#ffd0a0}
 #ollama-setup a{display:block;color:var(--aqua);padding:.5em 0}
 #ollama-model{display:block;width:100%;min-width:0;padding:8px;background:#102329;color:#edf7f7}
 #gi-model{min-width:0;max-width:100%}

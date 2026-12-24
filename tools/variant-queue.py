@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Run one VideoBench sweep across workers on the same local volume. See VARIANT-QUEUE.md."""
+import argparse
+from contextlib import closing, contextmanager, redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import uuid
+
+# The installed validator also loads the encoder. Never load code from a recipe or queue.
+lab = runpy.run_path(str(Path(__file__).resolve().with_name('framealign-lab')))
+avc = lab['avc']
+Problem = lab['Problem']
+
+
+class LostLease(Exception):
+    pass
+
+
+def emit(**values):
+    print(json.dumps(values, separators=(',', ':'), allow_nan=False), flush=True)
+
+
+@contextmanager
+def write(db):
+    db.execute('BEGIN IMMEDIATE')
+    with db:
+        yield
+
+
+def connect(root, create=False):
+    path = root / 'queue.sqlite3'
+    if root.is_symlink() or path.is_symlink() or (not create and not path.is_file()):
+        raise Problem('Choose an initialized, local queue directory.')
+    db = sqlite3.connect(path.resolve().as_uri() + ('?mode=rwc' if create else '?mode=rw'),
+                         uri=True, timeout=10, isolation_level=None)
+    db.row_factory = sqlite3.Row
+    db.execute('PRAGMA synchronous = FULL')
+    db.execute('PRAGMA trusted_schema = OFF')
+    return db
+
+
+def sync(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def initialize(args):
+    source = avc.local_movie(args.master)
+    cfg, specs = lab['settings'](args.recipe)
+    avc.check_formats(specs)
+    root = args.queue
+    root.mkdir(mode=0o700)  # Never reuse or replace an existing directory.
+    master = root / 'master.mp4'
+    before = avc.signature(source)
+    shutil.copyfile(source, master)
+    if avc.signature(source) != before:
+        raise Problem('Master changed during the copy. Start in a fresh directory.')
+    sync(master)
+    digest = avc.digest(master)
+    with closing(connect(root, True)) as db, write(db):
+        db.execute('CREATE TABLE sweep(recipe TEXT, source_sha256 TEXT, attempts INTEGER, lease INTEGER)')
+        db.execute('INSERT INTO sweep VALUES(?,?,?,?)',
+                   (json.dumps(cfg), digest, args.attempts, args.lease_seconds))
+        db.execute("""CREATE TABLE jobs(
+            id TEXT PRIMARY KEY, state TEXT DEFAULT 'queued', stage TEXT DEFAULT 'queued',
+            worker TEXT, attempts INTEGER DEFAULT 0, token TEXT, deadline REAL,
+            frame INTEGER DEFAULT 0, progress INTEGER DEFAULT 0, error TEXT,
+            sha256 TEXT, bytes INTEGER, manifest_sha256 TEXT)""")
+        db.executemany('INSERT INTO jobs(id) VALUES(?)',
+                       [(f'VB{i+1:02d}',) for i in range(len(specs))])
+    sync(root)
+    emit(event='initialized', variants=len(specs), source_sha256=digest)
+
+
+def valid_id(name):
+    if not re.fullmatch(r'VB0[1-6]', name):
+        raise Problem('Expected a variant ID from VB01 through VB06.')
+    return name
+
+
+def working(root, token):
+    if not re.fullmatch('[a-f0-9]{32}', token):
+        raise Problem('Invalid job identity.')
+    return root / ('.part-' + token)
+
+
+def verified(directory, row):
+    name = valid_id(row['id'])
+    movie, manifest = directory / (name + '.mp4'), directory / 'manifest.json'
+    return (not directory.is_symlink() and not movie.is_symlink() and not manifest.is_symlink()
+            and movie.is_file() and manifest.is_file() and movie.stat().st_size == row['bytes']
+            and avc.digest(movie) == row['sha256'] and avc.digest(manifest) == row['manifest_sha256'])
+
+
+def publish(root, db, prepared=None):
+    # The prepared digests are durable *before* rename. On a restart either
+    # directory is recoverable. Never replace a previous rendition, even on retry.
+    for row in db.execute("SELECT * FROM jobs WHERE stage='publishing'").fetchall():
+        source, dest = working(root, row['token']), root / valid_id(row['id'])
+        if not os.path.lexists(dest):
+            if source.is_symlink() or not source.is_dir():
+                raise Problem('Prepared variant missing from this volume.')
+            if row['token'] != prepared and not verified(source, row):
+                raise Problem('Prepared variant changed during recovery.')
+            source.rename(dest)
+        elif os.path.lexists(source) or not verified(dest, row):
+            raise Problem('Existing rendition conflicts with the prepared job.')
+        sync(root)
+        db.execute("""UPDATE jobs SET state='done', stage='done', progress=100, deadline=NULL,
+                      token=NULL WHERE id=?""", (row['id'],))
+
+
+def retry(db, token, attempts, message):
+    db.execute("""UPDATE jobs SET state=CASE WHEN attempts>=? THEN 'failed' ELSE 'queued' END,
+                  stage=CASE WHEN attempts>=? THEN 'failed' ELSE 'retry' END, error=?,
+                  deadline=NULL, token=NULL WHERE state='running' AND token=? AND stage!='publishing'""",
+               (attempts, attempts, message, token))
+
+
+def claim(root, db, sweep, name):
+    with write(db):
+        publish(root, db)
+        now = time.time()
+        expired = db.execute("SELECT token FROM jobs WHERE state='running' AND deadline<=?", (now,)).fetchall()
+        for row in expired:
+            retry(db, row['token'], sweep['attempts'], 'Lease expired')
+        row = db.execute("SELECT * FROM jobs WHERE state='queued' ORDER BY attempts,id LIMIT 1").fetchone()
+        if row:
+            token = uuid.uuid4().hex
+            db.execute("""UPDATE jobs SET state='running', stage='reading', attempts=attempts+1,
+                          deadline=?, token=?, worker=?, frame=0, progress=0, error=NULL WHERE id=?""",
+                       (now + sweep['lease'], token, name, row['id']))
+            row = db.execute('SELECT * FROM jobs WHERE token=?', (token,)).fetchone()
+    # An expired worker can never publish. Discard only its private scratch data.
+    for old in expired:
+        shutil.rmtree(working(root, old['token']), ignore_errors=True)
+    return row
+
+
+def encode(root, db, sweep, row, cfg, spec):
+    token, name = row['token'], valid_id(row['id'])
+    temporary = working(root, token)
+    stop = threading.Event()
+    lost = threading.Event()
+
+    def update(conn, fields, values):
+        with write(conn):
+            now = time.time()
+            changed = conn.execute("UPDATE jobs SET " + fields + """
+                WHERE state='running' AND token=? AND deadline>? AND stage!='publishing'""",
+                                   (*values, token, now))
+            if not changed.rowcount:
+                raise LostLease()
+
+    def heartbeat():
+        try:
+            with closing(connect(root)) as other:
+                while not stop.wait(min(5, sweep['lease'] / 3)):
+                    update(other, 'deadline=?', (time.time() + sweep['lease'],))
+        except (LostLease, sqlite3.Error, Problem):
+            lost.set()
+
+    def progress(info):
+        if lost.is_set():
+            raise LostLease()
+        duration = info['durationUs']
+        percent = min(99, max(0, info['elapsedUs'] * 100 // duration)) if duration else 0
+        update(db, 'stage=?, frame=?, progress=?', (info['stage'], info['frame'], percent))
+
+    pulse = threading.Thread(target=heartbeat, daemon=True)
+    pulse.start()
+    try:
+        # The encoder sees one slot per process, so suppress its local VB01
+        # summary and persist the actual queue slot in the finished manifest.
+        with redirect_stdout(io.StringIO()):
+            record = avc.encode(root / 'master.mp4', temporary, cfg['seconds'], [spec],
+                                start_seconds=cfg.get('start_seconds', 0), progress=progress)
+        if record['source']['sha256'] != sweep['source_sha256']:
+            raise Problem('The queued master changed.')
+        variant, = record['variants']
+        output = temporary / (name + '.mp4')
+        (temporary / variant['file']).rename(output)
+        variant.update(id=name, file=output.name)
+        manifest = temporary / 'manifest.json'
+        manifest.write_text(json.dumps(record, allow_nan=False) + '\n', encoding='utf-8')
+        sync(output)
+        sync(manifest)
+        sync(temporary)
+        update(db, "stage='publishing', sha256=?, bytes=?, manifest_sha256=?",
+               (variant['sha256'], variant['bytes'], avc.digest(manifest)))
+    finally:
+        stop.set()
+        pulse.join()
+
+
+def worker(root, db, sweep, args):
+    cfg, specs = lab['validate_settings'](json.loads(sweep['recipe']))
+    while True:
+        row = claim(root, db, sweep, args.name)
+        if not row:
+            if args.once or not db.execute("SELECT 1 FROM jobs WHERE state IN ('running','queued')").fetchone():
+                break
+            time.sleep(0.25)
+            continue
+        emit(event='claimed', id=row['id'], worker=args.name, attempts=row['attempts'])
+        try:
+            encode(root, db, sweep, row, cfg, specs[int(valid_id(row['id'])[2:])-1])
+        except (LostLease, Problem, OSError, ValueError, ArithmeticError, KeyError, IndexError,
+                subprocess.SubprocessError, argparse.ArgumentTypeError) as exc:
+            with write(db):
+                error = str(exc) if isinstance(exc, (Problem, argparse.ArgumentTypeError)) else 'Encoder failed'
+                retry(db, row['token'], sweep['attempts'], error)
+            shutil.rmtree(working(root, row['token']), ignore_errors=True)
+        with write(db):
+            publish(root, db, row['token'])
+        current = db.execute('SELECT state FROM jobs WHERE id=?', (row['id'],)).fetchone()[0]
+        emit(event='finished', id=row['id'], state=current)
+        if args.once:
+            break
+    return int(bool(db.execute("SELECT 1 FROM jobs WHERE state='failed'").fetchone()))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='action', required=True)
+    init, run, status, cancel = [commands.add_parser(x) for x in ('init', 'worker', 'status', 'cancel')]
+    for command in (init, run, status, cancel):
+        command.add_argument('queue', type=avc.local_path)
+    init.add_argument('master', type=avc.local_path)
+    init.add_argument('recipe', type=avc.local_path)
+    init.add_argument('--attempts', type=int, choices=range(1, 11), default=3)
+    init.add_argument('--lease-seconds', type=int, choices=range(2, 3601), metavar='2..3600', default=30)
+    run.add_argument('--once', action='store_true')
+    run.add_argument('--name', default=socket.gethostname())
+    status.add_argument('--verify', action='store_true')
+    cancel.add_argument('--variant', choices=[f'VB{i:02d}' for i in range(1, 7)])
+    args = parser.parse_args()
+    root = args.queue
+    if args.action == 'init':
+        initialize(args)
+        return 0
+    with closing(connect(root)) as db:
+        sweep = db.execute('SELECT * FROM sweep').fetchone()
+        if args.action == 'worker':
+            return worker(root, db, sweep, args)
+        if args.action == 'cancel':
+            with write(db):
+                publish(root, db)
+                if args.variant and not db.execute('SELECT 1 FROM jobs WHERE id=?', (args.variant,)).fetchone():
+                    raise Problem('Unknown variant.')
+                count = db.execute("""UPDATE jobs SET state='cancelled', stage='cancelled',
+                    deadline=NULL, token=NULL WHERE state IN ('running','queued') AND (? IS NULL OR id=?)""",
+                                   (args.variant, args.variant)).rowcount
+            emit(event='cancelled', count=count)
+            return 0
+        rows = [dict(row) for row in db.execute("""SELECT id,state,stage,attempts,worker,frame,progress,
+                deadline AS lease_expires_at,
+                sha256,bytes,manifest_sha256,error FROM jobs ORDER BY id""")]
+        recipe, specs = lab['validate_settings'](json.loads(sweep['recipe']))
+        ok = None
+        if args.verify:
+            master = root / 'master.mp4'
+            ok = ([row['id'] for row in rows] == [f'VB{i+1:02d}' for i in range(len(specs))]
+                  and not master.is_symlink() and master.is_file() and avc.digest(master) == sweep['source_sha256'])
+        for row in rows:
+            done = row['state'] == 'done'
+            row['file'] = row['id'] + '/' + row['id'] + '.mp4' if done else None
+            if args.verify:
+                ok = ok and done and verified(root / row['id'], row)
+        emit(source_sha256=sweep['source_sha256'], recipe=recipe, verified=ok, jobs=rows)
+        return int(ok is False)
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (Problem, argparse.ArgumentTypeError) as exc:
+        sys.exit(str(exc))
+    except (sqlite3.Error, OSError, ValueError, ArithmeticError, IndexError, KeyError,
+            TypeError, subprocess.SubprocessError, RecursionError):
+        sys.exit('Queue operation failed. Check the local paths, permissions, space and installed tools.')

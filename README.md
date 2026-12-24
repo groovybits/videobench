@@ -2,6 +2,8 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
+**[VideoBench 0.2.1](CHANGELOG.md#videobench-021)** · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
 [Open the bench](https://ensomnia.net/lab/videobench/) · [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) · [Try a recipe](EXPERIMENTS.md#try-one-change-at-a-time) · [Open TapeDeck](https://ensomnia.net/lab/videobench/#shelf)
@@ -37,7 +39,7 @@ Try [handoff rehearsal](#rehearse-a-handoff) and [verified TapeDeck storage](htt
 
 Choose **Encode** above the decks on a narrow screen or beside **Analysis** on a wider screen. Pick the original in A, try **Balanced** and select **Encode to B**. The original stays in A. Choose **Compare clips**, **Save MP4** or **Run VMAF** when the copy is ready.
 
-**Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264 and HEVC. If B already holds a clip, choose **Replace B**. The copy is video only.
+**Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264, HEVC and ProRes 422. If B already holds a clip, choose **Replace B**. The result tells you whether compatible AAC audio was copied.
 
 Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**. [Check the scoring profile](NATIVE-VMAF.md) first. The web and Mac players can open supported MOV, MP4, WebM, Matroska and MXF recordings for scoring. Compare two BT.709 SDR clips or use the separate HLG signal diagnostic. Check which pairs were scored and the working size. Supported browsers and the Mac app process local files on your device.
 

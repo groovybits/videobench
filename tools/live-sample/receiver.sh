@@ -3,8 +3,11 @@ set -eu
 umask 077
 case "${1:-}" in
   player) shift; exec python3 -B -u /app/tools/serve.py --container "$@" ;;
+  jobs) shift; exec python3 -IB -u /app/tools/variant-queue.py "$@" ;;
+  tape) shift; exec python3 -IB -u /app/tools/queue-tape.py "$@" ;;
   --help|-h|'')
-    echo 'VideoBench · player (default) | viewer (output HTML) | self-test | receiver'
+    echo 'VideoBench · player (default) | jobs | tape | viewer (output HTML) | self-test | receiver'
+    echo 'jobs init | worker | status | cancel · tape export | verify | open'
     echo 'srt | hls | rtsp  --connect --seconds 5 --output /work/sample.ts   (address on stdin)'
     echo 'udp | rtp  --listen IPv4:port --seconds 5 --sample /work/sample.ts [--progress yes]'
     echo 'self-test   generated SRT, UDP and RTP on loopback'
@@ -16,5 +19,5 @@ case "${1:-}" in
     python3 -IB /opt/live/test_srt.py
     exec python3 -IB /opt/live/loopback.py /usr/local/bin/transport-iat
     ;;
-  *) echo 'Choose srt, hls, rtsp, udp or rtp. See --help.' >&2; exit 2 ;;
+  *) echo 'Choose player, jobs, tape, srt, hls, rtsp, udp or rtp. See --help.' >&2; exit 2 ;;
 esac

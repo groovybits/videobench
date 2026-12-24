@@ -21,6 +21,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from suite_members import release_stage, repositories
+    from verify import player_version, stamp_player
 finally:
     sys.path.pop(0)
 
@@ -97,6 +98,8 @@ def release_input(source, revision, ui_revision):
     for name in ("index.html", "tools.html", "bench.js", "engine/framealign.wasm", "engine/source.zip"):
         require(files.get("lab/videobench/" + name), "missing player asset " + name)
     require(spec["release"].encode() in files["lab/videobench/index.html"], "player links another suite")
+    entry = "lab/videobench/index.html"
+    files[entry] = stamp_player(files[entry], ui_revision)
     return spec, raw, files
 
 
@@ -193,9 +196,11 @@ def check_manifest(files, path, stage):
 
 def check_app(spec, files, app, build, ui):
     contents = app / "Contents"
+    index = files.get("lab/videobench/index.html", b"")
+    version = player_version(index).split("+")[0] if b'id="player-version"' in index else spec["version"]
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     require(info["CFBundleIdentifier"] == "net.ensomnia.videobench.desktop" and
-            info["CFBundleShortVersionString"] == spec["version"].split("-")[0] and
+            info["CFBundleShortVersionString"] == version.split("-")[0] and
             info["CFBundleVersion"] == build and info["CFBundleExecutable"] == "VideoBench",
             f"expected installed build {build}, found {info.get('CFBundleVersion')} or wrong identity")
     require(os.access(contents / "MacOS/VideoBench", os.X_OK), "app executable missing")
@@ -209,7 +214,7 @@ def check_app(spec, files, app, build, ui):
               manifest["upstreamRevision"] == ui and "browserMatcher" not in manifest)
     current = (manifest.get("browserMatcher") == spec["browser_matcher"] and
                manifest["upstreamRevision"] == "sha256:" + revision)
-    require(manifest["product"] == "VideoBench Desktop" and manifest["upstreamUIVersion"] == spec["version"]
+    require(manifest["product"] == "VideoBench Desktop" and manifest["upstreamUIVersion"] == version
             and sorted(manifest["files"], key=lambda r: r["path"]) == records and (current or legacy),
             "desktop player manifest differs")
     web = resources / "Web"

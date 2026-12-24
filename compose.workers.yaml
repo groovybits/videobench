@@ -1,0 +1,31 @@
+# One local volume on one host. Do not place the live SQLite database on NFS.
+x-job: &job
+  image: ${VIDEOBENCH_IMAGE:-localhost/ensomnia-videobench:local}
+  build: .
+  network_mode: none
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 128
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,noexec,size=64m
+  healthcheck:
+    disable: true
+  volumes:
+    - encodes:/jobs
+services:
+  worker:
+    <<: *job
+    command: ["jobs","worker","/jobs/${RUN_ID:-run01}"]
+    deploy:
+      replicas: 2
+  control:
+    <<: *job
+    profiles: [tools]
+    command: ["jobs","status","/jobs/${RUN_ID:-run01}"]
+    volumes:
+      - encodes:/jobs
+      - ${JOB_INPUT:-./recordings}:/input:ro
+      - ${JOB_OUTPUT:-./restored}:/output
+volumes:
+  encodes: {}

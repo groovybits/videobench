@@ -374,8 +374,14 @@ export function nativeNoteKey(line) {
     return null;
 }
 
+// The iOS target exposes model ranking alone. Do not use this capability
+// check to enable any desktop-only media or filesystem operations.
+export const nativeNotes=globalThis.webkit?.messageHandlers?.videoBenchNotes;
+function modelBridge() {
+    return nativeNotes || globalThis.webkit?.messageHandlers?.videoBenchCapture;
+}
 async function nativeModelRequest(request) {
-    const bridge=globalThis.webkit?.messageHandlers?.videoBenchCapture;
+    const bridge=modelBridge();
     if (!bridge) return null;
     let timer;
     try {
@@ -398,9 +404,9 @@ export function mountModelSetup($) {
     const install=$('model-install'), meter=$('model-progress'), status=$('model-status');
     const labels=new Map([['available','ready'],['downloadable','download available'],
         ['downloading','downloading'],['unavailable','unavailable']]);
-    const native=!!globalThis.webkit?.messageHandlers?.videoBenchCapture;
+    const native=!!modelBridge();
     $('model-help').textContent=native ?
-        'Measured notes work without a model. Apple Intelligence can rank them by the type of finding on this Mac.' :
+        'Measured notes work without a model. Apple Intelligence can rank them by the type of finding on this device.' :
         'Measured notes work on this device. Built-in models can suggest a first check. Optional downloads may use several GB.';
     const result=$('model-result'), action=$('model-action'), use=$('model-use');
     let request=null, attempts=0, ready=false;
@@ -423,10 +429,10 @@ export function mountModelSetup($) {
                 ready=state==='available';
                 const messages=new Map([
                     ['available','Text · ready. Apple Intelligence can prioritize your findings.'],
-                    ['disabled','Apple Intelligence is off. You can enable it in System Settings → Apple Intelligence & Siri.'],
+                    ['disabled','Apple Intelligence is off. You can enable it in '+(nativeNotes?'Settings':'System Settings')+' → Apple Intelligence & Siri.'],
                     ['preparing','The on-device model is not ready. Check again later.'],
-                    ['ineligible','This Mac is not eligible for Apple Intelligence.'],
-                    ['unsupported','Use macOS 26 or later and a build with Foundation Models support.']
+                    ['ineligible','This device is not eligible for Apple Intelligence.'],
+                    ['unsupported','Use '+(nativeNotes?'iOS':'macOS')+' 26 or later and a build with Foundation Models support.']
                 ]);
                 status.textContent=messages.get(state) ?? 'The on-device text model is unavailable. Measured notes are ready.';
                 return;

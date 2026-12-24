@@ -126,9 +126,9 @@ assert.equal(rateMeter([...span,bad,...span]).rates(101).first,7);
 assert.equal(rateMeter([span[0],psi(4096,1,pmtA),...span.slice(1)]).rates(101).first,3);
 console.log('PASS independent MPTS PCR rate windows, short wrap, discontinuities, table changes and recovery.');
 
-for (const n of [1,36,187]) {
+for (const n of [1,2,3,36,187]) {
     const cut=meter([...mux,a.subarray(0,n)],2);
-    assert.deepEqual(cut,{...result,tail_bytes:n});
+    assert.deepEqual(cut,{...result,tail_bytes:n,tailPID:n>=3?4096:null});
 }
 assert.throws(()=>meter([a,Buffer.from([0x01])]),/sync/);
 assert.throws(()=>meter([a,Buffer.alloc(188)]),/aligned/);

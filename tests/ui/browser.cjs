@@ -13,7 +13,7 @@ const files = [
   'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js',
   'demo.js', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
   'engine/decoder.wasm', 'engine/DECODER-NOTICE.txt', 'engine/decoder-source.zip', 'engine/framealign.wasm',
-  'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
+  'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
   'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
 ];
 const clips = ['sound-a.mp4', 'sound-b.mp4', 'sample.m3u8', 'init.mp4', 'sample0.m4s'];
@@ -71,6 +71,7 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
+          .replace(/^((?:bench|experiment|console|transport|transport-picture|packet-finding|report-model)\.js|console\.css)\?v=evidence030$/, '$1')
           .replace(/^((?:bench|experiment|scopes|gsi-browser|engine\/gsi-(?:worker|inference|gpu))\.js|console\.css)\?v=gsi030$/, '$1')
           .replace(/^(engine\/(?:decoder|vmaf)\.wasm)\?v=phone132$/, '$1').replace(/^tools\.css\?v=vision13$/, 'tools.css').replace(/^((?:bench|experiment|report-model)\.js|console\.css)\?v=(?:audio020|ts133|share144|edit143|blind142|pair141)$/, '$1').replace(/^((?:bench|transport|transport-ai|transport-picture|quick-encode|quick-score|engine\/quality-worker|engine\/vmaf-wasm|engine\/avc-clock|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|ratings|result-store|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:audio020|handoff153|share144|edit143|blind142|pair141|ts133|gap133|encode132|phone132|pid13|review13|markers132|recorded131|inputs12|signals125|scale123|mpts11|meter11|ts11tracks1|ts111|direct1|beta10-controls1|tape93|sound92|quality91|patch81|stable020|rc1|beta16|beta15|beta14|beta13|beta12|beta11|beta10|beta9|beta8|beta7|beta6|desk1|shelf1|counts1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);

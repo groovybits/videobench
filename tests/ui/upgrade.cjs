@@ -8,7 +8,8 @@ const {join,resolve}=require('node:path');
 const {mkdtempSync,readFileSync,rmSync}=require('node:fs');
 const {createHash}=require('node:crypto');
 const {chromium}=require('playwright');
-const baseline='0.2.0-beta.15', candidate=require('../../suite.json').version;
+const baseline='0.2.0-beta.15', candidate=readFileSync(join(__dirname,'../../lab/videobench/index.html'),'utf8')
+    .match(/data-player-build="([^"]+)"/)[1];
 if (!process.argv[2]) throw new Error('Supply the VideoBench-0.2.0-beta.15.zip release archive.');
 const release=resolve(process.argv[2]);
 const incoming=resolve(__dirname,'../..');

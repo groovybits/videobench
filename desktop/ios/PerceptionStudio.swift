@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+import SwiftUI
+import WebKit
+
+@main
+struct PerceptionStudio: App {
+    var body: some Scene {
+        WindowGroup { PhoneBench().preferredColorScheme(.dark) }
+    }
+}
+
+private struct PhoneBench: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> BenchController { BenchController() }
+    func updateUIViewController(_ controller: BenchController, context: Context) {}
+    static func dismantleUIViewController(_ controller: BenchController, coordinator: ()) {
+        controller.stop()
+    }
+}
+
+// Own one random loopback origin per window. The Mac capture handler also
+// switches on desktop-specific code paths, so the phone exposes only notes.
+@MainActor
+final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+    private var server: StaticServer?
+    private var player: WKWebView?
+    private let notes = NoteBridge()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(red: 0.047, green: 0.071, blue: 0.09, alpha: 1)
+        start()
+    }
+
+    private func start() {
+        do {
+            guard let folder = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
+            let server = try StaticServer(root: folder.appendingPathComponent("Web"))
+            try server.start()
+            self.server = server
+            let configuration = WKWebViewConfiguration()
+            configuration.allowsInlineMediaPlayback = true
+            configuration.allowsAirPlayForMediaPlayback = false
+            configuration.mediaTypesRequiringUserActionForPlayback = []
+            configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+            configuration.userContentController.addScriptMessageHandler(notes, contentWorld: .page, name: "videoBenchNotes")
+            let player = WKWebView(frame: .zero, configuration: configuration)
+            self.player = player
+            notes.server = server
+            notes.player = player
+            player.navigationDelegate = self
+            player.uiDelegate = self
+            player.isOpaque = false
+            player.scrollView.contentInsetAdjustmentBehavior = .never
+            player.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(player)
+            let area = view.safeAreaLayoutGuide
+            NSLayoutConstraint.activate([
+                player.leadingAnchor.constraint(equalTo: area.leadingAnchor),
+                player.trailingAnchor.constraint(equalTo: area.trailingAnchor),
+                player.topAnchor.constraint(equalTo: area.topAnchor),
+                player.bottomAnchor.constraint(equalTo: area.bottomAnchor)
+            ])
+            player.load(URLRequest(url: server.mainURL))
+        } catch {
+            recover("The bundled VideoBench player could not start.")
+        }
+    }
+
+    func stop() {
+        notes.cancel()
+        player?.navigationDelegate = nil
+        player?.uiDelegate = nil
+        player?.configuration.userContentController.removeScriptMessageHandler(forName: "videoBenchNotes", contentWorld: .page)
+        player?.stopLoading()
+        player?.removeFromSuperview()
+        player = nil
+        server?.stop()
+        server = nil
+    }
+
+    private func recover(_ reason: String) {
+        stop()
+        let button = UIButton(type: .system)
+        button.setTitle(reason + " Tap to retry.", for: .normal)
+        button.titleLabel?.numberOfLines = 0
+        button.addAction(UIAction { [weak self, weak button] _ in
+            button?.removeFromSuperview()
+            self?.start()
+        }, for: .touchUpInside)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            button.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+            button.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+        ])
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView === player { recover("The session ended. Reopen the clips after restarting.") }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if webView === player && (error as NSError).code != NSURLErrorCancelled {
+            recover("VideoBench could not load.")
+        }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let server, let url = action.request.url else { decisionHandler(.cancel); return }
+        if action.targetFrame?.isMainFrame == true, server.localPath(url) == "lab/videobench/index.html" {
+            decisionHandler(.allow)
+            return
+        }
+        decisionHandler(.cancel)
+        guard action.navigationType == .linkActivated, action.sourceFrame.isMainFrame else { return }
+        // Never open the private loopback URL outside this web view.
+        if url.scheme == "https", url.user == nil, url.password == nil,
+           ["ensomnia.net", "github.com"].contains(url.host ?? "") {
+            UIApplication.shared.open(url)
+        } else if let path = server.localPath(url),
+                  ["lab", "lab/index.html", "lab/about", "lab/about/index.html", "lab/videobench/tools.html"].contains(path)
+                    || (path.hasPrefix("lab/videobench/engine/") && server.contains(url)
+                        && ["zip", "txt"].contains(url.pathExtension)) {
+            var publicPage = URLComponents()
+            publicPage.scheme = "https"
+            publicPage.host = "ensomnia.net"
+            publicPage.path = "/" + path
+            publicPage.fragment = url.fragment
+            if let link = publicPage.url { UIApplication.shared.open(link) }
+        }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        guard frame.isMainFrame, presentedViewController == nil else { completionHandler(false); return }
+        let dialog = UIAlertController(title: "VideoBench", message: message, preferredStyle: .alert)
+        dialog.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
+        dialog.addAction(UIAlertAction(title: "Continue", style: .default) { _ in completionHandler(true) })
+        present(dialog, animated: true)
+    }
+}
+
+@MainActor
+private final class NoteBridge: NSObject, WKScriptMessageHandlerWithReply {
+    weak var player: WKWebView?
+    weak var server: StaticServer?
+    private var ranking: Task<Void, Never>?
+
+    func cancel() {
+        ranking?.cancel()
+        ranking = nil
+        player = nil
+        server = nil
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler reply: @escaping (Any?, String?) -> Void) {
+        guard let player, let server, player === message.webView, message.frameInfo.isMainFrame,
+              let origin = message.frameInfo.request.url, let current = player.url,
+              server.localPath(origin) == "lab/videobench/index.html",
+              server.localPath(current) == "lab/videobench/index.html",
+              let data = message.body as? [String: Any], let op = data["op"] as? String
+        else { reply(nil, "Unavailable"); return }
+        if op == "modelAvailability", data.count == 1 {
+            reply(NativeNoteModel.availability, nil)
+            return
+        }
+        guard op == "rankNotes", data.count == 2, let keys = data["keys"] as? [String],
+              (2...7).contains(keys.count), ranking == nil else { reply(NSNull(), nil); return }
+        ranking = Task { @MainActor [weak self] in
+            let result = await NativeNoteModel.rank(keys)
+            guard !Task.isCancelled, let self else { reply(NSNull(), nil); return }
+            self.ranking = nil
+            if let result { reply(result, nil) } else { reply(NSNull(), nil) }
+        }
+    }
+}

@@ -19,9 +19,13 @@ COPY tools/live-sample/arrivals.html tools/live-sample/receiver.sh tools/live-sa
 COPY tools/transport-iat/loopback.py /opt/live/
 WORKDIR /app
 COPY tools/serve.py tools/verify.py ./tools/
+COPY tools/encode-variants.py tools/framealign-lab tools/variant-queue.py tools/queue-tape.py ./tools/
+RUN install -d -m 0700 -o 65532 -g 65532 /jobs
 COPY lab/ ./lab/
-ENV VIDEOBENCH_JOBS=1 VIDEOBENCH_PORT=8080
+ARG VIDEOBENCH_REVISION
+ENV VIDEOBENCH_JOBS=1 VIDEOBENCH_PORT=8080 VIDEOBENCH_REVISION=${VIDEOBENCH_REVISION}
 USER 65532:65532
+RUN python3 -IB tools/variant-queue.py --help >/dev/null && python3 -IB tools/queue-tape.py --help >/dev/null
 # Fail during image construction if the Docker context omitted a player asset.
 RUN python3 -B -c "from tools.serve import static_site; static_site()"
 EXPOSE 8080

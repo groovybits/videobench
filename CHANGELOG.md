@@ -2,10 +2,18 @@
 
 ## After 0.2.0
 
+### VideoBench 0.2.1
+
+* The player badge shows the update number and short Git revision on the Labs site and in the staged Mac app. Downloads still identify their coordinated suite.
+* [Follow report findings](ANALYZERS.md#follow-a-finding) to the affected PID, packet or audio drift peak. Picture navigation requires a verified link. [Packet and picture check](tests/ui/transport-mac.cjs) · [Report navigation check](tests/ui/finding-navigation.cjs)
+* The browser encoder checks compatible phone formats and H.264 settings. Errors identify the step that stopped. [Generated recording checks](tests/ui/phone-encode.cjs)
+* A [private HTTPS player](tools/PAIRED-NOTES.md) can pair with Ollama. The [iOS target](desktop/ios/README.md) shares the Apple model bridge and is still in development.
+* From source, [queue variants](tools/VARIANT-QUEUE.md) on two workers, retry interrupted jobs and [archive verified files](tools/QUEUE-TAPE.md) for TapeDeck. [Recovery check](tests/queue/variants.py) · [Reopen check](tests/queue/tape.py)
+
 * **Show gaps** keeps the selected deck’s soundtrack playing through unpaired pictures. A frame pairing resumes without rewinding the audio. The soundtrack still stops at its actual end or the selected excerpt boundary. [Reproduce the check](tests/ui/gap-audio.cjs).
 
 * Install [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) on demand for local English report search. Use WebGPU when its result agrees with the WebAssembly check. Reopen verified weights from browser storage or remove the model. Measurements remain visible if setup fails.
-* Share the Apple model availability and ranking code between macOS 26 and iOS 26 targets. An iOS app is still planned.
+* Share the Apple model availability and ranking code between macOS 26 and iOS 26 targets. There is no App Store release yet.
 
 * File checks start enabled where applicable. [Analyzers](ANALYZERS.md#set-up-your-checks) previews a preset or typed goal before applying it. Choose VMAF during a comparison or add it from the report. Live inputs skip offline scoring.
 * **GSI 🇺🇸** separates report review from MPEG-TS pattern detection. Device checks show a result on each attempt. Local installs can [start a small Ollama model](ANALYZERS.md#use-ollama) with Docker or Podman and use it to choose a first finding.

@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// A packet position is a file coordinate. Only a verified original PES
+// mapping can take us from a recording to a picture in the current result.
+function nearby(event,job,result) {
+    const {clock,videoPID,service}=job;
+    const side=event.side==='a'?0:1;
+    const samples=result?.sequences?.[side];
+    if(!job.original || !clock || !samples?.length || clock.program!==service ||
+        clock.pid!==videoPID || clock.head!==(job.head??0))
+        return 'No verified picture map.';
+    if(event.pid!==videoPID) return 'Outside the selected video PID.';
+    const count=job.data.packets, bins=job.data.errors.length;
+    let nearest=null, distance=Infinity, tied=false;
+    // Include unpaired samples. Silently stepping past one to reach a
+    // matched pair would point at the wrong picture. Two fields can also
+    // refer to the same PES and make the nearest sample ambiguous.
+    for(const [i,sample] of samples.entries()) {
+        const point=clock.locate(sample,result.metadata?.[side]);
+        if(!point || point.packet>=count || Math.floor(point.packet*bins/count)!==event.bin) continue;
+        const delta=Math.abs(point.packet-event.packet);
+        if(delta<distance) {
+            distance=delta;
+            nearest={i,point};
+            tied=false;
+        } else if(delta===distance) tied=true;
+    }
+    if(!nearest) return 'No mapped picture in this interval.';
+    if(tied) return 'Several pictures are equally close.';
+    const field=side?'candidate':'reference';
+    const index=result.pairs.findIndex(pair=>pair[field]===nearest.i);
+    const {packet,pts}=nearest.point;
+    const label='Program '+service+' · nearest mapped sample '+(nearest.i+1)+
+        ' in this interval at packet '+packet+' · PTS '+pts+' (90 kHz).';
+    if(index<0) return label+' Unpaired.';
+    event.pair=index;
+    return label+' Pair '+(index+1)+' gives context only.';
+}
+
+// Like the packet map, count packets from zero after any excluded leading
+// bytes. Always give offsets from the start of the untrimmed recording.
+export function packetFinding(side,job,result,kind='mux') {
+    const data=job?.data;
+    if(!data || (side!=='a' && side!=='b')) return null;
+    const head=job.head??0;
+    if(kind==='tail') {
+        if(!data.tail_bytes) return null;
+        const packet=data.packets, byte=head+packet*188, pid=data.tailPID;
+        const label=pid==null?'PID unavailable':'PID '+pid;
+        return {side,kind,packet,byte,pid,bin:null,pair:null,
+            text:'Partial packet '+packet+' · byte '+byte+' · '+label+'. Excluded from picture links.'};
+    }
+    if(kind!=='mux') return null;
+    const peak=Math.max(...data.errors);
+    if(!peak) return null;
+    const bin=data.errors.indexOf(peak), hit=data.firstFaults[bin];
+    if(!hit) return null;
+    const byte=head+hit.packet*188;
+    const event={side,kind:hit.kind,pid:hit.pid,packet:hit.packet,byte,bin,pair:null};
+    const fault=hit.kind==='cc'?'continuity counter expected '+hit.expected+', saw '+hit.observed:
+        hit.kind==='tei'?'transport error flag set':hit.kind==='crc'?'table CRC failed':'malformed data';
+    event.text='First detection here at packet '+hit.packet+' · byte '+byte+' · PID '+hit.pid+
+        ' · '+fault+'. '+nearby(event,job,result);
+    return event;
+}

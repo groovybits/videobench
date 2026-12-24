@@ -344,6 +344,7 @@ export function createPacketMeter(size) {
     const packets=Math.floor(size/packet), tail_bytes=size%packet;
     const bins=()=>Array(96).fill(0);
     const result={packets,tail_bytes,programs:[],pids:[],bins:bins(),errors:bins(),
+        firstFaults:Array(96).fill(null),tailPID:null,
         cc:0,tei:0,duplicates:0,discontinuities:0,invalid:0,crc:0};
     const states=new Map(), partial=new Uint8Array(packet);
     // A per-packet PID index lets a new program select its own PCR window
@@ -352,10 +353,17 @@ export function createPacketMeter(size) {
     let barrier=0;
     let services=new Map(), tables=new Set(), transportId, pat;
     let received=0,index=0,bin=0,done=false,tracks=0,readable=false;
-    function fault(kind='invalid') {
+    function fault(kind='invalid',expected,observed) {
         barrier=index-1;
         result[kind]++;
         result.errors[bin]++;
+        // A corrupt mux can flag every packet. Keep just the first detection
+        // per graph interval, including the end packet of a split section.
+        if(!result.firstFaults[bin]) {
+            const event={kind,packet:index-1,pid:order[index-1]};
+            if(kind==='cc') Object.assign(event,{expected,observed});
+            result.firstFaults[bin]=event;
+        }
     }
     function section(pid,a) {
         if (sectionCRC(a)) return fault('crc');
@@ -469,7 +477,7 @@ export function createPacketMeter(size) {
             reset(s);
         } else if (s.last!==null && cc!==((s.last+Number(!!payload))&15)) {
             row.cc++;
-            fault('cc');
+            fault('cc',(s.last+Number(!!payload))&15,cc);
             reset(s);
         }
         s.last=cc;
@@ -526,6 +534,7 @@ export function createPacketMeter(size) {
             check(!done && received===size && index===packets,'The transport recording is incomplete.');
             done=true;
             check(!tail_bytes || partial[0]===0x47,'Missing sync byte at the incomplete final packet.');
+            if(tail_bytes>=3) result.tailPID=word(partial,1)&8191;
             check(readable,'No readable transport packets.');
             result.programs=[...services.values()].sort((a,b)=>a.program-b.program);
             result.pids.sort((a,b)=>a.pid-b.pid);

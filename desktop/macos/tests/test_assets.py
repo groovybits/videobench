@@ -2,6 +2,7 @@
 """Offline tests for the macOS resource packager, runnable on any host."""
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import runpy
 import shutil
@@ -22,10 +23,10 @@ class AssetTests(unittest.TestCase):
         self.work = Path(temp.name).resolve()
         self.dest = self.work / "Test App.app/Contents/Resources"
 
-    def stage(self, *args, root=ROOT, succeeds=True):
+    def stage(self, *args, root=ROOT, succeeds=True, revision=""):
         result = subprocess.run(
             [sys.executable, root / SCRIPT, *args], cwd=self.work,
-            capture_output=True, text=True,
+            capture_output=True, text=True, env={**os.environ, "VIDEOBENCH_REVISION": revision},
         )
         self.assertEqual(result.returncode == 0, succeeds, result.stdout + result.stderr)
 
@@ -54,6 +55,17 @@ class AssetTests(unittest.TestCase):
         self.assertEqual(builder["BUILD"], expected)
         self.assertTrue(builder["PREVIEW_ID"].endswith(".b" + builder["BUILD"].replace(".", "-")))
 
+    def test_batch_identity(self):
+        revision = "0123abcd" + "f" * 32
+        self.stage(self.dest, revision=revision)
+        version = json.loads((self.dest / MANIFEST).read_bytes())["upstreamUIVersion"]
+        html = (self.dest / "Web/lab/videobench/index.html").read_text()
+        self.assertIn(f'data-player-build="{version}+0123abcd"', html)
+        self.assertIn(f'>{version}+0123abcd</a>', html)
+        self.stage("--check", self.dest, revision=revision)
+        self.stage("--check", self.dest, revision="f"*40, succeeds=False)
+        self.stage("--check", self.dest, revision="not-a-pin", succeeds=False)
+
     def test_reproducible_from_clean_archive(self):
         self.stage(self.dest)
         (self.dest / "VideoBench.icns").write_bytes(b"separate native artwork")
@@ -67,7 +79,8 @@ class AssetTests(unittest.TestCase):
         self.assertFalse((root / "tools/__pycache__").exists())
         info = json.loads(manifest)
         suite = json.loads((root / "suite.json").read_bytes())
-        self.assertEqual(info["upstreamUIVersion"], suite["version"])
+        self.assertIn('data-player-build="' + info["upstreamUIVersion"] + '"',
+                      (root / "lab/videobench/index.html").read_text())
         self.assertEqual(info["browserMatcher"], suite["browser_matcher"])
         expected = []
         for path in sorted((root / "lab").rglob("*"), key=str):

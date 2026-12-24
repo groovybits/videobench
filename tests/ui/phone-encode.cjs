@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Generated MOV controls only. Run with Node, Playwright, Chrome and FFmpeg.
+// Synthetic inputs. Add --webkit for the phone-sized WebKit picker test.
 'use strict';
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {readFileSync,writeFileSync} = require('node:fs');
-const run = require('./local-player.cjs');
+const run = process.argv.includes('--webkit')?require('./phone-webkit.cjs'):require('./local-player.cjs');
 const ff = (...args) => execFileSync('ffmpeg',
     ['-nostdin','-n','-v','error','-filter_threads','1',...args], {timeout:90000,maxBuffer:4*1024**2});
 const probe = file => JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries',
@@ -61,6 +61,16 @@ run(async (page, fixture) => {
                 ['-c:v','libx264']),file);
         return file;
     }
+    function prores(name,hlg) {
+        const file=fixture(name+'.mov');
+        const color=hlg?'color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc':
+            'color_primaries=bt709:color_trc=bt709:colorspace=bt709';
+        ff('-f','lavfi','-i','testsrc2=s=640x360:r=60,format=yuv422p10le',
+            '-vf','settb=1/600,setpts=10*N+floor(N/2),setparams=range=tv:'+color,
+            '-enc_time_base:v','filter','-fps_mode','passthrough','-frames:v',String(count),
+            '-threads','2','-c:v','prores_ks','-profile:v','3','-movflags','write_colr',file);
+        return file;
+    }
     function transform(source, turn, name) {
         const file=fixture(name+'.mov');
         ff(...(turn==='mirror'?['-display_hflip']:['-display_rotation',String(turn)]),
@@ -84,34 +94,41 @@ run(async (page, fixture) => {
         const input=document.createElement('input');
         input.type='file'; input.hidden=true; input.id='phone-fixture'; document.body.append(input);
     });
-    async function encode(source, options={kbps:8000}, cancel=false) {
+    async function encode(source, options={kbps:8000}, cancel=false,limited=false) {
         await page.locator('#phone-fixture').setInputFiles(source);
-        return page.evaluate(async ({settings,cancel})=>{
+        return page.evaluate(async ({settings,cancel,limited})=>{
             const {encodeBrowser}=await import('./quick-encode.js');
             const file=document.getElementById('phone-fixture').files[0];
             const controller=new AbortController();
             const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(120000)]);
             let progress;
+            const stages=[], supported=VideoEncoder.isConfigSupported;
+            if (limited) VideoEncoder.isConfigSupported=async config=>{
+                if (config.codec==='avc1.42002a') throw new TypeError('Profile unavailable');
+                if (config.height>1280 || config.latencyMode==='quality') return {supported:false};
+                return supported.call(VideoEncoder,config);
+            };
             try {
                 const result=await encodeBrowser(file,settings,signal,(done,total)=>{
                     progress=[done,total];
                     if (cancel && done===1) controller.abort();
-                });
+                },(stage,detail)=>{if(stage==='preparing')stages.push(detail);});
                 const encoded=await new Promise((resolve,reject)=>{
                     const reader=new FileReader();
                     reader.onload=()=>resolve(reader.result.split(',')[1]);
                     reader.onerror=()=>reject(reader.error);
                     reader.readAsDataURL(result);
                 });
-                return {encoded,progress,type:result.type};
+                return {encoded,progress,type:result.type,stages};
             } catch (error) { return {error:error.message,errorName:error.name,progress}; }
-        },{settings:options,cancel});
+            finally { if (limited) VideoEncoder.isConfigSupported=supported; }
+        },{settings:options,cancel,limited});
     }
-    async function verify(source, turn, size, hlg=false) {
+    async function verify(source, turn, size, hlg=false, codec=hlg?'hevc':'h264') {
         const before=probe(source), [original]=before.streams, expected=clock(before);
         assert.equal(original.side_data_list.find(d=>d.rotation!=null)?.rotation,turn);
-        assert.equal(original.codec_name,hlg?'hevc':'h264');
-        assert.equal(original.pix_fmt,hlg?'yuv420p10le':'yuv420p');
+        assert.equal(original.codec_name,codec);
+        assert.equal(original.pix_fmt,codec==='prores'?'yuv422p10le':hlg?'yuv420p10le':'yuv420p');
         assert.deepEqual(tags(original),hlg?['tv','bt2020','arib-std-b67','bt2020nc']:['tv','bt709','bt709','bt709']);
         assert.equal(expected.length,count);
         assert(Math.abs((expected[2]-expected[1])-expected[1])>1000,'Fixture lost its variable clock');
@@ -119,7 +136,7 @@ run(async (page, fixture) => {
         assert(!result.error,result.error);
         assert.equal(result.type,'video/mp4');
         assert.deepEqual(result.progress,[count,count]);
-        const output=fixture(hlg?'out-hlg.mp4':'out-sdr.mp4');
+        const output=fixture(codec+(hlg?'out-hlg.mp4':'out-sdr.mp4'));
         writeFileSync(output,Buffer.from(result.encoded,'base64'),{flag:'wx'});
         const after=probe(output), [stream]=after.streams, actual=clock(after);
         assert.equal(after.streams.length,1);
@@ -143,6 +160,29 @@ run(async (page, fixture) => {
     assert(!stopped.encoded);
     await verify(translated(portrait,360),-90,[360,640]);
     await verify(transform(movie('hevc','3840x2160',true),90,'uhd'),90,[1080,1920],true);
+    for (const hlg of [false,true]) {
+        const source=prores('pro-'+hlg,hlg);
+        await verify(transform(source,-90,'pro-portrait-'+hlg),-90,[360,640],hlg,'prores');
+    }
+    // Test direct MP4 HEVC and the H.264 encoder fallback separately.
+    const hevc=movie('standard-hevc','1920x1080',true);
+    const mp4=fixture('rotated-hevc.mp4');
+    ff('-display_rotation','-90','-i',hevc,'-c','copy','-tag:v','hvc1',mp4);
+    const denied=await encode(mp4,{kbps:4000,width:1080,height:1920},false,true);
+    assert.match(denied.error,/No H.264 encoder accepted 1080 × 1920/);
+    const smaller=await encode(mp4,{kbps:4000},false,true);
+    assert(!smaller.error,smaller.error);
+    assert(smaller.stages.some(v=>v.includes('720 × 1280 · Auto fit · Low latency')));
+    const scaled=fixture('scaled.mp4');
+    writeFileSync(scaled,Buffer.from(smaller.encoded,'base64'),{flag:'wx'});
+    const after=probe(scaled);
+    assert.deepEqual([after.streams[0].width,after.streams[0].height],[720,1280]);
+    assert.deepEqual(rawTags(scaled),tags(probe(mp4).streams[0]));
+    const originalTimes=clock(probe(mp4));
+    assert.equal(after.frames.length,originalTimes.length);
+    assert(clock(after).every((t,i)=>Math.abs(t-originalTimes[i])<=1));
+    checkPixels(mp4,scaled,-90,count);
+    console.log('PASS HEVC MP4 with simulated encoder restrictions, explicit size refusal and automatic fit');
     const plain=fixture('untagged.mov');
     ff('-f','lavfi','-i','testsrc2=s=640x360:r=24','-frames:v','4','-c:v','libx264',plain);
     const copy=await encode(transform(plain,180,'upside-down'));
@@ -159,5 +199,13 @@ run(async (page, fixture) => {
     assert.match((await encode(movie('wide','3842x1080',false,2))).error,/size|bounds|3840|dimensions|limit/i);
     assert.match((await encode(avc,{kbps:4000,width:361,height:640})).error,/even|dimension/i);
     console.log('PASS SPS colors, cancellation, translated rotation and refusal of tilt, reflection, shift and invalid sizes');
+    const unknown=fixture('unsupported.mov'), dual=fixture('two-tracks.mov'), long=fixture('sixty.mov');
+    ff('-i',avc,'-c:v','mpeg4',unknown);
+    assert.match((await encode(unknown)).error,/recording uses mp4v/);
+    ff('-i',avc,'-map','0:v','-map','0:v','-c:v','copy',dual);
+    assert.match((await encode(dual)).error,/2 video tracks/);
+    ff('-f','lavfi','-i','color=s=64x36:r=60:d=61','-c:v','libx264','-preset','ultrafast',long);
+    assert.match((await encode(long)).error,/3660 frames.*about 60 s/);
+    console.log('PASS actionable codec, video track count and 60 fps duration failures');
     process.exitCode=0;
 });
