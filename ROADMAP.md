@@ -124,7 +124,9 @@ Keep a small starter set available immediately. Show size, duration, format and 
 
 ### Camera and screen inputs in 0.8.0
 
-**Planned for either tuner, A or B.** Choose a front or rear phone camera, a webcam in the browser or Mac app, or a screen, window or tab where supported. Ask for access only when selected. Preview with optional microphone or available system audio, then record a local clip for comparison or offline VMAF. Stopping should release the device. Test denied access, switching cameras, interrupted sharing and long sessions.
+**Browser preview on this branch** · Open **Tuner** on A or B. Pick a camera, window, tab or screen where the browser supports it. For sound, select the microphone or shared audio before **Start preview**. Give the browser permission, check the picture, then press **Record**. Press **Stop** to release the input and review the clip. **Save clip** keeps a local copy. **Load on A** or **Load on B** replaces that tape. Cancel keeps the previous tape.
+
+Use a secure origin. The recorder uses memory and stops near 256 MiB. The browser chooses a supported recording format. Playback and comparison depend on local decoding. A playable recording may still require a conversion before VMAF. Native Mac and phone capture remain separate work.
 
 ### Captions and teletext in 0.8.0
 
