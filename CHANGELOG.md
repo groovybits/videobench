@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.8.1 · Perception Studio 0.8.0
+
+- Open Record to check whether the source and chosen output work on this device. The panel distinguishes unsupported formats from checks that require decoding or a worker.
+
 ## Perception Studio 0.8.0
 
 - [Record a copy, compare it and reopen the experiment](INSTALL.md). This release brings the 0.7.1–0.7.23 player changes to the coordinated suite. See the [release notes](RELEASE-NOTES.md) for the browser, Mac, storage and file recovery changes.

@@ -9,6 +9,7 @@ require('./local-player.cjs')(async (page,file)=>{
         window.webkit={messageHandlers:{videoBenchCapture:{postMessage(message) {
             if(message.op==='modelAvailability' && Object.keys(message).length===1)return Promise.resolve('unsupported');
             const {op,requestId}=message;
+            if(op==='deliveryCapabilities') return Promise.resolve({encoders:['libx264'],pixelFormats:{libx264:['yuv420p']}});
             if(op==='openLiveInput') {
                 window.lastTuner=message.side;
                 return Promise.resolve(true);

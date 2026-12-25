@@ -344,6 +344,7 @@ async function run() {
         await click('encoder-open');
         await click('delivery-mode');
         await q('delivery-preset').selectOption({label:'QuickTime MOV · H.264 · Source'});
+        await q('encoder-preflight[data-state=ready]').waitFor();
         assert(await q('delivery-to-b').isEnabled(),await text('delivery-b-help'));
         await click('delivery-to-b');
         await q('delivery-feedback').filter({hasText:'Ready in B'}).waitFor({timeout:30000}).catch(async err=>{
@@ -439,6 +440,7 @@ async function run() {
         assert(await q('delivery-to-b').isDisabled());
         if (!await q('out-audio').isVisible()) await page.locator('#delivery-sound summary').click();
         await q('out-audio').selectOption('none');
+        await q('encoder-preflight[data-state=ready]').waitFor();
         assert(await q('delivery-to-b').isEnabled(),await text('delivery-b-help'));
         await click('delivery-to-b');
         await q('delivery-feedback').filter({hasText:'Ready in B'}).waitFor({timeout:30000});

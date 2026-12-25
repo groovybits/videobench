@@ -15,7 +15,7 @@ require('./local-player.cjs')(async (page,fixture)=>{
     const localFiles={a,b};
     let ready=false, scan=false, calls=0, last;
     const settings={localFiles,ready:()=>ready,pause:()=>{},hasScan:()=>scan,onSummary:value=>{last=value;}};
-    const {align}=await import('./engine/framealign.js?v=studio080');
+    const {align}=await import('./engine/framealign.js?v=studio081');
     const api=mountVmaf({...settings,match:async (samples,signal)=>{
       calls++;
       return align(...samples,{signal});

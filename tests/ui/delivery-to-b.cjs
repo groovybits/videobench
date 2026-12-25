@@ -59,6 +59,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('delivery-fit-b').click();
     assert.equal(await q('out-gop').inputValue(),'1');
     assert.equal(await q('out-bframes').inputValue(),'0');
+    await q('encoder-preflight[data-state=ready]').waitFor();
     assert(await replace.isEnabled(),await q('delivery-b-help').textContent());
     await preset.selectOption('1');
     assert(await replace.isDisabled());

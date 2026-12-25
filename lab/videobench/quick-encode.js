@@ -1014,7 +1014,7 @@ async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile)
             if (supported) return settings;
         }
     }
-    throw Error('No H.264 encoder accepted '+width+' × '+height+' at '+framerate.toFixed(1)+
+    throw new RangeError('No H.264 encoder accepted '+width+' × '+height+' at '+framerate.toFixed(1)+
         ' fps.'+(profile==='auto'?' Try a smaller size or a lower bitrate.':' Try Automatic profile or use FFmpeg.'));
 }
 
@@ -1118,17 +1118,94 @@ export async function encodeReviewCopy({canvas,events,endUs,draw,signal,sound,on
     return new File([output],'VideoBench-review.mp4',{type:output.type});
 }
 
-async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,container='mp4',profile='auto',
-    onVerified,copyAudio=true,onAudio,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review) {
-    signal?.throwIfAborted();
-    check(globalThis.isSecureContext && globalThis.VideoEncoder && globalThis.VideoFrame,
-        'H.264 encoding requires a secure browser with VideoEncoder and VideoFrame support.');
+function checkRecordingSource(file,deviceTake,review) {
+    check(globalThis.isSecureContext && globalThis.VideoEncoder?.isConfigSupported && globalThis.VideoFrame,
+        'H.264 encoding needs WebCodecs. Open the player over HTTPS or localhost in a supported browser, or use FFmpeg.');
     if (!review) {
         check(file instanceof File && file.size > 0, 'Choose a local MOV or MP4 file.');
         if (deviceTake) check(file.type==='video/mp4',
             'This browser recorded WebM. You can play and analyze it here. To encode to B, load an H.264 MP4 take.');
         check(file.size <= 256 * MiB, 'This file is '+Math.ceil(file.size/MiB)+' MiB. Choose a recording up to 256 MiB or use the Mac app.');
     }
+}
+
+// Share the actual decoder choice with Record. An unavailable native AVC
+// decoder can still use the local decoder for a supported movie.
+async function nativeRecording(file,deviceTake,copyAudio,signal,wait) {
+    if (/[.]mov$/i.test(file.name) || file.type==='video/quicktime' ||
+        !globalThis.VideoDecoder || !globalThis.EncodedVideoChunk) return null;
+    let track;
+    try { track=await wait(()=>readTrack(file,signal)); }
+    catch (error) {
+        signal.throwIfAborted();
+        if (error.message==='fragment' || error.message==='fragmented') {
+            check(deviceTake,'Use a non-fragmented MOV or MP4.');
+            track=await wait(()=>recordedAVC(file,signal,copyAudio));
+        } else if (!['display transform','dimensions','avc1','multiple payloads','sample bytes','edit list',
+            'nonzero start','trim or delay','presentation range'].includes(error.message))
+            throw new RangeError('Choose a complete MOV or MP4 with one video track ('+error.message+').');
+    }
+    if (track && !track.turn) {
+        try {
+            if ((await wait(()=>VideoDecoder.isConfigSupported(track.config))).supported) return track;
+        } catch(error) {
+            signal.throwIfAborted();
+            if (!(error instanceof TypeError) && error?.name!=='NotSupportedError') throw error;
+        }
+    }
+    return null;
+}
+
+function nativeClock(file,track,signal) {
+    const {codedWidth,codedHeight,description}=track.config;
+    check(dimensions(codedWidth,codedHeight) && [66,77,88,100].includes(description[1]),
+        'Choose an 8-bit H.264 video with even dimensions up to 1080p.');
+    return track.recording??videoClock(file,track.rows,signal);
+}
+
+function compressorRate({count,hz,ticks,deltas}) {
+    const nominal=count ? ticks/count : [...deltas].sort((a,b)=>a-b)[Math.floor(deltas.length/2)];
+    return Math.max(1,Math.min(60,hz/nominal));
+}
+
+// Metadata and capability queries only. No decoder, camera, worker or
+// encoder starts here. TS timing and the worker's upright raster require
+// actual pictures, so leave those checks to the recording itself.
+export async function inspectRecordingInput(file,{deviceTake,transport},signal) {
+    checkRecordingSource(file,deviceTake);
+    const track=!transport && await nativeRecording(file,deviceTake,false,signal,operation=>operation());
+    if (track) {
+        const clock=await nativeClock(file,track,signal);
+        return {source:'H.264 · WebCodecs decoder',width:track.config.codedWidth,
+            height:track.config.codedHeight,rate:compressorRate(clock)};
+    }
+    check(globalThis.Worker && globalThis.WebAssembly,
+        'This input needs the local decoder. Enable Web Workers and WebAssembly or use FFmpeg.');
+    if (transport) return {source:'Selected TS program · Local decoder'};
+    const clock=await phoneClock(file,signal);
+    return {source:codecs.get(clock.codec)+' · Local decoder',rate:compressorRate(clock)};
+}
+
+export async function checkRecordingEncoder(input,variants,signal) {
+    const sizes=[];
+    for (const {width,height,bitrate_kbps,sourceSize,profile='auto'} of variants) {
+        check(Number.isInteger(bitrate_kbps) && bitrate_kbps>=1 && bitrate_kbps<=20000,
+            'Choose a whole bitrate from 1 to 20,000 kb/s.');
+        check((width==null)===(height==null),'Set both dimensions or clear both for automatic sizing.');
+        const w=width??input.width,h=height??input.height;
+        if (!input.rate || !w || !h) return input.source+' · Picture size and H.264 settings checked during recording.';
+        check(dimensions(w,h),'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
+        const settings=await encoderSettings(w,h,bitrate_kbps*1000,input.rate,!sourceSize && width==null,
+            operation=>{signal.throwIfAborted();return operation();},profile);
+        sizes.push(settings.width+' × '+settings.height);
+    }
+    return input.source+' · H.264 encoder supports '+[...new Set(sizes)].join(' and ')+'.';
+}
+
+async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,container='mp4',profile='auto',
+    onVerified,copyAudio=true,onAudio,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review) {
+    signal?.throwIfAborted();
+    checkRecordingSource(file,deviceTake,review);
     check(Number.isInteger(kbps) && kbps >= 1 && kbps <= 20000, 'Choose a whole bitrate from 1 to 20,000 kb/s.');
     check(container==='mp4' || container==='mov','Choose MP4 or QuickTime MOV for browser recording.');
     check(profile==='auto' || avcProfiles.has(profile),'Choose Automatic, Baseline, Main or High for H.264.');
@@ -1165,32 +1242,12 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
 
     heartbeat();
     try {
-        let track, clock, picture, w, h, audio;
+        let clock, picture, w, h, audio;
         onStage('timing');
         const auto=!sourceSize && width==null && height==null;
-        // The AVC fast path understands only AVC in MP4. MOV and phones
-        // without a native decoder use the bounded local decoder directly.
-        const local=review || transport || originalPlanes || /[.]mov$/i.test(file.name) || file.type==='video/quicktime' ||
-            !globalThis.VideoDecoder || !globalThis.EncodedVideoChunk;
-        if (!local) try { track = await wait(() => readTrack(file, job)); }
-        catch (error) {
-            job.throwIfAborted();
-            if (error.message==='fragment' || error.message==='fragmented') {
-                if (!deviceTake) throw Error('Use a non-fragmented MOV or MP4.');
-                track=await wait(()=>recordedAVC(file,job,copyAudio));
-            } else if (!['display transform','dimensions','avc1','multiple payloads','sample bytes','edit list',
-                'nonzero start','trim or delay','presentation range'].includes(error.message))
-                throw Error('Choose a complete MOV or MP4 with one video track ('+error.message+').');
-        }
+        const track=review || transport || originalPlanes ? null :
+            await nativeRecording(file,deviceTake,copyAudio,job,wait);
         const {rows,config}=track || {};
-        let nativeDecode=false;
-        if (track && !track.turn) {
-            try { nativeDecode=(await wait(()=>VideoDecoder.isConfigSupported(config))).supported; }
-            catch(error) {
-                job.throwIfAborted();
-                if (!(error instanceof TypeError) && error?.name!=='NotSupportedError') throw error;
-            }
-        }
         if (review) {
             clock=review.clock;
             if (review.sound) {
@@ -1198,7 +1255,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 audio=await wait(()=>reviewSound(review.sound,clock,job));
             }
         }
-        else if (!nativeDecode) {
+        else if (!track) {
             const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio074',import.meta.url),{type:'module'});
             if (transport) {
                 onStage('timing','Reading the selected TS video');
@@ -1231,9 +1288,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         } else {
             w=config.codedWidth;
             h=config.codedHeight;
-            check(dimensions(w,h) && [66,77,88,100].includes(config.description[1]),
-                'Choose an 8-bit H.264 video with even dimensions up to 1080p.');
-            clock=track.recording??await wait(()=>videoClock(file,rows,job));
+            clock=await wait(()=>nativeClock(file,track,job));
         }
         // The worker returns upright pictures. Source keeps the displayed raster
         // exactly, even when Auto would shrink it to fit this device.
@@ -1244,12 +1299,11 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         check(dimensions(width,height), 'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
         const {order, deltas, hz, range709} = clock;
         const count=worker ? clock.count : order.length;
-        const nominal=worker ? clock.ticks/count : [...deltas].sort((a,b)=>a-b)[Math.floor(count/2)];
         // This is only a compressor hint. The muxer uses every original interval.
         const colorProfile=picture?.hlg ? '8-bit HLG base layer' :
             picture?.assumed ? 'Assumed limited BT.709' : 'BT.709';
         onStage('preparing',picture ? width+' × '+height+' · '+colorProfile : '');
-        const settings=await encoderSettings(width,height,kbps*1000,Math.max(1,Math.min(60,hz/nominal)),auto,wait,profile);
+        const settings=await encoderSettings(width,height,kbps*1000,compressorRate(clock),auto,wait,profile);
         const smaller=width!==settings.width || height!==settings.height;
         const realtime=settings.latencyMode==='realtime';
         ({width,height}=settings);
