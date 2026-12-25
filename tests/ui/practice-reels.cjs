@@ -10,8 +10,8 @@ require('./local-player.cjs')(async page=>{
         .map(r=>new URL(r.name).pathname.split('/').pop()).filter(n=>/^demo-.*\.js$/.test(n)).sort());
     await done();
     await click('show-signals');
-    await page.waitForFunction(()=>document.querySelectorAll('#signal-grid canvas[data-ready]').length===13);
-    for (const [value,count] of [['ts',3],['timing',3],['picture',7],['all',13]]) {
+    await page.waitForFunction(()=>document.querySelectorAll('#signal-grid canvas[data-ready]').length===17);
+    for (const [value,count] of [['ts',3],['timing',6],['picture',8],['all',17]]) {
         await page.locator('#signal-filters [value='+value+']').click();
         assert.equal(await page.locator('#signal-grid button:visible').count(),count);
         assert.equal(await page.locator('#signal-grid button[aria-pressed=true]:visible').count(),1);

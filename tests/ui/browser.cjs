@@ -11,6 +11,10 @@ const media = 'https://clips.example.org/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
   'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js',
+  'demo-express-master.js', 'demo-express.js', 'signal-express.webp',
+  'demo-lanterns-master.js', 'demo-lanterns.js', 'signal-lanterns.webp',
+  'demo-orbit-master.js', 'demo-orbit.js', 'signal-orbit.webp',
+  'demo-pulse-master.js', 'demo-pulse.js', 'signal-pulse.webp',
   'demo-river-master.js', 'demo-river.js', 'demo-avocets-master.js', 'demo-avocets.js',
   'signal-river.webp', 'signal-avocets.webp',
   'demo-lineart-master.js', 'demo-lineart.js', 'demo-shadows-master.js',
@@ -79,7 +83,9 @@ async function run(test, options = {}) {
           .replace(/^((?:transport|ratings|preview|result-store|sync|console)\.js|console\.css)\?v=studio0712$/, '$1')
           .replace(/^((?:bench|tape-text|quick-encode)\.js)\?v=studio0711$/, '$1')
           .replace(/^(scopes\.js)\?v=studio0713$/, '$1')
-          .replace(/^(bench\.js)\?v=studio0714$/, '$1')
+          .replace(/^(bench\.js)\?v=studio0717$/, '$1')
+          .replace(/^(quality\.js)\?v=studio0716$/, '$1')
+          .replace(/^(quick-encode\.js)\?v=studio0715$/, '$1')
           .replace(/^((?:bench|console|sync|preview|quality|quick-score|tools|cadence|engine\/framealign|engine\/worker)\.js|cadence\.css|engine\/framealign\.wasm)\?v=studio079$/, '$1')
           .replace(/^((?:bench|scopes)\.js|console\.css)\?v=studio078$/, '$1')
           .replace(/^((?:console|tape-text)\.js)\?v=studio077$/, '$1')

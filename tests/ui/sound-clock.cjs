@@ -20,9 +20,9 @@ function setup(times) {
         get currentTime(){return this.time}
         set currentTime(t){this.time=t;seeks.push(t)}
     };
-    const transport=vm.runInNewContext(src.slice(src.indexOf('export function transport')).replace('export ','')+'\ntransport',{
+    const transport=vm.runInNewContext(src.slice(src.indexOf('export function transport')).replaceAll('export ','')+'\ntransport',{
         document:{getElementById:element,querySelector:element,addEventListener(){}},window:element(),
-        macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
+        deckSignals:()=>({preview(){}}),macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
         Audio:audio,URL:{createObjectURL:()=>''},performance:{now:()=>time},
         playbackFrame:fn=>{step=fn;return ()=>{step=null}},
     });

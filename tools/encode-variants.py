@@ -268,7 +268,7 @@ def measure(path, seconds, start=0, *, cache=None):
     if cache is not None and key in cache:
         return cache[key]
     data = json.loads(run('ffprobe', '-v', 'error', *INPUT, '-select_streams', 'V:0',
-                          '-show_entries', 'stream=codec_name,profile,level,has_b_frames,pix_fmt,width,height,time_base,'
+                          '-show_entries', 'stream=codec_name,profile,level,has_b_frames,pix_fmt,color_range,width,height,time_base,'
                           'start_time,duration,nb_frames,avg_frame_rate,r_frame_rate', '-of', 'json', str(path)).stdout)
     stream = data['streams'][0]
     fields = 'stream=codec_type,codec_name,sample_rate,channels,start_time,duration,bit_rate:stream_tags=language'
@@ -301,7 +301,8 @@ def measure(path, seconds, start=0, *, cache=None):
     end = duration if seconds == 'end' else min(duration, (start + seconds) * 1_000_000)
     info = dict(sha256=sha, bytes=path.stat().st_size, codec=stream['codec_name'],
                 profile=stream.get('profile'), level=stream.get('level'), reorder_delay=stream.get('has_b_frames'),
-                pixel_format=stream['pix_fmt'], width=stream['width'], height=stream['height'],
+                pixel_format=stream['pix_fmt'], color_range=stream.get('color_range'),
+                width=stream['width'], height=stream['height'],
                 time_base=stream['time_base'], duration_us=duration,
                 avg_frame_rate=stream['avg_frame_rate'], r_frame_rate=stream['r_frame_rate'],
                 indexed_pictures=int(stream['nb_frames']) if 'nb_frames' in stream else None,
@@ -422,8 +423,16 @@ def encode_receipt(spec, master, output, start, seconds):
     add('Rate', f'{target} kb/s' if target else f'CRF {spec.crf}', crf or bitrate,
         f'{rate:.1f} kb/s file average' if rate is not None else 'File rate unavailable', 'info')
     add('Preset', spec.preset, option('-preset', spec.preset), 'Not stored in the video stream', 'info')
-    require(output['pixel_format'] == spec.pixel_format, 'Output pixel format')
-    add('Pixel format', spec.pixel_format, option('-pix_fmt', spec.pixel_format), output['pixel_format'])
+    # FFprobe can spell full-range 8-bit YUV as yuvj420p, etc. Accept
+    # only the corresponding layout when both files signal full range.
+    # Keep the actual probe value on the manifest and in the receipt.
+    observed = output['pixel_format']
+    full = master.get('color_range') == output.get('color_range') == 'pc'
+    aliases = {'yuvj420p': 'yuv420p', 'yuvj422p': 'yuv422p', 'yuvj444p': 'yuv444p'}
+    require(observed == spec.pixel_format or (full and aliases.get(observed) == spec.pixel_format),
+            'Output pixel format')
+    add('Pixel format', spec.pixel_format, option('-pix_fmt', spec.pixel_format),
+        observed + (' (full range)' if full else ''))
 
     size = (spec.width or master['width'], spec.height or master['height'])
     require(all(type(n) is int and n > 0 for n in (output['width'], output['height']))

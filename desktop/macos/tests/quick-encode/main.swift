@@ -119,14 +119,7 @@ func checkFullSweep() throws {
 }
 try checkFullSweep()
 
-func checkProgram() throws {
-    let multiplex = tools.deletingLastPathComponent().appendingPathComponent("programs.ts")
-    let copies = try TransportMovie.prepare([multiplex], task:VMAFJob(), choose:{ _,choices in
-        precondition(choices.count == 3)
-        return choices.firstIndex { $0.hasPrefix("Program 1 ·") }
-    })
-    let pick = copies[0]
-    precondition(pick.recording?.program == 1 && pick.recording?.pid == 257 && !pick.isPreviewProxy)
+func checkBalanced(_ pick: Pick, camera: Bool) throws -> Int {
     let settings = try QuickEncodes.settings(["schema":"videobench.sweep.v1","seconds":"end",
         "variants":[["crf":22,"preset":"fast","max_gop":48]]] as [String:Any])
     let batch = try QuickEncodes()
@@ -135,13 +128,47 @@ func checkProgram() throws {
     let receipt = files[0]["receipt"] as! [String:Any]
     let rows = receipt["rows"] as! [[String:String]]
     precondition(rows[1]["requested"] == "CRF 22" && rows[6]["resolved"] == "-g 48")
+    if camera {
+        precondition(rows[3]["observed"]?.hasSuffix("(full range)") == true &&
+                     rows[4]["observed"] == "640x360" && rows[5]["status"] == "match")
+    }
     let reader = try MovieReader(url:batch.files[0].url, startUs:0, endUs:2_000_000, width:64, height:36)
     var count = 0
     while try reader.next() != nil { count += 1 }
-    precondition(count == 16)
-    print("PASS native first program from three-service TS, encoded and decoded 16 pictures")
+    precondition(count == (camera ? 59 : 16))
+    return count
 }
-try checkProgram()
+
+func checkTake() throws {
+    let root = tools.deletingLastPathComponent()
+    let bytes = try Data(contentsOf:root.appendingPathComponent("take.mp4"))
+    let take = CameraTake(["op":"startTake","side":"a","kind":"camera",
+                           "stamp":1_764_081_234_567,"size":bytes.count], in:root)!
+    for offset in stride(from:0, to:bytes.count, by:CameraTake.chunkSize) {
+        try take.append(["op":"appendTake","token":take.token,"offset":offset,
+                         "data":bytes.dropFirst(offset).prefix(CameraTake.chunkSize).base64EncodedString()])
+    }
+    let pick = take.selected(["op":"select","side":"a","source":"take","token":take.token])!
+    _ = try checkBalanced(pick, camera:true)
+    let original = try Data(contentsOf:pick.url)
+    precondition(original == bytes && pick.current)
+    print("PASS full-range camera take on A, Balanced to B, original intact and 59 pictures decoded")
+}
+try checkTake()
+
+func checkProgram(_ program: Int) throws {
+    let multiplex = tools.deletingLastPathComponent().appendingPathComponent("programs.ts")
+    let copies = try TransportMovie.prepare([multiplex], task:VMAFJob(), choose:{ _,choices in
+        precondition(choices.count == 3)
+        return choices.firstIndex { $0.hasPrefix("Program \(program) ·") }
+    })
+    let pick = copies[0]
+    precondition(pick.recording?.program == program && pick.recording?.pid == program*256+1 && !pick.isPreviewProxy)
+    let count = try checkBalanced(pick, camera:program == 2)
+    print("PASS native program \(program) from three-service TS, encoded and decoded \(count) pictures")
+}
+try checkProgram(1)
+try checkProgram(2)
 for (tag, expected) in [("quick-space","336 MiB"), ("quick-limit","48 MiB")] {
     let code = Data(("framealign: " + tag + "\n").utf8)
     precondition(VMAFJob.Failure.fromCLI(code, exitCode:1).message.contains(expected))

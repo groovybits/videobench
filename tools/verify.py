@@ -16,6 +16,10 @@ ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobenc
           'videobench-preview-v3.jpg', 'videobench-preview-v4.jpg']
 APP = [
     'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'lab-card.webp', 'scopes.js', 'feed.js', 'quality.js',
+    'demo-express-master.js', 'demo-express.js', 'signal-express.webp',
+    'demo-lanterns-master.js', 'demo-lanterns.js', 'signal-lanterns.webp',
+    'demo-orbit-master.js', 'demo-orbit.js', 'signal-orbit.webp',
+    'demo-pulse-master.js', 'demo-pulse.js', 'signal-pulse.webp',
     'demo-river-master.js', 'demo-river.js', 'demo-avocets-master.js', 'demo-avocets.js',
     'signal-river.webp', 'signal-avocets.webp',
     'demo-lineart-master.js', 'demo-lineart.js', 'demo-shadows-master.js',

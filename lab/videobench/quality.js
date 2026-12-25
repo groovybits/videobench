@@ -818,7 +818,7 @@ async function demoPair(pair) {
   return true;
 }
 
-export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,match,onSummary,seekTime,clockOrigin=()=>0}) {
+export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,match,onSummary,onManual,seekTime,clockOrigin=()=>0}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -936,8 +936,9 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     el('cancel').hidden=kind!=='busy';
     el('details').title=msg;
     const done=kind==='success', uncertain=kind==='busy' && !pair;
+    const stopped=/missing.*tag|tag.*missing|confirm.*709|untagged/i.test(msg)?'Missing color tags':'Stopped · See details';
     phase.textContent=done?'NEG · '+report.data.count+' pairs':
-      pair?'Scoring':kind==='error'?'Stopped · See details':msg;
+      pair?'Scoring':kind==='error'?stopped:msg;
     value.textContent=done?report.data.series.find(r=>r.key==='neg').mean.toFixed(2):
       pair?(Number(pair[1])-1)+'/'+pair[2]:kind==='error'?'Retry ↗':'';
     level.classList.toggle('waiting',uncertain);
@@ -947,7 +948,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     status.hidden=false;
     status.textContent=msg;
     stage.hidden=done;
-    if (!done) stage.textContent='VMAF · '+(kind==='error'?'Stopped · See details':msg)+' ↗';
+    if (!done) stage.textContent='VMAF · '+(kind==='error'?stopped:msg)+' ↗';
     if(kind==='busy') inspect.textContent='Scoring in progress';
   }
   el('details').onclick=()=>{
@@ -967,7 +968,17 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       meter.value=Number(pair[1])-1;
     } else meter.removeAttribute('value');
     el('state').textContent=msg;
-    if(kind==='busy'||kind==='success'||kind==='error') indicate(kind,msg,pair);
+    if(kind==='queued'||kind==='busy'||kind==='success'||kind==='error') indicate(kind,msg,pair);
+  }
+  const queued=()=>!strip.hidden && strip.dataset.state==='queued';
+  function queue(waiting) {
+    if (operation || waiting===queued()) return;
+    if (waiting) note('Queued · after picture matching','queued');
+    else {
+      hideStrip();
+      note(helpText());
+    }
+    sync();
   }
   const scanLimit='VMAF measures progressive originals. Set both deinterlace controls to Off in Cadence.';
   const inspect=el('inspect');
@@ -1057,8 +1068,8 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     assume.disabled=!!operation;
     run.hidden=!!operation || !!report?.archived;
     run.textContent=report?'Score again':feedback.dataset.state==='error'?'Retry VMAF':'Run VMAF';
-    run.disabled=!!operation || !complete() || hasScan();
-    el('choose').disabled=!!operation || hasScan();
+    run.disabled=!!operation || queued() || !complete() || hasScan();
+    el('choose').disabled=!!operation || queued() || hasScan();
     el('stop').hidden=!operation;
   }
   function cancel() {
@@ -1071,7 +1082,12 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     indicate('ready','Cancelled');
     overview();
   }
-  assume.onchange=()=>{cancel();hideStrip();present(null);note(helpText());sync();};
+  assume.onchange=()=>{
+    cancel();
+    if (!queued()) {hideStrip();note(helpText());}
+    present(null);
+    sync();
+  };
   function changed() {
     preview=null;
     revision++;
@@ -1085,10 +1101,23 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       sync();
     }
   }
+  // The player only passes a saved assumption for an exact in-memory pair.
+  // Never enable it for another file or an unverified, imported preview.
+  function recall(assume709=false) {
+    if (operation || !ready() || !complete() || hasScan()) return;
+    const before=assume.checked;
+    if (assume709) assume.checked=true;
+    const entry=cached();
+    if (!entry) { assume.checked=before; return; }
+    present(entry);
+    note('Saved score for these files','success');
+    sync();
+  }
   async function evaluate(input,guard) {
     // Automatic jobs live in the monitor. They never open or focus a dialog.
     const inline=!!guard;
     if (operation || (!inline && !view.open)) return;
+    if (!inline) onManual?.();
     const job={native:!!desktop && !input,controller:new AbortController()}, pair=[localFiles.a,localFiles.b];
     const current=()=>operation===job && (inline || view.open) && localFiles.a===pair[0] && localFiles.b===pair[1] && (!guard || guard());
     job.inline=inline;
@@ -1218,7 +1247,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     present(entry);
     const retry=strip.dataset.state==='error' && !strip.hidden;
     if(retry) el('options').open=/missing.*tag|tag.*missing|confirm.*709|untagged/i.test(el('state').textContent);
-    else note(entry ? (complete()?'Both file digests match · Full clips':'Report only · No source files verified') : helpText());
+    else if (!queued()) note(entry ? (complete()?'Both file digests match · Full clips':'Report only · No source files verified') : helpText());
     sync();
     view.showModal();
     view.scrollTop=0;
@@ -1229,16 +1258,20 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   // across every await. Share manual scoring, cancellation and digest checks.
   async function runAfterCompare() {
     try {
-      if (view.open || operation || !ready() || hasScan() || !complete()) return false;
+      if (operation || !ready() || hasScan() || !complete()) return false;
       const {a,b}=localFiles;
-      if (![a,b].every(f=>f instanceof File && f.size>0 && f.size<=256*1024**2)) return false;
+      if (![a,b].every(f=>f instanceof File && f.size>0 && f.size<=256*1024**2)) {
+        note('VMAF stopped. Choose two nonempty recordings up to 256 MiB each.','error');
+        sync();
+        return false;
+      }
       const grants=desktop ? [selected.a,selected.b] : null;
       const rev=revision, settings=key();
       const guard=()=>rev===revision && localFiles.a===a && localFiles.b===b &&
         (!grants || (selected.a===grants[0] && selected.b===grants[1])) &&
         ready() && !hasScan() && key()===settings;
       if (grants && cached() && !(await Promise.all(grants)).every(Boolean)) return false;
-      if (!guard() || view.open || operation) return false;
+      if (!guard() || operation) return false;
       const entry=cached();
       present(entry);
       if (entry) note('Saved score for these files','success');
@@ -1249,9 +1282,12 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     }
   }
   el('open').onclick=()=>open();
-  el('close').onclick=()=>{cancel();view.close();};
+  // Looking at the dialog during matching must neither drop a queued job
+  // nor cancel its inline worker on close. Stop still cancels either route.
+  const closeManual=()=>{if (!operation?.inline) cancel();};
+  el('close').onclick=()=>{closeManual();view.close();};
   el('cancel').onclick=el('stop').onclick=cancel;
-  view.oncancel=cancel;
+  view.oncancel=closeManual;
   view.addEventListener('close',()=>{if (!view.open && !operation?.inline) cancel();});
   window.addEventListener('pagehide',changed);
   run.onclick=()=>evaluate(null);
@@ -1336,7 +1372,8 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   function resetInline() {
     preview=null;
     if(operation?.inline) cancel();
+    queue(false);
     hideStrip();
   }
-  return {changed,open,runAfterCompare,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline,track,traces,frameScores};
+  return {changed,open,busy:()=>!!operation,queue,recall,runAfterCompare,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline,track,traces,frameScores};
 }

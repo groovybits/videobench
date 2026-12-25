@@ -1,5 +1,17 @@
 # Perception Studio changes
 
+## VideoBench 0.7.17 · Perception Studio 0.7.0
+
+- Open [Test Signals](DEMO.md#four-diagnostic-tapes) to compare a 24 to 30 fps conversion, a twelve-frame freeze, a stereo channel swap and lost shadow detail. Each tape includes a master you can encode.
+
+## VideoBench 0.7.16 · Perception Studio 0.7.0
+
+- Switching encodes restores the saved VMAF reading and graph position. Opening VMAF during comparison keeps the comparison running. You can also turn on scoring after analysis. Repeating analysis on the same tapes keeps your question. Changing the tapes clears answers from the previous comparison.
+
+## VideoBench 0.7.15 · Perception Studio 0.7.0
+
+- Use a stopped camera take on A and record a copy on B. The Mac encoder accepts full-range 4:2:0 camera pictures. Supported fragmented H.264 camera takes in the web player keep their frame times and produce a video-only copy. Keep the original take for sound.
+
 ## VideoBench 0.7.14 · Perception Studio 0.7.0
 
 - **TapeDeck → Open delivery** shows the average bitrate of each continuous TS recording. Select a recording to compare it with the HLS average and peak. The TS calculation uses the full file size over the video duration, including audio and transport overhead.

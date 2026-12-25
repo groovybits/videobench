@@ -11,6 +11,7 @@ function setup(side, start = 0, firstGap = 2, seek = false, opening = false) {
     let now = 0, tick, position;
     const element = () => ({
         setAttribute(){}, add(){}, append(){}, dispatchEvent(){},
+        nextElementSibling:{textContent:''}, firstElementChild:{style:{}}, removeAttribute(){},
         querySelector:element, replaceChildren(){}, dataset:{}, classList:{remove(){}},
         addEventListener(name, fn){ this[name] = fn; if (this.id) keys[this.id] = this; }
     });

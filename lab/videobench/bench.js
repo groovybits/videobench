@@ -14,7 +14,7 @@ import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0712';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio0712';
-import { mountVmaf } from './quality.js?v=studio079';
+import { mountVmaf } from './quality.js?v=studio0716';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -99,12 +99,12 @@ function previewOnLoad() {
         sides.some(k=>packetOnly[k] && !files[k]) || (!files.a && !files.b)) return;
     // Editing the analyzer selection must not discard a pending comparison.
     // Keep it cancellable by a deck change or an explicit opt-out.
-    if (extraOptions.open) { previewDeferred=true; return; }
+    if (extraOptions.open || $('vmaf-view').open) { previewDeferred=true; return; }
     if (document.querySelector('dialog[open]')) return;
     const solo=!files.a || !files.b;
     previewTimer=setTimeout(()=>{
         previewTimer=undefined;
-        if (extraOptions.open) { previewDeferred=true; return; }
+        if (extraOptions.open || $('vmaf-view').open) { previewDeferred=true; return; }
         if (task || result || movie || (!desktop && document.hidden) ||
             document.querySelector('dialog[open]') || !$('auto-preview').checked) return;
         void run(false,solo,null,true);
@@ -243,6 +243,10 @@ for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b','inspect
     'saved-results','vmaf-open','vmaf-inspect','show-tapes','show-signals']) {
     const key=$(id);
     key.addEventListener('click',event=>{
+        // Checking the progress of a queued score must not cancel the
+        // picture comparison that the score is waiting for.
+        if ((id==='vmaf-open' || id==='vmaf-inspect') && (task?.comparing || previewTimer!==undefined) &&
+            (includeScore || queueVmaf.checked) && !queueVmaf.disabled) return;
         if (interruptPreview(()=>key.click())) event.stopImmediatePropagation();
     },true);
 }
@@ -256,7 +260,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio0711');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio0715');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -783,7 +787,7 @@ function markComplete(settings, votes, parked=false) {
 }
 // Only for a validated saved result and the selected original files. Keep
 // navigation and CSV in the same display path as a freshly finished run.
-function showComparison(snapshot,parked=false) {
+function showComparison(snapshot,parked=false,assume709=false) {
     const data=snapshot?.result;
     if (task || !comparisonFiles() || !data || data.partial.some(Boolean) || data.tones ||
         data.metadata.some(m=>!m || m.remote) || !sameComparison(data,snapshot)) return false;
@@ -791,6 +795,9 @@ function showComparison(snapshot,parked=false) {
     result=data;
     $('split').value=snapshot.split;
     present(false,data.skipped,data.truncated,data.seek,data.identical,data.partial);
+    // Repaint the verified score before seeking, even if Report or VMAF
+    // is already active and no tab activation event will be sent.
+    vmaf.recall(assume709);
     if (data.pairs.length) visit(snapshot.position);
     else {
         result.positions=snapshot.positions.slice();
@@ -831,7 +838,8 @@ function parkVariant() {
         });
         snapshot.result={...result,sequences:saved};
     }
-    item.saved={snapshot, pixels, files:completed.files, blob:files.b, gap:gapCursor(), reviewCopy:reviewCopy.snapshot()};
+    item.saved={snapshot, pixels, files:completed.files, blob:files.b, gap:gapCursor(),
+        assume709:$('vmaf-assume').checked, reviewCopy:reviewCopy.snapshot()};
 }
 async function unpackVariant({snapshot,pixels},signal) {
     const sequences=[];
@@ -897,7 +905,7 @@ async function switchVariant(index,automatic=false) {
                 task=null;
             }
             files.b=saved.blob;
-            if (showComparison(snapshot,true)) {
+            if (showComparison(snapshot,true,saved.assume709)) {
                 resumeGap(saved.gap);
                 reviewCopy.restore(saved.reviewCopy);
                 item.saved=null;
@@ -1672,6 +1680,7 @@ if (desktop) {
 }
 // The phone shell has a notes-only bridge. Mac keeps one-tap network
 // access alongside local MP4 takes. No device is requested on open.
+const deviceTakes=new WeakSet();
 const deviceInput=!!(window.isSecureContext && window.MediaRecorder?.isTypeSupported &&
     (navigator.mediaDevices?.getUserMedia || navigator.mediaDevices?.getDisplayMedia) &&
     (desktop ? MediaRecorder.isTypeSupported('video/mp4') : !nativeNotes));
@@ -1693,6 +1702,7 @@ for (const side of sides) {
             const available=()=>!task && !key.hidden && !key.disabled && current===deckId[side];
             openCamera(side,validSize,file=>{
                 if (desktop) acceptedTakes.add(file);
+                else deviceTakes.add(file);
                 select(side,[file]);
                 queueMicrotask(previewOnLoad);
             },desktop,available);
@@ -1725,7 +1735,13 @@ for (const key of ['audio','ai','mux','vmaf']) {
         if (key==='vmaf') {
             tsQueue.checked=queueVmaf.checked;
             dismissQuality();
-            if (queueVmaf.checked) extraRun?.startScore();
+            if (task?.comparing) vmaf.queue(queueVmaf.checked && !queueVmaf.disabled);
+            else if (queueVmaf.checked && !queueVmaf.disabled && !task) {
+                if (extraRun) extraRun.startScore(true);
+                else if (result && !result.reason && scoreFile('a') && scoreFile('b') && !vmaf.summary())
+                    void scoreComparison(result);
+                else if (!result && previewTimer===undefined && !previewDeferred) queueScannedPair();
+            }
         }
     });
 }
@@ -1776,7 +1792,7 @@ function queueScannedPair() {
     if (desktop || !sides.some(side=>packetOnly[side]) || !queueVmaf.checked ||
         queueVmaf.disabled || task || fromURL.a || fromURL.b || !comparisonFiles() ||
         sides.some(side=>recordings[side] && !muxReadings[side]?.packets) ||
-        document.querySelector('dialog[open]')) return;
+        document.querySelector('dialog[open]:not(#options-view)')) return;
     const pair=localFiles;
     if (scoredScan && scoredScan.a===pair.a && scoredScan.b===pair.b) return;
     scoredScan={...pair};
@@ -2498,36 +2514,49 @@ function updateOverview() {
 }
 // This panel keeps only the latest exchanges in the current page. Each
 // model request still contains just one question and the measured report.
-function resetChat() {
+function clearGuideEvidence() {
+    // Links, sample indices and suggested checks belong to a specific run.
+    $('gi-turns').querySelectorAll('.gi-sources').forEach(row=>row.remove());
     $('gi-references').querySelector('.gi-sources')?.remove();
+    $('gi-evidence').hidden=true;
+    $('gi-notes').replaceChildren();
+    findingPlan.clear();
+}
+function resetChat() {
+    clearGuideEvidence();
     $('gi-answer').hidden=$('gi-previous').hidden=$('gi-history').hidden=true;
     $('gi-history').replaceChildren();
     $('gi-updated').hidden=true;
     $('gi-history-toggle').setAttribute('aria-expanded','false');
     for (const id of ['gi-advice','gi-status','gi-prompt','gi-from']) $(id).textContent='';
-    $('gi-evidence').hidden=true;
-    $('gi-notes').replaceChildren();
-    findingPlan.clear();
 }
-// Changing the recording invalidates the whole conversation. Finishing
-// another analyzer on the same recording only adds evidence for the next turn.
-let answerFacts=null;
+// A measurement can disappear temporarily during reanalysis. Keep the
+// conversation only while both source identities and program choices match.
+// Filenames, timestamps and equal readings cannot establish that identity.
+let answerFacts=null, guideInputs=null;
 function refreshGuide(newReport=false) {
     const unavailable=!trial.saved && !result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
-    if (newReport || unavailable) {
+    const inputs=sides.map(s=>localFiles[s] || recordings[s]?.file || files[s]);
+    const changed=!guideInputs || sides.some((s,i)=>guideInputs.files[i]!==inputs[i] || guideInputs.ids[s]!==deckId[s]);
+    if (changed) guideInputs={files:inputs,ids:{...deckId}};
+    const reset=changed || newReport || unavailable;
+    if (reset) {
         clearExternalReview();
         ++reportRevision;
         stopWriting();
+    }
+    if (changed || (reset && !inputs.some(Boolean))) {
         ++guideRevision;
         guideJob?.abort();
         resetChat();
         answerFacts=null;
         $('gsi-question').value='';
-    } else if (answerFacts!==null) {
-        $('gi-updated').hidden=answerFacts===reportFacts(readings());
+    } else {
+        if (reset) clearGuideEvidence();
+        if (answerFacts!==null && !unavailable) $('gi-updated').hidden=answerFacts===reportFacts(readings());
     }
     $('gi-review').hidden=unavailable;
-    refreshWritingTools(newReport || unavailable);
+    refreshWritingTools(reset);
     if (!unavailable) localService?.cancelTest();
     guideIdle();
     updateComposer();
@@ -2604,6 +2633,7 @@ function openFinding({tab,side,kind,pair,anchor}) {
     focus.scrollIntoView({block:'nearest'});
 }
 async function explainReadings(event,rev,signal,question) {
+    const revision=reportRevision;
     const items=[], links=[];
     const add=(tab,text,action)=>{items.push(text);links.push({tab,...action});};
     const q=vmaf.summary();
@@ -2740,11 +2770,12 @@ async function explainReadings(event,rev,signal,question) {
         ($('prompt-task').value===draftPost?'Post draft · Review before sharing':'Answer · '+style):
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
+    $('gi-advice').hidden=false;
+    if (revision!==reportRevision) return;
     if ((written || joint) && !signal.aborted) linkSources($('gi-reference-label'),evidence);
     $('gi-evidence').hidden=!items.length && !$('gi-references').querySelector('.gi-sources');
     $('gi-references').open=portable || remote;
     $('gi-reference-label').textContent=portable || remote ? 'Matching notes · '+items.length : 'Sources';
-    $('gi-advice').hidden=false;
     findingPlan.show(order.map(i=>items[i]));
     for(const i of order) {
         const li=document.createElement('li'), link=document.createElement('button');
@@ -3171,7 +3202,10 @@ function offerQuality() {
     show('offer-add',true);
     offer.hidden=false;
 }
-$('offer-later').onclick=dismissQuality;
+$('offer-later').onclick=()=>{
+    if (includeScore) vmaf.queue(false);
+    dismissQuality();
+};
 $('offer-add').onclick=()=>{
     if (queueVmaf.disabled || offer.hidden) return;
     if (!task && result) {
@@ -3181,6 +3215,7 @@ $('offer-add').onclick=()=>{
         return;
     }
     includeScore=true;
+    vmaf.queue(true);
     display('offer-label','VMAF after comparison');
     display('offer-later','Undo');
     show('offer-add',false);
@@ -3216,9 +3251,8 @@ async function afterMeasurement(data,inspect,previous=null) {
     const current=()=>extraRun===run && !task && result===data && !hasLiveInput();
     // The file scorer owns its worker, progress and cancellation. Start it
     // once, including when the user adds it while audio is already running.
-    run.startScore=()=>{
-        if (run.score || inspect || !current() || queueVmaf.disabled || vmaf.summary() ||
-            !$('vmaf-strip').hidden) return;
+    run.startScore=(explicit=false)=>{
+        if ((run.score && !explicit) || inspect || !current() || queueVmaf.disabled || vmaf.summary() || vmaf.busy()) return;
         dismissQuality();
         if (sides.some(side=>scanMode(side)!=='off' || isTransportPreview(files[side]))) {
             reportLine('report-quality','VMAF skipped · Use progressive originals without a converted TS preview','vmaf');
@@ -3230,8 +3264,12 @@ async function afterMeasurement(data,inspect,previous=null) {
         if (!current()) return;
         if (previous) desk.prepareAudio();
         else {
-            reportQuality(vmaf.summary());
-            if (queueVmaf.checked || includeScore) run.startScore();
+            vmaf.queue(false);
+            if (vmaf.summary()) vmaf.recall();
+            else {
+                reportQuality(null);
+                if (queueVmaf.checked || includeScore) run.startScore();
+            }
         }
         // The two silent field reels have no audio streams. Keep the operator's
         // analyzer choices intact when switching back to a reel with sound.
@@ -3341,6 +3379,7 @@ function clockOrigin(side,origin) {
     return null;
 }
 const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
+    onManual:cancelPreviewStart,
     localFiles:{get a(){return scoreFile('a');},get b(){return scoreFile('b');}},
     pendingVideo:()=>!desktop && sides.find(side=>packetOnly[side] && !localFiles[side]),
     hasScan: () => sides.some(side => scanMode(side)!=='off'),
@@ -3533,7 +3572,10 @@ for (const side of sides) {
 $('ts-inspect').onclick=()=>$('ts-open').click();
 $('bay-ts').addEventListener('benchactive',showTransportSummary);
 $('ts-view').addEventListener('close',()=>{showTransportSummary();sync();});
-$('vmaf-view').addEventListener('close',sync);
+$('vmaf-view').addEventListener('close',()=>{
+    sync();
+    if (previewDeferred) previewOnLoad();
+});
 // A delivery is selected natively before its File replaces B in the player.
 // Consume this once by object identity, never by filename or picker metadata.
 const acceptedDeliveries=new WeakSet(), acceptedTakes=new WeakSet();
@@ -3823,7 +3865,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio0711');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio0715');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -5344,12 +5386,15 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
     }
     if(!demo)for(const side of sides){feedState[side].input.value='';feedState[side].box.open=false}
     const controller = new AbortController();
-    task = {demo, controller, automatic, background: !!desktop && !demo};
+    task = {demo, controller, automatic, comparing: !inspect && !demo, background: !!desktop && !demo};
     const {signal} = controller;
     reset(demo ? 'Preparing the moving test card…' : 'Checking clips…');
     status('Preparing local previews…');
     sync();
-    if (!inspect && !demo) offerQuality();
+    if (task.comparing) {
+        if (queueVmaf.checked && !queueVmaf.disabled) vmaf.queue(true);
+        else offerQuality();
+    }
     let measured=null;
     try {
         if (!demo && !automatic && !hasLiveInput() && $('auto-audio').checked) desk.prepareAudio();
@@ -5726,7 +5771,7 @@ function mountReviewCopy() {
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value,includeScores));
-            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio0711');
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio0715');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,sound:selected,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
@@ -5885,6 +5930,10 @@ $('compare').addEventListener('click', () => run(false));
 // Use literal, lazy imports. A standalone master and the reference for the
 // same pair must always use the same module, including on the Mac.
 const reelMasters = {
+    'express-master':()=>import('./demo-express-master.js'),
+    'lanterns-master':()=>import('./demo-lanterns-master.js'),
+    'orbit-master':()=>import('./demo-orbit-master.js'),
+    'pulse-master':()=>import('./demo-pulse-master.js'),
     master:()=>import('./demo-master.js'),
     'lineart-master':()=>import('./demo-lineart-master.js'),
     'shadows-master':()=>import('./demo-shadows-master.js'),
@@ -5910,6 +5959,23 @@ const reels = {
     card:{group:'timing',source:'Ensomnia Labs · Local test card and oscillator.',
         hint:'Three-second moving test card with a missing sample. Preview and tones only.',
         recipe:'Step through the missing sample with Gaps on, then play only the confirmed pairs.'},
+    express:{group:'timing',master:'express-master',load:()=>import('./demo-express.js'),
+        image:new URL('./signal-express.webp',import.meta.url),source:studioSource,size:'820 kB',rate:'24 → 30',
+        hint:'B repeats 24 pictures over four seconds. Watch the train windows as you step through the conversion.',
+        recipe:'Open Cadence and choose Review repeats. Compare the 96 source pictures with 120 on B. A reused picture is not a lost frame.'},
+    lanterns:{group:'picture',master:'lanterns-master',load:()=>import('./demo-lanterns.js'),
+        image:new URL('./signal-lanterns.webp',import.meta.url),source:studioSource,size:'481 kB',
+        hint:'B darkens the sky and clips the deepest shadows. The same 120 pictures appear in the same order.',
+        recipe:'Check the waveform floor in Scopes. Move the wipe over the rooftops. Check for lost detail even if the frames match.'},
+    orbit:{group:'timing',master:'orbit-master',load:()=>import('./demo-orbit.js'),
+        image:new URL('./signal-orbit.webp',import.meta.url),source:studioSource,size:'434 kB',
+        hint:'At 2 s, B holds one picture for 12 extra frames. Both audio tracks continue.',
+        recipe:'Step through 2.000–2.400 s. Watch the moons stop on B, then jump back into sync. Check the sound during the hold.'},
+    pulse:{group:'timing',master:'pulse-master',load:()=>import('./demo-pulse.js'),
+        image:new URL('./signal-pulse.webp',import.meta.url),size:'360 kB',
+        source:'Ensomnia Labs · Generated stereo tones and channel lights. The two video tracks are identical.',
+        hint:'A alternates left and right every second. B swaps the channels. Start at low volume.',
+        recipe:'In Audio, compare the channel traces at the first L light. The 440 Hz tone moves from left on A to right on B. The 880 Hz tone moves the opposite way.'},
     lineart:{group:'picture',master:'lineart-master',load:()=>import('./demo-lineart.js'),
         image:new URL('./signal-lineart.webp',import.meta.url),source:studioSource,size:'297 kB',
         hint:'Follow the diagonal stripes on the moving sail. Look for broken lines and flicker on B.',
@@ -6037,7 +6103,7 @@ function demoHint() {
     const movie=!ts && !captions && kind!=='card';
     show('demo-overview',movie);
     if (movie) display('demo-overview',reel.master ?
-        '4 s · 640×360 · 30 fps · H.264 '+(reel.silent?'video only':'+ AAC stereo')+' · '+reel.size+' MP4 pair' :
+        '4 s · 640×360 · '+(reel.rate || '30')+' fps · H.264 '+(reel.silent?'video only':'+ AAC stereo')+' · '+reel.size+' MP4 pair' :
         '10 s · 720p master · 24 fps · H.264 + AAC · '+reel.size+' MP4 pair');
     show('demo-encodes',movie);
     show('demo-run',!ts);
@@ -8116,12 +8182,13 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
                         (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio0711');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio0715');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
                         sourceSize:spec.sourceSize,gop:spec.gop,container:spec.container,profile:spec.profile,
-                        transport:selectedTS() && recordings.a.selection,copyAudio:spec.copyAudio,
+                        deviceTake:deviceTakes.has(master),copyAudio:spec.copyAudio,
+                        transport:selectedTS() && recordings.a.selection,
                         onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
                         (n,total)=>meter.show('encoding','Frame '+n+' of '+total,n/total),
                         (stage,details)=>meter.show(stage,details));
@@ -8376,6 +8443,9 @@ function mountEncoderEditor(selectDeckFiles) {
         direct.textContent=(files.b?'Replace B':'Record A → B')+(count>1?' · '+count+' copies':'');
         hint.textContent=isTransportPreview(localFiles.a)?'This is a converted TS preview. Choose a source movie to encode.':
             plan.checked?'Export settings for Mac or CLI. This saves a recipe without encoding or sending your video.':
+            web() && deviceTakes.has(localFiles.a)?(localFiles.a.type==='video/webm'?
+                'WebM takes support playback and analysis here. Choose an H.264 MP4 take to encode to B.':
+                'Camera and screen takes · H.264 MP4 up to 2 min and 3,600 frames. Fragmented recordings make video-only copies. The original stays on A.'):
             web() && selectedTS()?(pro?'Selected program → H.264 MP4 or MOV. ':'Selected program → H.264 MP4. ')+
                 'Audio copy requires one continuous AAC-LC track in sync with this video. '+(pro?'':'Otherwise you get a video-only copy. ')+
                 'Progressive video up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
@@ -8587,7 +8657,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio0711');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio0715');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;
@@ -8595,7 +8665,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (!currentRun()) return;
                     const started=performance.now();
                     const copy=await encodeBrowser(ref,{
-                        kbps,width,height,transport,copyAudio:keepAAC,
+                        kbps,width,height,transport,deviceTake:deviceTakes.has(ref),copyAudio:keepAAC,
                         onVerified:track=>verified.push(track),onAudio:info=>{sound[i]=info;}
                     },signal,(n,total)=>{
                         if(currentRun()) meter.show(n===total?'loading':'encoding','Frame '+n+' of '+total,n/total,i+1,count);

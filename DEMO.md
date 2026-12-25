@@ -4,6 +4,19 @@ Select **Test Signals** and choose **Run reel**. To try your own bitrate or fram
 
 Use **Picture**, **Timing** or **MPEG-TS** to narrow the shelf. Open **Source and experiment** for a suggested check and the source of the selected signal. For captions, use **MPEG-TS** and the caption reel. Check CC1 and 708 service 1 against the flashes, then compare the 500 ms delay and the separate interrupted signal.
 
+## Four diagnostic tapes
+
+Each pair lasts four seconds. Open **Test Signals**, choose a tape and press **Run reel**. Use **Encode master** for a clean starting point.
+
+| Tape | What changed on B | How to check |
+| --- | --- | --- |
+| Express | A 24 fps train passes at 30 fps with 24 repeated pictures. | Step through the windows. Count distinct pictures separately from repeated ones. |
+| Orbit | The picture freezes at two seconds. The next 12 pictures are missing, then the clock catches up. | Listen for continuous sound during the hold and inspect the first picture after it. |
+| Pulse | The left and right channels trade places. The pictures stay identical. | Start at low volume and compare the channel lights with the tones. |
+| Lanterns | The sky darkens and shadows lose detail. All 120 pictures keep their original order. | Compare the waveform floor on each deck. A matcher may have trouble verifying dark pictures. |
+
+These generated H.264 tapes use limited-range BT.709 at 640 × 360 with 48 kHz stereo AAC. Run `python3 tests/ui/build-diagnostic-reels.py OUTPUT` to generate the modules and thumbnails in a new directory. Run `python3 tests/ui/check-diagnostic-reels.py` to decode the installed copies and check timestamps, colors, channels, repeats and freeze boundaries.
+
 ## Four-second picture tests
 
 Each master is a 640 × 360 progressive H.264 MP4 with limited-range BT.709 tags. At 30 fps, all 120 pictures in A have corresponding pictures in B. The copy was encoded from A in order, with no cuts or frame rate change. Compare how many pairs the matcher verifies against that known count. Slow motion and nearly identical neighboring pictures can leave positions unresolved even when the file contains every frame. Check the scored count alongside VMAF.
