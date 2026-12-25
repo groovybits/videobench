@@ -25,7 +25,9 @@ The full FFmpeg recipe supports these controls.
 **Mac** · Use a recent Homebrew FFmpeg with the requested encoders. Select a local MP4 or MOV on A, including a lossless program copy. Converted transport previews and raw multiplexes are ineligible.
 
 - For **Record A → B** or **Replace B**, choose progressive or deinterlaced MP4 or MOV with H.264 (8-bit 4:2:0), HEVC (8- or 10-bit 4:2:0) or ProRes in MOV. Use AAC, no audio or PCM in MOV. The Mac and player check the first picture before replacing B. A trim cues A at the chosen trim start and B at zero.
-- **Encode to folder…** writes a fresh directory and leaves B alone. Use it for copies over 48 MiB, incompatible playback formats, interlaced output or playlists.
+- For **Save HLS + review on B**, select an HLS preset and a private folder. Use progressive or deinterlaced H.264 in TS segments or HEVC in fragmented MP4, with AAC or no audio. The app saves the playlist and segments together. To review the result, it copies the selected streams from those segments into a temporary MP4 without encoding them again. This checks the pictures and audio. It does not simulate network delivery or check caption services.
+- If the package saves but review fails, keep the folder and check the status message. The previous B stays loaded. Review requires a playable MP4 up to 48 MiB from at most 64 MiB of segments including any initialization file. Video and audio together must fit 65,536 packets. The app checks frame counts and packet timing before it offers the copy to the player.
+- **Encode to folder…** saves the delivery by itself and leaves B alone. Use it for larger packages, incompatible playback formats or interlaced output.
 
 **Browser** · Record the whole clip as progressive H.264 in MP4 or MOV, 8-bit 4:2:0. Choose Auto, Baseline, Main or High. The player verifies an explicit profile and decodes the first picture before replacing B. Leave trim, crop and track numbers at zero. Keep source color and range. Choose **AAC** to copy compatible audio or **No audio**. If AAC cannot be copied, the result explains why B has video only.
 
@@ -38,7 +40,7 @@ The full FFmpeg recipe supports these controls.
 
 **Limits.** HLS creates a single on-demand rendition. MPEG-TS creates one service. These settings do not preserve a complete multiplex, captions, cue messages or secondary audio tracks. Color tags describe the signal. They do not perform HDR tone mapping or a gamut conversion. ProRes 4444 can report 12-bit output from a 10-bit input. Confirm the delivery specification and inspect the actual output before broadcasting.
 
-Run `node tests/ui/record-to-b.cjs` for recording through automatic comparison and `node tests/ui/source-gop.cjs` for source size, rotation and keyframe spacing. Run `node tests/ui/delivery-args.cjs` to check generated encodes with FFprobe and decode HLS playlists. Test the Mac runner from `desktop/macos` with `sh tests/delivery/check.sh`.
+Run `node tests/ui/record-to-b.cjs` for recording through automatic comparison and `node tests/ui/source-gop.cjs` for source size, rotation and keyframe spacing. Run `node tests/ui/delivery-args.cjs` to check generated encodes with FFprobe and decode HLS playlists. Run `node tests/ui/delivery-hls.cjs` for HLS save and review controls. Test the Mac runner from `desktop/macos` with `sh tests/delivery/check.sh`.
 
 ## H.264 and HEVC experiment recipes
 

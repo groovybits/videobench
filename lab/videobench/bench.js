@@ -6970,10 +6970,18 @@ function deliveryQuickCopy(active) {
     return {container:v.container,profile:v.profile,width,height,sourceSize,gop,bitrate_kbps,copyAudio:v.audio==='aac',message};
 }
 
-// A folder export can contain several files. The deck accepts one local, playable movie.
+// HLS saves the full package first. Only a local MP4 from those segments can enter B.
+function hlsDeliveryReceipt(hls) {
+    if (typeof hls?.folder!=='string' || !/^VideoBench Delivery [0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(hls.folder) ||
+        hls.file!=='output.m3u8' || !Number.isSafeInteger(hls.files) || hls.files<2 || Object.keys(hls).length!==3)
+        throw Error('Could not confirm the HLS package. Check the destination folder. B is unchanged.');
+    return 'Saved HLS package · '+hls.folder+' · '+hls.file+' · '+hls.files+' files. ';
+}
 function deliveryToBReason(s) {
-    const mov=s.container==='mov';
-    if (!(mov || s.container==='mp4')) return 'Use Encode to folder for this format. Choose MP4 or MOV to load B directly.';
+    const mov=s.container==='mov', hls=s.container==='hls';
+    if (!(mov || hls || s.container==='mp4')) return 'Use Encode to folder for this format. Choose MP4 or MOV to load B directly.';
+    if (hls && !(s.codec==='h264' && s.pixel==='yuv420p' || s.codec==='hevc' && ['yuv420p','yuv420p10le'].includes(s.pixel)))
+        return 'For HLS review, choose H.264 8-bit or HEVC 8/10-bit with 4:2:0. Other formats can go to a folder.';
     if (!['progressive','deinterlace'].includes(s.scan)) return 'For B, choose progressive or deinterlace. Save interlaced output to a folder.';
     if (!(s.audio==='none' || s.audio==='aac' || (mov && s.audio==='pcm')))
         return 'Choose AAC, MOV with PCM or no audio to play this copy in B.';
@@ -6985,14 +6993,20 @@ function deliveryToBReason(s) {
         return 'For B use H.264 8-bit 4:2:0, HEVC 4:2:0, AV1 8-bit MP4 or ProRes MOV. Other formats can go to a folder.';
     return '';
 }
+function unpack(text) {
+    const binary=atob(text), bytes=new Uint8Array(binary.length);
+    for (let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+    return bytes;
+}
 // The selected file may be a timing-verified playback copy. Bind it to
 // the actual AV1 delivery and keep the combined bridge payload bounded.
 function nativeDeliveryMovies(f,settings) {
+    const container=settings.container==='hls'?'mp4':settings.container;
     let remaining=48*1024*1024;
     function read(movie) {
         if (!Number.isSafeInteger(movie?.size) || movie.size<=0 || movie.size>remaining ||
-            movie.mime!==(settings.container==='mov'?'video/quicktime':'video/mp4') || !Number.isSafeInteger(movie.modified) ||
-            typeof movie.name!=='string' || !movie.name.endsWith('.'+settings.container) ||
+            movie.mime!==(container==='mov'?'video/quicktime':'video/mp4') || !Number.isSafeInteger(movie.modified) ||
+            typeof movie.name!=='string' || !movie.name.endsWith('.'+container) ||
             typeof movie.base64!=='string' || movie.base64.length!==4*Math.ceil(movie.size/3))
             throw Error('The Mac returned an incomplete movie. B is unchanged.');
         remaining-=movie.size;
@@ -7452,11 +7466,15 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             'Use a local MP4, MOV or a supported program from a transport stream in A.':'Load a local master in A first.';
         if (!desktop && !reason && !globalThis.VideoEncoder) reason='This browser cannot record H.264 here. Use the FFmpeg command, then load the finished file.';
         toB.disabled=!!reason;
-        toB.textContent=files.b?'Replace B':'Record A → B';
+        const hls=desktop && wrapper.value==='hls';
+        toB.textContent=hls?'Save HLS + review on B':files.b?'Replace B':'Record A → B';
         why.dataset.state=reason?'blocked':'ready';
         why.textContent=reason || (!desktop?quick.message:active.codec==='av1'?
             'AV1 MP4 · 48 MiB total including any H.264 playback copy. Save and VMAF use the AV1 original. B changes once playback is verified.':
             'This Mac · Up to 48 MiB. B changes once the new movie plays.');
+        if (hls && !reason) why.textContent='Choose a private folder for the HLS package. B changes only if the MP4 review copy from the same '+
+            (active.codec==='hevc'?'fMP4':'TS')+' segments plays and fits within 48 MiB. '+
+            'Subtitle and teletext tracks are omitted. Check embedded captions separately.';
         loadB.disabled=!localFiles.a || !!fromURL.a;
         copy.disabled=save.disabled=!command.value.trim();
         command.disabled=!active;
@@ -7501,7 +7519,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         pending=true;
         if (!visited && !file) activate();
         done.hidden=true;
-        feedback.textContent=file?'Checking the finished movie…':desktop?'Encoding on this Mac…':'Preparing a browser copy…';
+        const hls=desktop && active?.container==='hls' && !file;
+        feedback.textContent=file?'Checking the finished movie…':hls?'Choose a private folder for the HLS package…':
+            desktop?'Encoding on this Mac…':'Preparing a browser copy…';
         try {
             const spec=desktop || file ? undefined : browserCopy(active);
             const copy=await run(file && edited?{}:{...active},'b',file,spec);
@@ -7509,6 +7529,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             done.scrollIntoView({block:'nearest'});
         } catch (err) {
             feedback.textContent=err?.message || (typeof err==='string'?err:'Unable to load B. Check the output format.');
+            if (hls) feedback.scrollIntoView({block:'nearest'});
         } finally {pending=false;sync();}
     }
     toB.onclick=()=>intoB(null);
@@ -7747,7 +7768,7 @@ function mountEncoderEditor(selectDeckFiles) {
     // The encoder has committed B, set both cues and released its resources.
     // Start the usual analysis exactly once. Its report, VMAF policy, Stop
     // control and saved results are the same as for a manually loaded pair.
-    function reviewRecording() {
+    function reviewRecording(receipt='') {
         changedDeck=false;
         const automatic=$('auto-preview').checked && !hasLiveInput();
         const review=++reviewNumber;
@@ -7765,6 +7786,8 @@ function mountEncoderEditor(selectDeckFiles) {
             return;
         }
         handoff.textContent='Analyzing A and B…'+(queueVmaf.checked && !queueVmaf.disabled?' VMAF follows.':'');
+        // Automatic analysis hides the delivery controls, including their feedback.
+        if (receipt) done.prepend(node('p','record-handoff',receipt+'B uses the MP4 review copy.'));
         dialog.classList.add('record-review');
         dialog.scrollTop=0;
         source.disabled=true;
@@ -7828,7 +7851,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const current=()=>!control.signal.aborted && job===control && !task && dialog.open &&
                 localFiles.a===master && ids[0]===deckId.a && ids[1]===deckId.b;
             const guard=()=>{if (!current())throw Error('The decks changed. Your new selection was kept.');};
-            let pendingNative=false,ready=false;
+            let pendingNative=false,ready=false,receipt='';
             busy(true);
             if (!file) meter.begin();
             else meter.reset('Checking the finished file…');
@@ -7845,9 +7868,25 @@ function mountEncoderEditor(selectDeckFiles) {
                 if (desktop) {
                     const reason=deliveryToBReason(settings);
                     if (reason) throw Error(reason);
-                    meter.show('encoding','FFmpeg on this Mac');
+                    const hls=settings.container==='hls';
+                    meter.show('encoding',hls?'Saving HLS and preparing an MP4 review copy':'FFmpeg on this Mac');
                     const f=await desktop.postMessage({op:'encodeDeliveryToB',settings});
                     pendingNative=true;
+                    if (hls) {
+                        // The package remains saved even if playback, selection or the deck guard fails.
+                        receipt=hlsDeliveryReceipt(f?.hls);
+                        if (f.reviewUnavailable===true && Object.keys(f).length===2) {
+                            pendingNative=false;
+                            guard();
+                            throw Error('MP4 review unavailable. B needs a playable copy up to 48 MiB. B is unchanged.');
+                        }
+                        if (f.reviewUnavailable!==undefined || f.original!==undefined || f.mime!=='video/mp4' ||
+                            typeof f.name!=='string' || !/^VideoBench-HLS-Review-[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}\.mp4$/.test(f.name))
+                            throw Error('Invalid HLS review MP4. B is unchanged.');
+                    } else if (f?.hls!==undefined || f?.reviewUnavailable!==undefined ||
+                        (typeof f?.name==='string' && f.name.startsWith('VideoBench-HLS-Review-'))) {
+                        throw Error('Unexpected HLS review. B is unchanged.');
+                    }
                     guard();
                     ({movie,original}=nativeDeliveryMovies(f,settings));
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
@@ -7894,7 +7933,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 sync();
                 done.replaceChildren(handoff,back,compare,quality);
                 if (!file) {
-                    const save=button(settings.codec==='av1'?'Save AV1 MP4':'Save '+(movie.type==='video/quicktime'?'MOV':'MP4'));
+                    const save=button(receipt?'Save review MP4':settings.codec==='av1'?'Save AV1 MP4':'Save '+(movie.type==='video/quicktime'?'MOV':'MP4'));
                     save.onclick=()=>saveCopy(original || movie);
                     done.append(save);
                 }
@@ -7902,16 +7941,19 @@ function mountEncoderEditor(selectDeckFiles) {
                 done.hidden=false;
                 ready=true;
                 if (!file) meter.finish('Ready in B · '+(movie.size/1048576).toFixed(2)+' MiB');
+                if (receipt) return receipt+'Ready in B · MP4 review copy from the saved segments.';
                 return 'Ready in B · '+movie.name+' · '+(movie.size/1048576).toFixed(2)+' MiB. '+(file?'Check the trim and cue before comparing.':note);
             } catch (error) {
                 if (pendingNative) desktop.postMessage({op:'cancelEncode'}).catch(()=>{});
+                if (receipt) throw Error(receipt+(control.signal.aborted?'Review cancelled. B is unchanged.':
+                    error?.message || 'Could not load the MP4 review copy. B is unchanged.'));
                 if (control.signal.aborted) throw Error('Encoding cancelled.');
                 throw error;
             } finally {
                 job=null;
                 if (!ready || file) meter.reset();
                 busy(false);
-                if (ready) reviewRecording();
+                if (ready) reviewRecording(receipt);
             }
         }});
     // Disclosure state is independent of the selected output. Collapsing the
@@ -8264,11 +8306,6 @@ function mountEncoderEditor(selectDeckFiles) {
         job.abort();
         if (desktop) desktop.postMessage({op:'cancelEncode'}).catch(()=>{});
         meter.show('stopping');
-    }
-    function unpack(text) {
-        const binary=atob(text), bytes=new Uint8Array(binary.length);
-        for (let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
-        return bytes;
     }
     async function encode() {
         if (job || task || planLabel || options.open || !local() || (proposal ? !runnable() : plan.checked)) return;

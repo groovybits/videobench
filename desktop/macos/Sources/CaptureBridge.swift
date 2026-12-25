@@ -176,7 +176,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
         pendingDelivery = nil
         let task = VMAFJob()
-        if toB {
+        let review = toB && recipe.supportsHLSReview
+        if toB && !review {
             guard recipe.supportsDeckB else {
                 reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.deckFormat))
                 return
@@ -215,8 +216,11 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Encode Delivery"
+        panel.prompt = review ? "Save HLS and Review" : "Encode Delivery"
         panel.message = "Encode deck A (\(master.label)) as \(recipe.file) in a new VideoBench Delivery folder. Choose a private destination."
+        if review {
+            panel.message = "Save a new HLS folder from deck A. VideoBench will also try to open a local MP4 copy on B. The package stays saved if playback is unavailable."
+        }
         panel.beginSheetModal(for: window) { response in
             if self.deliveryPanel === panel { self.deliveryPanel = nil }
             guard self.encoding === task else { reply(nil, "Delivery cancelled."); return }
@@ -229,15 +233,26 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                     reason: "Encode delivery from VideoBench deck A")
                 defer { ProcessInfo.processInfo.endActivity(activity) }
-                let result = Result { try recipe.run(master: master, parent: parent, task: task) }
+                let result = Result { () -> (DeliveryEncode.Staged, DeliveryEncode.Replacement?, [String:Any]?) in
+                    if review { return try recipe.prepareHLSReview(master: master, parent: parent, task: task) }
+                    return (try recipe.run(master: master, parent: parent, task: task), nil, nil)
+                }
                 DispatchQueue.main.async {
                     guard self.encoding === task else { reply(nil, "Delivery cancelled."); return }
                     self.encoding = nil
                     do {
-                        let staged = try result.get()
+                        let (staged, grant, movie) = try result.get()
                         guard owner.web.url == page, !owner.isLive, self.decks["a"]?.source.identity == master.identity,
                               master.current else { throw DeliveryEncode.Failure.master }
-                        reply(try staged.publish(), nil)
+                        let receipt = try staged.publish()
+                        guard review else { reply(receipt, nil); return }
+                        guard let grant, grant.file.current, var payload = movie else {
+                            reply(["hls": receipt, "reviewUnavailable": true], nil)
+                            return
+                        }
+                        payload["hls"] = receipt
+                        self.pendingDelivery = grant
+                        reply(payload, nil)
                     } catch { reply(nil, DeliveryEncode.Failure.message(error)) }
                 }
             }
