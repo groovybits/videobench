@@ -28,7 +28,11 @@ const assert=require('node:assert/strict');
             });
             page.setDefaultTimeout(5000);
             await page.goto(url);
-            const button=key=>page.locator('#'+key+(narrow?'-quick':'-open'));
+            const button=key=>page.locator('#'+key+'-open');
+            // The direct test chooses Run VMAF manually after recording.
+            await button('options').click();
+            await page.locator('#auto-preview').uncheck();
+            await page.locator('#options-close').click();
             const layout=async id=>{
                 const view=page.locator(id);
                 assert(await view.isVisible(),id);

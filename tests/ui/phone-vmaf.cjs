@@ -28,7 +28,7 @@ run(async (page,fixture)=>{
     async function score(a,b,{target,rotations,count,hlg=false,reject}) {
         await page.locator('#a').setInputFiles(a);
         await page.locator('#b').setInputFiles(b);
-        await el('quick').click();
+        await el('open').click();
         await el('run').click();
         await page.locator('#vmaf-feedback:is([data-state=success],[data-state=error])').waitFor({timeout:230000});
         const status=await el('state').innerText();
@@ -57,6 +57,9 @@ run(async (page,fixture)=>{
         await el('close').click();
         return report;
     }
+    await page.locator('#options-open').click();
+    await page.locator('#auto-preview').uncheck();
+    await page.locator('#options-close').click();
     const src=movie('wide.mov','640x360',12);
     const portrait=rotation(src,-90,'phone.mov');
     const same=await score(portrait,portrait,{count:12,target:[360,640],rotations:[90,90]});

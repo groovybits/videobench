@@ -4,13 +4,17 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.1](CHANGELOG.md#videobench-071--perception-studio-070)** · Compare an original and an encode. Read measurements in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
+**[VideoBench 0.7.2](CHANGELOG.md#videobench-072--perception-studio-070)** · Record a copy from A to B and compare bitrates in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
 
 ## Road to 1.0.0
 
 ### First use and community at 1.0.0
 
 Start from each of the four GitHub project pages. A new reader should be able to identify the tool, recognize the inputs and output in a current illustration, try one example and verify the result. [Follow the first-use checks](RELEASE.md#first-use-and-community) before publishing 1.0.0. Keep troubleshooting, contributor instructions and release history in their own guides.
+
+### VideoBench 0.7.2 · Player update
+
+Choose **Record A → B** or **Replace B** from a preset or [Advanced settings](ENCODER-PLAN.md#delivery-editor). **Analyze on load** starts the comparison when the copy is ready. [Compare bitrates](ANALYZERS.md#compare-bitrates) by file, track or transport PID. This player update keeps the [0.7.0 suite versions](suite.json).
 
 ### VideoBench 0.7.1 · Player update
 
@@ -81,7 +85,7 @@ Check both the standalone matcher and the FFmpeg filter against known picture ID
 
 ### Start with the next export
 
-In **Encode**, start with **Smaller file**, **Balanced** or **Fine detail**. Open **Advanced settings · Broadcast & streaming** for more formats. [Check the output](ENCODER-PLAN.md#delivery-editor) before choosing **Encode to B** or **Replace B**. For an H.264 or HEVC sweep in the browser, choose **Export an FFmpeg recipe instead of encoding here**.
+In **Record**, start with **Smaller file**, **Balanced** or **Fine detail**. Open **Advanced settings · Broadcast & streaming** for more formats. [Check the output](ENCODER-PLAN.md#delivery-editor) before choosing **Record A → B** or **Replace B**. For an H.264 or HEVC sweep in the browser, choose **Export an FFmpeg recipe instead of encoding here**.
 
 1. **0.7.0** keeps each review tied to its media, cues, settings and available readings. Check where the encode will run, then compare the finished file with the recipe. Restore each review separately and keep unpaired pictures unscored.
 2. **0.8.0 goals** · Add delivery profiles for social video and broadcast. Preview crop, sound, captions and size. Prepare an A/B wipe for Facebook, LinkedIn, YouTube, Instagram or X with an optional AI draft. Review and approve before sharing. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.

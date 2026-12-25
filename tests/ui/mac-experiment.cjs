@@ -61,7 +61,7 @@ localPlayer(async (page,file)=>{
     await q('gi-edit').click();
     assert.match(await q('encoder-view').innerText(),/720 \/ 2450 kb\/s · A from 1 s for 1 s/);
     assert.deepEqual(await operations(),[], 'review sent a native request before approval');
-    await page.getByRole('button',{name:'Encode both and replace B',exact:true}).click();
+    await page.getByRole('button',{name:'Record both → Replace B',exact:true}).click();
     await q('encoder-status').filter({hasText:'Stopped at mock encoder'}).waitFor();
     const jobs=await operations();
     assert.equal(jobs.length,1);

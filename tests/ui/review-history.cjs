@@ -92,7 +92,7 @@ run(async(page,file)=>{
     await open(latest,'Review 2 of 2 · Latest');
     await show();
     assert(await q('encoder-run').isVisible());
-    assert.match(await q('encoder-view').innerText(),/browser encoder/);
+    assert.match(await q('encoder-view').innerText(),/Record in browser → Replace B/);
     if (await page.evaluate(()=>typeof VideoEncoder==='function' && typeof VideoDecoder==='function')) {
         await q('encoder-run').click();
         await q('encoder-status').filter({hasText:/Copy ready in B|Encoding stopped/}).waitFor({timeout:25000});

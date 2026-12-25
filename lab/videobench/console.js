@@ -1,7 +1,7 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
 import {mountCadence,readout} from './cadence.js?v=gap133';
 export {readout};
-import {analyzeAudio,createMeter} from './audio-meter.js?v=studio071';
+import {analyzeAudio,createMeter} from './audio-meter.js?v=studio072';
 import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio070';
 
 const get = id => document.getElementById(id);
@@ -329,6 +329,104 @@ function trace(host, label, color, rows, limits, axes, clock, source, name, jump
     move();
 }
 
+// Compare whole inputs, independent of the preview span or encoder target.
+// A track's sample clock can differ from the movie clock. Use its own time
+// for the table and byte share for the stacked file bars.
+function streamRates(host, result, files, signal, report) {
+    const format=n=>n>=1e6?(n/1e6).toFixed(2)+' Mb/s':n>=1000?(n/1000).toFixed(1)+' kb/s':Math.round(n)+' b/s';
+    const change=(a,b)=>{
+        if (!(a>0) || !(b>0)) return '—';
+        const d=(b/a-1)*100;
+        return Math.abs(d)<.05?'≈ 0%':(d>0?'+':'−')+Math.abs(d).toFixed(1)+'%';
+    };
+    const decks=sides.map((key,i)=>{
+        const m=result.metadata?.[i],file=files[key];
+        if (!m || !result.sequences[i]?.length || !(m.duration>0 && Number.isFinite(m.duration)) ||
+            !Number.isSafeInteger(m.bytes) || m.bytes<=0) return null;
+        return {file:file instanceof Blob && file.size===m.bytes?file:null,bytes:m.bytes,
+            bps:8*m.bytes/m.duration,excerpt:m.remote,transport:m.ts || m.mime==='video/mp2t'};
+    });
+    if (!decks.some(Boolean)) return;
+    const [a,b]=decks, peak=Math.max(...decks.map(d=>d?.bps || 0));
+    const title=decks.some(d=>d?.excerpt)?'Input bitrate':decks.some(d=>d?.transport)?'Recording bitrate':'File bitrate';
+    const pair=decks.map((d,i)=>d && letter(i)+' '+format(d.bps)).filter(Boolean).join(' · ');
+    const delta=change(a?.bps,b?.bps);
+    report?.(title+' · '+pair+(a && b?' · B vs A '+delta:''));
+    const box=add(host,'section','rate-monitor');
+    box.id='file-rates';
+    const header=add(box,'header','rate-head');
+    add(header,'h3','',title);
+    if (a && b) add(header,'strong','rate-change','B vs A '+delta);
+    const bars=decks.map((d,i)=>{
+        if (!d) return null;
+        const line=add(box,'div','rate-scale');
+        line.dataset.side=sides[i];
+        add(line,'b','',letter(i));
+        const track=add(line,'div','rate-rail');
+        track.setAttribute('aria-hidden','true');
+        const bar=add(track,'div','rate-mix');
+        bar.style.width=100*d.bps/peak+'%';
+        add(line,'strong','',format(d.bps));
+        return bar;
+    });
+    const help=add(box,'p','rate-note','Average over each complete input, including container bytes.');
+    if (decks.some(d=>d?.excerpt)) help.textContent='Rates for loaded excerpts cover only their downloaded data.';
+    if (decks.some(d=>d?.transport)) {
+        help.textContent='Average for the selected recording. See MPEG-TS for original packet and PID rates.';
+    }
+    const panel=add(box,'div','rate-tracks');
+    panel.textContent='Reading track sizes…';
+    const names={video:'Video',audio:'Audio',text:'Text',other:'Other'};
+    function show(layers) {
+        if (signal.aborted || !box.isConnected) return;
+        panel.replaceChildren();
+        const rows=new Map();
+        layers.forEach((tracks,i)=>{
+            const deck=decks[i];
+            if (!deck || !tracks.length) return;
+            const sum=tracks.reduce((n,t)=>n+t.bytes,0);
+            if (!Number.isSafeInteger(sum) || sum<=0 || sum>deck.bytes) return;
+            const numbers={};
+            const mix=bars[i];
+            mix.classList.add('measured');
+            for (const t of tracks) {
+                const n=numbers[t.kind]=(numbers[t.kind] || 0)+1;
+                const key=names[t.kind]+' '+n;
+                if (!rows.has(key)) rows.set(key,[null,null]);
+                rows.get(key)[i]=t;
+                const part=add(mix,'i','rate-layer');
+                part.dataset.layer=t.kind;
+                part.style.width=100*t.bytes/deck.bytes+'%';
+            }
+        });
+        if (rows.size) {
+            const table=add(panel,'table','rate-table');
+            table.setAttribute('aria-label','Average track bitrates, grouped by type and order');
+            const head=add(add(table,'thead'),'tr');
+            for (const name of ['Layer','A','B','B vs A']) add(head,'th','',name).scope='col';
+            const body=add(table,'tbody');
+            const order=Object.keys(names);
+            for (const [name,items] of [...rows].sort(([,x],[,y])=>
+                order.indexOf((x[0]||x[1]).kind)-order.indexOf((y[0]||y[1]).kind))) {
+                const row=add(body,'tr');
+                const label=add(row,'th','rate-key',name);
+                label.scope='row';
+                label.dataset.layer=(items[0]||items[1]).kind;
+                for (const t of items) {
+                    const cell=add(row,'td','',t?format(t.bps):'—');
+                    if (t) add(cell,'small','',t.codec+' · #'+t.track);
+                }
+                add(row,'td','',change(items[0]?.bps,items[1]?.bps));
+            }
+            add(panel,'p','rate-note','Bars show file size per second by layer. Gray covers other bytes. Track averages use each track’s duration. Rows follow track order within each type.');
+        } else {
+            add(panel,'p','rate-note','Separate track rates need a complete MP4 or MOV sample table.');
+        }
+    }
+    Promise.all(decks.map(d=>d?.file && !d.transport?
+        trackBitrates(d.file,signal).catch(()=>[]):[])).then(show);
+}
+
 function streams(host,result,clocks) {
     const grid=add(host,'div','console-grid');
     for (const [i,seq] of result.sequences.entries()) {
@@ -342,8 +440,7 @@ function streams(host,result,clocks) {
         const items=info ? [
             ['Display size',info.width+' × '+info.height],['Duration',sec(info.duration*1000)],
             ['Container',info.mime],['Input',info.remote?'URL excerpt':'Local file'],
-            ['File size',(info.bytes/1048576).toFixed(2)+' MiB'],
-            ['File average',(info.bytes*8/info.duration/1e6).toFixed(2)+' Mb/s']
+            ['File size',(info.bytes/1048576).toFixed(2)+' MiB']
         ] : [['Input','Test pattern']];
         const local=info?.fileDecode || info?.queue || info?.ts;
         items.push(['Preview',width+' × '+height],['Sample count',seq.length],
@@ -433,12 +530,13 @@ function handoffCard(panel,result,points,sound,seek) {
     confirm.addEventListener('change',refresh);
 }
 
-export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audioChanged}) {
+export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audioChanged,ratesChanged}) {
     const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap});
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
     const idle=document.querySelectorAll('.bay .idle');
     const driftByTracks = new WeakMap();
+    let rateReader;
     let task,tracks=[],buttons=[],scans=[],result,position=0,gapSample=null,timing=null;
     // Every trace uses its source's clock. A gap can contain a picture from
     // just one deck, and an independent preview has a position per deck.
@@ -468,6 +566,7 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
     }
     function clear() {
         task?.abort(); task=null;
+        rateReader?.abort(); rateReader=null;
         releaseAudio();
         get('instruments').hidden=true;
         tracks=[]; buttons=[]; scans=[]; result=null; position=0; gapSample=null; timing=null;
@@ -559,6 +658,9 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
         get('instruments').hidden=false;
         for (const el of idle) el.hidden=true;
         cadence.show(result);
+        rateReader?.abort();
+        rateReader=new AbortController();
+        streamRates(sources,result,files,rateReader.signal,ratesChanged);
         streams(sources,result,clocks);
         const grid=add(sound,'div','console-grid');
         for (const [i,side] of sides.entries()) {
@@ -955,3 +1057,150 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
         }
     };
 }
+
+// BEGIN TRACK BITRATES
+// Inspect only local box headers and a bounded movie index. A track's full
+// encoded sample payload includes priming, even when an edit hides it on play.
+// Decline the whole measurement if any track cannot be accounted for.
+export async function trackBitrates(file,signal) {
+    function check(ok) { if (!ok) throw new RangeError('Unsupported movie index'); }
+    async function read(start,length) {
+        signal?.throwIfAborted();
+        const bytes=await file.slice(start,start+length).arrayBuffer();
+        signal?.throwIfAborted();
+        check(bytes.byteLength===length);
+        return new DataView(bytes);
+    }
+    const code=(v,i)=>String.fromCharCode(v.getUint8(i),v.getUint8(i+1),v.getUint8(i+2),v.getUint8(i+3));
+    function wide(v,i) {
+        const n=Number(v.getBigUint64(i));
+        check(Number.isSafeInteger(n));
+        return n;
+    }
+    let boxBudget=4096;
+    function boxes(v,start=0) {
+        const result=[];
+        for (let i=start;i<v.byteLength;) {
+            check(--boxBudget>=0);
+            const size=v.getUint32(i), header=size===1?16:8, length=size===1?wide(v,i+8):size;
+            check(length>=header && length<=v.byteLength-i);
+            result.push({type:code(v,i+4),data:new DataView(v.buffer,v.byteOffset+i+header,length-header)});
+            i+=length;
+        }
+        return result;
+    }
+    function one(list,type) {
+        const hits=list.filter(b=>b.type===type);
+        check(hits.length===1);
+        return hits[0].data;
+    }
+    function entries(v,stride,limit) {
+        const n=v.getUint32(4);
+        check(!v.getUint32(0) && n && n<=limit && v.byteLength===8+n*stride);
+        return n;
+    }
+    try {
+        signal?.throwIfAborted();
+        check(file instanceof Blob && Number.isSafeInteger(file.size));
+        let index;
+        const payloads=[],chunks=[],ids=new Set(),results=[];
+        for (let i=0,n=0;i<file.size;n++) {
+            check(n<96 && file.size-i>=8);
+            const head=await read(i,8), size=head.getUint32(0), type=code(head,4);
+            const header=size===1?16:8, length=size===1?wide(await read(i+8,8),0):size;
+            check(length>=header && length<=file.size-i && type!=='moof' && type!=='mfra');
+            if (type==='mdat') payloads.push({start:i+header,end:i+length});
+            if (type==='moov') {
+                check(!index && length<=8*1024*1024);
+                index=await read(i+header,length-header);
+            }
+            i+=length;
+        }
+        check(index && payloads.length);
+        const movie=boxes(index), tracks=movie.filter(b=>b.type==='trak');
+        check(tracks.length && tracks.length<=32 && !movie.some(b=>b.type==='mvex'));
+        const mvhd=one(movie,'mvhd');
+        check(mvhd.getUint8(0)<=1 && mvhd.byteLength>=(mvhd.getUint8(0)?112:100) &&
+            mvhd.getUint32(mvhd.getUint8(0)?20:12));
+        let variableBudget=500000,runBudget=100000;
+        for (const {data} of tracks) {
+            signal?.throwIfAborted();
+            const trak=boxes(data), tkhd=one(trak,'tkhd'), track=tkhd.getUint32(tkhd.getUint8(0)?20:12);
+            check(tkhd.getUint8(0)<=1 && tkhd.byteLength>=(tkhd.getUint8(0)?96:84) && track && !ids.has(track));
+            ids.add(track);
+            const media=boxes(one(trak,'mdia')), handler=one(media,'hdlr'), type=code(handler,8);
+            check(handler.byteLength>=24 && !handler.getUint32(0) && /^[ -~]{4}$/.test(type));
+            const kind=type==='vide'?'video':type==='soun'?'audio':
+                ['sbtl','subt','text','clcp'].includes(type)?'text':'other';
+            const info=boxes(one(media,'minf')), table=boxes(one(info,'stbl'));
+            const ref=one(boxes(one(info,'dinf')),'dref'), desc=one(table,'stsd');
+            check(ref.byteLength===20 && !ref.getUint32(0) && ref.getUint32(4)===1 &&
+                one(boxes(ref,8),'url ').getUint32(0)===1);
+            const formats=boxes(desc,8);
+            check(!desc.getUint32(0) && desc.getUint32(4)===1 && formats.length===1 &&
+                formats[0].data.getUint16(6)===1 && !table.some(b=>b.type==='stz2'));
+            const codec=formats[0].type;
+            check(/^[ -~]{4}$/.test(codec) && !['encv','enca'].includes(codec));
+            check(formats[0].data.byteLength>=(kind==='video'?78:kind==='audio'?28:8));
+            const sizes=one(table,'stsz'), fixed=sizes.getUint32(4), count=sizes.getUint32(8);
+            check(!sizes.getUint32(0) && count && sizes.byteLength===12+(fixed?0:count*4));
+            if (!fixed) { variableBudget-=count; check(variableBudget>=0); }
+            const mdhd=one(media,'mdhd'), version=mdhd.getUint8(0);
+            const hz=mdhd.getUint32(version?20:12), ticks=version?wide(mdhd,24):mdhd.getUint32(16);
+            check(version<=1 && mdhd.byteLength>=(version?36:24) && hz && ticks && (version || ticks!==0xffffffff));
+            const times=one(table,'stts'), runs=entries(times,8,Math.min(count,runBudget));
+            runBudget-=runs;
+            let samples=0,elapsed=0;
+            for (let i=0;i<runs;i++) {
+                const n=times.getUint32(8+8*i), delta=times.getUint32(12+8*i);
+                check(n && (delta || kind==='text'));
+                samples+=n;
+                elapsed+=n*delta;
+            }
+            check(samples===count && elapsed===ticks);
+
+            // Check each sample's storage against real local media extents.
+            // PCM may have millions of fixed-size samples. Sum these per chunk.
+            const offsets=table.filter(b=>b.type==='co64' || b.type==='stco');
+            check(offsets.length===1);
+            const stride=offsets[0].type==='co64'?8:4, positions=offsets[0].data;
+            const total=entries(positions,stride,Math.min(count,65536-chunks.length));
+            const layout=one(table,'stsc'), changes=entries(layout,12,total);
+            let pos=0,bytes=0,run=0,next=1,amount=0;
+            for (let i=1;i<=total;i++) {
+                if (i===next) {
+                    check(layout.getUint32(8+run*12)===i && layout.getUint32(16+run*12)===1);
+                    amount=layout.getUint32(12+run*12);
+                    next=++run<changes?layout.getUint32(8+run*12):total+1;
+                    check(amount && next>i && next<=total+1);
+                }
+                check(pos+amount<=count);
+                const at=8+(i-1)*stride, start=stride===8?wide(positions,at):positions.getUint32(at);
+                let length=amount*fixed;
+                if (!fixed) for (let j=pos;j<pos+amount;j++) {
+                    const size=sizes.getUint32(12+j*4);
+                    check(size);
+                    length+=size;
+                }
+                check(length<=file.size-start);
+                chunks.push({start,end:start+length});
+                pos+=amount;
+                bytes+=length;
+            }
+            check(pos===count && run===changes && Number.isSafeInteger(bytes));
+            const duration=ticks/hz, bps=bytes*8/duration;
+            results.push({kind,codec,track,bytes,bps,duration});
+        }
+        let region=0,last=0;
+        for (const {start,end} of chunks.sort((a,b)=>a.start-b.start)) {
+            while (region<payloads.length && start>=payloads[region].end) region++;
+            check(start>=last && region<payloads.length && start>=payloads[region].start && end<=payloads[region].end);
+            last=end;
+        }
+        return results;
+    } catch {
+        signal?.throwIfAborted();
+        return [];
+    }
+}
+// END TRACK BITRATES

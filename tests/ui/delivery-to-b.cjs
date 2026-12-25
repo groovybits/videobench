@@ -19,8 +19,14 @@ require('./local-player.cjs')(async(p,fixture)=>{
         await p.waitForFunction(()=>document.querySelector('#out-fps').value==='source');
         const native=await p.evaluate(()=>!!window.webkit?.messageHandlers?.videoBenchCapture);
         assert.equal(await q(native?'out-crf':'out-bitrate').inputValue(),native?'22':'4000');
-        // Merely opening or searching preserves the current quick action.
+        // Advanced exposes its own destination immediately. Collapsing an
+        // untouched panel preserves the simple action.
+        assert(await q('encoder-run').isHidden());
+        assert(await replace.isVisible());
+        assert.equal(await q('delivery-render').isVisible(),native);
+        await q('delivery-mode').click();
         assert(await q('encoder-run').isVisible());
+        await q('delivery-mode').click();
         await preset.selectOption('0');
         await q('out-size').selectOption('640x360');
         await q('out-bitrate').fill('1530');
@@ -31,7 +37,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
         assert(await p.locator('.direct-profiles').isVisible());
     }
     await open();
-    assert.match(await q('delivery-b-help').textContent(),/Only size and target bitrate/);
+    assert.match(await q('delivery-b-help').textContent(),/GOP up to 60 frames/);
     const original=await q('name-b').textContent();
     await q('delivery-output-file').setInputFiles({name:'bad.mp4',mimeType:'video/mp4',buffer:Buffer.from('bad')});
     await feedback.filter({hasText:/unchanged|cannot play|could not|playable/i}).waitFor({timeout:16000});
@@ -49,6 +55,11 @@ require('./local-player.cjs')(async(p,fixture)=>{
         console.log('PASS real H.264 browser encode at 640 × 360 to B');
     } else console.log('No browser encoder, checked playable file import');
     await q('delivery-mode').click();
+    await preset.selectOption('6'); // ProRes with GOP 1
+    await q('delivery-fit-b').click();
+    assert.equal(await q('out-gop').inputValue(),'1');
+    assert.equal(await q('out-bframes').inputValue(),'0');
+    assert(await replace.isEnabled(),await q('delivery-b-help').textContent());
     await preset.selectOption('1');
     assert(await replace.isDisabled());
     await q('encoder-simple').click();

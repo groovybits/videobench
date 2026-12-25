@@ -1942,9 +1942,149 @@ export function showPacketSnapshot(host,side,value) {
     host.append(panel);
 }
 
+// One PCR window per multiplex. The clock selector changes the interval, never
+// the set of PIDs. Shared PIDs are counted once, even across multiple programs.
+const muxLayers={video:'Video',audio:'Audio',data:'Data / other',overhead:'Overhead',null:'Null'};
+function muxReading(job) {
+    if (!job?.data) return null;
+    if (job.mix && job.mix.program===job.program) return job.mix;
+    const {programs,pids}=job.data, service=programs.find(p=>p.program===job.program);
+    const rate=job.rates(job.program);
+    const roles=new Map(), clocks=new Map();
+    function role(pid,layer,label) {
+        const old=roles.get(pid);
+        if (old) {
+            if (old.layer!==layer) old.layer='data';
+            old.labels.add(label);
+        } else roles.set(pid,{layer,labels:new Set([label])});
+    }
+    for (const p of programs) {
+        role(p.pmt,'overhead','PMT · P'+p.program);
+        if (p.pcr!=null) {
+            if (!clocks.has(p.pcr)) clocks.set(p.pcr,[]);
+            clocks.get(p.pcr).push(p.program);
+        }
+        for (const t of p.streams) {
+            const layer=['video','audio'].includes(t.kind)?t.kind:'data';
+            role(t.pid,layer,t.codec+' · P'+p.program);
+        }
+    }
+    const totals={video:0,audio:0,data:0,overhead:0,null:0};
+    const rows=pids.map(({pid,packets})=>{
+        const clock=clocks.get(pid);
+        if (pid===8191) role(pid,'null','Null');
+        else if (!roles.has(pid)) {
+            if (pid<32) role(pid,'overhead',['PAT','CAT','TSDT'][pid] ?? 'System / SI');
+            else if (clock) role(pid,'overhead','Clock');
+            else role(pid,'data','Unmapped');
+        }
+        const {layer,labels}=roles.get(pid);
+        const name=[...labels].join(' / ')+(clock?' · PCR P'+clock.join(', P'):'');
+        const bps=rate?.bps(pid);
+        if (rate) totals[layer]+=bps;
+        return {pid,packets,layer,name,bps};
+    });
+    // Use the meter's (first, last] counts, never full-file shares or playback duration.
+    const bps=rate ? (rate.last-rate.first)*188*8*27000000/rate.ticks : null;
+    return job.mix={program:job.program,service,rate,rows,totals,bps,copy:job.selectedCopy};
+}
+
+function mountMuxRates(panel,jobs) {
+    let previous=[];
+    function add(parent,tag,text,style) {
+        const node=document.createElement(tag);
+        if (text!=null) node.textContent=text;
+        if (style) node.className=style;
+        parent.append(node);
+        return node;
+    }
+    function speed(bps) {
+        if (bps==null) return '—';
+        if (bps>=1e6) return (bps/1e6).toFixed(3)+' Mb/s';
+        if (bps>=1000) return (bps/1000).toFixed(1)+' kb/s';
+        return Math.round(bps)+' bit/s';
+    }
+    function value(node,bps) {
+        node.textContent=speed(bps);
+        if (bps!=null) {
+            node.dataset.bps=String(Math.round(bps));
+            node.title=Math.round(bps).toLocaleString()+' bit/s';
+        }
+    }
+    function card(grid,side,reading,peak,open) {
+        const {rows,rate,service,bps,totals,copy}=reading;
+        const box=add(grid,'section',null,'ts-rate-card'), letter=side.toUpperCase();
+        box.dataset.side=side;
+        const head=add(box,'header',null,'rate-head');
+        add(head,'b','Deck '+letter+(copy?' · Selected copy':''));
+        value(add(head,'strong'),bps);
+        const clock=service?'Program '+service.program+' · PCR PID '+(service.pcr??'unavailable'):'No program map';
+        if (rate) {
+            const bar=add(box,'div',null,'ts-rate-bar rate-mix');
+            bar.setAttribute('aria-hidden','true');
+            const list=add(box,'dl',null,'ts-rate-list');
+            for (const [key,label] of Object.entries(muxLayers)) {
+                const segment=add(bar,'i',null,'rate-layer'), row=add(list,'div');
+                segment.dataset.layer=row.dataset.layer=key;
+                segment.style.width=(100*totals[key]/peak)+'%';
+                segment.title=label+' · '+speed(totals[key]);
+                add(row,'dt',label,'rate-key');
+                value(add(row,'dd'),totals[key]);
+            }
+            add(box,'small',clock+' · '+rate.samples+' samples · '+(rate.ticks/27000000).toFixed(3)+' s'+
+                ' · Packets '+(rate.first+1)+'–'+rate.last);
+        } else {
+            add(box,'small',clock+' · Rate unavailable. Need three consecutive PCR samples up to 100 ms apart.');
+        }
+        const detail=add(box,'details');
+        add(detail,'summary',(rows.length===1?'1 PID':'All '+rows.length+' PIDs')+' · Deck '+letter);
+        // A multiplex can contain thousands of PIDs. Build the table only on request.
+        detail.ontoggle=()=>{
+            if (!detail.open || detail.querySelector('table')) return;
+            const table=add(add(detail,'div',null,'ts-rate-scroll'),'table',null,'rate-table');
+            table.setAttribute('aria-label','Deck '+letter+' transport PIDs');
+            const names=add(add(table,'thead'),'tr');
+            for (const name of ['PID','Role / program',rate?'Bitrate':'Packets']) add(names,'th',name).scope='col';
+            const body=add(table,'tbody');
+            for (const row of rows) {
+                const tr=add(body,'tr');
+                tr.dataset.pid=String(row.pid);
+                tr.dataset.layer=row.layer;
+                add(tr,'th',row.pid).scope='row';
+                add(tr,'td',row.name);
+                if (rate) value(add(tr,'td'),row.bps);
+                else add(tr,'td',row.packets.toLocaleString());
+            }
+        };
+        detail.open=open;
+    }
+    return ()=>{
+        const a=muxReading(jobs.a), b=muxReading(jobs.b);
+        if (previous[0]===a && previous[1]===b) return;
+        const expanded=side=>!!panel.querySelector('[data-side="'+side+'"] details[open]');
+        const openA=expanded('a'), openB=expanded('b');
+        previous=[a,b];
+        panel.replaceChildren();
+        panel.hidden=!a && !b;
+        if (panel.hidden) return;
+        const header=add(panel,'header',null,'rate-head');
+        add(header,'h3','Mux bitrate');
+        if (a?.rate && b?.rate) {
+            const delta=Math.round(b.bps-a.bps);
+            add(header,'span','B − A  '+(delta>0?'+':delta<0?'−':'')+speed(Math.abs(delta)),'ts-rate-delta');
+        }
+        const grid=add(panel,'div',null,'ts-rate-grid'), peak=Math.max(a?.bps||0,b?.bps||0);
+        if (a) card(grid,'a',a,peak,openA);
+        if (b) card(grid,'b',b,peak,openB);
+        if (peak) add(panel,'p','Full TS packets on one scale · Each deck uses its own PCR interval. '+
+            'Overhead covers system tables and separate clock PIDs.','ts-foot');
+    };
+}
+
 export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onReading=()=>{}, onTiming=()=>{}}={}) {
     const el=id=>document.getElementById('ts-'+id);
     const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
+    const compareRates=mountMuxRates(el('rates'),jobs);
     const arrivals=mountArrivals(el,jobs,side=>{
         unmark();
         if(side)active=side;
@@ -2298,7 +2438,8 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     }
     function chooseStream(job) {
         const p=job.data.programs.find(p=>p.program===job.program);
-        job.rate=job.rates(p?.program);
+        job.rate=muxReading(job).rate;
+        compareRates();
         const listed=new Map((p?.streams||[]).map(t=>[t.pid,t]));
         const order=[...new Set([...listed.keys(),p?.pcr,...job.data.pids.map(r=>r.pid)])].filter(i=>job.byPID.has(i));
         const firstVideo=p?.streams.find(t=>t.kind==='video' && job.byPID.has(t.pid));
@@ -2320,6 +2461,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         el('deck-guide').hidden=!!j?.data;
         el('meter-note').textContent=j?active.toUpperCase()+' · '+j.note:'';
         if(!j?.data) {
+            compareRates();
             section.oninput=mixer.onclick=null;
             el('strips').replaceChildren();
             pidMap.replaceChildren();
@@ -2490,6 +2632,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             tei:d.tei,crc:d.crc,invalid:d.invalid,tail:d.tail_bytes,original:!!job.original,...(selectedCopy?{selectedCopy:true}:{}),errors:d.errors.slice()} : {failed:true});
         refresh();
         if(active===side)display();
+        else compareRates();
     }
     return {scan,snapshot,update,finding,inspect,timing:side=>jobs[side]?.arrival,follow(side,track) {
         const job=jobs[side];
@@ -2499,6 +2642,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         job.program=track.program;
         job.pid=track.pid;
         if (active===side) display();
+        else compareRates();
     },reset(side) {
         unmark();
         jobs[side]=null;

@@ -36,6 +36,10 @@ require('./local-player.cjs')(async (page,file)=>{
     });
     await page.reload();
     const q=id=>page.locator('#'+id);
+    // This bridge stub only serves recorder operations.
+    await q('options-open').click();
+    await q('auto-preview').uncheck();
+    await q('options-close').click();
     await q('encoder-run').waitFor({state:'attached'});
     for(const side of ['a','b']) {
         const tuner=q('tuner-'+side);

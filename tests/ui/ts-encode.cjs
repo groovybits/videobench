@@ -29,7 +29,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await page.waitForFunction(expected=>document.getElementById('name-a').title===expected,title);
         assert.equal(await video.inputValue(),choice);
         await page.locator('#encoder-open:visible').first().click();
-        assert.equal(await q('encoder-run').innerText(),'Encode to B');
+        assert.equal(await q('encoder-run').innerText(),'Record A → B');
         await q('encoder-run').click();
         await q('encoder-stop').waitFor({state:'hidden',timeout:90000});
         assert.match(await q('encoder-status').innerText(),/Copy ready in B/);
