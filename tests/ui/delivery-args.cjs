@@ -25,7 +25,8 @@ vm.runInContext(body + '\nfunction readPresets(desktop) {\n' + definitions[0] +
   '\nreturn presets;\n}', context, {timeout:1000});
 const [presets, web] = JSON.parse(vm.runInContext(
   'JSON.stringify([readPresets(true), readPresets(false)])', context, {timeout:1000}));
-assert.equal(presets.length, 15, 'Review new named delivery presets');
+assert.equal(presets.length, 16, 'Review new named delivery presets');
+assert.deepEqual(presets[15], ['MPEG-TS · H.264 · 1080p · AAC', {container:'ts'}]);
 assert.deepEqual(web.map(([name]) => name), presets.map(([name]) => name));
 const make = vm.runInContext('text => JSON.stringify(deliveryArgs(JSON.parse(text)))', context);
 function args(settings) {

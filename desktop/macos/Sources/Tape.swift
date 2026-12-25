@@ -415,7 +415,7 @@ enum Tape {
         ]
 
         var valid: Bool {
-            guard version == 1, (0...12).contains(preset),
+            guard version == 1, (0...15).contains(preset),
                   ["container","codec","size","pixel"].allSatisfy({ values[$0] != nil })
             else { return false }
             return values.allSatisfy { name, value in

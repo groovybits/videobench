@@ -6,7 +6,7 @@ Load the original in A. Choose a preset in **Record**, check where the copy will
 
 ## Delivery editor
 
-Start with **Smaller file**, **Balanced** or **Fine detail**. For a different output, open **Advanced settings · Broadcast & streaming**. Choose one of 13 delivery presets or change a field. Collapsing the panel keeps your changes. Pick a simple preset to switch back.
+Start with **Smaller file**, **Balanced** or **Fine detail**. For a different output, open **Advanced settings · Broadcast & streaming**. Choose a delivery preset or change a field. Collapsing the panel keeps your changes. Pick a simple preset to switch back.
 
 Choose **Record A → B** or **Replace B** if B already holds a clip. Read the settings beside the button before recording. If a format cannot go directly to B, **Use H.264 defaults for B** can prepare a compatible recipe. Review the new size, bitrate and audio choice, then start recording. Changing the recipe alone leaves B unchanged.
 
@@ -26,7 +26,8 @@ The full FFmpeg recipe supports these controls.
 
 - For **Record A → B** or **Replace B**, choose progressive or deinterlaced MP4 or MOV with H.264 (8-bit 4:2:0), HEVC (8- or 10-bit 4:2:0) or ProRes in MOV. Use AAC, no audio or PCM in MOV. The Mac and player check the first picture before replacing B. A trim cues A at the chosen trim start and B at zero.
 - For **Save HLS + review on B**, select an HLS preset and a private folder. Use progressive or deinterlaced H.264 in TS segments or HEVC in fragmented MP4, with AAC or no audio. The app saves the playlist and segments together. To review the result, it copies the selected streams from those segments into a temporary MP4 without encoding them again. This checks the pictures and audio. It does not simulate network delivery or check caption services.
-- If the package saves but review fails, keep the folder and check the status message. The previous B stays loaded. Review requires a playable MP4 up to 48 MiB from at most 64 MiB of segments including any initialization file. Video and audio together must fit 65,536 packets. The app checks frame counts and packet timing before it offers the copy to the player.
+- For **Save MPEG-TS + review on B**, select **MPEG-TS · H.264 · 1080p · AAC** and a private folder. Use progressive or deinterlaced 8-bit 4:2:0 H.264 with AAC or no audio. The app saves `output.ts` and copies its streams to a temporary MP4 without re-encoding. Use B to compare pictures and sound. Keep `output.ts` for transport timing, service IDs and PID checks.
+- If HLS or MPEG-TS saves but review fails, keep the folder and check the status message. The previous B stays loaded. Review requires a playable MP4 up to 48 MiB from at most 64 MiB of TS or HLS media including any initialization file. Video and audio together must fit 65,536 packets. The app checks frame counts and packet timing before it offers the copy to the player.
 - **Encode to folder…** saves the delivery by itself and leaves B alone. Use it for larger packages, incompatible playback formats or interlaced output.
 
 **Browser** · Record the whole clip as progressive H.264 in MP4 or MOV, 8-bit 4:2:0. Choose Auto, Baseline, Main or High. The player verifies an explicit profile and decodes the first picture before replacing B. Leave trim, crop and track numbers at zero. Keep source color and range. Choose **AAC** to copy compatible audio or **No audio**. If AAC cannot be copied, the result explains why B has video only.
@@ -38,9 +39,11 @@ The full FFmpeg recipe supports these controls.
 
 **Full FFmpeg command** · Choose **Copy command** or **Save command**. Run it in a new empty directory with a recent FFmpeg build that supports the selected encoders and the scale filter’s `reset_sar` option. Replace `input.mov` with the quoted source path. In the browser, choose **Load finished file into B…** for a compatible movie and check its cues. Manual command edits apply only in a terminal. Restore the command before encoding from the controls.
 
+**MPEG-TS review in a browser** · Choose **MPEG-TS · H.264 · 1080p · AAC** and check **Also copy the streams from output.ts into review.mp4 for B** before copying the command. The second FFmpeg step runs only after the TS encode succeeds. Choose **Load finished file into B…** and open `review.mp4` from that folder. The browser checks playback. Use the Mac workflow for automatic packet timing checks. The terminal option stays out of saved tapes.
+
 **Limits.** HLS creates a single on-demand rendition. MPEG-TS creates one service. These settings do not preserve a complete multiplex, captions, cue messages or secondary audio tracks. Color tags describe the signal. They do not perform HDR tone mapping or a gamut conversion. ProRes 4444 can report 12-bit output from a 10-bit input. Confirm the delivery specification and inspect the actual output before broadcasting.
 
-Run `node tests/ui/record-to-b.cjs` for recording through automatic comparison and `node tests/ui/source-gop.cjs` for source size, rotation and keyframe spacing. Run `node tests/ui/delivery-args.cjs` to check generated encodes with FFprobe and decode HLS playlists. Run `node tests/ui/delivery-hls.cjs` for HLS save and review controls. Test the Mac runner from `desktop/macos` with `sh tests/delivery/check.sh`.
+Run `node tests/ui/record-to-b.cjs` for recording through automatic comparison and `node tests/ui/source-gop.cjs` for source size, rotation and keyframe spacing. Run `node tests/ui/delivery-args.cjs` to check generated encodes with FFprobe and decode HLS playlists. Run `node tests/ui/delivery-hls.cjs` and `node tests/ui/delivery-ts.cjs` for HLS and MPEG-TS save and review controls. Test the Mac runner from `desktop/macos` with `sh tests/delivery/check.sh`.
 
 ## H.264 and HEVC experiment recipes
 

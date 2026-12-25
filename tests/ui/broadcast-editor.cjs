@@ -15,7 +15,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     };
     await open();
     assert(await q('delivery-render').isHidden());
-    const formats=['mp4','m3u8','m3u8','mp4','mp4','webm','mov','mov','mxf','ts','ts','ts','ts','mov','mp4'];
+    const formats=['mp4','m3u8','m3u8','mp4','mp4','webm','mov','mov','mxf','ts','ts','ts','ts','mov','mp4','ts'];
     const preset=q('delivery-preset');
     const settings=q('delivery-command');
     const search=q('delivery-search'),hits=q('delivery-hits');
