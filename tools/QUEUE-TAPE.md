@@ -50,7 +50,7 @@ The bundle stores the master as `A.mp4`, VB01 as `B.mp4`, then `VB02.mp4` and so
 
 ## Open in native TapeDeck
 
-Install [TapeDeck 0.7.0](../INSTALL.md#optional-offline-tapedeck-storage) and put it on PATH. Use the `PIN` from export. Give the whole export folder to the importer. This uses the same private library as the installation guide. The experiment has its own ID, separate from any archived TS.
+Install [TapeDeck 0.8.0](../INSTALL.md#optional-offline-tapedeck-storage) and put it on PATH. Use the `PIN` from export. Give the whole export folder to the importer. This uses the same private library as the installation guide. The experiment has its own ID, separate from any archived TS.
 
 ```sh
 STUDIO=$(cd .. && pwd -P)
@@ -79,7 +79,7 @@ To add a measurement, open the pair on the Mac, run a comparison and use **TapeD
 tapedeck record "$STUDIO/library" "$TAPE_ID" VB02 ./measured-02
 ```
 
-Keep the new ID. Repeat `open` with that ID and a new destination to include the latest numeric preview and history. The previous tape remains available. See [what survives a review](https://github.com/groovybits/tapedeck/blob/suite-v0.7.0/docs/reviews.md) and [private MinIO or S3 backups](https://github.com/groovybits/tapedeck/blob/suite-v0.7.0/docs/native-storage.md).
+Keep the new ID. Repeat `open` with that ID and a new destination to include the latest numeric preview and history. The previous tape remains available. See [what survives a review](https://github.com/groovybits/tapedeck/blob/suite-v0.8.0/docs/reviews.md) and [private MinIO or S3 backups](https://github.com/groovybits/tapedeck/blob/suite-v0.8.0/docs/native-storage.md).
 
 ## Reopen a selected transport program in the browser
 
@@ -108,7 +108,7 @@ To run the same encode settings again, use [TapeDeck recipe export](https://gith
 
 ## Reopen saved audio
 
-Use matching 0.7.0 versions of VideoBench and TapeDeck for this workflow.
+Use matching 0.8.0 versions of VideoBench and TapeDeck for this workflow.
 
 1. Put two related, finished MP4 or MOV recordings with sound on A and B. Let the comparison run. If the browser asks you to tap to measure audio, use that button in **Report**. It starts the missing scans without repeating the picture comparison.
 2. Wait for **Audio measured · A + B** and at least one matched preview pair. Open **TapeDeck** and save the active pair. A tape only includes readings that were available when you saved it.

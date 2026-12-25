@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## Perception Studio 0.8.0
+
+- [Record a copy, compare it and reopen the experiment](INSTALL.md). This release brings the 0.7.1–0.7.23 player changes to the coordinated suite. See the [release notes](RELEASE-NOTES.md) for the browser, Mac, storage and file recovery changes.
+
 ## VideoBench 0.7.23 · Perception Studio 0.7.0
 
 - Check a saved two-encode experiment from 0.7.0 in the current player, including the active tape, start times, run length, reports and original file contents.

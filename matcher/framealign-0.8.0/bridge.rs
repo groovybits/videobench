@@ -744,9 +744,21 @@ mod event_tests {
             assert!(rows[i].contains(kind));
         }
         assert!(rows[5].contains(r#""left":[1,4],"right":[1,3]"#));
+        // A rate conversion may repeat one side while the other advances.
+        // The event sink validates map order, not the picture evidence.
+        for (a, b) in [(0, 3), (4, 0)] {
+            rows.clear();
+            map[1].reference = a;
+            map[1].candidate = b;
+            assert_eq!(run(&map, &mut rows), 0);
+            assert!(!rows.is_empty());
+        }
         rows.clear();
-        for index in [0, 5] {
-            map[1].reference = index;
+        map[0].reference = 1;
+        map[0].candidate = 1;
+        for (a, b) in [(1, 1), (0, 3), (4, 0), (5, 3), (4, 5)] {
+            map[1].reference = a;
+            map[1].candidate = b;
             assert_eq!(run(&map, &mut rows), -1);
             assert!(rows.is_empty());
         }

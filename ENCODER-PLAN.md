@@ -2,7 +2,7 @@
 
 Load the original in A. Choose a preset in **Record**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
-**VideoBench 0.7.12** adds delivery review to [Perception Studio 0.7.0](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
+**VideoBench 0.8.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
 
 ## Delivery editor
 
@@ -28,7 +28,7 @@ The full FFmpeg recipe supports these controls.
 - For **Save HLS + review on B**, select an HLS preset and a private folder. Use progressive or deinterlaced H.264 in TS segments or HEVC in fragmented MP4, with AAC or no audio. The app saves the playlist and segments together. To review the result, it copies the selected streams from those segments into a temporary MP4 without encoding them again. This checks the pictures and audio. It does not simulate network delivery or check caption services.
 - For **Save MPEG-TS + review on B**, choose **MPEG-TS · H.264 · 1080p · AAC** or **MPEG-TS · HEVC · 10-bit** and a private folder. Review supports progressive or deinterlaced 4:2:0 video in H.264 (8-bit) or HEVC (8- or 10-bit), with AAC or no audio. The app saves `output.ts` and copies its streams to a temporary MP4 without re-encoding. Use B to compare pictures and sound. Keep `output.ts` for transport timing, service IDs and PID checks.
 - If HLS or MPEG-TS saves but review fails, keep the folder and check the status message. The previous B stays loaded. Review requires a playable MP4 up to 48 MiB from at most 64 MiB of TS or HLS media including any initialization file. Video and audio together must fit 65,536 packets. The app checks frame counts and packet timing before it offers the copy to the player.
-- **Encode to folder…** saves the delivery by itself and leaves B alone. Use it for larger packages, incompatible playback formats or interlaced output.
+- **Record to folder…** saves the delivery by itself and leaves B alone. Use it for larger packages, incompatible playback formats or interlaced output.
 
 **Browser** · Record the whole clip as progressive H.264 in MP4 or MOV, 8-bit 4:2:0. Choose Auto, Baseline, Main or High. The player verifies an explicit profile and decodes the first picture before replacing B. Leave trim, crop and track numbers at zero. Keep source color and range. The quick recorder can make a video-only copy when it cannot copy the audio. In the advanced editor, choosing **AAC** requests the original AAC track. If that track is incompatible, the job stops and keeps the previous B.
 

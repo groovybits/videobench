@@ -8,7 +8,7 @@ import {align, thumbnail, MAX_FRAMES} from '../../lab/videobench/engine/frameali
 const bridge = new URL('../../matcher/worker-test.mjs', import.meta.url);
 // The matcher adapter has its own cache key, independent of the suite version.
 // Match the exact shipped URL, including its key, as in matcher/test.mjs.
-const worker = new URL('../../lab/videobench/engine/worker.js?v=studio0718', import.meta.url);
+const worker = new URL('../../lab/videobench/engine/worker.js?v=studio080', import.meta.url);
 const active = new Set();
 const exits = [];
 let started = 0, stopped = 0, exited = 0, batches = 0, pairs = 0, cancelled = 0;

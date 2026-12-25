@@ -1,16 +1,12 @@
-# Ensomnia Labs Perception Studio 0.7.0
+# Ensomnia Labs Perception Studio 0.8.0
 
-**Available now** · [Open VideoBench](https://ensomnia.net/lab/videobench/) or visit [Downloads](https://ensomnia.net/lab/#downloads) for the suite, tools and Mac build instructions. The player, FrameAlign, FFmpeg PHAlign and TapeDeck share version 0.7.0.
+[Open VideoBench](https://ensomnia.net/lab/videobench/) or [install the suite](https://ensomnia.net/lab/#downloads). Load a recording on A, choose **Record → Balanced** and compare the result on B. Use **Test Signals** to try a frame-rate change, freeze, channel swap or change in shadow detail.
 
-The [Homebrew tap](https://github.com/groovybits/homebrew-ensomnia) and both Rust packages are updated. The versioned container supports Linux on ARM64 and AMD64. Use the attached checksums to verify the source archive, Compose file and version manifest.
+- **Recording.** Quick MP4 and Advanced MOV keep compatible mono or stereo AAC-LC from supported browser camera takes. If sound starts before the picture, the copy keeps that timing. Unsupported audio needs a different input or an explicit silent copy.
+- **TapeDeck.** Save two encodes together, reopen the experiment and switch B. Each copy keeps its own available VMAF scores, graph position and personal ratings. Review a missing score by running the analysis on that copy.
+- **Picture and sound.** Inspect captions and teletext on both decks. Follow an unpaired picture in the report and check the sound around the edit. Review a frame-rate change separately from quality scoring.
+- **FrameAlign and FFmpeg.** File recovery checks motion at two scales beside established matches. Unresolved pictures remain visible and unscored. Different matching settings can give different coverage.
 
-Load an original in A. In **Encode**, choose **Smaller file**, **Balanced** or **Fine detail**. Open **Advanced settings · Broadcast & streaming** to choose a delivery preset. Select **Encode to B** or **Replace B** to compare a compatible copy. Save the current comparison first if you want to keep it.
+The source ZIP, version manifest, checksums and Compose file are attached. The Linux container supports AMD64 and ARM64. The Mac app uses a locally signed build from source. The iOS target remains a development project.
 
-- **Mac** can put a playable MP4 or MOV up to 48 MiB in B. Use **Encode to folder…** for larger copies, playlists and other delivery formats.
-- **Browser** Quick copy uses the whole clip, the selected size and target bitrate, and compatible AAC if requested. To use the complete FFmpeg settings, run the exported command locally and load the finished movie into B.
-- **Ratings** gathers personal scores and blind comparisons. **Report** shows measurements. Reopen saved reviews to compare the settings, selected picture or gap and available scores.
-- **TapeDeck** can verify a queue master against a reviewed program copy after restore. Keep the source link and outlet decisions separately. The approval check is local. Delivery and viewer access remain separate.
-
-FrameAlign keeps likely pairs separate from measured pairs. FFmpeg PHAlign can compare by position when one-to-one correspondence is independently known. Ordinary comparisons still match by content.
-
-[Installation](https://github.com/groovybits/videobench/blob/suite-v0.7.0/INSTALL.md) · [Changes](https://github.com/groovybits/videobench/blob/suite-v0.7.0/CHANGELOG.md#perception-studio-070) · [Source pins](https://github.com/groovybits/videobench/blob/suite-v0.7.0/suite.json)
+[Installation](https://github.com/groovybits/videobench/blob/suite-v0.8.0/INSTALL.md) · [Changes](https://github.com/groovybits/videobench/blob/suite-v0.8.0/CHANGELOG.md#perception-studio-080) · [Manuals](https://ensomnia.net/lab/manuals/) · [Roadmap](https://ensomnia.net/lab/roadmap/)
