@@ -22,7 +22,8 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from suite import check_browser
-    from suite_members import release_stage, repositories
+    from suite_assets import check_assets, check_pins
+    from suite_members import repositories
     from verify import player_version, stamp_player
 finally:
     sys.path.pop(0)
@@ -73,23 +74,7 @@ def release_input(source, revision, ui_revision):
     raw = git("show", revision + ":suite.json")
     ui_raw = git("show", ui_revision + ":suite.json")
     spec = json.loads(raw)
-    version = spec["version"]
-    stage = release_stage(version)
-    require(stage and spec["tag"] == "suite-v" + version, "invalid suite version or tag")
-    require(stage == spec["stage"], "invalid suite stage")
-    require(spec["release"] == "https://github.com/groovybits/videobench/releases/tag/" + spec["tag"],
-            "wrong release URL")
-    components = spec["components"]
-    require(set(components) == set(repositories(version)), "release components differ from the coordinated set")
-    for key, repo in repositories(spec["version"]).items():
-        c = components[key]
-        require(c["source"] == "groovybits/" + repo, "unexpected source for " + key)
-        require(c["revision"] == spec["tag"] if key == "videobench" else re.fullmatch(OID, c["revision"]),
-                "invalid revision for " + key)
-        if key in ("core", "filter"):
-            require(c["crate"] == repo and re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", c["version"]),
-                    "invalid crate for " + key)
-    check_browser(spec)
+    check_pins(spec)
     files = {}
     for row in git("ls-tree", "-rz", ui_revision, "lab/").split(b"\0")[:-1]:
         meta, path = row.decode().split("\t", 1)
@@ -185,7 +170,7 @@ def check_downloads(spec, get, public_mac=False):
     return f"{len(required)} current destinations"
 
 
-def check_release(spec, raw, get, release_files=None):
+def check_release(spec, raw, get, release_files=None, source_digests=None):
     release = json.loads(get(API + "videobench/releases/tags/" + spec["tag"]))
     require(release["draft"] is False and release["prerelease"] is (spec["stage"] != "stable")
             and release["tag_name"] == spec["tag"] and release["html_url"] == spec["release"],
@@ -194,6 +179,10 @@ def check_release(spec, raw, get, release_files=None):
     names = {"suite.json", "compose.registry.yaml", "VideoBench-" + spec["version"] + ".zip", "SHA256SUMS"}
     require(len(assets) == len(release["assets"]) and names <= assets.keys(), "missing or duplicate release assets")
     require(assets["suite.json"]["digest"] == "sha256:" + digest(raw), "release manifest digest differs")
+    if source_digests is not None:
+        require(names == source_digests.keys(), "unexpected source download set")
+        for name, expected in source_digests.items():
+            require(assets[name]["digest"] == "sha256:" + expected, "public digest differs for " + name)
     require(("VideoBench-macOS.zip" in assets) == bool(release_files),
             "Mac release asset requires the downloaded archive, checksum and Developer ID verification")
     if release_files:
@@ -356,7 +345,9 @@ def audit(args, get=read_public):
 
     def check(key, fn, *values):
         try:
-            print("PASS", key, fn(*values), flush=True)
+            result = fn(*values)
+            print("PASS", key, result, flush=True)
+            return result
         except Exception as exc:
             print("FAIL", key, type(exc).__name__, str(exc)[:500], flush=True)
             failures.append(key)
@@ -369,13 +360,18 @@ def audit(args, get=read_public):
         check("aliases " + name, check_alias, name, path, args.brew_prefix, components["filter"]["version"])
     check("Mac app", check_app, spec, files, args.app, args.desktop_build, ui)
     check("reviewed web files", check_manifest, files, args.site_manifest, args.stage)
+    source_digests = None
+    if args.source_files:
+        source_digests = check("source downloads", check_assets, args.source, args.revision, args.source_files)
+    else:
+        print("UNTESTED downloaded source ZIP, Compose and SHA256SUMS. Supply --source-files to verify.")
     if args.local_only:
         print("UNTESTED GitHub, Cargo and public site. Local checks only.")
     else:
         for key, repo in repositories(spec["version"]).items():
             revision = args.revision if key == "videobench" else components[key]["revision"]
             check("GitHub " + repo, check_tag, repo, spec["tag"], revision, get)
-        check("GitHub release", check_release, spec, raw, get, args.release_files)
+        check("GitHub release", check_release, spec, raw, get, args.release_files, source_digests)
         if args.team_id:
             check("signed Mac app", check_signature, args.app, args.team_id)
         else:
@@ -399,6 +395,7 @@ def main():
     parser.add_argument("--site-manifest", required=True, type=Path, help="reviewed lab path-to-SHA256 JSON")
     parser.add_argument("--stage", required=True, type=Path, help="reviewed Labs stage/lab with original assets")
     parser.add_argument("--team-id", help="also require this Developer ID team and a notarized installed app")
+    parser.add_argument("--source-files", type=Path, help="source ZIP, suite.json, compose.registry.yaml and SHA256SUMS")
     parser.add_argument("--release-files", type=Path, help="downloaded VideoBench-macOS.zip and its published checksum file")
     parser.add_argument("--desktop-build", required=True, help="expected CFBundleVersion")
     parser.add_argument("--app", type=Path, default=Path("/Applications/VideoBench.app"))

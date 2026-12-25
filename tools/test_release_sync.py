@@ -170,6 +170,22 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.check_downloads(spec, lambda u: home(u).replace(b'#downloads', b'#other'), True)
 
+    def test_source_download_digests(self):
+        spec = {"release": "release", "tag": "suite-v1.2.3", "stage": "stable", "version": "1.2.3"}
+        raw = enc(spec)
+        files = {"suite.json": raw, "VideoBench-1.2.3.zip": b"code", "compose.registry.yaml": b"image",
+                 "SHA256SUMS": b"sums"}
+        digests = {name: m.digest(data) for name, data in files.items()}
+        release = {"html_url": "release", "draft": False, "prerelease": False, "tag_name": spec["tag"],
+                   "assets": [{"name": k, "digest": "sha256:" + v} for k, v in digests.items()]}
+        self.assertEqual(m.check_release(spec, raw, lambda _: enc(release), source_digests=digests), spec["tag"])
+        for name in digests:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "public digest differs"):
+                m.check_release(spec, raw, lambda _: enc(release), source_digests={**digests, name: m.digest(b"old")})
+        del digests["SHA256SUMS"]
+        with self.assertRaisesRegex(ValueError, "source download set"):
+            m.check_release(spec, raw, lambda _: enc(release), source_digests=digests)
+
     def test_release_checksum(self):
         spec = {"release": "release", "tag": "suite-v1.0.0", "stage": "stable", "version": "1.0.0"}
         raw = enc(spec)
