@@ -1027,3 +1027,324 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     }
     return {draw,drawSolo,selectSolo,activateSource,reset,stop,refreshLevels,labelControls,changeMode,view:()=>mode};
 }
+
+// Browser-only, in-memory tuner. Never enumerate devices or request access
+// while opening the picker. Only an explicit preview starts a stream.
+const captureSources=['camera','user','environment','display'];
+// Same per-file ceiling as the local encoder and VMAF workflow.
+const MiB=1024*1024, maxBytes=256*MiB;
+
+function releaseCaptureTracks(stream) {
+    for (const track of stream?.getTracks()??[]) track.stop();
+}
+
+function captureError(error) {
+    switch (error?.name) {
+        case 'NotAllowedError':
+        case 'SecurityError':
+            return 'Access was declined or blocked. Check the browser’s site permissions to try again.';
+        case 'NotFoundError':
+        case 'OverconstrainedError':
+            return 'That input is unavailable. Try the default camera or turn off sound.';
+        case 'NotReadableError':
+            return 'The device may be busy. Close other capture apps and try again.';
+        case 'AbortError': return 'Preview canceled.';
+        default: return 'Could not start this input. Try another source.';
+    }
+}
+
+function captureFormat(Recorder,audio) {
+    // Prefer MP4. Some WebM recorders omit duration, which the player needs.
+    const choices=[audio?'video/mp4;codecs=avc1.42E01E,mp4a.40.2':'video/mp4;codecs=avc1.42E01E',
+        'video/mp4',audio?'video/webm;codecs=vp8,opus':'video/webm;codecs=vp8','video/webm'];
+    return choices.find(type=>Recorder.isTypeSupported(type));
+}
+
+// Only for this recorder's unindexed streaming WebM. Add a missing Duration
+// using the browser's media clock at EOF. Preserve every track, cluster and
+// timestamp. Never use elapsed wall time or an assumed frame rate.
+export async function withWebmDuration(file,seconds) {
+    if (file.type!=='video/webm' || !Number.isFinite(seconds) || seconds<=0 ||
+        file.size+11>maxBytes) return null;
+    const bytes=new Uint8Array(await file.slice(0,8192).arrayBuffer());
+    let p=0;
+    function vint(id) {
+        const width=Math.clz32(bytes[p])-23;
+        if (width>(id?4:8) || p+width>bytes.length) throw Error();
+        const mask=255>>width;
+        let value=bytes[p++]&(id?255:mask);
+        let unknown=!id && value===mask;
+        for (let i=1;i<width;i++) {
+            unknown=unknown && bytes[p]===255;
+            value=value*256+bytes[p++];
+        }
+        if (unknown) return Infinity;
+        if (!Number.isSafeInteger(value)) throw Error();
+        return value;
+    }
+    try {
+        if (vint(true)!==0x1a45dfa3) return null;
+        const header=vint(false);
+        p+=header;
+        // Require an unknown-length Segment followed immediately by Info.
+        // Decline indexed files or headers needing relocated offsets.
+        if (vint(true)!==0x18538067 || vint(false)!==Infinity || vint(true)!==0x1549a966) return null;
+        const sizeOffset=p, size=vint(false), end=p+size;
+        if (p!==sizeOffset+1 || size+11>=127 || end>bytes.length) return null;
+        let scale=1e6; // Default WebM TimestampScale, nanoseconds per tick.
+        while (p<end) {
+            const id=vint(true), n=vint(false);
+            if (p+n>end || id===0x4489 || id===0xbf) return null; // Duration or CRC already present
+            if (id===0x2ad7b1) {
+                if (!n || n>8) return null;
+                scale=0;
+                for (let i=0;i<n;i++) scale=256*scale+bytes[p+i];
+                if (!scale || !Number.isSafeInteger(scale)) return null;
+            }
+            p+=n;
+        }
+        if (vint(true)!==0x1654ae6b) return null; // Tracks
+        const ticks=seconds*1e9/scale;
+        if (!Number.isFinite(ticks) || ticks<=0) return null;
+        const field=new Uint8Array(11);
+        field.set([0x44,0x89,0x88]);
+        new DataView(field.buffer).setFloat64(3,ticks);
+        bytes[sizeOffset]=0x80|(size+11);
+        return new File([bytes.subarray(0,end),field,file.slice(end)],file.name,
+            {type:file.type,lastModified:file.lastModified});
+    } catch { return null; }
+}
+
+// One session per preview. Neither a late grant nor an asynchronous stop
+// belonging to a canceled attempt may replace a later recording.
+export function createCapture(report,{devices=navigator.mediaDevices,Recorder=MediaRecorder,
+    clock=globalThis}={}) {
+    let current;
+    function clear(s) {
+        clock.clearTimeout(s.timer);
+        for (const t of s.stream?.getTracks()??[]) t.removeEventListener('ended',s.ended);
+        releaseCaptureTracks(s.stream);
+        s.stream=null;
+    }
+    function cancel() {
+        const s=current;
+        current=null;
+        if (!s) return;
+        clear(s);
+        const r=s.recorder;
+        if (r) {
+            r.ondataavailable=r.onerror=r.onstop=null;
+            try { if (r.state!=='inactive') r.stop(); } catch { /* tracks already released */ }
+        }
+        s.chunks.length=0;
+    }
+    function fail(s,note) {
+        if (current!==s) return;
+        cancel();
+        report({state:'error',note});
+    }
+    async function preview(source,audio=false) {
+        cancel();
+        const s=current={source,chunks:[],bytes:0};
+        report({state:'request',note:'Waiting for permission…'});
+        try {
+            if (!captureSources.includes(source)) throw Error();
+            const video=source==='user'||source==='environment'?{facingMode:{exact:source}}:true;
+            const stream=await (source==='display'?devices.getDisplayMedia({video,audio}):
+                devices.getUserMedia({video,audio}));
+            if (current!==s) return releaseCaptureTracks(stream);
+            s.stream=stream;
+            if (!stream.getVideoTracks().some(t=>t.readyState==='live'))
+                return fail(s,'No live picture. Choose another input.');
+            s.ended=()=>{
+                if (s!==current) return;
+                if (s.recorder) stop('The source ended. Check the partial clip.');
+                else fail(s,'The source ended. Start a new preview.');
+            };
+            for (const t of stream.getTracks()) t.addEventListener('ended',s.ended);
+            const sound=stream.getAudioTracks().some(t=>t.readyState==='live');
+            s.mimeType=captureFormat(Recorder,sound);
+            if (!s.mimeType) return fail(s,'This browser cannot record MP4 or WebM.');
+            report({state:'preview',stream,note:sound?'Sound included. Preview is muted.':
+                audio?'No audio track was shared. Video only.':'Video only.'});
+        } catch (error) { fail(s,captureError(error)); }
+    }
+    function record() {
+        const s=current;
+        if (!s?.stream || s.recorder) return;
+        try {
+            const r=s.recorder=new Recorder(s.stream,{mimeType:s.mimeType});
+            r.onerror=()=>fail(s,'Recording failed. Try another input or a shorter clip.');
+            r.ondataavailable=({data})=>{
+                if (s!==current || !data?.size) return;
+                s.bytes+=data.size;
+                if (s.bytes>maxBytes) return fail(s,'Recorder output exceeded 256 MiB. The tape is unchanged.');
+                s.chunks.push(data);
+                // Leave space for the final recorder flush. Timeslices are
+                // advisory. Never truncate an unexpected oversized chunk.
+                if (s.bytes+data.size>=maxBytes) stop('Stopped near 256 MiB to finish the file.');
+            };
+            r.onstop=()=>{
+                if (s!==current) return;
+                if (!s.bytes) return fail(s,'No video was recorded. Try a longer take.');
+                const type=(r.mimeType||s.chunks[0].type||s.mimeType).split(';')[0].trim().toLowerCase();
+                if (type!=='video/mp4' && type!=='video/webm') return fail(s,'Unsupported recording format.');
+                const name=(s.source==='display'?'screen':'camera')+'-'+Date.now()+'.'+type.slice(6);
+                const file=new File(s.chunks,name,{type});
+                cancel();
+                report({state:'ready',file,note:s.note||'Recording ended early. Check the clip.'});
+            };
+            r.start(1000);
+            report({state:'recording',stream:s.stream,note:'Recording locally…'});
+        } catch { fail(s,'Could not start the recorder. Try another input.'); }
+    }
+    function stop(note='Recording finished.') {
+        const s=current;
+        if (!s?.recorder || s.note) return;
+        s.note=note;
+        clear(s);
+        report({state:'stopping',note:'Finishing the file…'});
+        // Keep receiving chunks through the final dataavailable event.
+        s.timer=clock.setTimeout(()=>fail(s,'The recorder did not finish. Try a shorter clip.'),10000);
+        try { if (s.recorder.state!=='inactive') s.recorder.stop(); }
+        catch { fail(s,'Could not finish the recording. Try a shorter clip.'); }
+    }
+    return {preview,record,stop,cancel,get bytes(){return current?.bytes??0;}};
+}
+
+export function openCamera(side,validSize,load) {
+    const el=id=>document.getElementById('camera-'+id);
+    const dialog=el('picker'), source=el('source'), audio=el('audio'), video=el('video');
+    const start=el('preview'), record=el('record'), stop=el('stop'), use=el('load');
+    const note=el('note'), save=el('save'), deck=side.toUpperCase();
+    if (dialog.open) return;
+    let file, url, timer;
+    const capture=createCapture(show);
+    function detach() {
+        clearInterval(timer);
+        video.onloadedmetadata=video.onloadeddata=video.onerror=video.onseeked=null;
+        video.pause();
+        video.srcObject=null;
+        video.removeAttribute('src');
+        video.load();
+        if (url) URL.revokeObjectURL(url);
+        file=url=null;
+        save.removeAttribute('href');
+        save.hidden=video.controls=false;
+        video.hidden=true;
+    }
+    function review(clip,text,probe=true) {
+        let knownAtMetadata=false;
+        file=clip;
+        video.hidden=save.hidden=false;
+        url=URL.createObjectURL(file);
+        save.href=url;
+        save.download=file.name;
+        function failed() {
+            if (file!==clip) return;
+            video.onseeked=null;
+            use.disabled=true;
+            note.textContent='The player could not verify the clip. You can still save it locally.';
+        }
+        video.onerror=failed;
+        video.onloadedmetadata=()=>{
+            knownAtMetadata=Number.isFinite(video.duration) && video.duration>0;
+        };
+        function ready() {
+            if (!knownAtMetadata || !Number.isFinite(video.duration) || video.duration<=0) return failed();
+            video.controls=true;
+            note.textContent=text+' '+video.duration.toFixed(1)+' s · '+(file.size/MiB).toFixed(2)+' MiB';
+            use.disabled=false;
+        }
+        // The browser can learn duration between loadedmetadata and loadeddata
+        // on short WebM files. On reopening, the deck needs it at metadata time.
+        // Check the streaming header even when no seek was necessary.
+        const beyond=Number.MAX_SAFE_INTEGER/1e6;
+        async function finalizeWebm() {
+            if (file!==clip) return;
+            video.onseeked=null;
+            if (!Number.isFinite(video.duration) || video.duration<=0 || video.duration>=beyond)
+                return failed();
+            const fixed=await withWebmDuration(clip,video.duration).catch(()=>null);
+            if (file!==clip) return;
+            if (!fixed) return ready();
+            detach();
+            review(fixed,text+' WebM duration read from the recording.',false);
+        }
+        video.onloadeddata=()=>{
+            if (file!==clip) return;
+            if (!validSize(video,false)) return failed();
+            if (!probe || clip.type!=='video/webm') return ready();
+            note.textContent='Checking the WebM timing…';
+            if (video.duration!==Infinity) return void finalizeWebm();
+            // Seek past EOF to scan the recording. Only use media duration,
+            // never the seek destination or the elapsed time display.
+            video.onseeked=finalizeWebm;
+            try { video.currentTime=beyond; } catch { failed(); }
+        };
+        video.src=url;
+    }
+    function show({state,note:text='',stream,file:clip}) {
+        if (state!=='recording') detach();
+        const ready=state==='ready', locked=['request','recording','stopping'].includes(state);
+        audio.disabled=source.disabled=locked||ready;
+        start.hidden=locked||ready||state==='preview';
+        record.hidden=state!=='preview';
+        stop.hidden=state!=='recording';
+        use.hidden=!ready;
+        use.disabled=true;
+        note.textContent=text;
+        el('elapsed').textContent='';
+        if (state==='preview') {
+            video.muted=true;
+            video.hidden=false;
+            video.srcObject=stream;
+            record.disabled=true;
+            video.onloadeddata=()=>{record.disabled=false;};
+            video.onerror=()=>{capture.cancel();show({state:'error',note:'Could not show this source.'});};
+            video.play().catch(()=>{if(video.srcObject===stream)video.onerror?.();});
+        } else if (state==='recording') {
+            const began=performance.now();
+            const tick=()=>{
+                const t=Math.floor((performance.now()-began)/1000);
+                const time=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':');
+                el('elapsed').textContent=time+' · '+capture.bytes.toLocaleString()+' bytes / 256 MiB';
+            };
+            tick();
+            timer=setInterval(tick,250);
+        } else if (ready) review(clip,text);
+    }
+    function reset() {
+        capture.cancel();
+        el('sound').textContent=source.value==='display'?'Include shared audio if available':'Include microphone';
+        show({state:'idle',note:'Start preview to request access. Nothing is recorded until you press Record.'});
+    }
+    function close() {
+        capture.cancel();
+        detach();
+        window.removeEventListener('pagehide',close);
+        if (dialog.open) dialog.close();
+    }
+    for(const option of source.options) option.disabled=option.value==='display'?
+        !navigator.mediaDevices?.getDisplayMedia:!navigator.mediaDevices?.getUserMedia;
+    source.value=Array.from(source.options).find(o=>!o.disabled).value;
+    audio.checked=false;
+    source.onchange=()=>{audio.checked=false;reset();};
+    audio.onchange=reset;
+    el('title').textContent='Tuner · Deck '+deck;
+    use.textContent='Load on '+deck;
+    start.onclick=e=>{if (e.isTrusted) void capture.preview(source.value,audio.checked);};
+    record.onclick=e=>{if (e.isTrusted) capture.record();};
+    stop.onclick=()=>capture.stop();
+    use.onclick=()=>{
+        if (!file || use.disabled) return;
+        if (!load(file)) { note.textContent='Wait for the current task to finish and try again.'; return; }
+        close();
+    };
+    el('cancel').onclick=close;
+    dialog.oncancel=close;
+    dialog.onclose=()=>{if (!dialog.open) close();};
+    window.addEventListener('pagehide',close);
+    reset();
+    dialog.showModal();
+}

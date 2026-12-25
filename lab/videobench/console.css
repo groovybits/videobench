@@ -386,7 +386,7 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
  #deck-setup{display:inline-flex;align-items:center;min-height:30px;padding:0 4px;color:var(--aqua);gap:7px;font:bold .8rem var(--mono)}
  #deck-setup:before{content:"▴"}
  #deck-setup[aria-expanded=false]:before{content:"▾"}
- .rack:has(#deck-setup[aria-expanded=false]) :is(.deck-top,.feed,.select-file,.cue){display:none}
+ .rack:has(#deck-setup[aria-expanded=false]) :is(.deck-top,.feed,.select-file,.cue,.deck-tuner){display:none}
  .rack:has(#deck-setup[aria-expanded=false]) .deck{padding:0 39px 0 0}
  .rack:has(#deck-setup[aria-expanded=false]) .eject{top:50%;right:2px;translate:0 -50%;height:80%}
  .rack:has(#deck-setup[aria-expanded=false]) .deck-body{margin:0}
@@ -481,8 +481,24 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
 #hls-picker label+label{color:var(--warm)}
 #hls-picker select{display:block;width:100%;min-width:0;max-width:100%;padding:9px 5px;margin:5px 0 14px;font:500 .86rem system-ui;color:#fff;background:#0a151b;border:1px solid #67808d;border-radius:4px;text-overflow:ellipsis}
 #hls-picker .key{padding:8px 12px;min-height:42px}
-.rack:has(#deck-setup[aria-expanded=false]) .deck .deck-tuner:not([hidden]){display:none}
+#camera-picker{width:min(94vw,32rem);margin:auto;padding:1rem;box-sizing:border-box;color:#edf8fa;border-radius:10px;border:1px solid #688293;background:linear-gradient(#293a45,#111e25);line-height:1.5}
+#camera-picker::backdrop{background:#030a10ce}
+#camera-picker h2{margin:0 0 .7rem}
+#camera-source{display:block;width:100%;padding:.65rem;margin:.25rem 0 .75rem;font:500 .9rem system-ui;color:#fff;background:#0a151b;border:1px solid #67808d;border-radius:4px}
+#camera-video{width:100%;max-height:36dvh;background:#060f15;margin-top:.6rem}
+#camera-note{margin:.7rem 0}
+#camera-elapsed{color:var(--warm);font:bold 1rem var(--mono)}
+#camera-elapsed:empty{display:none}
+#camera-picker .capture-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin-bottom:.6rem}
+#camera-picker .key{padding:8px 12px;min-height:44px}
+#camera-stop{background:#812d22;color:#fff}
+#camera-save{color:var(--aqua)}
+#camera-picker small{color:#bbced4}
+.rack:has(#deck-setup[aria-expanded=false]) .deck .deck-tuner:not([hidden]):not([aria-haspopup=dialog]){display:none}
 @container (max-width:305px){.deck .select-file span{display:none}.deck .deck-tuner:not([hidden]){padding:1px 4px;justify-self:normal;width:max-content;margin-left:44%}}
+@container (max-width:265px){
+ .deck .deck-tuner[aria-haspopup=dialog]:not([hidden]){grid-row:3;justify-content:center;justify-self:stretch;margin:0;width:auto;min-height:34px}
+}
 #ratings:not([hidden]) + .idle{display:none}
 #bay-ratings .idle{height:auto;min-height:7rem}
 #bay-ratings .idle p{max-width:44ch;margin:8px auto 0;line-height:1.5}

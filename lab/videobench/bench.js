@@ -6,7 +6,7 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
-import { transport, deckSignals, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio074';
+import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio075';
 import { mountPreview, prepareActivity } from './preview.js?v=studio070';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio074';
@@ -1612,7 +1612,27 @@ if (desktop) {
 }
 for (const side of sides) {
     const tuner=$('tuner-'+side);
-    if (!desktop) continue;
+    if (!desktop) {
+        // The bundled phone shell exposes notes only. Keep browser capture
+        // out of both native bridges until they opt in to device access.
+        if (nativeNotes || !window.isSecureContext || !window.MediaRecorder?.isTypeSupported ||
+            !(navigator.mediaDevices?.getUserMedia || navigator.mediaDevices?.getDisplayMedia)) continue;
+        tuner.hidden=false;
+        tuner.title='Record a camera or screen on deck '+side.toUpperCase();
+        tuner.setAttribute('aria-label',tuner.title);
+        tuner.setAttribute('aria-haspopup','dialog');
+        tuner.setAttribute('aria-controls','camera-picker');
+        tuner.onclick=()=>{
+            if (task || tuner.disabled) return;
+            player.stop();
+            openCamera(side,validSize,file=>{
+                if (task || tuner.disabled) return false;
+                select(side,[file]);
+                return true;
+            });
+        };
+        continue;
+    }
     tuner.hidden=false;
     tuner.onclick=async()=>{
         if (task || tuner.disabled) return;

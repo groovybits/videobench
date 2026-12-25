@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=studio074">
+<link rel="stylesheet" href="./console.css?v=studio075">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=studio074"></script>
+<script type="module" src="./bench.js?v=studio075"></script>
 </head>
 <body data-playback-limit-seconds="0" data-player-build="0.7.4">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -1011,6 +1011,29 @@
     <p>For AVC or HEVC, add <strong>--captions</strong> after --json to compare CC1–CC4 and supported CEA-708 services. This puts readable caption text in your report. Leave it out to keep the text private.</p>
     <p>This view uses the native picture pairs in the report. It stays separate from the preview decks.</p>
   </details>
+</dialog>
+<dialog id="camera-picker" aria-labelledby="camera-title">
+  <h2 id="camera-title">Tuner</h2>
+  <label for="camera-source">Input</label>
+  <select id="camera-source">
+    <option value="camera">Default camera or webcam</option>
+    <option value="user">Front camera</option>
+    <option value="environment">Rear camera</option>
+    <option value="display">Screen, window or tab</option>
+  </select>
+  <label><input type="checkbox" id="camera-audio"> <span id="camera-sound">Include microphone</span></label>
+  <video id="camera-video" muted playsinline preload="auto" aria-label="Local preview" hidden></video>
+  <p id="camera-note" role="status"></p>
+  <p id="camera-elapsed"></p>
+  <div class="capture-actions">
+    <button type="button" class="key primary" id="camera-preview">Start preview</button>
+    <button type="button" class="key primary" id="camera-record" hidden>Record</button>
+    <button type="button" class="key" id="camera-stop" hidden>Stop</button>
+    <button type="button" class="key primary" id="camera-load" hidden>Load</button>
+    <a id="camera-save" hidden>Save clip</a>
+    <button type="button" class="key" id="camera-cancel">Cancel</button>
+  </div>
+  <small>Clips stay on this device. Recording stops near 256 MiB. Loading replaces the selected tape. Cancel discards this take.</small>
 </dialog>
 <dialog id="hls-picker" aria-labelledby="hls-title">
   <h2 id="hls-title">Compare HLS variants</h2>

@@ -1,0 +1,202 @@
+// Synthetic, device-free browser recording through the real A and B tuners.
+// All URL requests are intercepted locally. No server or capture grants.
+// CAMERA_LONG=1 adds a real-time recording across the one-minute boundary.
+const assert=require('node:assert/strict');
+const {join,resolve,sep}=require('node:path');
+const {chromium}=require('playwright');
+
+async function run() {
+    const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
+        args:['--disable-background-networking','--mute-audio','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND']});
+    try {
+        const page=await browser.newPage({viewport:{width:1280,height:920},serviceWorkers:'block'});
+        const errors=[], root=join(__dirname,'../../lab'), origin='https://fixture.invalid';
+        page.on('pageerror',e=>errors.push(e.message));
+        await page.route('**/*',route=>{
+            const req=route.request(), u=new URL(req.url());
+            const path=resolve(root,'.'+u.pathname);
+            if (req.method()!=='GET'||u.origin!==origin||!path.startsWith(root+sep)) {
+                errors.push('Unexpected request');
+                return route.abort();
+            }
+            return route.fulfill({path});
+        });
+        await page.addInitScript(()=>{
+            const test=window.fixture={calls:[],streams:[],deny:true,webm:true,clips:[]};
+            const supports=MediaRecorder.isTypeSupported.bind(MediaRecorder);
+            MediaRecorder.isTypeSupported=mime=>(!test.webm || mime.startsWith('video/webm')) && supports(mime);
+            const url=URL.createObjectURL.bind(URL);
+            URL.createObjectURL=blob=>{
+                if (blob instanceof File && blob.name.startsWith('camera-')) test.clips.push(blob);
+                return url(blob);
+            };
+            async function capture(source,opts) {
+                test.calls.push({source,opts});
+                if (test.deny) throw new DOMException('Not allowed','NotAllowedError');
+                const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
+                canvas.width=320;
+                canvas.height=180;
+                const stream=canvas.captureStream(24);
+                let x=0;
+                const timer=setInterval(()=>{
+                    ctx.fillStyle='#00354a';
+                    ctx.fillRect(0,0,320,180);
+                    ctx.fillStyle='#ffac3b';
+                    ctx.fillRect(x++%28*10,20,40,120);
+                    ctx.fillStyle='white';
+                    ctx.fillText('Local test',140,166);
+                    if (!stream.active) clearInterval(timer);
+                },40);
+                if (opts.audio && source==='camera') {
+                    const ac=new AudioContext(), oscillator=ac.createOscillator();
+                    const output=ac.createMediaStreamDestination();
+                    oscillator.connect(output);
+                    oscillator.start();
+                    stream.addTrack(output.stream.getAudioTracks()[0]);
+                    const check=setInterval(()=>{
+                        if (!stream.active) {clearInterval(check);ac.close();}
+                    },100);
+                }
+                test.streams.push(stream);
+                return stream;
+            }
+            test.devices={getUserMedia:opts=>capture('camera',opts),getDisplayMedia:opts=>capture('display',opts)};
+            Object.defineProperty(navigator,'mediaDevices',{value:test.devices});
+        });
+        await page.goto(origin+'/videobench/index.html');
+        assert(await page.evaluate(()=>navigator.mediaDevices===window.fixture?.devices));
+        page.setDefaultTimeout(7000);
+        const q=id=>page.locator('#'+id);
+        const click=id=>q(id).click();
+        const text=id=>q(id).textContent();
+        const allReleased=async()=>assert(await page.evaluate(()=>
+            fixture.streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))));
+        await click('tuner-a');
+        await q('camera-picker').waitFor();
+        await page.evaluate(()=>document.getElementById('camera-preview').click());
+        assert.equal(await page.evaluate(()=>fixture.calls.length),0);
+        await click('camera-preview');
+        await q('camera-note').filter({hasText:'declined'}).waitFor();
+        await page.evaluate(()=>{fixture.deny=false;});
+        await q('camera-source').selectOption('environment');
+        await click('camera-preview');
+        await q('camera-record').waitFor();
+        await q('camera-source').selectOption('user');
+        await allReleased();
+        await q('camera-audio').check();
+        await click('camera-preview');
+        await click('camera-record');
+        await page.waitForFunction(()=>/^00:00:0[1-9] · [1-9].*bytes \/ 256 MiB$/.test(
+            document.getElementById('camera-elapsed').textContent));
+        // Shift only the UI clock. The finalized WebM must still have its
+        // actual media duration, not the hour reported by this simulated timer.
+        await page.evaluate(()=>{
+            const now=performance.now.bind(performance);
+            performance.now=()=>now()+3600000;
+        });
+        await page.waitForFunction(()=>document.getElementById('camera-elapsed').textContent.startsWith('01:'));
+        await page.evaluate(()=>{delete performance.now;});
+        await click('camera-stop');
+        await q('camera-load').waitFor();
+        await page.waitForFunction(()=>!document.getElementById('camera-load').disabled);
+        const check=await page.evaluate(async()=>{
+            const clips=fixture.clips;
+            fixture.webm=false;
+            const duration=document.getElementById('camera-video').duration;
+            if (clips.length!==2) return {duration,count:clips.length};
+            const [raw,fixed]=await Promise.all(clips.map(async f=>new Uint8Array(await f.arrayBuffer())));
+            const field=fixed.findIndex((v,i)=>v===0x44&&fixed[i+1]===0x89&&fixed[i+2]===0x88);
+            return {duration,count:clips.length,delta:fixed.length-raw.length,field,
+                same:field>0 && raw.subarray(field).every((v,i)=>fixed[i+field+11]===v)};
+        });
+        assert(check.duration>0 && check.duration<10,JSON.stringify(check));
+        if (check.count===2) assert(check.delta===11 && check.same,JSON.stringify(check));
+        console.log('WebM header and playback checks',check);
+        await allReleased();
+        assert.equal(await text('name-a'),'Add original');
+        await click('camera-load');
+        assert.match(await text('name-a'),/^camera-\d+\.webm$/);
+        await page.setViewportSize({width:320,height:700});
+        await click('tuner-b');
+        await q('camera-source').selectOption('display');
+        assert(!await q('camera-audio').isChecked());
+        await q('camera-audio').check();
+        await click('camera-preview');
+        await q('camera-note').filter({hasText:'No audio'}).waitFor();
+        await click('camera-record');
+        // Some MP4 recorders buffer everything until the first keyframe or
+        // stop. Zero delivered bytes is valid while that buffer is pending.
+        await page.waitForFunction(()=>document.getElementById('camera-elapsed').textContent.startsWith('00:00:01'));
+        await page.waitForTimeout(500);
+        await page.evaluate(()=>{
+            const track=fixture.streams.at(-1).getVideoTracks()[0];
+            track.stop();
+            track.dispatchEvent(new Event('ended'));
+        });
+        await q('camera-note').filter({hasText:'partial'}).waitFor();
+        await allReleased();
+        assert(await q('camera-picker').evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+        await click('camera-load');
+        assert.match(await text('name-b'),/^screen-\d+\.mp4$/);
+        assert(await q('compare').isEnabled());
+        const old=await text('name-a');
+        await click('tuner-a');
+        await click('camera-preview');
+        await click('camera-record');
+        await page.keyboard.press('Escape');
+        await q('camera-picker').waitFor({state:'hidden'});
+        await allReleased();
+        assert.equal(await text('name-a'),old);
+        await page.setViewportSize({width:1280,height:920});
+        await click('compare');
+        await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled,null,{timeout:35000});
+        assert(Number(await text('count'))>0,await text('status'));
+        console.log('Analyzed local files · '+await text('count')+' matched pairs');
+        if (process.env.CAMERA_LONG==='1') {
+            await page.evaluate(()=>{fixture.webm=true;});
+            await click('tuner-a');
+            await click('camera-preview');
+            await click('camera-record');
+            await page.waitForFunction(()=>document.getElementById('camera-elapsed').textContent.startsWith('00:01:02'),
+                null,{timeout:70000});
+            assert(await q('camera-stop').isEnabled());
+            console.log('Still recording · '+await text('camera-elapsed'));
+            await click('camera-stop');
+            await page.waitForFunction(()=>!document.getElementById('camera-load').disabled,null,{timeout:15000});
+            assert(await q('camera-video').evaluate(v=>Number.isFinite(v.duration) && v.duration>60));
+            console.log('Long recording · '+await text('camera-note'));
+            await click('camera-cancel');
+            await allReleased();
+            assert.equal(await text('name-a'),old);
+        }
+        await click('tuner-a');
+        await click('camera-preview');
+        await q('camera-record').waitFor();
+        await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+        await allReleased();
+        // Bundled Apple shells serve the same HTML. A Mac must still route
+        // both tuners to its original receiver. The phone grants notes only.
+        await page.addInitScript(()=>{
+            const key=location.search.slice(1);
+            window.nativeRequests=[];
+            window.webkit={messageHandlers:{[key]:{async postMessage(request) {
+                if (request.op==='modelAvailability') return 'unsupported';
+                if (request.op==='openLiveInput') nativeRequests.push(request.side);
+                return true;
+            }}}};
+        });
+        await page.goto(origin+'/videobench/index.html?videoBenchCapture');
+        for (const side of ['a','b']) {
+            await click('tuner-'+side);
+            assert(await q('camera-picker').isHidden());
+        }
+        assert.deepEqual(await page.evaluate(()=>nativeRequests),['a','b']);
+        assert.equal(await page.evaluate(()=>fixture.calls.length),0);
+        await page.goto(origin+'/videobench/index.html?videoBenchNotes');
+        for (const side of ['a','b']) assert(await q('tuner-'+side).isHidden());
+        assert.equal(await page.evaluate(()=>fixture.calls.length),0);
+        assert.deepEqual(errors,[]);
+        console.log('PASS local A/B capture, 320 px, denial, switch, interrupt, cancel, pagehide and native bridge isolation.');
+    } finally { await browser.close(); }
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});
