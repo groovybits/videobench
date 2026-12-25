@@ -48,9 +48,12 @@ Select the bitrate line in **Report** to open **Streams**. **B vs A** shows the 
 | **File bitrate** | All file bytes, including audio and container overhead, multiplied by eight and divided by the file duration in seconds. Changing the preview span leaves this average unchanged. For downloaded excerpts, **Input bitrate** covers the loaded data only. |
 | **Streams** bars | Both decks share one scale. Each colored section shows a track’s share of the file bytes. Gray covers remaining bytes. |
 | **Streams** track table | For supported MP4 and MOV files, each row divides encoded sample bits by that track’s own media duration, including any priming samples. Different track lengths can make the sum differ from the file rate. Match tracks by type and order, then check the codec and track ID. |
+| **WebM and Matroska tracks** | Each row counts encoded packet bytes for one track over the complete segment duration. A shorter audio track contributes nothing during the rest of the clip. When comparing with MP4 or MOV, both columns use each file’s full playback time. |
 | **MPEG-TS → Mux bitrate** | Full 188-byte packets for the entire multiplex over the displayed program clock reference (PCR) interval on each deck. **B − A** is the difference in bits per second. |
 
-The player reads local sample tables for track rates. Fragmented files, incomplete tables and indexes beyond the reader’s limits can still show a file average without a track breakdown. Compare the video row with the requested encoder target. A file average also includes any copied audio.
+For MP4 and MOV the player reads local sample tables. For WebM and Matroska it reads blocks from complete local files up to 64 MiB with a declared duration. Files with multiple packets per block (lacing), unknown element lengths or encoded track headers can show a file average only. A bitrate tag cannot substitute for a packet count.
+
+Fragmented files, incomplete tables and indexes beyond the reader’s limits can still show a file average without a track breakdown. Compare the video row with the requested encoder target. A file average also includes any copied audio.
 
 For a multiplex, expand the PID list to check video, audio, data, system overhead and null packets. A PID shared by two programs counts once. Changing the selected program can change the PCR interval. Check the displayed packet range and duration on each deck. A usable interval needs at least three consecutive PCR samples no more than 100 ms apart. If the clock is unusable, the list shows packet counts and the rate stays unavailable.
 
@@ -252,6 +255,8 @@ The browser uses WebGPU if available, with WebAssembly on the CPU as the fallbac
 2. Open **MPEG-TS → Closed captions & teletext**. Choose CC1–CC4, a digital service or a teletext page by number, language and PID. The PID graph can inspect other traffic without changing the selected video. **Page layout** shows approximate placement and color.
 3. Choose **Next** to step through changes. Open **Timed transcript** to jump to a line. After picture analysis, **On picture** overlays A or B. A jump uses the nearest retained picture where a timeline is available. A text-only scan can still review the original presentation times.
 4. Compare **B − A**. A positive number means the words arrived later on B relative to the respective picture starts. A clear requires an actual blank display after that line on both tapes. Repeated wording, interruptions and unsupported commands require inspection. Matching words alone cannot prove that two videos are aligned.
+
+Open **Service check** below the transcript to compare all readable services across both selected programs. Each row counts text cues and clears, the commands that remove text. A service can move to another PID. If a service is absent on B, check the selected program and recording interval before attributing the difference to encoding. Interrupted or ambiguous reads call for inspection. Consistent text can still arrive late or move on screen. Use **Prev** and **Next** to check its timing and placement.
 
 For practice, choose **Test Signals → Captions → Teletext**. On page 888 the first words appear at 1.000 s on A and 1.500 s on B. Page 889 repeats a sound description. At 5.000 s the recording loses teletext on B. Both pages recover independently.
 

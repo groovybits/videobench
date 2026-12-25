@@ -11,6 +11,11 @@ const media = 'https://clips.example.org/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
   'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js',
+  'demo-river-master.js', 'demo-river.js', 'demo-avocets-master.js', 'demo-avocets.js',
+  'signal-river.webp', 'signal-avocets.webp',
+  'demo-lineart-master.js', 'demo-lineart.js', 'demo-shadows-master.js',
+  'demo-shadows.js', 'demo-crawl-master.js', 'demo-crawl.js',
+  'signal-lineart.webp', 'signal-shadows.webp', 'signal-crawl.webp',
   'demo.js', 'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js', 'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp', 'caption-core.wasm', 'caption-reader.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'tape-text.js', 'demo-teletext.js', 'lab-card.webp', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
   'engine/decoder.wasm', 'engine/DECODER-NOTICE.txt', 'engine/decoder-source.zip', 'engine/framealign.wasm',
   'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
@@ -71,7 +76,7 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
-          .replace(/^((?:bench|console)\.js)\?v=studio077$/, '$1')
+          .replace(/^((?:bench|console|tape-text)\.js|console\.css)\?v=studio077$/, '$1')
           .replace(/^((?:bench|scopes)\.js|console\.css)\?v=studio076$/, '$1')
           .replace(/^((?:transport|console|sync|preview)\.js)\?v=studio075$/, '$1')
           .replace(/^((?:quality|transport-picture|audio-meter|engine\/quality-worker|quick-score|quick-encode|tools|caption-reader|text-worker|text-packets|teletext|tape-text)\.js)\?v=studio074$/, '$1')

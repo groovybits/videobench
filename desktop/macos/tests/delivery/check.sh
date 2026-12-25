@@ -14,7 +14,7 @@ for extension in mp4 ts m3u8 mov; do
     set -- "$tmp"/VideoBench\ Delivery*/output."$extension"
     test "$#" -eq 1 && test -s "$1" || exit 1
     output=$1
-    info=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height \
+    info=$(ffprobe -v error -protocol_whitelist file -select_streams v:0 -show_entries stream=codec_name,width,height \
         -of csv=p=0 "$output")
     case "$extension" in mov) codec=prores ;; *) codec=h264 ;; esac
     test "$(printf '%s\n' "$info" | head -1)" = "$codec,320,180"
@@ -34,3 +34,41 @@ if test -f "$tmp/saved-av1.mp4"; then
     test "$video" = "av1,320,180,24" && test "$audio" = aac || exit 1
     echo "PASS FFprobe AV1 delivery at 320x180 with 24 pictures and AAC"
 fi
+
+# Read only fixed segment paths for the generated review cases. FFmpeg never
+# has to resolve a URI from the new playlists. Compare decoded video frames
+# and AAC packets (normalized to ADTS to avoid differences in MP4 padding).
+video_hash() {
+    ffmpeg -nostdin -v error -xerror -protocol_whitelist file -i "$1" \
+        -map 0:v:0 -fps_mode passthrough -f hash -
+}
+for review in "$tmp"/hls-*.mp4; do
+    parent=${review%.mp4}
+    set -- "$parent"/VideoBench\ Delivery*
+    test "$#" -eq 1
+    case "${parent##*/}" in
+        hls-h264-*) codec=h264; media="$parent.ts"
+            cat "$1"/output-*.ts > "$media" ;;
+        hls-hevc-*) codec=hevc; media="$parent.fmp4"
+            cat "$1"/output-init.mp4 "$1"/output-*.m4s > "$media" ;;
+        *) exit 1 ;;
+    esac
+    streams=$(ffprobe -v error -protocol_whitelist file -show_entries stream=codec_name,width,height,sample_rate,channels \
+        -of csv=p=0 "$review")
+    expected="$codec,320,180"
+    case "$parent" in
+        *-aac)
+            expected="$expected
+aac,48000,2"
+            for input in "$media" "$review"; do
+                ffmpeg -nostdin -v error -xerror -n -protocol_whitelist file -i "$input" \
+                    -map 0:a:0 -c:a copy -f adts "$input.aac"
+            done
+            cmp "$media.aac" "$review.aac" ;;
+    esac
+    test "$streams" = "$expected"
+    original=$(video_hash "$media")
+    copy=$(video_hash "$review")
+    test -n "$original" && test "$original" = "$copy"
+    echo "PASS ${review##*/} streams match the generated HLS segments"
+done

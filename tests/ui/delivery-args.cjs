@@ -16,14 +16,17 @@ assert.equal(bench.split(start).length, 2);
 assert.equal(bench.split(end).length, 2);
 const body = bench.slice(bench.indexOf(start) + start.length, bench.indexOf(end));
 const editor = bench.slice(bench.indexOf('function mountBroadcastEncoder('));
-const literal = editor.match(/const presets\s*=\s*(\[[\s\S]*?\n\s*\]);/);
-assert(literal, 'Missing delivery presets');
-// Evaluate only trusted source from the two locations above. Settings cross
-// realms as JSON data, never interpolated into source or a shell command.
+const definitions = editor.match(/const browserAVC\s*=[^;\n]+;\s*const presets\s*=\s*\[[\s\S]*?\n\s*\];/);
+assert(definitions, 'Missing delivery preset declarations');
+// Evaluate only the trusted recipe and the two declarations from the editor.
+// Pass the platform flag explicitly so browserAVC uses the real UI defaults.
 const context = vm.createContext(Object.create(null), {codeGeneration:{strings:false, wasm:false}});
-vm.runInContext(body + '\nconst presets = ' + literal[1], context, {timeout:1000});
-const presets = JSON.parse(vm.runInContext('JSON.stringify(presets)', context));
-assert.equal(presets.length, 13, 'Review new named delivery presets');
+vm.runInContext(body + '\nfunction readPresets(desktop) {\n' + definitions[0] +
+  '\nreturn presets;\n}', context, {timeout:1000});
+const [presets, web] = JSON.parse(vm.runInContext(
+  'JSON.stringify([readPresets(true), readPresets(false)])', context, {timeout:1000}));
+assert.equal(presets.length, 15, 'Review new named delivery presets');
+assert.deepEqual(web.map(([name]) => name), presets.map(([name]) => name));
 const make = vm.runInContext('text => JSON.stringify(deliveryArgs(JSON.parse(text)))', context);
 function args(settings) {
   const v = JSON.parse(make(JSON.stringify(settings)));
@@ -34,6 +37,27 @@ function args(settings) {
   assert.match(v.at(-1), /^output\.(mp4|mov|webm|mxf|ts|m3u8)$/);
   return v;
 }
+// Saved tapes refer to presets by index. Only these three AVC presets
+// change on the web. Exercise each distinct FFmpeg plan once.
+const webVariants = [];
+const avc = new Map([
+  [0, ['Web MP4 · H.264 · 1080p', {}]],
+  [13, ['QuickTime MOV · H.264 · Source', {container:'mov',size:'source',fps:'source',bitrate:4000}]],
+  [14, ['MP4 · H.264 · 720p', {size:'1280x720',bitrate:4000}]]
+]);
+presets.forEach(([title, desktop], index) => {
+  const browser = web[index][1];
+  if (!avc.has(index)) return assert.deepEqual(browser, desktop, title);
+  assert.deepEqual([title, desktop], avc.get(index));
+  assert.deepEqual(browser, {...desktop, fps:'source', bframes:'0'});
+  for (const [settings, bframes] of [[desktop,'2'], [browser,'0']]) {
+    const plan = args(settings);
+    assert.equal(plan[plan.indexOf('-bf') + 1], bframes, title);
+    const filters = plan[plan.indexOf('-vf') + 1].split(',');
+    assert.equal(filters.find(f => f.startsWith('fps=')), settings.fps === 'source' ? undefined : 'fps=30000/1001', title);
+  }
+  webVariants.push(['Browser · ' + title, browser]);
+});
 const invalid = [
   [],null,123,false,JSON.parse('{"__proto__":"mp4"}'),{constructor:3},{toString:'x'},
   {container:'webm'},{codec:'prores',container:'mov'},{codec:'hevc',container:'mxf'},
@@ -53,7 +77,7 @@ console.log(invalid.length + ' invalid settings rejected');
 
 function exec(cwd, tool, argv) {
   return execFileSync(tool, argv, {cwd, encoding:'utf8', timeout:60000,
-    stdio:['ignore','pipe','pipe'], maxBuffer:2**20, env:{...process.env, OMP_NUM_THREADS:'1'}});
+    stdio:['ignore','pipe','pipe'], maxBuffer:2**20, env:{PATH:process.env.PATH, HOME:cwd, TMPDIR:cwd, LC_ALL:'C', OMP_NUM_THREADS:'1'}});
 }
 function verifyPlaylist(dir, hevc) {
   const playlist = fs.readFileSync(path.join(dir,'output.m3u8'),'utf8').trim().split(/\r?\n/);
@@ -105,6 +129,7 @@ function verifyOutput(dir, settings, output) {
   const [video, sound] = info.streams;
   assert.equal(info.streams.length, audio === 'none' ? 1 : 2);
   assert.equal(video.codec_name, codec === 'mpeg2' ? 'mpeg2video' : codec);
+  if (settings.bframes === '0') assert.equal(video.has_b_frames, 0);
   assert.equal(video.width + 'x' + video.height, size === 'source' ? '320x180' : size);
   assert.equal(video.r_frame_rate, fps === 'source' ? '50/1' : fps.includes('/') ? fps : fps + '/1');
   // ProRes 4444 accepts a ten-bit input and is decoded by FFmpeg as twelve-bit.
@@ -133,7 +158,7 @@ try {
   exec(tmp,'ffmpeg',['-v','error','-n','-nostdin','-f','lavfi','-i','testsrc2=size=320x180:rate=50',
     '-f','lavfi','-i','anullsrc=cl=stereo:r=48000','-t','2.3','-c:v','libx264','-preset','ultrafast',
     '-c:a','pcm_s16le','input.mov']);
-  [...presets, ...extra].forEach(([title, recipe], i) => {
+  [...presets, ...webVariants, ...extra].forEach(([title, recipe], i) => {
     // Check the full preset plan. Keep HD/4K work small except one default
     // 1080p encode. Keep actual SD interlace, source-sized and custom sizes.
     const unmodified = args(recipe);
@@ -150,7 +175,7 @@ try {
     exec(dir,'ffmpeg',plan.slice(1));
     verifyOutput(dir,v,plan.at(-1));
   });
-  console.log('PASS ' + presets.length + ' named plans, ' + extra.length + ' variations, both HLS playlists through EOF.');
+  console.log('PASS ' + presets.length + ' named plans, ' + webVariants.length + ' browser variants, ' + extra.length + ' variations, both HLS playlists through EOF.');
 } finally {
   fs.rmSync(tmp,{recursive:true,force:true});
 }

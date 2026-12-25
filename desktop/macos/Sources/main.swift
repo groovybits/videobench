@@ -448,13 +448,28 @@ func selfTest() throws {
     try expect(range.status == 206 && range.body == Data([0, 97, 115, 109]), "Range")
     try expect(server.reply(method: "GET", target: base + "lab-card.webp", headers: headers).status == 200, "Demo test card")
     try expect(server.demoModule("../index") == nil, "Demo allowlist")
-    for kind in ["master", "compressed", "gap", "sync", "scale", "spts", "mpts"] {
+    try expect(server.demoModule("damaged") == nil, "Unlisted demo module")
+    let pairedSignals = ["lineart", "shadows", "crawl", "avocets", "river"]
+    for kind in ["master", "compressed", "gap", "sync", "scale", "spts", "mpts"] + pairedSignals {
         let ts = DemoReel.isBroadcast(kind)
         let clips = try DemoReel.load(kind, from: server, single: ts)
         try expect(clips.count == (kind == "master" || ts ? 1 : 2), "Demo deck count")
         if ts {
             try expect(clips[0].0.url.pathExtension == "ts", "Broadcast demo format")
             try expect((try? DemoReel.load(kind, from: server)) == nil, "No paired broadcast grant")
+        }
+        if pairedSignals.contains(kind) {
+            let master = kind + "-master"
+            try expect((try? DemoReel.load(master, from: server)) == nil, "No pair for \(master)")
+            for (index, id) in [master, kind].enumerated() {
+                let single = try DemoReel.load(id, from: server, single: true)
+                let name = "VideoBench-\(id).mp4"
+                try expect(clips[index].0.label == name, "Deck order for \(kind)")
+                try expect(single.count == 1 && single[0].0.label == name && single[0].0.current,
+                           "Single demo source \(id)")
+                try expect(single[0].1["base64"] as? String == clips[index].1["base64"] as? String,
+                           "Paired and single bytes for \(id)")
+            }
         }
         for (pick, payload) in clips {
             let metadata: [String: Any] = ["name": pick.label, "size": pick.size, "modified": payload["modified"] as Any]

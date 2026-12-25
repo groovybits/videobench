@@ -64,6 +64,44 @@ precondition(!DeliveryEncode.supported(Pick(url, label:"Sample (TS preview).mp4"
 let raw = temp.appendingPathComponent("raw.ts")
 try Data([1,2,3]).write(to: raw)
 precondition(!DeliveryEncode.supported(Pick(raw)!))
+// Every one-second segment, plus the fMP4 init where required, must be
+// present without a review copy, scratch movie or other private files.
+func checkVOD(_ delivered: [String:Any], parent: URL, hevc: Bool) throws {
+    let folder = parent.appendingPathComponent(delivered["folder"] as! String)
+    let segments = (0..<3).map { "output-0000\($0)." + (hevc ? "m4s" : "ts") }
+    let expected = ["output.m3u8"] + segments + (hevc ? ["output-init.mp4"] : [])
+    let actual = try FileManager.default.contentsOfDirectory(atPath:folder.path)
+    precondition(Set(delivered.keys) == ["file","files","folder"] && delivered["file"] as? String == "output.m3u8")
+    precondition(delivered["files"] as? Int == expected.count && Set(actual) == Set(expected))
+    let text = try String(contentsOf:folder.appendingPathComponent("output.m3u8"), encoding:.utf8)
+    let lines = text.split(separator:"\n").map(String.init)
+    precondition(lines.first == "#EXTM3U" && lines.last == "#EXT-X-ENDLIST")
+    precondition(lines.contains("#EXT-X-PLAYLIST-TYPE:VOD") && lines.contains("#EXT-X-INDEPENDENT-SEGMENTS"))
+    precondition(lines.filter { $0.hasPrefix("#EXT-X-MAP:") } == (hevc ? ["#EXT-X-MAP:URI=\"output-init.mp4\""] : []))
+    precondition(lines.filter { !$0.hasPrefix("#") } == segments)
+}
+
+// Never follow a playlist URI. The local VOD recipe writes consecutive files.
+do {
+    let head = ["#EXTM3U", "#EXT-X-TARGETDURATION:1", "#EXT-X-PLAYLIST-TYPE:VOD"]
+    let segment = ["#EXTINF:1,", "output-00000.ts"]
+    let end = ["#EXT-X-ENDLIST"]
+    func read(_ lines: [String], fragmented: Bool = false) -> [String]? {
+        try? DeliveryEncode.Staged.orderedFiles(lines.map { $0[...] }, fragmented:fragmented)
+    }
+    precondition(read(head + segment + end) == ["output-00000.ts"])
+    precondition(read(head + segment) == nil)
+    precondition(read(head + segment + segment + end) == nil)
+    for invalid in [["#EXTINF:1,", "output-00001.ts"], ["#EXTINF:1,", "../output-00000.ts"],
+                    ["#EXTINF:1,", "output-00000.m4s"], ["#EXTINF:nan,", "output-00000.ts"],
+                    ["#EXT-X-DISCONTINUITY"] + segment] {
+        precondition(read(head + invalid + end) == nil)
+    }
+    let mapped = head + [#"#EXT-X-MAP:URI="other.mp4""#, "#EXTINF:1,", "output-00000.m4s"]
+    precondition(read(mapped + end, fragmented:true) == nil)
+    print("PASS local VOD sequence, duration, map and end checks")
+}
+
 for format in ["mp4", "ts", "hls", "mov"] {
     let plan = try recipe(format == "mov" ?
         ["container":"mov", "codec":"prores", "profile":"hq", "pixel":"yuv422p10le", "audio":"pcm"] :
@@ -76,8 +114,22 @@ for format in ["mp4", "ts", "hls", "mov"] {
     precondition((delivered["files"] as! Int) >= (format == "hls" ? 3 : 1))
     precondition((try? stage.publish()) == nil)
     precondition(folder.hasPrefix("VideoBench Delivery ") && !folder.contains("/"))
+    if format == "hls" { try checkVOD(delivered, parent:temp, hevc:false) }
     print("PASS",format,file,delivered["files"]!)
 }
+// A review failure must never turn damaged output into a success receipt.
+do {
+    let plan = try recipe(["container":"hls"])
+    let stage = try plan.run(master:master, parent:temp, task:VMAFJob())
+    let segment = stage.path.appendingPathComponent("output-00000.ts")
+    let bytes = try Data(contentsOf:segment)
+    try bytes.write(to:segment, options:.atomic)
+    precondition((try? stage.publish()) == nil)
+    try FileManager.default.removeItem(at:segment)
+    precondition((try? stage.publish()) == nil)
+    print("PASS changed and missing segments refused at publish")
+}
+
 // A temporary copy uses the same declarative settings as delivery to a
 // folder. Only the single verified, selected file can become the B grant.
 for options in [["container":"ts"], ["container":"hls"], ["scan":"tff", "fps":"25"],
@@ -94,6 +146,74 @@ for options in [["container":"ts"], ["container":"hls"], ["scan":"tff", "fps":"2
 let deinterlaced = try recipe(["scan":"deinterlace", "codec":"hevc", "pixel":"yuv420p10le"])
 precondition(deinterlaced.supportsDeckB)
 print("PASS folder-only profiles and interlace rejected before a deck encode")
+
+for options in [["container":"mp4"], ["container":"ts"], ["container":"hls","scan":"tff","fps":"25"],
+                ["container":"hls","pixel":"yuv420p10le"], ["container":"hls","codec":"hevc","pixel":"yuv422p"]] {
+    let unsupported = try recipe(options)
+    precondition(!unsupported.supportsHLSReview)
+    do {
+        _ = try unsupported.prepareHLSReview(master:master, parent:temp, task:VMAFJob())
+        fatalError("Unexpected HLS review format")
+    } catch DeliveryEncode.Failure.deckFormat {}
+}
+
+func checkHLSReview(codec: String, audio: String) throws -> URL {
+    let plan = try recipe(["container":"hls","codec":codec,"audio":audio])
+    precondition(plan.supportsHLSReview && !plan.supportsDeckB)
+    let label = "hls-\(codec)-\(audio)"
+    let parent = temp.appendingPathComponent(label, isDirectory:true)
+    try FileManager.default.createDirectory(at:parent, withIntermediateDirectories:false)
+    var selected: Pick?
+    let movie: URL
+    do {
+        let (stage, proposal, data) = try plan.prepareHLSReview(master:master, parent:parent, task:VMAFJob())
+        guard let grant = proposal, let payload = data else { fatalError("Missing review for \(label)") }
+        let delivered = try stage.publish()
+        try checkVOD(delivered, parent:parent, hevc:codec == "hevc")
+        let entries = try FileManager.default.contentsOfDirectory(atPath:parent.path)
+        precondition(entries == [delivered["folder"] as! String] && (try? stage.publish()) == nil)
+        movie = grant.file.url
+        let name = payload["name"] as! String
+        let prefix = "VideoBench-HLS-Review-"
+        precondition(name.hasPrefix(prefix) && name.hasSuffix(".mp4") && name == movie.lastPathComponent)
+        precondition(UUID(uuidString:String(name.dropFirst(prefix.count).dropLast(4))) != nil)
+        precondition(Set(payload.keys) == ["name","modified","size","mime","base64"])
+        let bytes = Data(base64Encoded:payload["base64"] as! String)!
+        let stored = try Data(contentsOf:movie)
+        precondition(payload["mime"] as? String == "video/mp4" && bytes == stored && bytes.count == grant.file.size)
+        // Retain the returned bytes for independent checks outside the output folder.
+        try bytes.write(to:temp.appendingPathComponent(label + ".mp4"), options:.withoutOverwriting)
+        let metadata: [String:Any] = ["op":"select","side":"b","source":"delivery","name":name,
+                                      "modified":payload["modified"]!,"size":payload["size"]!]
+        let request = try JSONSerialization.jsonObject(with:JSONSerialization.data(withJSONObject:metadata)) as! [String:Any]
+        precondition(grant.selected(request, source:nil) == nil && grant.selected(request, source:grant.file) == nil)
+        selected = grant.selected(request, source:master)
+        precondition(selected?.identity == grant.file.identity && selected?.source.identity != master.identity)
+    }
+    precondition(master.current && selected?.current == true)
+    let info = try MovieReader.inspect(url:movie)
+    precondition(info.width == 320 && info.height == 180 && abs(info.durationUs - 3_000_000) < 42_000)
+    let reader = try MovieReader(url:movie, startUs:0, endUs:4_000_000, width:64, height:36)
+    var times = [Int]()
+    while let frame = try reader.next() { times.append(frame.timeUs) }
+    reader.cancel()
+    // AAC priming can put the first picture about 21 ms into the movie.
+    precondition(times.count == 72 && times[0] <= (audio == "aac" ? 22_000 : 0))
+    for (index, pts) in times.enumerated() {
+        let expected = Int((Double(index) * 1_000_000 / 24).rounded())
+        precondition(abs(pts - times[0] - expected) <= 1)
+    }
+    selected = nil
+    return movie
+}
+
+for codec in ["h264","hevc"] where codec == "h264" || report.encoders.contains("libx265") {
+    for audio in ["aac","none"] {
+        let movie = try checkHLSReview(codec:codec, audio:audio)
+        precondition(!FileManager.default.fileExists(atPath:movie.path))
+        print("PASS HLS VOD folder, B grant, 72 frames and private cleanup",codec,audio)
+    }
+}
 
 func checkDeck(_ options: [String:String], ext: String, copy: Bool = false) throws -> URL {
     let plan = try recipe(options.merging(["trimStart":"0.500","trimLength":"1.000"]) { _,v in v })

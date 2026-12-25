@@ -14,7 +14,7 @@ struct DeliveryEncode {
             case VMAFJob.Failure.cancelled: return "Delivery cancelled."
             case VMAFJob.Failure.timeout: return "Delivery timed out. Try a shorter interval."
             case VMAFJob.Failure.missing: return "Install Homebrew FFmpeg on this Mac to encode a delivery."
-            case Failure.deckFormat: return "For B, choose a progressive MP4 or MOV with compatible video and audio. Use Encode to folder for other delivery formats."
+            case Failure.deckFormat: return "Choose a progressive MP4, MOV or supported HLS package to review on B. Other formats can go to a folder."
             case Failure.deckLimit: return "The delivery and any playback copy for B exceed 48 MiB total. Shorten the trim, lower the bitrate or use Encode to folder."
             case is PlaybackCopy.Failure: return "Could not prepare a verified AV1 playback copy. Check FFprobe and libx264, or use Encode to folder."
             case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
@@ -62,13 +62,28 @@ struct DeliveryEncode {
     // Classify the resolved recipe, including defaults chosen by deliveryArgs.
     // A file export can use every delivery profile. A deck must be a single
     // progressive movie that both the native reader and the player can open.
+    private func option(_ key: String) -> String? {
+        guard let i = arguments.firstIndex(of: key), i + 1 < arguments.count else { return nil }
+        return arguments[i + 1]
+    }
+
     var supportsDeckB: Bool {
-        func option(_ key: String) -> String? {
-            guard let i = arguments.firstIndex(of: key), i + 1 < arguments.count else { return nil }
-            return arguments[i + 1]
+        (file == "output.mov" || file == "output.mp4") && playableRecipe
+    }
+
+    // HLS always uses the folder picker. Only a stream copy of the written
+    // rendition can become B. The package itself never crosses the bridge.
+    var supportsHLSReview: Bool {
+        guard file == "output.m3u8", playableRecipe else { return false }
+        switch (option("-c:v"), option("-hls_segment_type")) {
+        case ("libx264", "mpegts"), ("libx265", "fmp4"): return true
+        default: return false
         }
+    }
+
+    private var playableRecipe: Bool {
         let mov = file == "output.mov"
-        guard mov || file == "output.mp4", let filters = option("-vf"),
+        guard let filters = option("-vf"),
               !filters.contains("interlace=scan="), let pixel = option("-pix_fmt") else { return false }
         if let audio = option("-c:a") {
             guard audio == "aac" || (mov && audio == "pcm_s16le") else { return false }
@@ -238,7 +253,15 @@ struct DeliveryEncode {
         let path: URL
         private let destination: URL
         private let file: String
-        private var count = 0
+        private struct Entry: Equatable {
+            let device: dev_t
+            let inode: ino_t
+            let bytes: off_t
+            let changed: Int
+            let nanos: Int
+        }
+        private var verified: [String:Entry] = [:]
+        fileprivate private(set) var parts: [URL] = []
         private var owned = false
 
         init(parent: URL, file: String) throws {
@@ -257,7 +280,11 @@ struct DeliveryEncode {
             if owned { try? FileManager.default.removeItem(at: path) }
         }
 
-        fileprivate func verify() throws {
+        private func entries() throws -> [String:Entry] {
+            var directory = stat()
+            guard lstat(path.path, &directory) == 0, directory.st_mode & S_IFMT == S_IFDIR,
+                  directory.st_uid == geteuid() else { throw Failure.output }
+            var snapshot = [String:Entry]()
             let names = try FileManager.default.contentsOfDirectory(atPath: path.path)
             guard names.contains(file) else { throw Failure.output }
             let hls = file == "output.m3u8"
@@ -265,28 +292,78 @@ struct DeliveryEncode {
                 let entry = path.appendingPathComponent(name)
                 var info = stat()
                 guard lstat(entry.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-                      info.st_nlink == 1, info.st_size > 0,
+                      info.st_uid == geteuid(), info.st_nlink == 1, info.st_size > 0,
+                      info.st_flags & 0x40000000 == 0,
                       name == file || (hls && (name == "output-init.mp4" ||
                           name.range(of: #"^output-[0-9]{5,}\.(ts|m4s)\z"#, options: .regularExpression) != nil))
                 else { throw Failure.output }
+                snapshot[name] = Entry(device: info.st_dev, inode: info.st_ino, bytes: info.st_size,
+                                       changed: info.st_ctimespec.tv_sec, nanos: info.st_ctimespec.tv_nsec)
             }
-            if hls {
+            return snapshot
+        }
+
+        fileprivate func verify() throws {
+            let snapshot = try entries()
+            if file == "output.m3u8" {
+                let names = snapshot.keys
                 let playlist = path.appendingPathComponent(file)
                 guard names.count > 1, let size = try playlist.resourceValues(forKeys: [.fileSizeKey]).fileSize,
                       size <= 32 * 1024 * 1024 else { throw Failure.output }
                 let lines = try String(contentsOf: playlist, encoding: .utf8).split(separator: "\n")
-                let segments = lines.filter { !$0.hasPrefix("#") }.map(String.init)
-                guard lines.first == "#EXTM3U", lines.last == "#EXT-X-ENDLIST", !segments.isEmpty,
-                      Set(segments) == Set(names).subtracting([file, "output-init.mp4"]) else { throw Failure.output }
+                let fragmented = names.contains("output-init.mp4")
+                let segments = try Self.orderedFiles(lines, fragmented: fragmented)
+                guard segments.count + 1 == names.count,
+                      Set(segments) == Set(names).subtracting([file]) else { throw Failure.output }
+                parts = segments.map { path.appendingPathComponent($0) }
             }
-            count = names.count
+            verified = snapshot
+        }
+
+        // Accept only the finite VOD playlist emitted by our own recipe.
+        // Build paths from the expected sequence, never from playlist URIs.
+        static func orderedFiles(_ lines: [Substring], fragmented: Bool) throws -> [String] {
+            guard lines.first == "#EXTM3U", lines.last == "#EXT-X-ENDLIST",
+                  let start = lines.firstIndex(where: { $0.hasPrefix("#EXTINF:") }) else { throw Failure.output }
+            let header = lines[1..<start]
+            var tags = Set<Substring>()
+            let map = #"#EXT-X-MAP:URI="output-init.mp4""#
+            for line in header {
+                guard let key = line.split(separator: ":", maxSplits: 1).first,
+                      tags.insert(key).inserted else { throw Failure.output }
+                switch key {
+                case "#EXT-X-VERSION", "#EXT-X-TARGETDURATION":
+                    guard let value = Int(line.dropFirst(key.count + 1)), value >= 0 else { throw Failure.output }
+                case "#EXT-X-INDEPENDENT-SEGMENTS", "#EXT-X-MEDIA-SEQUENCE", "#EXT-X-PLAYLIST-TYPE", "#EXT-X-MAP":
+                    guard line == "#EXT-X-INDEPENDENT-SEGMENTS" || line == "#EXT-X-MEDIA-SEQUENCE:0" ||
+                            line == "#EXT-X-PLAYLIST-TYPE:VOD" || (fragmented && line == map) else { throw Failure.output }
+                default: throw Failure.output
+                }
+            }
+            guard tags.contains("#EXT-X-PLAYLIST-TYPE"), tags.contains("#EXT-X-TARGETDURATION"),
+                  tags.contains("#EXT-X-MAP") == fragmented else { throw Failure.output }
+            var ordered = fragmented ? ["output-init.mp4"] : []
+            for index in stride(from: start, to: lines.count - 1, by: 2) {
+                let entry = lines[index]
+                guard entry.hasPrefix("#EXTINF:"), entry.hasSuffix(","),
+                      let seconds = Double(entry.dropFirst(8).dropLast()), seconds.isFinite, seconds > 0,
+                      index + 1 < lines.count - 1 else { throw Failure.output }
+                let n = (index - start) / 2
+                let expected = String(format: "output-%05d", n) + (fragmented ? ".m4s" : ".ts")
+                guard lines[index + 1] == expected else { throw Failure.output }
+                ordered.append(expected)
+            }
+            return ordered
         }
 
         func publish() throws -> [String:Any] {
-            guard count > 0, owned, renamex_np(path.path, destination.path, UInt32(RENAME_EXCL)) == 0
+            // Review can outlast the original encode. Never publish a changed
+            // package, even if opening the review movie failed.
+            guard !verified.isEmpty, owned, try entries() == verified else { throw Failure.output }
+            guard renamex_np(path.path, destination.path, UInt32(RENAME_EXCL)) == 0
             else { throw Failure.destination }
             owned = false
-            return ["folder":destination.lastPathComponent, "file":file, "files":count]
+            return ["folder":destination.lastPathComponent, "file":file, "files":verified.count]
         }
     }
 
@@ -315,6 +392,34 @@ struct DeliveryEncode {
         let name = "VideoBench-B-" + UUID().uuidString + "." + ext
         let stage = try encode(master: master, parent: FileManager.default.temporaryDirectory,
                                task: task, deckName: name)
+        return try preparedMovie(master: master, stage: stage, name: name, task: task)
+    }
+
+    // Publish only after the owner has checked the active job and deck A.
+    // A successful export survives a local playback or size limitation.
+    func prepareHLSReview(master: Pick, parent: URL, task: VMAFJob) throws -> (Staged, Replacement?, [String:Any]?) {
+        guard supportsHLSReview else { throw Failure.deckFormat }
+        let package = try run(master: master, parent: parent, task: task)
+        let fragmented = option("-hls_segment_type") == "fmp4"
+        guard package.parts.first?.lastPathComponent == (fragmented ? "output-init.mp4" : "output-00000.ts")
+        else { throw Failure.output }
+        do {
+            let name = "VideoBench-HLS-Review-" + UUID().uuidString + ".mp4"
+            let stage = try Staged(parent: FileManager.default.temporaryDirectory, file: name)
+            try Self.remuxReview(parts: package.parts, fragmented: fragmented,
+                                 destination: stage.path.appendingPathComponent(name), task: task)
+            try stage.verify()
+            let (pick, payload) = try preparedMovie(master: master, stage: stage, name: name, task: task)
+            return (package, pick, payload)
+        } catch VMAFJob.Failure.cancelled {
+            throw VMAFJob.Failure.cancelled
+        } catch {
+            guard master.current else { throw Failure.master }
+            return (package, nil, nil)
+        }
+    }
+
+    private func preparedMovie(master: Pick, stage: Staged, name: String, task: VMAFJob) throws -> (Replacement, [String:Any]) {
         // Retain the actual delivery for scoring, tape saves and download.
         // Only AV1 may need a separate, timing-verified playback grant.
         guard let output = Pick(stage.path.appendingPathComponent(name), retaining: stage) else { throw Failure.output }
@@ -377,5 +482,161 @@ struct DeliveryEncode {
         guard master.current else { throw Failure.master }
         try stage.verify()
         return stage
+    }
+}
+
+extension DeliveryEncode {
+    // Only native, freshly staged HLS output enters this path. Never hand a
+    // playlist or a segment URI to FFmpeg, even with a file-only whitelist.
+    static func remuxReview(parts: [URL], fragmented: Bool, destination: URL, task: VMAFJob) throws {
+        func privateFolder(_ url: URL) -> Bool {
+            var info = stat()
+            return url.isFileURL && lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR &&
+                info.st_uid == geteuid() && info.st_mode & 0o077 == 0 && info.st_flags & 0x40000000 == 0 &&
+                url.resolvingSymlinksInPath().path == url.standardizedFileURL.path &&
+                (try? url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true
+        }
+        let folder = destination.deletingLastPathComponent()
+        var entry = stat()
+        guard let source = parts.first?.deletingLastPathComponent(), !fragmented || parts.count >= 2,
+              destination.isFileURL, privateFolder(folder), privateFolder(source),
+              lstat(destination.path, &entry) != 0, errno == ENOENT else { throw Failure.output }
+        let tool = try ffmpeg()
+        let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
+        guard tool.deletingLastPathComponent() == probe.deletingLastPathComponent()
+        else { throw VMAFJob.Failure.missing }
+
+        let joined = folder.appendingPathComponent(UUID().uuidString)
+        let fd = open(joined.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw Failure.output }
+        defer { unlink(joined.path) }
+        let writer = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var remaining = 64 * 1024 * 1024
+        for part in parts {
+            guard part.isFileURL, part.deletingLastPathComponent().path == source.path
+            else { throw Failure.output }
+            let (reader, size) = try reviewFile(part)
+            defer { try? reader.close() }
+            guard size <= remaining else { throw Failure.deckLimit }
+            remaining -= size
+            var left = size
+            while left > 0 {
+                guard let chunk = try reader.read(upToCount: min(left, 256 * 1024)), !chunk.isEmpty
+                else { throw Failure.output }
+                try writer.write(contentsOf: chunk)
+                left -= chunk.count
+            }
+            guard (try reader.read(upToCount: 1))?.isEmpty != false else { throw Failure.output }
+        }
+        try writer.close()
+
+        // FFprobe opens its own reports. Give the tools a fresh empty
+        // directory and publish the movie exclusively after all checks.
+        let scratch = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        guard mkdir(scratch.path, 0o700) == 0 else { throw Failure.output }
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let output = scratch.appendingPathComponent("review.mp4")
+        let env = ["HOME=" + scratch.path, "TMPDIR=" + scratch.path, "LC_ALL=C"]
+        func input(_ url: URL, mov: Bool) -> [String] {
+            let format = mov ? ["-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0"] : ["-f", "mpegts"]
+            return ["-v", "error", "-protocol_whitelist", "file", "-err_detect", "explode", "-threads", "2"] +
+                format + ["-i", url.path]
+        }
+        func inspect(_ url: URL, mov: Bool) throws -> ReviewProbe {
+            // One extra packet distinguishes an oversized report from EOF.
+            let file = scratch.appendingPathComponent(UUID().uuidString + ".json")
+            defer { unlink(file.path) }
+            let fields = "stream=index,codec_name,width,height,sample_rate,channels,nb_read_frames,nb_read_packets:" +
+                "stream_side_data=:packet=stream_index,pts_time,dts_time,duration_time,flags:packet_side_data="
+            let args = [probe.path, "-read_intervals", "%+#65537", "-count_frames", "-count_packets",
+                        "-show_entries", fields, "-of", "json=compact=1", "-o", file.path]
+            try task.invoke(args + input(url, mov: mov), env, scratch, timeoutSeconds: 180)
+            let (handle, size) = try reviewFile(file)
+            defer { try? handle.close() }
+            guard size <= 16 * 1024 * 1024, let bytes = try handle.read(upToCount: size + 1),
+                  bytes.count == size, let result = try? JSONDecoder().decode(ReviewProbe.self, from: bytes),
+                  (1...65536).contains(result.packets.count) else { throw Failure.output }
+            return result
+        }
+
+        let before = try inspect(joined, mov: fragmented)
+        guard (1...2).contains(before.streams.count),
+              before.streams.first?.codec_name == (fragmented ? "hevc" : "h264"),
+              before.streams.count == 1 || before.streams.last?.codec_name == "aac"
+        else { throw Failure.deckFormat }
+        var args = [tool.path, "-nostdin", "-n", "-xerror", "-copyts", "-start_at_zero"]
+        args += input(joined, mov: fragmented)
+        args += ["-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
+        if fragmented { args += ["-tag:v", "hvc1"] }
+        else if before.streams.count == 2 { args += ["-bsf:a", "aac_adtstoasc"] }
+        args += ["-movie_timescale", "90000", "-video_track_timescale", "90000", "-avoid_negative_ts", "disabled",
+                 "-movflags", "+faststart", "-fs", String(QuickEncodes.limit + 1), "-f", "mp4", output.path]
+        try task.invoke(args, env, scratch, timeoutSeconds: 120)
+        let (movie, size) = try reviewFile(output)
+        defer { try? movie.close() }
+        guard size <= QuickEncodes.limit else { throw Failure.deckLimit }
+        let after = try inspect(output, mov: true)
+        guard before.matches(after), renamex_np(output.path, destination.path, UInt32(RENAME_EXCL)) == 0
+        else { throw Failure.output }
+    }
+
+    private static func reviewFile(_ url: URL) throws -> (FileHandle, Int) {
+        func safe(_ s: stat) -> Bool {
+            s.st_mode & S_IFMT == S_IFREG && s.st_uid == geteuid() && s.st_nlink == 1 &&
+                s.st_size > 0 && s.st_flags & 0x40000000 == 0
+        }
+        var before = stat(), after = stat()
+        guard lstat(url.path, &before) == 0, safe(before) else { throw Failure.output }
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { throw Failure.output }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        guard fstat(fd, &after) == 0, safe(after), before.st_dev == after.st_dev,
+              before.st_ino == after.st_ino, before.st_size == after.st_size else { throw Failure.output }
+        return (handle, Int(after.st_size))
+    }
+
+    private struct ReviewProbe: Decodable {
+        struct Stream: Decodable, Equatable {
+            let index: Int
+            let codec_name, nb_read_frames, nb_read_packets: String
+            let width, height, channels: Int?
+            let sample_rate: String?
+        }
+        struct Packet: Decodable {
+            let stream_index: Int
+            let pts_time, dts_time, duration_time, flags: String
+        }
+        let streams: [Stream]
+        let packets: [Packet]
+
+        func matches(_ copy: Self) -> Bool {
+            // Compare in decode order within each track, permitting different
+            // interleaving. Anchor both tracks to the first video PTS. Allow
+            // 100 microseconds for rescaling to video and audio clock ticks.
+            guard streams == copy.streams, packets.count == copy.packets.count,
+                  let first = packets.first(where: { $0.stream_index == 0 }), first.flags.contains("K"),
+                  let a = Double(first.pts_time),
+                  let b = copy.packets.first(where: { $0.stream_index == 0 }).flatMap({ Double($0.pts_time) })
+            else { return false }
+            let shift = b - a, tolerance = 0.0001
+            var count = 0
+            for (index, stream) in streams.enumerated() {
+                let original = packets.filter { $0.stream_index == index }
+                let result = copy.packets.filter { $0.stream_index == index }
+                guard stream.index == index, !original.isEmpty, result.count == original.count,
+                      Int(stream.nb_read_packets) == original.count, Int(stream.nb_read_frames) == original.count
+                else { return false }
+                count += original.count
+                for (p, q) in zip(original, result) {
+                    guard p.flags == q.flags, !p.flags.contains("C"), !p.flags.contains("D"),
+                          let pts = Double(p.pts_time), let dts = Double(p.dts_time), let length = Double(p.duration_time),
+                          let newPTS = Double(q.pts_time), let newDTS = Double(q.dts_time), let newLength = Double(q.duration_time),
+                          abs(newPTS - pts - shift) <= tolerance, abs(newDTS - dts - shift) <= tolerance,
+                          length > 0, newLength > 0, abs(newLength - length) <= tolerance
+                    else { return false }
+                }
+            }
+            return count == packets.count
+        }
     }
 }

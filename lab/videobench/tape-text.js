@@ -16,14 +16,16 @@ function after(rows,t) {
 }
 
 function draw(canvas,track,cue,overlay) {
-    canvas.hidden=!cue?.text;
-    if (canvas.hidden) return;
+    // The picture overlay disappears on a clear. An open page monitor
+    // stays in place and displays an empty page until the next cue.
+    canvas.hidden=overlay && !cue?.text;
     const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    if (!cue?.text) return;
     const ttx=track.kind==='teletext', analog=track.kind==='608';
     const w=canvas.width,h=canvas.height, cols=ttx?40:analog?32:42;
     const dx=w*.92/cols,dy=h*.90/(ttx?24:15);
     const rgb=['#000','#f44','#0f0','#ff0','#55f','#f0f','#0ff','#fff'];
-    ctx.clearRect(0,0,w,h);
     ctx.textBaseline='top';
     for (const {row,col,style,text} of cue.rows) {
         const x=.04*w+col*dx,y=.05*h+(row-1)*dy;
@@ -76,6 +78,71 @@ export function compareChanges(a,b) {
     return readings;
 }
 
+// Compare complete scans by service and screen order. Leave timing to
+// compareChanges and keep decoded wording and reader messages out of rows.
+export function compareServices(a,b) {
+    if (![a,b].every(s=>Array.isArray(s?.tracks) && Array.isArray(s.warnings))) return [];
+    function index(scan) {
+        const entries=new Map();
+        for (const t of scan.tracks) {
+            let service;
+            if (t.kind==='teletext' && Number.isInteger(t.page) && t.page>=100 && t.page<=899)
+                service='Page '+t.page;
+            else if (typeof t.id==='string' && t.kind==='608' && /^CC[1-4]$/.test(t.id))
+                service=t.id;
+            else if (typeof t.id==='string' && t.kind==='708' && /^S([1-9]|[1-5][0-9]|6[0-3])$/.test(t.id))
+                service='708 '+t.id;
+            else continue;
+            if (entries.has(service)) {
+                entries.get(service).duplicate=true;
+                continue;
+            }
+            let cues=0, clears=0, interrupted=false;
+            for (const cue of t.cues) {
+                if (cue.issue) interrupted=true;
+                else if (cue.text) cues++;
+                else clears++;
+            }
+            entries.set(service,{track:t,cues,clears,interrupted});
+        }
+        return entries;
+    }
+    function counts(x) {
+        if (!x || x.duplicate) return '—';
+        return x.cues+(x.cues===1?' cue':' cues')+' · '+x.clears+(x.clears===1?' clear':' clears');
+    }
+    function compare(x,y) {
+        const check=note=>['check',note];
+        if (x?.duplicate || y?.duplicate) return check('Multiple tracks share this number.');
+        if (x?.interrupted || y?.interrupted) return check('Text was interrupted.');
+        if (a.warnings.length || b.warnings.length || x?.track.issues.length || y?.track.issues.length)
+            return check('Reader warnings limit comparison.');
+        if (!x) return check(y.cues?'Only seen on B.':'No readable cues on B.');
+        if (!x.cues) return check('No readable cues on A.');
+        if (!y) return ['missing','No service found on B.'];
+        if (!y.cues) return check('No readable cues on B.');
+        if (x.track.language!==y.track.language) return check('Page language changed.');
+        const left=x.track.cues, right=y.track.cues;
+        if (left.length!==right.length) return check('Cue or clear count changed.');
+        for (let i=0;i<left.length;i++) {
+            const u=left[i], v=right[i];
+            if (!!u.text!==!!v.text) return check('Cue and clear order changed.');
+            if (u.text!==v.text) return check('Wording or cue order changed.');
+            if (u.rows.length!==v.rows.length || u.rows.some((r,j)=>{
+                const s=v.rows[j];
+                return r.row!==s.row || r.col!==s.col || r.text!==s.text || r.style!==s.style;
+            })) return check('Layout or style changed.');
+        }
+        return ['same','Same cues and clears.'];
+    }
+    const left=index(a), right=index(b);
+    return Array.from(new Set([...left.keys(),...right.keys()]),service=>{
+        const x=left.get(service), y=right.get(service);
+        const [state,note]=compare(x,y);
+        return {service,a:counts(x),b:counts(y),state,note};
+    });
+}
+
 export function mountTapeText({native,seek,selectProgram,stop}) {
     const root=document.getElementById('tape-text'),jobs={},times=[null,null];
     const show=el('show'), screen=el('overlay');
@@ -94,7 +161,17 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
     function transcript() {
         if (!el('transcript').open) return;
         const lines=el('lines');
+        // Keep the selected button and keyboard focus through a cue change.
+        if (lines.firstChild && lines.dataset.start===String(page)) {
+            for (const [i,button] of [...lines.children].entries())
+                button.setAttribute('aria-current',String(page+i===pos));
+            revealLine(lines);
+            return;
+        }
+        lines.dataset.start=String(page);
+        lines.toggleAttribute('data-paged',rows.length>pageSize);
         lines.replaceChildren();
+        lines.scrollTop=0;
         rows.slice(page,page+pageSize).forEach(({k,cue,pts},i)=>{
             const button=document.createElement('button'),stamp=document.createElement('b');
             button.type='button';
@@ -106,9 +183,18 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             button.onclick=()=>jump(target);
             lines.append(button);
         });
+        revealLine(lines);
         el('earlier').disabled=page===0;
         el('later').disabled=page+pageSize>=rows.length;
         el('range').textContent=rows.length?(page+1)+'–'+Math.min(rows.length,page+pageSize)+' of '+rows.length:'';
+    }
+    function revealLine(lines) {
+        // Scroll only the transcript, never the bench or the browser window.
+        const current=lines.children[pos-page];
+        if (!current || lines.scrollHeight<=lines.clientHeight) return;
+        const row=current.getBoundingClientRect(), box=lines.getBoundingClientRect();
+        if (row.top<box.top) lines.scrollTop+=row.top-box.top;
+        else if (row.bottom>box.bottom) lines.scrollTop+=Math.min(row.top-box.top,row.bottom-box.bottom);
     }
     function paint() {
         if (!rows.length) {
@@ -137,9 +223,8 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             job.shown=cue;
             const label=el('cue-'+side),canvas=el('page-'+side);
             label.textContent=cue?.issue||cue?.text||(cue?'Clear':times[i]===null?'No picture here':'Before first change');
-            const layout=el('layout-'+side);
-            layout.hidden=!cue?.text;
-            if (layout.open) draw(canvas,t,cue,false);
+            label.scrollTop=0;
+            if (el('layout-'+side).open) draw(canvas,t,cue,false);
         });
         el('prev').disabled=pos<=0;
         el('next').disabled=pos+1>=rows.length;
@@ -181,6 +266,31 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
     el('transcript').ontoggle=transcript;
     root.ontoggle=()=>{rendered=null;paint();};
     show.onchange=()=>{painted=false;paint();};
+    // Only a completed read of each selected program supplies evidence.
+    // Keep this view independent of the playhead and the service pickers.
+    function delivery() {
+        const panel=el('delivery'), body=el('delivery-rows'), status=el('delivery-status');
+        const checks=compareServices(jobs.a,jobs.b);
+        panel.hidden=!checks.length;
+        body.replaceChildren();
+        if (!checks.length) {
+            status.textContent='Service check';
+            panel.removeAttribute('data-check');
+            return;
+        }
+        const count=checks.filter(item=>item.state!=='same').length;
+        status.textContent='Service check · '+(count?count+' to check':checks.length+' consistent');
+        panel.toggleAttribute('data-check',count>0);
+        for (const item of checks) {
+            const row=body.insertRow();
+            row.dataset.state=item.state;
+            const label=document.createElement('th');
+            label.scope='row';
+            label.textContent=item.service;
+            row.append(label);
+            for (const value of [item.a,item.b,item.note]) row.insertCell().textContent=value;
+        }
+    }
     function rebuild() {
         const selected=show.value;
         show.replaceChildren(new Option('Off',''));
@@ -194,6 +304,11 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             job.shown=false;
             const total=job.tracks?.length;
             totals.push(k.toUpperCase()+' '+(total??'…'));
+            el('layout-'+k).hidden=!t?.cues.length;
+            if (!t?.cues.length) {
+                el('cue-'+k).textContent='';
+                el('page-'+k).hidden=true;
+            }
             if (!t) continue;
             const issues=[...new Set([...job.warnings,...t.issues])];
             error(k,issues.join(' · '));
@@ -223,7 +338,10 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
         job.worker?.terminate();
         job.worker=null;
         job.tracks=null;
+        job.warnings=null;
+        delivery();
         job.linked=linked && (!job.source.original || job.source.shift!=null);
+        el('deck-'+k).removeAttribute('data-issues');
         el('page-'+k).hidden=true;
         el('layout-'+k).hidden=true;
         el('cue-'+k).textContent='';
@@ -272,6 +390,8 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
                 job.end=data.result.end;
                 job.tracks=tracks;
                 job.warnings=warnings;
+                delivery();
+                el('deck-'+k).toggleAttribute('data-issues',!!warnings.length || tracks.some(t=>t.issues.length));
                 if (tracks.length) {
                     for (const t of tracks) service(k).add(new Option(t.kind==='teletext'?
                         'Page '+t.page+' · '+t.language+' · PID '+t.pid:t.label,t.id));
@@ -303,7 +423,11 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
             el('layout-'+k).open=false;
         }
-        if (!source) return rebuild();
+        if (!source) {
+            delivery();
+            el('delivery').open=false;
+            return rebuild();
+        }
         const {choices}=source;
         jobs[k]={source,demo};
         const picker=program(k);
@@ -314,7 +438,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
         picker.onchange=()=>follow?selectProgram(k,picker.value):select(k,picker.value,0,false);
         service(k).onchange=rebuild;
         el('layout-'+k).ontoggle=()=>{
-            if (jobs[k]?.shown) draw(el('page-'+k),track(k),jobs[k].shown,false);
+            if (el('layout-'+k).open && track(k)) draw(el('page-'+k),track(k),jobs[k].shown,false);
         };
         scan(k,!follow && choices.length===1?choices[0]:null,0,source.original);
         if (!choices.length)write(k,'No usable program map.');

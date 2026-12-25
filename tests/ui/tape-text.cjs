@@ -91,7 +91,7 @@ require('./local-player.cjs')(async(p,file)=>{
     // Simulate the Mac original-file grant. A playable copy would have
     // dropped the two teletext services. Split a packet at each boundary.
     await p.evaluate(async()=>{
-        const {mountTapeText}=await import('./tape-text.js?v=studio074');
+        const {mountTapeText}=await import('./tape-text.js?v=studio077');
         const sample=await import('./demo-teletext.js');
         const raw=await new Response(new Blob([Uint8Array.from(atob(sample.default),x=>x.charCodeAt(0))])
             .stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();

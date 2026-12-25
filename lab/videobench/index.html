@@ -38,7 +38,7 @@
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=studio076">
+<link rel="stylesheet" href="./console.css?v=studio077">
 <link rel="stylesheet" href="./cadence.css?v=console1">
 <script type="module" src="./bench.js?v=studio077"></script>
 </head>
@@ -856,6 +856,14 @@
                 </div>
               </details>
             </div>
+            <details id="text-delivery" hidden>
+              <summary id="text-delivery-status">Service check</summary>
+              <table aria-label="Caption services and teletext pages across both programs">
+                <thead><tr><th scope="col">Service</th><th scope="col">A</th><th scope="col">B</th><th scope="col">Finding</th></tr></thead>
+                <tbody id="text-delivery-rows"></tbody>
+              </table>
+              <small>Compares the selected programs. A clear removes text from the screen. Check timing and placement above.</small>
+            </details>
             <small>Local text only. Times start at each tape’s first picture. Layout is approximate. Teletext shows Level 1 text.</small>
           </details>
           <p class="ts-empty">Choose a local TS to read closed captions or teletext on A and B. <button type="button" class="console-key" data-go-scan>Scan a tape</button></p>
@@ -1285,6 +1293,15 @@
           <option value="scale">720p to 360p</option>
           <option value="card">Quick test card</option>
         </optgroup>
+        <optgroup label="Nature">
+          <option value="river">River · Aerial motion</option>
+          <option value="avocets">Avocets · Water</option>
+        </optgroup>
+        <optgroup label="Studio tests">
+          <option value="lineart">Sails · Fine lines</option>
+          <option value="shadows">Night · Gradients</option>
+          <option value="crawl">News · Moving text</option>
+        </optgroup>
         <optgroup label="MPEG-TS">
           <option value="spts">SPTS · One program</option>
           <option value="mpts">MPTS · Two programs</option>
@@ -1332,6 +1349,17 @@
         </details>
         <p id="feed-result" role="status"></p>
       </details>
+      <details id="signal-notes">
+        <summary>Source and experiment</summary>
+        <p id="signal-recipe"></p>
+        <p id="signal-origin"></p>
+      </details>
+      <div id="signal-filters" role="group" aria-label="Filter test signals">
+        <button type="button" value="all" aria-pressed="true">All</button>
+        <button type="button" value="picture" aria-pressed="false">Picture</button>
+        <button type="button" value="timing" aria-pressed="false">Timing</button>
+        <button type="button" value="ts" aria-pressed="false">MPEG-TS</button>
+      </div>
       <div id="signal-grid" role="group" aria-label="Select a test signal"></div>
       <p id="broadcast-status" role="status"></p>
     </section>

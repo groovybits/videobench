@@ -15,7 +15,7 @@ Open **Record → Advanced settings · Broadcast & streaming**. Choose a preset 
 
 In a supported browser, leave **Frame size** at **Source** and change **Video kb/s** to try a different rate at the original display size. Under **GOP, prediction & buffer**, set the maximum number of frames between keyframes. The browser keeps source timing and can copy compatible AAC. Check the size and longest GOP under **Output details**. For settings marked **FFmpeg only**, run the generated command and choose **Load finished file into B…** for a playable movie.
 
-On Mac, **Record A → B** or **Replace B** uses FFmpeg for supported MP4 and MOV copies up to 48 MiB. B changes after the movie passes a playback check. Choose **Encode to folder…** for other outputs, including HLS. [Delivery controls and limits](ENCODER-PLAN.md#delivery-editor).
+On Mac, **Record A → B** or **Replace B** uses FFmpeg for supported MP4 and MOV copies up to 48 MiB. B changes after the movie passes a playback check. For HLS, **Save HLS + review on B** saves the package and opens a playable MP4 copy made from its segments. If the review copy cannot play or exceeds the limit, the package stays saved and B stays unchanged. Choose **Encode to folder…** to save without changing decks. [Delivery controls and limits](ENCODER-PLAN.md#delivery-editor).
 
 ## Run a demo without bringing a clip
 

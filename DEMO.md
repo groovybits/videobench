@@ -2,6 +2,40 @@
 
 Select **Test Signals** and choose **Run reel**. To try your own bitrate or frame size, start with **Encode master**. Keep A fixed and switch between encodes. **Encode copy** lets you see how a second round of compression affects a previously processed picture.
 
+Use **Picture**, **Timing** or **MPEG-TS** to narrow the shelf. Open **Source and experiment** for a suggested check and the source of the selected signal. For captions, use **MPEG-TS** and the caption reel. Check CC1 and 708 service 1 against the flashes, then compare the 500 ms delay and the separate interrupted signal.
+
+## Four-second picture tests
+
+Each master is a 640 × 360 progressive H.264 MP4 with limited-range BT.709 tags. At 30 fps, all 120 pictures in A have corresponding pictures in B. The copy was encoded from A in order, with no cuts or frame rate change. Compare how many pairs the matcher verifies against that known count. Slow motion and nearly identical neighboring pictures can leave positions unresolved even when the file contains every frame. Check the scored count alongside VMAF.
+
+| Test | What to inspect | Sound |
+| --- | --- | --- |
+| Sails | Pause on diagonal lines, then step through the sail crossing the waves. | Stereo tones |
+| Night | Check the sky for banding and look for stars disappearing near the horizon. | Stereo tones |
+| News | Follow the ticker and compare thin moving letter strokes. | Stereo tones |
+| River | Compare the riverbank, sandbars and fine texture during the camera move. | Video only |
+| Avocets | Watch wing motion and moving reflections in the water. | Video only |
+
+Ensomnia Labs generated Sails, Night and News with separate 440 Hz left and 880 Hz right tones. Start with low volume. A uses x264 CRF 14. B uses CRF 42 and copies the 48 kHz AAC track unchanged.
+
+The two nature pairs and their previews come from these U.S. public-domain sources. A uses CRF 18, B uses CRF 34. Both shots were resized and retimed, and source audio was excluded. The U.S. Geological Survey does not endorse this product.
+
+- [Green River at Ouray National Wildlife Refuge](https://www.usgs.gov/media/videos/aerial-footage-green-river-ouray-national-wildlife-refuge), U.S. Geological Survey, Fort Collins Science Center, July 8, 2025. The shot starts around 19 seconds and uses the full picture.
+- [American Avocets at Ash Meadows National Wildlife Refuge](https://www.usgs.gov/media/videos/american-avocets-ash-meadows-national-wildlife-refuge), Peter Pearsal, U.S. Geological Survey, August 15, 2024. The shot starts around 13 seconds. It uses every second frame and a fixed 1504 × 846 crop around the birds. The source had no explicit color tags. This test assumes limited-range BT.709.
+
+### Rebuild locally
+
+Use Python 3, FFmpeg with libx264, FFprobe and cwebp. The field builder checks the original MP4 downloads against their SHA-256 values before encoding. Both builders work offline and verify timing and format. Use new output folders.
+
+```sh
+python3 -IB tests/ui/build-practice-reels.py studio-output
+python3 -IB tests/ui/build-field-reels.py --river P0750075_-_Trim2.mp4 --avocets AmericanAvocets_bathing.mp4 --out field-output
+```
+
+Compare the generated modules with the matching files in `lab/videobench/`. The preview for each reel is stored there with a `signal-` prefix. Run `node tests/ui/practice-reels.cjs` for the browser check.
+
+## Ten-second picture and sound tests
+
 The ten-second master is a 1280 × 720 progressive H.264 MP4 at 24 fps, limited-range BT.709 with 48 kHz stereo AAC. The player loads only the requested files. It measures the clips on the device. Preview sampling and full-file VMAF use separate passes. A missing preview callback alone cannot establish a dropped frame.
 
 | Tape | What changed in B | Where to look |
@@ -25,4 +59,4 @@ The three controlled changes also use lossy H.264 encoding. Compare the selected
 
 Ensomnia Labs assembled the excerpts with source timecode and a new instrumental track generated with Sound. NASA supplied the two image sequences. See the [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). NASA has no role in this product.
 
-The five local modules embed MP4 files as Base64 data. The web player loads each one on demand under the same origin. The Mac app reads only the bundled demo assets. The tapes contain no saved user clips or precomputed scores.
+The movie modules embed MP4 files as Base64 data. The web player loads each one on demand under the same origin. The Mac app reads only the bundled demo assets. The tapes contain no saved user clips or precomputed scores.

@@ -44,10 +44,19 @@ final class StaticServer {
         files = assets
     }
 
+    // Each paired demo selects its own reference. Both sides are also
+    // eligible as individual sources, but only the keys can select a pair.
+    static let demoMasters = [
+        "compressed": "master", "gap": "master", "sync": "master", "scale": "master",
+        "lineart": "lineart-master", "shadows": "shadows-master", "crawl": "crawl-master",
+        "avocets": "avocets-master", "river": "river-master"
+    ]
+
     // Read from the same immutable, local assets served to the web player.
     // There is no arbitrary path or media URL in the demo bridge.
     func demoModule(_ id: String) -> Data? {
-        guard ["master", "compressed", "gap", "sync", "scale", "spts", "mpts"].contains(id) else { return nil }
+        guard Self.demoMasters[id] != nil || Self.demoMasters.values.contains(id) ||
+              id == "spts" || id == "mpts" else { return nil }
         return files["lab/videobench/demo-\(id).js"]
     }
 

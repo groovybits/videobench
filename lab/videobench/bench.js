@@ -10,7 +10,7 @@ import { transport, deckSignals, openCamera, paintPreview, counter, playbackFram
 import { mountPreview, prepareActivity } from './preview.js?v=studio075';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio077';
-import { mountTapeText } from './tape-text.js?v=studio074';
+import { mountTapeText } from './tape-text.js?v=studio077';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio070';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio076';
@@ -46,7 +46,10 @@ const deckFormat=mountTapeFormats();
 // Only the original in-memory File identities qualify for demo defaults.
 // A user's own clip, even with the same filename, is always an ordinary input.
 const reelFiles = new WeakMap();
-const reelKind = () => reelFiles.get(localFiles.a)==='master' && reelFiles.get(localFiles.b);
+function reelKind() {
+    const b=reelFiles.get(localFiles.b);
+    return b && reels[b]?.load && reelFiles.get(localFiles.a)===masterFor(b) ? b : undefined;
+}
 const packetOnly = {a:false, b:false};
 let task = null, result = null, movie = null;
 const panel = $('image').getContext('2d', {alpha:false});
@@ -3229,7 +3232,12 @@ async function afterMeasurement(data,inspect,previous=null) {
             reportQuality(vmaf.summary());
             if (queueVmaf.checked || includeScore) run.startScore();
         }
-        if (previous || $('auto-audio').checked) {
+        // The two silent field reels have no audio streams. Keep the operator's
+        // analyzer choices intact when switching back to a reel with sound.
+        const kind=reelKind();
+        if (kind && reels[kind].silent && $('auto-audio').checked) {
+            reportLine('report-sound','Video only · No audio tracks on this test pair','audio');
+        } else if (previous || $('auto-audio').checked) {
             const finished=await desk.measureAll(current,deck=>
                 reportLine('report-sound','Measuring audio · '+deck+' · Open Audio to cancel','audio'));
             if (current()) reportAudioScan(data,finished,()=>afterMeasurement(data,inspect,run));
@@ -5695,13 +5703,76 @@ $('save-signals').addEventListener('click', saveSignals);
 $('compare').addEventListener('click', () => run(false));
 // The local MP4 reels follow the same comparison, audio, VMAF, encoder and
 // recipe paths as chosen files. Only the quick card uses generated samples.
-// Keep imports literal and lazy. No request can include a file name or URL.
+// Use literal, lazy imports. A standalone master and the reference for the
+// same pair must always use the same module, including on the Mac.
+const reelMasters = {
+    master:()=>import('./demo-master.js'),
+    'lineart-master':()=>import('./demo-lineart-master.js'),
+    'shadows-master':()=>import('./demo-shadows-master.js'),
+    'crawl-master':()=>import('./demo-crawl-master.js'),
+    'river-master':()=>import('./demo-river-master.js'),
+    'avocets-master':()=>import('./demo-avocets-master.js')
+};
+const studioSource='Ensomnia Labs · Generated pictures and 48 kHz stereo test tones. Left 440 Hz, right 880 Hz. B keeps A’s audio.';
+const reelSource='Ensomnia Labs · Original test card and animation with two NASA orbital time lapses. Soundtrack generated with Sound.';
 const reels = {
-    compressed:{load:()=>import('./demo-compressed.js'),hint:'B uses heavy compression. Inspect the wipe or try another bitrate in Record.'},
-    gap:{load:()=>import('./demo-gap.js'),hint:'B omits six pictures at 4 seconds. Use Gaps to inspect the edit.'},
-    sync:{load:()=>import('./demo-sync.js'),hint:'B delays the audio by 200 ms. Open A/V sync after audio measurement.'},
-    scale:{load:()=>import('./demo-scale.js'),hint:'B is a 360p copy. Compare fine detail after scaling.'},
-    card:{hint:'Three-second moving test card with a missing sample. Preview and tones only.'}
+    compressed:{group:'picture',load:()=>import('./demo-compressed.js'),size:'8.0 MB',
+        hint:'B uses heavy compression. Inspect the wipe or try another bitrate in Record.',
+        recipe:'Compare fine lines on the train. Encode the master twice at different bitrates and check the same frame.'},
+    gap:{group:'timing',load:()=>import('./demo-gap.js'),size:'9.4 MB',
+        hint:'B omits six pictures at 4 seconds. Use Gaps to inspect the edit.',
+        recipe:'Step past 00:00:03:23. Look for the jump to 00:00:04:06 on B and check where the decks align again.'},
+    sync:{group:'timing',load:()=>import('./demo-sync.js'),size:'9.4 MB',
+        hint:'B delays the audio by 200 ms. Open A/V sync after audio measurement.',
+        recipe:'Listen for the first click on each tape and compare the sound offset with the picture offset.'},
+    scale:{group:'picture',load:()=>import('./demo-scale.js'),size:'8.3 MB',
+        hint:'B is a 360p copy. Compare fine detail after scaling.',
+        recipe:'Drag the wipe across the resolution targets. Look for the point where lines merge on B.'},
+    card:{group:'timing',source:'Ensomnia Labs · Local test card and oscillator.',
+        hint:'Three-second moving test card with a missing sample. Preview and tones only.',
+        recipe:'Step through the missing sample with Gaps on, then play only the confirmed pairs.'},
+    lineart:{group:'picture',master:'lineart-master',load:()=>import('./demo-lineart.js'),
+        image:new URL('./signal-lineart.webp',import.meta.url),source:studioSource,size:'297 kB',
+        hint:'Follow the diagonal stripes on the moving sail. Look for broken lines and flicker on B.',
+        recipe:'Encode master at two bitrates, then pause and step through the sail crossing the waves.'},
+    shadows:{group:'picture',master:'shadows-master',load:()=>import('./demo-shadows.js'),
+        image:new URL('./signal-shadows.webp',import.meta.url),source:studioSource,size:'288 kB',
+        hint:'Compare the dark sky and water. Watch for bands and disappearing stars on B.',
+        recipe:'Record a smaller copy and a higher bitrate copy. Use Scopes to see where the shadow tones bunch together.'},
+    crawl:{group:'picture',master:'crawl-master',load:()=>import('./demo-crawl.js'),
+        image:new URL('./signal-crawl.webp',import.meta.url),source:studioSource,size:'290 kB',
+        hint:'Read the smallest moving letters. Check thin strokes and the edges of the bright ticker.',
+        recipe:'Encode the master at a lower bitrate. Play at half speed and use the wipe to check whether letter edges stay sharp.'},
+    river:{group:'picture',master:'river-master',load:()=>import('./demo-river.js'),
+        image:new URL('./signal-river.webp',import.meta.url),size:'687 kB',silent:true,
+        source:'U.S. Geological Survey · Fort Collins Science Center. Green River, Ouray National Wildlife Refuge. U.S. public domain excerpt.',
+        hint:'Compare the moving riverbank and fine vegetation. Check whether texture holds together as the camera advances.',
+        recipe:'Record two bitrates and compare the shoreline. Both tapes contain the same 120 pictures in order. Check how many the matcher can verify as the river changes slowly.'},
+    avocets:{group:'picture',master:'avocets-master',load:()=>import('./demo-avocets.js'),
+        image:new URL('./signal-avocets.webp',import.meta.url),size:'1.05 MB',silent:true,
+        source:'Peter Pearsal, U.S. Geological Survey · American avocets at Ash Meadows. Cropped U.S. public domain excerpt.',
+        hint:'Watch the water around the birds. Look for lost feather detail and blocks in the ripples on B.',
+        recipe:'Compare the water and the edges of the birds in the wipe. Try a higher bitrate at the same frame size.'},
+    captions:{group:'ts',source:'Ensomnia Labs · Generated caption and teletext tests with known offsets and interruptions.',
+        recipe:'Start with the flash reel. Compare the 500 ms delay on CC1 and 708 service 1. Try damaged 708 or teletext to check recovery.'},
+    spts:{group:'ts',source:reelSource,recipe:'Open MPEG-TS and compare the clock spacing with the audio and video PID rates for program 101.'},
+    mpts:{group:'ts',source:reelSource,recipe:'Try both programs on A. Check how the selected video changes while the multiplex rates cover the whole stream.'}
+};
+const masterFor=kind=>reels[kind].master || 'master';
+const signalFilters=$('signal-filters');
+function filterSignals(group) {
+    for (const button of signalFilters.children)
+        button.setAttribute('aria-pressed',String(button.value===group));
+    for (const tile of $('signal-grid').children)
+        tile.hidden=group!=='all' && reels[tile.value].group!==group;
+}
+for (const button of signalFilters.children) button.onclick=()=>{
+    const select=$('demo-kind'), group=button.value;
+    filterSignals(group);
+    if (group!=='all' && reels[select.value].group!==group) {
+        select.value=[...select.options].find(o=>reels[o.value].group===group).value;
+        demoHint();
+    }
 };
 // A single contact sheet avoids loading six video files just to browse the tapes.
 function showSignalGrid() {
@@ -5720,9 +5791,25 @@ function showSignalGrid() {
         tile.onclick=()=>{
             select.value=tile.value;
             select.dispatchEvent(new Event('change'));
+            // On a small display the actions can be above the visible shelf.
+            const dialog=$('tape-window');
+            if (dialog.scrollTop>0) {
+                select.focus({preventScroll:true});
+                dialog.scrollTop=0;
+            }
         };
         grid.append(tile);
         screens.set(tile.value,screen);
+        const image=reels[option.value].image;
+        if (image) {
+            const still=new Image();
+            still.onload=()=>{
+                screen.getContext('2d').drawImage(still,0,0,screen.width,screen.height);
+                screen.dataset.ready='true';
+            };
+            still.onerror=()=>{screen.hidden=true;};
+            still.src=image.href;
+        }
     }
     const card=new Image();
     card.onload=()=>{
@@ -5760,12 +5847,19 @@ function showSignalGrid() {
 }
 
 function demoHint() {
-    const kind=$('demo-kind').value;
+    const kind=$('demo-kind').value, reel=reels[kind];
+    const group=signalFilters.querySelector('[aria-pressed=true]').value;
+    if (group!=='all' && group!==reel.group) filterSignals('all');
+    display('signal-recipe',reel.recipe);
+    display('signal-origin',reel.source || reelSource);
     for (const tile of $('signal-grid').children)
         tile.setAttribute('aria-pressed',String(tile.value===kind));
     const ts=kind==='spts' || kind==='mpts', captions=kind==='captions';
     const movie=!ts && !captions && kind!=='card';
     show('demo-overview',movie);
+    if (movie) display('demo-overview',reel.master ?
+        '4 s · 640×360 · 30 fps · H.264 '+(reel.silent?'video only':'+ AAC stereo')+' · '+reel.size+' MP4 pair' :
+        '10 s · 720p master · 24 fps · H.264 + AAC · '+reel.size+' MP4 pair');
     show('demo-encodes',movie);
     show('demo-run',!ts);
     show('ts-choices',ts || captions);
@@ -5780,9 +5874,9 @@ function demoHint() {
     display('broadcast-status','');
     display('demo-hint',captions ? '840 kB · 8 s · 640×360 · 30 fps · H.264 + AAC. Compare CC1 and 708 S1 against three flashes and tones. '+
         (desktop?'Caption and packet review only.':'Close the report to analyze both recordings.') :
-        ts ? '5 s · 640×360 · 24 fps · H.264 + AAC. '+
+        ts ? (kind==='spts'?'425 kB':'800 kB')+' · 5 s · 640×360 · 24 fps · H.264 + AAC. '+
         (kind==='spts'?'Program 101 loads automatically.':'Choose program 101 or 202 after loading.') :
-        reels[kind].hint+(movie?' Audio and VMAF follow automatically unless switched off.':''));
+        reel.hint+(movie?(reel.silent?' VMAF runs':' Audio and VMAF run')+' unless switched off.':''));
     $('demo-copy').title='Load '+$('demo-kind').selectedOptions[0].text+' in A for a new encode';
 }
 // Only the loopback player with a receiver may open a test socket. Static
@@ -5886,9 +5980,9 @@ async function broadcastFile(kind,download) {
 async function loadReel(kind,signal,single=false) {
     // A Mac grant must come from the built-in reel, never an arbitrary path
     // supplied by the page. The native window owns the temporary files.
-    const keys=single?[kind]:['master',kind];
+    const keys=single?[kind]:[masterFor(kind),kind];
     const modules=desktop ? await nativeRequest(signal,{op:single?'demoSource':'demoReel',kind}) :
-        await Promise.all(keys.map(key=>key==='master'?import('./demo-master.js'):reels[key].load()));
+        await Promise.all(keys.map(key=>reelMasters[key]?.() ?? reels[key].load()));
     check(signal);
     return keys.map((key,i)=>{
         const payload=modules[i], text=desktop?payload.base64:payload.default;
@@ -6876,10 +6970,18 @@ function deliveryQuickCopy(active) {
     return {container:v.container,profile:v.profile,width,height,sourceSize,gop,bitrate_kbps,copyAudio:v.audio==='aac',message};
 }
 
-// A folder export can contain several files. The deck accepts one local, playable movie.
+// HLS saves the full package first. Only a local MP4 from those segments can enter B.
+function hlsDeliveryReceipt(hls) {
+    if (typeof hls?.folder!=='string' || !/^VideoBench Delivery [0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(hls.folder) ||
+        hls.file!=='output.m3u8' || !Number.isSafeInteger(hls.files) || hls.files<2 || Object.keys(hls).length!==3)
+        throw Error('Could not confirm the HLS package. Check the destination folder. B is unchanged.');
+    return 'Saved HLS package · '+hls.folder+' · '+hls.file+' · '+hls.files+' files. ';
+}
 function deliveryToBReason(s) {
-    const mov=s.container==='mov';
-    if (!(mov || s.container==='mp4')) return 'Use Encode to folder for this format. Choose MP4 or MOV to load B directly.';
+    const mov=s.container==='mov', hls=s.container==='hls';
+    if (!(mov || hls || s.container==='mp4')) return 'Use Encode to folder for this format. Choose MP4 or MOV to load B directly.';
+    if (hls && !(s.codec==='h264' && s.pixel==='yuv420p' || s.codec==='hevc' && ['yuv420p','yuv420p10le'].includes(s.pixel)))
+        return 'For HLS review, choose H.264 8-bit or HEVC 8/10-bit with 4:2:0. Other formats can go to a folder.';
     if (!['progressive','deinterlace'].includes(s.scan)) return 'For B, choose progressive or deinterlace. Save interlaced output to a folder.';
     if (!(s.audio==='none' || s.audio==='aac' || (mov && s.audio==='pcm')))
         return 'Choose AAC, MOV with PCM or no audio to play this copy in B.';
@@ -6891,14 +6993,20 @@ function deliveryToBReason(s) {
         return 'For B use H.264 8-bit 4:2:0, HEVC 4:2:0, AV1 8-bit MP4 or ProRes MOV. Other formats can go to a folder.';
     return '';
 }
+function unpack(text) {
+    const binary=atob(text), bytes=new Uint8Array(binary.length);
+    for (let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+    return bytes;
+}
 // The selected file may be a timing-verified playback copy. Bind it to
 // the actual AV1 delivery and keep the combined bridge payload bounded.
 function nativeDeliveryMovies(f,settings) {
+    const container=settings.container==='hls'?'mp4':settings.container;
     let remaining=48*1024*1024;
     function read(movie) {
         if (!Number.isSafeInteger(movie?.size) || movie.size<=0 || movie.size>remaining ||
-            movie.mime!==(settings.container==='mov'?'video/quicktime':'video/mp4') || !Number.isSafeInteger(movie.modified) ||
-            typeof movie.name!=='string' || !movie.name.endsWith('.'+settings.container) ||
+            movie.mime!==(container==='mov'?'video/quicktime':'video/mp4') || !Number.isSafeInteger(movie.modified) ||
+            typeof movie.name!=='string' || !movie.name.endsWith('.'+container) ||
             typeof movie.base64!=='string' || movie.base64.length!==4*Math.ceil(movie.size/3))
             throw Error('The Mac returned an incomplete movie. B is unchanged.');
         remaining-=movie.size;
@@ -7358,11 +7466,15 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             'Use a local MP4, MOV or a supported program from a transport stream in A.':'Load a local master in A first.';
         if (!desktop && !reason && !globalThis.VideoEncoder) reason='This browser cannot record H.264 here. Use the FFmpeg command, then load the finished file.';
         toB.disabled=!!reason;
-        toB.textContent=files.b?'Replace B':'Record A → B';
+        const hls=desktop && wrapper.value==='hls';
+        toB.textContent=hls?'Save HLS + review on B':files.b?'Replace B':'Record A → B';
         why.dataset.state=reason?'blocked':'ready';
         why.textContent=reason || (!desktop?quick.message:active.codec==='av1'?
             'AV1 MP4 · 48 MiB total including any H.264 playback copy. Save and VMAF use the AV1 original. B changes once playback is verified.':
             'This Mac · Up to 48 MiB. B changes once the new movie plays.');
+        if (hls && !reason) why.textContent='Choose a private folder for the HLS package. B changes only if the MP4 review copy from the same '+
+            (active.codec==='hevc'?'fMP4':'TS')+' segments plays and fits within 48 MiB. '+
+            'Subtitle and teletext tracks are omitted. Check embedded captions separately.';
         loadB.disabled=!localFiles.a || !!fromURL.a;
         copy.disabled=save.disabled=!command.value.trim();
         command.disabled=!active;
@@ -7407,7 +7519,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         pending=true;
         if (!visited && !file) activate();
         done.hidden=true;
-        feedback.textContent=file?'Checking the finished movie…':desktop?'Encoding on this Mac…':'Preparing a browser copy…';
+        const hls=desktop && active?.container==='hls' && !file;
+        feedback.textContent=file?'Checking the finished movie…':hls?'Choose a private folder for the HLS package…':
+            desktop?'Encoding on this Mac…':'Preparing a browser copy…';
         try {
             const spec=desktop || file ? undefined : browserCopy(active);
             const copy=await run(file && edited?{}:{...active},'b',file,spec);
@@ -7415,6 +7529,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             done.scrollIntoView({block:'nearest'});
         } catch (err) {
             feedback.textContent=err?.message || (typeof err==='string'?err:'Unable to load B. Check the output format.');
+            if (hls) feedback.scrollIntoView({block:'nearest'});
         } finally {pending=false;sync();}
     }
     toB.onclick=()=>intoB(null);
@@ -7653,7 +7768,7 @@ function mountEncoderEditor(selectDeckFiles) {
     // The encoder has committed B, set both cues and released its resources.
     // Start the usual analysis exactly once. Its report, VMAF policy, Stop
     // control and saved results are the same as for a manually loaded pair.
-    function reviewRecording() {
+    function reviewRecording(receipt='') {
         changedDeck=false;
         const automatic=$('auto-preview').checked && !hasLiveInput();
         const review=++reviewNumber;
@@ -7671,6 +7786,8 @@ function mountEncoderEditor(selectDeckFiles) {
             return;
         }
         handoff.textContent='Analyzing A and B…'+(queueVmaf.checked && !queueVmaf.disabled?' VMAF follows.':'');
+        // Automatic analysis hides the delivery controls, including their feedback.
+        if (receipt) done.prepend(node('p','record-handoff',receipt+'B uses the MP4 review copy.'));
         dialog.classList.add('record-review');
         dialog.scrollTop=0;
         source.disabled=true;
@@ -7734,7 +7851,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const current=()=>!control.signal.aborted && job===control && !task && dialog.open &&
                 localFiles.a===master && ids[0]===deckId.a && ids[1]===deckId.b;
             const guard=()=>{if (!current())throw Error('The decks changed. Your new selection was kept.');};
-            let pendingNative=false,ready=false;
+            let pendingNative=false,ready=false,receipt='';
             busy(true);
             if (!file) meter.begin();
             else meter.reset('Checking the finished file…');
@@ -7751,9 +7868,25 @@ function mountEncoderEditor(selectDeckFiles) {
                 if (desktop) {
                     const reason=deliveryToBReason(settings);
                     if (reason) throw Error(reason);
-                    meter.show('encoding','FFmpeg on this Mac');
+                    const hls=settings.container==='hls';
+                    meter.show('encoding',hls?'Saving HLS and preparing an MP4 review copy':'FFmpeg on this Mac');
                     const f=await desktop.postMessage({op:'encodeDeliveryToB',settings});
                     pendingNative=true;
+                    if (hls) {
+                        // The package remains saved even if playback, selection or the deck guard fails.
+                        receipt=hlsDeliveryReceipt(f?.hls);
+                        if (f.reviewUnavailable===true && Object.keys(f).length===2) {
+                            pendingNative=false;
+                            guard();
+                            throw Error('MP4 review unavailable. B needs a playable copy up to 48 MiB. B is unchanged.');
+                        }
+                        if (f.reviewUnavailable!==undefined || f.original!==undefined || f.mime!=='video/mp4' ||
+                            typeof f.name!=='string' || !/^VideoBench-HLS-Review-[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}\.mp4$/.test(f.name))
+                            throw Error('Invalid HLS review MP4. B is unchanged.');
+                    } else if (f?.hls!==undefined || f?.reviewUnavailable!==undefined ||
+                        (typeof f?.name==='string' && f.name.startsWith('VideoBench-HLS-Review-'))) {
+                        throw Error('Unexpected HLS review. B is unchanged.');
+                    }
                     guard();
                     ({movie,original}=nativeDeliveryMovies(f,settings));
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
@@ -7800,7 +7933,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 sync();
                 done.replaceChildren(handoff,back,compare,quality);
                 if (!file) {
-                    const save=button(settings.codec==='av1'?'Save AV1 MP4':'Save '+(movie.type==='video/quicktime'?'MOV':'MP4'));
+                    const save=button(receipt?'Save review MP4':settings.codec==='av1'?'Save AV1 MP4':'Save '+(movie.type==='video/quicktime'?'MOV':'MP4'));
                     save.onclick=()=>saveCopy(original || movie);
                     done.append(save);
                 }
@@ -7808,16 +7941,19 @@ function mountEncoderEditor(selectDeckFiles) {
                 done.hidden=false;
                 ready=true;
                 if (!file) meter.finish('Ready in B · '+(movie.size/1048576).toFixed(2)+' MiB');
+                if (receipt) return receipt+'Ready in B · MP4 review copy from the saved segments.';
                 return 'Ready in B · '+movie.name+' · '+(movie.size/1048576).toFixed(2)+' MiB. '+(file?'Check the trim and cue before comparing.':note);
             } catch (error) {
                 if (pendingNative) desktop.postMessage({op:'cancelEncode'}).catch(()=>{});
+                if (receipt) throw Error(receipt+(control.signal.aborted?'Review cancelled. B is unchanged.':
+                    error?.message || 'Could not load the MP4 review copy. B is unchanged.'));
                 if (control.signal.aborted) throw Error('Encoding cancelled.');
                 throw error;
             } finally {
                 job=null;
                 if (!ready || file) meter.reset();
                 busy(false);
-                if (ready) reviewRecording();
+                if (ready) reviewRecording(receipt);
             }
         }});
     // Disclosure state is independent of the selected output. Collapsing the
@@ -8171,11 +8307,6 @@ function mountEncoderEditor(selectDeckFiles) {
         if (desktop) desktop.postMessage({op:'cancelEncode'}).catch(()=>{});
         meter.show('stopping');
     }
-    function unpack(text) {
-        const binary=atob(text), bytes=new Uint8Array(binary.length);
-        for (let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
-        return bytes;
-    }
     async function encode() {
         if (job || task || planLabel || options.open || !local() || (proposal ? !runnable() : plan.checked)) return;
         const ref=localFiles.a, control=new AbortController(), signal=control.signal;
@@ -8499,7 +8630,7 @@ function mountTapes() {
         work(()=>captionReel(false)) : startDemo($('demo-kind').value));
     $('demo-teletext').onclick=()=>work(()=>captionReel(false,true));
     $('demo-damaged').onclick=()=>work(()=>captionReel(true));
-    $('demo-encode').onclick=()=>!busy && startDemo('master',true);
+    $('demo-encode').onclick=()=>!busy && startDemo(masterFor($('demo-kind').value),true);
     $('demo-copy').onclick=()=>!busy && startDemo($('demo-kind').value,true);
     for (const kind of ['spts','mpts']) {
         const label=kind.toUpperCase();
