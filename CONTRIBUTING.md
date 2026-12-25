@@ -1,0 +1,101 @@
+# Help build VideoBench
+
+If you can describe the picture you expected and the one you saw, you can help. Try **Test Signals → Quick test card → Run reel** in the [live player](https://ensomnia.net/lab/videobench/). Check for 23 pairs. Turn on **Gaps** and look at the extra picture on A.
+
+* [Ask a question or suggest an experiment](https://github.com/groovybits/videobench/discussions). Tell us which of the four tools you were using.
+* [Report a bug](https://github.com/groovybits/videobench/issues/new/choose). A recipe using a built-in signal is particularly useful. Leave out private clips, stream addresses, credentials and identifying details. For security concerns, use a private channel with the maintainer.
+* Looking for a first patch? Improve an unclear control label, explain a reading in [the player guide](PLAYER.md) or add a small test with a known missing picture. For larger changes, discuss the intended result first.
+
+## Make a change
+
+Fork the repository, clone your fork and create a topic branch. With Python 3.11+ installed, run `./start` at the root on macOS or Linux. On Windows use `py -3 tools/serve.py --open`. Reload the page to try changes after restarting the server. A new [Codespace](https://codespaces.new/groovybits/videobench?quickstart=1) offers a private static preview on port 8080. Rebuild the dev container to refresh its in-memory assets.
+
+## From clip to report
+
+1. [bench.js](lab/videobench/bench.js) owns deck selection, analysis and the active pair. [preview.js](lab/videobench/preview.js) prepares preview measurements.
+2. The [worker](lab/videobench/engine/worker.js) calls the compiled [Rust matcher](matcher/README.md). Change the algorithm upstream in [FrameAlign](https://github.com/groovybits/framealign). Keep the browser adapter small.
+3. [console.js](lab/videobench/console.js) draws the traces and coordinates the selected time. [quality.js](lab/videobench/quality.js) links verified full-file scores. [result-store.js](lab/videobench/result-store.js) owns saved browser results.
+4. [tools/serve.py](tools/serve.py) serves the packaged player locally. [The Mac bridge](desktop/macos/Sources/) connects the same interface to native capture and file tools.
+
+## Check a small patch
+
+With Python 3.11+ and Node.js 24, run the checks that cover your change. These examples need no private recordings.
+
+```sh
+python3 -B tools/verify.py
+node tests/privacy.mjs
+node tests/ui/presentation-race.cjs
+node tests/quality/vmaf-playhead.mjs
+```
+
+Open a pull request against main. Describe the visible effect, include a short reproduction or screenshot from generated signals and list the checks you actually ran. Say which browsers or builds remain untested. Don't include build directories or private measurements. [Review the terms](README.md#notices) before contributing.
+
+## Source map
+
+| Component | What to look for |
+| --- | --- |
+| [Browser interface](lab/videobench/) | Tape decks, sampled decoding, pair navigation, CSV and print |
+| [Monitor and scopes](lab/videobench/scopes.js) | Transport, A/B audio, waveform, vectorscope and difference |
+| [HTTPS loader](lab/videobench/feed.js) | Bounded worker requests and HLS parsing |
+| [FFmpeg panel](lab/videobench/quality.js) | Filter graph generation and local report validation |
+| [Rust adapter](matcher/web.rs) | Bounded buffers and WebAssembly entry points |
+| [FrameAlign sources](matcher/framealign-0.6.0/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/20db51885d061657785e6649a8cac135105d247a) for this build |
+| [Tests](tests/) | Generated media, URL policy, browser controls and native scoring |
+
+The [corresponding source bundle](lab/videobench/engine/source.zip) combines `matcher/` with the two JavaScript files and notices from [engine/](lab/videobench/engine/). Its [build notes](matcher/README.md) explain how to replace the matcher independently. Keep algorithm development in the upstream Rust project so the CLI, FFmpeg and browser can share improvements.
+
+## Verify the release
+
+Run from the repository root. The offline tests use generated media. Only the explicit `--live` check requests the published web files.
+
+```sh
+# Standard libraries only, Python 3.11 or later and Node.js 24
+python3 tools/verify.py
+node tests/privacy.mjs
+node tests/matcher/stress.mjs
+python3 tools/verify.py --live
+
+# Rust 1.100.1 with wasm32-unknown-unknown installed, Node.js 24 and a POSIX shell
+sh matcher/build.sh
+cmp matcher/framealign.wasm lab/videobench/engine/framealign.wasm
+sh matcher/verify.sh ../lab/videobench/engine
+
+# FFmpeg with libx264, libvpx-vp9 and AAC, plus ffprobe and Node.js 24
+sh tests/feed/test-feed.sh
+
+# Also needs ffmpeg-phalign with framealign and libvmaf on PATH
+node tests/quality/check.mjs
+
+# Playwright with a Chrome or Chromium build that decodes H.264 and AAC
+npm install --ignore-scripts
+export CHROME_PATH="/path/to/chrome"
+npm run test:browser
+npm run test:signals
+npm run test:queue
+node tests/ui/stress.cjs
+```
+
+The chart tests run on the built-in demo. Install the corresponding Playwright engines for the alternate browsers. The cadence check uses generated media. Set `HDR_FFMPEG` to a build with zscale and tonemap to exercise the optional HDR conversion.
+
+```sh
+VIDEOBENCH_FIREFOX=1 node tests/ui/activity.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/activity.cjs
+npm run test:cadence
+```
+
+The demo, both chart switches, detail view, cursor and activity CSV passed in Chrome, desktop WebKit and Firefox. In the 30 fps portrait test, headless Firefox missed presentations even with slower playback. It fell below our target of 100 of 120 pictures. The player flags observed skips. For frame counts, use the native decode. Physical iPhone Safari remains unverified. A mobile viewport only exercises layout and desktop browser behavior.
+
+To test a stalled second deck, denied playback, cancellation and reset with generated 24-second MOV files in desktop WebKit, install the Playwright WebKit browser and run these commands. The HEVC case requires libx265 and platform HEVC decoding. The mobile viewport does not emulate iPhone hardware.
+
+```sh
+VIDEOBENCH_WEBKIT=1 node tests/ui/playback.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/replay.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/solo.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/starts.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/identical.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/resume.cjs
+VIDEOBENCH_WEBKIT=1 node tests/ui/stall.cjs
+VIDEOBENCH_WEBKIT=1 VIDEOBENCH_HEVC=1 node tests/ui/stall.cjs
+```
+
+With Playwright's Chromium installed and suitable codec support, omit `CHROME_PATH`. Browser tests use temporary profiles and intercept media requests locally. To generate the example clips for manual testing, run `sh tests/ui/fixtures.sh`. The printed temporary folder contains `sound-a.mp4` and `sound-b.mp4`. Delete the folder after the comparison.

@@ -8,6 +8,10 @@
 
 ## Road to 1.0.0
 
+### First use and community at 1.0.0
+
+Start from each of the four GitHub project pages. A new reader should be able to identify the tool, recognize the inputs and output in a current illustration, try one example and verify the result. [Follow the first-use checks](RELEASE.md#first-use-and-community) before publishing 1.0.0. Keep troubleshooting, contributor instructions and release history in their own guides.
+
 ### Now to 0.7.0
 
 **Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.12 and the corresponding Mac source builds 22.12. The next suite milestone is 0.7.0.

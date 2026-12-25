@@ -177,6 +177,16 @@ Follow [the browser and WebAssembly instructions](README.md#verify-the-release) 
 
 After publication, `python3 tools/suite.py --remote` checks the four public GitHub tag targets from a Git checkout of this release. `python3 tools/verify.py --live` compares each deployed file with the checkout, including the separate tools page. The Beta 6 check covered 33 files and the player directory URL. A later website deployment may legitimately differ.
 
+## First use and community
+
+For 1.0.0, test the published pages as a new reader on narrow and wide screens.
+
+- [ ] VideoBench opens from its README. Run the test card and find 23 pairs and one gap. Check the current screenshot against what appears. Start from a clean checkout and verify the local launcher and a private GitHub Codespace separately.
+- [ ] TapeDeck shows how one master connects to multiple encodes and reviews. Add, verify and reopen a generated tape in a disposable library.
+- [ ] FrameAlign and FFmpeg PHAlign show where a program resumes after an insert. Run both documented examples and compare the printed frame indices with each diagram.
+- [ ] For each project, verify the release version, features, prerequisites, links, image descriptions, wiki, bug form and discussion links. Make supported and experimental features easy to distinguish. Remove duplicated history and outdated commands.
+- [ ] From a fresh fork, follow the developer guide and run a focused check. Make it easy to propose an improvement without publishing private recordings or credentials.
+
 ## Release policy and roadmap
 
 Every alpha, beta, release candidate and stable milestone gets one shared tag across all four active projects starting with Beta 8, a version manifest, release notes, evidence and a list of exceptions. Unchanged packages keep the same commit and Cargo version. The suite manifest also pins the standalone package-test harness separately. Changes land on main. Decimal steps are tasks within one beta. Release the complete set once at the numbered milestone.

@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask the Perception Studio community
+    url: https://github.com/groovybits/videobench/discussions/categories/q-a
+    about: Get help with the player, storage, matching or FFmpeg.
+  - name: Suggest an improvement
+    url: https://github.com/groovybits/videobench/discussions/categories/ideas
+    about: Share a workflow or a proposed feature across the four tools.
+  - name: Read the project wiki
+    url: https://github.com/groovybits/videobench/wiki
+    about: Start with a worked example and learn how to contribute.

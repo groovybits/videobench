@@ -1,0 +1,18 @@
+#!/bin/sh
+# Start a loopback-only bench from a source checkout or an extracted archive.
+set -eu
+cd "$(dirname "$0")"
+if ! command -v python3 >/dev/null 2>&1 || ! python3 -I -c 'import sys; sys.exit(sys.version_info < (3,11))'; then
+    echo "VideoBench needs Python 3.11 or newer. For the browser version, visit https://ensomnia.net/lab/videobench/" >&2
+    exit 1
+fi
+case "${1-}" in
+    ''|--no-open) ;;
+    *) echo 'Usage: ./start [--no-open]' >&2; exit 2 ;;
+esac
+[ "$#" -le 1 ] || { echo 'Usage: ./start [--no-open]' >&2; exit 2; }
+# Keep the same browser origin on every launch so saved reviews stay available.
+unset VIDEOBENCH_JOBS VIDEOBENCH_PORT
+if [ "$#" = 0 ]; then set -- --open; else set --; fi
+echo "Starting VideoBench on this computer. Press Ctrl+C to stop."
+exec python3 -EsB tools/serve.py "$@"

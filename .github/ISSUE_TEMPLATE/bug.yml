@@ -1,0 +1,28 @@
+name: Report a VideoBench bug
+description: Tell us what happened so we can reproduce it.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping us improve VideoBench. This report is public. Use generated examples and remove private footage, credentials, hostnames, personal paths and stream URLs. Contact the maintainer privately for security concerns.
+  - type: input
+    id: environment
+    attributes:
+      label: Browser or Mac app, OS and player build
+      description: If you are unsure, tell us how you started the tool.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: "Which test signal, deck, format and analysis settings did you use? Try Test Signals with the same controls first. Include the last message you saw."
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened, and what did you expect instead?
+      description: Include a short, sanitized message or the first unexpected measurement if relevant.
+    validations:
+      required: true
