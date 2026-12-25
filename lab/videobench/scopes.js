@@ -1282,6 +1282,7 @@ export function openCamera(side,validSize,load,desktop,available) {
         retry.hidden=true;
         retry.onclick=null;
         video.onloadedmetadata=video.onloadeddata=video.onerror=video.onseeked=null;
+        video.ondurationchange=video.onresize=null;
         video.pause();
         video.srcObject=null;
         video.removeAttribute('src');
@@ -1293,7 +1294,7 @@ export function openCamera(side,validSize,load,desktop,available) {
         video.hidden=true;
     }
     function review(clip,text,probe=true) {
-        let knownAtMetadata=false;
+        let knownAtMetadata=false, checking=false;
         file=clip;
         video.hidden=save.hidden=false;
         url=URL.createObjectURL(file);
@@ -1332,39 +1333,52 @@ export function openCamera(side,validSize,load,desktop,available) {
             note.textContent=text+' '+video.duration.toFixed(1)+' s · '+(file.size/MiB).toFixed(2)+' MiB';
             use.disabled=false;
         }
-        // A phone may defer loading the first picture until Play. A finished
-        // MP4 with the same dimensions and timing required by the deck can
-        // already be used. WebM still needs the streaming-header check below.
+        // Phones can defer loadeddata until Play. Start from the metadata
+        // and also watch for dimensions or a finite duration arriving later.
         video.onloadedmetadata=()=>{
+            if (!current() || settled) return;
             knownAtMetadata=timed();
-            if (clip.type==='video/mp4' && knownAtMetadata && validSize(video,false)) ready();
+            video.ondurationchange=video.onresize=()=>checkRecording();
+            checkRecording();
         };
-        // The browser can learn duration between loadedmetadata and loadeddata
-        // on short WebM files. On reopening, the deck needs it at metadata time.
-        // Check the streaming header even when no seek was necessary.
+        video.onloadeddata=()=>checkRecording(true);
+        // Check the streaming header even if a short WebM already has a
+        // finite duration. The deck must know it at metadata time on reopen.
         const beyond=Number.MAX_SAFE_INTEGER/1e6;
         async function finalizeWebm() {
-            if (!current() || settled) return;
+            if (!current() || settled || checking) return;
+            checking=true;
             video.onseeked=null;
-            if (!Number.isFinite(video.duration) || video.duration<=0 || video.duration>=beyond)
-                return failed();
+            if (!timed() || video.duration>=beyond) return failed();
             const fixed=await withWebmDuration(clip,video.duration).catch(()=>null);
             if (!current() || settled) return;
             if (!fixed) return knownAtMetadata ? ready() : failed();
             detach();
             review(fixed,text+' WebM duration read from the recording.',false);
         }
-        video.onloadeddata=()=>{
-            if (!current() || settled) return;
-            if (!validSize(video,false)) return failed();
-            if (!probe || clip.type!=='video/webm') return knownAtMetadata ? ready() : failed();
+        function checkRecording(loaded=false) {
+            if (!current() || settled || checking) return;
+            if (!validSize(video,false)) {
+                if (loaded) failed();
+                return;
+            }
+            if (!probe || clip.type!=='video/webm') {
+                if (knownAtMetadata) ready();
+                else if (loaded) failed();
+                return;
+            }
             note.textContent='Checking the WebM timing…';
-            if (video.duration!==Infinity) return void finalizeWebm();
-            // Seek past EOF to scan the recording. Only use media duration,
-            // never the seek destination or the elapsed time display.
+            if (timed()) return void finalizeWebm();
+            if (video.duration!==Infinity) {
+                if (loaded) failed();
+                return;
+            }
+            // Seek past EOF once to scan the recording. Only use media
+            // duration, never the seek destination or the elapsed display.
+            if (video.onseeked) return;
             video.onseeked=finalizeWebm;
             try { video.currentTime=beyond; } catch { failed(); }
-        };
+        }
         video.src=url;
     }
     function show({state,note:text='',stream,file:clip}) {
