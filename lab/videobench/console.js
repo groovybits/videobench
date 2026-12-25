@@ -1062,7 +1062,7 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
 // Inspect only local box headers and a bounded movie index. A track's full
 // encoded sample payload includes priming, even when an edit hides it on play.
 // Decline the whole measurement if any track cannot be accounted for.
-export async function trackBitrates(file,signal) {
+export async function trackBitrates(file,signal,details=false) {
     function check(ok) { if (!ok) throw new RangeError('Unsupported movie index'); }
     async function read(start,length) {
         signal?.throwIfAborted();
@@ -1102,13 +1102,17 @@ export async function trackBitrates(file,signal) {
     try {
         signal?.throwIfAborted();
         check(file instanceof Blob && Number.isSafeInteger(file.size));
-        let index;
+        let index,container="MP4 / MOV";
         const payloads=[],chunks=[],ids=new Set(),results=[];
         for (let i=0,n=0;i<file.size;n++) {
             check(n<96 && file.size-i>=8);
             const head=await read(i,8), size=head.getUint32(0), type=code(head,4);
             const header=size===1?16:8, length=size===1?wide(await read(i+8,8),0):size;
             check(length>=header && length<=file.size-i && type!=='moof' && type!=='mfra');
+            if (details && type==='ftyp' && length>=header+8) {
+                const major=code(await read(i+header,4),0);
+                container=major==='qt  '?'QuickTime MOV':'MP4 · '+major.replace(/[^a-z0-9 ]/ig,'').trim();
+            }
             if (type==='mdat') payloads.push({start:i+header,end:i+length});
             if (type==='moov') {
                 check(!index && length<=8*1024*1024);
@@ -1189,7 +1193,25 @@ export async function trackBitrates(file,signal) {
             }
             check(pos===count && run===changes && Number.isSafeInteger(bytes));
             const duration=ticks/hz, bps=bytes*8/duration;
-            results.push({kind,codec,track,bytes,bps,duration});
+            const row={kind,codec,track,bytes,bps,duration};
+            if (details && kind==='video') {
+                const entry=formats[0].data, start=tkhd.getUint8(0)?52:40;
+                // A portrait camera file may store landscape pixels and a
+                // quarter-turn display matrix. Keep the coded size available.
+                const turn=!tkhd.getInt32(start) && !tkhd.getInt32(start+16) &&
+                    Math.abs(tkhd.getInt32(start+4))===65536 && Math.abs(tkhd.getInt32(start+12))===65536;
+                const w=entry.getUint16(24), h=entry.getUint16(26);
+                Object.assign(row,{container,width:turn?h:w,height:turn?w:h,
+                    coded:turn?w+'×'+h:'',fps:count/duration,timing:'track average'});
+                const version=mvhd.getUint8(0);
+                const total=version?wide(mvhd,24):mvhd.getUint32(16);
+                if(total && (version || total!==0xffffffff)) row.seconds=total/mvhd.getUint32(version?20:12);
+            }
+            if (details && kind==='audio') {
+                const entry=formats[0].data;
+                row.hz=entry.getUint32(24)>>>16;
+            }
+            results.push(row);
         }
         let region=0,last=0;
         for (const {start,end} of chunks.sort((a,b)=>a.start-b.start)) {
@@ -1204,3 +1226,205 @@ export async function trackBitrates(file,signal) {
     }
 }
 // END TRACK BITRATES
+
+// Read only the WebM header. Do not search for tag bytes inside media.
+async function webmDeckInfo(file, signal) {
+  signal?.throwIfAborted();
+  const bytes = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
+  signal?.throwIfAborted();
+  let budget = 2048;
+
+  // EBML IDs keep the leading marker bit. Sizes remove it, with all
+  // remaining bits set indicating an unknown length (streaming Segment).
+  function* fields([p, end] = [0, 0], scope = '') {
+    function vint(id) {
+      const n = Math.clz32(bytes[p]) - 23;
+      if (n > (id ? 4 : 8) || p + n > end) throw new Error();
+      const mask = 255 >> n;
+      let v = bytes[p++] & (id ? 255 : mask);
+      let unknown = !id && v === mask;
+      for (let i = 1; i < n; i++) {
+        unknown = unknown && bytes[p] === 255;
+        v = v * 256 + bytes[p++];
+      }
+      return unknown ? Infinity : v;
+    }
+    while (p < end) {
+      if (--budget < 0) throw new Error();
+      const id = vint(true);
+      if (scope === 'segment' && id === 0x1f43b675) return; // Cluster
+      const size = vint(false);
+      if (scope === 'root' && id === 0x18538067) {
+        yield [id, [p, Math.min(end, p + size)]];
+        return;
+      }
+      if (size > end - p) throw new Error();
+      yield [id, [p, p + size]];
+      p += size;
+    }
+  }
+  function uint([p, end] = [0, 0]) {
+    if (end - p > 8) throw new Error();
+    let n = 0;
+    while (p < end) n = n * 256 + bytes[p++];
+    return Number.isSafeInteger(n) ? n : 0;
+  }
+  function text([p, end] = [0, 0]) {
+    if (end - p > 32) return '';
+    return String.fromCharCode(...bytes.subarray(p, end)).replace(/\0+$/, '');
+  }
+  try {
+    const root = new Map(fields([0, bytes.length], 'root'));
+    const header = new Map(fields(root.get(0x1a45dfa3)));
+    if (text(header.get(0x4282)) !== 'webm') return null;
+    const segment = new Map(fields(root.get(0x18538067), 'segment'));
+    const info = new Map(fields(segment.get(0x1549a966)));
+    const [p, end] = info.get(0x4489) || [0, 0];
+    const view = new DataView(bytes.buffer);
+    const ticks = end - p === 8 ? view.getFloat64(p) : end - p === 4 ? view.getFloat32(p) : 0;
+    const scale = info.has(0x2ad7b1) ? uint(info.get(0x2ad7b1)) : 1e6;
+    const duration = ticks * scale / 1e9;
+    const seconds = Number.isFinite(duration) && duration > 0 ? duration : null;
+    let video = null, audio = '';
+    for (const [id, range] of fields(segment.get(0x1654ae6b))) {
+      if (id !== 0xae) continue;
+      const track = new Map(fields(range));
+      const type = uint(track.get(0x83));
+      const name = text(track.get(0x86));
+      if (type === 2 && !audio) audio = name === 'A_OPUS' ? 'Opus' : name === 'A_VORBIS' ? 'Vorbis' : '';
+      if (type !== 1 || video) continue;
+      const codec = name === 'V_VP9' ? 'VP9' : name === 'V_VP8' ? 'VP8' : name === 'V_AV1' ? 'AV1' : '';
+      const picture = new Map(fields(track.get(0xe0)));
+      const width = uint(picture.get(0xb0)), height = uint(picture.get(0xba));
+      if (!codec || !width || !height) return null;
+      const ns = uint(track.get(0x23e383)); // DefaultDuration in nanoseconds
+      video = {codec, width, height, fps: ns ? 1e9 / ns : null};
+    }
+    return video && {...video, seconds, audio};
+  } catch {
+    return null;
+  }
+}
+
+// The readout follows the tape, independent of the active analysis tab.
+// Never infer a source frame rate from screen refresh or preview callbacks.
+export function mountTapeFormats() {
+    const dialog=get('format-view'), body=get('format-fields'), title=get('format-title');
+    const states=new Map(), cache=new WeakMap();
+    let showing;
+    const finite=n=>Number.isFinite(n)&&n>0;
+    const rate=n=>finite(n)?n>=1e6?(n/1e6).toFixed(2)+' Mb/s':Math.round(n/1e3)+' kb/s':'';
+    const fps=n=>finite(n)&&n<=1000 ? Number(n.toFixed(3))+' fps':'';
+    const names=new Map(Object.entries({avc1:'H.264',avc3:'H.264',hev1:'HEVC',hvc1:'HEVC',
+        av01:'AV1',vp09:'VP9',vp08:'VP8',apch:'ProRes HQ',apcn:'ProRes 422',apcs:'ProRes LT',
+        apco:'ProRes Proxy',ap4h:'ProRes 4444',ap4x:'ProRes XQ',mp4v:'MPEG-4',mp4a:'MP4A',
+        'ac-3':'AC-3','ec-3':'E-AC-3',sowt:'PCM',twos:'PCM',lpcm:'PCM'}));
+    const codec=t=>names.get(t.codec)||t.codec;
+    const show=s=>{
+        const {side,rows}=s;
+        showing=side;
+        title.textContent='Tape '+side.toUpperCase()+' · Stream info';
+        body.replaceChildren();
+        for (const [label,value] of rows) {
+            if (value) { add(body,'dt','',label);add(body,'dd','',value); }
+        }
+        if (!dialog.open) dialog.showModal();
+    };
+    get('format-close').onclick=()=>dialog.close();
+    dialog.onclose=()=>{showing=null;body.replaceChildren();};
+    function paint(s) {
+        const {side,source,mux,track,m,seq,header,button}=s;
+        const ts=!!s.ts;
+        const video=header?.video;
+        const width=video?.width||m?.width, height=video?.height||m?.height;
+        const size=width&&height ? width+'×'+height:'';
+        let speed=fps(video?.fps), timing=video?.timing;
+        if (!speed && m?.decoded && m.decoded===seq?.length && !m.overview && seq.length>1) {
+            speed=fps((seq.length-1)*1e6/(seq.at(-1).timeUs-seq[0].timeUs));
+            timing='decoded average';
+        }
+        const seconds=header?.seconds||(!m?.durationEstimated && m?.duration);
+        const total=!ts && finite(seconds)?8*source.size/seconds:null;
+        const format=ts?'MPEG-TS':header?.format||m?.mime||source.type||'Local file';
+        const kind=track?.codec||(video?codec(video):'');
+        const amount=rate(mux?.videoBps||video?.bps||mux?.muxBps||total);
+        const label=mux?.videoBps?'Video PID':video?.bps?'Video':mux?.muxBps?'Multiplex':'File';
+        const info=[size,speed && (timing==='decoded average'?'≈':'')+speed,kind||format,amount].filter(Boolean);
+        const rows=[['Format',format],['Size',(source.size/1048576).toFixed(2)+' MiB'],
+            ['Duration',finite(seconds)?seconds.toFixed(3)+' s':''],['File average',rate(total)],
+            ['Program',track?'P'+track.program+' · PID '+track.pid:''],['Multiplex',rate(mux?.muxBps)],
+            ['Video',kind],['Display size',size],['Coded size',video?.coded],['Frame rate',speed?[speed,timing].filter(Boolean).join(' · '):''],
+            ['Video PID',rate(mux?.videoBps)],['Audio',header?.audio||mux?.audio]];
+        for (const t of header?.tracks||[]) {
+            const details=[codec(t),t.width&&t.height?t.width+'×'+t.height:'',fps(t.fps),t.hz?t.hz/1000+' kHz':'',rate(t.bps)];
+            rows.push([t.kind[0].toUpperCase()+t.kind.slice(1)+' #'+t.track,details.filter(Boolean).join(' · ')]);
+        }
+        if(!size || !speed || !kind) rows.push(['Details',s.pending?'Reading stream headers…':
+            ts && !track?'Choose a program to see its video details.':'Some stream details are unavailable. Analyze the tape to check the decoded picture.']);
+        s.rows=rows;
+        const desc=info.join(' · ');
+        button.title=desc+(amount?' · '+label+' bitrate':'')+' · Open stream info';
+        button.setAttribute('aria-label','Tape '+side.toUpperCase()+' stream info · '+desc);
+        for (const [i,value] of [[0,[size,speed&&(timing==='decoded average'?'≈':'')+speed].filter(Boolean).join(' · ')],
+            [1,[kind||format,amount].filter(Boolean).join(' · ')]]) {
+            button.children[i].textContent=value;
+            button.children[i].hidden=!value;
+        }
+        if (showing===side && dialog.open) show(s);
+    }
+    async function probe(file,signal) {
+        if (cache.has(file)) return cache.get(file);
+        const type=file.type, name=file.name||'';
+        let parsed;
+        if (type==='video/webm'||/\.webm$/i.test(name)) {
+            const v=await webmDeckInfo(file,signal);
+            if(v) parsed={format:'WebM',video:{...v,timing:'nominal'},seconds:v.seconds,audio:v.audio};
+        } else {
+            const tracks=await trackBitrates(file,signal,true);
+            const video=tracks.find(t=>t.kind==='video');
+            if(video) parsed={format:video.container,video,tracks,seconds:video.seconds};
+        }
+        signal.throwIfAborted();
+        cache.set(file,parsed);
+        return parsed;
+    }
+    return (side,file,recording,mux,m,seq)=>{
+        const source=recording?.file||file, button=get('format-'+side);
+        const ts=!!recording || file?.type==='video/mp2t';
+        let s=states.get(side);
+        if (s && (s.source!==source || s.ts!==ts || s.file!==file || s.selection!==recording?.selection)) {
+            s.cancel.abort();
+            if (showing===side && dialog.open) dialog.close();
+            states.delete(side);
+            s=null;
+        }
+        const empty=!(source instanceof Blob);
+        button.hidden=empty;
+        if(empty) {
+            button.onclick=null;
+            button.removeAttribute('title');
+            button.removeAttribute('aria-label');
+            for (const el of button.children)el.textContent='';
+            return;
+        }
+        if (!s) {
+            s={side,button,source,file,ts,selection:recording?.selection,cancel:new AbortController(),pending:!ts};
+            states.set(side,s);
+            button.onclick=()=>show(s);
+            if(!ts) probe(file,s.cancel.signal).catch(()=>null).then(header=>{
+                if (states.get(side)!==s) return;
+                s.header=header;
+                s.pending=false;
+                paint(s);
+            });
+        }
+        const track=recording?.options?.find(t=>t.pid===recording.selection?.pid && t.program===recording.selection?.program);
+        if (s.painted && s.track===track && s.mux===mux && s.m===m && s.seq===seq) return;
+        s.painted=true;
+        s.track=track;
+        s.mux=mux;
+        s.m=m;
+        s.seq=seq;
+        paint(s);
+    };
+}

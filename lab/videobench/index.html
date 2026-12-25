@@ -52,6 +52,10 @@
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a class="tools-link" href="./tools.html" target="_blank" rel="noopener" aria-label="Tools and setup">Tools<span> &amp; setup</span> ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
 <main id="main">
+  <dialog id="format-view" aria-labelledby="format-title">
+    <div class="row"><h2 id="format-title">Stream info</h2><button type="button" class="console-key" id="format-close">Done</button></div>
+    <dl id="format-fields"></dl>
+  </dialog>
   <dialog id="options-view" aria-labelledby="options-title">
     <div class="row"><h2 id="options-title">Analyzers</h2><button class="console-key" type="button" id="options-close">Done</button></div>
     <p id="input-kind">Choose the checks to run on your recordings.</p>
@@ -201,6 +205,7 @@
               Eject
             </button>
           </div>
+          <button class="tape-format" id="format-a" type="button" aria-haspopup="dialog" aria-controls="format-view" hidden><span></span><span></span></button>
           <div class="tape-transport">
             <button type="button" class="deck-play key" id="play-a" aria-pressed="false" disabled>Play A</button>
             <button type="button" class="deck-inspect key" id="inspect-a" aria-label="Inspect A" title="Inspect only deck A and replace the current report" disabled>
@@ -252,6 +257,7 @@
               Eject
             </button>
           </div>
+          <button class="tape-format" id="format-b" type="button" aria-haspopup="dialog" aria-controls="format-view" hidden><span></span><span></span></button>
           <div class="tape-transport">
             <button type="button" class="deck-play key" id="play-b" aria-pressed="false" disabled>Play B</button>
             <button type="button" class="deck-inspect key" id="inspect-b" aria-label="Inspect B" title="Inspect only deck B and replace the current report" disabled>

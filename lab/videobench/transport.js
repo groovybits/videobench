@@ -2634,7 +2634,22 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         if(active===side)display();
         else compareRates();
     }
-    return {scan,snapshot,update,finding,inspect,timing:side=>jobs[side]?.arrival,follow(side,track) {
+    return {scan,snapshot,update,finding,inspect,timing:side=>jobs[side]?.arrival,
+    format(side,selection) {
+        const job=jobs[side];
+        if (!job?.data) return null;
+        // The graph can follow a different program. Read the deck's own
+        // video PID against the PCR clock of its selected service.
+        const p=job.data.programs.find(p=>p.program===selection?.program);
+        if (!p) return null;
+        if (job.format?.selection===selection) return job.format.reading;
+        const rate=job.rates(p.program);
+        const audio=p.streams.filter(t=>t.kind==='audio').map(t=>t.codec+' · PID '+t.pid).join(', ');
+        const reading={audio,videoBps:rate?.bps(selection.pid),
+            muxBps:rate?(rate.last-rate.first)*188*8*27000000/rate.ticks:null};
+        job.format={selection,reading};
+        return reading;
+    },follow(side,track) {
         const job=jobs[side];
         if (!job?.data || job.original) return;
         if(active===side)unmark();

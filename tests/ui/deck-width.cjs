@@ -42,7 +42,11 @@ run(async ({p, fixture, click, done, text}) => {
         within('#saved-results','#limits');
         within('#limits a','#limits');
         within('#variant','#variant-switch');
-        for (const q of ['#pick-a','#pick-b','#eject-a','#eject-b','#variant-switch','#compare','#deck-more summary'])
+        const checked=!el('#repeat-compare').hidden;
+        if (checked) {
+          if (box('#compare').width || !box('#watch').width) errors.push('Expected Play after comparison');
+        }
+        for (const q of ['#pick-a','#pick-b','#format-a','#format-b','#eject-a','#eject-b','#variant-switch',checked?'#watch':'#compare','#deck-more summary'])
           within(q,'.rack');
         const folded = box('#deck-setup').width && el('#deck-setup').getAttribute('aria-expanded')==='false';
         if (folded) {

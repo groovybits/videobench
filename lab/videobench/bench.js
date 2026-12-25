@@ -9,7 +9,7 @@ import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio072';
 import { mountPreview, prepareActivity } from './preview.js?v=studio070';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
-import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio072';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio072';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio070';
 import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio072';
@@ -41,6 +41,7 @@ const DECK_LIMIT = 20000;
 const IDLE_LIMIT = 2500;
 const SEEK_STEP_US = 100000;
 const files = {a:null, b:null};
+const deckFormat=mountTapeFormats();
 // Only the original in-memory File identities qualify for demo defaults.
 // A user's own clip, even with the same filename, is always an ordinary input.
 const reelFiles = new WeakMap();
@@ -324,6 +325,11 @@ function updateGuide(opening, available) {
     const waiting=sides.filter(side=>packetOnly[side] && !files[side] &&
         !desktop && recordings[side]?.options?.length && !recordings[side].loading);
     for (const side of sides) {
+        const index=sides.indexOf(side);
+        const m=result?.metadata?.[index];
+        const same=files[side] && !task && m?.bytes===files[side].size;
+        deckFormat(side,files[side],recordings[side],recordings[side]?meter.format(side,recordings[side].selection):null,
+            same?m:null,same?result.sequences[index]:null);
         const video=recordings[side]?.video;
         const ready=$('ready-'+side);
         ready.textContent=files[side] ? (video ? $('name-'+side).title : fromURL[side]?'URL loaded':'File loaded') :
