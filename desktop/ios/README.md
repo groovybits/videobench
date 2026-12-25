@@ -36,9 +36,13 @@ Pull requests that change `desktop/ios/` or [the simulator workflow](../../.gith
 /usr/bin/python3 -IB desktop/ios/tests/simulator.py
 ```
 
-The script builds the unsigned Debug app once and creates a fresh simulator for each device family. It loads the bundled synthetic Pulse MP4 into deck A, saves a tape through the player controls, terminates the app and relaunches it. Each device must load the saved tape, restore its filename and 0.5-second cue, and return every original byte. The script removes its own simulators after each run.
+The script builds the unsigned Debug app once and creates a fresh simulator for each device family. It loads the bundled synthetic Pulse MP4 into deck A, saves a tape through the player controls, terminates the app and relaunches it. Each device must load the saved tape, restore its filename and 0.5-second cue, and return every original byte. The test then imports the second Pulse clip into deck B, analyzes a 1.5-second excerpt and taps **Save CSV**. It checks that the system share sheet appears and that the file contains the reported number of matched pairs with consistent timestamp differences. The script removes its own simulators after each run.
 
-Only a Debug simulator build with `STUDIO_SIMULATOR_SMOKE` includes the two fixed test actions. The test bypasses the system file picker. It does not exercise physical hardware, Apple Intelligence, signing or distribution.
+Only a Debug simulator build with `STUDIO_SIMULATOR_SMOKE` includes the two fixed test actions. The test supplies local files to the player’s file inputs and stops at the share sheet. It does not exercise the system file picker, a destination app, physical hardware, Apple Intelligence, signing or distribution.
+
+## Sharing a comparison
+
+Load clips on A and B, tap **Analyze** and choose **Save CSV** in the report. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep the report in the app. The player shares the matched sample measurements without attaching either clip. The app removes its temporary CSV when the share sheet finishes.
 
 ## Opening a saved tape
 
@@ -55,4 +59,4 @@ If the address is busy, close any other local server using it or wait a minute, 
 
 ## Current boundary
 
-The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path. It has no Mac file grants, native FFmpeg jobs, receiver or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. On-device persistence, native export, signing and App Store distribution remain unverified.
+The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path. It has no Mac file grants, native FFmpeg jobs, receiver or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. Physical-device persistence, delivery to a share destination, signing and App Store distribution remain unverified.

@@ -20,10 +20,12 @@ private struct PhoneBench: UIViewControllerRepresentable {
 // Only the bundled player can navigate inside the app's dedicated profile.
 // The phone exposes the notes bridge without the Mac capture handler.
 @MainActor
-final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var server: StaticServer?
     private var player: WKWebView?
     private let notes = NoteBridge()
+    private var reportDownload: WKDownload?
+    private(set) var reportURL: URL?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -72,6 +74,10 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
     }
 
     func stop() {
+        if let reportDownload {
+            reportDownload.cancel(nil)
+            clearReport()
+        }
         notes.cancel()
         player?.navigationDelegate = nil
         player?.uiDelegate = nil
@@ -113,6 +119,14 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard webView === player, let server, let url = action.request.url else { decisionHandler(.cancel); return }
+        // The shared player creates a short-lived blob for Save CSV.
+        if action.shouldPerformDownload, action.sourceFrame.isMainFrame,
+           let current = webView.url, server.localPath(current) == "lab/videobench/index.html",
+           url.absoluteString.hasPrefix("blob:" + server.origin + "/"),
+           reportDownload == nil, reportURL == nil, presentedViewController == nil {
+            decisionHandler(.download)
+            return
+        }
         if action.targetFrame?.isMainFrame == true, action.request.httpMethod == "GET",
            server.localPath(url) == "lab/videobench/index.html" {
             decisionHandler(.allow)
@@ -135,6 +149,72 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             publicPage.fragment = url.fragment
             if let link = publicPage.url { UIApplication.shared.open(link) }
         }
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        guard webView === player, reportDownload == nil, reportURL == nil else {
+            download.cancel(nil)
+            return
+        }
+        reportDownload = download
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        guard download === reportDownload, response.mimeType == "text/csv",
+              suggestedFilename.range(of: #"^(videobench|framealign)-[a-z0-9-]+\.csv$"#,
+                                      options: .regularExpression) != nil else {
+            if download === reportDownload { clearReport() }
+            completionHandler(nil)
+            return
+        }
+        do {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            reportURL = folder.appendingPathComponent(suggestedFilename)
+            completionHandler(reportURL)
+        } catch {
+            completionHandler(nil)
+            reportFailed()
+        }
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard download === reportDownload else { return }
+        reportDownload = nil
+        guard let reportURL, presentedViewController == nil, view.window != nil else {
+            clearReport()
+            return
+        }
+        let sheet = UIActivityViewController(activityItems: [reportURL], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY,
+                                                                 width: 1, height: 1)
+        sheet.completionWithItemsHandler = { [weak self] _, _, _, _ in
+            try? FileManager.default.removeItem(at: reportURL.deletingLastPathComponent())
+            self?.reportURL = nil
+        }
+        present(sheet, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if download === reportDownload { reportFailed() }
+    }
+
+    private func clearReport() {
+        reportDownload = nil
+        if let reportURL { try? FileManager.default.removeItem(at: reportURL.deletingLastPathComponent()) }
+        reportURL = nil
+    }
+
+    private func reportFailed() {
+        clearReport()
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "Could not save CSV", message: "Check available storage and try again.",
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,

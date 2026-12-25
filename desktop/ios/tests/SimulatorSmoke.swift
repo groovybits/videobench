@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #if DEBUG && targetEnvironment(simulator) && STUDIO_SIMULATOR_SMOKE
+import UIKit
 import WebKit
 
 // Only the dedicated simulator build accepts these two fixed test cases.
@@ -17,25 +18,29 @@ extension BenchController {
             const card = () => [...el('local-tapes').querySelectorAll('article')]
                 .find(row => row.querySelector('strong')?.textContent === title);
             let stage = 'start player';
-            async function waitFor(test) {
-                const limit = Date.now() + 20000;
+            async function waitFor(test, timeout = 20000) {
+                const limit = Date.now() + timeout;
                 while (!test()) {
                     if (Date.now() > limit) throw new Error();
                     await new Promise(resolve => setTimeout(resolve, 100));
                 }
             }
+            function load(side, bytes, name) {
+                const input = new DataTransfer();
+                input.items.add(new File([bytes], name, {type: 'video/mp4'}));
+                el(side).files = input.files;
+                el(side).dispatchEvent(new Event('change', {bubbles: true}));
+            }
             try {
                 await waitFor(() => el('show-tapes')?.onclick && !el('show-tapes').disabled);
+                el('auto-preview').checked = false;
                 stage = 'read bundled Pulse';
                 const signal = await import(new URL('demo-pulse-master.js', location.href).href);
                 const bytes = Uint8Array.from(atob(signal.default), ch => ch.charCodeAt(0));
                 if (!bytes.length) throw new Error();
                 if (phase === 'save') {
                     stage = 'load deck A';
-                    const input = new DataTransfer();
-                    input.items.add(new File([bytes], name, {type: 'video/mp4'}));
-                    el('a').files = input.files;
-                    el('a').dispatchEvent(new Event('change', {bubbles: true}));
+                    load('a', bytes, name);
                     await waitFor(() => el('name-a').textContent === name && !el('show-tapes').disabled);
                     el('start-a').value = '0.5';
                     el('show-tapes').click();
@@ -58,13 +63,60 @@ extension BenchController {
                     const media = await store.loadTapeMedia(id);
                     const saved = new Uint8Array(await media.a.arrayBuffer());
                     if (saved.length !== bytes.length || !bytes.every((v,i) => v === saved[i])) throw new Error();
+
+                    stage = 'import second Pulse recording';
+                    const other = await import(new URL('demo-pulse.js', location.href).href);
+                    load('b', Uint8Array.from(atob(other.default), ch => ch.charCodeAt(0)), 'Swap.mp4');
+                    await waitFor(() => el('name-b').textContent === 'Swap.mp4' && !el('compare').disabled);
+                    el('start-b').value = '0.5';
+                    el('span').value = '1.5';
+                    stage = 'compare the two Pulse clips';
+                    el('compare').click();
+                    await waitFor(() => !el('download').disabled && !el('compare').disabled, 60000);
+                    const pairs = Number(el('count').textContent);
+                    if (!Number.isInteger(pairs) || pairs < 2) throw new Error();
+                    stage = 'request pairs CSV';
+                    el('download').click();
+                    return 'pairs:' + pairs;
                 }
                 return 'PASS';
             } catch { return 'Failed to ' + stage; }
             """, arguments: ["phase": phase], in: nil, in: .page) { result in
                 let status = (try? result.get() as? String) ?? "WebKit failed to run the test"
-                try? status.write(to: marker, atomically: true, encoding: .utf8)
+                if phase == "reopen", status.hasPrefix("pairs:"), let count = Int(status.dropFirst(6)) {
+                    Task { @MainActor in
+                        let result = await self.checkReport(count)
+                        try? result.write(to: marker, atomically: true, encoding: .utf8)
+                    }
+                } else {
+                    try? status.write(to: marker, atomically: true, encoding: .utf8)
+                }
             }
+    }
+
+    // Check the exact file handed to UIKit. Leave all destinations untouched.
+    private func checkReport(_ pairs: Int) async -> String {
+        for _ in 0..<150 {
+            if let sheet = presentedViewController as? UIActivityViewController,
+               sheet.viewIfLoaded?.window != nil, !sheet.isBeingPresented, let reportURL {
+                guard reportURL.lastPathComponent == "videobench-pairs.csv",
+                      let csv = try? String(contentsOf: reportURL, encoding: .utf8)
+                else { return "Missing CSV" }
+                let rows = csv.split(whereSeparator: \.isNewline)
+                guard rows.count == pairs + 1,
+                      rows[0].hasPrefix("a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,")
+                else { return "CSV rows differ from the pair report" }
+                for row in rows.dropFirst() {
+                    let fields = row.split(separator: ",", omittingEmptySubsequences: false)
+                    guard fields.count >= 16, let a = Int(fields[2]), let b = Int(fields[3]),
+                          a >= 0, b >= 0, Int(fields[4]) == b - a, fields[13] == "0"
+                    else { return "Invalid clip timestamps or input identity" }
+                }
+                return "PASS"
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return "Share sheet did not appear"
     }
 }
 #endif
