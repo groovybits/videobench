@@ -73,12 +73,12 @@ def expected(candidate):
             'unresolved': 0}
 
 
-def inject(master, output, hevc, data):
+def inject(master, output, hevc, data, *, steps=STEPS):
     """Write an Annex B SEI after each chosen AUD, preserving PES PTS and PCR."""
     pictures = FRAMES(master)
-    assert len(pictures) == STEPS and any(f['pict_type'] == 'B' for f in pictures)
+    assert len(pictures) == steps and any(f['pict_type'] == 'B' for f in pictures)
     times = [f['pts'] for f in pictures]
-    assert times == [times[0] + i*3000 for i in range(STEPS)]
+    assert times == [times[0] + i*3000 for i in range(steps)]
     pending = {int(pictures[i]['pkt_pos']): block for i, block in data.items()}
     assert len(pending) == len(data) and list(pending) != sorted(pending)
     original = master.read_bytes()

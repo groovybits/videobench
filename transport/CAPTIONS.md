@@ -30,6 +30,30 @@ The optional `decks[i].captions` object has format `cea608/1`. Each entry in `ch
 * XDS, text services, background effects and flashing are outside this CEA-608 decoder. See the [digital caption and signaling guide](DIGITAL.md) for teletext and OP-47 limits.
 * The overlay is a placement preview. It uses WebCodecs on progressive square-pixel 8-bit 4:2:0 AVC up to 1080p with complete packet anchors, an access unit delimiter, one slice per picture and parameter sets at the IDR. A seek reads back at most 120 pictures and 16 MiB. Color can vary on untagged material. Unsupported inputs, including HEVC, retain the independent text view. No video leaves the device.
 
+## Try a known half-second delay
+
+From the transport directory, run the following with FFmpeg, FFprobe, libx264 and the lavfi input with caption support. Choose a new output directory.
+
+```sh
+python3 -IB caption_samples.py flash-test
+```
+
+The two eight-second H.264 transport streams contain the same moving pattern, three white flashes and short tones. The generator checks decoded pictures and sound against the original. It verifies every caption packet and time with FFprobe and checks CC1 text and cue times with FFmpeg. The captions travel inside the video. They are visible only with a caption decoder.
+
+| CC1 and 708 service 1 | A | B |
+| --- | --- | --- |
+| FIRST FLASH | 1.0 s | 1.5 s |
+| NEXT FLASH | 4.0 s | 4.5 s |
+| LAST FLASH | 6.0 s | 6.5 s |
+
+Each cue lasts 1.2 seconds. With the [native reader](BUILD.md) built, compare the two files and open the result under **Streams → Open transport report**.
+
+```sh
+python3 -IB examples/compare.py --json --captions flash-test/flash-a.ts flash-test/flash-b.ts > flash-test/flash.json
+```
+
+Use **Closed captions** to inspect changes. From the repository root, run `node tests/ui/caption-delay.cjs transport/flash-test` with the [browser test setup](../RELEASE.md#repeat-the-tests) to verify all three cues on CC1 and 708 service 1. The delayed words on B are intentional. The picture and audio clocks should stay aligned. For additional generated recordings with multiple services and a damaged packet sequence, follow the [digital caption checks](DIGITAL.md).
+
 ## Reproduce the checks
 
 Use a new output directory. The browser check requires Playwright and Chromium with AVC support. Set `CHROME_PATH` if needed.
