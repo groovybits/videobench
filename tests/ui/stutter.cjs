@@ -19,7 +19,7 @@ function drive(side,solo) {
         set currentTime(seconds){this.time=seconds;seeks.push(seconds)}
     }
     const transport=vm.runInNewContext(code.slice(code.indexOf('export function transport'))
-        .replace('export ','')+'\ntransport',{
+        .replaceAll('export ','')+'\ntransport',{
         document:{getElementById:element,querySelector:element,addEventListener(){}},window:element(),
         deckSignals:()=>({preview(){}}),macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
         Audio:Decoder,URL:{createObjectURL:()=>''},performance:{now:()=>now},
