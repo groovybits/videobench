@@ -4,7 +4,28 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.9.0](CHANGELOG.md#perception-studio-090)** · [Try the web player](https://ensomnia.net/lab/videobench/). Check a recording before starting, verify the output and retry without losing the existing comparison. [Read the release notes](RELEASE-NOTES.md).
+**[VideoBench 0.9.4](CHANGELOG.md#videobench-094--perception-studio-090)** · [Try the web player](https://ensomnia.net/lab/videobench/). Check a recording before starting, verify the output and retry without losing the existing comparison. [Read the release notes](RELEASE-NOTES.md).
+
+## Steps to 1.0.0
+
+The [0.9.0 downloads](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0) stay pinned. The web player includes 0.9.1 through 0.9.4. The iOS pilot has passed the [iPhone and iPad simulator checks](https://github.com/groovybits/videobench/actions/runs/51852740295).
+
+| Player | What changed | How to verify |
+| --- | --- | --- |
+| 0.9.1 | Navigate Test Signals with the arrow keys and use Enter to select a reel. | [Follow the keyboard walkthrough](PLAYER.md#try-a-missing-frame). Check 23 pairs, one unpaired picture and 23 CSV rows. |
+| 0.9.2 | Check that a reopened comparison belongs to the same two files. | [Check a shared review](SHARING.md). Give each replacement a new object path. An existing signed link can still read a replacement at the old path until it expires. |
+| 0.9.3 | Verify the selected encode, media, ratings, reports and recipe through an upgrade and rollback. | [Reopen a saved comparison](INSTALL.md#reproduce-the-recovery-check) and [restore a TapeDeck library](https://github.com/groovybits/tapedeck/blob/9b39f0a6c60fdf7ae21669cdf36fa0c94d47b287/docs/native-storage.md). |
+| 0.9.4 | Reopen a saved tape in the iOS pilot, compare clips and choose **Save CSV**. Check the Mac distribution tools offline. | [Run the simulator check](desktop/ios/README.md#simulator-smoke-test) and [check Mac packaging](tools/DEVELOPER-ID.md). |
+
+### In progress
+
+- **0.9.5 · Everyday use.** Show whether a recording can go directly to B. Make incomplete preview capture easy to distinguish from a missing picture. Clarify how to choose an AI writer and keep saved work.
+- **0.9.6 · Frame matching.** Check interlaced video, changes in frame rate and heavy compression. Count new correct pairs, wrong pairs and lost matches separately in the command line and FFmpeg. Keep true gaps open and uncertain pictures out of quality scores.
+- **0.9.7 · Release checks.** Verify the release files against the chosen revisions. Check sharing permissions, backup, restore and rollback before publishing.
+
+**1.0.0** · Verify the public Mac download, browser player, native tools, packages and containers against one release manifest. Publish supported platforms, limits, checksums and recovery steps together. A locally signed Mac build and an iOS simulator build are for development.
+
+Station scheduling, playout and the full two-way adaptive streaming and broadcast bridge follow 1.0.0.
 
 ## Steps to 0.9.0
 
@@ -17,23 +38,6 @@ The [0.9.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0
 | 0.8.3 | Check the recorded file against the requested size, rate, audio and caption timing. Identify anything that could not be verified. | [Changes](CHANGELOG.md#videobench-083--perception-studio-080) |
 | 0.8.4 | Review interlaced and heavily compressed pictures. Count wrong, missing and lost pairs separately and preserve real gaps. | [Changes](CHANGELOG.md#videobench-084--perception-studio-080) |
 | 0.8.5 | Cancel and retry a recording. Switch encodes, reopen the right audio, captions, ratings and VMAF, and check receiver recovery. | [Changes](CHANGELOG.md#videobench-085--perception-studio-080) |
-
-**Next up** · Follow the [1.0.0 checks](#steps-to-100) for setup, sharing and recovery. The [changelog](CHANGELOG.md) tracks player development since 0.9.0. The [release manifest](suite.json) identifies the published set.
-
-## Steps to 1.0.0
-
-The [0.9.0 downloads](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0) stay pinned. These smaller changes are on the development branch.
-
-| Player | What changed | How to verify |
-| --- | --- | --- |
-| 0.9.1 | Navigate Test Signals with the arrow keys and use Enter to select a reel. | [Follow the keyboard walkthrough](PLAYER.md#try-a-missing-frame). Check 23 pairs, one unpaired picture and 23 CSV rows. |
-| 0.9.2 | Check that a reopened comparison belongs to the same two files. | [Check a shared review](SHARING.md). Give each replacement a new object path. An existing signed link can still read a replacement at the old path until it expires. |
-| 0.9.3 | Verify the selected encode, media, ratings, reports and recipe through an upgrade and rollback. | [Reopen a saved comparison](INSTALL.md#reproduce-the-recovery-check) and [restore a TapeDeck library](https://github.com/groovybits/tapedeck/blob/9b39f0a6c60fdf7ae21669cdf36fa0c94d47b287/docs/native-storage.md). |
-| 0.9.4 | Reopen a saved tape in the iOS pilot, compare clips and choose **Save CSV**. Check the Mac distribution tools offline. | [Run the simulator check](desktop/ios/README.md#simulator-smoke-test) and [check Mac packaging](tools/DEVELOPER-ID.md). |
-
-**1.0.0** · Verify the public Mac download, browser player, native tools, packages and containers against one release manifest. Publish supported platforms, limits, checksums and recovery steps together. A locally signed Mac build and an iOS simulator build are for development.
-
-Station scheduling, playout and the full two-way adaptive streaming and broadcast bridge follow 1.0.0.
 
 ## Steps to 0.8.0
 
