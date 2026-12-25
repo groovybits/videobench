@@ -64,7 +64,9 @@ def smoke(family, model, runtime, app, bundle):
         print(f"Booting {family}", flush=True)
         simctl("bootstatus", device, "-b", timeout=600)
         print(f"Installing on {family}", flush=True)
-        simctl("install", device, app)
+        # Installation can wait on services warming up after the first iPad boot.
+        # Keep the separate deadlines for the two WebKit launches.
+        simctl("install", device, app, timeout=240)
         data = Path(simctl("get_app_container", device, bundle, "data"))
         for phase in ("save", "reopen"):
             name = "StudioSmoke-" + phase
