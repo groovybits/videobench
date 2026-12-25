@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.7.8 · Perception Studio 0.7.0
+
+- In **Report → Annotated MP4**, choose a wide, square or vertical copy. Fit the entire preview or center crop it. Set a separate wipe, start at the current picture and choose a time limit.
+- Show or hide scores in the copy. A single-deck view uses a slate for a missing picture, keeping the other tape out of the image. The silent export includes both deck clocks and no caption track.
+- See [Sharing](SHARING.md) for the difference between an annotated video, a timing chart and a link to your own media. The packaged suite stays at 0.7.0.
+
 ## VideoBench 0.7.7 · Perception Studio 0.7.0
 
 - Open stream info on either tape to see Matroska and WebM tracks. Declared bitrates are labeled **tagged**. The Streams panel keeps them separate from measured MP4 and MOV track averages.

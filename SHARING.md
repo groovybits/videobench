@@ -2,6 +2,15 @@
 
 Start with a [local copy of VideoBench](README.md#choose-a-way-to-run-it). Save a file and pass it directly to a reviewer, even on a USB drive. You can do this without an account, a paid service or an upload.
 
+## Share a video or a chart
+
+For motion, choose **Report → Annotated MP4** while the comparison is open. For a timing chart without video, use **Save CSV** and follow the steps below.
+
+1. Choose **A/B wipe** and move the divider, or pick a single deck or the amplified difference. A missing picture in a single-deck copy displays a slate. Wipe and difference can show either deck at a gap.
+2. Select a wide, square or vertical video. **Fit** keeps the entire preview. **Center crop** fills the picture area and may cut off detail.
+3. To show one moment, pause there in the player, then enable **Start at the current picture** and set a time limit. Uncheck **Include available scores** for timing and picture numbers alone. Check the first picture and the length.
+4. Choose **Make review copy → Save MP4**. Watch the local file before sharing it. The silent preview includes no caption track. Clocks for both tapes and unscored gaps remain visible. The export uses H.264 in supported browsers and is limited to 2 minutes, 3,600 pictures and 64 MiB.
+
 ## Make a post from a comparison
 
 1. In **Report**, choose **Save CSV**. Open [Share a comparison](https://ensomnia.net/lab/share/) or open [tools/share.html](tools/share.html) from a local checkout. **Try example** shows the built-in Quick test card.
@@ -27,6 +36,8 @@ The player link opens the bench. Your local files, saved tapes and results stay 
 1. Open the export and check what others will see. Remove private filenames, notes and pictures you lack permission to share.
 2. Upload just the selected export to Google Drive or another file service. Give your reviewers read access and copy the restricted link. For a private handoff, send an expiring S3 or MinIO URL directly to the intended recipient. Anyone who receives a [presigned URL](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) may gain access while it remains valid. Keep it out of posts. Keep [TapeDeck backups](https://github.com/groovybits/tapedeck/blob/main/docs/native-storage.md), buckets and credentials private.
 3. Check access as the intended recipient and as a signed-out visitor. Confirm the audience in [Drive sharing settings](https://support.google.com/drive/answer/7166529?hl=en) or your own storage service. VideoBench never opens the URL and cannot tell whether the path itself grants access or reveals a private name. If unsure, omit the media link and share only the chart. Check your provider's storage and transfer costs.
+
+Revoking public access can leave an existing signed download link usable until it expires. Check both links separately and use a fresh object key when replacing a withdrawn export. A downloaded copy cannot be recalled. The [offline storage check](tests/sharing/check_minio_access.py) demonstrates these cases with a generated chart.
 
 ## Example social post
 

@@ -8,7 +8,7 @@
 
 ## What remains for 0.8.0
 
-1. Check exactly what a shared link, chart or draft contains. Verify access, expiration and revocation with disposable storage before adding guided social exports.
+1. Finish guided sharing. Check consent for AI drafts, restore comparison settings and verify the recipient view using test media. The [offline access check](tests/sharing/check_minio_access.py) covers a generated chart in disposable storage.
 2. Integrate optional frame rate mapping. Distinguish reused pictures from gaps and show how reuse affects scoring.
 3. Check device changes and stopped captures. Align encoder choices across the player, command line and workers. Review more output formats on B.
 4. Follow one program from MPEG-TS through adaptive HLS and back. Check timing, audio, captions, teletext and cues through quality changes.
@@ -77,6 +77,10 @@ Mac build 23.6 adds camera capture with an optional microphone. The caption test
 Open **Service check** below the transcript to compare wording, clears and missing services. The controls stay in place between cues. Check a [local TS export or a continuous HLS rendition](transport/CAPTION-DELIVERY.md). Compare measured Matroska and WebM track rates separately from tagged bitrates.
 
 Mac build 23.7 can review one supported HLS rendition on B or record an 8-bit AV1 MP4. When playback requires an H.264 copy, TapeDeck and VMAF keep the AV1 original.
+
+### VideoBench 0.7.8 · Review video in development
+
+The [review export](SHARING.md#share-a-video-or-a-chart) can fit or center crop the preview, adjust the wipe independently, and limit an excerpt to a chosen duration. Choose a wide, square or vertical frame. The copy is silent and has no caption track. Keep both tapes private by sharing only the timing chart when pictures are unnecessary.
 
 <a id="available-now"></a>
 
@@ -163,6 +167,8 @@ Use a secure origin. The recorder uses memory and stops near 256 MiB. The browse
 ### Sharing a comparison in 0.8.0
 
 **Available today** · [Export a report or ratings file](SHARING.md), share it directly or copy a link from your own storage. A post can link to the player with instructions for repeating the comparison.
+
+**Verified with synthetic data** · Switching reports clears the previous draft and viewing URL. In a network-disabled MinIO test, a recipient could read the selected chart while the other objects stayed private. Withdrawing public access left an existing signed link usable. Expiry and withdrawal of the object were checked separately. Access on another service depends on its sharing settings.
 
 **Planned for 0.8.0** · Restore the comparison settings and prompt for missing media. Let a reader open the same A/B pair after access checks. Verify the actual recipient view with Google Drive, another file service, S3 or MinIO. Keep ratings separate from measurements. Test the complete local workflow without a paid account.
 

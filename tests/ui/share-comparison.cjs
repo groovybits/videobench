@@ -64,6 +64,10 @@ require('./local-player.cjs')(async player=>{
     };
     for(const width of [320,390,1280]){
         await checkWidth(width);
+        await q('clip-help').locator('summary').click();
+        assert.match(await q('clip-help').innerText(),/Report → Annotated MP4/);
+        await checkWidth(width);
+        await q('clip-help').locator('summary').click();
         if(process.env.POST_SHOT)await p.screenshot({path:process.env.POST_SHOT+width+'.png',fullPage:true});
     }
     const load=(buffer,name='private-project.csv')=>q('csv').setInputFiles({name,mimeType:'text/csv',buffer});
