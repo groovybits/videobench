@@ -1,6 +1,6 @@
-import {pictureMetrics} from './result-store.js?v=studio082';
+import {pictureMetrics} from './result-store.js?v=studio083';
 import {readout} from './cadence.js?v=studio079';
-import {activityHashes} from './engine/framealign.js?v=studio082';
+import {activityHashes} from './engine/framealign.js?v=studio083';
 
 // Thumbnails are never copied into the report. A weak key lets Clear release the
 // descriptor along with its image, including single-source and identical decks.

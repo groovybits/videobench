@@ -128,7 +128,8 @@ require('./local-player.cjs')(async (page,file)=>{
     const check=q('encoder-view').locator('.encoder-check[open]');
     assert.match(await check.innerText(),/Check timing/);
     assert.match(await check.locator('.check-warning').innerText(),/Source timestamps differ/);
-    assert.equal(await check.locator('dt').count(),8);
+    assert.equal(await check.locator('dt').count(),9);
+    assert.match(await check.innerText(),/Captions/);
     assert.equal(await bar.getAttribute('value'),'100');
     assert.equal(await bar.getAttribute('aria-valuetext'),'100% · Ready in deck B');
     assert.deepEqual(await page.evaluate(()=>testBridge.unexpected),[]);

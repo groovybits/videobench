@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.8.3 · Perception Studio 0.8.0
+
+- Check the output file before it replaces B. Compare video rate and geometry, verify AAC timing on browser copies and review supported timed text separately. Missing evidence stays visible.
+
 ## VideoBench 0.8.2 · Perception Studio 0.8.0
 
 - Try Water cut and Night drive in Test Signals. Step through a 30 to 15 fps conversion and inspect the effect of heavy compression on fast-moving lights.

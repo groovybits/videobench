@@ -39,6 +39,18 @@ The full FFmpeg recipe supports these controls.
 - **GOP (frames)** sets a maximum of 1–600 frames per group. Keep **B-frames** below that number for a valid FFmpeg recipe. The browser requests keyframes at the selected interval and checks the finished movie. **Output details** shows the longest group, which may be shorter. Simple browser presets request a keyframe every two seconds.
 - The browser keeps source timestamps. Settings marked **FFmpeg only** include frame rate, B-frames, buffer, scaling filter and audio conversion. Use the command to apply them.
 
+### Check an output in B
+
+Open **Output details** after recording. Each copy has its own measurements. The video average uses video sample bytes and track duration. Its percentage shows how far the average landed above or below the target. A variable bitrate can differ from the target, especially on short clips.
+
+The browser reopens the finished MP4 or MOV before replacing B. It compares dimensions, picture timestamps, the final picture span and, when copying AAC, every packet interval and playback edit. A failed check keeps the previous B. A matching audio clock cannot establish that speech matches lip movement.
+
+For a Mac delivery or an imported movie, check the measured size, average frame rate and audio start and end times. A deliberate import can differ from the controls. The player flags differences and labels external settings unverified. AV1 measurements use the original. HLS and MPEG-TS review measurements cover the MP4 review copy.
+
+**Captions** flags a missing separate text track. For two untrimmed movies with one matching text format and a readable clock, the player compares the timestamps of up to 16,000 text samples, including clears. It does not compare wording, burned-in text or embedded caption services. Use [transport caption checks](transport/CAPTION-DELIVERY.md) for TS or HLS.
+
+Run `node tests/ui/output-check.cjs` to check these distinctions on generated movies.
+
 **Full FFmpeg command** · Choose **Copy command** or **Save command**. Run it in a new empty directory with a recent FFmpeg build that supports the selected encoders and the scale filter’s `reset_sar` option. Replace `input.mov` with the quoted source path. In the browser, choose **Load finished file into B…** for a compatible movie and check its cues. Manual command edits apply only in a terminal. Restore the command before encoding from the controls.
 
 **MPEG-TS review in a browser** · Choose a supported H.264 or HEVC MPEG-TS preset and check **Also copy the streams from output.ts into review.mp4 for B** before copying the command. The second FFmpeg step runs only after the TS encode succeeds. Choose **Load finished file into B…** and open `review.mp4` from that folder. The browser checks playback. The HEVC copy uses the `hvc1` tag. If your browser cannot play it, B stays unchanged. Try H.264 for wider playback support. Use the Mac workflow for automatic packet timing checks. The terminal option stays out of saved tapes.

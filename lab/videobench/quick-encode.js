@@ -554,7 +554,7 @@ function collectChunks(table,count,chunks,source=false) {
 
 // Completed Bench outputs only. Track presence says nothing about audibility,
 // subtitle contents, burned-in text or captions inside the video bitstream.
-export async function renditionMetadata(file,signal,container) {
+export async function renditionMetadata(file,signal,container,expectedAAC) {
     check(file instanceof Blob && file.size>0 && file.size<=cap,badClock);
     const {moov,payload,brand}=await movieIndex(file,signal,true);
     if (container!==undefined) check((container==='mov' && brand==='qt  ') || (container==='mp4' && brand==='isom'),
@@ -601,13 +601,33 @@ export async function renditionMetadata(file,signal,container) {
         const mdhd=single(media,'mdhd'), wide=mdhd.getUint8(0);
         const {count,hz,duration}=sampleClock(mdhd,table,100000,subtitle);
         if(type==='soun') {
-            sourceEdit(track,hz,movieHz);
+            const edit=sourceEdit(track,hz,movieHz);
             if (container) {
                 recording.audioHz=hz;
                 recording.channels=aacConfig(table,hz).channels;
+                if (expectedAAC) {
+                    // Compare every written packet interval, including recorder
+                    // jitter and the short last packet. Equal duration alone
+                    // would miss a displaced edit or a pair of opposite shifts.
+                    const runs=single(table,'stts'), expected=expectedAAC.edit;
+                    const span=single(track,'tkhd').getUint32(20);
+                    check(movieHz===expectedAAC.movieHz && hz===expectedAAC.hz && span===expectedAAC.span &&
+                        duration===expectedAAC.duration && count===expectedAAC.sizes.length &&
+                        edit?.start===expected?.start && edit?.span===expected?.span && edit?.delay===expected?.delay &&
+                        !boxes(table,'ctts').length && runs.byteLength===8+expectedAAC.runs.length*4 &&
+                        expectedAAC.runs.every((n,i)=>n===runs.getUint32(8+i*4)),
+                        'AAC timing differs from the planned copy. B is unchanged.');
+                    recording.audioStartMs=1000*(edit?.delay??0)/movieHz;
+                    recording.audioEndMs=1000*span/movieHz;
+                    recording.audioPackets=count;
+                }
             }
         }
-        if(type==='vide' && container) recording.videoSeconds=duration/hz;
+        if(type==='vide' && container) {
+            recording.videoSeconds=duration/hz;
+            if (expectedAAC) check(single(track,'tkhd').getUint32(20)===expectedAAC.videoSpan,
+                'The recorded picture span changed. B is unchanged.');
+        }
         check(wide<=1 && duration===(wide?Number(mdhd.getBigUint64(24)):mdhd.getUint32(16)),badClock);
         if(type==='vide' && span!==undefined) check(Math.abs(span-duration/hz*movieHz)<=1,badClock);
         collectChunks(table,count,chunks);
@@ -1464,10 +1484,10 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             output=mux(format,clock,description,samples,keys,size);
         }
         const verify = await wait(()=>readTrack(output, job));
-        const info=await wait(()=>renditionMetadata(output,job,container));
+        const info=await wait(()=>renditionMetadata(output,job,container,status==='copied'?audio:null));
         check(info.hasAudio===(status==='copied') && (!info.hasAudio ||
             (info.audioHz===audio.hz && info.channels===audio.channels)),'AAC track verification failed.');
-        check(verify.rows.length === order.length && verify.rows.every((r,i) => r.us === order[i].us) &&
+        check(!info.hasCaptions && verify.rows.length === order.length && verify.rows.every((r,i) => r.us === order[i].us) &&
             info.videoSeconds===clock.ticks/clock.hz && verify.config.codedWidth === width &&
             verify.config.codedHeight === height, 'Movie verification failed.');
         // Some encoders report a requested codec string even when the AVC
@@ -1500,9 +1520,11 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         job.throwIfAborted();
         // Save the actual browser settings and verified track, separately from
         // the x264 recipe that can be exported for the Mac or command line.
+        const videoBps=verify.rows.reduce((bytes,r)=>bytes+r.size,0)*8/info.videoSeconds;
         onVerified?.({codec:verify.config.codec,container,profile:actualProfile,width,height,targetKbps:settings.bitrate/1000,
-            videoKbps:Math.round(verify.rows.reduce((bytes,r)=>bytes+r.size,0)*8/info.videoSeconds/1000),
-            ...(info.hasAudio?{audioHz:info.audioHz,channels:info.channels}:{}),
+            videoKbps:Math.round(videoBps/1000),videoBps,fps:verify.rows.length/info.videoSeconds,
+            ...(info.hasAudio?{audioHz:info.audioHz,channels:info.channels,audioPackets:info.audioPackets,
+                audioStartMs:info.audioStartMs,audioEndMs:info.audioEndMs}:{}),
             frames:verify.rows.length,bytes:output.size,...(gop===undefined?{}:{maxGop})});
         onAudio?.({status,message:detail??audioNotes[status]});
         return output;

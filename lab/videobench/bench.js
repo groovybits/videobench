@@ -3,18 +3,18 @@ import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, m
 import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
-import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio082';
+import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio083';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0713';
-import { mountPreview, prepareActivity } from './preview.js?v=studio082';
-import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio082';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio082';
+import { mountPreview, prepareActivity } from './preview.js?v=studio083';
+import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio083';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio083';
 import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
-import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio082';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio082';
-import { mountVmaf } from './quality.js?v=studio082';
+import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio083';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio083';
+import { mountVmaf } from './quality.js?v=studio083';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -260,7 +260,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio082');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio083');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -3888,7 +3888,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio082');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio083');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -5794,7 +5794,7 @@ function mountReviewCopy() {
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value,includeScores));
-            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio082');
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio083');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,sound:selected,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
@@ -7849,7 +7849,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!file) return;
         const control=new AbortController();
         const state=soundCheck={file,control,status:'checking'};
-        import('./quick-encode.js?v=studio082').then(({recordingAudioStatus})=>
+        import('./quick-encode.js?v=studio083').then(({recordingAudioStatus})=>
             recordingAudioStatus(file,control.signal)).catch(()=>'unverified').then(status=>{
             if (state!==soundCheck || file!==localFiles.a) return;
             state.status=status;
@@ -8152,13 +8152,13 @@ function mountEncoderEditor(selectDeckFiles) {
                     [row.requested,row.resolved,row.observed].every(valid) &&
                     (row.status==='match' || row.status==='info' || (row.status==='warning' && name==='Timing'));
             })) throw Error('Could not verify the encoder settings. B is unchanged.');
-        return receipt.rows;
+        return receipt.rows.map(row=>({...row}));
     }
     function outputCheck(rows,label) {
         const box=node('details','encoder-check');
-        const warning=rows.some(row=>row.status==='warning');
-        box.open=warning;
-        box.append(node('summary','',label+(warning?' · Check timing':' · Output details')));
+        const warning=rows.find(row=>row.status==='warning');
+        box.open=!!warning;
+        box.append(node('summary','',label+(warning?' · Check '+warning.option.toLowerCase():' · Output details')));
         const list=node('dl');
         for (const {option,requested,resolved,observed,status} of rows) {
             const entry=node('div',status==='warning'?'check-warning':'');
@@ -8173,21 +8173,90 @@ function mountEncoderEditor(selectDeckFiles) {
         box.append(list);
         return box;
     }
-    function browserReadback(track,options,keepAAC) {
+    function measuredRate(bps,target) {
+        if (!bps) return 'Video bitrate unverified';
+        const delta=target?100*(bps/(1000*target)-1):0;
+        return (bps/1000).toFixed(1)+' kb/s video average'+(target?
+            ' · '+(delta>0?'+':'')+delta.toFixed(1)+'% vs target':'');
+    }
+    // Compare timed samples on the movie timeline, never cue contents.
+    // An omitted track, a burn-in and embedded captions are different cases.
+    function captionReadback(source,output,whole) {
+        const text=tracks=>tracks.filter(t=>t.kind==='text');
+        const a=text(source),b=output && text(output);
+        const count=n=>n+' text track'+(n===1?'':'s');
+        const row={option:'Captions',requested:source.length?count(a.length)+' on A':'Source unverified',
+            resolved:'Separate text tracks only',observed:'Timing unverified'};
+        if (!output) return row;
+        if (!b.length) return {...row,status:a.length?'warning':'info',
+            observed:'No text track · Embedded timing unverified'};
+        const before=a[0]?.presentation,after=b[0].presentation;
+        if (!whole || a.length!==1 || b.length!==1 || a[0].codec!==b[0].codec ||
+            !before?.samples || !after?.samples) return {...row,observed:count(b.length)+' · Timing unverified'};
+        const same=before.samples.length===after.samples.length && before.end===after.end &&
+            before.samples.every((us,i)=>us===after.samples[i]);
+        return {...row,status:same?'match':'warning',observed:after.samples.length+
+            ' text samples · Times '+(same?'match A':'differ from A')+' · Wording unchecked'};
+    }
+    function soundWindow(source,output,whole,index=0) {
+        const sound=tracks=>tracks.filter(t=>t.kind==='audio');
+        const a=sound(source)[index]?.presentation,b=sound(output);
+        if (output.length && !b.length) return 'No audio track';
+        const clock=b[0]?.presentation;
+        if (b.length!==1 || !clock) return 'Audio timing unverified';
+        const span=(clock.start/1000).toFixed(2)+'–'+(clock.end/1000).toFixed(2)+' ms';
+        if (!whole || !a) return span+' · Offset vs A unverified';
+        const delta=t=>((clock[t]-a[t])/1000).toFixed(2);
+        return span+' · Start '+delta('start')+' ms, end '+delta('end')+' ms vs A';
+    }
+    function deliveryReadback(settings,source,output,imported) {
+        const video=tracks=>tracks.filter(t=>t.kind==='video');
+        const original=video(source)[+settings.videoIndex||0], tracks=video(output);
+        const movie=tracks.length===1?tracks[0]:null;
+        const whole=!+settings.trimStart && !+settings.trimLength;
+        const size=settings.size, fps=settings.fps, target=+settings.bitrate;
+        const [n,d=1]=String(fps).split('/').map(Number);
+        const average=fps==='source'?(whole?original?.fps:null):n/d;
+        const different=movie && average && movie.fps.toFixed(3)!==average.toFixed(3);
+        const dimensions=t=>t.width+' × '+t.height;
+        const cropped=['Left','Right','Top','Bottom'].some(k=>+settings['crop'+k]);
+        const expected=size==='source'?(original && !cropped?dimensions(original):null):size?.replace('x',' × ');
+        const mismatch=movie && expected && dimensions(movie)!==expected;
+        if (mismatch && !imported && size!=='source' && !['ts','hls'].includes(settings.container))
+            throw Error('Expected '+expected+', received '+dimensions(movie)+'. B is unchanged.');
+        const applied=imported?'External file · Unverified':'FFmpeg';
+        const request=target?target+' kb/s':settings.crf?'CRF '+settings.crf:'No bitrate target';
+        return [
+            {option:'Size',requested:expected || size || 'Unspecified',resolved:applied,
+                observed:movie?dimensions(movie)+(mismatch?' · Differs':''):'Size unverified',status:mismatch?'warning':'info'},
+            {option:'Timing',requested:average?average.toFixed(3)+' fps':fps || 'Unspecified',resolved:applied,
+                observed:movie?movie.fps.toFixed(3)+' fps average · Individual timestamps unverified':'Frame rate unverified',
+                status:different?'warning':'info'},
+            {option:'Rate',requested:request,resolved:applied,observed:measuredRate(movie?.bps,target)},
+            {option:'Audio',requested:settings.audio?.toUpperCase() || 'Unspecified',resolved:applied,
+                observed:soundWindow(source,output,whole,+settings.audioIndex||0)},
+            captionReadback(source,output.length?output:null,whole)
+        ];
+    }
+    function browserReadback(track,options,keepAAC,source) {
         const profile=value=>value==='auto'?'Automatic':value[0].toUpperCase()+value.slice(1);
         return [
             {option:'Video',requested:'H.264 '+(options.container??'mp4').toUpperCase()+' · '+profile(options.profile??'auto'),
                 resolved:'WebCodecs · '+track.container.toUpperCase(),observed:profile(track.profile)+' · '+track.codec},
             {option:'Rate',requested:options.bitrate_kbps+' kb/s',resolved:track.targetKbps+' kb/s target',
-                observed:track.videoKbps+' kb/s video average · '+track.bytes.toLocaleString()+' bytes total'},
+                observed:measuredRate(track.videoBps,options.bitrate_kbps)+' · '+track.bytes.toLocaleString()+' bytes total'},
             {option:'Size',requested:options.sourceSize?'Source':options.width?options.width+' × '+options.height:'Auto',
                 resolved:track.width+' × '+track.height,observed:track.width+' × '+track.height+' · Verified in '+track.container.toUpperCase()},
             ...(options.gop?[{option:'GOP',requested:options.gop+' frames',resolved:'Maximum keyframe interval',
                 observed:track.maxGop+' frames'}]:[]),
             {option:'Timing',requested:'Source timestamps',resolved:'Keep presentation times',
-                observed:track.frames+' frames · Timestamps match'},
+                observed:track.frames+' frames · Timestamps match · '+track.fps.toFixed(3)+' fps average'},
             {option:'Audio',requested:keepAAC?'Keep compatible AAC':'Video only',resolved:track.copiedAudio?'AAC passthrough':'Video only',
-                observed:track.copiedAudio?'AAC · '+track.audioHz+' Hz · '+track.channels+' ch':'No audio track'}
+                observed:track.copiedAudio?'AAC · '+track.audioHz+' Hz · '+track.channels+' ch · '+
+                    track.audioPackets+' packet times and edits match · '+track.audioStartMs.toFixed(2)+'–'+
+                    track.audioEndMs.toFixed(2)+' ms':'No audio track'},
+            // The browser writer verifies the absence of separate text tracks.
+            captionReadback(source,[],true)
         ];
     }
     const compare=button('Analyze'), quality=button('Run VMAF');
@@ -8299,7 +8368,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     meter.show('encoding','Saving to a new folder');
                     return await desktop.postMessage({op:'encodeDelivery',settings});
                 }
-                let movie=file, original, note='', checkRow;
+                let movie=file, original, note='', browserTrack;
                 if (desktop) {
                     const reason=deliveryToBReason(settings);
                     if (reason) throw Error(reason);
@@ -8330,7 +8399,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
                         (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio082');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio083');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
@@ -8346,11 +8415,17 @@ function mountEncoderEditor(selectDeckFiles) {
                         throw Error('Could not keep the original AAC. Choose No audio or use FFmpeg. B is unchanged.');
                     track.copiedAudio=sound?.status==='copied';
                     note=sound?.message || '';
-                    checkRow=outputCheck(browserReadback(track,spec,spec.copyAudio),'B · Browser');
+                    browserTrack=track;
                 }
                 guard();
                 if (!file) meter.show('loading','Checking the first picture…');
                 await verifyDeliveryPicture(movie,control.signal);
+                guard();
+                const inputTracks=selectedTS()?[]:await trackBitrates(master,control.signal,'export');
+                const rows=browserTrack?browserReadback(browserTrack,spec,spec.copyAudio,inputTracks):
+                    deliveryReadback(settings,inputTracks,await trackBitrates(original || movie,control.signal,'export'),!!file);
+                const checkRow=outputCheck(rows,receipt?'B · MP4 review copy':file?'B · Imported movie':
+                    browserTrack?'B · Browser':original?'B · AV1 original':'B · FFmpeg');
                 guard();
                 if (pendingNative) {
                     // The final selection is a short commit. An expired temporary
@@ -8376,7 +8451,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     save.onclick=()=>saveCopy(original || movie);
                     done.append(save);
                 }
-                if (checkRow) done.append(checkRow);
+                done.append(checkRow);
                 done.hidden=false;
                 ready=true;
                 if (!file) meter.finish('Ready in B · '+(movie.size/1048576).toFixed(2)+' MiB');
@@ -8510,7 +8585,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 throw new RangeError('AVI input. Convert it to an H.264 MP4 or MOV with FFmpeg to record a copy.');
         }
         if (desktop) return true;
-        const module=await import('./quick-encode.js?v=studio082');
+        const module=await import('./quick-encode.js?v=studio083');
         const input=await module.inspectRecordingInput(file,{transport,deviceTake},signal);
         return {input,module};
     }
@@ -8865,6 +8940,8 @@ function mountEncoderEditor(selectDeckFiles) {
             actions.scrollIntoView({block:'nearest'});
             let outputs, nativePair=false;
             const verified=[],timings=[],sound=[],checks=[];
+            const inputTracks=transport?[]:await trackBitrates(ref,signal,'export');
+            if (!currentRun()) return;
             if (desktop) {
                 if(!await selected.a) throw Error('Use the A button above to choose the original on this Mac.');
                 if (!currentRun()) return;
@@ -8878,8 +8955,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     throw Error('The encoder returned an incomplete set.');
                 meter.show('loading');
                 nativePair=reply.canSavePair===true;
-                outputs=reply.files.map((f,i)=>{
-                    checks.push(outputCheck(nativeReadback(f.receipt),'B'+(i+1)+' · FFmpeg'));
+                outputs=reply.files.map(f=>{
                     timings.push(f.elapsedMs);
                     if(!Number.isSafeInteger(f.size) || f.size<=0 || f.size>48*1024*1024 ||
                         typeof f.base64!=='string' || f.base64.length!==4*Math.ceil(f.size/3))
@@ -8889,8 +8965,20 @@ function mountEncoderEditor(selectDeckFiles) {
                     if(bytes.length!==f.size) throw Error('Could not read the encoded movie.');
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
+                for (const [i,file] of outputs.entries()) {
+                    const rows=nativeReadback(reply.files[i].receipt);
+                    const tracks=await trackBitrates(file,signal,'export');
+                    const whole=!config.start_seconds && config.seconds==='end';
+                    const video=tracks.find(t=>t.kind==='video');
+                    rows[1].observed+=' · '+measuredRate(video?.bps,config.variants[i].bitrate_kbps);
+                    if (config.variants[i].audio_kbps)
+                        rows[7].observed+=' · '+soundWindow(inputTracks,tracks,whole);
+                    rows.push(captionReadback(inputTracks,tracks.length?tracks:null,whole));
+                    checks.push(outputCheck(rows,'B'+(i+1)+' · FFmpeg'));
+                    if (!currentRun()) return;
+                }
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio082');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio083');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;
@@ -8912,7 +9000,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (!currentRun()) return;
                     verified[i].elapsedMs=Math.round(performance.now()-started);
                     verified[i].copiedAudio=sound[i]?.status==='copied';
-                    checks.push(outputCheck(browserReadback(verified[i],config.variants[i],keepAAC),
+                    checks.push(outputCheck(browserReadback(verified[i],config.variants[i],keepAAC,inputTracks),
                         'B'+(i+1)+' · Browser'));
                     outputs.push(copy);
                 }
