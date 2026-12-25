@@ -67,7 +67,7 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 | [0.6.0 · Field testing](#06--field-testing-and-everyday-reliability) | Compare recordings, inspect gaps, keep the selected program and sound, and recover interrupted capture and encoding jobs. |
 | [0.7.0 · Encoder controls and TapeDeck history](https://ensomnia.net/lab/roadmap/#tapedeck-history) | Compare saved revisions, check the source, program, timing, models and settings, replay a recipe locally or on workers and restore the experiment in a fresh library. |
 | [Frame alignment · after 0.7.0, before 0.8.0](https://ensomnia.net/lab/roadmap/#alignment-parity) | Target 100% of the expected frame pairs on a fixed set of mapped comparisons, with zero incorrect pairs and no loss of verified pairs. Preserve real gaps and report uncertainty separately. |
-| [0.8.0 · Capture and exports](#camera-and-screen-inputs-in-080) | Record a local clip from either tuner. Convert a selected service to HLS and back. Check clocks, pictures, audio, captions, SCTE-35 cues and metadata. Render a short A/B wipe. |
+| [0.8.0 · Capture and exports](#camera-and-screen-inputs-in-080) | Start with the [Test Signals library](#test-signals-library-in-080) or record a local clip from either tuner. Convert a selected service to HLS and back. Check clocks, pictures, audio, captions, SCTE-35 cues and metadata. Render a short A/B wipe. |
 | [0.9.0 · Private playout](https://ensomnia.net/lab/roadmap/#station) | Rehearse a schedule on isolated outputs. Test preroll, breaks, spots, slates, live return, standby switching and recovery. Compare the recording and as-run log with the schedule. |
 | [1.0.0 · Installation and recovery](https://ensomnia.net/lab/roadmap/#release-1-0) | Repeat key tasks after a clean install, upgrade, rollback and restore. Check accessibility, privacy, operator guides and the four projects across GitHub, web, Mac, containers, Homebrew and crates.io. |
 
@@ -87,6 +87,16 @@ In **Encode**, start with **Smaller file**, **Balanced** or **Fine detail**. Ope
 2. **0.8.0 goals** · Add delivery profiles for social video and broadcast. Preview crop, sound, captions and size. Prepare an A/B wipe for Facebook, LinkedIn, YouTube, Instagram or X with an optional AI draft. Review and approve before sharing. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.
 3. **0.9.0** rehearses the full trip from a recording to a private draft, including account choice, audience, confirmation, cancellation and retry. Rehearse timed playout, recording and standby switching separately on isolated endpoints.
 4. **1.0.0** requires a newcomer to finish and reopen an export and an operator to sustain playout through realistic faults. Verify the as-run log, drift, dropped service, alarms, access control, independent backup, restore and rollback. Document the tested capacity of each configuration.
+
+### Test Signals library in 0.8.0
+
+Choose a test tape and run an experiment without bringing a file. Each tape will have a thumbnail, a short description of what to watch or listen for, and a starting recipe. Load the master on A, make a copy on B, then compare the pictures and sound. Save the recipe, ratings and results in TapeDeck.
+
+- **Real scenes** will cover fast sports and camera motion, faces, dialogue, water, foliage, dark scenes, grain and fine texture. Use only material with verified public-domain status for both picture and sound. Include the creator, source and rights record with every item.
+- **Generated tests** will include animation and line art, scrolling text, gradients, flashing sync marks, color bars, clocks, channel identification, quiet passages and deliberate audio offsets.
+- **Broadcast and streaming** examples will include progressive and interlaced pictures, multiple frame rates and bit depths, SPTS, MPTS and adaptive HLS. Include captions, cue points and documented timing faults so operators can compare their findings against known events.
+
+Keep a small starter set available immediately. Show size, duration, format and resolution before downloading larger examples on demand. Let users filter by problem or format. Keep this practice library separate from the fixed accuracy tests.
 
 ### Camera and screen inputs in 0.8.0
 
