@@ -88,7 +88,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('vmaf-close').click();
     await q('tab-report').click();
     assert.match(await q('report-quality').innerText(),/47\/48.*47\/47/);
-    assert.match(await q('report-sound').innerText(),/Audio measured · A \+ B/);
+    await q('report-sound').filter({hasText:/Audio measured · A \+ B/}).waitFor({timeout:15000});
     await q('tab-gsi').click();
     await page.locator('#gi-review[open] #gi-model').waitFor();
     await q('gi-read').click();

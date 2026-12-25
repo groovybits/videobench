@@ -753,15 +753,6 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   function hideStrip() {
     strip.hidden=el('status').hidden=stage.hidden=true;
   }
-  // Audio and VMAF run in sequence. Do not count waiting time as scoring
-  // or replace a manual run if it started while audio was being measured.
-  function waitingForAudio(deck) {
-    if (!deck) {
-      if (strip.dataset.state==='queued') hideStrip();
-    } else if (!operation && !summary() && (strip.hidden || strip.dataset.state==='queued')) {
-      indicate('queued','Waiting for audio '+deck);
-    }
-  }
   function indicate(kind,msg,pair) {
     strip.hidden=false;
     strip.dataset.state=kind;
@@ -1144,5 +1135,5 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     if(operation?.inline) cancel();
     hideStrip();
   }
-  return {changed,open,runAfterCompare,waitingForAudio,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline};
+  return {changed,open,runAfterCompare,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline};
 }

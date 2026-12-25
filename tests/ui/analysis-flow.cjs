@@ -62,8 +62,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.match(await q('report-quality').innerText(),/47\/48.*47\/47/);
     assert(await q('quality-offer').isHidden());
     assert(!await q('auto-vmaf').isChecked(), 'Add VMAF must not enable automatic scoring');
-    // Ask while the comparison is still reading pictures. Cancel just the
-    // audio scan as soon as its button appears, even on a fast machine.
+    // Ask while the comparison is still reading pictures. Cancel audio
+    // only when both jobs are active, even on a fast machine.
     await page.reload();
     for(const side of ['a','b']) await q(side).setInputFiles(fixture('sound-'+side+'.mp4'));
     await q('vmaf-open').click();
@@ -79,10 +79,11 @@ require('./local-player.cjs')(async(page,fixture)=>{
             const state=strip.dataset.state;
             if(steps.at(-1)?.state!==state)
                 steps.push({state,phase:el('vmaf-phase').textContent,report:el('vmaf-report-stage').textContent});
-            if(state==='queued' && el('measure-a')?.textContent==='Cancel') el('measure-a').click();
+            if(state==='busy' && el('measure-a')?.textContent==='Cancel') el('measure-a').click();
             if(state==='success' || state==='error') observer.disconnect();
         });
         observer.observe(strip,{attributes:true,attributeFilter:['data-state']});
+        observer.observe(el('report-sound'),{childList:true});
         el('compare').click();
         el('offer-add').click();
         return el('offer-label').textContent;
@@ -90,13 +91,74 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.match(initial,/VMAF after comparison/);
     await page.locator('#vmaf-strip:is([data-state="success"],[data-state="error"])').waitFor({timeout:55000});
     const steps=await page.evaluate(()=>window.scoreSteps);
-    assert.deepEqual(steps.map(s=>s.state),['queued','busy','success'],JSON.stringify(steps));
-    assert.match(steps[0].phase,/Waiting for audio A/);
-    assert.match(steps[1].report,/VMAF · /);
+    assert.deepEqual(steps.map(s=>s.state),['busy','success'],JSON.stringify(steps));
+    assert.match(steps[0].phase,/Checking both files/);
+    assert.match(steps[0].report,/VMAF · /);
     assert.match(await q('report-sound').innerText(),/Audio scan cancelled/);
     assert(await q('quality-offer').isHidden() && await q('vmaf-report-stage').isHidden());
     assert.match(await q('report-quality').innerText(),/47\/48.*47\/47/);
     await q('clear').click();
     assert(await q('vmaf-strip').isHidden() && await q('vmaf-report-stage').isHidden());
     console.log('PASS 390×844 analyzer preview, Apply, Done, Compare and one-time VMAF for 47 matched frames.');
+
+    // Start from file selection alone. Opening Analyzers to opt in while
+    // the on-load comparison is pending must leave that comparison intact.
+    await page.reload();
+    await q('tab-report').click();
+    await page.evaluate(()=>{
+        const el=id=>document.getElementById(id);
+        window.scoreStarts=[];
+        let comparisons=0;
+        document.addEventListener('benchmeasured',()=>comparisons++);
+        // Record actual worker launches, including any unintended retry
+        // after the second audio deck finishes. Keep the real worker intact.
+        window.Worker=new Proxy(window.Worker,{
+            construct(Target,args) {
+                if (String(args[0]).includes('quality-worker.js'))
+                    window.scoreStarts.push({comparisons,sound:el('report-sound').textContent,
+                        stage:el('vmaf-report-stage').textContent});
+                return new Target(...args);
+            }
+        });
+    });
+    const loadB=async()=>{
+        await q('b').setInputFiles(fixture('sound-b.mp4'));
+        // The missing-tags option resets on every new File identity.
+        await q('vmaf-assume').evaluate(el=>el.click());
+    };
+    const waitAudio=async()=>{
+        const sound=q('report-sound');
+        await sound.filter({hasText:/Tap to measure audio|Audio measured · A \+ B/}).waitFor({timeout:30000});
+        if ((await sound.textContent()).startsWith('Tap')) {
+            await sound.getByRole('button').click();
+            await sound.filter({hasText:/Audio measured · A \+ B/}).waitFor({timeout:15000});
+        }
+    };
+    await q('a').setInputFiles(fixture('sound-a.mp4'));
+    await loadB();
+    await q('options-open').click();
+    assert(await q('auto-preview').isChecked() && await q('auto-audio').isChecked());
+    await q('auto-vmaf').check();
+    await q('options-close').click();
+    await waitAudio();
+    await q('report-quality').filter({hasText:/47\/48.*47\/47/}).waitFor({timeout:30000});
+    const starts=await page.evaluate(()=>window.scoreStarts);
+    assert.deepEqual(starts.map(s=>s.comparisons),[1],JSON.stringify(starts));
+    assert.doesNotMatch(starts[0].sound,/Audio measured/);
+    assert.match(starts[0].stage,/VMAF · /);
+    assert.equal(await q('vmaf-strip').getAttribute('data-state'),'success');
+    assert(await q('quality-offer').isHidden());
+    console.log('PASS on-load comparison, one automatic score after picture matching, independent audio and score reports.');
+
+    // A same-name replacement invalidates the old score. Cancel the new
+    // score while audio continues and verify neither score returns.
+    await loadB();
+    assert.equal(await q('report-quality').textContent(),'');
+    await page.waitForFunction(()=>window.scoreStarts.length===2,null,{timeout:30000});
+    await q('vmaf-cancel').click();
+    await waitAudio();
+    assert.equal(await q('report-quality').textContent(),'');
+    assert.equal(await q('vmaf-phase').textContent(),'Cancelled');
+    assert.deepEqual(await page.evaluate(()=>window.scoreStarts.map(s=>s.comparisons)),[1,2]);
+    console.log('PASS cancelling VMAF leaves both audio scans running without stale or repeated scores.');
 });

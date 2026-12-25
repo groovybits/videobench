@@ -13,7 +13,7 @@ import { mountConsole, readout } from './console.js?v=audio070';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=audio070';
 import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport } from './transport.js?v=studio056';
-import { mountVmaf } from './quality.js?v=studio0611';
+import { mountVmaf } from './quality.js?v=audio070';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -80,20 +80,26 @@ function status(text, problem = false) {
 const feedState={};
 // Direct deck loads own one pending preview. A second pick supersedes it.
 // Restores, saved results and demo reels have their own explicit workflows.
-let previewTimer;
+let previewTimer, previewDeferred=false;
 function cancelPreviewStart() {
-    if (previewTimer===undefined) return;
+    if (previewTimer===undefined && !previewDeferred) return;
+    previewDeferred=false;
     clearTimeout(previewTimer);
     previewTimer=undefined;
     status('Ready. Choose Play or Analyze.');
 }
 function previewOnLoad() {
     cancelPreviewStart();
-    if (!$('auto-preview').checked || hasLiveInput() || document.querySelector('dialog[open]') ||
+    if (!$('auto-preview').checked || hasLiveInput() ||
         sides.some(k=>packetOnly[k] && !files[k]) || (!files.a && !files.b)) return;
+    // Editing the analyzer selection must not discard a pending comparison.
+    // Keep it cancellable by a deck change or an explicit opt-out.
+    if (extraOptions.open) { previewDeferred=true; return; }
+    if (document.querySelector('dialog[open]')) return;
     const solo=!files.a || !files.b;
     previewTimer=setTimeout(()=>{
         previewTimer=undefined;
+        if (extraOptions.open) { previewDeferred=true; return; }
         if (task || result || movie || (!desktop && document.hidden) ||
             document.querySelector('dialog[open]') || !$('auto-preview').checked) return;
         void run(false,solo,null,true);
@@ -219,7 +225,7 @@ function pickHlsPair(address,options) {
     dialog.showModal();
 }
 for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b',
-    'options-open','encoder-open','load-a','load-b','tuner-a','tuner-b','compare-programs',
+    'encoder-open','load-a','load-b','tuner-a','tuner-b','compare-programs',
     'saved-results','vmaf-open','vmaf-inspect','show-tapes','show-signals']) {
     const key=$(id);
     key.addEventListener('click',event=>{
@@ -1556,7 +1562,7 @@ for (const key of ['audio','ai','mux','vmaf']) {
         if (key==='vmaf') {
             tsQueue.checked=queueVmaf.checked;
             dismissQuality();
-            if (extraRun?.deck) vmaf.waitingForAudio(queueVmaf.checked ? extraRun.deck : null);
+            if (queueVmaf.checked) extraRun?.startScore();
         }
     });
 }
@@ -1671,6 +1677,7 @@ extraOptions.addEventListener('close',()=>{
     forgetPlan();setupRequest.value='';
     $('analyzers').open=false;
     updateComposer();
+    if (previewDeferred) previewOnLoad();
 });
 setupApply.onclick=()=>{
     if(!planned)return;
@@ -2908,7 +2915,6 @@ $('auto-audio').onchange=()=>{if (!$('auto-audio').checked) desk.cancelAudio();}
 const offer=$('quality-offer');
 let includeScore=false;
 function dismissQuality() {
-    if (includeScore) vmaf.waitingForAudio();
     includeScore=false;
     offer.hidden=true;
 }
@@ -2924,14 +2930,14 @@ function offerQuality() {
 $('offer-later').onclick=dismissQuality;
 $('offer-add').onclick=()=>{
     if (queueVmaf.disabled || offer.hidden) return;
-    if (!task && !extraRun && result) {
+    if (!task && result) {
         dismissQuality();
-        void scoreComparison(result);
+        if (extraRun) extraRun.startScore();
+        else void scoreComparison(result);
         return;
     }
     includeScore=true;
-    display('offer-label',extraRun?.deck?'VMAF after audio '+extraRun.deck:'VMAF after comparison');
-    if (extraRun?.deck) vmaf.waitingForAudio(extraRun.deck);
+    display('offer-label','VMAF after comparison');
     display('offer-later','Undo');
     show('offer-add',false);
 };
@@ -2944,7 +2950,7 @@ async function scoreComparison(data) {
     if (result===data && !task && !done && !vmaf.summary() && $('vmaf-strip').hidden)
         reportLine('report-quality','VMAF could not start · Check the VMAF panel','vmaf');
 }
-function reportAudioScan(data,finished) {
+function reportAudioScan(data,finished,resume) {
     if (finished!=='activation') {
         reportLine('report-sound',!finished?'Audio scan cancelled':measuredAudio(data) || 'No audio readings · Check Audio','audio');
         return;
@@ -2952,47 +2958,46 @@ function reportAudioScan(data,finished) {
     const decks=sides.filter((_,i)=>data.sequences[i].length && !data.audioTracks?.[i]).join(' + ').toUpperCase();
     reportLine('report-sound','Tap to measure audio · '+decks+' · Browser needs a tap to start','audio');
     const button=$('report-sound').querySelector('button');
-    button.onclick=async()=>{
-        const current=()=>result===data && !task && !hasLiveInput();
-        if (!current() || button.disabled || !button.isConnected) return;
+    button.onclick=()=>{
+        if (result!==data || task || hasLiveInput() || button.disabled || !button.isConnected) return;
         button.disabled=true;
-        // Resume only the unfinished audio, even if VMAF is already running.
-        desk.prepareAudio();
-        const done=await desk.measureAll(current,deck=>
-            reportLine('report-sound','Measuring audio · '+deck+' · Open Audio to cancel','audio'));
-        if (current()) reportAudioScan(data,done);
+        return resume();
     };
 }
-async function afterMeasurement(data,inspect) {
-    const run={};
+async function afterMeasurement(data,inspect,previous=null) {
+    // A tap can resume audio before or after the first pass settles. Give it
+    // its own lifetime, but keep any score attempt, even a cancelled one.
+    const run={score:previous?.score};
     extraRun=run;
     const current=()=>extraRun===run && !task && result===data && !hasLiveInput();
+    // The file scorer owns its worker, progress and cancellation. Start it
+    // once, including when the user adds it while audio is already running.
+    run.startScore=()=>{
+        if (run.score || inspect || !current() || queueVmaf.disabled || vmaf.summary() ||
+            !$('vmaf-strip').hidden) return;
+        dismissQuality();
+        if (sides.some(side=>scanMode(side)!=='off' || isTransportPreview(files[side]))) {
+            reportLine('report-quality','VMAF skipped · Use progressive originals without a converted TS preview','vmaf');
+            return;
+        }
+        run.score=scoreComparison(data);
+    };
     try {
         if (!current()) return;
-        reportQuality(vmaf.summary());
-        if ($('auto-audio').checked) {
-            const finished=await desk.measureAll(current,deck=>{
-                run.deck=deck;
-                if (includeScore) display('offer-label','VMAF after audio '+deck);
-                if (!inspect && !queueVmaf.disabled && (queueVmaf.checked || includeScore)) vmaf.waitingForAudio(deck);
-                reportLine('report-sound','Measuring audio · '+deck+' · Open Audio to cancel','audio');
-            });
-            if (!current()) return;
-            reportAudioScan(data,finished);
-            // Cancelling the sound scan alone does not cancel an independent score.
-            vmaf.waitingForAudio();
+        if (previous) desk.prepareAudio();
+        else {
+            reportQuality(vmaf.summary());
+            if (queueVmaf.checked || includeScore) run.startScore();
         }
-        if (!inspect && current() && !queueVmaf.disabled && (queueVmaf.checked || includeScore) && !vmaf.summary()) {
-            dismissQuality();
-            if (sides.some(side=>scanMode(side)!=='off' || isTransportPreview(files[side]))) {
-                reportLine('report-quality','VMAF skipped · Use progressive originals without a converted TS preview','vmaf');
-                return;
-            }
-            await scoreComparison(data);
+        if (previous || $('auto-audio').checked) {
+            const finished=await desk.measureAll(current,deck=>
+                reportLine('report-sound','Measuring audio · '+deck+' · Open Audio to cancel','audio'));
+            if (current()) reportAudioScan(data,finished,()=>afterMeasurement(data,inspect,run));
         }
     } finally {
+        // Wait only for the combined overview, never to start either pass.
+        if (run.score) await run.score;
         if (extraRun===run) {
-            vmaf.waitingForAudio();
             if (includeScore) dismissQuality();
             extraRun=null;
             updateOverview();

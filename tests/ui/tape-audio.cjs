@@ -9,7 +9,7 @@ require('./local-player.cjs')(async(page,file)=>{
     const choose=async()=>{
         for(const side of ['a','b']) await q(side).setInputFiles(file('sound-'+side+'.mp4'));
     };
-    const finish=async()=>{
+    const finish=async afterTap=>{
         try {
             await report.filter({hasText:/Tap to measure audio|Audio measured · A \+ B/}).waitFor({state:'attached',timeout:20000});
         } catch (e) {
@@ -18,6 +18,7 @@ require('./local-player.cjs')(async(page,file)=>{
         }
         if ((await report.textContent()).startsWith('Tap')) {
             await report.getByRole('button').click();
+            await afterTap?.();
             await report.filter({hasText:'Audio measured · A + B'}).waitFor({state:'attached',timeout:12000});
             return 'tap';
         }
@@ -82,7 +83,33 @@ require('./local-player.cjs')(async(page,file)=>{
             }
         });
     });
+    let scores=0;
+    page.on('worker',worker=>{if (worker.url().includes('quality-worker.js')) scores++;});
     await choose();
-    assert.equal(await finish(),'tap');
-    console.log('PASS one tap resumes both scans after autoplay denied');
+    // These fixtures lack color tags. Explicitly allow the SDR assumption.
+    await q('vmaf-assume').evaluate(el=>el.click());
+    assert.equal(await finish(async()=>{
+        await report.filter({hasText:'Measuring audio · A'}).waitFor();
+        await q('options-open').click();
+        const automatic=q('auto-vmaf');
+        assert(!await automatic.isChecked());
+        assert.equal(scores,0);
+        const started=page.waitForEvent('worker',w=>w.url().includes('quality-worker.js'));
+        await Promise.all([started,automatic.check()]);
+        await q('options-close').click();
+        assert.match(await report.textContent(),/Measuring audio · [AB]/);
+        assert.equal(await q('vmaf-strip').getAttribute('data-state'),'busy');
+        // Cancelling the score must survive another opt-in on this same
+        // comparison, including the end of the resumed audio pass.
+        await q('vmaf-cancel').click();
+        await q('options-open').click();
+        await automatic.uncheck();
+        await automatic.check();
+        await q('options-close').click();
+        assert.match(await report.textContent(),/Measuring audio · [AB]/);
+    }),'tap');
+    assert.equal(scores,1);
+    assert.equal(await q('vmaf-phase').textContent(),'Cancelled');
+    assert.equal(await q('report-quality').textContent(),'');
+    console.log('PASS tap resumes both audio scans, late VMAF opt-in starts once and cancellation sticks.');
 });

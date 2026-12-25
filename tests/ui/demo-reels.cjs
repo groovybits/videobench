@@ -36,7 +36,7 @@ require('./local-player.cjs')(async p=>{
             /scored|incomplete|skipped/.test(document.querySelector('#report-quality').textContent),null,{timeout:300000});
         assert.notEqual(await el('vmaf-strip').getAttribute('data-state'),'error',await text('vmaf-status'));
     } finally {clearInterval(timer);}
-    assert.match(await text('report-sound'),/Audio measured · A \+ B/);
+    await el('report-sound').filter({hasText:/Audio measured · A \+ B/}).waitFor({state:'attached',timeout:35000});
     assert.match(await text('report-quality'),/VMAF · A [1-9]\d*\/240 · B [1-9]\d*\/240 scored/);
     assert.deepEqual(await moduleNames(),['demo-compressed.js','demo-master.js']);
     console.log('Default reel',await text('count'),await text('report-sound'),await text('report-quality'));
