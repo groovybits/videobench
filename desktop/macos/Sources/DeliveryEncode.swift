@@ -14,7 +14,7 @@ struct DeliveryEncode {
             case VMAFJob.Failure.cancelled: return "Delivery cancelled."
             case VMAFJob.Failure.timeout: return "Delivery timed out. Try a shorter interval."
             case VMAFJob.Failure.missing: return "Install Homebrew FFmpeg on this Mac to encode a delivery."
-            case Failure.deckFormat: return "Choose a progressive MP4, MOV or supported HLS package to review on B. Other formats can go to a folder."
+            case Failure.deckFormat: return "Choose a progressive MP4, MOV, supported HLS package or H.264 MPEG-TS to review on B. Other formats can go to a folder."
             case Failure.deckLimit: return "The delivery and any playback copy for B exceed 48 MiB total. Shorten the trim, lower the bitrate or use Encode to folder."
             case is PlaybackCopy.Failure: return "Could not prepare a verified AV1 playback copy. Check FFprobe and libx264, or use Encode to folder."
             case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
@@ -71,13 +71,14 @@ struct DeliveryEncode {
         (file == "output.mov" || file == "output.mp4") && playableRecipe
     }
 
-    // HLS always uses the folder picker. Only a stream copy of the written
-    // rendition can become B. The package itself never crosses the bridge.
-    var supportsHLSReview: Bool {
-        guard file == "output.m3u8", playableRecipe else { return false }
-        switch (option("-c:v"), option("-hls_segment_type")) {
-        case ("libx264", "mpegts"), ("libx265", "fmp4"): return true
-        default: return false
+    // Save the delivery in its own folder. Only a stream copy of the
+    // newly written media can cross the bridge to B.
+    var reviewKind: String? {
+        guard playableRecipe else { return nil }
+        switch (file, option("-c:v"), option("-hls_segment_type")) {
+        case ("output.m3u8", "libx264", "mpegts"), ("output.m3u8", "libx265", "fmp4"): return "hls"
+        case ("output.ts", "libx264", nil): return "ts"
+        default: return nil
         }
     }
 
@@ -316,6 +317,8 @@ struct DeliveryEncode {
                 guard segments.count + 1 == names.count,
                       Set(segments) == Set(names).subtracting([file]) else { throw Failure.output }
                 parts = segments.map { path.appendingPathComponent($0) }
+            } else if file == "output.ts" {
+                parts = [path.appendingPathComponent(file)]
             }
             verified = snapshot
         }
@@ -397,14 +400,15 @@ struct DeliveryEncode {
 
     // Publish only after the owner has checked the active job and deck A.
     // A successful export survives a local playback or size limitation.
-    func prepareHLSReview(master: Pick, parent: URL, task: VMAFJob) throws -> (Staged, Replacement?, [String:Any]?) {
-        guard supportsHLSReview else { throw Failure.deckFormat }
+    func prepareReview(master: Pick, parent: URL, task: VMAFJob) throws -> (Staged, Replacement?, [String:Any]?) {
+        guard let kind = reviewKind else { throw Failure.deckFormat }
         let package = try run(master: master, parent: parent, task: task)
         let fragmented = option("-hls_segment_type") == "fmp4"
-        guard package.parts.first?.lastPathComponent == (fragmented ? "output-init.mp4" : "output-00000.ts")
+        let first = kind == "ts" ? "output.ts" : (fragmented ? "output-init.mp4" : "output-00000.ts")
+        guard package.parts.first?.lastPathComponent == first
         else { throw Failure.output }
         do {
-            let name = "VideoBench-HLS-Review-" + UUID().uuidString + ".mp4"
+            let name = "VideoBench-" + kind.uppercased() + "-Review-" + UUID().uuidString + ".mp4"
             let stage = try Staged(parent: FileManager.default.temporaryDirectory, file: name)
             try Self.remuxReview(parts: package.parts, fragmented: fragmented,
                                  destination: stage.path.appendingPathComponent(name), task: task)
@@ -486,7 +490,7 @@ struct DeliveryEncode {
 }
 
 extension DeliveryEncode {
-    // Only native, freshly staged HLS output enters this path. Never hand a
+    // Only native, freshly staged HLS or TS output enters this path. Never hand a
     // playlist or a segment URI to FFmpeg, even with a file-only whitelist.
     static func remuxReview(parts: [URL], fragmented: Bool, destination: URL, task: VMAFJob) throws {
         func privateFolder(_ url: URL) -> Bool {

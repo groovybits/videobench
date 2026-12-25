@@ -42,11 +42,12 @@ video_hash() {
     ffmpeg -nostdin -v error -xerror -protocol_whitelist file -i "$1" \
         -map 0:v:0 -fps_mode passthrough -f hash -
 }
-for review in "$tmp"/hls-*.mp4; do
+for review in "$tmp"/hls-*.mp4 "$tmp"/ts-*.mp4; do
     parent=${review%.mp4}
     set -- "$parent"/VideoBench\ Delivery*
     test "$#" -eq 1
     case "${parent##*/}" in
+        ts-h264-*) codec=h264; media="$1/output.ts" ;;
         hls-h264-*) codec=h264; media="$parent.ts"
             cat "$1"/output-*.ts > "$media" ;;
         hls-hevc-*) codec=hevc; media="$parent.fmp4"
@@ -70,5 +71,5 @@ aac,48000,2"
     original=$(video_hash "$media")
     copy=$(video_hash "$review")
     test -n "$original" && test "$original" = "$copy"
-    echo "PASS ${review##*/} streams match the generated HLS segments"
+    echo "PASS ${review##*/} streams match the generated delivery"
 done

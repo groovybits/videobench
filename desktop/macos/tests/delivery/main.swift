@@ -147,34 +147,43 @@ let deinterlaced = try recipe(["scan":"deinterlace", "codec":"hevc", "pixel":"yu
 precondition(deinterlaced.supportsDeckB)
 print("PASS folder-only profiles and interlace rejected before a deck encode")
 
-for options in [["container":"mp4"], ["container":"ts"], ["container":"hls","scan":"tff","fps":"25"],
+for options in [["container":"mp4"], ["container":"ts","scan":"tff","fps":"25"],
+                ["container":"ts","audio":"ac3"], ["container":"ts","audio":"mp2"],
+                ["container":"ts","codec":"hevc"], ["container":"ts","codec":"mpeg2"],
+                ["container":"ts","pixel":"yuv420p10le"], ["container":"hls","scan":"tff","fps":"25"],
                 ["container":"hls","pixel":"yuv420p10le"], ["container":"hls","codec":"hevc","pixel":"yuv422p"]] {
     let unsupported = try recipe(options)
-    precondition(!unsupported.supportsHLSReview)
+    precondition(unsupported.reviewKind == nil)
     do {
-        _ = try unsupported.prepareHLSReview(master:master, parent:temp, task:VMAFJob())
-        fatalError("Unexpected HLS review format")
+        _ = try unsupported.prepareReview(master:master, parent:temp, task:VMAFJob())
+        fatalError("Unexpected delivery review format")
     } catch DeliveryEncode.Failure.deckFormat {}
 }
 
-func checkHLSReview(codec: String, audio: String) throws -> URL {
-    let plan = try recipe(["container":"hls","codec":codec,"audio":audio])
-    precondition(plan.supportsHLSReview && !plan.supportsDeckB)
-    let label = "hls-\(codec)-\(audio)"
+func checkReview(kind: String, codec: String, audio: String) throws -> URL {
+    let plan = try recipe(["container":kind,"codec":codec,"audio":audio])
+    precondition(plan.reviewKind == kind && !plan.supportsDeckB)
+    let label = "\(kind)-\(codec)-\(audio)"
     let parent = temp.appendingPathComponent(label, isDirectory:true)
     try FileManager.default.createDirectory(at:parent, withIntermediateDirectories:false)
     var selected: Pick?
     let movie: URL
     do {
-        let (stage, proposal, data) = try plan.prepareHLSReview(master:master, parent:parent, task:VMAFJob())
+        let (stage, proposal, data) = try plan.prepareReview(master:master, parent:parent, task:VMAFJob())
         guard let grant = proposal, let payload = data else { fatalError("Missing review for \(label)") }
         let delivered = try stage.publish()
-        try checkVOD(delivered, parent:parent, hevc:codec == "hevc")
+        if kind == "ts" {
+            let folder = parent.appendingPathComponent(delivered["folder"] as! String)
+            let files = try FileManager.default.contentsOfDirectory(atPath:folder.path)
+            precondition(files == ["output.ts"] && delivered["file"] as? String == "output.ts" && delivered["files"] as? Int == 1)
+        } else {
+            try checkVOD(delivered, parent:parent, hevc:codec == "hevc")
+        }
         let entries = try FileManager.default.contentsOfDirectory(atPath:parent.path)
         precondition(entries == [delivered["folder"] as! String] && (try? stage.publish()) == nil)
         movie = grant.file.url
         let name = payload["name"] as! String
-        let prefix = "VideoBench-HLS-Review-"
+        let prefix = "VideoBench-" + kind.uppercased() + "-Review-"
         precondition(name.hasPrefix(prefix) && name.hasSuffix(".mp4") && name == movie.lastPathComponent)
         precondition(UUID(uuidString:String(name.dropFirst(prefix.count).dropLast(4))) != nil)
         precondition(Set(payload.keys) == ["name","modified","size","mime","base64"])
@@ -207,11 +216,11 @@ func checkHLSReview(codec: String, audio: String) throws -> URL {
     return movie
 }
 
-for codec in ["h264","hevc"] where codec == "h264" || report.encoders.contains("libx265") {
+for (kind,codec) in [("ts","h264"),("hls","h264"),("hls","hevc")] where codec == "h264" || report.encoders.contains("libx265") {
     for audio in ["aac","none"] {
-        let movie = try checkHLSReview(codec:codec, audio:audio)
+        let movie = try checkReview(kind:kind, codec:codec, audio:audio)
         precondition(!FileManager.default.fileExists(atPath:movie.path))
-        print("PASS HLS VOD folder, B grant, 72 frames and private cleanup",codec,audio)
+        print("PASS delivery folder, B grant, 72 frames and private cleanup",kind,codec,audio)
     }
 }
 

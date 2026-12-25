@@ -57,7 +57,10 @@ func testDelivery(_ master: Pick) throws {
         expectRefusal("invalid delivery \(value)") { _ = try Tape.reopen(folder,progress:progress()) }
     }
     try refuse(NSNull())
-    for (key,value) in [("version",2),("preset",-1),("preset",13),("preset",0.5),
+    for preset in 13...15 {
+        check(Tape.Delivery(version:1, preset:preset, values:delivery.values).valid, "appended delivery preset")
+    }
+    for (key,value) in [("version",2),("preset",-1),("preset",16),("preset",0.5),
                         ("command","ffmpeg"),("values",[:])] as [(String,Any)] {
         var changed = draft
         changed[key] = value
