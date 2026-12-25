@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-n9fPuK8JMVzvtZZWihAjqOSK3P9UWvBPI6XVRvd80CY='; style-src 'sha256-r2eXyA2ovzsXczGzPkNJfd+gqouZ84Yc7bW3iPclz1A='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-UznFMeYIbQojsHC0n/Xce8nQXYlPtKudCUmMrcEDEow='; style-src 'sha256-lD1frOGUPqF93pr1bz4noIcQ6DFxvAYM7DmQrxB4X7g='">
 <title>Share a comparison · VideoBench · Ensomnia Labs</title>
 <meta name="description" content="Turn a VideoBench CSV into a picture timing chart, a PNG and a post you can share. Try the built-in example. Your video stays on your device.">
 <link rel="canonical" href="https://ensomnia.net/lab/share/">
@@ -62,7 +62,9 @@ input[type=checkbox]{accent-color:var(--mint);width:18px;height:18px;flex:none;m
 .check{display:flex;align-items:center;gap:9px;margin:12px 0}
 small,.fine{font-size:14px;color:var(--muted);display:block;line-height:1.5}
 #options{padding:14px 0 4px;border-top:1px solid var(--line);margin:18px 0 14px}
-#copyPost{width:100%;margin-bottom:9px}
+#copyActions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:9px}
+#copyActions button{flex:1 0 auto}
+#copyMedia{font-size:14px;padding-inline:12px}
 #status,#feedback{color:var(--mint);font-weight:600;margin-top:10px}
 #status:empty,#feedback:empty{margin:0}
 #error,#warnings,#mediaError,#postError{color:var(--amber);font-weight:600}
@@ -106,7 +108,7 @@ footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
       <span class="fine">Up to 8 MiB · 16,000 pairs</span>
     </div>
     <details id="clip-help"><summary>Want to share a video instead?</summary>
-      <p>In the original VideoBench window, choose <b>Report → Annotated MP4</b>. Pick an A/B wipe, set the split and choose a format. Review the silent copy before attaching it to your post. The CSV contains numbers only.</p>
+      <p>In the original VideoBench window, choose <b>Report → Annotated MP4</b>. Pick an A/B wipe, set the split and choose a format. Sound and burned-in captions start off. Check your choices and watch the saved copy before attaching it to your post. The CSV contains numbers only.</p>
     </details>
   </div>
   <div id="readonly" hidden>
@@ -144,14 +146,18 @@ footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
         </div>
       </details>
       <div id="options">
-        <label class="check"><input type="checkbox" id="includeResult"> Include the result link</label>
+        <label class="check"><input type="checkbox" id="includeResult" aria-describedby="resultHint"> Include the result link</label>
+        <p class="fine" id="resultHint">The draft starts with measurements even without a result link. Anyone with the result link can view the chart. Changing media permissions won’t recall copied text or disable that link.</p>
         <label class="check"><input type="checkbox" id="recreate"> Add steps to repeat in VideoBench</label>
       </div>
       <label for="media"><b>Media link</b> · optional</label>
       <input type="url" id="media" autocomplete="off" spellcheck="false" placeholder="https://…" aria-describedby="mediaHint mediaError">
       <p id="mediaError" role="alert" hidden></p>
       <p class="fine" id="mediaHint">Use an HTTPS viewing link from Drive, S3, MinIO or your own service. Check who can open it before posting. This page only copies text and cannot check permissions. Keep private paths, keys and temporary links out of posts.</p>
-      <button class="primary" id="copyPost">Copy post</button>
+      <div id="copyActions">
+        <button id="copyMedia" aria-describedby="mediaHint mediaError" disabled>Copy media link only</button>
+        <button class="primary" id="copyPost">Copy post</button>
+      </div>
       <p id="feedback" role="status"></p>
       <small>Review the text, paste it into your social app and attach the PNG if you like. You decide when to publish.</small>
     </section>
@@ -349,6 +355,7 @@ function reset(readOnly) {
     $('result').hidden = $('error').hidden = $('mediaError').hidden = $('postError').hidden = true;
     $('post').removeAttribute('aria-invalid');
     $('media').removeAttribute('aria-invalid');
+    $('copyMedia').disabled = true;
     $('copyPost').disabled = false;
     return generation;
 }
@@ -413,7 +420,7 @@ $('csv').onchange = async () => {
     }
 };
 
-// Media stays in the draft. Never request or resolve a user-provided link.
+// Never request or resolve a user-provided link.
 function viewLink(text) {
     if (!text) return '';
     check(text.length <= 2048 && /^https:\/\/[^/\\?#\s@]+(?:\/|$)/i.test(text) &&
@@ -428,21 +435,27 @@ function viewLink(text) {
         (drive && /^\?usp=(sharing|drive_link)$/.test(url.search))));
     return text;
 }
-function draftLinks() {
-    const links = [];
-    if ($('includeResult').checked) links.push('View the result ' + resultLink(active));
-    if ($('recreate').checked) links.push(active === example ?
-        'Try it in Test Signals → Quick test card → Run reel at ' + player + '#signals' :
-        'Load the same clips in A and B with the same starts, length and settings at ' + player);
+function validateMedia() {
+    let link = '';
     try {
-        const link = viewLink($('media').value.trim());
-        if (link) links.push('View media ' + link);
+        link = viewLink($('media').value.trim());
         $('mediaError').hidden = true;
     } catch {
         $('mediaError').textContent = 'Choose an HTTPS view link without a login, access parameters or a fragment. Keep signed links private.';
         $('mediaError').hidden = false;
     }
     $('media').setAttribute('aria-invalid', String(!$('mediaError').hidden));
+    $('copyMedia').disabled = !link;
+    return link;
+}
+function draftLinks() {
+    const links = [];
+    if ($('includeResult').checked) links.push('View the result ' + resultLink(active));
+    if ($('recreate').checked) links.push(active === example ?
+        'Try it in Test Signals → Quick test card → Run reel at ' + player + '#signals' :
+        'Load the same clips in A and B with the same starts, length and settings at ' + player);
+    const link = validateMedia();
+    if (link) links.push('View media ' + link);
     return links;
 }
 // Only the exact generated lines may carry links. Check the actual draft
@@ -571,6 +584,12 @@ async function copy(text, id, message) {
     }
 }
 $('copyLink').onclick = () => copy(resultLink(active), 'status', 'Result link copied.');
+$('copyMedia').onclick = () => {
+    if (!active || $('editor').hidden) return;
+    const link = validateMedia();
+    if (link) copy(link, 'feedback', 'Media link copied.');
+    else clearFeedback();
+};
 $('copyPost').onclick = () => {
     clearFeedback();
     if (active && !$('editor').hidden && validatePost()) {

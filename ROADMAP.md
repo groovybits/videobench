@@ -4,11 +4,11 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.10](CHANGELOG.md#videobench-0710--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Keep the original transport stream, review a playable copy on B and save the framing with your tape. The packaged suite stays at 0.7.0.
+**[VideoBench 0.7.11](CHANGELOG.md#videobench-0711--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Select the sound and text for a review clip or share just its viewing link. The packaged suite stays at 0.7.0.
 
 ## What remains for 0.8.0
 
-1. Verify the complete sharing workflow with generated media, including sound, captions, restored settings and recipient access. The [offline access check](tests/sharing/check_minio_access.py) covers a generated chart in disposable storage.
+1. Verify the sharing workflow end to end with a saved comparison and a separate recipient. Keep access to media and results distinct. The [offline access check](tests/sharing/check_minio_access.py) covers a generated chart in disposable storage.
 2. Verify rate review alongside the delivery checks. Keep repeated pictures out of quality averages.
 3. Align encoder choices across the player, command line and workers. Check the selected program and review more outputs on B.
 4. Follow one program from MPEG-TS through adaptive HLS and back. Check timing, audio, captions, teletext and cues through quality changes.
@@ -91,6 +91,10 @@ The [review export](SHARING.md#share-a-video-or-a-chart) can fit or center crop 
 ### VideoBench 0.7.10 · Recording and review
 
 Save progressive H.264 MPEG-TS and compare a stream copy on B. A camera interruption can leave a partial recording for review. Keep annotated clip settings with a matching A/B tape. The [post editor](SHARING.md#optional-help-with-the-opening-line) can ask an available on-device model for an opening question after you choose to share three measurements with it.
+
+### VideoBench 0.7.11 · Review sound, captions and sharing
+
+Choose one tape for sound and either tape for captions or teletext in [Annotated MP4](SHARING.md#share-a-video-or-a-chart). Each export starts silent with text off. **Copy media link only** leaves the post and measurements out of the clipboard. See [sharing and access](SHARING.md).
 
 <a id="available-now"></a>
 

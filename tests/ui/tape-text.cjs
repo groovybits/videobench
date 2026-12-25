@@ -103,6 +103,22 @@ require('./local-player.cjs')(async(p,file)=>{
             .reduce((n,v,j)=>n+(Math.abs(v-off[frame*pixels+j])>60),0));
         assert(Math.max(...changes.slice(0,15))<10 && Math.min(...changes.slice(15))>10,changes.join(','));
         console.log('PASS 30 decoded pictures, B burn-in starts on picture 16, silent H.264 only');
+        const sound=q('copy-sound');
+        assert.equal(await sound.inputValue(),'');
+        await sound.selectOption('a');
+        await burn.selectOption('b');
+        await click('copy-build');
+        await p.waitForFunction(()=>!document.querySelector('#copy-save').hidden ||
+            document.querySelector('#copy-status').textContent.includes('stopped'));
+        assert(await q('copy-save').isVisible(),await text('copy-status'));
+        const both=await save('copy-save');
+        const tracks=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams',both])).streams;
+        assert.deepEqual(tracks.map(t=>t.codec_name),['h264','aac']);
+        assert.equal(Number(tracks[0].duration),1);
+        assert(Number(tracks[1].start_time)>=0 && Number(tracks[1].start_time)<0.022);
+        assert(Number(tracks[1].duration)>0.95 && Number(tracks[1].duration)<=1);
+        console.log('PASS selected TS sound on A with text from B');
+        await sound.selectOption('');
     }
     await burn.selectOption('a');
     await q('copy-view').selectOption('b');

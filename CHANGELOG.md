@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.7.11 · Perception Studio 0.7.0
+
+- In [Report → Annotated MP4](SHARING.md#share-a-video-or-a-chart), choose sound from A or B and optionally burn in the selected captions or teletext. The two choices are independent and start off each time. Sound needs a continuous local excerpt with one compatible AAC-LC track. Only complete packets inside the excerpt are copied.
+- Use **Copy media link only** on the [comparison card](https://ensomnia.net/lab/share/) to share the viewing URL without the post or measurement chart. Check the recipient's access at the storage provider. Removing media access cannot retract separate result links or copied measurements.
+- A new frame rate conversion check verifies that reviewing repeats preserves a known missing picture, the scored pairs and both CSV exports.
+
 ## VideoBench 0.7.10 · Perception Studio 0.7.0
 
 - Keep the H.264 transport stream and [review its pictures on B](ENCODER-PLAN.md#delivery-editor). Mac saves the TS and checks an MP4 stream copy. In the browser, prepare a local FFmpeg command and load the finished MP4. This path supports progressive 8-bit 4:2:0 AVC with AAC or no audio.
