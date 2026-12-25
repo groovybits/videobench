@@ -1,9 +1,11 @@
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 import subprocess
 import sys
 from suite_members import release_stage, repositories
+from suite import check_tag, promote_latest
 
 
 class SuiteMembers(unittest.TestCase):
@@ -34,6 +36,35 @@ class SuiteMembers(unittest.TestCase):
             repositories('0.2.0-beta.7')
         for version in ('0.2.0-beta.8', '0.2.0-beta.8.1', '0.2.0-beta.14', '0.2.0-rc.1', '0.2.0'):
             self.assertEqual(set(repositories(version)), {'core', 'filter', 'gallery', 'videobench'})
+
+    @patch('suite.git')
+    def test_release_branches(self, git):
+        spec = {'tag': 'suite-v0.7.3', 'version': '0.7.3', 'stage': 'stable'}
+        for branch in ('main', 'release/0.7'):
+            git.return_value = 'refs/remotes/origin/' + branch
+            check_tag(spec, spec['tag'])
+            self.assertIn('--contains', git.call_args.args)
+            self.assertIn('HEAD', git.call_args.args)
+        for branch in ('release/0.70', 'release/0.8', 'topic/example'):
+            git.return_value = 'refs/remotes/origin/' + branch
+            with self.assertRaises(SystemExit):
+                check_tag(spec, spec['tag'])
+        git.return_value = 'refs/remotes/origin/main'
+        with self.assertRaises(SystemExit):
+            check_tag(spec, 'suite-v0.7.4')
+        with self.assertRaises(SystemExit):
+            check_tag({**spec, 'version': '0.7.4'}, spec['tag'])
+        with self.assertRaises(SystemExit):
+            check_tag({**spec, 'stage': 'rc'}, spec['tag'])
+
+    def test_latest_stays_on_newest_stable(self):
+        self.assertTrue(promote_latest('0.10.0', 'suite-v0.9.9'))
+        self.assertTrue(promote_latest('0.7.10', 'suite-v0.7.9'))
+        for candidate in ('0.6.20', '0.7.1', '0.7.2', '0.8.0-rc.1'):
+            self.assertFalse(promote_latest(candidate, 'suite-v0.7.2'))
+        for unknown in ('', 'other', 'suite-v0.7.0-rc.1'):
+            with self.assertRaises(SystemExit):
+                promote_latest('0.7.2', unknown)
 
     def test_native_tapedeck(self):
         self.assertEqual(repositories("0.2.0")["gallery"], "hls-video-gallery")

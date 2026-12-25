@@ -1,15 +1,35 @@
-name: Coordinated 0.7.0 release
+name: Coordinated suite release
 on:
   push:
-    tags: ['suite-v0.7.0']
+    tags: ['suite-v*']
 permissions:
   contents: read
 concurrency:
-  group: suite-${{ github.ref }}
+  # Compare and update Latest one release at a time across all lines.
+  group: videobench-suite-publication
   cancel-in-progress: false
 jobs:
+  verify:
+    if: >-
+      github.repository == 'groovybits/videobench' &&
+      github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify all coordinated source revisions and release assets
+        run: |
+          set -eu
+          python3 -IB tools/suite.py --check-tag "$GITHUB_REF_NAME"
+          python3 -B tools/verify.py
+          python3 -B tools/test_deploy_zip.py
+          python3 -B tools/suite.py --remote
+          docker compose -f compose.registry.yaml config -q
   release:
-    if: github.repository == 'groovybits/videobench'
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -19,14 +39,19 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Verify all coordinated source revisions and release assets
+      - name: Prepare release assets and choose the release channel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          test "$(jq -r .tag suite.json)" = "$GITHUB_REF_NAME"
-          python3 -B tools/verify.py
-          python3 -B tools/test_deploy_zip.py
-          python3 -B tools/suite.py --remote
-          docker compose -f compose.registry.yaml config -q
+          known=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "$GITHUB_REF_NAME" <<< "$known"; then
+            echo "Refusing to republish $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          promote=$(python3 -IB tools/suite.py --latest-tag "$latest")
+          echo "PROMOTE_LATEST=$promote" >> "$GITHUB_ENV"
           version=$(jq -r .version suite.json)
           git archive --format=zip --prefix=videobench/ -o "VideoBench-$version.zip" HEAD
           sha256sum "VideoBench-$version.zip" compose.registry.yaml suite.json > SHA256SUMS
@@ -51,6 +76,10 @@ jobs:
         run: |
           set -eu
           version=$(jq -r .version suite.json)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+          flags=("--latest=$PROMOTE_LATEST")
+          if [[ "$(jq -r .stage suite.json)" != stable ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" \
             --title "Ensomnia Labs Perception Studio $version" --notes-file RELEASE-NOTES.md \
             "VideoBench-$version.zip" suite.json compose.registry.yaml SHA256SUMS

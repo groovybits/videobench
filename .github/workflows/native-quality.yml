@@ -1,9 +1,9 @@
 name: Native SDR quality checks
 on:
   push:
-    branches: ['main']
+    branches: [main, 'release/*']
     tags: ['suite-v*', 'native-v*']
-    paths:
+    paths: &native_paths
       - 'tools/native/**'
       - 'matcher/framealign-*/regional/**'
       - 'matcher/framealign-*/chroma.rs'
@@ -12,11 +12,16 @@ on:
       - '.github/workflows/native-quality.yml'
       - '.dockerignore'
       - 'suite.json'
+  pull_request:
+    branches: [main, 'release/*']
+    paths: *native_paths
 permissions:
   contents: read
 jobs:
   native:
-    if: github.repository == 'groovybits/videobench' && !github.event.deleted && (github.ref == 'refs/heads/main' || github.event.created)
+    if: >-
+      github.repository == 'groovybits/videobench' && !github.event.deleted &&
+      (github.ref_type != 'tag' || github.event.created)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -24,8 +29,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Require tagged commit on main
-        run: git merge-base --is-ancestor HEAD origin/main
+      - name: Check tag against the development or maintenance branch
+        if: github.ref_type == 'tag'
+        run: |
+          if [[ "$GITHUB_REF_NAME" == suite-v* ]]; then
+            python3 -IB tools/suite.py --check-tag "$GITHUB_REF_NAME"
+          else
+            git merge-base --is-ancestor HEAD origin/main
+          fi
       - name: Test native recovery and color timing against the vendored core
         run: |
           set -eu
