@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.7.7 · Perception Studio 0.7.0
+
+- Open stream info on either tape to see Matroska and WebM tracks. Declared bitrates are labeled **tagged**. The Streams panel keeps them separate from measured MP4 and MOV track averages.
+- In Mac build 23.7, choose **Record → Advanced** to send an 8-bit AV1 MP4 to B with AAC or no audio. If the Mac needs an H.264 playback copy, VideoBench checks timing and retains the original AV1 for Save, TapeDeck and VMAF. The combined limit is 48 MiB. Browser recording stays on H.264.
+- Compare caption services, teletext pages and clears in a local TS export or a continuous set of HLS transport segments. See [caption delivery](transport/CAPTION-DELIVERY.md) for the command and supported inputs.
+- The suite and alignment engine remain at 0.7.0.
+
 ## VideoBench 0.7.6 · Perception Studio 0.7.0
 
 - Step through captions on A and B without moving the timeline as cues appear, clear or wait for the picture to decode. The overlay includes a readable transcript for CEA-608 and CEA-708.
