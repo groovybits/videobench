@@ -4,7 +4,7 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.7](CHANGELOG.md#videobench-077--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Compare caption services and track rates or choose from 13 Test Signals. The packaged suite stays at 0.7.0.
+**[VideoBench 0.7.8](CHANGELOG.md#videobench-078--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Record a take on either deck, compare the pictures and export a short review clip. The packaged suite stays at 0.7.0.
 
 ## What remains for 0.8.0
 
@@ -78,7 +78,9 @@ Open **Service check** below the transcript to compare wording, clears and missi
 
 Mac build 23.7 can review one supported HLS rendition on B or record an 8-bit AV1 MP4. When playback requires an H.264 copy, TapeDeck and VMAF keep the AV1 original.
 
-### VideoBench 0.7.8 · Review video in development
+### VideoBench 0.7.8 · Camera recordings and review clips
+
+On a phone, stop the recording and choose **Use recording on A** or **Use recording on B**. The controls stay visible below the preview. If the browser can read a finished MP4’s dimensions and duration, you can use it before the first preview frame appears. If the preview fails, choose **Retry preview** or **Save clip** to keep a copy.
 
 The [review export](SHARING.md#share-a-video-or-a-chart) can fit or center crop the preview, adjust the wipe independently, and limit an excerpt to a chosen duration. Choose a wide, square or vertical frame. The copy is silent and has no caption track. Keep both tapes private by sharing only the timing chart when pictures are unnecessary.
 
@@ -154,7 +156,7 @@ Keep the starter set available immediately. Show size, duration, format and reso
 
 ### Camera and screen inputs in 0.8.0
 
-**Available in supported browsers since 0.7.5** · Open **Tuner** on A or B. Pick a camera, window, tab or screen where the browser supports it. For sound, select the microphone or shared audio before **Start preview**. Give the browser permission, check the picture, then press **Record**. Press **Stop** to release the input and review the clip. **Save clip** keeps a local copy. **Load on A** or **Load on B** replaces that tape. Cancel keeps the previous tape.
+**Available in supported browsers since 0.7.5** · Open **Tuner** on A or B. Pick a camera, window, tab or screen where the browser supports it. For sound, select the microphone or shared audio before **Start preview**. Give the browser permission, check the picture, then press **Record**. Press **Stop** to release the input and review the clip. **Save clip** keeps a local copy. Choose **Use recording on A** or **Use recording on B** to replace that tape. **Analyze on load** starts the analysis automatically when enabled. **Discard** leaves the tape unchanged and drops the unsaved recording.
 
 Use a secure origin. The recorder uses memory and stops near 256 MiB. The browser chooses a supported recording format. Playback and comparison depend on local decoding. A playable recording may still require a conversion before VMAF. On Mac, use **Camera** for a local recording. The native phone app remains planned.
 
