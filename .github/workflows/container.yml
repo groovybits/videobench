@@ -12,6 +12,8 @@ on:
       - 'tools/verify.py'
       - 'tools/*queue*.py'
       - 'tools/encode-variants.py'
+      - 'tools/package-variants.py'
+      - 'tools/delivery_*.py'
       - 'tools/framealign-lab'
       - 'tools/udp_signal.py'
       - 'tools/live-sample/**'
@@ -65,6 +67,17 @@ jobs:
           docker compose down
           VIDEOBENCH_JOBS=2 VIDEOBENCH_PORT=18763 docker compose up -d
           python3 -B tests/queue/container.py --jobs 2 --port 18763
+      - name: Check offline HLS and transport outputs in the worker image
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --no-healthcheck \
+            --security-opt no-new-privileges --pids-limit 192 -m 768m \
+            --tmpfs /tmp:rw,nosuid,nodev,noexec,size=96m \
+            -v "$PWD/tests/queue:/app/tests/queue:ro" --entrypoint /bin/sh \
+            localhost/ensomnia-videobench:local -ec '
+              /bin/sh /opt/live/receiver.sh package --help
+              python3 -IB tests/queue/delivery_sources.py
+              python3 -IB tests/queue/delivery_playlist.py
+              python3 -IB tests/queue/package_delivery.py'
       - name: Check bundled SRT, UDP and RTP using only loopback
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --no-healthcheck \

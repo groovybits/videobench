@@ -111,7 +111,9 @@ ffprobe -v error -show_format -show_programs -show_streams -of json master.mp4
 
 ## 0.8.0 · Broadcast and streaming delivery
 
-Add [phone cameras, webcams and screen recording on either tuner](ROADMAP.md#camera-and-screen-inputs-in-080) for local clips. Extend single-rendition HLS and single-service MPEG-TS output to aligned adaptive delivery. Check HLS and DASH playback, rendition switches and clock continuity.
+**Available from source** · [Package a completed queue or sweep](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) as adaptive HLS VOD and a continuous MPEG-TS file per rendition. The CLI and worker image check H.264 and optional AAC packet times before writing the master. Keep the original MP4s for review.
+
+**Next** · Bring this workflow into the delivery editor. Check HLS and DASH playback, rendition switches and clock continuity. Keep [phone cameras, webcams and screen recording](ROADMAP.md#camera-and-screen-inputs-in-080) available as local sources where supported.
 
 Build profiles for a single service, a multiplex and adaptive HLS. Keep separate services distinct. A set of bitrate variants represents the same program. Preserve language choices, accessible audio and captions. Configure TS service IDs, PMT and elementary PIDs, PCR source and repetition, PSI intervals, mux rate and stuffing. For HLS expose rendition ladders, aligned random access points, segment time, TS or fragmented MP4 segments, alternate tracks, cue mapping and discontinuities.
 

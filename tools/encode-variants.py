@@ -307,6 +307,25 @@ def local_movie(source):
     return source
 
 
+def source_packet_duration(master):
+    # Some FFmpeg builds leave the last MP4 sample at zero duration after
+    # setpts. This shortens the video by one picture and rejects valid AAC.
+    # Only supply a duration for a complete, proven constant-rate grid.
+    rate = Fraction(master['r_frame_rate'])
+    pts = master['window_pts_us']
+    if not 1 <= rate <= 240 or len(pts) < 2:
+        return []
+    ticks = 1 / (rate * Fraction(master['time_base']))
+    if ticks.denominator != 1:
+        return []
+    num, den = rate.numerator, rate.denominator
+    if any(abs(t * num - i * 1_000_000 * den) > num
+           for i, t in enumerate([*pts, master['window_duration_us']])):
+        return []
+    # Explicitly preserve both timestamps, including reordered B-pictures.
+    return ['-bsf:v', f'setts=pts=PTS:dts=DTS:duration={ticks.numerator}']
+
+
 def audio_options(spec, master):
     if not spec.audio_kbps:
         return ['-an']
@@ -463,7 +482,7 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
                 '-map_metadata', '-1', '-map_metadata:s:v', '-1', '-map_chapters', '-1',
                 '-vf', filters, '-fps_mode', 'passthrough',
                 '-enc_time_base:v', 'filter' if spec.fps else 'demux',
-                *(['-frames:v', str(MAX_PICTURES + 1)] if spec.fps else []),
+                *(['-frames:v', str(MAX_PICTURES + 1)] if spec.fps else source_packet_duration(master)),
                 '-c:v', spec.codec, '-threads:v', '1', '-pix_fmt', spec.pixel_format,
                 *encoder_args,
                 *rate_args, '-preset', spec.preset, *(['-g', str(gop)] if gop else []),

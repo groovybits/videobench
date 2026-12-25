@@ -59,6 +59,42 @@ Wait for both workers to exit or check progress from a second terminal. Keep the
 
 After export, open **VideoBench → TapeDeck → Open folder…** and select `restored/run01` (or your output directory and run ID). [Switch encodes on deck B](QUEUE-TAPE.md#switch-encodes-in-the-browser) without building separate review folders.
 
+## Make adaptive HLS and transport streams together
+
+Use one set of encodes for a streaming player and a transport analyzer. Each rendition gets a continuous single-program MPEG transport stream and a segmented HLS playlist. The packager copies the encoded video and audio into both formats without another quality loss. The MP4s stay available for comparison on deck B.
+
+Start with a 16:9 SDR movie with sound. This example uses 24 frames per second and a maximum group of 48 frames, so the encoder can supply a keyframe roughly every two seconds.
+
+```sh
+python3 -IB tools/encode-variants.py master.mp4 ladder --seconds end \
+  --variant 21:fast:48:0:libx264:yuv420p:1280x720:24:128 \
+  --variant 24:fast:48:0:libx264:yuv420p:640x360:24:128
+python3 -IB tools/package-variants.py --sweep ladder --output delivery --segment-seconds 2
+```
+
+For a silent source omit the final `:128` on both lines. For an existing completed queue, use one of the following commands instead. Wait for all workers to exit. Choose an unused folder outside the job directory.
+
+```sh
+python3 -IB tools/package-variants.py --queue run01 --output delivery
+docker compose -f compose.workers.yaml run --rm control package --queue /jobs/run01 --output /output/delivery
+```
+
+Open `delivery/master.m3u8` in a local HLS player. For the container example look under `restored/delivery/`. Pick `VB01.ts` or `VB02.ts` to inspect one rendition in VideoBench. The master lists measured peak and average segment rates, including transport overhead. Keep `receipt.json` with the files to check presentation counts, file sizes and SHA-256 hashes. Everything stays on disk.
+
+To recover a particular rendition from its own segments, run this in the generated directory. Use only playlists you just created.
+
+```sh
+ffmpeg -nostdin -n -protocol_whitelist file -copyts -i VB01/index.m3u8 \
+  -map 0:v:0 -map '0:a:0?' -c copy -muxdelay 0 -mpegts_copyts 1 recovered.ts
+```
+
+### If switching is unavailable
+
+- Keep one source window and the same fixed frame rate, keyframe spacing, B-frame settings and sound layout across the set. A two-second target waits for a keyframe. If there is just one segment, shorten the GOP or use a longer clip.
+- The packager checks video and audio packet times against each input and compares the real cut points across renditions. A matching playlist duration alone can hide an audio gap. Both outputs add the same two seconds to the timestamps to allow for picture reordering and AAC priming.
+- Use one to six progressive H.264 SDR variants, 8-bit 4:2:0, up to 3840 × 2160 pixels or the portrait equivalent. Sound can be omitted or AAC-LC mono or stereo at 44.1 or 48 kHz. Each variant can span up to ten minutes, 512 MiB and 100,000 combined packets. The segment target accepts 1–10 seconds.
+- This offline workflow packages one program at several qualities. It does not recreate a multiplex, generate timed text or preserve separate caption, cue and metadata tracks from the original broadcast. Keep the original recording for those checks.
+
 ## Watch the workers in VideoBench
 
 To follow a local sweep from the browser, start the monitor **after** `init`. Pick one of these two routes.
