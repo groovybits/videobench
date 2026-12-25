@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // node tests/camera-input.mjs. In-memory fakes only. No devices or browser.
 import assert from 'node:assert/strict';
+import {getEventListeners} from 'node:events';
 import {createCapture,withWebmDuration} from '../lab/videobench/scopes.js';
 
 class Track extends EventTarget {
@@ -11,7 +12,9 @@ class Track extends EventTarget {
 }
 function fakeStream(audio=true) {
     const video=new Track(), sound=audio?[new Track()]:[];
-    return {getTracks:()=>[video,...sound],getAudioTracks:()=>sound,getVideoTracks:()=>[video]};
+    return Object.assign(new EventTarget(),{
+        getTracks:()=>[video,...sound],getAudioTracks:()=>sound,getVideoTracks:()=>[video]
+    });
 }
 class Recorder {
     static isTypeSupported(type) { return type==='video/mp4'; }
@@ -34,13 +37,13 @@ function fixture(ctor=Recorder) {
     function request(source,options) {
         return new Promise((resolve,reject)=>calls.push({source,options,resolve,reject}));
     }
-    const devices={
+    const devices=Object.assign(new EventTarget(),{
         getUserMedia:opts=>request('camera',opts),
         getDisplayMedia:opts=>request('display',opts)
-    };
+    });
     const controller=createCapture(r=>reports.push(r),{Recorder:ctor,devices,clock});
     assert.equal(calls.length,0);
-    return {controller,calls,timers,reports,latest:()=>reports.at(-1),
+    return {controller,calls,timers,reports,devices,latest:()=>reports.at(-1),
         async grant(source,audio=true,s=fakeStream(audio)) {
             const done=controller.preview(source,audio);
             calls.at(-1).resolve(s);
@@ -49,6 +52,8 @@ function fixture(ctor=Recorder) {
         },
         released(stream) {
             assert(stream.getTracks().every(t=>t.stops===1));
+            for (const t of stream.getTracks()) assert.equal(getEventListeners(t,'ended').length,0);
+            for (const event of ['inactive','removetrack']) assert.equal(getEventListeners(stream,event).length,0);
             assert.equal(timers.size,0);
         }
     };
@@ -99,6 +104,67 @@ function fixture(ctor=Recorder) {
     assert.match(file.name,/^screen-\d+\.mp4$/);
     assert.equal(file.type,'video/mp4');
     assert.equal(await file.text(),'start plus final bytes');
+}
+{
+    const f=fixture(), s=await f.grant('camera');
+    s.getVideoTracks()[0].readyState='ended'; // Some inputs do not fire track.ended.
+    f.devices.dispatchEvent(new Event('devicechange'));
+    assert.equal(f.latest().state,'error');
+    assert.match(f.latest().note,/preview/);
+    f.released(s);
+    assert.equal(getEventListeners(f.devices,'devicechange').length,0);
+    const next=await f.grant('environment',false);
+    s.dispatchEvent(new Event('inactive'));
+    assert.equal(f.latest().stream,next);
+    f.controller.cancel();
+    f.released(next);
+    assert.equal(getEventListeners(f.devices,'devicechange').length,0);
+}
+{
+    const f=fixture(), s=await f.grant('camera');
+    s.getVideoTracks()[0].readyState='ended';
+    f.controller.record();
+    assert.equal(f.latest().state,'error');
+    f.released(s);
+}
+for (const scenario of ['devicechange','removetrack','inactive','recorder-first','revoked']) {
+    const f=fixture(), s=await f.grant('camera'), microphone=s.getAudioTracks()[0];
+    f.controller.record();
+    const r=Recorder.latest;
+    f.devices.dispatchEvent(new Event('devicechange')); // Unrelated hotplug.
+    assert.equal(f.latest().state,'recording');
+    r.chunk('first');
+    if (scenario==='devicechange') {
+        microphone.readyState='ended';
+        f.devices.dispatchEvent(new Event('devicechange'));
+    } else if (scenario==='inactive' || scenario==='revoked') {
+        s.dispatchEvent(new Event('inactive'));
+    } else {
+        s.getAudioTracks().pop();
+        // The recorder may report the track change before the stream does.
+        if (scenario==='recorder-first') {
+            r.state='inactive';
+            r.onerror({error:{name:'InvalidModificationError'}});
+        }
+        s.dispatchEvent(new Event('removetrack'));
+    }
+    assert.equal(f.latest().state,'stopping',scenario);
+    assert.equal(microphone.stops,1);
+    assert.equal(getEventListeners(microphone,'ended').length,0);
+    assert.equal(getEventListeners(f.devices,'devicechange').length,0);
+    if (scenario==='revoked') {
+        r.onerror({error:{name:'SecurityError'}});
+        assert.equal(f.latest().state,'error');
+        assert.equal(f.controller.bytes,0);
+        assert(!f.reports.some(report=>report.file));
+        f.released(s);
+        continue;
+    }
+    r.chunk(' final');
+    r.onstop();
+    assert.equal(await f.latest().file.text(),'first final');
+    assert.match(f.latest().note,/partial/);
+    f.released(s);
 }
 for (const scenario of ['long','timeout','oversize','cancel','error','empty','restart','early','near-limit','oversized-final']) {
     const f=fixture(), s=await f.grant('camera'), c=f.controller;
@@ -187,4 +253,4 @@ for (const Broken of [class extends Recorder {static isTypeSupported(){return fa
         assert.equal(await withWebmDuration(make(damaged),1),null);
     }
 }
-console.log('PASS permission gating, stale grants, front/rear, audio opt-in, interrupted sharing, late chunks, bounded clips and cleanup.');
+console.log('PASS permission gating, stale grants, front/rear, audio opt-in, device changes, interrupted sharing, late chunks, bounded clips and cleanup.');
