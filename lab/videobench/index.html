@@ -1061,26 +1061,31 @@
 </dialog>
 <dialog id="camera-picker" aria-labelledby="camera-title">
   <h2 id="camera-title">Tuner</h2>
-  <label for="camera-source">Input</label>
-  <select id="camera-source">
-    <option value="camera">Default camera or webcam</option>
-    <option value="user">Front camera</option>
-    <option value="environment">Rear camera</option>
-    <option value="display">Screen, window or tab</option>
-  </select>
-  <label><input type="checkbox" id="camera-audio"> <span id="camera-sound">Include microphone</span></label>
-  <video id="camera-video" muted playsinline preload="auto" aria-label="Local preview" hidden></video>
-  <p id="camera-note" role="status"></p>
-  <p id="camera-elapsed"></p>
+  <div class="capture-body">
+    <div id="camera-settings">
+      <label for="camera-source">Input</label>
+      <select id="camera-source">
+        <option value="camera">Default camera or webcam</option>
+        <option value="user">Front camera</option>
+        <option value="environment">Rear camera</option>
+        <option value="display">Screen, window or tab</option>
+      </select>
+      <label><input type="checkbox" id="camera-audio"> <span id="camera-sound">Include microphone</span></label>
+    </div>
+    <video id="camera-video" muted playsinline preload="auto" aria-label="Local preview" hidden></video>
+    <p id="camera-note" role="status"></p>
+    <p id="camera-elapsed"></p>
+    <small id="camera-help">Clips stay on this device. Recording stops near 256 MiB. Using a recording replaces the selected tape.</small>
+  </div>
   <div class="capture-actions">
     <button type="button" class="key primary" id="camera-preview">Start preview</button>
     <button type="button" class="key primary" id="camera-record" hidden>Record</button>
     <button type="button" class="key" id="camera-stop" hidden>Stop</button>
-    <button type="button" class="key primary" id="camera-load" hidden>Load</button>
+    <button type="button" class="key primary" id="camera-load" hidden>Use recording</button>
+    <button type="button" class="key" id="camera-retry" hidden>Retry preview</button>
     <a id="camera-save" hidden>Save clip</a>
     <button type="button" class="key" id="camera-cancel">Cancel</button>
   </div>
-  <small>Clips stay on this device. Recording stops near 256 MiB. Loading replaces the selected tape. Cancel discards this take.</small>
 </dialog>
 <dialog id="hls-picker" aria-labelledby="hls-title">
   <h2 id="hls-title">Compare HLS variants</h2>

@@ -11,7 +11,7 @@ async function run() {
     const browser=apple ? await webkit.launch({executablePath:process.env.WEBKIT_PATH}) : await chromium.launch({executablePath:process.env.CHROME_PATH,
         args:['--disable-background-networking','--mute-audio','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND']});
     try {
-        const page=await browser.newPage({viewport:{width:1280,height:920},serviceWorkers:'block'});
+        const page=await browser.newPage({viewport:{width:1280,height:920},hasTouch:true,isMobile:true,serviceWorkers:'block'});
         const errors=[], root=join(__dirname,'../../lab'), origin='https://fixture.invalid';
         page.on('pageerror',e=>errors.push(e.message));
         await page.route('**/*',route=>{
@@ -37,8 +37,8 @@ async function run() {
                 test.calls.push({source,opts});
                 if (test.deny) throw new DOMException('Not allowed','NotAllowedError');
                 const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
-                canvas.width=320;
-                canvas.height=180;
+                canvas.width=test.portrait?180:320;
+                canvas.height=test.portrait?320:180;
                 const stream=canvas.captureStream(24);
                 let x=0;
                 const timer=setInterval(()=>{
@@ -185,6 +185,58 @@ async function run() {
         await q('camera-record').waitFor();
         await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
         await allReleased();
+        // Simulate a portrait phone that waits for Play before loadeddata.
+        // Check the visible tap targets before Playwright can scroll them.
+        await page.setViewportSize({width:320,height:568});
+        await page.goto(origin+'/videobench/index.html?mobile#phone');
+        await page.evaluate(()=>{
+            fixture.deny=false;
+            fixture.portrait=true;
+            document.getElementById('camera-video').addEventListener('loadeddata',e=>{
+                if (!e.target.srcObject) e.stopImmediatePropagation();
+            },true);
+        });
+        const tapVisible=async id=>{
+            const bounds=await q(id).evaluate(el=>{
+                const {left,top,right,bottom}=el.getBoundingClientRect();
+                const hit=document.elementFromPoint((left+right)/2,(top+bottom)/2);
+                return {left,top,right,bottom,visible:left>=0 && top>=0 && right<=innerWidth &&
+                    bottom<=innerHeight && el.contains(hit) && !el.disabled};
+            });
+            assert(bounds.visible,id+' '+JSON.stringify(bounds));
+        };
+        await click('tuner-b');
+        await q('camera-source').selectOption('environment');
+        await q('camera-preview').tap();
+        await q('camera-record').tap();
+        await page.waitForTimeout(1450);
+        await tapVisible('camera-stop');
+        await q('camera-stop').tap();
+        const usable=()=>page.waitForFunction(()=>!document.getElementById('camera-load').disabled);
+        await usable();
+        assert.equal(await text('camera-load'),'Use recording on B');
+        for (const [width,height] of [[320,568],[667,320],[390,664]]) {
+            await page.setViewportSize({width,height});
+            await tapVisible('camera-load');
+            await tapVisible('camera-save');
+            await tapVisible('camera-cancel');
+        }
+        const before=await text('name-b');
+        await q('camera-video').dispatchEvent('error');
+        await tapVisible('camera-retry');
+        await tapVisible('camera-save');
+        await q('camera-retry').tap();
+        await usable();
+        assert.equal(await text('name-b'),before);
+        assert(await page.evaluate(()=>fixture.calls.length===1 && fixture.clips[0]===fixture.clips.at(-1)));
+        await q('camera-load').tap();
+        await q('camera-picker').waitFor({state:'hidden'});
+        assert.match(await text('name-b'),/^camera-\d+\.mp4$/);
+        assert.equal(await text('name-a'),'Add original');
+        assert.match(await text('status'),/Analysis starts automatically/);
+        await allReleased();
+        console.log('PASS phone take · metadata only, visible actions, retry same clip and analyze on B.');
+        await page.setViewportSize({width:1280,height:920});
         // Bundled Apple shells use the same HTML. Network remains one click
         // away, even when the recorder is absent. The phone grants notes only.
         await page.addInitScript(()=>{

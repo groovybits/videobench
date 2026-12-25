@@ -6,7 +6,7 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
-import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio076';
+import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio078';
 import { mountPreview, prepareActivity } from './preview.js?v=studio075';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio077';
@@ -1693,7 +1693,7 @@ for (const side of sides) {
             openCamera(side,validSize,file=>{
                 if (desktop) acceptedTakes.add(file);
                 select(side,[file]);
-                if (desktop) queueMicrotask(previewOnLoad);
+                queueMicrotask(previewOnLoad);
             },desktop,available);
         };
     }

@@ -1251,10 +1251,14 @@ export function openCamera(side,validSize,load,desktop,available) {
     const start=el('preview'), record=el('record'), stop=el('stop'), use=el('load');
     const note=el('note'), save=el('save'), deck=side.toUpperCase();
     if (dialog.open) return;
-    let file, url, timer, transfer, committing=false;
+    const cancel=el('cancel'), retry=el('retry');
+    let file, url, timer, reviewTimer, transfer, committing=false;
     const capture=createCapture(show);
     function detach() {
         clearInterval(timer);
+        clearTimeout(reviewTimer);
+        retry.hidden=true;
+        retry.onclick=null;
         video.onloadedmetadata=video.onloadeddata=video.onerror=video.onseeked=null;
         video.pause();
         video.srcObject=null;
@@ -1273,41 +1277,65 @@ export function openCamera(side,validSize,load,desktop,available) {
         url=URL.createObjectURL(file);
         save.href=url;
         save.download=file.name;
+        const reviewURL=url;
+        const current=()=>file===clip && url===reviewURL;
+        const timed=()=>Number.isFinite(video.duration) && video.duration>0;
+        let settled=false;
+        note.textContent='Checking your recording…';
+        video.controls=true;
         function failed() {
-            if (file!==clip) return;
+            if (!current() || transfer) return;
+            clearTimeout(reviewTimer);
+            settled=true;
             video.onseeked=null;
-            use.disabled=true;
-            note.textContent='The player could not verify the clip. You can still save it locally.';
+            use.disabled=use.hidden=true;
+            retry.hidden=false;
+            note.textContent='Preview unavailable. Retry or save the clip. Your tape is unchanged.';
         }
-        video.onerror=failed;
-        video.onloadedmetadata=()=>{
-            knownAtMetadata=Number.isFinite(video.duration) && video.duration>0;
+        retry.onclick=()=>{
+            if (!current()) return;
+            detach();
+            use.hidden=false;
+            review(clip,text,probe);
+            // A tap can start decoding on phones that defer media preloading.
+            video.play().catch(()=>{});
         };
+        reviewTimer=setTimeout(failed,10000);
+        video.onerror=failed;
         function ready() {
-            if (!knownAtMetadata || !Number.isFinite(video.duration) || video.duration<=0) return failed();
-            video.controls=true;
+            if (!current() || settled) return;
+            if (!validSize(video,false) || !timed()) return failed();
+            clearTimeout(reviewTimer);
+            settled=true;
             note.textContent=text+' '+video.duration.toFixed(1)+' s · '+(file.size/MiB).toFixed(2)+' MiB';
             use.disabled=false;
         }
+        // A phone may defer loading the first picture until Play. A finished
+        // MP4 with the same dimensions and timing required by the deck can
+        // already be used. WebM still needs the streaming-header check below.
+        video.onloadedmetadata=()=>{
+            knownAtMetadata=timed();
+            if (clip.type==='video/mp4' && knownAtMetadata && validSize(video,false)) ready();
+        };
         // The browser can learn duration between loadedmetadata and loadeddata
         // on short WebM files. On reopening, the deck needs it at metadata time.
         // Check the streaming header even when no seek was necessary.
         const beyond=Number.MAX_SAFE_INTEGER/1e6;
         async function finalizeWebm() {
-            if (file!==clip) return;
+            if (!current() || settled) return;
             video.onseeked=null;
             if (!Number.isFinite(video.duration) || video.duration<=0 || video.duration>=beyond)
                 return failed();
             const fixed=await withWebmDuration(clip,video.duration).catch(()=>null);
-            if (file!==clip) return;
-            if (!fixed) return ready();
+            if (!current() || settled) return;
+            if (!fixed) return knownAtMetadata ? ready() : failed();
             detach();
             review(fixed,text+' WebM duration read from the recording.',false);
         }
         video.onloadeddata=()=>{
-            if (file!==clip) return;
+            if (!current() || settled) return;
             if (!validSize(video,false)) return failed();
-            if (!probe || clip.type!=='video/webm') return ready();
+            if (!probe || clip.type!=='video/webm') return knownAtMetadata ? ready() : failed();
             note.textContent='Checking the WebM timing…';
             if (video.duration!==Infinity) return void finalizeWebm();
             // Seek past EOF to scan the recording. Only use media duration,
@@ -1321,6 +1349,9 @@ export function openCamera(side,validSize,load,desktop,available) {
         if (state!=='recording') detach();
         const ready=state==='ready', locked=['request','recording','stopping'].includes(state);
         audio.disabled=source.disabled=locked||ready;
+        el('settings').hidden=el('help').hidden=ready || state==='stopping' || state==='recording';
+        cancel.textContent=ready || state==='recording' || state==='stopping' ? 'Discard' : 'Cancel';
+        if (ready) dialog.querySelector('.capture-body').scrollTop=0;
         start.hidden=locked||ready||state==='preview';
         record.hidden=state!=='preview';
         stop.hidden=state!=='recording';
@@ -1367,11 +1398,10 @@ export function openCamera(side,validSize,load,desktop,available) {
     source.onchange=()=>{audio.checked=false;reset();};
     audio.onchange=reset;
     el('title').textContent='Tuner · Deck '+deck;
-    use.textContent='Load on '+deck;
+    use.textContent='Use recording on '+deck;
     start.onclick=e=>{if (e.isTrusted) void capture.preview(source.value,audio.checked);};
     record.onclick=e=>{if (e.isTrusted) capture.record();};
     stop.onclick=()=>capture.stop();
-    const cancel=el('cancel');
     cancel.disabled=false;
     use.onclick=async event=>{
         if (!event.isTrusted || !file || use.disabled) return;
