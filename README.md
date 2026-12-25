@@ -12,6 +12,14 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 
 **[What changed in 0.4](CHANGELOG.md#perception-studio-040)** · On [210 evaluation cases](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md), the Rust CLI and the FFmpeg `framealign` filter found 1,029 more correct picture pairs. Coverage rose from 58.16% to 63.77%. Browser previews use thumbnails and can give different counts. [Check the 0.6.0 field workflows](ROADMAP.md#06--field-testing-and-everyday-reliability).
 
+## Find the same scene in two recordings
+
+Two stations air the same show. One takes a longer commercial break. Where does the program pick up again in each recording?
+
+The AWS Media Blog shows one way to answer that question in [Automatically compare two videos to find common content](https://aws.amazon.com/blogs/media/automatically-compare-two-videos-to-find-common-content/). Its example uses MediaLive, S3 and Lambda to compare sequences of sampled pictures. **For a quick check on your own computer**, [open VideoBench](https://ensomnia.net/lab/videobench/) and drop one recording on each deck. The comparison runs locally without an AWS account or a media upload. Use **Next gap** and the A/B wipe to see where the pictures line up again.
+
+[Try a two-second break with generated footage](EXPERIMENTS.md#find-a-break-in-a-program) or [run the whole player locally](INSTALL.md#run-the-player-in-a-container).
+
 ## Start at the decks
 
 * Load a master in A, then choose **Encode → Balanced → Encode to B** for an H.264 MP4. **Broadcast & streaming** holds the delivery presets. Open **Advanced settings** to change the quick copy.

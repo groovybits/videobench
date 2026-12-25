@@ -2,6 +2,26 @@
 
 **Light, sound, context.** Compare two copies in the player or run a saved recipe from the command line. Local files stay on your device.
 
+## Find a break in a program
+
+Suppose two recordings start together. At four seconds, one cuts to color bars for two seconds. Comparing both at the same clock time would make the rest of the show look different. The useful question is **which picture in B goes with the one at 4 seconds in A?**
+
+The AWS Media Blog article [Automatically compare two videos to find common content](https://aws.amazon.com/blogs/media/automatically-compare-two-videos-to-find-common-content/) describes a cloud implementation. It crops sampled pictures to the middle third to avoid station graphics and compares perceptual hashes over sliding windows. That design can monitor streams. For two local files, Perception Studio puts the comparison, both clocks and a visual check on one screen. FrameAlign uses its own matcher.
+
+**With your own recordings**, [open VideoBench](https://ensomnia.net/lab/videobench/), put the original on A and the other recording on B. Analysis starts on load by default. If you turned it off, choose **Analyze**. In **Report**, use **Next gap**, then step to the next matched pair. Drag the wipe across a moving edge and compare the clocks. A gap is a place to look. Browser sampling or an uncertain match can also leave pictures unpaired.
+
+**To reproduce a known break**, run these commands in an empty folder with FFmpeg, FFprobe, libx264 and the [FrameAlign CLI](https://github.com/groovybits/framealign) installed. The first two commands create the files you can drop on the decks. The last writes the native frame map.
+
+```sh
+ffmpeg -f lavfi -i testsrc2=d=10:s=480x270:r=24 -c:v libx264 -crf 18 program.mp4
+ffmpeg -i program.mp4 -f lavfi -i smptebars=s=480x270:r=24:d=2 \
+  -filter_complex "[0:v]split[first][last];[first]trim=end_frame=96,setpts=PTS-STARTPTS[a];[last]trim=start_frame=96,setpts=PTS-STARTPTS[b];[a][1:v][b]concat=n=3:v=1:a=0[v]" \
+  -map "[v]" -c:v libx264 -crf 24 airing.mp4
+framealign program.mp4 airing.mp4 -o report.json
+```
+
+**What to look for** · In our local run with FrameAlign 0.6.0, the picture at **4.000 s on A** matched **6.000 s on B**. The report paired all 240 program frames and left the 48 inserted frames on B unpaired. In the zero-based JSON map, the pairs jump from `[95, 95]` to `[96, 144]` in the first two columns. The browser preview can sample fewer pictures. These counts describe this example only.
+
 ## Share and collect ratings
 
 **Report → Your ratings** opens on matched local comparisons. Pick a category and tap a score. Wait for **Saved on this device**. Each tap is a vote. Undo and Clear ratings update the local history. On another preview, a vote follows both original frame times or stays in history without a new pair. The full file contents, deck order, analysis window and preparation settings identify the comparison.
