@@ -7,6 +7,18 @@ on:
 permissions:
   contents: read
 jobs:
+  archive:
+    if: github.repository == 'groovybits/videobench' && !github.event.repository.private
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build and inspect an unsigned iOS Release archive
+        run: |
+          xcodebuild -version
+          /usr/bin/python3 -IB desktop/ios/tests/archive.py
   simulator:
     if: github.repository == 'groovybits/videobench' && !github.event.repository.private
     strategy:

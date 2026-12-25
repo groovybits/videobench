@@ -4,7 +4,8 @@ set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-plutil -lint PerceptionStudio.xcodeproj/project.pbxproj
+plutil -lint PerceptionStudio.xcodeproj/project.pbxproj PrivacyInfo.xcprivacy
+/usr/bin/python3 -IB tests/archive.py --project-only
 /usr/bin/python3 -IB stage.py "$tmp/PerceptionStudio.app"
 /usr/bin/python3 -IB ../macos/scripts/stage-assets.py --check "$tmp/PerceptionStudio.app"
 set -- -parse-as-library -typecheck -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \

@@ -16,6 +16,18 @@ xcodebuild -project desktop/ios/PerceptionStudio.xcodeproj \
 
 The Xcode build phase uses the Mac staging helper to verify and package the current player, models and code notices directly from the repository. If a retired asset remains in a prior build, use **Clean Build Folder** and rebuild. There is no copy of the player to maintain in this folder.
 
+## Release archive
+
+With full Xcode and the iOS SDK selected, run this from the repository root.
+
+```sh
+/usr/bin/python3 -IB desktop/ios/tests/archive.py
+```
+
+This builds an unsigned device archive with the shared **PerceptionStudio** scheme in a temporary folder. The check covers the arm64 executable, iPhone and iPad support, version, compiled icon, privacy manifest and every bundled player file. It removes the temporary archive afterwards. To inspect an archive you already have, use `--check path/to/PerceptionStudio.xcarchive` with the matching source and player revision. No Apple account is needed for the unsigned check. Signing and installation are separate steps.
+
+The universal 1024-pixel icon comes from the Mac icon master. To regenerate it after an artwork change, run `xcrun swift app-icon.swift` from `desktop/ios`. The [privacy manifest](PrivacyInfo.xcprivacy) covers the [app-container file metadata](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) checked when reopening TapeDeck.
+
 ## Focused checks
 
 ```sh
