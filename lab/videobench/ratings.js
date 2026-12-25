@@ -1,5 +1,5 @@
 import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio0613';
-import { ratingStorage, readRatingFile, pictureMetrics } from './result-store.js?v=studio0615';
+import { ratingStorage, readRatingFile, pictureMetrics, savedGap } from './result-store.js?v=studio0616';
 
 // Personal observations are local to a measured comparison. They never
 // participate in matching, objective scores or the pair CSV.
@@ -61,6 +61,13 @@ export function reviewColumn(s,{name,hashes,key,recipe}={}) {
         row('Length',length);
         const count=p.pairs.length, i=selection?.previewPair;
         row('Pairs',count);
+        row('Likely · unscored',(s.likely?.starts.length??0)*2);
+        const gap=savedGap(s);
+        if (gap) {
+            row('Saved gap',gap.likely?'Likely pair · Unscored':'Unpaired · Unscored');
+            row('Sample A / B',gap.indices.map(n=>n==null?'—':n+1).join(' / '));
+            row('Time A / B',gap.indices.map((n,k)=>n==null?'—':(p.timesUs[k][n]/1e6).toFixed(3)+' s').join(' / '));
+        }
         row('Unpaired A / B',p.timesUs.map(t=>t.length-count).join(' / '));
         const warnings=p.seek?['Approximate seek']:[];
         for (const [flag,label] of [['skipped','Capture warning'],['partial','Partial'],['truncated','Excerpt']]) {
@@ -136,13 +143,17 @@ export function compareReviews(host,first,second) {
 
 // Read-only evidence from one saved revision. Never import these observations
 // into the current viewer's votes or recompute a full-file quality score.
-export function savedPreview(host,{preview,selection,readings,ratings,audio,picture},inspect) {
+export function savedPreview(host,settings,inspect) {
+    const {preview,selection,readings,ratings,audio,picture,likely}=settings;
+    const gap=savedGap(settings);
     const {pairs,timesUs}=preview;
     const origin=selection?.previewPair;
     const panel=add(host,'div','saved-preview');
+    if (likely) add(panel,'span','',2*likely.starts.length+
+        ' likely pairs · Neighboring pictures look nearly identical. These are included in the unpaired count and stay unscored.');
     const heading=add(panel,'strong');
     const clocks=add(panel,'span');
-    let plot,slider,values,back;
+    let plot,slider,values,back,browse;
     if (readings) {
         values=add(panel,'span','saved-values');
         plot=add(panel,'canvas');
@@ -159,11 +170,15 @@ export function savedPreview(host,{preview,selection,readings,ratings,audio,pict
     }
     const actions=add(panel,'div','saved-pair-actions');
     let index;
-    const show=button(actions,'View saved pair',()=>inspect(index));
+    const show=button(actions,'View saved pair',()=>inspect(index,index==null?gap:null));
     show.className='console-key';
-    if (readings && origin!=null) {
-        back=button(actions,'Return to saved',()=>select(origin));
+    if (readings && (origin!=null || gap)) {
+        back=button(actions,'Return to saved',()=>gap?selectGap():select(origin));
         back.className='console-key';
+    }
+    if (gap && pairs.length) {
+        browse=button(actions,'Browse verified pairs',()=>select(0));
+        browse.className='console-key';
     }
     const followPicture=picture && savedPicture(panel,preview,picture,select);
     if (audio) savedAudio(panel,audio);
@@ -203,14 +218,32 @@ export function savedPreview(host,{preview,selection,readings,ratings,audio,pict
             if (r.width) select(Math.round(Math.min(1,Math.max(0,((e.clientX-r.left)*plot.width/r.width-4)/(plot.width-8)))*(pairs.length-1)));
         };
     }
+    function selectGap() {
+        index=null;
+        heading.textContent=gap.likely?'Saved likely pair · Unscored':'Saved gap · Unscored';
+        clocks.textContent=gap.indices.map((n,k)=>'AB'[k]+' '+(n==null?'—':(n+1)+' at '+
+            (timesUs[k][n]/1e6).toFixed(3)+' s')).join(' · ');
+        show.textContent='View saved gap';
+        if (browse) browse.hidden=false;
+        if (back) back.disabled=true;
+        if (slider) {
+            values.textContent='Choose a verified pair on the graph to see scores.';
+            slider.hidden=true;
+            plot.style.setProperty('--cursor','-100%');
+        }
+        followPicture?.(null,gap.indices);
+    }
     function select(i) {
         index=i;
+        show.textContent='View saved pair';
+        if (browse) browse.hidden=true;
         const [a,b]=pairs[i];
         followPicture?.(i);
         heading.textContent='Saved preview · Pair '+(i+1)+' of '+pairs.length;
         clocks.textContent='A '+(a+1)+' at '+(timesUs[0][a]/1e6).toFixed(3)+' s · B '+(b+1)+' at '+(timesUs[1][b]/1e6).toFixed(3)+' s';
         if (back) back.disabled=origin===i;
         if (slider) {
+            slider.hidden=false;
             slider.value=String(i+1);
             const [distance,mse]=readings[i];
             values.replaceChildren();
@@ -220,7 +253,8 @@ export function savedPreview(host,{preview,selection,readings,ratings,audio,pict
             plot.style.setProperty('--cursor',100*x(i)/plot.width+'%');
         }
     }
-    select(origin??0);
+    if (gap) selectGap();
+    else select(origin??0);
 }
 
 // The source clocks can have different lengths. Follow a paired scrub on
@@ -246,9 +280,10 @@ function savedPicture(host,{timesUs,pairs},{decks,side,metric},selectPair) {
         }
         return new Map(pairs.map((p,i)=>[p[k],i]));
     });
-    let paired=0, rows, column;
+    let selected=pairs[0], rows, column;
     const x=i=>4+(plot.width-8)*(rows.length===1?.5:i/(rows.length-1));
     function mark(i) {
+        slider.hidden=false;
         const row=rows[i],index=indices[side].get(i);
         const [name,,unit,scale]=pictureMetrics[column];
         const gap=row[6]===1?' · Capture gap':row[6]===2?' · Clock gap':'';
@@ -280,7 +315,11 @@ function savedPicture(host,{timesUs,pairs},{decks,side,metric},selectPair) {
             ctx.fillRect(x(i)-1,y-1,2,2);
         });
         ctx.stroke();
-        mark(pairs[paired][side]);
+        if (selected[side]==null) {
+            value.textContent='No '+(side?'B':'A')+' sample at this gap.';
+            plot.style.setProperty('--cursor','-100%');
+            slider.hidden=true;
+        } else mark(selected[side]);
     }
     function inspect(i) {
         const p=indices[side].get(i);
@@ -299,7 +338,14 @@ function savedPicture(host,{timesUs,pairs},{decks,side,metric},selectPair) {
         if (r.width) inspect(Math.round(Math.min(1,Math.max(0,((e.clientX-r.left)*plot.width/r.width-4)/(plot.width-8)))*(rows.length-1)));
     };
     redraw();
-    return i=>{paired=i;mark(pairs[i][side]);};
+    return (i,gapIndices)=>{
+        selected=gapIndices??pairs[i];
+        if (selected[side]==null) {
+            side=1-side;
+            pick.value=side+':'+metric;
+            redraw();
+        } else mark(selected[side]);
+    };
 }
 
 // The final bin may be shorter. Weight power by frames on each measured

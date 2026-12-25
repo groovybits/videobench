@@ -676,7 +676,7 @@ export async function loadTapeGraph(ref,file) {
 
 function tapeCues(s) {
     const limit=Math.floor(Number.MAX_SAFE_INTEGER/1000);
-    return tapeKeys(s,['sides','startMs','lengthMs','preview','experiment','vmaf','vmaf_graph','selection','readings','ratings','audio','picture'])&&
+    return tapeKeys(s,['sides','startMs','lengthMs','preview','experiment','vmaf','vmaf_graph','selection','readings','ratings','audio','picture','likely'])&&
         tapeTwo(s.sides)&&s.sides[0]==='a'&&s.sides[1]==='b'&&
         tapeTwo(s.startMs)&&tapeEvery(s.startMs,n=>tapeInteger(n,0,limit))&&
         (s.lengthMs==null||tapeInteger(s.lengthMs,1,limit));
@@ -692,7 +692,7 @@ function tapeSettings(s,review,hashes,hasPackets=false) {
         (!s.vmaf||review.schema==='ensomnia.review.v2');
     const q=review.recipe;
     return !hasPackets&&tapeCues(s)&&s.preview==null&&s.experiment==null&&
-        !['selection','vmaf','vmaf_graph','readings','ratings','audio','picture'].some(key=>key in s)&&
+        !['selection','vmaf','vmaf_graph','readings','ratings','audio','picture','likely'].some(key=>key in s)&&
         (!q||(s.startMs[0]===(q.start_seconds??0)*1000&&s.startMs[1]===0&&
             (q.seconds==='end'?s.lengthMs==null:s.lengthMs===q.seconds*1000)));
 }
@@ -702,9 +702,10 @@ function tapeSettings(s,review,hashes,hasPackets=false) {
 function tapeSelection(s) {
     if (!('selection' in s)) return true;
     const view=s.selection;
-    if (!tapeKeys(view,['previewPair','quality'])||!Object.keys(view).length) return false;
+    if (!tapeKeys(view,['previewPair','quality','gapStep'])||!Object.keys(view).length) return false;
     if ('previewPair' in view && (!Array.isArray(s.preview?.pairs) ||
         !tapeInteger(view.previewPair,0,s.preview.pairs.length-1))) return false;
+    if ('gapStep' in view && ('previewPair' in view || !tapeInteger(view.gapStep))) return false;
     if (!('quality' in view)) return true;
     const q=view.quality,g=s.vmaf_graph;
     return !!g && tapeKeys(q,['row','metric']) && tapeInteger(q.row,0,g.rows.length-1) &&
@@ -762,6 +763,47 @@ function validTapePicture(p,preview) {
     });
 }
 
+// Count display positions as reviewSteps does. Between two verified rows
+// the longer side determines the number of steps. A missing side stays null.
+// Call only after checking the ordered sample map.
+export function savedGap({preview:p,selection,likely}) {
+    const step=selection?.gapStep;
+    if (step==null || !p) return null;
+    let a=0,b=0,offset=step;
+    for (let k=0;k<=p.pairs.length;k++) {
+        const [endA,endB]=p.pairs[k] ?? [p.timesUs[0].length,p.timesUs[1].length];
+        const width=Math.max(endA-a,endB-b);
+        if (offset===width) return null; // Matched position or past the end.
+        if (offset<width) {
+            const indices=[a+offset<endA?a+offset:null,b+offset<endB?b+offset:null];
+            const hint=likely?.starts.some(i=>i===indices[0] || i+1===indices[0]);
+            return {step,indices,likely:!!hint};
+        }
+        offset-=width+1;
+        a=endA+1;
+        b=endB+1;
+    }
+    return null;
+}
+
+// Each recorded hint describes a two-picture hole between identity
+// anchors. Only the original comparison can supply the visual evidence.
+// Validate its context here without inferring new matches from clocks.
+function validLikely(p,hints) {
+    if (!tapeKeys(hints,['reason','starts']) || hints.reason!=='similar-neighbors' ||
+        !Array.isArray(hints.starts) || !hints.starts.length || hints.starts.length>=p.pairs.length ||
+        p.seek || [p.skipped,p.partial,p.truncated].some(flags=>flags.some(Boolean))) return false;
+    const [a,b]=p.timesUs;
+    if (a.length!==b.length || a.some((t,i)=>Math.abs(t-b[i])>2) ||
+        p.pairs.some(([x,y])=>x!==y)) return false;
+    let k=0;
+    return tapeEvery(hints.starts,(i,j)=>{
+        if (!tapeInteger(i,1,a.length-3) || (j && i<=hints.starts[j-1])) return false;
+        while (k<p.pairs.length && p.pairs[k][0]<i-1) k++;
+        return p.pairs[k]?.[0]===i-1 && p.pairs[k+1]?.[0]===i+2;
+    });
+}
+
 // Preview readings are a dense row per matched pair. A rating may have
 // been entered on a gap, which deliberately has no pair number.
 function tapeObservations(s) {
@@ -786,7 +828,7 @@ export function measuredTapeSettings(s,hashes,hasPackets=false) {
     const p=s.preview, e=s.experiment;
     // No sampled timeline was captured. Keep this distinct from a preview
     // that was captured but had no paired frames.
-    if (p==null) return (hasPackets || 'vmaf' in s) && e==null;
+    if (p==null) return (hasPackets || 'vmaf' in s) && e==null && !('likely' in s) && s.selection?.gapStep==null;
     if (!tapeKeys(p,['timesUs','pairs','skipped','partial','truncated','seek'])||typeof p.seek!=='boolean'||
         !['skipped','partial','truncated'].every(k=>tapeTwo(p[k])&&tapeEvery(p[k],v=>typeof v==='boolean'))||
         !tapeTwo(p.timesUs)||!tapeEvery(p.timesUs,seq=>Array.isArray(seq)&&seq.length>0&&seq.length<=16000&&
@@ -794,6 +836,8 @@ export function measuredTapeSettings(s,hashes,hasPackets=false) {
         !Array.isArray(p.pairs)||p.pairs.length>16000||
         !tapeEvery(p.pairs,(row,i)=>tapeTwo(row)&&tapeEvery(row,(index,side)=>
             tapeInteger(index,0,p.timesUs[side].length-1)&&(i===0||index>p.pairs[i-1][side])))) return false;
+    if ('likely' in s && !validLikely(p,s.likely)) return false;
+    if (s.selection?.gapStep!=null && !savedGap(s)) return false;
     if (e==null) return true;
     if (!tapeKeys(e,['rates','pairIndex','mse','distance'])||!tapeTwo(e.rates)||
         !tapeEvery(e.rates,rate=>tapeInteger(rate,1,20000))||e.rates[0]>=e.rates[1]||

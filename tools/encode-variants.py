@@ -252,7 +252,7 @@ def measure(path, seconds, start=0, *, cache=None):
     if cache is not None and key in cache:
         return cache[key]
     data = json.loads(run('ffprobe', '-v', 'error', *INPUT, '-select_streams', 'V:0',
-                          '-show_entries', 'stream=codec_name,pix_fmt,width,height,time_base,'
+                          '-show_entries', 'stream=codec_name,profile,level,has_b_frames,pix_fmt,width,height,time_base,'
                           'start_time,duration,nb_frames,avg_frame_rate,r_frame_rate', '-of', 'json', str(path)).stdout)
     stream = data['streams'][0]
     audio = json.loads(run('ffprobe', '-v', 'error', *INPUT, '-select_streams', 'a:0',
@@ -280,6 +280,7 @@ def measure(path, seconds, start=0, *, cache=None):
     duration = micros(stream['duration'])
     end = duration if seconds == 'end' else min(duration, (start + seconds) * 1_000_000)
     info = dict(sha256=sha, bytes=path.stat().st_size, codec=stream['codec_name'],
+                profile=stream.get('profile'), level=stream.get('level'), reorder_delay=stream.get('has_b_frames'),
                 pixel_format=stream['pix_fmt'], width=stream['width'], height=stream['height'],
                 time_base=stream['time_base'], duration_us=duration,
                 avg_frame_rate=stream['avg_frame_rate'], r_frame_rate=stream['r_frame_rate'],
@@ -317,6 +318,103 @@ def audio_options(spec, master):
     chain = f'atrim=start={begin}us:end={end}us,asetpts=PTS-({begin}/1000000)/TB'
     return ['-map', '0:a:0', '-map_metadata:s:a', '-1', '-af', chain, '-c:a', 'aac',
             '-b:a', f'{spec.audio_kbps}k', '-threads:a', '1']
+
+
+def encode_receipt(spec, master, output, start, seconds):
+    """Check selected FFmpeg arguments and compare the independently decoded output.
+
+    Only bounded, path-free display fields cross the player bridge. An encoder
+    preset, CRF or GOP limit cannot be inferred from a file's bitrate or delay.
+    """
+    rows = []
+    argv = output['encode_argv']
+
+    def require(ok, field):
+        if not ok:
+            raise argparse.ArgumentTypeError(f'{field} differs from the recipe. Discard this incomplete run.')
+
+    def option(flag, expected):
+        values = [argv[i+1] for i, item in enumerate(argv) if item == flag]
+        require(values == ([] if expected is None else [str(expected)]), f'FFmpeg {flag}')
+        return f'{flag} {values[0]}' if values else ''
+
+    def add(name, requested, resolved, observed, status='match'):
+        require(all(re.fullmatch(r'[ -~]{1,128}', text) for text in (requested, resolved, observed)),
+                'Encoder readback')
+        rows.append(dict(option=name, requested=requested, resolved=resolved, observed=observed, status=status))
+
+    codec = CODECS[spec.codec]
+    require(output['codec'] == codec, 'Output video codec')
+    profile, level = output.get('profile'), output.get('level')
+    details = []
+    if profile and re.fullmatch(r'[A-Za-z0-9 ._:-]{1,48}', profile):
+        details.append(profile)
+    if type(level) is int and 0 < level < 256:
+        # FFprobe reports level_idc in tenths for AVC and thirtieths for HEVC.
+        details.append(f"level {level / (10 if codec == 'h264' else 30):.1f}")
+    add('Video', spec.codec, option('-c:v', spec.codec),
+        codec + (' (' + ', '.join(details) + ')' if details else ''))
+    target = spec.bitrate_kbps
+    crf, bitrate = option('-crf', spec.crf), option('-b:v', f'{target}k' if target else None)
+    rate = output['measured_file_kbps']
+    add('Rate', f'{target} kb/s' if target else f'CRF {spec.crf}', crf or bitrate,
+        f'{rate:.1f} kb/s file average' if rate is not None else 'File rate unavailable', 'info')
+    add('Preset', spec.preset, option('-preset', spec.preset), 'Not stored in the video stream', 'info')
+    require(output['pixel_format'] == spec.pixel_format, 'Output pixel format')
+    add('Pixel format', spec.pixel_format, option('-pix_fmt', spec.pixel_format), output['pixel_format'])
+
+    size = (spec.width or master['width'], spec.height or master['height'])
+    require(all(type(n) is int and n > 0 for n in (output['width'], output['height']))
+            and (output['width'], output['height']) == size, 'Output dimensions')
+    scale = f'scale={spec.width}:{spec.height}:flags=lanczos' if spec.width else ''
+    fps = f'fps=fps={spec.fps}:round=near' if spec.fps else ''
+    window = window_filter(start, seconds)
+    option('-vf', ','.join(filter(None, (window, fps, scale))))
+    dimensions = f"{output['width']}x{output['height']}"
+    add('Size', dimensions if scale else 'Source size', scale or 'No scaling', dimensions)
+
+    average = output['avg_frame_rate']
+    require(re.fullmatch(r'[0-9]{1,12}/[0-9]{1,12}', average), 'Output frame rate')
+    clock = output['window_pts_us']
+    same = clock == master['window_pts_us']
+    require(type(clock) is list and 1 <= len(clock) <= MAX_PICTURES and output['same_window_pts'] is same
+            and output['window_pictures'] == len(clock), 'Output picture count')
+    timing = f'{len(clock)} frames, {average} fps average'
+    if spec.fps:
+        rate = Fraction(spec.fps)
+        require(Fraction(average) == rate, 'Output frame rate')
+        require(all(abs(stamp * rate.numerator - i * 1_000_000 * rate.denominator) <= rate.numerator
+                    for i, stamp in enumerate(clock)), 'Output frame timestamps')
+    else:
+        timing += ', source timestamps ' + ('match' if same else 'differ')
+    interval = 'to end' if seconds == 'end' else f'for {seconds} s'
+    trim = next((f for f in window.split(',') if f.startswith('trim=')), '')
+    add('Timing', f'A {start} s {interval}, ' + (spec.fps + ' fps' if spec.fps else 'source clock'),
+        ', '.join(filter(None, (trim, fps, option('-fps_mode', 'passthrough')))), timing,
+        'match' if spec.fps or same else 'warning')
+
+    gop, b_frames = spec.max_gop, spec.max_b_frames
+    limits = [option('-g', gop), option('-bf', b_frames)]
+    delay = output.get('reorder_delay')
+    observed = 'Limits unverified'
+    if type(delay) is int:
+        observed = f"Reorder delay {delay} {'frame' if delay == 1 else 'frames'}, limits unverified"
+    add('GOP', f"Max {gop or 'auto'}, B-frames {b_frames if b_frames is not None else 'auto'}",
+        ' '.join(filter(None, limits)) or 'Encoder defaults', observed, 'info')
+    require(output['audio_codec'] == ('aac' if spec.audio_kbps else None), 'Output audio track')
+    if spec.audio_kbps:
+        if (not output['audio_sample_rate'] or not output['audio_duration_us']
+                or output['audio_start_us'] is None or output['audio_start_us'] + output['audio_duration_us']
+                > output['duration_us'] + 1_000_000 // output['audio_sample_rate'] + 2):
+            raise argparse.ArgumentTypeError('AAC timing exceeds the measured video. Discard this incomplete run.')
+        measured = output['measured_audio_kbps']
+        add('Audio', f'AAC {spec.audio_kbps} kb/s',
+            option('-c:a', 'aac') + ' ' + option('-b:a', f'{spec.audio_kbps}k'),
+            f'AAC, {measured:.1f} kb/s average' if measured is not None else 'AAC, rate unavailable')
+    else:
+        require('-an' in argv, 'FFmpeg audio selection')
+        add('Audio', 'Off', '-an', 'No audio track')
+    return dict(schema='videobench.encode-check.v1', rows=rows)
 
 
 def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=None, measured=None,
@@ -401,27 +499,19 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
         if hevc:
             version = re.search(rb'x265 \[info\]: HEVC encoder version ([-+.0-9a-zA-Z]+)', errors)
         info = measure(output, 'end')
-        if (info['codec'] != CODECS[spec.codec] or info['pixel_format'] != spec.pixel_format
-                or info['width'] != (spec.width or master['width'])
-                or info['height'] != (spec.height or master['height'])
-                or (spec.fps and Fraction(info['avg_frame_rate']) != Fraction(spec.fps))
-                or info['audio_codec'] != ('aac' if spec.audio_kbps else None)):
-            raise argparse.ArgumentTypeError('Encoded streams differ from the recipe. Discard this incomplete run.')
-        if spec.audio_kbps and (not info['audio_sample_rate'] or not info['audio_duration_us']
-                or info['audio_start_us'] is None or info['audio_start_us'] + info['audio_duration_us']
-                > info['duration_us'] + 1_000_000 // info['audio_sample_rate'] + 2):
-            raise argparse.ArgumentTypeError('AAC timing exceeds the measured video. Discard this incomplete run.')
         if signature(source) != before:
             raise argparse.ArgumentTypeError(
                 'Master file or its metadata changed during encoding. Discard incomplete outputs. '
                 'Wait for saving or syncing to finish, then retry in a new folder.')
-        manifest['variants'].append(dict(id=label, file=name, encoder=spec.codec, encode_argv=argv,
+        item = dict(id=label, file=name, encoder=spec.codec, encode_argv=argv,
             encoder_core=version[1].decode() if version else None,
             measured_file_kbps=round(info['bytes'] * 8000 / info['duration_us'], 3) if info['duration_us'] > 0 else None,
             elapsed_ms=elapsed, crf=spec.crf, bitrate_kbps=spec.bitrate_kbps, preset=spec.preset,
             max_gop=gop, max_b_frames=b_frames,
             requested_width=spec.width, requested_height=spec.height, fps=spec.fps, audio_kbps=spec.audio_kbps,
-            same_window_pts=info['window_pts_us'] == manifest['source']['window_pts_us'], **info))
+            same_window_pts=info['window_pts_us'] == master['window_pts_us'], **info)
+        item['receipt'] = encode_receipt(spec, master, item, start_seconds, seconds)
+        manifest['variants'].append(item)
         print(label, info['window_pictures'], 'pictures,', info['bytes'], 'bytes')
     # Publish the manifest only when every variant has been read back.
     with (directory / 'manifest.json').open('x', encoding='utf-8') as dest:

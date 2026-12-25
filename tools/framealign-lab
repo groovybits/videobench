@@ -208,7 +208,7 @@ def signal_means(report):
 def output_details(source, variant):
     # Recipe values remain optional. A repeat must distinguish an explicit
     # conversion from keeping a source whose dimensions or rate happen to match.
-    return dict(source_width=source['width'], source_height=source['height'],
+    return dict(receipt=variant['receipt'], source_width=source['width'], source_height=source['height'],
                 source_avg_frame_rate=source.get('avg_frame_rate'),
                 width=variant.get('requested_width'), height=variant.get('requested_height'),
                 output_width=variant['width'], output_height=variant['height'],
@@ -243,6 +243,21 @@ def outputs_table(group):
                         f"<td>{fps} → {measured_fps}</td><td>{row['frame_count_delta']:+d}</td>"
                         f"<td>{audio}</td><td>{sound}</td></tr>")
     sections.append('</table></section>')
+    for row in group:
+        checks = row['receipt']['rows']
+        attention = any(item['status'] == 'warning' for item in checks)
+        summary = row['variant_id'] + ' · FFmpeg settings and output'
+        if attention:
+            summary += ' · Check timestamps'
+        sections.append(('<details open>' if attention else '<details>') +
+                        f'<summary>{escape(summary)}</summary><section><table><tr>'
+                        '<th>Option</th><th>Requested</th><th>Resolved FFmpeg options</th>'
+                        '<th>Observed in file</th><th>Check</th></tr>')
+        for item in checks:
+            status = {'match':'Match', 'info':'Information', 'warning':'<em>Warning</em>'}[item['status']]
+            cells = ''.join(f'<td>{escape(item[key])}</td>' for key in ('requested', 'resolved', 'observed'))
+            sections.append(f"<tr><th scope=\"row\">{escape(item['option'])}</th>{cells}<td>{status}</td></tr>")
+        sections.append('</table></section></details>')
     return ''.join(sections)
 
 
@@ -291,6 +306,8 @@ h1{font-size:clamp(30px,5vw,54px);letter-spacing:-.04em;line-height:1.1;margin:.
 h2{font:600 18px ui-monospace,monospace;letter-spacing:.04em;margin:2em 0 .5em}
 a,b,header{color:#84e6cc}a{text-underline-offset:3px}em{color:#ffc194;font-style:normal}
 section{overflow:auto;border-radius:8px;background:#18252d}
+summary{cursor:pointer;color:#84e6cc;padding:.65em 0}
+details td{white-space:normal;min-width:8em;overflow-wrap:anywhere}
 table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
 th,td{padding:12px;border-bottom:1px solid #33454f;white-space:nowrap}
 th,small{font:13px ui-monospace,monospace;color:#afc5ca}
@@ -605,7 +622,9 @@ def sweep(args):
     results = dict(schema='videobench.results.v1', framealign=version, sadd=True,
                    reference_argv=plan[0], align_argv=plan[1],
                    settings=config, note=NOTICE, results=rows)
-    files = {'results.csv': rows}
+    # Keep the CSV flat and backward compatible. Nested checks live in the
+    # linked manifest, results JSON and human-readable report.
+    files = {'results.csv': [{k:v for k,v in row.items() if k != 'receipt'} for row in rows]}
     if previous:
         changes = [compare_rows(previous, row) for row in rows]
         results['comparison'] = dict(results_sha256=previous['results_sha256'],

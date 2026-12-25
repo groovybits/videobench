@@ -585,6 +585,88 @@ func testPackets(_ files: [String:Pick]) throws {
     print("PASS original TS graphs, recording guards, bin and PCR limits, remux labels and verified packet-only review")
 }
 
+func testGapReviews(_ files: [String:Pick], _ scored: Tape.Settings) throws {
+    let a = [0,10,20,30,40,50,60], b = [2,8,22,28,42,48,62]
+    let matches = [[0,0],[3,3],[6,6]]
+    let hints = Tape.Likely(reason:"similar-neighbors",starts:[1,4])
+    func review(_ pairs: [[Int]], times: [[Int]]? = nil, sides: [String] = ["a","b"]) -> Tape.Settings {
+        let preview = Tape.Preview(timesUs:times ?? [a,b],pairs:pairs,skipped:[false,false],
+                                   partial:[false,false],truncated:[false,false],seek:false)
+        return Tape.Settings(sides:sides,startMs:[0,0],lengthMs:nil,preview:preview)
+    }
+    // B leads, then A and B each have two unmatched samples. A ends
+    // one sample later. Display steps can exceed either source index.
+    var uneven = review([[0,1],[3,2],[4,5]])
+    for step in -1...10 {
+        uneven.selection = .init(previewPair:nil,gapStep:step,quality:nil)
+        check(uneven.valid == [0,2,3,5,6,8,9].contains(step), "asymmetric gap step \(step)")
+    }
+    var allGap = review([],times:[a,[0]])
+    allGap.selection = .init(previewPair:nil,gapStep:6,quality:nil)
+    check(allGap.valid, "ordered preview with no confirmed pairs")
+    var snapshot = review(matches)
+    snapshot.likely = hints
+    check(snapshot.valid, "hints without a selection or score")
+    snapshot.selection = .init(previewPair:nil,gapStep:5,quality:.init(row:46,metric:"integer_motion3"))
+    snapshot.vmaf = scored.vmaf
+    snapshot.vmaf_graph = scored.vmaf_graph
+    snapshot.readings = [[1,4],[3,7],[2,8]]
+    let incoming = try JSONDecoder().decode(Tape.Settings.self,from:JSONEncoder().encode(snapshot))
+    let folder = try Tape.save(incoming,files:files,inside:library,progress:progress())
+    defer { try? fm.removeItem(at:folder) }
+    let transfer = try JSONEncoder().encode(Tape.reopen(folder,progress:progress()).transfer)
+    let sent = try JSONDecoder().decode(Tape.Manifest.self,from:transfer).settings
+    check(sent.selection == snapshot.selection && sent.likely == hints && sent.preview?.pairs == matches &&
+          sent.readings == snapshot.readings && sent.vmaf == scored.vmaf && sent.vmaf_graph == scored.vmaf_graph,
+          "gap selection and unscored hints survive the Mac bridge independently of quality")
+    for var invalid in [review([],times:[a,[]]),review([],times:[[0,0],b]),review([[1,1],[0,0]]),
+                        review(matches,sides:["a"]),Tape.Settings(sides:["a","b"],startMs:[0,0],lengthMs:nil,preview:nil)] {
+        invalid.selection = .init(previewPair:nil,gapStep:1,quality:nil)
+        check(!invalid.valid, "invalid preview for a gap")
+        invalid.selection = nil
+        invalid.likely = hints
+        check(!invalid.valid, "invalid preview for hints")
+    }
+    // Check malformed hints without a selection, scores or observations
+    // that could independently reject a broken preview.
+    let base = try JSONSerialization.jsonObject(with:JSONEncoder().encode(review(matches))) as! [String:Any]
+    func reject(_ fields: [String:Any]) throws {
+        let data = try JSONSerialization.data(withJSONObject:base.merging(fields) { _, value in value })
+        let decoded = try? JSONDecoder().decode(Tape.Settings.self,from:data)
+        check(decoded?.valid != true, "invalid gap or likely evidence \(fields)")
+    }
+    for step: Any in [NSNull(),true,1.5,"1",0,-1,3,6,7] { try reject(["selection":["gapStep":step]]) }
+    try reject(["selection":["previewPair":0,"gapStep":1]])
+    try reject(["selection":["gapStep":1,"extra":false]])
+    let reason = hints.reason
+    let bad: [Any] = [NSNull(), [], [:], ["starts":[1]], ["reason":reason], ["reason":"other","starts":[1]],
+                      ["reason":reason,"starts":[1],"confidence":1]]
+    for value in bad { try reject(["likely":value]) }
+    let starts: [Any] = [NSNull(),1,[],[false],[1.5],["1"],[-1],[0],[2],[3],[5],[7],[Int.max],[1,1],[4,1]]
+    for value in starts { try reject(["likely":["reason":reason,"starts":value]]) }
+    let likely: [String:Any] = ["reason":reason,"starts":[1]]
+    var subset = review(matches)
+    subset.likely = .init(reason:reason,starts:[4])
+    check(subset.valid, "other two-frame gaps can remain unresolved")
+    let changes: [(String,Any)] = [
+        ("seek",true),("partial",[false,true]),("skipped",[true,false]),("truncated",[false,true]),
+        ("timesUs",[a,Array(b.dropLast())]),("timesUs",[a,[0,10,20,30,40,50,63]]),
+        ("timesUs",[a,[0,10,20,30,40,50,50]]),("pairs",[[0,0],[3,3],[6,5]]),
+        ("pairs",[[0,0],[3,3],[2,2]]),("pairs",[[0,0],[1,1],[3,3]]),
+        ("pairs",[[0,0],[4,4]]),("pairs",[[0,0]]),("pairs",[[3,3]])
+    ]
+    for (key,value) in changes {
+        var preview = base["preview"] as! [String:Any]
+        preview[key] = value
+        try reject(["likely":likely,"preview":preview])
+    }
+    try reject(["likely":likely,"readings":Array(repeating:[0,0],count:5)])
+    try reject(["likely":likely,"ratings":[["type":"motion","pair":4,"score":5]]])
+    try reject(["likely":likely,"run":NSNull()])
+    try reject(["likely":likely,"unknown":true])
+    print("PASS gap steps, unscored neighbor hints, independent quality, timing and malformed records")
+}
+
 func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
     let first = Tape.Selection.Quality(row:0,metric:"neg")
     let last = Tape.Selection.Quality(row:46,metric:"integer_motion3")
@@ -697,7 +779,12 @@ func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
     check(multi.valid, "valid multi-encode fixture")
     multi.selection = .init(previewPair:0,quality:nil)
     check(!multi.valid, "multi-encode track preview cannot supply a selection")
+    multi.selection = .init(previewPair:nil,gapStep:1,quality:nil)
+    check(!multi.valid, "multi-encode track preview cannot supply a gap")
     multi.selection = nil
+    multi.likely = .init(reason:"similar-neighbors",starts:[1])
+    check(!multi.valid, "multi-encode tracks cannot supply top-level hints")
+    multi.likely = nil
     multi.readings = [[0,0],[0,0],[0,0]]
     check(!multi.valid, "multi-encode readings belong to individual tracks")
     multi.readings = nil
@@ -726,6 +813,7 @@ func testGraph(_ files: [String:Pick], _ score: Tape.Settings) throws {
     let graph = Tape.VMAFGraph(schema:"videobench.vmaf-graph.v1", columns:columns, rows:rows)
     var scored = score
     scored.vmaf_graph = graph
+    try testGapReviews(files,scored)
     try testSelections(files,scored)
     let data = try JSONEncoder().encode(scored)
     let incoming = try JSONDecoder().decode(Tape.Settings.self,from:data)
@@ -866,7 +954,7 @@ func reopen() throws {
     let restored = try Tape.reopen(tape, progress:progress())
     check(restored.picks.map(\.label) == ["Original.mp4","Second.mov"], "labels")
     let saved = restored.manifest.settings
-    check(saved.experiment == nil && saved.delivery == nil && saved.selection == nil &&
+    check(saved.experiment == nil && saved.delivery == nil && saved.selection == nil && saved.likely == nil &&
           saved.readings == nil && saved.ratings == nil && saved.audio == nil &&
           saved.picture == nil && saved.packets == nil, "legacy tape")
     check(saved.startMs == [500,750] && saved.lengthMs == 1250, "time range")
@@ -878,7 +966,7 @@ func reopen() throws {
     let meta = tape.appendingPathComponent("Tape.json")
     let data = try Data(contentsOf:meta)
     let json = String(decoding:data,as:UTF8.self)
-    check(["experiment","selection","readings","ratings","audio","picture","packets"].allSatisfy { !json.contains($0) },
+    check(["experiment","selection","likely","readings","ratings","audio","picture","packets"].allSatisfy { !json.contains($0) },
           "legacy JSON unchanged")
     let picks = ["a":restored.picks[0], "b":restored.picks[1]]
     try testDelivery(restored.picks[0])

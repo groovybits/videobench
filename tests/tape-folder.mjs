@@ -180,6 +180,13 @@ const withPosition={...scoredGraph,preview:result.tape.settings.preview};
 const selection={previewPair:1,quality:{row:15,metric:'integer_motion3'}};
 for (const pick of [selection,{previewPair:0},{quality:{row:0,metric:'neg'}}])
     assert(measuredTapeSettings({...withPosition,selection:pick},hashes));
+const gapSelection={gapStep:1,quality:selection.quality};
+const gapTape=await verifyTapeFolder(pinned(t=>Object.assign(t.settings,{vmaf:score,vmaf_graph:graph,selection:gapSelection})));
+assert.deepEqual(gapTape.tape.settings.selection,gapSelection);
+assert(!measuredTapeSettings({...withPosition,selection:{...gapSelection,previewPair:0}},hashes));
+assert(!measuredTapeSettings({...withPosition,selection:{...gapSelection,gapStep:2}},hashes));
+assert(measuredTapeSettings({...scoredGraph,selection:gapSelection},hashes),'A captured preview can consist entirely of gaps');
+assert(!measuredTapeSettings({...scoredGraph,preview:null,selection:gapSelection},hashes));
 const retained=await verifyTapeFolder(pinned(t=>Object.assign(t.settings,{vmaf:score,vmaf_graph:graph,selection})));
 assert.deepEqual(retained.tape.settings.selection,selection);
 for (const pick of [null,{},[],{previewPair:2},{previewPair:1.5},{previewPair:-1},{previewPair:true},

@@ -48,6 +48,21 @@ enum Tape {
                 zip(pairs, pairs.dropFirst()).allSatisfy { $0[0] < $1[0] && $0[1] < $1[1] }
         }
 
+        // Mirror scopes.js reviewSteps without building the display list.
+        // The longer side sets each gap's length, then the match takes one step.
+        fileprivate func isGapStep(_ step: Int) -> Bool {
+            guard step >= 0, strictlyOrdered, timesUs.allSatisfy({ !$0.isEmpty }) else { return false }
+            var a = 0, b = 0, cursor = 0
+            for pair in pairs {
+                let match = cursor + max(pair[0] - a, pair[1] - b)
+                if step <= match { return step < match }
+                cursor = match + 1
+                a = pair[0] + 1
+                b = pair[1] + 1
+            }
+            return step < cursor + max(timesUs[0].count - a, timesUs[1].count - b)
+        }
+
         func within(startMs: [Int], lengthMs: Int?) -> Bool {
             guard strictlyOrdered else { return false }
             return zip(timesUs,startMs).allSatisfy { times, start in
@@ -171,6 +186,31 @@ enum Tape {
         }
     }
 
+    // These are display hints from the player's pixel comparison. The tape
+    // can verify the surrounding matches and timing, never add scored pairs.
+    struct Likely: Codable, Equatable {
+        let reason: String
+        let starts: [Int]
+
+        fileprivate func valid(for preview: Preview) -> Bool {
+            guard reason == "similar-neighbors", !starts.isEmpty, preview.strictlyOrdered,
+                  !preview.seek, !preview.skipped.contains(true), !preview.partial.contains(true),
+                  !preview.truncated.contains(true), preview.pairs.allSatisfy({ $0[0] == $0[1] }),
+                  preview.timesUs[0].count == preview.timesUs[1].count,
+                  zip(preview.timesUs[0],preview.timesUs[1]).allSatisfy({ abs($0 - $1) <= 2 })
+            else { return false }
+            // Consume each start once in order, only in an exact two-frame
+            // hole between consecutive confirmed pairs. Other gaps may remain.
+            var pending = starts[...]
+            for (left,right) in zip(preview.pairs,preview.pairs.dropFirst()) {
+                if right[0] - left[0] == 3 && pending.first == left[0] + 1 {
+                    pending.removeFirst()
+                }
+            }
+            return pending.isEmpty
+        }
+    }
+
     // The sampled preview and the full-file graph have independent row
     // numbers. Resolve both against this revision's saved measurements.
     struct Selection: Codable, Equatable {
@@ -179,10 +219,15 @@ enum Tape {
             let metric: String
         }
         let previewPair: Int?
+        var gapStep: Int? = nil
         let quality: Quality?
 
         fileprivate func valid(for settings: Settings) -> Bool {
-            guard settings.run == nil, previewPair != nil || quality != nil else { return false }
+            guard settings.run == nil, previewPair != nil || gapStep != nil || quality != nil else { return false }
+            if let gapStep {
+                guard previewPair == nil, settings.sides == ["a","b"],
+                      settings.preview?.isGapStep(gapStep) == true else { return false }
+            }
             if let previewPair {
                 guard let preview = settings.preview, preview.pairs.indices.contains(previewPair)
                 else { return false }
@@ -403,6 +448,7 @@ enum Tape {
         var vmaf_graph: VMAFGraph? = nil
         var delivery: Delivery? = nil
         var selection: Selection? = nil
+        var likely: Likely? = nil
         var readings: [[Double]]? = nil
         var ratings: [Rating]? = nil
         var audio: Audio? = nil
@@ -410,7 +456,7 @@ enum Tape {
         var packets: [String:PacketGraph]? = nil
 
         fileprivate var closedSchema: Bool {
-            delivery != nil || vmaf != nil || selection != nil || readings != nil || ratings != nil ||
+            delivery != nil || vmaf != nil || selection != nil || likely != nil || readings != nil || ratings != nil ||
                 audio != nil || picture != nil || packets != nil
         }
 
@@ -430,8 +476,9 @@ enum Tape {
                 guard run == nil, vmaf == nil, !packets.isEmpty,
                       packets.allSatisfy({ sides.contains($0.key) && $0.value.valid }) else { return false }
             }
-            if readings != nil || ratings != nil || audio != nil || picture != nil {
+            if likely != nil || readings != nil || ratings != nil || audio != nil || picture != nil {
                 guard sides == ["a","b"], run == nil, let preview, !preview.pairs.isEmpty else { return false }
+                if let likely, !likely.valid(for:preview) { return false }
                 if let audio, !audio.valid(for:preview) { return false }
                 if let picture, !picture.valid(for:preview) { return false }
                 let count = preview.pairs.count
@@ -935,6 +982,11 @@ extension Tape.Settings {
         if fields.contains(.selection) {
             selection = try fields.decode(Tape.Selection.self, forKey:.selection)
         }
+        if fields.contains(.likely) {
+            guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.likely).allKeys.count == 2
+            else { throw Tape.Failure.invalid }
+            likely = try fields.decode(Tape.Likely.self, forKey:.likely)
+        }
         if fields.contains(.readings) {
             readings = try fields.decode([[Double]].self, forKey:.readings)
         }
@@ -1053,6 +1105,7 @@ extension Tape.Selection {
         else { throw Tape.Failure.invalid }
         // An omitted cursor is valid. A present cursor must never be null.
         previewPair = fields.contains(.previewPair) ? try fields.decode(Int.self, forKey:.previewPair) : nil
+        gapStep = fields.contains(.gapStep) ? try fields.decode(Int.self, forKey:.gapStep) : nil
         if fields.contains(.quality) {
             guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.quality).allKeys.count == 2
             else { throw Tape.Failure.invalid }

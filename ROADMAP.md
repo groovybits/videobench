@@ -4,7 +4,7 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.6.15](CHANGELOG.md#videobench-0615--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+**[VideoBench 0.6.16](CHANGELOG.md#videobench-0616--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
 
 ## Road to 1.0.0
 
@@ -14,11 +14,11 @@ Start from each of the four GitHub project pages. A new reader should be able to
 
 ### Now to 0.7.0
 
-**Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.15 and the corresponding Mac source builds 22.15. The next suite milestone is 0.7.0.
+**Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.16 and the corresponding Mac source builds 22.16. The next suite milestone is 0.7.0.
 
 **What ships in 0.7.0** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
 
-**Today** · Step 2 of 5 covers comparing saved reviews. [Try the side-by-side view](tools/QUEUE-TAPE.md#compare-two-saved-reviews). Keeping evidence for likely matches separate from confirmed pairs is still in progress. Local tapes can reopen selected preview and VMAF positions. Worker trials recovered two revisions from MinIO. The single combined workflow below still needs verification. The 0.7.0 development build passed manual and automatic audio checks in Chromium and WebKit. Both browsers reopened audio charts from a selected TapeDeck review. [Try that workflow](tools/QUEUE-TAPE.md#reopen-saved-audio-in-the-development-build). The 0.6 field count stays at 11 of 12. It measures a different set of workflows.
+**Today** · Step 4 of 5 is in progress. [Reopen audio](tools/QUEUE-TAPE.md#reopen-saved-audio-in-the-development-build), [compare saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) and [check a replay](tools/QUEUE-TAPE.md#check-a-replay). In a recovery test one worker restarted its interrupted job while the other kept its result. Both reviews reopened in an empty library from MinIO. The remaining checks cover the source program and independent permissions for each outlet. The 0.6 field count stays at 11 of 12 and measures a different set of workflows.
 
 1. **Restore the full comparison.** Reopen the right program, video and audio tracks, time range and graphs for each revision. Keep audio levels, sync, picture, packet timing, ratings and offline VMAF together. Keep packet readings with the correct program and revision.
 2. **Compare two saved revisions.** Show both recipes and their results side by side. Return to the selected excerpt, picture and metric. Label uncertain pairs and capture gaps separately. Keep unpaired pictures visible and unscored.
@@ -29,6 +29,8 @@ Start from each of the four GitHub project pages. A new reader should be able to
 **After this release** · Check frame correspondence on fixed maps, then work on adaptive delivery in 0.8.0. The full [encoding plan](ENCODER-PLAN.md) covers options by topic.
 
 ### Available now
+
+**0.6.16** reopens unscored gaps and shows which H.264 settings can be checked against a finished file. Mac, CLI and worker runs of one generated test excerpt matched on all 24 decoded pictures and timestamps.
 
 **0.6.15** puts two saved reviews side by side. New Mac recordings with a supported audio track also keep the original audio PID and packet share.
 
@@ -81,6 +83,10 @@ In VideoBench open **Encode** below the tapes in **Source decks** and select **B
 2. **0.8.0 goals** · Add delivery profiles for social video and broadcast. Preview crop, sound, captions and size. Prepare an A/B wipe for Facebook, LinkedIn, YouTube, Instagram or X with an optional AI draft. Review and approve before sharing. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.
 3. **0.9.0** rehearses the full trip from a recording to a private draft, including account choice, audience, confirmation, cancellation and retry. Rehearse timed playout, recording and standby switching separately on isolated endpoints.
 4. **1.0.0** requires a newcomer to finish and reopen an export and an operator to sustain playout through realistic faults. Verify the as-run log, drift, dropped service, alarms, access control, independent backup, restore and rollback. Document the tested capacity of each configuration.
+
+### Camera and screen inputs in 0.8.0
+
+Choose **Camera** or **Share screen** from either deck’s tuner. Plan for phone front and rear cameras, desktop webcams in the browser and standalone app, and screen, window or tab capture wherever the host allows it. Show the active source, optional microphone or supported system audio, a preview and a clear stop button. Ask for permission only when the user starts capture. Handle denied access, device changes and a stopped share without losing the other deck. Keep samples local and make stopped recordings available for offline comparison and VMAF. Test with generated tracks and simulated devices. Verify sustained operation and cleanup for 1.0.0.
 
 ### Sharing a comparison in 0.8.0
 

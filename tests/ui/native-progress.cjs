@@ -117,9 +117,13 @@ require('./local-player.cjs')(async (page,file)=>{
     assert.equal(await bar.getAttribute('value'),'99','a duration estimate cannot complete the copy');
     const bytes=readFileSync(file('b.mp4'));
     await page.evaluate(output=>testBridge.jobs[1].finish({files:[output]}),
-        {name:'b.mp4',size:bytes.length,modified:1,base64:bytes.toString('base64')});
+        {name:'b.mp4',size:bytes.length,modified:1,base64:bytes.toString('base64'),receipt:require('./encode-receipt.cjs')()});
     await q('encoder-stop').waitFor({state:'hidden'});
     assert.equal(await q('name-b').textContent(),'b.mp4');
+    const check=q('encoder-view').locator('.encoder-check[open]');
+    assert.match(await check.innerText(),/Check timing/);
+    assert.match(await check.locator('.check-warning').innerText(),/Source timestamps differ/);
+    assert.equal(await check.locator('dt').count(),8);
     assert.equal(await bar.getAttribute('value'),'100');
     assert.equal(await bar.getAttribute('aria-valuetext'),'100% · Ready in deck B');
     assert.deepEqual(await page.evaluate(()=>testBridge.unexpected),[]);

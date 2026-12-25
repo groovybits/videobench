@@ -1,4 +1,4 @@
-import {previewSeries} from './preview.js?v=studio0615';
+import {previewSeries} from './preview.js?v=studio0616';
 
 // Relative timing only. Each deck is captured by a separate browser clock.
 // Subtract the first accepted residual to remove constant startup latency.

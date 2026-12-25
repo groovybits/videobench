@@ -136,6 +136,14 @@ Check the reference and the time windows first. Different windows can change pre
 
 Recipe rows appear when a TapeDeck export includes the settings. Queue batches and two-encode runs use their own results views. On the Mac, use the original TS when you want to change programs.
 
+Use **View saved gap** to return to an unpaired preview on A or B. The saved position applies only to the matching preview map and excerpt. A likely pair means that the surrounding pictures look similar enough to make the exact match uncertain. These pictures remain unscored. The saved VMAF position is independent.
+
+## Check a replay
+
+Expand **Output details** under the finished Quick copy. A timing warning opens the details automatically. The browser shows five checks for the local copy. The native H.264 encoder records eight rows that distinguish requested options, applied options and observed output. A command can establish the CRF setting. A finished file alone cannot reliably tell you which CRF the encoder used.
+
+For a command-line run, read the FrameAlign lab JSON or HTML report. For a queued job, use `tools/variant-queue.py status --verify` with your queue arguments. Verify the output before relying on its receipt. In a one-second H.264 test the Mac, CLI and worker matched on all 24 decoded pictures and timestamps. This check covers that preset and excerpt.
+
 ## Reopen picture and transport graphs
 
 1. Compare two local files, open **Graphs** and choose **B · Contrast**. Move to a pair, open **TapeDeck** and save the tape. After reopening it, expand **Saved picture** in **Report**. Switch decks to inspect the original sample times. Gaps interrupt the curve.

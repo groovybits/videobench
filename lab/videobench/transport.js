@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=studio056';
 import { packetFinding } from './packet-finding.js?v=studio023';
-import { validPacketSnapshot } from './result-store.js?v=studio0615';
+import { validPacketSnapshot } from './result-store.js?v=studio0616';
 export { selectTransportVideo, validPacketSnapshot };
 
 // Display the native pair map only. Browser preview samples use different clocks.

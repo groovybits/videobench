@@ -3,6 +3,7 @@
 """Run one VideoBench sweep across workers on the same local volume. See VARIANT-QUEUE.md."""
 import argparse
 from contextlib import closing, contextmanager, redirect_stdout
+import hashlib
 import io
 import json
 import os
@@ -121,12 +122,51 @@ def working(root, token):
     return root / ('.part-' + token)
 
 
-def verified(directory, row):
+def verified_manifest(directory, row):
     name = valid_id(row['id'])
     movie, manifest = directory / (name + '.mp4'), directory / 'manifest.json'
-    return (not directory.is_symlink() and not movie.is_symlink() and not manifest.is_symlink()
-            and movie.is_file() and manifest.is_file() and movie.stat().st_size == row['bytes']
-            and avc.digest(movie) == row['sha256'] and avc.digest(manifest) == row['manifest_sha256'])
+    if (directory.is_symlink() or movie.is_symlink() or manifest.is_symlink()
+            or not movie.is_file() or not manifest.is_file() or movie.stat().st_size != row['bytes']
+            or avc.digest(movie) != row['sha256']):
+        return None
+    # Parse exactly the bytes we hashed. Match the existing queue export bound.
+    limit = 8 * lab['MIB']
+    with manifest.open('rb') as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) <= limit and hashlib.sha256(raw).hexdigest() == row['manifest_sha256']:
+        return raw
+    return None
+
+
+def verified(directory, row):
+    return verified_manifest(directory, row) is not None
+
+
+def check_job(directory, row, recipe, spec, source_sha256):
+    """Expose readback only on explicit verification, never in monitor polling."""
+    raw = verified_manifest(directory, row)
+    if raw is None:
+        return False
+    try:
+        record = json.loads(raw, object_pairs_hook=lab['unique'])
+        output, = record['variants']
+        start = recipe.get('start_seconds', 0)
+        names = {'codec':'encoder', 'width':'requested_width', 'height':'requested_height'}
+        if (record['schema'] != 'videobench.variants.v1' or record['source']['sha256'] != source_sha256
+                or record['seconds'] != recipe['seconds'] or record.get('start_seconds', 0) != start
+                or output['id'] != row['id'] or output['file'] != row['id'] + '.mp4'
+                or output['bytes'] != row['bytes'] or output['sha256'] != row['sha256']
+                or any(output[names.get(k, k)] != v for k, v in spec._asdict().items())):
+            return False
+        if 'receipt' in output:  # Earlier workers did not emit the display summary.
+            receipt = avc.encode_receipt(spec, record['source'], output, start, recipe['seconds'])
+            if output['receipt'] != receipt:
+                return False
+            row['receipt'] = receipt
+        return True
+    except (Problem, argparse.ArgumentTypeError, KeyError, ValueError, TypeError, IndexError,
+            ArithmeticError, RecursionError, AttributeError):
+        return False
 
 
 def publish(root, db, prepared=None):
@@ -379,11 +419,14 @@ def main():
             master = root / 'master.mp4'
             ok = ([row['id'] for row in rows] == [f'VB{i+1:02d}' for i in range(len(specs))]
                   and not master.is_symlink() and master.is_file() and avc.digest(master) == sweep['source_sha256'])
-        for row in rows:
+        for index, row in enumerate(rows):
             done = row['state'] == 'done'
             row['file'] = row['id'] + '/' + row['id'] + '.mp4' if done else None
             if args.verify:
-                ok = ok and done and verified(root / row['id'], row)
+                ok = ok and done and check_job(root / row['id'], row, recipe, specs[index], sweep['source_sha256'])
+        if ok is False:
+            for row in rows:
+                row.pop('receipt', None)
         emit(source_sha256=sweep['source_sha256'], recipe=recipe, verified=ok, jobs=rows)
         return int(ok is False)
 

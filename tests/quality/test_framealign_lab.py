@@ -67,6 +67,11 @@ class Batch(unittest.TestCase):
         self.assertIn('zero matches',page)
         self.assertNotIn('local source',page)
         self.assertIn('settings.json',page)
+        self.assertEqual(page.count('Resolved FFmpeg options'), 4)
+        self.assertIn('Observed in file', page)
+        self.assertIn('-crf 18', page)
+        self.assertIn('-b:v 800k', page)
+        self.assertIn('source timestamps match', page)
         with (self.out/'results.csv').open() as handle:
             table = list(csv.DictReader(handle))
         self.assertEqual(len(table), 4)
@@ -78,6 +83,10 @@ class Batch(unittest.TestCase):
             report = json.loads((self.out/row['report']).read_text())
             manifest = json.loads((self.out/row['manifest']).read_text())
             variant = next(v for v in manifest['variants'] if v['id'] == row['variant_id'])
+            self.assertNotIn('receipt', csv_row)
+            self.assertEqual(row['receipt'], variant['receipt'])
+            for item in row['receipt']['rows']:
+                self.assertIn(item['observed'], page)
             target = (18, None) if row['variant_id'] == 'VB01' else (None, 800)
             for entry in (row, variant):
                 self.assertEqual((entry['crf'], entry['bitrate_kbps']), target)
@@ -294,6 +303,7 @@ class Batch(unittest.TestCase):
         # Simulate a saved run from before the optional variant and window controls.
         before = json.loads((prior/'results.json').read_text())
         for row in before['results']:
+            row.pop('receipt')
             row.pop('codec', None)
             row.pop('pixel_format', None)
             self.assertIsNone(row.pop('bitrate_kbps', None))
@@ -317,6 +327,8 @@ class Batch(unittest.TestCase):
         self.repeat(prior, moved, self.hold)
         replay = json.loads((self.out/'results.json').read_text())
         self.assertEqual(replay['settings'], CONFIG)
+        self.assertTrue(all(row['receipt']['schema'] == 'videobench.encode-check.v1'
+                            for row in replay['results']))
         for v in json.loads((self.out/'S01/manifest.json').read_text())['variants']:
             self.assertNotIn('-bf', v['encode_argv'])
         self.assertEqual(replay['comparison']['results_sha256'], hashlib.sha256(original).hexdigest())

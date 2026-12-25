@@ -7,12 +7,12 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0611';
-import { mountPreview, prepareActivity } from './preview.js?v=studio0615';
-import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio0615';
-import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio0615';
+import { mountPreview, prepareActivity } from './preview.js?v=studio0616';
+import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio0616';
+import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio0616';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
-import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0615';
-import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio0615';
+import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0616';
+import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio0616';
 import { mountVmaf } from './quality.js?v=studio0612';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
@@ -4912,9 +4912,11 @@ async function watch(target,bookmark) {
         if (elapsed>0 && clips.some(c=>elapsed<c.length)) movie.seek(elapsed);
         player.activateSource(movie,!bookmark);
         if (bookmark) {
-            display('identity','Saved pair '+(bookmark.index+1)+' · Source seek');
+            const label=bookmark.gap?'Saved gap · Unscored':'Saved pair '+(bookmark.index+1);
+            display('identity',label+' · Source seek');
             bookmark.note.textContent='Paused at the saved times. Seeking is approximate.';
-            status('Saved pair '+(bookmark.index+1)+' · '+bookmark.note.textContent+' Analyze to verify the preview pair.');
+            status(label+' · '+bookmark.note.textContent+(bookmark.gap?
+                ' Analyze to check the gap.':' Analyze to verify the preview pair.'));
         } else status((target==='both'?'Playing both decks. ':'Playing deck '+target.toUpperCase()+'. ')+
             (Number.isFinite(PLAY_SECONDS) ? 'Playback limited to '+PLAY_SECONDS+' s. ' : '')+'Pause and choose Set starts here to analyze from this point.');
         if (speaker) $('sound-'+(target==='both'?speaker:target)).click();
@@ -5033,9 +5035,9 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
             if (completed) {
                 resumeBatchPosition(settings);
                 if (savedPair?.resume!=null) {
-                    const index=savedPair.resume;
+                    const {index,gap}=savedPair.resume;
                     savedPair.resume=null;
-                    restorePair(savedPair,index);
+                    restorePair(savedPair,index,gap);
                 }
             }
         }
@@ -5515,7 +5517,21 @@ function tapeView(graph) {
         view.readings=snap.result.pairs.map(p=>[p.distance,p.mse]);
         const picture=signals.pictureEvidence(snap.result,viewer.pictureChoice());
         if (picture) view.picture=picture;
-        if (!gapStep && snap.result.pairs[snap.position]) selection.previewPair=snap.position;
+        const cursor=gapCursor();
+        if (cursor!=null) selection.gapStep=cursor;
+        else if (snap.result.pairs[snap.position]) selection.previewPair=snap.position;
+        // Only retain complete visual hints from this comparison. Never derive
+        // likelihood from a saved timeline or turn a gap into a scored pair.
+        const hints=snap.result.copyHints;
+        if (hints?.size) {
+            const starts=[];
+            for (const [i,h] of hints) {
+                const next=hints.get(i+1);
+                if (h.candidate===i && h.reason==='similar-neighbors' &&
+                    next?.candidate===i+1 && next.reason===h.reason) starts.push(i);
+            }
+            if (starts.length) view.likely={reason:'similar-neighbors',starts};
+        }
         const audio=desk.audioEvidence(snap.result);
         if (audio) {
             // An overlong or unavailable sync trace must not erase valid levels.
@@ -5532,13 +5548,19 @@ function tapeView(graph) {
 
 // Never turn a stored pair into a new match. Restore the pointer on an
 // identical sample map only. Direct playback can seek by time independently.
-function restorePair(bookmark,index) {
+function restorePair(bookmark,index,gap=null) {
     if (bookmark!==savedPair) return;
     const {preview,startMs,lengthMs,note}=bookmark;
     if (!result) {
-        const [a,b]=preview.pairs[index];
+        const [a,b]=gap?.indices??preview.pairs[index];
         const starts={a:preview.timesUs[0][a],b:preview.timesUs[1][b]};
-        return watch('both',{index,starts,note});
+        const target=a==null?'b':b==null?'a':'both';
+        // A TS proxy must be decoded again. Keep its saved cursor pending.
+        if (sides.some(k=>recordings[k]?.video)) {
+            bookmark.resume={index,gap};
+            return run(false,false,'both');
+        }
+        return watch(target,{index,starts,note,gap});
     }
     if (!completed || !sides.every((side,i)=>result.starts[side]===startMs[i]*1000) ||
         (completed.span===null ? null : Math.round(completed.span*1000))!==lengthMs || !samePreviewMap(preview)) {
@@ -5546,23 +5568,29 @@ function restorePair(bookmark,index) {
         return;
     }
     player.stop();
+    if (gap) {
+        if (!review) setReview(true);
+        note.textContent=resumeGap(gap.step)?'Showing the saved gap. No score.':'This gap is unavailable.';
+        return;
+    }
     visit(index);
     note.textContent='Showing pair '+(index+1)+' on the matching preview.';
 }
 function showSavedPair(container,settings) {
     for (const side of sides) if (settings.packets?.[side])
         showPacketSnapshot(container,side,settings.packets[side]);
-    const resume=settings.selection?.previewPair;
-    if (resume==null && !settings.readings && !settings.ratings && !settings.audio && !settings.picture) return;
+    const index=settings.selection?.previewPair,gap=savedGap(settings);
+    const resume=gap || index!=null?{index,gap}:null;
+    if (!resume && !settings.likely && !settings.readings && !settings.ratings && !settings.audio && !settings.picture) return;
     const {preview,startMs,lengthMs}=settings;
     const note=document.createElement('small');
     note.setAttribute('role','status');
     // Swift omits an open-ended length while browser saves use null.
     const bookmark={preview,startMs,lengthMs:lengthMs??null,note,resume};
     savedPair=bookmark;
-    savedPreview(container,settings,index=>{
+    savedPreview(container,settings,(index,gap)=>{
         if (task) note.textContent='Wait for the current analysis to finish.';
-        else restorePair(bookmark,index);
+        else restorePair(bookmark,index,gap);
     });
     container.append(note);
 }
@@ -5774,7 +5802,7 @@ function mountMacTapes() {
             status('The saved packet graph does not match this tape. Reopen the original folder.',true);
             return;
         }
-        const savedPreviewData=['selection','readings','ratings','audio','picture'].some(k=>k in settings);
+        const savedPreviewData=['selection','readings','ratings','audio','picture','likely'].some(k=>k in settings);
         if (('vmaf_graph' in settings || savedPreviewData) && !measuredTapeSettings(metrics,decks.map(d=>d.sha256))) {
             status('The saved measurement or position does not match this tape. Reopen the original folder.',true);
             return;
@@ -6746,6 +6774,54 @@ function mountEncoderEditor(selectDeckFiles) {
     advanced.append(keepSound,extra,pairFields,download);
     const hint=node('p','encoder-hint');
     const done=node('div','vm-actions');
+
+    // Keep applied options distinct from values independently read from the
+    // output. In particular, a probe cannot recover the original CRF or preset.
+    function nativeReadback(receipt) {
+        const names=['Video','Rate','Preset','Pixel format','Size','Timing','GOP','Audio'];
+        const valid=value=>typeof value==='string' && /^[ -~]{1,128}$/.test(value);
+        if (receipt?.schema!=='videobench.encode-check.v1' || Object.keys(receipt).length!==2 ||
+            !Array.isArray(receipt.rows) || receipt.rows.length!==names.length ||
+            !names.every((name,i)=>{
+                const row=receipt.rows[i];
+                return row?.option===name && Object.keys(row).length===5 &&
+                    [row.requested,row.resolved,row.observed].every(valid) &&
+                    (row.status==='match' || row.status==='info' || (row.status==='warning' && name==='Timing'));
+            })) throw Error('Could not verify the encoder settings. B is unchanged.');
+        return receipt.rows;
+    }
+    function outputCheck(rows,label) {
+        const box=node('details','encoder-check');
+        const warning=rows.some(row=>row.status==='warning');
+        box.open=warning;
+        box.append(node('summary','',label+(warning?' · Check timing':' · Output details')));
+        const list=node('dl');
+        for (const {option,requested,resolved,observed,status} of rows) {
+            const entry=node('div',status==='warning'?'check-warning':'');
+            entry.append(node('dt','',option));
+            for (const [name,value] of [['Requested',requested],['Applied',resolved],['Measured',observed]]) {
+                const item=node('dd');
+                item.append(node('span','',name),document.createTextNode(value));
+                entry.append(item);
+            }
+            list.append(entry);
+        }
+        box.append(list);
+        return box;
+    }
+    function browserReadback(track,options,keepAAC) {
+        return [
+            {option:'Video',requested:'H.264',resolved:'Browser encoder',observed:track.codec},
+            {option:'Rate',requested:options.bitrate_kbps+' kb/s',resolved:track.targetKbps+' kb/s target',
+                observed:track.bytes.toLocaleString()+' bytes including container'},
+            {option:'Size',requested:options.width?options.width+' × '+options.height:'Auto',
+                resolved:track.width+' × '+track.height,observed:track.width+' × '+track.height+' · Verified in MP4'},
+            {option:'Timing',requested:'Source timestamps',resolved:'Keep presentation times',
+                observed:track.frames+' frames · Timestamps match'},
+            {option:'Audio',requested:keepAAC?'Keep compatible AAC':'Video only',resolved:track.copiedAudio?'AAC passthrough':'Video only',
+                observed:track.copiedAudio?'AAC track present':'No audio track'}
+        ];
+    }
     const compare=button('Analyze'), quality=button('Run VMAF');
     // Only a new source or successful encode can arm this close. Saving a
     // pair, choosing VMAF, or explicitly starting analysis takes precedence.
@@ -7140,7 +7216,7 @@ function mountEncoderEditor(selectDeckFiles) {
         try {
             actions.scrollIntoView({block:'nearest'});
             let outputs, nativePair=false;
-            const verified=[],timings=[],sound=[];
+            const verified=[],timings=[],sound=[],checks=[];
             if (desktop) {
                 if(!await selected.a) throw Error('Use the A button above to choose the original on this Mac.');
                 if (!currentRun()) return;
@@ -7154,7 +7230,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     throw Error('The encoder returned an incomplete set.');
                 meter.show('loading');
                 nativePair=reply.canSavePair===true;
-                outputs=reply.files.map(f=>{
+                outputs=reply.files.map((f,i)=>{
+                    checks.push(outputCheck(nativeReadback(f.receipt),'B'+(i+1)+' · FFmpeg'));
                     timings.push(f.elapsedMs);
                     if(!Number.isSafeInteger(f.size) || f.size<=0 || f.size>48*1024*1024 ||
                         typeof f.base64!=='string' || f.base64.length!==4*Math.ceil(f.size/3))
@@ -7185,6 +7262,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (verified[i]) {
                         verified[i].elapsedMs=Math.round(performance.now()-started);
                         verified[i].copiedAudio=sound[i]?.status==='copied';
+                        checks.push(outputCheck(browserReadback(verified[i],config.variants[i],keepAAC),
+                            'B'+(i+1)+' · Browser'));
                     }
                     outputs.push(copy);
                 }
@@ -7210,6 +7289,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 save.onclick=()=>saveCopy(file);
                 done.append(save);
             });
+            done.append(...checks);
             $('start-a').value=String(config.start_seconds || 0);
             $('span').value=config.seconds==='end'?'':String(config.seconds);
             sync();
@@ -7512,7 +7592,7 @@ function mountTapes() {
     function renderReceipt(review,settings,expanded=false) {
         const box=$('tape-review');
         const details=el('details','');
-        details.open=expanded || !!settings.vmaf || !!settings.selection || !!settings.readings || !!settings.ratings || !!settings.audio || !!settings.picture || !!settings.packets;
+        details.open=expanded || !!settings.vmaf || !!settings.selection || !!settings.readings || !!settings.ratings || !!settings.audio || !!settings.picture || !!settings.likely || !!settings.packets;
         const preview=settings.preview;
         const line=review.queue_sha256?'worker export':preview?coverageLine(preview):settings.vmaf?'full files':'no saved comparison';
         const trackReviews=review.history.filter(h=>h.variant===review.variant);
@@ -7680,6 +7760,7 @@ function mountTapes() {
         if ('selection' in card) settings.selection=card.selection;
         if ('audio' in card) settings.audio=card.audio;
         if ('picture' in card) settings.picture=card.picture;
+        if ('likely' in card) settings.likely=card.likely;
         if ('ratings' in card) settings.ratings=card.ratings;
         if (card.hasReadings) settings.readings=card.report?.pairs.map(row=>row.slice(4,6));
         if ('vmaf' in card) settings.vmaf=card.vmaf;
@@ -7749,7 +7830,7 @@ function mountTapes() {
             if (!ok) return message('The saved program or recording changed. The current decks are unchanged.');
         }
         let measured;
-        if ('quality' in media || ['vmaf','quality','selection','ratings','audio','picture','hasReadings','previewKey'].some(k=>k in card)) {
+        if ('quality' in media || ['vmaf','quality','selection','ratings','audio','picture','likely','hasReadings','previewKey'].some(k=>k in card)) {
             const stamp=generation;
             message('Verifying both recordings for the saved measurements…');
             const pair=await measuredPair(card,media);
@@ -8121,6 +8202,7 @@ function mountTapes() {
                 if (view.selection) card.selection=view.selection;
                 if (view.audio) card.audio=view.audio;
                 if (view.picture) card.picture=view.picture;
+                if (view.likely) card.likely=view.likely;
                 if (view.ratings) card.ratings=view.ratings;
                 // Local tapeReport already holds both readings in each row.
                 if (view.readings) card.hasReadings=true;

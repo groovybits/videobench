@@ -11,6 +11,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 TOOL = Path(__file__).resolve().parents[2] / 'tools' / 'encode-variants.py'
 AVC = runpy.run_path(str(TOOL))
@@ -79,6 +80,30 @@ class Variants(unittest.TestCase):
                              [] if limits[i] is None else [str(limits[i])])
             self.assertEqual(row['encoder'], 'libx264')
             self.assertEqual((row['codec'], row['pixel_format']), ('h264', 'yuv420p'))
+            receipt = row['receipt']
+            self.assertEqual(receipt['schema'], 'videobench.encode-check.v1')
+            self.assertEqual([r['option'] for r in receipt['rows']],
+                             ['Video', 'Rate', 'Preset', 'Pixel format', 'Size', 'Timing', 'GOP', 'Audio'])
+            for item in receipt['rows']:
+                self.assertEqual(set(item), {'option', 'requested', 'resolved', 'observed', 'status'})
+                for text in item.values():
+                    self.assertRegex(text, r'^[ -~]{1,128}$')
+            video, rate, preset, pixel, size, timing, gop, audio = receipt['rows']
+            self.assertEqual([r['status'] for r in receipt['rows']],
+                             ['match', 'info', 'info', 'match', 'match', 'match', 'info', 'match'])
+            self.assertEqual((video['requested'], video['resolved']), ('libx264', '-c:v libx264'))
+            self.assertTrue(video['observed'].startswith('h264'))
+            self.assertIn(row['profile'], video['observed'])
+            self.assertEqual(rate['resolved'], '-b:v 800k' if i == 5 else f'-crf {17+i}')
+            self.assertEqual(rate['requested'], '800 kb/s' if i == 5 else f'CRF {17+i}')
+            self.assertEqual(rate['observed'], f"{row['measured_file_kbps']:.1f} kb/s file average")
+            self.assertEqual(preset['resolved'], '-preset fast')
+            self.assertEqual(pixel['observed'], 'yuv420p')
+            self.assertEqual((size['requested'], size['observed']), ('Source size', '96x64'))
+            self.assertIn('source timestamps match', timing['observed'])
+            if limits[i] is not None:
+                self.assertIn(f'-bf {limits[i]}', gop['resolved'])
+            self.assertEqual(audio['resolved'], '-an')
             self.assertTrue(row['encoder_core'])
             self.assertTrue(row['same_window_pts'])
             self.assertEqual(row['window_pts_us'], expected)
@@ -126,11 +151,68 @@ class Variants(unittest.TestCase):
         self.assertEqual(converted['window_pts_us'], [round(i * 1001000 / 30) for i in range(30)])
         self.assertFalse(converted['same_window_pts'])
         self.assertEqual((converted['audio_codec'], converted['audio_kbps']), ('aac', 128))
+        checks = {item['option']:item for item in converted['receipt']['rows']}
+        self.assertEqual(checks['Size']['resolved'], 'scale=128:80:flags=lanczos')
+        self.assertEqual(checks['Timing']['status'], 'match')
+        self.assertIn('fps=fps=30000/1001:round=near', checks['Timing']['resolved'])
+        self.assertIn('30 frames', checks['Timing']['observed'])
+        self.assertEqual(checks['Audio']['resolved'], '-c:a aac -b:a 128k')
+        self.assertIn('AAC, ', checks['Audio']['observed'])
         self.assertGreater(converted['measured_audio_kbps'], 0)
         self.assertLessEqual(converted['audio_duration_us'], 1000000)
+        spec = AVC['variant']('22:fast:48:0:libx264:yuv420p:128x80:30000/1001:128')
+        # Keep the correct average while perturbing just one presentation timestamp.
+        converted['window_pts_us'][2] += 50
+        with self.assertRaisesRegex(argparse.ArgumentTypeError, 'Output frame timestamps'):
+            AVC['encode_receipt'](spec, data['source'], converted, 0, 1)
         rejected = self.root / 'missing-audio'
         self.invoke(out/scaled['file'], rejected, '--variant', '20:fast', '--variant', '20:fast:::::::128')
         self.assertFalse(rejected.exists())
+
+    def test_unsupported_format_and_mismatched_output_never_publish(self):
+        encode = AVC['encode']
+        spec = AVC['variant']('28:ultrafast')
+        out = self.root / 'unsupported'
+        with patch.dict(encode.__globals__, formats_for=lambda codec: ['yuv444p']):
+            with self.assertRaisesRegex(argparse.ArgumentTypeError, 'does not support yuv420p'):
+                encode(self.source, out, 1, [spec])
+        self.assertFalse(out.exists())
+        measure = AVC['measure']
+
+        def different_format(path, *args, **kwargs):
+            measured = measure(path, *args, **kwargs)
+            if path != self.source:
+                measured['pixel_format'] = 'yuv444p'
+            return measured
+
+        out = self.root / 'substituted-format'
+        with patch.dict(encode.__globals__, measure=different_format):
+            with self.assertRaisesRegex(argparse.ArgumentTypeError, 'Output pixel format differs'):
+                encode(self.source, out, 1, [spec])
+        self.assertFalse((out/'manifest.json').exists())
+
+    def test_receipt_flags_clock_changes_and_rejects_wrong_arguments(self):
+        out = self.root / 'clock-check'
+        self.invoke(self.source, out, '--seconds', '1', '--start-seconds', '1',
+                    '--variant', '28:ultrafast', success=True)
+        record = json.loads((out/'manifest.json').read_bytes())
+        variant, = record['variants']
+        spec = AVC['variant']('28:ultrafast')
+        args = (spec, record['source'], variant, 1, 1)
+        self.assertEqual(AVC['encode_receipt'](*args), variant['receipt'])
+        variant['window_pts_us'][3] += 1
+        variant['same_window_pts'] = False
+        timing = AVC['encode_receipt'](*args)['rows'][5]
+        self.assertEqual(timing['status'], 'warning')
+        self.assertIn('source timestamps differ', timing['observed'])
+        self.assertIn('trim=start=1:end=2', timing['resolved'])
+        with self.assertRaisesRegex(argparse.ArgumentTypeError, 'Output dimensions'):
+            AVC['encode_receipt'](spec, dict(record['source'], width='/private/sensitive'),
+                                  dict(variant, width='/private/sensitive'), 1, 1)
+        argv = variant['encode_argv']
+        argv[argv.index('-crf')+1] = '30'
+        with self.assertRaisesRegex(argparse.ArgumentTypeError, 'FFmpeg -crf differs'):
+            AVC['encode_receipt'](*args)
 
     def test_delayed_audio_preserves_offset_at_late_start(self):
         master = self.root / 'delayed.mov'

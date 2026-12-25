@@ -94,10 +94,46 @@ class Variants(unittest.TestCase):
             self.assertEqual(variant['id'], job['id'])
             self.assertEqual(variant['sha256'], job['sha256'])
             self.assertEqual(variant['window_pictures'], 12)
+            self.assertEqual(job['receipt'], variant['receipt'])
+            rate = job['receipt']['rows'][1]
+            self.assertEqual(rate['resolved'], '-crf ' + str(variant['crf']))
+            self.assertIn('12 frames', job['receipt']['rows'][5]['observed'])
+            self.assertNotIn(str(self.root), json.dumps(job['receipt']))
+        self.assertTrue(all('receipt' not in job for job in command('status', self.root)['jobs']))
         self.assertEqual(len(list(self.root.glob('VB*/*.mp4'))), 4)
         self.assertIsNone(command('worker', self.root))
         self.assertEqual(command('status', self.root, '--verify'), report)
-        (self.root / report['jobs'][0]['file']).write_bytes(b'corrupt')
+        (self.root / report['jobs'][-1]['file']).write_bytes(b'corrupt')
+        damaged = command('status', self.root, '--verify', ok=False)
+        self.assertFalse(damaged['verified'])
+        self.assertTrue(all('receipt' not in job for job in damaged['jobs']))
+
+    def test_verify_binds_settings_and_readback_to_one_job(self):
+        config = self.init(1)
+        command('worker', self.root)
+        path = self.root / 'VB01/manifest.json'
+        record = json.loads(path.read_bytes())
+
+        def replace_record():
+            path.write_text(json.dumps(record))
+            with closing(api['connect'](self.root)) as db, api['write'](db):
+                db.execute('UPDATE jobs SET manifest_sha256=?', (api['avc'].digest(path),))
+
+        # Even a repinned manifest must agree with the saved arguments and observations.
+        record['variants'][0]['receipt']['rows'][1]['resolved'] = '-crf 40'
+        replace_record()
+        result = command('status', self.root, '--verify', ok=False)
+        self.assertFalse(result['verified'])
+        self.assertNotIn('receipt', result['jobs'][0])
+        # Older workers wrote the same measurements without a display receipt.
+        del record['variants'][0]['receipt']
+        replace_record()
+        result = command('status', self.root, '--verify')
+        self.assertTrue(result['verified'])
+        self.assertNotIn('receipt', result['jobs'][0])
+        config['variants'][0]['crf'] = 40
+        with closing(api['connect'](self.root)) as db, api['write'](db):
+            db.execute('UPDATE sweep SET recipe=?', (json.dumps(config),))
         self.assertFalse(command('status', self.root, '--verify', ok=False)['verified'])
 
     def test_cancel_and_bounded_failure(self):

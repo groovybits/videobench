@@ -260,6 +260,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 switch result {
                 case let .success((batch, files, pair)):
                     guard master.current else { reply(nil, "Reference A changed. Choose it again."); return }
+                    // Each file carries its own verified receipt, even for a
+                    // single replay. Check all grants again before replacing B.
+                    guard batch.files.count == count, batch.files.allSatisfy(\.current) else {
+                        reply(nil, "An encoded copy changed during verification. Encode again.")
+                        return
+                    }
                     self.pending.removeAll()
                     self.transportReads["b"] = nil
                     self.decks["b"] = nil

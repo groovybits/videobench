@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.6.16 · Perception Studio 0.6.0
+
+- Return to [a saved gap](tools/QUEUE-TAPE.md#compare-two-saved-reviews) on either deck. Likely pairs remain visible and unscored. Moving through a gap leaves the saved VMAF position alone.
+- Compare a requested H.264 recipe with what the encoder used and what the file contains. [Check a replay](tools/QUEUE-TAPE.md#check-a-replay) in the player, CLI or worker queue.
+- Mac build 22.16 uses the same player and validates saved selections before opening them.
+
 ## VideoBench 0.6.15 · Perception Studio 0.6.0
 
 * [Compare two saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) in Report. See the recipe when saved, preview cues, pair counts, capture warnings, ratings and offline scores together. The comparison leaves both reviews unchanged.

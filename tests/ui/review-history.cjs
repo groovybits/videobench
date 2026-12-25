@@ -97,6 +97,11 @@ run(async(page,file)=>{
         await q('encoder-run').click();
         await q('encoder-status').filter({hasText:/Copy ready in B|Encoding stopped/}).waitFor({timeout:25000});
         assert.match(await q('encoder-status').innerText(),/Copy ready in B/);
+        const browser=q('encoder-view').locator('.encoder-check');
+        await browser.locator('summary').click();
+        assert.equal(await browser.locator('dt').count(),5);
+        assert.match(await browser.innerText(),/48 frames · Timestamps match/);
+        assert.doesNotMatch(await browser.innerText(),/FFmpeg|CRF/);
         const download=page.waitForEvent('download');
         await q('encoder-view').getByRole('button',{name:'Save MP4',exact:true}).click();
         await (await download).saveAs(file('rerun.mp4'));
@@ -112,7 +117,7 @@ run(async(page,file)=>{
         window.requests=[];
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(m) {
             if (m.op==='compareTape') return window.otherTape;
-            if (m.op==='encode') {window.requests.push(m.settings);throw Error('Synthetic test stop');}
+            if (m.op==='encode') {window.requests.push(m.settings);return {files:[window.encoded]};}
             if (m.op!=='select') throw Error('Unexpected operation '+m.op);
             return true;
         }}}};
@@ -152,10 +157,25 @@ run(async(page,file)=>{
     console.log('PASS read-only side-by-side comparison, recipes, gaps, native chooser, cancel and stale-data rejection');
     await show();
     assert(await q('encoder-run').isVisible());
+    const bytes=fs.readFileSync(file('b.mp4'));
+    const encoded={name:'Replayed.mp4',size:bytes.length,modified:1,base64:bytes.toString('base64'),
+        receipt:require('./encode-receipt.cjs')()};
+    await page.evaluate(f=>{window.encoded=f;window.encoded.receipt.rows[0].option='Unknown';},encoded);
+    const before=await q('name-b').textContent();
+    await q('encoder-run').click();
+    await q('encoder-status').filter({hasText:'B is unchanged'}).waitFor();
+    assert.equal(await q('name-b').textContent(),before);
+    await page.evaluate(f=>{window.requests=[];window.encoded=f;},encoded);
     assert.deepEqual(await page.evaluate(()=>window.requests),[]);
     await q('encoder-run').click();
     await page.waitForFunction(()=>window.requests.length===1,null,{timeout:5000});
     assert.deepEqual(await page.evaluate(()=>window.requests[0]),recipe);
-    console.log('PASS simulated Mac encoder receives the original recipe on confirmation only');
+    const panel=q('encoder-view').locator('.encoder-check');
+    await panel.waitFor();
+    assert.match(await panel.innerText(),/CRF 28/);
+    assert.match(await panel.innerText(),/-crf 28/);
+    assert.match(await panel.innerText(),/312.5 kb.s file average/);
+    assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    console.log('PASS simulated Mac encoder confirms the original recipe, rejects a malformed receipt and shows output details');
     console.log('PASS browser opens earlier and latest Rust exports, keeps the current view on mismatch and shows Mac bridge selection');
 },'video');

@@ -1,4 +1,4 @@
-import {pictureMetrics} from './result-store.js?v=studio0615';
+import {pictureMetrics} from './result-store.js?v=studio0616';
 import {readout} from './cadence.js?v=quality91';
 import {activityHashes} from './engine/framealign.js?v=beta10';
 

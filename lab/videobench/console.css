@@ -1116,7 +1116,15 @@ header nav a{white-space:nowrap}
 #bay-report #gi-recipe-note{color:var(--aqua)}
 #bay-report #gi-recipe-note.problem{color:#ffca95}
 #bay-report:has(#gi-overview:not([hidden])) .idle{display:none}
-#encoder-view .encode-done{flex-wrap:wrap}
+#encoder-view .encode-done{flex-wrap:wrap;position:static}
+.encoder-check{flex:1 0 100%;min-width:0;max-width:100%;margin-top:4px;border-top:1px solid #4a626a}
+.encoder-check summary{padding:9px 2px;color:var(--aqua);font-weight:650;cursor:pointer}
+.encoder-check dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:6px}
+.encoder-check dl>div{padding:8px 10px;border-radius:5px;background:#0c1b21;color:#edfaf9;min-width:0}
+.encoder-check dt{font:650 .82rem var(--mono);color:var(--aqua);margin-bottom:4px}
+.encoder-check .check-warning dt{color:#ffc096}
+.encoder-check dd{display:grid;grid-template-columns:5.3rem minmax(0,1fr);margin:3px 0 0;overflow-wrap:anywhere;font:.81rem/1.4 system-ui,sans-serif}
+.encoder-check dd span{color:#aec5ce}
 
 /* Review unpaired previews without moving the monitor or covering the wipe. */
 #gap-badge{position:absolute;z-index:4;bottom:6px;left:50%;transform:translateX(-50%);pointer-events:none;
