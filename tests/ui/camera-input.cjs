@@ -3,10 +3,12 @@
 // CAMERA_LONG=1 adds a real-time recording across the one-minute boundary.
 const assert=require('node:assert/strict');
 const {join,resolve,sep}=require('node:path');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
+// CAMERA_WEBKIT=1 uses WebKit's MP4 recorder for both tapes.
+const apple=process.env.CAMERA_WEBKIT==='1';
 
 async function run() {
-    const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
+    const browser=apple ? await webkit.launch({executablePath:process.env.WEBKIT_PATH}) : await chromium.launch({executablePath:process.env.CHROME_PATH,
         args:['--disable-background-networking','--mute-audio','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND']});
     try {
         const page=await browser.newPage({viewport:{width:1280,height:920},serviceWorkers:'block'});
@@ -14,6 +16,7 @@ async function run() {
         page.on('pageerror',e=>errors.push(e.message));
         await page.route('**/*',route=>{
             const req=route.request(), u=new URL(req.url());
+            if (u.protocol==='blob:' && u.origin===origin) return route.continue();
             const path=resolve(root,'.'+u.pathname);
             if (req.method()!=='GET'||u.origin!==origin||!path.startsWith(root+sep)) {
                 errors.push('Unexpected request');
@@ -21,8 +24,8 @@ async function run() {
             }
             return route.fulfill({path});
         });
-        await page.addInitScript(()=>{
-            const test=window.fixture={calls:[],streams:[],deny:true,webm:true,clips:[]};
+        await page.addInitScript(apple=>{
+            const test=window.fixture={calls:[],streams:[],deny:true,webm:!apple,clips:[]};
             const supports=MediaRecorder.isTypeSupported.bind(MediaRecorder);
             MediaRecorder.isTypeSupported=mime=>(!test.webm || mime.startsWith('video/webm')) && supports(mime);
             const url=URL.createObjectURL.bind(URL);
@@ -41,6 +44,14 @@ async function run() {
                 const timer=setInterval(()=>{
                     ctx.fillStyle='#00354a';
                     ctx.fillRect(0,0,320,180);
+                    if (apple) {
+                        // The two takes share a moving chart with distinct frames.
+                        for(let j=0;j<54;j++){
+                            const k=(j*17+(x>>1)*29)%101;
+                            ctx.fillStyle='hsl('+((j*13)%360)+',60%,'+(13+k*0.67)+'%)';
+                            ctx.fillRect((j%9)*36, Math.floor(j/9)*30,35,29);
+                        }
+                    }
                     ctx.fillStyle='#ffac3b';
                     ctx.fillRect(x++%28*10,20,40,120);
                     ctx.fillStyle='white';
@@ -62,10 +73,10 @@ async function run() {
             }
             test.devices={getUserMedia:opts=>capture('camera',opts),getDisplayMedia:opts=>capture('display',opts)};
             Object.defineProperty(navigator,'mediaDevices',{value:test.devices});
-        });
+        },apple);
         await page.goto(origin+'/videobench/index.html');
         assert(await page.evaluate(()=>navigator.mediaDevices===window.fixture?.devices));
-        page.setDefaultTimeout(7000);
+        page.setDefaultTimeout(apple?12500:7000);
         const q=id=>page.locator('#'+id);
         const click=id=>q(id).click();
         const text=id=>q(id).textContent();
@@ -88,7 +99,7 @@ async function run() {
         await click('camera-record');
         await page.waitForFunction(()=>/^00:00:0[1-9] · [1-9].*bytes \/ 256 MiB$/.test(
             document.getElementById('camera-elapsed').textContent));
-        // Shift only the UI clock. The finalized WebM must still have its
+        // Shift only the UI clock. The finalized clip must still have its
         // actual media duration, not the hour reported by this simulated timer.
         await page.evaluate(()=>{
             const now=performance.now.bind(performance);
@@ -111,11 +122,11 @@ async function run() {
         });
         assert(check.duration>0 && check.duration<10,JSON.stringify(check));
         if (check.count===2) assert(check.delta===11 && check.same,JSON.stringify(check));
-        console.log('WebM header and playback checks',check);
+        console.log(apple?'MP4 playback checks':'WebM header and playback checks',check);
         await allReleased();
         assert.equal(await text('name-a'),'Add original');
         await click('camera-load');
-        assert.match(await text('name-a'),/^camera-\d+\.webm$/);
+        assert.match(await text('name-a'),apple?/^camera-\d+\.mp4$/:/^camera-\d+\.webm$/);
         await page.setViewportSize({width:320,height:700});
         await click('tuner-b');
         await q('camera-source').selectOption('display');
