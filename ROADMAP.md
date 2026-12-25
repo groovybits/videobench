@@ -176,7 +176,7 @@ After 1.0.0, plan delivery profiles with crop, sound, captions and size previews
 
 ### Test Signals library in 0.8.0
 
-Choose one of [13 Test Signals](https://ensomnia.net/lab/videobench/#signals) and try an experiment without bringing a file. Filter by Picture, Timing or MPEG-TS. Try Sails, Night, News, River or Avocets and open **Source and experiment** for viewing tips. Load the master on A, make a copy on B, then compare the pictures and sound. Save the recipe, ratings and results in TapeDeck.
+Open [Test Signals](https://ensomnia.net/lab/videobench/#signals) to try one of 17 experiments without bringing a file. Start with [Express, Orbit, Pulse or Lanterns](DEMO.md#four-diagnostic-tapes) to check a rate change, a freeze, swapped channels or lost shadow detail. Filter by Picture, Timing or MPEG-TS. Try Sails, Night, News, River or Avocets and open **Source and experiment** for viewing tips. Load the master on A, make a copy on B, then compare the pictures and sound. Save the recipe, ratings and results in TapeDeck.
 
 - **Real scenes** will cover fast sports and camera motion, faces, dialogue, water, foliage, dark scenes, grain and fine texture. Use only material with verified public-domain status for both picture and sound. Include the creator, source and rights record with every item.
 - **Generated tests** will include animation and line art, scrolling text, gradients, flashing sync marks, color bars, clocks, channel identification, quiet passages and deliberate audio offsets.
