@@ -24,7 +24,7 @@ final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHan
             owner.windows.append(controller)
             controller.web.configuration.userContentController.add(self, name: "backgroundSmoke")
             DispatchQueue.main.asyncAfter(deadline: .now() + 55) {
-                self.fail("Timed out, active=\(self.controller.capture.isActive), hidden=\(self.orderedOut)")
+                self.fail("Timed out, phase=\(self.phase), visible=\(self.controller.window?.occlusionState.contains(.visible) == true), active=\(self.controller.capture.isActive), hidden=\(self.orderedOut)")
             }
             showForComparison()
         } catch { fail(error.localizedDescription) }
@@ -34,7 +34,10 @@ final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHan
         orderedOut = false
         // Order only this test window. Never activate another app, manipulate an
         // existing VideoBench session, or replace a user's currently focused app.
-        controller.window?.orderFront(nil)
+        // Start on the current Space so WebKit sees the page before the test hides it.
+        controller.window?.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        controller.window?.level = .floating
+        controller.window?.orderFrontRegardless()
         waitForPage()
     }
 
@@ -112,7 +115,7 @@ final class BackgroundSmoke: NSObject, NSApplicationDelegate, WKScriptMessageHan
         }
         if phase == "source", orderedOut, payload["resume"] as? Bool == true,
            controller.window?.isVisible == false, payload["hidden"] as? Bool == true {
-            controller.window?.orderFront(nil)
+            controller.window?.orderFrontRegardless()
             return
         }
         if phase == "source", orderedOut, payload["resumed"] as? Bool == true,
