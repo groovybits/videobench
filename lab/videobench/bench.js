@@ -2504,36 +2504,49 @@ function updateOverview() {
 }
 // This panel keeps only the latest exchanges in the current page. Each
 // model request still contains just one question and the measured report.
-function resetChat() {
+function clearGuideEvidence() {
+    // Links, sample indices and suggested checks belong to a specific run.
+    $('gi-turns').querySelectorAll('.gi-sources').forEach(row=>row.remove());
     $('gi-references').querySelector('.gi-sources')?.remove();
+    $('gi-evidence').hidden=true;
+    $('gi-notes').replaceChildren();
+    findingPlan.clear();
+}
+function resetChat() {
+    clearGuideEvidence();
     $('gi-answer').hidden=$('gi-previous').hidden=$('gi-history').hidden=true;
     $('gi-history').replaceChildren();
     $('gi-updated').hidden=true;
     $('gi-history-toggle').setAttribute('aria-expanded','false');
     for (const id of ['gi-advice','gi-status','gi-prompt','gi-from']) $(id).textContent='';
-    $('gi-evidence').hidden=true;
-    $('gi-notes').replaceChildren();
-    findingPlan.clear();
 }
-// Changing the recording invalidates the whole conversation. Finishing
-// another analyzer on the same recording only adds evidence for the next turn.
-let answerFacts=null;
+// A measurement can disappear temporarily during reanalysis. Keep the
+// conversation only while both source identities and program choices match.
+// Filenames, timestamps and equal readings cannot establish that identity.
+let answerFacts=null, guideInputs=null;
 function refreshGuide(newReport=false) {
     const unavailable=!trial.saved && !result && !sides.some(s=>muxReadings[s]?.packets) && $('report-quality').hidden;
-    if (newReport || unavailable) {
+    const inputs=sides.map(s=>localFiles[s] || recordings[s]?.file || files[s]);
+    const changed=!guideInputs || sides.some((s,i)=>guideInputs.files[i]!==inputs[i] || guideInputs.ids[s]!==deckId[s]);
+    if (changed) guideInputs={files:inputs,ids:{...deckId}};
+    const reset=changed || newReport || unavailable;
+    if (reset) {
         clearExternalReview();
         ++reportRevision;
         stopWriting();
+    }
+    if (changed || (reset && !inputs.some(Boolean))) {
         ++guideRevision;
         guideJob?.abort();
         resetChat();
         answerFacts=null;
         $('gsi-question').value='';
-    } else if (answerFacts!==null) {
-        $('gi-updated').hidden=answerFacts===reportFacts(readings());
+    } else {
+        if (reset) clearGuideEvidence();
+        if (answerFacts!==null && !unavailable) $('gi-updated').hidden=answerFacts===reportFacts(readings());
     }
     $('gi-review').hidden=unavailable;
-    refreshWritingTools(newReport || unavailable);
+    refreshWritingTools(reset);
     if (!unavailable) localService?.cancelTest();
     guideIdle();
     updateComposer();
@@ -2610,6 +2623,7 @@ function openFinding({tab,side,kind,pair,anchor}) {
     focus.scrollIntoView({block:'nearest'});
 }
 async function explainReadings(event,rev,signal,question) {
+    const revision=reportRevision;
     const items=[], links=[];
     const add=(tab,text,action)=>{items.push(text);links.push({tab,...action});};
     const q=vmaf.summary();
@@ -2746,11 +2760,12 @@ async function explainReadings(event,rev,signal,question) {
         ($('prompt-task').value===draftPost?'Post draft · Review before sharing':'Answer · '+style):
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
+    $('gi-advice').hidden=false;
+    if (revision!==reportRevision) return;
     if ((written || joint) && !signal.aborted) linkSources($('gi-reference-label'),evidence);
     $('gi-evidence').hidden=!items.length && !$('gi-references').querySelector('.gi-sources');
     $('gi-references').open=portable || remote;
     $('gi-reference-label').textContent=portable || remote ? 'Matching notes · '+items.length : 'Sources';
-    $('gi-advice').hidden=false;
     findingPlan.show(order.map(i=>items[i]));
     for(const i of order) {
         const li=document.createElement('li'), link=document.createElement('button');
