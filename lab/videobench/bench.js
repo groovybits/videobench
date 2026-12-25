@@ -6,14 +6,14 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
-import { transport, deckSignals, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio072';
+import { transport, deckSignals, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio073';
 import { mountPreview, prepareActivity } from './preview.js?v=studio070';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio072';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio073';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio070';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio072';
-import { mountVmaf } from './quality.js?v=studio072';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio073';
+import { mountVmaf } from './quality.js?v=studio073';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -252,7 +252,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio072');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio073');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -3700,7 +3700,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio072');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio073');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -3762,7 +3762,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         }
         return image;
     }
-    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio072',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio073',import.meta.url),{type:'module'});
     async function pull(request) {
         let stop,timer;
         try {
@@ -5357,7 +5357,7 @@ function mountReviewCopy() {
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value));
-            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio072');
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio073');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
@@ -7543,7 +7543,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (bytes.length!==f.size) throw Error('Incomplete output. B is unchanged.');
                     movie=new File([bytes],f.name,{type:f.mime,lastModified:f.modified});
                 } else if (!file) {
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio072');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio073');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
@@ -8016,7 +8016,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio072');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio073');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;

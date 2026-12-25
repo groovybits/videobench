@@ -1,7 +1,7 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
 import {mountCadence,readout} from './cadence.js?v=gap133';
 export {readout};
-import {analyzeAudio,createMeter} from './audio-meter.js?v=studio072';
+import {analyzeAudio,createMeter} from './audio-meter.js?v=studio073';
 import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio070';
 
 const get = id => document.getElementById(id);
@@ -722,7 +722,7 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
                     if (copyAAC) {
                         // Activate in the manual gesture, before parsing the TS.
                         if (automatic!==true) prepareAudio();
-                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio072');
+                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio073');
                         input=await transportAudioPreview(program,info,controller.signal);
                     }
                     const data=await analyzeAudio(input,{start,duration,signal:controller.signal,progress,

@@ -942,7 +942,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         }
         if (review) clock=review.clock;
         else if (!nativeDecode) {
-            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio072',import.meta.url),{type:'module'});
+            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio073',import.meta.url),{type:'module'});
             if (transport) {
                 onStage('timing','Reading the selected TS video');
                 heartbeat(true);

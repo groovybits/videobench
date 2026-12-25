@@ -2,7 +2,7 @@
 
 Load the original in A. Choose a preset in **Record**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
-**VideoBench 0.7.2** updates the recording controls in [Perception Studio 0.7.0](suite.json). See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
+**VideoBench 0.7.3** updates the recording controls in [Perception Studio 0.7.0](suite.json). See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
 
 ## Delivery editor
 
@@ -27,12 +27,12 @@ The full FFmpeg recipe supports these controls.
 - For **Record A → B** or **Replace B**, choose progressive or deinterlaced MP4 or MOV with H.264 (8-bit 4:2:0), HEVC (8- or 10-bit 4:2:0) or ProRes in MOV. Use AAC, no audio or PCM in MOV. The Mac and player check the first picture before replacing B. A trim cues A at the chosen trim start and B at zero.
 - **Encode to folder…** writes a fresh directory and leaves B alone. Use it for copies over 48 MiB, incompatible playback formats, interlaced output or playlists.
 
-**Browser** · Record the whole clip as progressive H.264 MP4, 8-bit 4:2:0. Leave trim, crop and track numbers at zero. Keep source color and range. Choose **AAC** to copy compatible audio or **No audio**. If AAC cannot be copied, the result explains why B has video only.
+**Browser** · Record the whole clip as progressive H.264 in MP4 or MOV, 8-bit 4:2:0. Choose Auto, Baseline, Main or High. The player verifies an explicit profile and decodes the first picture before replacing B. Leave trim, crop and track numbers at zero. Keep source color and range. Choose **AAC** to copy compatible audio or **No audio**. If AAC cannot be copied, the result explains why B has video only.
 
 - Select **Target bitrate** and enter 100–20,000 kb/s in **Video kb/s**. The target applies to video. The measured file rate includes audio and container bytes.
 - **Source** keeps the displayed dimensions after rotation. For an explicit size, choose even dimensions from 64 to 1,920 per side, up to 2,073,600 pixels. If the browser cannot encode the requested size, choose a smaller size or use FFmpeg. Only the simple **Auto** setting can step down automatically.
-- **GOP (frames)** sets a maximum of 1–600 frames per group. Keep **B-frames** below that number for a valid FFmpeg recipe. The browser requests keyframes at the selected interval and checks the finished MP4. **Output details** shows the longest group, which may be shorter. Simple browser presets request a keyframe every two seconds.
-- The browser keeps source timestamps. Settings marked **FFmpeg only** include frame rate, profile, B-frames, buffer, scaling filter and audio conversion. Use the command to apply them.
+- **GOP (frames)** sets a maximum of 1–600 frames per group. Keep **B-frames** below that number for a valid FFmpeg recipe. The browser requests keyframes at the selected interval and checks the finished movie. **Output details** shows the longest group, which may be shorter. Simple browser presets request a keyframe every two seconds.
+- The browser keeps source timestamps. Settings marked **FFmpeg only** include frame rate, B-frames, buffer, scaling filter and audio conversion. Use the command to apply them.
 
 **Full FFmpeg command** · Choose **Copy command** or **Save command**. Run it in a new empty directory with a recent FFmpeg build that supports the selected encoders and the scale filter’s `reset_sar` option. Replace `input.mov` with the quoted source path. In the browser, choose **Load finished file into B…** for a compatible movie and check its cues. Manual command edits apply only in a terminal. Restore the command before encoding from the controls.
 
