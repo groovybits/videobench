@@ -29,7 +29,7 @@
 		};
 		A00000000000000000000003 = {
 			isa = PBXGroup;
-			children = (A00000000000000000000006, A00000000000000000000007, A00000000000000000000008, A00000000000000000000004, A00000000000000000000016,);
+			children = (A00000000000000000000019, A00000000000000000000017, A00000000000000000000006, A00000000000000000000007, A00000000000000000000008, A00000000000000000000004, A00000000000000000000016,);
 			sourceTree = "<group>";
 		};
 		A00000000000000000000004 = {isa = PBXGroup; children = (A00000000000000000000005,); name = Products; sourceTree = "<group>";};
@@ -43,7 +43,7 @@
 		A0000000000000000000000C = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A00000000000000000000009, A0000000000000000000000A, A0000000000000000000000B,);
+			files = (A0000000000000000000001A, A00000000000000000000018, A00000000000000000000009, A0000000000000000000000A, A0000000000000000000000B,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A0000000000000000000000D = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;};
@@ -54,6 +54,7 @@
 			files = ();
 			inputPaths = (
 				"$(SRCROOT)/stage.py",
+				"$(SRCROOT)/PlayerOutputs.xcfilelist",
 				"$(SRCROOT)/../macos/scripts/stage-assets.py",
 				"$(SRCROOT)/../../tools/verify.py",
 				"$(SRCROOT)/../../lab",
@@ -63,10 +64,7 @@
 				"$(SRCROOT)/../../suite.json",
 			);
 			name = "Verify and package shared VideoBench";
-			outputPaths = (
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Web",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/release-manifest.json",
-			);
+			outputFileListPaths = ("$(SRCROOT)/PlayerOutputs.xcfilelist",);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "exec /usr/bin/python3 -IB \"$SRCROOT/stage.py\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\n";
@@ -77,6 +75,10 @@
 		A00000000000000000000013 = {isa = XCBuildConfiguration; buildSettings = {SWIFT_OPTIMIZATION_LEVEL = "-O"; SDKROOT = iphoneos;}; name = Release;};
 		A00000000000000000000014 = {isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000016; buildSettings = {}; name = Debug;};
 		A00000000000000000000015 = {isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000016; buildSettings = {}; name = Release;};
+		A00000000000000000000019 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = tests/SimulatorSmoke.swift; sourceTree = SOURCE_ROOT;};
+		A0000000000000000000001A = {isa = PBXBuildFile; fileRef = A00000000000000000000019;};
+		A00000000000000000000017 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLibrary.swift; sourceTree = SOURCE_ROOT;};
+		A00000000000000000000018 = {isa = PBXBuildFile; fileRef = A00000000000000000000017;};
 		A00000000000000000000016 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Studio.xcconfig; sourceTree = SOURCE_ROOT;};
 	};
 	rootObject = A00000000000000000000001;

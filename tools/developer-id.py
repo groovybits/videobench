@@ -43,11 +43,21 @@ def run(*command):
     subprocess.run(command, check=True, stdin=subprocess.DEVNULL)
 
 
+def check_tools():
+    missing = [name for name in ('codesign', 'security', 'lipo', 'ditto', 'xcrun', 'syspolicy_check')
+               if not os.access('/usr/bin/' + name, os.X_OK)]
+    if 'xcrun' not in missing:
+        for name in ('notarytool', 'stapler'):
+            try:
+                read('/usr/bin/xcrun', '--find', name)
+            except subprocess.CalledProcessError:
+                missing.append(name)
+    require(not missing, 'Missing Mac distribution tools: ' + ', '.join(missing) +
+            '. Check the selected Apple developer tools on the release Mac.')
+
+
 def detect():
-    for name in ('codesign', 'security', 'lipo', 'ditto', 'xcrun', 'syspolicy_check'):
-        require(os.access('/usr/bin/' + name, os.X_OK), 'Missing ' + name)
-    for name in ('notarytool', 'stapler'):
-        read('/usr/bin/xcrun', '--find', name)
+    check_tools()
     identities = read('/usr/bin/security', 'find-identity', '-v', '-p', 'codesigning')
     valid = {digest.upper(): team for digest, team in re.findall(
         r'([a-fA-F0-9]{40})\s+"Developer ID Application: [^"\n]*\(([A-Z0-9]{10})\)"', identities)}
@@ -94,7 +104,8 @@ def stage(args, directory):
     manifest = json.loads((resources/'release-manifest.json').read_bytes())
     stamp = f'data-player-build="{version}+{args.commit[:8]}"'
     require(stamp in (resources/'Web/lab/videobench/index.html').read_text() and
-            version == manifest['upstreamUIVersion'], 'Wrong player stamp.')
+            version == manifest['upstreamUIVersion'], 'Wrong player stamp. Rebuild and package with '
+            'VIDEOBENCH_REVISION set to the reviewed full commit.')
     web = resources/'Web'
     records = [dict(path=p.relative_to(web).as_posix(), size=p.stat().st_size,
                     sha256=sha256(p.read_bytes()).hexdigest()) for p in sorted(web.rglob('*')) if p.is_file()]
@@ -210,6 +221,7 @@ def sign_and_submit(args, app, name, original, team):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--check-tools',action='store_true',help='Check local tool availability only, without Keychain access.')
     mode.add_argument('--detect',action='store_true',help='Check only local tools and identity availability.')
     mode.add_argument('--dry-run',action='store_true',help='Default. Verify the local archive without signing or uploading.')
     mode.add_argument('--sign-and-submit',action='store_true',help='Sign a private copy and submit to Apple for notarization.')
@@ -221,8 +233,14 @@ def main():
     args = parser.parse_args()
     require(sys.platform == 'darwin', 'Requires macOS.')
     os.umask(0o077)
-    os.environ['TMPDIR'] = str(HERE)
     os.environ['PATH'] = '/usr/bin:/bin:/usr/sbin:/sbin'
+    if args.check_tools:
+        require(not any((args.zip, args.commit, args.sha256, args.identity_sha1, args.notary_profile)),
+                'Use --check-tools by itself.')
+        check_tools()
+        print('Mac distribution tools found. No identity, notary profile or package checked.')
+        return
+    os.environ['TMPDIR'] = str(HERE)
     if args.detect:
         detect()
         return

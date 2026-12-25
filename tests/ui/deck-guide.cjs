@@ -20,16 +20,30 @@ require('./local-player.cjs')(async(page, fixture) => {
         assert(tapes.width+signals.width>=rack.width*.89 && tapes.y+tapes.height<=a.y+1);
         assert(tapes.x+tapes.width<=signals.x && Math.abs(tapes.y-signals.y)<1 && Math.abs(tapes.width-signals.width)<1);
         await q('show-signals').click();
-        await page.waitForFunction(()=>document.querySelectorAll('#signal-grid canvas[data-ready]').length===17);
+        await page.waitForFunction(()=>document.querySelectorAll('#signal-grid canvas[data-ready]').length===
+            document.querySelector('#demo-kind').options.length);
         assert(await q('signal-grid').evaluate(grid=>{
             const frames=[...grid.querySelectorAll('canvas')].map(c=>c.toDataURL());
-            return new Set(frames).size===17 && grid.scrollWidth<=grid.clientWidth+1;
+            return new Set(frames).size===document.querySelector('#demo-kind').options.length && grid.scrollWidth<=grid.clientWidth+1;
         }));
+        const first=page.locator('#signal-grid button:visible').first();
+        await first.focus();
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await page.evaluate(()=>document.activeElement.value),width===375?'scale':'card');
         await page.locator('#signal-grid button[value=mpts]').click();
         assert.equal(await q('demo-kind').inputValue(),'mpts');
         assert(await q('demo-mpts').isVisible());
         assert(await q('demo-mpts').evaluate(b=>b.getBoundingClientRect().top>=
             document.querySelector('#tape-window').getBoundingClientRect().top));
+        await page.locator('#signal-filters [value=ts]').click();
+        await first.focus();
+        await page.keyboard.press('End');
+        assert.equal(await page.evaluate(()=>document.activeElement.value),'captions');
+        await page.keyboard.press('Home');
+        assert.equal(await page.evaluate(()=>document.activeElement.value),'spts');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Enter');
+        assert.equal(await page.evaluate(()=>document.activeElement.id),'demo-mpts');
         await q('demo-kind').selectOption('card');
         assert.equal(await page.locator('#signal-grid [aria-pressed=true]').getAttribute('value'),'card');
         await q('close-tapes').click();

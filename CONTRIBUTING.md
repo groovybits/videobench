@@ -2,8 +2,8 @@
 
 If you can describe the picture you expected and the one you saw, you can help. Try **Test Signals → Quick test card → Run reel** in the [live player](https://ensomnia.net/lab/videobench/). Check for 23 pairs. Turn on **Gaps** and look at the extra picture on A.
 
-* [Ask a question or suggest an experiment](https://github.com/groovybits/videobench/discussions). Tell us which of the four tools you were using.
-* [Report a bug](https://github.com/groovybits/videobench/issues/new/choose). A recipe using a built-in signal is particularly useful. Leave out private clips, stream addresses, credentials and identifying details. For security concerns, use a private channel with the maintainer.
+* [Ask for help](https://github.com/groovybits/videobench/discussions/categories/q-a) or [suggest an improvement](https://github.com/groovybits/videobench/discussions/categories/ideas). Tell us which tool you used.
+* [Report a bug](https://github.com/groovybits/videobench/issues/new/choose). Include the version next to VideoBench, how you launched it, and the signal, panel and actions that led to the first unexpected reading. What did you expect to see? Leave out private clips, stream addresses, credentials and identifying details. For security concerns, use a private channel with the maintainer.
 * Looking for a first patch? Improve an unclear control label, explain a reading in [the player guide](PLAYER.md) or add a small test with a known missing picture. For larger changes, discuss the intended result first.
 
 ## Make a change
@@ -27,6 +27,16 @@ node tests/privacy.mjs
 node tests/ui/presentation-race.cjs
 node tests/quality/vmaf-playhead.mjs
 ```
+
+For a first browser check on macOS or Linux, run these commands at the repository root. Playwright starts its own local server. This test uses the built-in card and checks keyboard navigation, the graph clocks and all 23 exported pairs. It needs no FFmpeg or local clips.
+
+```sh
+npm install --ignore-scripts
+npx playwright install chromium
+node tests/ui/first-run.cjs
+```
+
+If you already have Chrome, set `CHROME_PATH` to its executable and skip the browser download. To refresh the two illustrated examples, run `GUIDE_SHOTS=docs node tests/ui/first-run.cjs` and inspect both PNGs before committing.
 
 Open a pull request against main. Describe the visible effect, include a short reproduction or screenshot from generated signals and list the checks you actually ran. Say which browsers or builds remain untested. Don't include build directories or private measurements. [Review the terms](README.md#notices) before contributing.
 

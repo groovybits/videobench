@@ -9,7 +9,7 @@ body:
     id: environment
     attributes:
       label: Browser or Mac app, OS and player build
-      description: If you are unsure, tell us how you started the tool.
+      description: Copy the version beside VideoBench. Tell us whether you opened the hosted player, started a local server or launched the Mac app.
     validations:
       required: true
   - type: textarea
@@ -17,6 +17,10 @@ body:
     attributes:
       label: How can we reproduce it?
       description: "Which test signal, deck, format and analysis settings did you use? Try Test Signals with the same controls first. Include the last message you saw."
+      placeholder: |
+        1. Open Test Signals, select Quick test card and run the reel.
+        2. On pair 10, turn on Gaps.
+        3. With the monitor focused, press the left arrow once.
     validations:
       required: true
   - type: textarea

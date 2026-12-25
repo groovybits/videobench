@@ -1,4 +1,4 @@
-"""Exercise a synthetic comparison card in disposable, offline object storage.
+"""Exercise a synthetic chart and two raw video revisions in offline object storage.
 
 Set POST_SHOT=chart- when running node tests/ui/share-comparison.cjs.
 In a Linux test container with networking disabled, boto3 installed, MinIO on
@@ -101,14 +101,20 @@ def exercise(client, port, chart):
     client.put_object(Bucket=bucket, Key=card, Body=chart, ContentType="image/png")
     client.put_object(Bucket=bucket, Key=private, Body=b"synthetic caption and reviewer note")
 
-    def ticket(seconds):
+    def ticket(key, seconds):
         url = urlsplit(client.generate_presigned_url(
-            "get_object", Params={"Bucket": bucket, "Key": card}, ExpiresIn=seconds))
+            "get_object", Params={"Bucket": bucket, "Key": key}, ExpiresIn=seconds))
         return url.path + "?" + url.query
+
+    # Two tiny 16x16 YUV420 pictures with equal file sizes and different luma.
+    media = "review/preview.yuv"
+    first, second = (bytes([level]) * 256 + bytes([128]) * 128 for level in (32, 192))
+    client.put_object(Bucket=bucket, Key=media, Body=first)
 
     def check_private():
         require(fetch(port, f"/{bucket}/")[0] == 403, "Unexpected directory access")
         require(fetch(port, f"/{bucket}/{private}")[0] == 403, "Notes were visible")
+        require(fetch(port, f"/{bucket}/{media}")[0] == 403, "Preview was public")
 
     path = f"/{bucket}/{card}"
     check_private()
@@ -121,16 +127,32 @@ def exercise(client, port, chart):
     client.put_bucket_policy(Bucket=bucket, Policy=json.dumps(policy))
     require(fetch(port, path) == (200, chart), "Recipient chart differs")
     check_private()
-    longer = ticket(90)
+    longer = ticket(card, 90)
     client.delete_bucket_policy(Bucket=bucket)
     require(fetch(port, path)[0] == 403, "Anonymous access survived withdrawal")
 
     # Removing public read access does not invalidate an existing signed URL.
-    short = ticket(2)
+    short = ticket(card, 2)
     require(fetch(port, short) == (200, chart), "Temporary chart unavailable")
     time.sleep(3)
     require(fetch(port, short)[0] == 403, "Expired link still worked")
     require(fetch(port, longer) == (200, chart), "Unexpired link unavailable")
+
+    # In this unversioned store a live URL follows the object key. Reusing
+    # that key after withdrawal can expose a replacement to the old recipient.
+    preview = ticket(media, 90)
+    require(fetch(port, preview) == (200, first), "Original preview differs")
+    client.delete_object(Bucket=bucket, Key=media)
+    require(fetch(port, preview)[0] == 404, "Withdrawn preview still available")
+    client.put_object(Bucket=bucket, Key=media, Body=second)
+    require(fetch(port, preview) == (200, second), "Expected the replacement at the reused key")
+    check_private()
+    client.delete_object(Bucket=bucket, Key=media)
+    replacement = "review/preview-v2.yuv"
+    client.put_object(Bucket=bucket, Key=replacement, Body=second)
+    require(fetch(port, preview)[0] == 404, "Old link reached a new key")
+    require(fetch(port, f"/{bucket}/{replacement}")[0] == 403, "Replacement was public")
+    require(fetch(port, ticket(replacement, 90)) == (200, second), "New preview differs")
 
     # Withdrawing an object invalidates the old link only while its key stays
     # unused. Restore under a new key without reopening the old link.
@@ -152,4 +174,4 @@ if __name__ == "__main__":
             "Expected the generated comparison chart")
     with isolated_store() as store:
         exercise(*store, png)
-    print("PASS isolated MinIO chart, signed-out access, private notes, expiry, withdrawal and restore")
+    print("PASS isolated MinIO chart, signed-out access, private notes, expiry, key reuse, media revisions and restore")

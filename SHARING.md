@@ -45,7 +45,15 @@ The player link opens the bench. Your local files, saved tapes and results stay 
 2. Upload just the selected export to Google Drive or another file service. Give your reviewers read access and copy the restricted link. For a private handoff, send an expiring S3 or MinIO URL directly to the intended recipient. Anyone who receives a [presigned URL](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html) may gain access while it remains valid. Keep it out of posts. Keep [TapeDeck backups](https://github.com/groovybits/tapedeck/blob/main/docs/native-storage.md), buckets and credentials private.
 3. Check access as the intended recipient and as a signed-out visitor. Confirm the audience in [Drive sharing settings](https://support.google.com/drive/answer/7166529?hl=en) or your own storage service. VideoBench never opens the URL and cannot tell whether the path itself grants access or reveals a private name. If unsure, omit the media link and share only the chart. Check your provider's storage and transfer costs.
 
-Revoking public access can leave an existing signed download link usable until it expires. Check both links separately and use a fresh object key when replacing a withdrawn export. A downloaded copy cannot be recalled. The [offline storage check](tests/sharing/check_minio_access.py) demonstrates these cases with a generated chart.
+The storage provider controls downloads. Removing public access can leave an existing signed link usable until it expires. Check both links separately. In the [offline MinIO check](tests/sharing/check_minio_access.py), deleting an unversioned file stopped the old link, but putting a new revision at the same path made that link work again. Use a new path for the replacement and grant access separately. A downloaded copy and a copied chart link remain with the recipient.
+
+## Reopen a comparison after a handoff
+
+1. Get the two original clips and the author's A/B order, start times, analysis length and AVC preview setting. The chart link carries numbers and warning flags. A shared filename or URL can point to a newer revision.
+2. In the browser player, open **Analyzers** and turn off **Analyze on load** before choosing the clips. Enter the settings and choose **Analyze**. Check the exported CSV against the author's copy. To keep your result on this device, choose **Saved results → Save current result**.
+3. Return to the same site in the same browser profile, select the two clips and restore the settings. Choose **Saved results → Reopen result**. Renaming the files is fine. If no result matches, check the revisions and deck order before running another analysis.
+
+The author's local comparisons and ratings stay in their browser. Clearing site data can erase saved results. Keep the original clips and exported reports separately.
 
 ## Example social post
 

@@ -21,9 +21,36 @@ The Xcode build phase uses the Mac staging helper to verify and package the curr
 ```sh
 desktop/ios/check.sh
 node desktop/ios/phone-model.cjs
+node desktop/ios/tests/library.cjs
 ```
 
 The first command validates the project syntax, stages the player, checks the shared manifest and type-checks the Swift sources. It reports a Mac Catalyst fallback when the iPhoneOS SDK is missing. The second uses Playwright with WebKit installed and a loopback server. It tests the phone-only message interface with simulated replies, including free-form questions, optional automatic summaries, cancellation and rejection of unsupported numbers in a synthetic MPEG-TS scan. These checks do not establish a signed iOS build or on-device Apple inference.
+
+The library check uses the Swift listener on macOS, Playwright WebKit and an FFmpeg-generated MP4. It saves a tape, closes the browser and server, restarts both and checks the recording and cue. It also checks a separate profile, a busy port, invalid settings and expired URLs. The simulator check also opens the native share sheet.
+
+## Simulator smoke test
+
+Pull requests that change `desktop/ios/` or [the simulator workflow](../../.github/workflows/ios-simulator.yml) run this check on a standard GitHub-hosted macOS runner. To run it locally, select Xcode 26 with an installed iOS simulator runtime that supports iPhone and iPad. From the repository root, run
+
+```sh
+/usr/bin/python3 -IB desktop/ios/tests/simulator.py
+```
+
+By default the script builds the unsigned Debug app once and creates a fresh simulator for each device family. CI runs the same script in parallel with `--family iPhone` and `--family iPad` so a startup delay on one runner cannot block the other. It loads the bundled synthetic Pulse MP4 into deck A, saves a tape through the player controls, terminates the app and relaunches it. Each device must load the saved tape, restore its filename and 0.5-second cue, and return every original byte. The test then imports the second Pulse clip into deck B, analyzes a 1.5-second excerpt and taps **Save CSV**. It checks that the system share sheet appears and that the file contains the reported number of matched pairs with consistent timestamp differences. The script removes its own simulators after each run.
+
+Only a Debug simulator build with `STUDIO_SIMULATOR_SMOKE` includes the two fixed test actions. The test supplies local files to the player’s file inputs and stops at the share sheet. It does not exercise the system file picker, a destination app, physical hardware, Apple Intelligence, signing or distribution.
+
+## Sharing a comparison
+
+Load clips on A and B, tap **Analyze** and choose **Save CSV** in the report. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep the report in the app. The player shares the matched sample measurements without attaching either clip. The app removes its temporary CSV when the share sheet finishes.
+
+## Opening a saved tape
+
+Choose **TapeDeck**, name the tape and save it. Reopen **TapeDeck** after relaunch and choose **Load**. Windows in this app share one WebKit profile. Keep your source files. WebKit storage can be cleared, and tapes saved by earlier per-session builds are outside this profile.
+
+The app stores a loopback port and a WebKit profile identifier in its Application Support folder. The bundled player gets a fresh private URL on each launch. The server serves only bundled assets. Recordings and results stay in the app’s WebKit storage.
+
+If the address is busy, close any other local server using it or wait a minute, then tap the retry message. VideoBench leaves the library alone and will only open its own listener. If the saved settings cannot be read, keep the app installed and restart the device. Deleting the app can remove the library.
 
 ## 0.5 iOS feasibility
 
@@ -32,4 +59,4 @@ The first command validates the project syntax, stages the player, checks the sh
 
 ## Current boundary
 
-The shared [static server](../macos/Sources/StaticServer.swift) binds to loopback and serves bundled resources under a new random address for each session. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path. It has no Mac file grants, native FFmpeg jobs, receiver or Ollama discovery. Links to public documentation open separately on request. Browser storage is scoped to the session origin, so do not rely on tapes or model selections surviving a relaunch. Native export, persistent tape storage, signing and App Store distribution remain separate work.
+The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path. It has no Mac file grants, native FFmpeg jobs, receiver or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. Physical-device persistence, delivery to a share destination, signing and App Store distribution remain unverified.

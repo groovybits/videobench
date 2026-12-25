@@ -31,6 +31,15 @@ Use **Encode master** or **Encode copy** in Test Signals to load either source i
 
 Choose **Quick test card** in **Test Signals**, then **Run reel**. This short preview uses generated samples and does not run full-file VMAF. The test card includes moving targets. A has 24 samples from a three-second, 24 fps clock. The burned-in timecode advances three frames per sample. B skips sample 10 at `00:00:01:03`. Choose **Loop** and **Play** to repeat the 23 matched pairs. The graphs and report count each pair once.
 
+**Try it from the keyboard**
+
+If Tab skips buttons on your Mac, try Option+Tab. Use Shift with the same keys to move back.
+
+1. Tab to **Test Signals** and press Enter. Tab to the thumbnails. Arrow keys move between visible tests. Home and End go to the first and last. Press Enter on **Quick test card** to focus **Run reel**, then Enter again to run it.
+2. Tab to **Report** in the Analysis tabs. Press → three times for **Scopes**. Pair 10 shows A at 1.250 seconds and B at 1.125 seconds. Home returns to **Report**.
+3. Use Shift+Tab to move back to **Gaps**. Press Space, then Tab and ←. The monitor shows **Unpaired · A only**.
+4. Tab to **Save CSV** and press Enter. The file keeps the 23 matched pairs even with gaps visible.
+
 In **Cadence**, select **Gap ›** to inspect the missing picture with its neighbors. Use **Before** and **After** to switch between the surrounding pairs. Or step back one pair, then forward again. The reference advances from sample 9 to 11 while the encode advances from 9 to 10. Drag the wipe, switch to the amplified difference view or compare the waveform and vectorscope. Switch the speaker between A and B to hear two test tones. **Audio** graphs both tones immediately. **A/V sync** measures a 125 ms change after B skips a picture. For your own videos choose **Measure A** and **Measure B** in **Audio** after comparing clips.
 
 ## Try your first comparison
@@ -128,7 +137,9 @@ The bench opens with empty decks. On wide screens the decks, monitor and report 
 
 **Inspect a quality drop.** After comparing two clips, open **Graphs**. Choose a measurement, add another with **Compare with** and zoom in. Use the arrows to step between readings. **Fit** shows the whole range again. New VMAF reports link to the preview by both picture timestamps. Older reports and packet arrival charts have separate clocks.
 
-![The Graphs view shows two measurements with a cursor and a shared zoom control](docs/graphs.png)
+From **Scopes**, press Shift+Tab and Enter to open **Graphs**. On the Quick test card, tab to the position slider. Press ← once from pair 10. A reads 1.125 seconds and B shows a dash. Press → to see both clocks again. To reproduce the illustration, choose **A · Audio · Mono · Waveform** and compare it with **A · Peak regional activity**. Escape returns focus to **Graphs**.
+
+![The shared cursor marks the waveform and peak regional activity on A at 1.250 seconds. B reads 1.125 seconds.](docs/graphs.png)
 
 A missing picture shifts the numbering on one deck. Use the two time readouts to see which pictures are paired. If either clock disagrees with a timed VMAF record, the missing score stays blank. Packet arrival time needs a receiver clock and stays separate.
 
