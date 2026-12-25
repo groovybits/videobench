@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.9.5 · Perception Studio 0.9.0
+
+- See whether Record can load B, check a supported setting or save a separate file. The player explains incomplete preview capture, model choices and where tapes are stored.
+
 ## VideoBench 0.9.4 · Perception Studio 0.9.0
 
 - Keep the TapeDeck library on the same local address across iOS app launches. If that address is busy, retry after it becomes available. The iOS build is a development preview.
