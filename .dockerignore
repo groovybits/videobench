@@ -6,6 +6,9 @@ tools/*
 !tools/udp_signal.py
 !tools/verify.py
 !tools/encode-variants.py
+!tools/package-variants.py
+!tools/delivery_sources.py
+!tools/delivery_playlist.py
 !tools/framealign-lab
 !tools/variant-queue.py
 !tools/worker-panel/

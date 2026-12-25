@@ -39,6 +39,15 @@ class Variants(unittest.TestCase):
         self.assertNotIn(self.source.name, run.stdout + run.stderr)
         return run
 
+    def test_packet_duration_requires_a_full_regular_grid(self):
+        duration = AVC['source_packet_duration']
+        picture = dict(time_base='1/24000', r_frame_rate='24000/1001',
+                       window_pts_us=[0, 41708, 83417], window_duration_us=125125)
+        self.assertEqual(duration(picture), ['-bsf:v', 'setts=pts=PTS:dts=DTS:duration=1001'])
+        for change in [dict(time_base='1/600'), dict(window_duration_us=100000),
+                       dict(window_pts_us=[0, 83417]), dict(window_pts_us=[0, 40000, 83417])]:
+            self.assertEqual(duration(dict(picture, **change)), [])
+
     def test_six_preserve_clocks_and_strip_metadata(self):
         out = self.root / 'suite'
         options = ['--seconds', '1']
