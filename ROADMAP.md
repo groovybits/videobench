@@ -4,13 +4,13 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.9](CHANGELOG.md#videobench-079--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Compare two excerpts at different frame rates and open **Cadence → Review repeats**. The packaged suite stays at 0.7.0.
+**[VideoBench 0.7.10](CHANGELOG.md#videobench-0710--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Keep the original transport stream, review a playable copy on B and save the framing with your tape. The packaged suite stays at 0.7.0.
 
 ## What remains for 0.8.0
 
-1. Finish guided sharing. Check consent for AI drafts, restore comparison settings and verify the recipient view using test media. The [offline access check](tests/sharing/check_minio_access.py) covers a generated chart in disposable storage.
+1. Verify the complete sharing workflow with generated media, including sound, captions, restored settings and recipient access. The [offline access check](tests/sharing/check_minio_access.py) covers a generated chart in disposable storage.
 2. Verify rate review alongside the delivery checks. Keep repeated pictures out of quality averages.
-3. Check device changes and stopped captures. Align encoder choices across the player, command line and workers. Review more output formats on B.
+3. Align encoder choices across the player, command line and workers. Check the selected program and review more outputs on B.
 4. Follow one program from MPEG-TS through adaptive HLS and back. Check timing, audio, captions, teletext and cues through quality changes.
 5. Add more test recordings, validate files and streaming packages, and verify the four projects together.
 
@@ -87,6 +87,10 @@ The [review export](SHARING.md#share-a-video-or-a-chart) can fit or center crop 
 ### VideoBench 0.7.9 · Repeated pictures
 
 [Review repeats](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) on short steady-rate comparisons. A second pass maps the retained previews. Check distinct sample coverage on both decks, extra uses and unmapped samples. The original pairs, gaps and scores remain available.
+
+### VideoBench 0.7.10 · Recording and review
+
+Save progressive H.264 MPEG-TS and compare a stream copy on B. A camera interruption can leave a partial recording for review. Keep annotated clip settings with a matching A/B tape. The [post editor](SHARING.md#optional-help-with-the-opening-line) can ask an available on-device model for an opening question after you choose to share three measurements with it.
 
 <a id="available-now"></a>
 

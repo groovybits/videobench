@@ -2,7 +2,7 @@
 
 Load the original in A. Choose a preset in **Record**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
-**VideoBench 0.7.3** updates the recording controls in [Perception Studio 0.7.0](suite.json). See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
+**VideoBench 0.7.10** updates the recording controls in [Perception Studio 0.7.0](suite.json). See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
 
 ## Delivery editor
 
