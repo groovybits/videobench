@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// From the repository root, run node tests/caption-delivery.mjs.
+// All recordings and playlists are generated in a temporary directory.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const player=pathToFileURL(resolve('lab/videobench')+'/');
+const {createPacketMeter}=await import(new URL('transport-picture.js',player));
+const {createTextScan}=await import(new URL('text-packets.js',player));
+const generator=resolve('tests/ui/build-teletext-reels.py');
+const cwd=mkdtempSync(join(tmpdir(),'vb-caption-delivery-'));
+const local=file=>readFileSync(join(cwd,file));
+const run=(command,args)=>execFileSync(command,args,{cwd,timeout:30000,encoding:'utf8'});
+const fetchBefore=globalThis.fetch;
+globalThis.fetch=async url=>{
+    const path=new URL(url);
+    path.search='';
+    assert.equal(path.href,new URL('caption-core.wasm',player).href);
+    return new Response(readFileSync(path));
+};
+
+const all=['-map','0'], av=['-map','0:v','-map','0:a'];
+const strip=['-bsf:v','filter_units=remove_types=6']; // All AVC SEI on this generated fixture.
+function copy(source,streams,...options) {
+    const timing=source.endsWith('.m3u8')?['-seg_format_options','fix_teletext_pts=0']:['-fix_teletext_pts','0'];
+    run('ffmpeg',['-nostdin','-v','error','-n','-protocol_whitelist','file',...timing,'-i',source,
+        ...streams,'-c','copy',...options]);
+}
+function playlist(name) {
+    const lines=local(name+'.m3u8').toString().trim().split(/\r?\n/);
+    assert.equal(lines[0],'#EXTM3U');
+    assert.equal(lines.at(-1),'#EXT-X-ENDLIST');
+    assert(!lines.some(l=>l.startsWith('#EXT-X-DISCONTINUITY')));
+    assert.equal(lines.filter(l=>l.startsWith('#EXTINF:')).length,4);
+    const files=lines.filter(l=>l && !l.startsWith('#'));
+    assert.deepEqual(files,[0,1,2,3].map(i=>name+'-0'+i+'.ts'));
+    return files;
+}
+function segments(source,name) {
+    // FFmpeg's HLS subtitle output expects WebVTT. Keep DVB in each TS
+    // instead, using its HLS playlist writer and one continuous mux state.
+    copy(source,all,'-f','segment','-segment_format','mpegts','-segment_list_type','hls',
+        '-segment_frames','60,120,180','-individual_header_trailer','0',
+        '-segment_list',name+'.m3u8',name+'-%02d.ts');
+    return playlist(name);
+}
+
+// Discover PIDs from each output's own PMT. Keep one caption state and one
+// video origin across all four segments. Some captions cross a segment cut.
+async function read(...files) {
+    const chunks=files.map(local);
+    const programs=new Map();
+    const meter=createPacketMeter(chunks.reduce((n,c)=>n+c.length,0),programs);
+    const pictures=[];
+    for (const [i,chunk] of chunks.entries()) {
+        assert.equal(chunk.length%188,0);
+        meter.push(chunk);
+        const {packets}=JSON.parse(run('ffprobe',['-v','error','-protocol_whitelist','file',
+            '-select_streams','v:0','-show_entries','packet=pts','-of','json',files[i]]));
+        assert.equal(packets.length,240/files.length);
+        pictures.push(...packets.map(p=>p.pts));
+    }
+    meter.finish();
+    assert.equal(programs.size,1);
+    const [{carriers:{videos,teletext},changed}]=programs.values();
+    assert.equal(videos.length,1);
+    const scan=await createTextScan({...videos[0],teletext,changed});
+    for (const chunk of chunks) scan.push(chunk);
+    const {tracks,warnings,origin,end}=scan.finish();
+    // A stripped result must still have the complete source picture clock.
+    assert.deepEqual(pictures.sort((a,b)=>a-b).map(pts=>pts-origin),Array.from({length:240},(_,i)=>3000*i));
+    assert.equal(end,239*3000);
+    const cues={}, issues={};
+    for (const t of tracks) {
+        const name=t.kind==='teletext'?String(t.page):t.id;
+        assert(!Object.hasOwn(cues,name),'Duplicate service '+name);
+        cues[name]=t.cues.map(c=>[c.pts,c.text,c.issue??null]);
+        if (t.issues.length) issues[name]=t.issues;
+    }
+    return {cues,issues,warnings,teletext};
+}
+
+const flash=['FIRST FLASH','NEXT FLASH','LAST FLASH'];
+function expected(delay=0) {
+    const events=(words,offset)=>[90000,360000,540000].flatMap((start,i)=>{
+        const pts=start+delay+offset;
+        return [[pts,words[i],null],[pts+108000,'',null]];
+    });
+    return {CC1:events(flash,0),S1:events(flash,0),888:events(flash,0),889:events(Array(3).fill('(TONE)'),9000)};
+}
+function exact(label,output,truth) {
+    assert.deepEqual(output.warnings,[],label);
+    assert.deepEqual(output.issues,{},label);
+    assert.deepEqual(output.cues,truth,label);
+    const pages=output.teletext.flatMap(t=>t.pages);
+    assert.deepEqual(pages,truth[888]?[{page:888,language:'eng',type:2},{page:889,language:'eng',type:5}]:[],label);
+    console.log('PASS',label);
+}
+try {
+    console.log(run('ffmpeg',['-version']).split('\n')[0]);
+    run('python3',['-IB',generator,'source']);
+    const a='source/teletext-a.ts', b='source/teletext-b.ts';
+    const reference=await read(a);
+    exact('Source A, 3 starts and 3 clears on each of CC1, S1, 888, 889',reference,expected());
+    const {CC1,S1,888:p888,889:p889}=reference.cues;
+
+    copy(a,all,'-mpegts_start_pid','512','-f','mpegts','remux.ts');
+    const remux=await read('remux.ts');
+    assert.equal(remux.teletext[0].pid,514);
+    exact('TS remux on new PIDs, all four exact',remux,reference.cues);
+    exact('Four continuous HLS TS segments, all four exact',await read(...segments(a,'all')),reference.cues);
+    copy('all.m3u8',all,'-f','mpegts','return.ts');
+    exact('HLS back to TS, all four exact',await read('return.ts'),reference.cues);
+
+    copy(a,av,'-f','hls','-hls_playlist_type','vod','-hls_segment_type','mpegts','-hls_time','2',
+        '-hls_segment_filename','av-%02d.ts','av.m3u8');
+    exact('HLS A/V map, CC1 and S1 exact, 888 and 889 absent',await read(...playlist('av')),{CC1,S1});
+    copy(a,all,...strip,'-f','mpegts','without-sei.ts');
+    exact('SEI removed, CC1 and S1 absent, 888 and 889 exact',await read('without-sei.ts'),{888:p888,889:p889});
+    copy(a,av,...strip,'-f','mpegts','stripped.ts');
+    exact('SEI removed and A/V mapped, all four absent',await read('stripped.ts'),{});
+
+    copy(a,all,'-bsf:s','setts=ts=TS+22500','-f','mpegts','late.ts');
+    exact('Identical teletext words, every start and clear 250 ms late',await read('late.ts'),
+        {...expected(22500),CC1,S1});
+
+    // B deliberately lost a header. The direct reader suppresses the orphan
+    // until recovery. Remuxing renumbers continuity counters, hiding that gap.
+    const damaged=await read(b), before=expected(45000);
+    for (const [page,recovery] of [[888,459000],[889,468000]]) {
+        before[page].splice(3,0,[450000,'','Teletext data loss'],[recovery,before[page][2][1],null]);
+    }
+    assert.deepEqual(damaged.cues,before);
+    assert.deepEqual(damaged.warnings,['PID 258 · Transport interruption']);
+    assert.deepEqual(damaged.issues,{888:['Teletext data loss'],889:['Teletext data loss']});
+    const after=expected(45000);
+    after[889].splice(3,0,[450000,'ORPHAN',null],[468000,'(TONE)',null]);
+    copy(b,all,'-f','mpegts','damaged.ts');
+    exact('B remux, CC1 and S1 exact, loss marker gone, 889 displays ORPHAN at 5 s',await read('damaged.ts'),after);
+    exact('B HLS segments reproduce the same changed 888 and 889 timelines',await read(...segments(b,'loss')),after);
+} finally {
+    globalThis.fetch=fetchBefore;
+    rmSync(cwd,{recursive:true,force:true});
+}

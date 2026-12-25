@@ -256,3 +256,5 @@ The browser uses WebGPU if available, with WebAssembly on the CPU as the fallbac
 For practice, choose **Test Signals → Captions → Teletext**. On page 888 the first words appear at 1.000 s on A and 1.500 s on B. Page 889 repeats a sound description. At 5.000 s the recording loses teletext on B. Both pages recover independently.
 
 The reader supports GA94 caption data in MPEG-2 video, AVC and HEVC, a subset of CEA-708 and Level 1 Latin teletext text from up to four declared PIDs. Graphics, extended character sets, precise fonts and effects are outside this view. The displayed text stays in the current view and is excluded from automatic sharing and AI prompts. A separately generated transport report made with `--captions` contains readable text.
+
+See the [caption delivery checks](transport/CAPTION-DELIVERY.md) for examples of preserving text through HLS segments and catching a missing service after a remux.
