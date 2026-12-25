@@ -14,7 +14,7 @@
 
 **What ships in 0.7.0** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
 
-**Today** · Local tapes can reopen selected preview and VMAF positions. Worker trials recovered two revisions from MinIO. The single combined workflow below still needs verification. One WebKit run timed out while measuring audio automatically. The 0.6 field count stays at 11 of 12. It measures a different set of workflows.
+**Today** · Local tapes can reopen selected preview and VMAF positions. Worker trials recovered two revisions from MinIO. The single combined workflow below still needs verification. The 0.7.0 development build passed manual and automatic audio checks in Chromium and WebKit. Both browsers reopened audio charts from a selected TapeDeck review. [Try that workflow](tools/QUEUE-TAPE.md#reopen-saved-audio-in-the-development-build). The 0.6 field count stays at 11 of 12. It measures a different set of workflows.
 
 1. **Restore the full comparison.** Reopen the right program, video and audio tracks, time range and graphs for each revision. Keep audio levels, sync, picture, packet timing, ratings and offline VMAF together. Fix the WebKit audio timeout and refresh the report after a manual measurement.
 2. **Compare two saved revisions.** Show both recipes and their results side by side. Return to the selected excerpt, picture and metric. Label uncertain pairs and capture gaps separately. Keep unpaired pictures visible and unscored.

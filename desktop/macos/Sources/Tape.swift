@@ -209,6 +209,50 @@ enum Tape {
         }
     }
 
+    // Store only display bins and quarter-second offsets. A null deck was
+    // unmeasured and a null offset is a gap in an otherwise usable trace.
+    struct Audio: Codable, Equatable {
+        struct Deck: Codable, Equatable {
+            let sampleRate, frames, binFrames: Int
+            let channels: [[[Double]]]
+
+            var valid: Bool {
+                let safe = 1...9_007_199_254_740_991
+                guard (8000...192000).contains(sampleRate), safe.contains(frames),
+                      safe.contains(binFrames), (1...2).contains(channels.count) else { return false }
+                let bins = 1 + (frames - 1) / binFrames
+                guard bins <= 160 else { return false }
+                return channels.allSatisfy { channel in
+                    channel.count == bins && channel.allSatisfy { bin in
+                        bin.count == 3 && bin.allSatisfy(\.isFinite) &&
+                            -16 <= bin[0] && bin[0] <= bin[1] && bin[1] <= 16 && (0...16).contains(bin[2]) &&
+                            bin[2] <= max(abs(bin[0]),abs(bin[1])) * 1.000001 + 1e-9
+                    }
+                }
+            }
+        }
+
+        let decks: [Deck?]
+        let driftUs: [Int?]
+
+        fileprivate func valid(for preview: Preview) -> Bool {
+            guard decks.count == 2, decks.contains(where: { $0 != nil }),
+                  decks.allSatisfy({ $0?.valid ?? true }) else { return false }
+            if driftUs.isEmpty { return true }
+            guard !preview.seek, !preview.partial.contains(true), let a = decks[0], decks[1] != nil,
+                  driftUs.count <= 21_000, driftUs.count <= 1 + (a.frames * 4 - 1) / a.sampleRate
+            else { return false }
+            var measured = 0
+            for case let offset? in driftUs {
+                // The estimator measures changes from the first usable window.
+                guard (measured > 0 || offset == 0), (-2_000_000...2_000_000).contains(offset)
+                else { return false }
+                measured += 1
+            }
+            return measured >= 2
+        }
+    }
+
     // A local tape can remember the delivery form for A. Accept only its
     // control values. The player revalidates the complete combination with
     // deliveryArgs on restore and rebuilds the command from the controls.
@@ -277,9 +321,10 @@ enum Tape {
         var selection: Selection? = nil
         var readings: [[Double]]? = nil
         var ratings: [Rating]? = nil
+        var audio: Audio? = nil
 
         fileprivate var closedSchema: Bool {
-            delivery != nil || vmaf != nil || selection != nil || readings != nil || ratings != nil
+            delivery != nil || vmaf != nil || selection != nil || readings != nil || ratings != nil || audio != nil
         }
 
         // A and B remain the two logical decks. Only an explicit two-encode
@@ -294,8 +339,9 @@ enum Tape {
                   lengthMs.map({ (1...bound).contains($0) }) ?? true,
                   preview?.valid ?? true, vmaf_graph == nil || vmaf != nil,
                   selection?.valid(for:self) ?? true else { return false }
-            if readings != nil || ratings != nil {
+            if readings != nil || ratings != nil || audio != nil {
                 guard sides == ["a","b"], run == nil, let preview, !preview.pairs.isEmpty else { return false }
+                if let audio, !audio.valid(for:preview) { return false }
                 let count = preview.pairs.count
                 if let readings {
                     guard readings.count == count, readings.allSatisfy({ row in
@@ -781,6 +827,11 @@ extension Tape.Settings {
         if fields.contains(.ratings) {
             ratings = try fields.decode([Tape.Rating].self, forKey:.ratings)
         }
+        if fields.contains(.audio) {
+            guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.audio).allKeys.count == 2
+            else { throw Tape.Failure.invalid }
+            audio = try fields.decode(Tape.Audio.self, forKey:.audio)
+        }
         if closedSchema {
             // A missing key is a legacy tape. Explicit null, program IDs or
             // additional metadata must not turn into an apparently valid pair.
@@ -792,6 +843,18 @@ extension Tape.Settings {
                 else { throw Tape.Failure.invalid }
             }
         }
+    }
+}
+
+extension Tape.Audio.Deck {
+    init(from decoder: Decoder) throws {
+        guard try decoder.container(keyedBy:Tape.Field.self).allKeys.count == 4
+        else { throw Tape.Failure.invalid }
+        let fields = try decoder.container(keyedBy:CodingKeys.self)
+        sampleRate = try fields.decode(Int.self, forKey:.sampleRate)
+        frames = try fields.decode(Int.self, forKey:.frames)
+        binFrames = try fields.decode(Int.self, forKey:.binFrames)
+        channels = try fields.decode([[[Double]]].self, forKey:.channels)
     }
 }
 

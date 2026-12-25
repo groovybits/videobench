@@ -1,5 +1,5 @@
 import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio069';
-import { ratingStorage, readRatingFile } from './result-store.js?v=studio0611';
+import { ratingStorage, readRatingFile } from './result-store.js?v=audio070';
 
 // Personal observations are local to a measured comparison. They never
 // participate in matching, objective scores or the pair CSV.
@@ -40,7 +40,7 @@ function position({pairs,sequences}, number = document.getElementById('timeline'
 
 // Read-only evidence from one saved revision. Never import these observations
 // into the current viewer's votes or recompute a full-file quality score.
-export function savedPreview(host,{preview,selection,readings,ratings},inspect) {
+export function savedPreview(host,{preview,selection,readings,ratings,audio},inspect) {
     const {pairs,timesUs}=preview;
     const origin=selection?.previewPair;
     const panel=add(host,'div','saved-preview');
@@ -69,6 +69,7 @@ export function savedPreview(host,{preview,selection,readings,ratings},inspect) 
         back=button(actions,'Return to saved',()=>select(origin));
         back.className='console-key';
     }
+    if (audio) savedAudio(panel,audio);
     if (ratings?.length) {
         const votes=add(panel,'details');
         add(votes,'summary','','Saved personal ratings · '+ratings.length);
@@ -122,6 +123,128 @@ export function savedPreview(host,{preview,selection,readings,ratings},inspect) 
         }
     }
     select(origin??0);
+}
+
+// The final bin may be shorter. Weight power by frames on each measured
+// channel, as in the live meter. No PCM or unmeasured channels are needed.
+function savedLevels({sampleRate,frames,binFrames,channels}) {
+    let peak=0,power=0;
+    for (const channel of channels) channel.forEach(([low,high,rms],i)=>{
+        peak=Math.max(peak,Math.abs(low),Math.abs(high));
+        power+=rms*rms*Math.min(binFrames,frames-i*binFrames);
+    });
+    return {peak,rms:Math.sqrt(power/(frames*channels.length)),duration:frames/sampleRate};
+}
+
+function savedAudio(host,{decks,driftUs}) {
+    const panel=add(host,'div','saved-audio');
+    panel.style.display='grid';
+    panel.style.gridTemplateColumns='minmax(0,1fr)';
+    panel.style.gap='4px';
+    const levels=decks.map(deck=>deck && savedLevels(deck));
+    const span=Math.max(...levels.map(l=>l?.duration??0));
+    const scale=Math.max(1,...levels.map(l=>l?.peak??0));
+    const db=v=>(v>0?(20*Math.log10(v)).toFixed(1):'−∞')+' dBFS';
+    const sec=v=>v.toFixed(3)+' s';
+    const details=document.createElement('details');
+    add(details,'summary','','Inspect saved audio readings');
+
+    function graph(cls,label) {
+        const canvas=add(panel,'canvas',cls);
+        canvas.width=768;
+        canvas.height=112;
+        canvas.style.cursor='default';
+        canvas.style.background='#07171b';
+        canvas.setAttribute('role','img');
+        canvas.setAttribute('aria-label',label);
+        const ctx=canvas.getContext('2d');
+        ctx.fillStyle='#19343b';
+        for (let i=1;i<8;i++) ctx.fillRect(i*96,0,1,112);
+        return ctx;
+    }
+    // Expose every plotted value without building thousands of DOM rows.
+    // These cursors never seek the player or change the saved picture pair.
+    function inspect(label,count,describe) {
+        const text=add(details,'div');
+        const range=add(details,'input');
+        range.type='range';
+        range.min='1';
+        range.max=String(count);
+        range.value='1';
+        range.disabled=count===1;
+        range.setAttribute('aria-label',label);
+        range.oninput=()=>{
+            const reading=describe(Number(range.value)-1);
+            text.textContent=label+' · '+reading;
+            range.setAttribute('aria-valuetext',reading);
+        };
+        range.oninput();
+    }
+
+    add(panel,'strong','','Saved audio levels');
+    if (span) add(panel,'span','','0–'+sec(span)+' · ±'+Number(scale.toFixed(3))+' FS · Bright bars show RMS');
+    add(panel,'span','caveat','Times are relative to each scan. Browser playback can shift the start or end slightly.');
+    decks.forEach((deck,k)=>{
+        const name=k?'B':'A',color=k?'#ffb27e':'#8ce8d1';
+        if (!deck) return add(panel,'span','',name+' · No saved levels');
+        const {frames,sampleRate,binFrames,channels}=deck;
+        const {peak,rms,duration}=levels[k];
+        const label=name+' · '+sec(duration)+' · '+channels.length+' ch · Peak '+db(peak)+' · RMS '+db(rms);
+        add(panel,'span','',label).style.color=color;
+        const ctx=graph('saved-wave',label+' · Waveform by channel, top to bottom');
+        const lane=112/channels.length, factor=(lane/2-4)/scale;
+        const time=i=>Math.min(frames,i*binFrames)/sampleRate;
+        channels.forEach((bins,ch)=>{
+            const center=(ch+.5)*lane;
+            ctx.fillStyle='#446168';
+            ctx.fillRect(0,center,768*duration/span,1);
+            bins.forEach(([low,high,rms],i)=>{
+                const x=768*time(i)/span,w=768*time(i+1)/span-x;
+                ctx.fillStyle=color+'99';
+                ctx.fillRect(x,center-high*factor,w,Math.max(1,(high-low)*factor));
+                ctx.fillStyle=color;
+                ctx.fillRect(x,center-rms*factor,w,2*rms*factor);
+            });
+        });
+        inspect(name+' levels',channels[0].length,i=>sec(time(i))+'–'+sec(time(i+1))+
+            channels.map((bins,ch)=>{
+                const [low,high,rms]=bins[i];
+                return ' · Ch '+(ch+1)+' min '+low.toFixed(4)+' / max '+high.toFixed(4)+' FS · RMS '+db(rms);
+            }).join(''));
+    });
+
+    const usable=driftUs.filter(v=>v!==null);
+    add(panel,'strong','','Relative A/V drift');
+    if (!usable.length) add(panel,'span','','No reliable drift estimate saved.');
+    else {
+        const time=i=>sec((200+i*250)/1000);
+        const ms=v=>(v>0?'+':'')+(v/1000).toFixed(3)+' ms';
+        const peak=usable.reduce((a,b)=>Math.abs(b)>Math.abs(a)?b:a);
+        const label='Largest change '+ms(peak)+' at A +'+time(driftUs.indexOf(peak))+
+            ' · '+usable.length+' of '+driftUs.length+' windows usable';
+        add(panel,'span','',label);
+        const ctx=graph('saved-drift','Relative A/V drift · '+label);
+        ctx.fillStyle='#49656b';
+        ctx.fillRect(0,56,768,2);
+        ctx.strokeStyle=ctx.fillStyle='#ffb27e';
+        ctx.lineWidth=3;
+        ctx.beginPath();
+        driftUs.forEach((v,i)=>{
+            if (v===null) return;
+            const x=driftUs.length===1?384:4+760*i/(driftUs.length-1);
+            const y=56-48*v/(Math.abs(peak)||1);
+            if (i && driftUs[i-1]!==null) ctx.lineTo(x,y);
+            else ctx.moveTo(x,y);
+            ctx.fillRect(x-2,y-2,4,4);
+        });
+        ctx.stroke();
+        add(panel,'span','','A +'+time(0)+' to +'+time(driftUs.length-1)+
+            ' · Every 250 ms · Center 0 ms'+(usable.length<driftUs.length?' · Gaps have no estimate':''));
+        add(panel,'span','','Positive means B audio moved later relative to picture since the first usable window.');
+        inspect('A/V drift',driftUs.length,i=>'A +'+time(i)+' · '+
+            (driftUs[i]===null?'Gap · No estimate':ms(driftUs[i])));
+    }
+    if (span || usable.length) panel.append(details);
 }
 
 // Each reviewer gets a random ID scoped to just this comparison. Reimporting

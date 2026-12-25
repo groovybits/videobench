@@ -214,6 +214,92 @@ func testPairEvidence(_ files: [String:Pick]) throws {
     print("PASS independent readings and ratings, explicit null, one-based positions, counts, bounds and malformed rows")
 }
 
+let mono = Tape.Audio.Deck(sampleRate:8000,frames:4001,binFrames:4000,
+                           channels:[[[-16,16,16],[-0.5,0.75,0.25]]])
+let stereo = Tape.Audio.Deck(sampleRate:192000,frames:1,binFrames:8,
+                             channels:[[[0,0,0]],[[1,1,1]]])
+
+func testAudio(_ files: [String:Pick]) throws {
+    let trace = Tape.Audio(decks:[mono,stereo],driftUs:[0,nil,2_000_000])
+    let leadingGap = Tape.Audio(decks:[mono,stereo],driftUs:[nil,0,-2_000_000])
+    let single = Tape.Audio(decks:[nil,stereo],driftUs:[])
+    func snapshot(_ audio: Tape.Audio, _ base: Tape.Settings = trial()) -> Tape.Settings {
+        var copy = base
+        copy.experiment = nil
+        copy.audio = audio
+        return copy
+    }
+    for value in [snapshot(trace), snapshot(leadingGap), snapshot(single,settings), snapshot(.init(decks:[mono,nil],driftUs:[]))] {
+        let incoming = try JSONDecoder().decode(Tape.Settings.self,from:JSONEncoder().encode(value))
+        let folder = try Tape.save(incoming,files:files,inside:library,progress:progress())
+        defer { try? fm.removeItem(at:folder) }
+        let opened = try Tape.reopen(folder,progress:progress())
+        let data = try JSONEncoder().encode(opened.transfer)
+        let sent = try JSONDecoder().decode(Tape.Manifest.self,from:data).settings
+        check(sent.audio == value.audio && sent.readings == nil, "audio alone through Mac snapshot, disk and transfer")
+    }
+    for base in [trial(sides:["a"]),trial(pairs:[]),Tape.Settings(sides:["a","b"],startMs:[0,0],lengthMs:nil,preview:nil)] {
+        check(!snapshot(single,base).valid, "audio needs at least one pair")
+    }
+    for base in [trial(seek:true),trial(partial:true)] {
+        check(snapshot(single,base).valid && !snapshot(trace,base).valid, "only drift requires continuous capture")
+    }
+    let frames = 9_007_199_254_740_991
+    let bins = Array(repeating:[-Double.leastNormalMagnitude,Double.leastNormalMagnitude,Double.leastNormalMagnitude],count:160)
+    let large = Tape.Audio.Deck(sampleRate:48000,frames:frames,binFrames:1+(frames-1)/160,channels:[bins,bins])
+    let limit = [0] + Array<Int?>(repeating:-2_000_000,count:20_999)
+    let full = Tape.Audio(decks:[large,large],driftUs:limit)
+    check(snapshot(full).valid &&
+          !snapshot(.init(decks:[large,mono],driftUs:limit + [nil])).valid, "absolute drift limit")
+    let encoded = try JSONEncoder().encode(full)
+    check(encoded.count <= 256*1024, "full stereo evidence stays compact")
+    check(!Tape.Audio.Deck(sampleRate:44100,frames:161,binFrames:1,channels:[bins + [[0,0,0]]]).valid, "bin limit")
+    let ceiling = 0.5 * 1.000001 + 1e-9
+    for x in [ceiling,ceiling.nextUp,Double.nan,Double.infinity,-Double.infinity] {
+        let deck = Tape.Audio.Deck(sampleRate:48000,frames:1,binFrames:1,channels:[[[-0.5,0.25,x]]])
+        check(deck.valid == (x == ceiling),"RMS bounded by peak with rounding tolerance")
+    }
+    let folder = try Tape.save(snapshot(trace),files:files,inside:library,progress:progress())
+    defer { try? fm.removeItem(at:folder) }
+    let file = folder.appendingPathComponent("Tape.json")
+    var manifest = try JSONSerialization.jsonObject(with:Data(contentsOf:file)) as! [String:Any]
+    var fields = manifest["settings"] as! [String:Any]
+    let original = fields["audio"] as! [String:Any]
+    let decks = original["decks"] as! [[String:Any]]
+    func reject(_ audio: Any) throws {
+        fields["audio"] = audio
+        manifest["settings"] = fields
+        try JSONSerialization.data(withJSONObject:manifest).write(to:file)
+        expectRefusal("malformed audio \\(audio)") { _ = try Tape.reopen(folder,progress:progress()) }
+    }
+    try reject(NSNull())
+    try reject(["decks":decks])
+    try reject(["decks":decks,"driftUs":[],"envelope":[0]])
+    for bad in [[],[NSNull(),NSNull()],[decks[0]],decks + [decks[1]]] as [Any] {
+        try reject(["decks":bad,"driftUs":[]])
+    }
+    try reject(["decks":[decks[0],NSNull()],"driftUs":[0,2]])
+    for bad in [NSNull(),[0],[NSNull(),0],[1,2],[NSNull(),-1,0],[0,2,3,4],
+                [0,-2000001],[0,2000001],[0,true],[0,0.1]] as [Any] {
+        try reject(["decks":decks,"driftUs":bad])
+    }
+    for (key,value) in [("samples",[0]),("sampleRate",7999),("sampleRate",192001),("sampleRate",44100.5),
+                        ("frames",0),("frames",9_007_199_254_740_992),("binFrames",0),("binFrames",true),
+                        ("channels",[]),("channels",[[[0,0,0]]]),("channels",Array(repeating:mono.channels[0],count:3))]
+                       as [(String,Any)] {
+        var deck = decks[0]
+        deck[key] = value
+        try reject(["decks":[deck,NSNull()],"driftUs":[]])
+    }
+    for bad in [[0,0],[0,1,0,0],[-17,1,0],[1,0,0],[0,17,0],[0,1,-1],[0,1,17],[0,true,1],
+                [0,0,0.000000002],[-0.1,0.2,0.3]] as [Any] {
+        var deck = decks[0]
+        deck["channels"] = [[[0,0,0],bad]]
+        try reject(["decks":[deck,NSNull()],"driftUs":[]])
+    }
+    print("PASS audio-only evidence, one or both decks, bin and RMS bounds, drift baseline and gaps, malformed audio and full trace (\(encoded.count) bytes)")
+}
+
 func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
     let first = Tape.Selection.Quality(row:0,metric:"neg")
     let last = Tape.Selection.Quality(row:46,metric:"integer_motion3")
@@ -271,6 +357,8 @@ func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
             values["selection"] = try JSONSerialization.jsonObject(with:JSONEncoder().encode(positions[i]))
             values["readings"] = [[i,0],[1,2],[3,4]]
             values["ratings"] = [["type":"detail","score":4+i,"pair":i+1]]
+            let audio = Tape.Audio(decks:[mono,stereo],driftUs:[0,nil,i+1])
+            values["audio"] = try JSONSerialization.jsonObject(with:JSONEncoder().encode(audio))
             manifest["settings"] = values
             let data = try JSONSerialization.data(withJSONObject:manifest)
             try data.write(to:file)
@@ -284,8 +372,13 @@ func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
             let review = try Tape.reopen(folder,progress:progress()).transfer
             check(review.reviewSelection?.number == i+1 && review.reviewSelection?.count == 2 &&
                   review.settings.selection == positions[i] && review.settings.readings?.first == [Double(i),0] &&
-                  review.settings.ratings == [.init(type:.detail,score:4+i,pair:i+1)],
-                  "selection, readings and ratings belong to the selected revision")
+                  review.settings.ratings == [.init(type:.detail,score:4+i,pair:i+1)] && review.settings.audio == audio,
+                  "selection, readings, ratings and audio belong to the selected revision")
+            var altered = values
+            altered.removeValue(forKey:"audio")
+            manifest["settings"] = altered
+            try JSONSerialization.data(withJSONObject:manifest).write(to:file)
+            expectRefusal("audio removed after review") { _ = try Tape.reopen(folder,progress:progress()) }
             values["selection"] = ["previewPair":1]
             manifest["settings"] = values
             try JSONSerialization.data(withJSONObject:manifest).write(to:file)
@@ -476,7 +569,7 @@ func reopen() throws {
     check(restored.picks.map(\.label) == ["Original.mp4","Second.mov"], "labels")
     let saved = restored.manifest.settings
     check(saved.experiment == nil && saved.delivery == nil && saved.selection == nil &&
-          saved.readings == nil && saved.ratings == nil, "legacy tape")
+          saved.readings == nil && saved.ratings == nil && saved.audio == nil, "legacy tape")
     check(saved.startMs == [500,750] && saved.lengthMs == 1250, "time range")
     check(saved.preview?.skipped == [false,true] && saved.preview?.partial == [false,true] &&
           saved.preview?.pairs == [[0,0]] && saved.preview?.timesUs[0] == [500000,600000], "preview")
@@ -486,11 +579,12 @@ func reopen() throws {
     let meta = tape.appendingPathComponent("Tape.json")
     let data = try Data(contentsOf:meta)
     let json = String(decoding:data,as:UTF8.self)
-    check(["experiment","selection","readings","ratings"].allSatisfy { !json.contains($0) }, "legacy JSON unchanged")
+    check(["experiment","selection","readings","ratings","audio"].allSatisfy { !json.contains($0) }, "legacy JSON unchanged")
     let picks = ["a":restored.picks[0], "b":restored.picks[1]]
     try testDelivery(restored.picks[0])
     try testTrial(picks)
     try testPairEvidence(picks)
+    try testAudio(picks)
     try testScore(picks, restored.manifest.decks.map(\.sha256))
     check(!String(decoding:data,as:UTF8.self).contains(root.path), "no paths")
     func refuse(_ why: String) {

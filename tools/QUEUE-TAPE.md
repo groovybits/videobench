@@ -106,6 +106,16 @@ The Mac app can send the selected recipe to its local encoder. The browser can r
 
 To run the same encode settings again, use [TapeDeck recipe export](https://github.com/groovybits/tapedeck#rerun-a-recipe) with a new folder. Keep `Source.json` with the rerun. When a single original variant is exported, the fresh sweep starts at VB01.
 
+## Reopen saved audio in the development build
+
+This workflow uses the 0.7.0 development sources for VideoBench and TapeDeck. The published 0.6.0 suite does not include it.
+
+1. Put two related, finished MP4 or MOV recordings with sound on A and B. Let the comparison run. If the browser asks you to tap to measure audio, use that button in **Report**. It starts the missing scans without repeating the picture comparison.
+2. Wait for **Audio measured · A + B** and at least one matched preview pair. Open **TapeDeck** and save the active pair. A tape only includes readings that were available when you saved it.
+3. Reopen the tape. In **Report → TapeDeck**, expand **Inspect saved audio readings** to check the level range and RMS for each channel. If only one deck had a reading, only that deck has a chart.
+
+Relative drift starts at zero in the first reliable window. A blank interval means there was no reliable timing estimate there. A partial preview may have levels without drift. Browser audio times are approximate. The saved charts contain level summaries and timing estimates. They do not contain raw audio samples. Keep the recordings to listen again.
+
 ## Keep a full-file VMAF measurement with a pair
 
 1. Load two finished local files in A and B. Run **VMAF** and wait for confirmation that both files match. **Analyze** is optional. It adds a separate preview, which can cover just an excerpt. VMAF always scores the full files.
@@ -122,3 +132,5 @@ With FFmpeg, FFprobe and libx264 installed, run `python3 -IB tests/queue/tape.py
 To check historical folder import, use the corresponding TapeDeck CLI with `reviews` support. Run `TAPEDECK=/path/to/tapedeck node tests/ui/review-history.cjs`. The browser test records two generated previews, reopens both and checks that a mismatched selection leaves the current view intact.
 
 Run `TAPEDECK=/path/to/tapedeck node tests/ui/review-vmaf.cjs` with a CLI that supports full-file reviews. Repeat with `VIDEOBENCH_WEBKIT=1` for narrow WebKit. The test reopens scores with and without a one-second preview and checks that imported scores, altered files and renamed proxies cannot take its place. On Mac, run `sh tests/scaled/check.sh --direct` from `desktop/macos` to verify direct 1080p scoring and an intentional gap.
+
+Set `TAPEDECK=/path/to/tapedeck` and run `node tests/ui/tape-audio.cjs` to check a browser export, Rust review and reloaded charts. Repeat with `VIDEOBENCH_WEBKIT=1` for narrow WebKit.

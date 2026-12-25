@@ -1,7 +1,7 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
 import {mountCadence,readout} from './cadence.js?v=gap133';
 export {readout};
-import {analyzeAudio,createMeter} from './audio-meter.js?v=stable020';
+import {analyzeAudio,createMeter} from './audio-meter.js?v=audio070';
 import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=handoff153';
 
 const get = id => document.getElementById(id);
@@ -362,8 +362,23 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
     const idle=document.querySelectorAll('.bay .idle');
     const driftByTracks = new WeakMap();
     let task,tracks=[],buttons=[],scans=[],cursor,result,position=0,gapSample=null,timing=null;
+    // WebKit requires resume() in the original user gesture, before picture
+    // analysis yields. Share one silent context only for this run's two scans.
+    let audioContext=null, audioReady=null;
+    function releaseAudio() {
+        audioContext?.close().catch(()=>{});
+        audioContext=audioReady=null;
+    }
+    function prepareAudio() {
+        if (audioContext || !globalThis.AudioContext || !globalThis.AudioWorkletNode) return;
+        try {
+            audioContext=new AudioContext();
+            audioReady=audioContext.resume().catch(()=>{});
+        } catch { releaseAudio(); }
+    }
     function clear() {
         task?.abort(); task=null;
+        releaseAudio();
         get('instruments').hidden=true;
         tracks=[]; buttons=[]; scans=[]; cursor=null; result=null; position=0; gapSample=null; timing=null;
         for (const el of idle) el.hidden=false;
@@ -489,13 +504,11 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
                 if (automatic!==true) stop();
                 const controller=new AbortController();
                 task=controller;
-                tracks[i]=null;
-                driftByTracks.delete(tracks);
-                showSync();
-                audioChanged?.();
+                // Keep the last successful scan and its drift available until
+                // a replacement finishes. A cancelled retry must not change a tape.
+                const replacing=!!tracks[i];
                 for (const b of buttons) b.disabled=b!==button;
                 button.textContent='Cancel';
-                emptyPanel(out);
                 hint.textContent='Measuring up to '+duration.toFixed(2)+' s…';
                 try {
                     let lastSecond=0;
@@ -505,14 +518,18 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
                             hint.textContent='Measuring '+elapsed.toFixed(1)+' / '+total.toFixed(1)+' s…';
                         }
                     };
-                    const data=await analyzeAudio(file,{start,duration,signal:controller.signal,progress});
+                    const data=await analyzeAudio(file,{start,duration,signal:controller.signal,progress,
+                        context:automatic===true ? audioContext : null});
                     if (task!==controller) return;
                     tracks[i]=data;
+                    driftByTracks.delete(tracks);
+                    emptyPanel(out);
                     displayTrack(data);
                     showSync();
-                    audioChanged?.();
+                    audioChanged?.(automatic===true);
                 } catch (err) {
-                    if (task===controller) hint.textContent=controller.signal.aborted?'Scan cancelled.':err.message;
+                    if (task===controller) hint.textContent=(controller.signal.aborted?'Scan cancelled.':err.message)
+                        +(replacing?' Previous levels kept.':'');
                 } finally {
                     if (task===controller) {
                         task=null;
@@ -529,24 +546,57 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
         }
         add(sound,'p','caveat',result.tones
             ? 'Demo tones share the same level changes. The speaker plays these samples at reduced volume. Open A/V sync to see what happens when B skips a picture.'
-            : 'Measures up to two rendered channels. Quiet time uses intervals below −60 dBFS. Full-scale counts samples at or above ±1. Measure both tracks for the A/V sync graph.');
+            : 'Browser playback can shift the edges of the measured interval slightly. Measures up to two rendered channels. Quiet time uses intervals below −60 dBFS. Full-scale counts samples at or above ±1. Measure both tracks for the A/V sync graph.');
         showSync();
+    }
+    function audioEvidence(data) {
+        if (data!==result || data?.audioTracks!==tracks) return;
+        const decks=sides.map((side,i)=>{
+            const t=tracks[i];
+            if (!t || t.start!==data.starts[side]/1e6) return null;
+            const {sampleRate,frames,binFrames}=t;
+            const channels=t.channels.map(c=>Array.from(c.rms,(r,j)=>[c.min[j],c.max[j],r]));
+            return {sampleRate,frames,binFrames,channels};
+        });
+        if (!decks.some(Boolean)) return;
+        const windows=driftByTracks.get(tracks) || [];
+        const driftUs=windows.some(w=>w.drift!==null)
+            ? windows.map(w=>w.drift===null?null:Math.round(w.drift*1000)) : [];
+        return {decks,driftUs};
     }
     const cadenceBay=get('bay-cadence'), syncBay=get('bay-sync');
     cadenceBay.addEventListener('benchactive',()=>{if(gapSample)cadence.gap(...gapSample);else if(result)cadence.update(position);});
     syncBay.addEventListener('benchactive',()=>cursor?.(position));
-    return {show,clear,timingFinding:()=>timing,gap(side,n,all=false){
+    return {show,clear,audioEvidence,timingFinding:()=>timing,gap(side,n,all=false){
         gapSample=[side,n];
         if (all || !cadenceBay.hidden) cadence.gap(side,n);
-    },cancelAudio(){task?.abort();},async measureAll(current,progress) {
+    },prepareAudio,cancelAudio(){task?.abort();releaseAudio();},async measureAll(current,progress) {
         const inputs=scans;
-        for (const [i,scan] of inputs.entries()) {
-            if (!current() || scans!==inputs || task) return false;
-            if (!scan || tracks[i]) continue;
-            progress(letter(i));
-            if (!await scan(true)) return false;
+        try {
+            if (inputs.some((scan,i)=>scan && !tracks[i])) {
+                // An on-load comparison runs outside any activation. Some
+                // browsers leave resume() pending indefinitely until a tap.
+                prepareAudio();
+                const context=audioContext;
+                if (context && context.state!=='running') {
+                    let timer;
+                    try {
+                        await Promise.race([audioReady,new Promise(resolve=>{timer=setTimeout(resolve,600);})]);
+                    } finally { clearTimeout(timer); }
+                    if (!current() || scans!==inputs || context!==audioContext || task) return false;
+                    if (context.state!=='running') return 'activation';
+                }
+            }
+            for (const [i,scan] of inputs.entries()) {
+                if (!current() || scans!==inputs || task) return false;
+                if (!scan || tracks[i]) continue;
+                progress(letter(i));
+                if (!await scan(true)) return false;
+            }
+            return current() && scans===inputs;
+        } finally {
+            if (scans===inputs) releaseAudio();
         }
-        return current() && scans===inputs;
     },refresh(){
         // Repaint the selected instrument after a recall without changing tabs or focus.
         document.querySelector('.bay:not([hidden])')?.dispatchEvent(new Event('benchactive'));

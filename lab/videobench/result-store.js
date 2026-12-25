@@ -630,7 +630,7 @@ export async function loadTapeGraph(ref,file) {
 
 function tapeCues(s) {
     const limit=Math.floor(Number.MAX_SAFE_INTEGER/1000);
-    return tapeKeys(s,['sides','startMs','lengthMs','preview','experiment','vmaf','vmaf_graph','selection','readings','ratings'])&&
+    return tapeKeys(s,['sides','startMs','lengthMs','preview','experiment','vmaf','vmaf_graph','selection','readings','ratings','audio'])&&
         tapeTwo(s.sides)&&s.sides[0]==='a'&&s.sides[1]==='b'&&
         tapeTwo(s.startMs)&&tapeEvery(s.startMs,n=>tapeInteger(n,0,limit))&&
         (s.lengthMs==null||tapeInteger(s.lengthMs,1,limit));
@@ -646,7 +646,7 @@ function tapeSettings(s,review,hashes) {
         (!s.vmaf||review.schema==='ensomnia.review.v2');
     const q=review.recipe;
     return tapeCues(s)&&s.preview==null&&s.experiment==null&&
-        !['selection','vmaf','vmaf_graph','readings','ratings'].some(key=>key in s)&&
+        !['selection','vmaf','vmaf_graph','readings','ratings','audio'].some(key=>key in s)&&
         (!q||(s.startMs[0]===(q.start_seconds??0)*1000&&s.startMs[1]===0&&
             (q.seconds==='end'?s.lengthMs==null:s.lengthMs===q.seconds*1000)));
 }
@@ -665,9 +665,35 @@ function tapeSelection(s) {
         typeof q.metric==='string' && g.columns.includes(q.metric);
 }
 
+// Store the measured interval bins and drift windows only. These are
+// read-only charts for this revision, never inputs to a new measurement.
+export function validTapeAudio(audio,preview) {
+    if (!preview?.pairs?.length || !tapeKeys(audio,['decks','driftUs'])) return false;
+    const {decks,driftUs}=audio;
+    if (!tapeTwo(decks) || !decks.some(Boolean) || !tapeEvery(decks,d=>{
+        if (d===null) return true;
+        if (!tapeKeys(d,['sampleRate','frames','binFrames','channels']) ||
+            !tapeInteger(d.sampleRate,8000,192000) || !tapeInteger(d.frames,1) || !tapeInteger(d.binFrames,1) ||
+            !Array.isArray(d.channels) || !tapeInteger(d.channels.length,1,2)) return false;
+        const n=Math.ceil(d.frames/d.binFrames);
+        return n<=160 && tapeEvery(d.channels,c=>Array.isArray(c) && c.length===n &&
+            tapeEvery(c,b=>Array.isArray(b) && b.length===3 && tapeEvery(b,Number.isFinite) &&
+                b[0]>=-16 && b[0]<=b[1] && b[1]<=16 && b[2]>=0 && b[2]<=16 &&
+                b[2]<=Math.max(Math.abs(b[0]),Math.abs(b[1]))*1.000001+1e-9));
+    })) return false;
+    if (!Array.isArray(driftUs)) return false;
+    if (!driftUs.length) return true;
+    return decks.every(Boolean) && preview.seek===false && tapeTwo(preview.partial) &&
+        tapeEvery(preview.partial,v=>v===false) && driftUs.length<=21000 &&
+        driftUs.length<=Math.ceil(decks[0].frames*4/decks[0].sampleRate) &&
+        tapeEvery(driftUs,n=>n===null || tapeInteger(n,-2000000,2000000)) &&
+        driftUs.find(n=>n!==null)===0 && driftUs.filter(n=>n!==null).length>=2;
+}
+
 // Preview readings are a dense row per matched pair. A rating may have
 // been entered on a gap, which deliberately has no pair number.
 function tapeObservations(s) {
+    if ('audio' in s && !validTapeAudio(s.audio,s.preview)) return false;
     const n=s.preview?.pairs?.length;
     if ('readings' in s && !(n && Array.isArray(s.readings) && s.readings.length===n &&
         tapeEvery(s.readings,row=>tapeTwo(row) && tapeInteger(row[0],0,64) &&

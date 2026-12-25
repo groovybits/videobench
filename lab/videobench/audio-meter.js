@@ -114,9 +114,10 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
     });
 }
 
-// Call from a click, using the same validated local Blob the deck plays.
+// A manual click owns a fresh context. Automatic scans borrow the context
+// activated by Compare or Analyze. Each call owns its nodes and media URL.
 // Do not read the entire file into memory or request a microphone.
-export function analyzeAudio(file, {start = 0, duration = DEFAULT_SECONDS, signal, progress} = {}) {
+export function analyzeAudio(file, {start = 0, duration = DEFAULT_SECONDS, signal, progress, context} = {}) {
     return new Promise((resolve, reject) => {
         if (signal?.aborted) return reject(signal.reason || new DOMException('Cancelled', 'AbortError'));
         if (!(file instanceof Blob) || !file.size
@@ -148,7 +149,7 @@ export function analyzeAudio(file, {start = 0, duration = DEFAULT_SECONDS, signa
                 meter.port.close();
             }
             for (const node of [source, meter, mute]) node?.disconnect();
-            ctx?.close().catch(() => {});
+            if (!context) ctx?.close().catch(() => {});
             if (url) URL.revokeObjectURL(url);
             if (error) reject(error);
             else resolve(data);
@@ -160,7 +161,7 @@ export function analyzeAudio(file, {start = 0, duration = DEFAULT_SECONDS, signa
         signal?.addEventListener('abort', cancel, {once:true});
         document.addEventListener('visibilitychange', hidden);
         try {
-            ctx = new AudioContext();
+            ctx = context ?? new AudioContext();
             if (!ctx.audioWorklet) return fail('Audio meters are unavailable in this browser.');
             source = ctx.createMediaElementSource(audio);
             mute = ctx.createGain();

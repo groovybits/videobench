@@ -8,10 +8,10 @@ import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0611';
 import { mountPreview, prepareActivity } from './preview.js?v=edit143';
-import { mountRatings, mountBlindReview, mountDelivery, savedPreview, ratingExchange } from './ratings.js?v=studio0611';
-import { mountConsole, readout } from './console.js?v=studio063';
+import { mountRatings, mountBlindReview, mountDelivery, savedPreview, ratingExchange } from './ratings.js?v=audio070';
+import { mountConsole, readout } from './console.js?v=audio070';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
-import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0611';
+import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=audio070';
 import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport } from './transport.js?v=studio056';
 import { mountVmaf } from './quality.js?v=studio0611';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
@@ -240,7 +240,11 @@ const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signa
     return renditionMetadata(file,signal);
 }});
 const desk = mountConsole({files, saveRows, stop: () => player.stop(),
-    audioChanged:()=>{player.refreshLevels();refreshGuide();},
+    audioChanged:automatic=>{
+        player.refreshLevels();
+        if (!automatic && result) reportLine('report-sound',measuredAudio(result),'audio');
+        else refreshGuide();
+    },
     inspectGap: (side,sample) => {
         if(!result?.pairs.length)return;
         player.stop();
@@ -2898,7 +2902,7 @@ $('auto-mux').onchange=()=>{
         else meter.reset(side);
     }
 };
-$('auto-audio').onchange=()=>{if (!$('auto-audio').checked && extraRun) desk.cancelAudio();};
+$('auto-audio').onchange=()=>{if (!$('auto-audio').checked) desk.cancelAudio();};
 // A one-run choice stays in the monitor while comparing, then in Report.
 // Never pause the comparison or carry the choice to a different file pair.
 const offer=$('quality-offer');
@@ -2940,6 +2944,25 @@ async function scoreComparison(data) {
     if (result===data && !task && !done && !vmaf.summary() && $('vmaf-strip').hidden)
         reportLine('report-quality','VMAF could not start · Check the VMAF panel','vmaf');
 }
+function reportAudioScan(data,finished) {
+    if (finished!=='activation') {
+        reportLine('report-sound',!finished?'Audio scan cancelled':measuredAudio(data) || 'No audio readings · Check Audio','audio');
+        return;
+    }
+    const decks=sides.filter((_,i)=>data.sequences[i].length && !data.audioTracks?.[i]).join(' + ').toUpperCase();
+    reportLine('report-sound','Tap to measure audio · '+decks+' · Browser needs a tap to start','audio');
+    const button=$('report-sound').querySelector('button');
+    button.onclick=async()=>{
+        const current=()=>result===data && !task && !hasLiveInput();
+        if (!current() || button.disabled || !button.isConnected) return;
+        button.disabled=true;
+        // Resume only the unfinished audio, even if VMAF is already running.
+        desk.prepareAudio();
+        const done=await desk.measureAll(current,deck=>
+            reportLine('report-sound','Measuring audio · '+deck+' · Open Audio to cancel','audio'));
+        if (current()) reportAudioScan(data,done);
+    };
+}
 async function afterMeasurement(data,inspect) {
     const run={};
     extraRun=run;
@@ -2955,7 +2978,7 @@ async function afterMeasurement(data,inspect) {
                 reportLine('report-sound','Measuring audio · '+deck+' · Open Audio to cancel','audio');
             });
             if (!current()) return;
-            reportLine('report-sound',!finished?'Audio scan cancelled':measuredAudio(data) || 'No audio readings · Check Audio','audio');
+            reportAudioScan(data,finished);
             // Cancelling the sound scan alone does not cancel an independent score.
             vmaf.waitingForAudio();
         }
@@ -4827,6 +4850,7 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
     if (!inspect && !demo) offerQuality();
     let measured=null;
     try {
+        if (!demo && !automatic && !hasLiveInput() && $('auto-audio').checked) desk.prepareAudio();
         compareLamps('Preparing previews');
         let endFailed = false;
         const staged = await schedule(controller, position => {
@@ -5381,6 +5405,12 @@ function tapeView(graph) {
     if (snap?.result.pairs.length) {
         view.readings=snap.result.pairs.map(p=>[p.distance,p.mse]);
         if (!gapStep && snap.result.pairs[snap.position]) selection.previewPair=snap.position;
+        const audio=desk.audioEvidence(snap.result);
+        if (audio) {
+            // An overlong or unavailable sync trace must not erase valid levels.
+            if (!validTapeAudio(audio,snap.result)) audio.driftUs=[];
+            if (validTapeAudio(audio,snap.result)) view.audio=audio;
+        }
         if (snap.ratings.length) view.ratings=snap.ratings.map(r=>({...r,pair:r.pair || null}));
     }
     const quality=graph && vmaf.tapeSelection();
@@ -5410,7 +5440,7 @@ function restorePair(bookmark,index) {
 }
 function showSavedPair(container,settings) {
     const resume=settings.selection?.previewPair;
-    if (resume==null && !settings.readings && !settings.ratings) return;
+    if (resume==null && !settings.readings && !settings.ratings && !settings.audio) return;
     const {preview,startMs,lengthMs}=settings;
     const note=document.createElement('small');
     note.setAttribute('role','status');
@@ -7270,7 +7300,7 @@ function mountTapes() {
     function renderReceipt(review,settings,expanded=false) {
         const box=$('tape-review');
         const details=el('details','');
-        details.open=expanded || !!settings.vmaf || !!settings.selection || !!settings.readings || !!settings.ratings;
+        details.open=expanded || !!settings.vmaf || !!settings.selection || !!settings.readings || !!settings.ratings || !!settings.audio;
         const preview=settings.preview;
         const line=review.queue_sha256?'worker export':preview?coverageLine(preview):settings.vmaf?'full files':'no saved comparison';
         const trackReviews=review.history.filter(h=>h.variant===review.variant);
@@ -7429,6 +7459,7 @@ function mountTapes() {
             lengthMs:card.span===''?null:Math.round(Number(card.span)*1000),
             preview};
         if ('selection' in card) settings.selection=card.selection;
+        if ('audio' in card) settings.audio=card.audio;
         if ('ratings' in card) settings.ratings=card.ratings;
         if (card.hasReadings) settings.readings=card.report?.pairs.map(row=>row.slice(4,6));
         if ('vmaf' in card) settings.vmaf=card.vmaf;
@@ -7491,7 +7522,7 @@ function mountTapes() {
             if (!ok) return message('The saved program or recording changed. The current decks are unchanged.');
         }
         let measured;
-        if ('quality' in media || ['vmaf','quality','selection','ratings','hasReadings','previewKey'].some(k=>k in card)) {
+        if ('quality' in media || ['vmaf','quality','selection','ratings','audio','hasReadings','previewKey'].some(k=>k in card)) {
             const stamp=generation;
             message('Verifying both recordings for the saved measurements…');
             const pair=await measuredPair(card,media);
@@ -7819,6 +7850,7 @@ function mountTapes() {
             if (view.readings && ratings.key()) card.ratingKey=ratings.key();
             if (score || (view.readings && globalThis.crypto?.subtle && sides.every(k=>!recordings[k] && fullFile(media[k])))) {
                 if (view.selection) card.selection=view.selection;
+                if (view.audio) card.audio=view.audio;
                 if (view.ratings) card.ratings=view.ratings;
                 // Local tapeReport already holds both readings in each row.
                 if (view.readings) card.hasReadings=true;

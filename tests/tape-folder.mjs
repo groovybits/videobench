@@ -191,6 +191,24 @@ assert(!measuredTapeSettings({...scoredGraph,selection},hashes),'No preview pair
 assert(!measuredTapeSettings({...settings,selection:{quality:selection.quality}},hashes),'Missing graph');
 assert(measuredTapeSettings({...scoredGraph,preview:null,selection:{quality:selection.quality}},hashes));
 console.log('PASS independent preview and graph positions, sparse rows, metric keys and missing selections');
+const channel=[[-.2,.4,.13],[0,0,0]];
+const deck={sampleRate:48000,frames:48000,binFrames:24000,channels:[channel]};
+const audio={decks:[deck,{...deck,channels:[channel,channel]}],driftUs:[0,null,-2300]};
+const stereo=await verifyTapeFolder(pinned(t=>t.settings.audio=audio));
+assert.deepEqual(stereo.tape.settings.audio,audio);
+const acceptsAudio=(a,p=withPosition.preview)=>measuredTapeSettings({...withPosition,preview:p,audio:a},hashes);
+assert(acceptsAudio(audio));
+assert(acceptsAudio({decks:[null,deck],driftUs:[]}));
+for (const invalid of [null,{}, {...audio,envelope:[1]}, {...audio,decks:new Array(2)},
+    {...audio,decks:[deck,null]}, {decks:[null,null],driftUs:[]},
+    ...[[0],[null,null],[null,2,1],[0,1,null,1,2],[1,2000001],[0,1.2],[0,'1'],new Array(2)].map(driftUs=>({...audio,driftUs})),
+    ...[{sampleRate:7999},{frames:0},{binFrames:1},{syncEnvelope:[1]},
+        {channels:[]},{channels:[channel,channel,channel]}, {channels:[new Array(2)]},
+        ...[[0,0,.1],[1,0,.5],[-.5,.4,-1],[-17,1,1],[0,1,Infinity],[0,1],new Array(3)].map(b=>({channels:[[b,channel[0]]]}))
+    ].map(extra=>({...audio,decks:[deck,{...deck,...extra}]}))]) assert(!acceptsAudio(invalid));
+for (const change of [{seek:true},{partial:[false,true]},{pairs:[]}]) assert(!acceptsAudio(audio,{...withPosition.preview,...change}));
+assert(!acceptsAudio(audio,null));
+console.log('PASS saved audio levels, incomplete decks and discontinuous drift windows');
 const readings=[[0,0],[64,65025]];
 const vote={type:'detail',score:4,pair:2};
 const ratings=[vote,{type:'sync',score:1,pair:null}];
