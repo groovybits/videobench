@@ -12,6 +12,10 @@
 
 Start from each of the four GitHub project pages. A new reader should be able to identify the tool, recognize the inputs and output in a current illustration, try one example and verify the result. [Follow the first-use checks](RELEASE.md#first-use-and-community) before publishing 1.0.0. Keep troubleshooting, contributor instructions and release history in their own guides.
 
+### Downloads on the Labs homepage
+
+Put **Downloads** on the [Labs homepage](https://ensomnia.net/lab/) with a one-click browser launch, clearly labeled source archives and installation steps. Make the Mac app easy to get from a second computer. Publish a signed, notarized universal app with its version, minimum macOS, file size and SHA-256. Check the download and first launch on a clean install. Keep the current browser option visible while the iPhone and iPad app is in development.
+
 ### VideoBench 0.7.3 · Read both tapes at a glance
 
 Check resolution, frame rate, codec and bitrate on A and B. Select the strip under either tape for track details. Changing the program or encode updates that tape. The browser can [record H.264 in MOV or MP4](ENCODER-PLAN.md#delivery-editor) and check the copy before replacing B. Open **Test Signals** for a caption delay or a damaged caption sequence.
