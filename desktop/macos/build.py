@@ -30,6 +30,12 @@ def strip_metadata(app):
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def verify_slices(binary, architectures):
+    # Xcode 27 lipo treats a second architecture as an extra input file.
+    for arch in architectures:
+        run("lipo", binary, "-verify_arch", arch)
+
+
 def build_receiver(staging, contents, architectures):
     """Compile from the same tree, outside the WebKit asset directory."""
     source = ROOT.parents[1] / "tools/transport-iat/main.rs"
@@ -47,7 +53,7 @@ def build_receiver(staging, contents, architectures):
         slices.append(part)
     run("lipo", "-create", *slices, "-output", helper)
     helper.chmod(0o755)
-    run("lipo", helper, "-verify_arch", *architectures)
+    verify_slices(helper, architectures)
     run("codesign", "--force", "--sign", "-", "--timestamp=none", helper)
     run("codesign", "--verify", "--strict", helper)
 
@@ -62,7 +68,7 @@ def bundle_srt(staging, contents, architectures):
     library.parent.mkdir(exist_ok=True)
     shutil.copyfile(output / library.name, library)
     library.chmod(0o755)
-    run("lipo", library, "-verify_arch", *architectures)
+    verify_slices(library, architectures)
     run("codesign", "--force", "--sign", "-", "--timestamp=none", library)
     shutil.copytree(output / "Notices", contents / "Resources/Receivers/Notices")
 
@@ -152,7 +158,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
     else:
         run("lipo", "-create", *slices, "-output", binary)
     binary.chmod(0o755)
-    run("lipo", binary, "-verify_arch", *architectures)
+    verify_slices(binary, architectures)
     strip_metadata(app)
     run("codesign", "--force", "--sign", "-", "--timestamp=none", app)
     run("codesign", "--verify", "--deep", "--strict", app)
