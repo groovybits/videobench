@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 0.7.14 · Perception Studio 0.7.0
+
+- **TapeDeck → Open delivery** shows the average bitrate of each continuous TS recording. Select a recording to compare it with the HLS average and peak. The TS calculation uses the full file size over the video duration, including audio and transport overhead.
+- The worker keeps the first audio language tag in MP4, TS and HLS and checks for language changes between renditions. An exact frame rate match avoids resampling that can shift embedded captions one picture early. Separate subtitle tracks are omitted with a warning.
+
 ## VideoBench 0.7.13 · Perception Studio 0.7.0
 
 - In **Tuner**, tap **Stop**, then **Use recording on A** or **Use recording on B**. A WebM recording can now become available even when the browser waits for playback before showing the first frame. If the preview fails, retry or save the clip. Your current tape stays in place until you load the recording.

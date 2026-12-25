@@ -87,7 +87,7 @@ Open `delivery/master.m3u8` in a local HLS player. For the container example loo
 2. Choose a rendition and press **Load A**. Open TapeDeck again to choose a different rendition and press **Load B**. If A already contains your master, just load B.
 3. With **Analyze on load** and transport analysis enabled, the bench compares the two recordings automatically. **Close set** releases the selection from the shelf. The loaded tapes stay in place.
 
-The player compares the selected TS hashes with the supplied receipt. Only open packages from a trusted source. The receipt lists HLS rates for each rendition. Opening the continuous recording does not play the HLS playlist or measure adaptive switches.
+The player compares the selected TS hashes with the supplied receipt. Only open packages from a trusted source. The list shows the TS file average in bits per second, calculated from the full recording size and the video duration. The HLS average and peak below it come from the segment sizes and durations in the package. The audio and transport overhead count toward these rates. Opening the continuous recording does not play the HLS playlist or measure adaptive switches.
 
 To recover a particular rendition from its own segments, run this in the generated directory. Use only playlists you just created.
 
