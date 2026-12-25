@@ -1103,6 +1103,65 @@ mod file_tests {
     }
 
     #[test]
+    fn quiet_motion_needs_evidence_on_both_sides_of_each_picture() {
+        // A slow ramp with a constant luma difference. On alternate
+        // pictures the preceding ID ties the real one, but over the
+        // complete sequence the correct position wins in both directions.
+        let ids = (1..=40).map(|i| i + i / 2).collect::<Vec<u8>>();
+        let a = cards(&ids);
+        let b = color_cards(ids.iter().map(|&id| (id + 1, id)));
+        let times: Vec<_> = (0..40).map(|i| i * 40000).collect();
+        for clips in [[&a, &b], [&b, &a]] {
+            for start in [0, 36] {
+                let anchors: Vec<_> = (start..start + 4).map(|i| (i, i)).collect();
+                let mut out = locks(40, 40, &anchors);
+                crate::scale_runs::recover(clips, [&times, &times], &mut out.map, 20, 8);
+                let expected = if start == 0 { 4..38 } else { 2..36 };
+                assert_eq!(out.map.resolved_left, expected.collect::<Vec<_>>());
+                assert!(out.map.pairs.iter().all(|&(i, j, _)| i == j));
+            }
+        }
+    }
+
+    #[test]
+    fn quiet_edges_stop_at_a_swap_and_reject_a_hold_or_clock_break() {
+        let ids = (1..=40).collect::<Vec<u8>>();
+        let a = cards(&ids);
+        let times: Vec<_> = (0..40).map(|i| i * 40000).collect();
+        let mut jump = times.clone();
+        for t in &mut jump[16..] {
+            *t += 40000;
+        }
+        let mut swapped = ids.clone();
+        swapped.swap(12, 13);
+        let mut repeated = ids.clone();
+        repeated[12] = repeated[11];
+        let anchors = [(0, 0), (1, 1), (2, 2), (3, 3)];
+        let hold = cards(&repeated);
+        // A different diagonal wins for this ramp, despite equal clocks.
+        let shifted = cards(&(2..=41).collect::<Vec<_>>());
+        for (b, t) in [(&hold, &times), (&a, &jump), (&shifted, &times)] {
+            let mut out = locks(40, 40, &anchors);
+            crate::scale_runs::recover([&a, b], [t, t], &mut out.map, 20, 8);
+            assert!(out.map.resolved_left.is_empty());
+        }
+        let mut out = locks(40, 40, &anchors);
+        let b = cards(&swapped);
+        crate::scale_runs::recover([&a, &b], [&times, &times], &mut out.map, 20, 8);
+        assert_eq!(out.map.resolved_left, (4..12).collect::<Vec<_>>());
+
+        // A single omitted picture near the end leaves a competing
+        // correspondence, even though the preceding run remains close.
+        let mut slipped = ids.clone();
+        slipped.remove(30);
+        slipped.push(41);
+        let mut out = locks(40, 40, &anchors);
+        let b = cards(&slipped);
+        crate::scale_runs::recover([&a, &b], [&times, &times], &mut out.map, 20, 8);
+        assert_eq!(out.map.resolved_left, (4..30).collect::<Vec<_>>());
+    }
+
+    #[test]
     fn multiscale_lock_needs_every_picture_and_a_stable_clock() {
         let ids: Vec<u8> = (0..44).map(|i| (1 + i * 17 % 47) as u8).collect();
         let a = cards(&ids);

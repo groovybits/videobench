@@ -197,6 +197,84 @@ fn centered_winner(a: &Prepared, b: &Prepared, i: usize, j: usize, radius: usize
         })
 }
 
+// A quiet shot can be unique as a sequence even when a single
+// thumbnail is closer to its neighbor. Compare actual pixel changes.
+// A positive dot product means exchanging the two pictures would
+// increase error. Require several agreeing samples, not a lone speck.
+fn ordered_change(a: &[u8], b: &[u8], x: &[u8], y: &[u8], same_phase: bool) -> bool {
+    // A single crossed pair beating both proposed pairs can indicate a
+    // local slip even when the entire window still ranks first.
+    if cost(a, y).min(cost(x, b)) < cost(a, b).min(cost(x, y)) {
+        return false;
+    }
+    let (mut agree, mut disagree, mut dot, mut energy) = (0, 0, 0i64, 0i64);
+    for ((&p, &q), (&u, &v)) in a.iter().zip(b).zip(x.iter().zip(y)) {
+        let dx = i64::from(p) - i64::from(u);
+        let dy = i64::from(q) - i64::from(v);
+        agree += usize::from(dx * dy > 0);
+        disagree += usize::from(dx * dy < 0);
+        dot += dx * dy;
+        energy += dx * dx + dy * dy;
+    }
+    // On alternating fields, compare changes across a complete cycle
+    // as well. The common motion must explain at least half the energy.
+    agree >= RUN && agree > disagree && dot > 0 && (!same_phase || 4 * dot >= energy)
+}
+
+// Only extend an existing lock into an equal, open file end. The
+// input run has already passed the hash, uniqueness and clock checks.
+fn quiet_edge(
+    [a, b]: [&Prepared; 2],
+    [ta, tb]: [&[i64]; 2],
+    run: &[(usize, usize, u32)],
+    tail: bool,
+) -> usize {
+    let (l, r, _) = run[0];
+    let len = run.len();
+    let (u, v) = (l + len, r + len);
+    let steady = |t: &[i64], start: usize, stop: usize| {
+        let times = if tail {
+            &t[start - RUN..stop]
+        } else {
+            &t[start..stop + RUN]
+        };
+        let step = i128::from(times[1]) - i128::from(times[0]);
+        times.windows(2).all(|w| {
+            let delta = i128::from(w[1]) - i128::from(w[0]);
+            4 * (delta - step).abs() < step
+        })
+    };
+    // Require at most one level RMS error in the original three planes
+    // and a unique winner for every overlapping window in both files.
+    if !steady(ta, l, u)
+        || !steady(tb, r, v)
+        || run
+            .iter()
+            .any(|&(i, j, _)| cost(frame(a, i), frame(b, j)) > SIZE as u32)
+        || !distinct(a, b, l, r, len)
+        || !distinct(b, a, r, l, len)
+    {
+        return 0;
+    }
+    // Demand support on both sides. Stop at the first uncertain
+    // change. Later pictures cannot inherit the lock through it.
+    let mut count = 0;
+    for k in 0..len - 2 {
+        let (i, j, _) = run[if tail { k } else { len - 1 - k }];
+        let check =
+            |p, q, phase| ordered_change(frame(a, i), frame(b, j), frame(a, p), frame(b, q), phase);
+        if !check(i - 1, j - 1, false)
+            || !check(i + 1, j + 1, false)
+            || !check(i - 2, j - 2, true)
+            || !check(i + 2, j + 2, true)
+        {
+            break;
+        }
+        count += 1;
+    }
+    count
+}
+
 // Called only for validated, bounded file thumbnails and increasing clocks.
 pub(super) fn recover(
     [a, b]: [&Prepared; 2],
@@ -296,11 +374,21 @@ pub(super) fn recover(
             }
             continue;
         }
-        // Long windows require continuous motion between adjacent frames.
+        // Keep the quiet check separate from the high-motion path.
         if run.iter().skip(1).any(|&(i, j, _)| {
             cost(frame(a, i), frame(a, i - 1)).min(cost(frame(b, j), frame(b, j - 1)))
                 < (4 * SIZE) as u32
         }) {
+            if (pos == 0 || pos == pairs.len())
+                && run.iter().all(|&(i, j, _)| {
+                    map.left[i] == Reason::Ambiguous && map.right[j] == Reason::Ambiguous
+                })
+            {
+                let n = quiet_edge([a, b], [ta, tb], &run, before);
+                if n >= RUN {
+                    proposals.extend_from_slice(if before { &run[..n] } else { &run[len - n..] });
+                }
+            }
             continue;
         }
         let (p, x) = nearby(a, l, len, radius);

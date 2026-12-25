@@ -39,8 +39,8 @@
   },
   "browser_matcher": {
     "source": "groovybits/framealign",
-    "version": "0.9.0",
-    "revision": "0e2e001a548ebdace6b487485e00451835781580"
+    "version": "1.0.0",
+    "revision": "ba79add4e26a5fa19a3947df899ec19426a8e441"
   },
   "test_support": {
     "ph": {

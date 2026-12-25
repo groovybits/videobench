@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.9.6 · Perception Studio 0.9.0
+
+- Compare the timing and motion of nearby pictures at the edge of a matched sequence. Competing matches and breaks in timing keep uncertain pictures out of the score.
+
 ## VideoBench 0.9.5 · Perception Studio 0.9.0
 
 - See whether Record can load B, check a supported setting or save a separate file. The player explains incomplete preview capture, model choices and where tapes are stored.
