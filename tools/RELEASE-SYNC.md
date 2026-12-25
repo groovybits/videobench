@@ -10,6 +10,13 @@ At every new numbered suite beta, release candidate and stable release, update a
 * Verify both Cargo archives, Homebrew receipts and installed commands, the Mac app, demos, shared Labs player, TapeDeck, public roadmap, research and release notes. Include the public cask once distribution signed.
 * Keep the [store checklist](../STORE-READINESS.md) deferred until priorities are revisited after stable. Check the direct Mac build, web player and phone layouts with the active channels.
 
+## Keep one download destination
+
+For every player update and coordinated release, open [Downloads](https://ensomnia.net/lab/#downloads) from the top of the homepage. Check compact and wide layouts, including the expanded list. Include that link in each new announcement. Keep the web build and suite version distinct. The full audit checks the homepage section against the suite tag, source ZIP, installation guide, Compose, both crates, Homebrew, TapeDeck and all four releases. Open external links and verify the setup anchors against the tagged guide before publication.
+
+* **Source only.** Keep the build instructions and the browser launch visible. Never publish a locally signed app. Label mobile availability accurately. The [1.0 pilot](../ROADMAP.md#iphone-and-ipad-pilot-at-100) is separate from store publication.
+* **Mac download.** Follow [Developer ID packaging](DEVELOPER-ID.md). Attach the accepted, stapled and rechecked universal ZIP and its checksum to the matching release. Download both through the public links and check the extracted app with the audit options below. Keep an earlier working release available until its replacement passes. Keep notary logs and private signing material out of GitHub, site files and build logs.
+
 ## Prepare the pins
 
 1. Smoke-test launch, comparison, export, the CLI, both filter outputs and demo aliases first. Run the automated suite against the candidate and record the environment and coverage limits. Record the reviewed 40-character VideoBench commit and intended desktop build **before** publication. Derive the other four commits from its `suite.json`. Keep the WebAssembly core and native core on the same revision. Use the package versions in `components.core` and `components.filter` rather than substituting the suite number. The two Rust crates are `framealign` and `ffmpeg-phalign`. AudioAlign and AVAlign ship within the same set. Installing the graph helper alone does not install FFmpeg.
@@ -27,8 +34,8 @@ python3 -IB tools/release_sync.py \
   --brew-prefix "$(brew --prefix)"
 ```
 
-* For a public desktop cask, **also** pass `--team-id "$DEVELOPER_TEAM_ID" --release-files "$DOWNLOAD_DIR"`. The latter folder contains the downloaded `VideoBench-macOS.zip` and `SHA256SUMS` from that exact release. The audit compares both SHA-256 hashes to GitHub, checks the ZIP entry in the sums file, verifies the installed signature and requires a notarized Developer ID assessment from macOS. Also test the actual cask on a clean Mac. An ad hoc development build cannot satisfy this mode.
-* Without the cask options, the Mac check compares the installed bundle identity, build number, resource manifest and every bundled player byte. This alone does not establish distribution signing, archive origin or notarization.
+* For any public Mac binary, including a direct download, **also** pass `--team-id "$DEVELOPER_TEAM_ID" --release-files "$DOWNLOAD_DIR"`. The latter folder contains the downloaded `VideoBench-macOS.zip` and `VideoBench-macOS.zip.sha256` (or the earlier combined `SHA256SUMS`) from that exact release. The audit compares both SHA-256 hashes to GitHub, checks the ZIP entry in the sums file, verifies the installed signature and requires a notarized Developer ID assessment from macOS. Also test the actual cask on a clean Mac. An ad hoc development build cannot satisfy this mode.
+* In source-only mode, the Mac check compares the installed bundle identity, build number, resource manifest and every bundled player byte. This alone does not establish distribution signing, archive origin or notarization.
 * Use `--ui-revision "$HOTFIX_SHA"` solely for an approved shared player hotfix. Its suite manifest must be byte-identical to the release manifest. The site and installed desktop must both match the specified hotfix bytes. The release and all source tags still have to match the original pins.
 * `--local-only` diagnoses installed and staged versions without network access. A green local check leaves public distribution untested. `--app`, `--bin-dir` and `--ffmpeg-version` allow an explicitly selected trusted installation. The two command aliases must resolve through PATH and Homebrew to the same files in the Cellar.
 

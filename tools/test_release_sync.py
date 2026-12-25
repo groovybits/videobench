@@ -134,6 +134,38 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.check_tag("videobench", tag, "c" * 40, refs.__getitem__)
 
+    def test_downloads_require_verified_channel_and_tag(self):
+        spec = {"version": "1.0.0", "tag": "suite-v1.0.0",
+                "components": {"core": {"crate": "framealign"}, "filter": {"crate": "ffmpeg-phalign"}}}
+        base = "https://github.com/groovybits/"
+        repo = base + "videobench/"
+        build = repo + "blob/suite-v1.0.0/"
+        release = repo + "releases/download/suite-v1.0.0/"
+        targets = ["/lab/videobench/", "/lab/videobench/#shelf", base + "homebrew-ensomnia",
+                   "https://crates.io/crates/framealign", "https://crates.io/crates/ffmpeg-phalign",
+                   build + "compose.registry.yaml", release + "VideoBench-1.0.0.zip"]
+        targets.extend(base + name + "/releases/tag/suite-v1.0.0"
+                       for name in ("videobench", "tapedeck", "ffmpeg-phalign", "framealign"))
+        targets.extend(build + "INSTALL.md" + path for path in (
+            "", "#build-the-mac-app", "#add-command-line-analysis", "#run-the-player-in-a-container",
+            "#optional-offline-tapedeck-storage"))
+
+        def home(_):
+            links = "".join(f'<a href="{t}">Get</a>' for t in targets)
+            return f'<a href="#downloads">Downloads</a><section id="downloads">{links}</section>'.encode()
+
+        self.assertIn("16 current", m.check_downloads(spec, home))
+        with self.assertRaises(ValueError):
+            m.check_downloads(spec, home, True)
+        targets.append(release + "VideoBench-macOS.zip")
+        m.check_downloads(spec, home, True)
+        with self.assertRaises(ValueError):
+            m.check_downloads(spec, home)
+        with self.assertRaises(ValueError):
+            m.check_downloads(spec, lambda u: home(u).replace(b"suite-v1.0.0", b"suite-v0.9.0"), True)
+        with self.assertRaises(ValueError):
+            m.check_downloads(spec, lambda u: home(u).replace(b'#downloads', b'#other'), True)
+
     def test_release_checksum(self):
         spec = {"release": "release", "tag": "suite-v1.0.0", "stage": "stable", "version": "1.0.0"}
         raw = enc(spec)
@@ -143,6 +175,12 @@ class Checks(unittest.TestCase):
             (self.root / k).write_bytes(data)
         release = {"html_url": "release", "draft": False, "prerelease": False, "tag_name": spec["tag"],
                    "assets": [{"name": k, "digest": "sha256:" + m.digest(data)} for k, data in items.items()]}
+        self.assertEqual(m.check_release(spec, raw, lambda _: enc(release), self.root), spec["tag"])
+        with self.assertRaises(ValueError):
+            m.check_release(spec, raw, lambda _: enc(release))
+        sidecar = "VideoBench-macOS.zip.sha256"
+        (self.root / sidecar).write_bytes(items["SHA256SUMS"])
+        release["assets"].append({"name": sidecar, "digest": "sha256:" + m.digest(items["SHA256SUMS"])})
         self.assertEqual(m.check_release(spec, raw, lambda _: enc(release), self.root), spec["tag"])
         (self.root / "VideoBench-macOS.zip").write_bytes(b"different")
         with self.assertRaises(ValueError):
