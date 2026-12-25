@@ -36,10 +36,12 @@ require('./browser.cjs')(async({p,click,done,requests})=>{
     assert.match(await cc.innerText(),/packet 45 .*byte 8460 .*PID 256.*No verified picture map/);
     await cc.click();
     assert.equal(await q('ts-meter').getAttribute('data-side'),'a');
+    assert(await q('ts-traffic').isVisible());
     assert.match(await q('ts-traffic').getAttribute('aria-label'),/Selected section 5 of 96/);
     await click('tab-gsi');
     await note(/37 extra bytes/).click();
     assert.equal(await q('ts-meter').getAttribute('data-side'),'b');
+    assert(await q('ts-traffic').isVisible());
     assert.match(await q('ts-finding').innerText(),/Partial packet 960 .*byte 180480/);
     await click('ts-side-a');
     assert(await q('ts-finding').isHidden());

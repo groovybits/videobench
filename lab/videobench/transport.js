@@ -2130,7 +2130,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     const pidMap=document.createElement('section');
     pidMap.id='ts-pid-map';
     pidMap.setAttribute('aria-label','Program PID map');
-    el('errors').after(pidMap);
+    el('map-slot').append(pidMap);
     let active='a', position=0, link=null;
     const map=document.createElement('div');
     map.id='ts-picture-map';
@@ -2484,6 +2484,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         root.dataset.side=active;
         root.querySelector('.ts-deck-switch').hidden=!jobs.a || !jobs.b;
         for(const side of sides)el('side-'+side).setAttribute('aria-pressed',String(side===active));
+        el('top-pids').querySelector('summary').textContent='Deck '+active.toUpperCase()+' · Largest PIDs by packet share';
         el('readings').hidden=!j?.data;
         el('deck-guide').hidden=!!j?.data;
         el('meter-note').textContent=j?active.toUpperCase()+' · '+j.note:'';

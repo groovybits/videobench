@@ -69,6 +69,7 @@ require('./local-player.cjs')(async(page,file)=>{
         await q(side).setInputFiles({name:'video.ts',mimeType:'video/mp2t',buffer});
         await q('ts-video-'+side).waitFor();
         await q('tab-ts').click();
+        await q('ts-tab-overview').click();
         await q('ts-faults').filter({hasText:new RegExp('^'+errors+'$')}).waitFor();
         assert.equal(await q('ts-meter').getAttribute('data-side'),side);
         assert.equal(await q('ts-packets').innerText(),(buffer.length/188).toLocaleString('en-US'));
@@ -103,6 +104,7 @@ require('./local-player.cjs')(async(page,file)=>{
     await select('b','101:256');
     await q('ts-ready-b').filter({hasText:/Meter uses original/}).waitFor();
     await graph(101,256);
+    await q('ts-tab-iat').click();
     await q('ts-arrival-file').setInputFiles({name:'air.json',mimeType:'application/json',
         buffer:Buffer.from(JSON.stringify(report))});
     await q('ts-arrival-binding').filter({hasText:/Recording verified · Deck B/}).waitFor({state:'attached'});

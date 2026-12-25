@@ -7,13 +7,13 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio075';
-import { mountPreview, prepareActivity } from './preview.js?v=studio070';
+import { mountPreview, prepareActivity } from './preview.js?v=studio075';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio074';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio075';
 import { mountTapeText } from './tape-text.js?v=studio074';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio070';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio074';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio075';
 import { mountVmaf } from './quality.js?v=studio074';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
@@ -286,6 +286,59 @@ function seekTime(side,timeUs) {
     }
     return true;
 }
+// The monitor owns one copy of each reading. Switching panes never reloads a
+// file, changes its decoder program or moves either playback cursor.
+function mountTransportTabs() {
+    const meter=$('ts-meter'), strip=$('ts-tabs');
+    const tabs=Array.from(strip.querySelectorAll('[role=tab]'));
+    const panels=tabs.map(t=>$(t.getAttribute('aria-controls')));
+    function select(tab) {
+        const index=tabs.indexOf(tab);
+        if (index<0) return;
+        tabs.forEach((item,i)=>{
+            item.tabIndex=i===index?0:-1;
+            item.setAttribute('aria-selected',String(i===index));
+            panels[i].hidden=i!==index;
+        });
+        meter.dataset.pane=tab.id.slice('ts-tab-'.length);
+        if (tab.id==='ts-tab-captions') $('tape-text').open=true;
+        if (tab.id==='ts-tab-iat') $('ts-arrivals').open=true;
+        $('bay-ts').scrollTop=0;
+    }
+    tabs.forEach((tab,i)=>{
+        tab.addEventListener('click',()=>select(tab));
+        tab.addEventListener('keydown',ev=>{
+            const n=tabs.length;
+            const to={ArrowRight:(i+1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1}[ev.key];
+            if (!Number.isInteger(to)) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            select(tabs[to]);
+            tabs[to].focus({preventScroll:true});
+        });
+    });
+    for (const button of meter.querySelectorAll('[data-go-scan]')) {
+        button.onclick=()=>{select(tabs[0]);$('ts-pick-a').focus();};
+    }
+    function reveal(hash) {
+        const target=$(hash.slice(1));
+        if (!target) return;
+        if (tabs.includes(target)) return select(target);
+        const i=panels.findIndex(p=>p.contains(target));
+        if (i>=0) select(tabs[i]);
+        else if (target===$('ts-program') || target===$('ts-readings')) select(tabs[0]);
+    }
+    window.addEventListener('hashchange',()=>reveal(location.hash));
+    document.addEventListener('click',e=>{
+        const link=e.target.closest('a[href^="#"]');
+        if (link) reveal(link.hash);
+    },true);
+    window.addEventListener('studio-arrival',()=>select($('ts-tab-iat')));
+    select(tabs[0]);
+    reveal(location.hash);
+}
+mountTransportTabs();
+
 const desk = mountConsole({seekTime, files, saveRows, stop: () => player.stop(),
     transportProgram:side=>recordings[side]?.selection,
     ratesChanged:text=>reportLine('report-rates',text,'streams'),
@@ -508,6 +561,8 @@ function reset(message, help = '') {
     $('gap-info').open = false;
     $('sampling-note').textContent = '';
     show('sampling-note', false);
+    show('rate-change',false);
+    display('rate-change','');
     $('stage').style.width = $('stage').style.height = '';
     $('stage').classList.remove('narrow');
     for (const id of ['count','grid','quality','coverage-a','coverage-b','unpaired-a','unpaired-b','details','gap-label'])
@@ -2525,7 +2580,10 @@ function openFinding({tab,side,kind,pair,anchor}) {
         focus=$(anchor) || target;
         if (anchor==='gap-label') $('gap-info').open=true;
         if (!focus.hasAttribute('tabindex') && focus.tabIndex<0) focus.tabIndex=-1;
-    } else if (tab==='ts') focus=meter.inspect(side,kind) || target;
+    } else if (tab==='ts') {
+        focus=meter.inspect(side,kind) || target;
+        $(focus===$('ts-meter-note')?'ts-tab-overview':kind==='arrival'?'ts-tab-iat':'ts-tab-pids').click();
+    }
     else if (pair!=null && result?.pairs[pair]) {
         player.stop();
         visit(pair);
@@ -4659,6 +4717,83 @@ function captureNotes(metadata, skipped, identical) {
     return {warning,counts};
 }
 
+// Compare the file clocks separately from the alignment. A presentation
+// callback count describes the preview and cannot prove an input rate change.
+function frameRateSummary(result, videos=[]) {
+    const {sequences, pairs}=result;
+    if (sequences.length!==2 || sequences.some(seq=>!seq.length)) return '';
+    const fmt=n=>String(Number(n.toFixed(3)));
+    const clocks=sequences.map((seq,i)=>{
+        const m=result.metadata?.[result.identical?0:i]||{};
+        const video=videos[i], header=video?.fps;
+        const declared=Number.isFinite(header) && header>0 && header<=1000;
+        const sampled=result.seek || m.seek || m.overview || m.scan?.active;
+        const limited=sampled || result.partial?.[i] || result.skipped?.[i] || m.callbackMisses ||
+            m.dropped || m.countMismatch || m.uncertainTail || m.clockCorrections || m.clockRestart ||
+            seq.some(s=>s.interrupted);
+        const span=seq.at(-1).timeUs-seq[0].timeUs;
+        const step=span/(seq.length-1);
+        const ordered=Number.isFinite(step) && step>=1000 && seq.every((s,j)=>!j || s.timeUs>seq[j-1].timeUs);
+        const measured=ordered && !limited && m.decoded===seq.length;
+        const hz=ordered?1e6/step:0;
+        const stable=ordered && !limited && seq.length>=6 && seq.every((s,j)=>!j ||
+            Math.abs(s.timeUs-seq[j-1].timeUs-step)<=Math.max(1100,.04*step));
+        const label=i?'B ':'A ';
+        if (declared) {
+            const source=video.timing==='track average'?'track average':'declared';
+            return {rate:header, stable:stable && Math.abs(hz/header-1)<.005, step,
+                text:label+fmt(header)+' fps ('+source+')'};
+        }
+        if (measured) return {rate:hz, stable, step, text:label+fmt(hz)+' fps (measured average)'};
+        return {text:label+(ordered && !sampled ? fmt(hz)+' samples/s (preview estimate)' : 'fps unknown')};
+    });
+    const [a,b]=clocks;
+    let text='Frame rate · '+a.text+' → '+b.text;
+    if (a.rate && b.rate) {
+        const delta=Number(fmt(b.rate-a.rate));
+        text+=delta?' · B '+(delta>0?'+':'')+delta+' fps.':' · Same rate.';
+    } else text+=' · Input rate difference unknown.';
+    if (!pairs.length) return text+' No shared pairs to assess cadence.';
+    const left=sequences.map(seq=>seq.length-pairs.length);
+    if (!left.some(Boolean)) return text;
+    // Between close time anchors, count only the excess on the faster side.
+    // A repeated 1:2 gap can explain one extra sample, never all three.
+    // Keep shared misses, unmatched ends and isolated mixed gaps unresolved.
+    if (a.stable && b.stable && pairs.length>=6 && Math.abs(b.rate/a.rate-1)>=.01) {
+        const fast=b.rate>a.rate?1:0, slow=1-fast;
+        const keys=['reference','candidate'];
+        const f=keys[fast], s=keys[slow];
+        const ratio=clocks[fast].rate/clocks[slow].rate;
+        const first=pairs[0], last=pairs.at(-1);
+        const elapsed=(k,p)=>sequences[k][p[keys[k]]].timeUs-sequences[k][first[keys[k]]].timeUs;
+        const aligned=p=>Math.abs(elapsed(0,p)-elapsed(1,p))<=clocks[fast].step+1100;
+        if (Math.min(elapsed(0,last),elapsed(1,last))>=250000 && aligned(last) &&
+            pairs.length>=.75*(last[s]-first[s]+1)) {
+            let fits=0, runs=0;
+            const mixed=new Map();
+            for (let j=1;j<pairs.length;j++) {
+                const p=pairs[j-1], q=pairs[j], n=q[f]-p[f];
+                const steps=q[s]-p[s], excess=n-steps;
+                if (steps<1 || steps>2 || excess<1 || Math.abs(n-steps*ratio)>=1 ||
+                    !aligned(p) || !aligned(q)) continue;
+                if (steps===1) {
+                    fits+=excess;
+                    runs++;
+                } else mixed.set(excess,(mixed.get(excess)||0)+1);
+            }
+            for (const [excess,count] of mixed) if (count>=2) {
+                fits+=excess*count;
+                runs+=count;
+            }
+            if (runs>=2) {
+                left[fast]-=fits;
+                text+=' Likely cadence change · '+fits+' unpaired '+(fast?'B':'A')+' pictures fit the rate difference.';
+            }
+        }
+    }
+    return text+' Unexplained unpaired pictures · A '+left[0]+' / B '+left[1]+'.';
+}
+
 function present(demo, skipped = [false, false], truncated = [false, false], seek = false, identical = false, partial = [false, false]) {
     const {sequences, pairs, gaps, mean} = result;
     show('share-report',!!pairs.length);
@@ -4705,6 +4840,9 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     const {warning,counts} = captureNotes(result.metadata, skipped, identical);
     display('sampling-note', [sampling, preview, warning, counts].filter(Boolean).join(' '));
     show('sampling-note', !!(sampling || preview || warning || counts));
+    const rateText=demo?'':frameRateSummary(result,sides.map(side=>deckFormat.video(side)));
+    display('rate-change',rateText);
+    show('rate-change',!!rateText);
     const first = sequences.find(seq => seq.length)[0];
     const {width,height} = first.image;
     sizeStage(first.image);
@@ -8320,7 +8458,8 @@ function mountTapes() {
             scanRecording(side,pair[i],{manual:true,reviewOnly:damaged});
         }
         if (teletext) {
-            status('Open MPEG-TS → Closed captions & teletext. Compare pages 888 and 889 with Next. Watch B recover after 5 seconds.');
+            $('ts-tab-captions').click();
+            status('Open MPEG-TS → Captions. Compare pages 888 and 889 with Next. Watch B recover after 5 seconds.');
             return;
         }
         openReport();

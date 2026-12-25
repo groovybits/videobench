@@ -84,6 +84,7 @@ require('./local-player.cjs')(async page=>{
     await ready(different);
     // Deliberately inspect a different program and audio PID on B.
     await q('tab-ts').click();
+    await q('ts-tab-pids').click();
     await q('ts-side-b').click();
     await q('ts-program').selectOption('202');
     await q('ts-stream').selectOption('513');

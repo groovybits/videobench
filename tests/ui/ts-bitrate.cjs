@@ -52,9 +52,16 @@ require('./local-player.cjs')(async page=>{
     const q=id=>page.locator('#'+id), panel=q('ts-rates');
     const card=side=>panel.locator('.ts-rate-card[data-side="'+side+'"]');
     const a=card('a'), b=card('b'), delta=panel.locator('.ts-rate-delta');
-    const send=(side,buffer)=>q('ts-scan-'+side).setInputFiles({name:side+'.ts',mimeType:'video/mp2t',buffer});
+    const tab=name=>q('ts-tab-'+name).click();
+    const send=async(side,buffer)=>{
+        await tab('overview');
+        await q('ts-scan-'+side).setInputFiles({name:side+'.ts',mimeType:'video/mp2t',buffer});
+        await q('ts-readings').waitFor();
+        await tab('rates');
+    };
     const total=side=>card(side).locator('header strong').getAttribute('data-bps');
     await q('tab-ts').click();
+    await tab('rates');
     assert(await panel.isHidden());
     await send('a',mux(10));
     await a.waitFor();
@@ -67,6 +74,11 @@ require('./local-player.cjs')(async page=>{
     assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     if (process.env.EVID) await panel.screenshot({path:process.env.EVID+'/mux-'+page.viewportSize().width+'.png'});
     assert.match(await delta.innerText(),/−902.4 kb\/s/);
+    const largest=q('ts-top-pids');
+    await largest.locator('summary').click();
+    await q('ts-breakdown').locator('meter').first().waitFor();
+    assert.match(await q('ts-breakdown').innerText(),/PID 256/);
+    await largest.locator('summary').click();
     for (const [box,scale] of [[a,1],[b,.5]]) {
         const rates=await box.locator('dl dd').evaluateAll(items=>items.map(x=>Number(x.dataset.bps)));
         assert.deepEqual(rates,[451200,150400,300800,601600,300800].map(n=>n*scale));
@@ -84,8 +96,10 @@ require('./local-player.cjs')(async page=>{
         await page.setViewportSize({width,height:860});
         assert(await panel.evaluate(el=>el.clientWidth+1>=el.scrollWidth && document.documentElement.scrollWidth<=innerWidth+1));
     }
+    await tab('overview');
     await q('ts-side-a').click();
     await q('ts-program').selectOption('202');
+    await tab('rates');
     assert.equal(await total('a'),'902400');
     assert.match(await a.innerText(),/PCR PID 258/);
     assert.match(await delta.innerText(),/ 0 bit\/s/);
@@ -94,7 +108,8 @@ require('./local-player.cjs')(async page=>{
     assert.equal(await total('b'),null);
     assert.equal(await delta.count(),0);
     assert.equal(await b.locator('.ts-rate-bar').count(),0);
-    await b.locator('summary').click();
+    // The details can stay expanded when switching to the replacement scan.
+    if (!await b.locator('details').evaluate(el=>el.open)) await b.locator('summary').click();
     await b.locator('tbody').waitFor();
     assert.match(await b.locator('thead').innerText(),/Packets/);
     assert.equal(await b.locator('tr[data-pid="257"] td').last().innerText(),'3');
@@ -109,7 +124,9 @@ require('./local-player.cjs')(async page=>{
     await send('b',mux(60));
     await b.getByText(/PCR PID 256.*3 samples/).waitFor();
     assert.equal(await total('b'),'300800');
+    await tab('overview');
     await q('ts-program').selectOption('202'); // 120 ms between PCRs exceeds the good window.
+    await tab('rates');
     await b.getByText(/PCR PID 258.*Rate unavailable/).waitFor();
     assert.equal(await total('b'),null);
     await q('deck-more').locator('summary').click();

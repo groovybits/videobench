@@ -810,7 +810,6 @@ function activityPlots(panel, columns, seek, settings, save, inspect) {
                 row.quiet >= .25 ? 'Quiet '+row.quiet.toFixed(2)+' s' : ''].filter(Boolean).join(' · ') : '';
         });
     }
-    add(root,'p','','Source time · Mint shows the full frame, dashed orange the busiest region. Detail caps the plot at 8 bits.');
     return column => { current = column; updates.forEach(update => update(column)); };
 }
 
@@ -1013,6 +1012,7 @@ export function mountPreview(panel, save, saveRows) {
         if (scenes.length) intervalPanel(panel, actions, columns, scenes, seek, single, true);
         const notes = add(actions, 'details');
         add(notes, 'summary', '', runs.length || scenes.length ? 'Signal help' : 'How to read these signals');
+        add(notes,'p','','Source time · Mint shows the full frame, dashed orange the busiest region. Detail caps the plot at 8 bits.');
         add(notes,'p','', (scenes.length ? '' : 'No scene cues in the sampled previews. ')+
             'Cut cues need a sudden RGB change and a large fingerprint change across at least five regions between stable previews. A flash cue brightens by at least 40 luma codes and returns to a similar picture. Gaps interrupt review. These are preview clues only.');
         if (!runs.length) add(notes,'p','','No near-black or still intervals in the sampled previews.');

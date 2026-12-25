@@ -13,6 +13,7 @@ run(async (page,fixture)=>{
     const a=join(directory,'a.ts'), b=join(directory,'b.ts');
     const data=fs.readFileSync(a);
     const q=id=>page.locator('#'+id);
+    const tab=name=>q('ts-tab-'+name).click();
     const show=()=>q('ts-readings').waitFor({state:'visible'});
     const map=q('ts-pid-map'), row=id=>map.locator('[data-pid="'+id+'"]');
     await q('a').waitFor({state:'attached'});
@@ -21,6 +22,7 @@ run(async (page,fixture)=>{
     await show();
     assert.equal(await q('tab-ts').getAttribute('aria-selected'),'true');
     assert.match(await q('ts-meter-note').innerText(),/A · MPTS · 2 programs/);
+    await tab('pids');
     assert.equal(await q('ts-stream').inputValue(),'256');
     assert.equal(await q('ts-faults').innerText(),'0');
     assert.match(await map.innerText(),/Program 101 → PMT 4096 → PCR 256/);
@@ -61,15 +63,19 @@ run(async (page,fixture)=>{
     assert.equal(await q('watch').isVisible(),false);
     await q('ts-program').selectOption('202');
     assert.equal(await q('ts-stream').inputValue(),'258');
+    await tab('timing');
     assert.match(await q('ts-spacing').innerText(),/ms max/);
+    await tab('pids');
     assert.match(await map.innerText(),/Program 202 → PMT 4097 → PCR 258/);
     assert.equal(await row(257).count(),0);
     await q('ts-stream').selectOption('259');
     assert.match(await q('ts-share').innerText(),/PID 259/);
     assert.equal(await row(259).getAttribute('aria-pressed'),'true');
+    await tab('overview');
     await q('ts-scan-b').setInputFiles(b);
     await show();
     assert.match(await q('ts-meter-note').innerText(),/B · MPTS · 2 programs/);
+    await tab('pids');
     assert.equal(await q('ts-stream').inputValue(),'600');
     assert.match(await map.innerText(),/Program 101 → PMT 4096 → PCR 600/);
     await q('ts-side-a').click();
@@ -82,9 +88,12 @@ run(async (page,fixture)=>{
         assert(await q('bay-ts').evaluate(el=>document.documentElement.scrollWidth<=innerWidth+1 &&
             el.clientWidth>=el.scrollWidth-1 && el.clientHeight>=el.scrollHeight-1));
         for (const id of ['traffic','clock-chart']) {
+            await tab(id==='traffic'?'pids':'timing');
+            await q('ts-'+id).scrollIntoViewIfNeeded();
             assert(await q('ts-'+id).evaluate(c=>c.width>0 && c.offsetWidth>120 &&
                 c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((x,i)=>i%4===1 && x>180)));
         }
+        await tab('pids');
         if(images)await q('bay-ts').screenshot({path:images+'/transport-'+width+'.png'});
         if(images)await q('ts-ensemble').screenshot({path:images+'/mix-'+width+'.png'});
     }
@@ -96,8 +105,10 @@ run(async (page,fixture)=>{
     const many=Buffer.alloc(96*40*188,255);
     for(let i=0;i<96*40;i++)
         many.set([0x47,1,i%40,16+(Math.floor(i/40)%16)],i*188);
+    await tab('overview');
     await q('ts-scan-a').setInputFiles({name:'many.ts',mimeType:'video/mp2t',buffer:many});
     await q('ts-count').filter({hasText:/^40$/}).waitFor();
+    await tab('pids');
     assert.equal(await strips.locator('canvas').count(),17);
     assert.match(await strips.locator('.ts-strip').last().innerText(),/60\.0%/);
     await q('ts-page-next').click();
@@ -113,15 +124,20 @@ run(async (page,fixture)=>{
     damaged[188*12+1]|=128;
     await q('b').setInputFiles({name:'partial.ts',mimeType:'video/mp2t',buffer:damaged});
     await show();
+    await tab('timing');
     assert.match(await q('ts-errors').innerText(),/1 transport.*27 bytes excluded/);
+    await tab('pids');
     const pid=damaged.readUInt16BE(188*12+1)&8191;
     await q('ts-stream').selectOption(String(pid));
     assert.match(await row(pid).innerText(),/1 TEI/);
+    await tab('overview');
     await q('ts-scan-b').setInputFiles({name:'headers.ts',mimeType:'video/mp2t',buffer:data.subarray(0,188*4)});
     await show();
+    await tab('pids');
     assert.match(await map.innerText(),/Rates need three consecutive PCR/);
     assert.equal(await row(256).isDisabled(),true);
     assert.match(await row(256).innerText(),/No packets observed/);
+    await tab('overview');
     await q('a').setInputFiles({name:'invalid.ts',mimeType:'video/mp2t',buffer:Buffer.alloc(188*3)});
     await q('ts-meter-note').filter({hasText:/sync|packet|transport/i}).waitFor();
     assert(!await q('ts-readings').isVisible());
@@ -142,6 +158,7 @@ run(async (page,fixture)=>{
     await q('a').setInputFiles({name:'sample (TS copy 1 · P202).mp4',mimeType:'video/mp4',buffer:Buffer.alloc(32)});
     await show();
     assert.match(await q('ts-meter-note').innerText(),/Original TS/);
+    await tab('pids');
     assert.equal(await q('ts-program').inputValue(),'202');
     assert.equal(await q('ts-stream').inputValue(),'258');
     assert.match(await map.innerText(),/Program 202 → PMT 4097 → PCR 258/);

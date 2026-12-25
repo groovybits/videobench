@@ -8,7 +8,7 @@ run(async ({p, click, text}) => {
   const buttons = p.locator('.selector').getByRole('tab');
   const tabs = await buttons.evaluateAll(nodes =>
     nodes.map(n => n.id.slice('tab-'.length)));
-  assert.deepEqual(tabs, ['report','gsi','scopes','streams','ts','picture','vmaf','cadence','audio','sync']);
+  assert.deepEqual(tabs, ['report','ratings','gsi','scopes','streams','ts','picture','vmaf','cadence','audio','sync']);
   async function select(tab) {
     const button = buttons.nth(tabs.indexOf(tab));
     assert.equal(await button.getAttribute('aria-controls'),'bay-'+tab);
@@ -17,7 +17,10 @@ run(async ({p, click, text}) => {
     const panel = p.getByRole('tabpanel').and(p.locator('#bay-'+tab));
     assert(await panel.isVisible(),tab);
     assert.equal(await panel.getAttribute('aria-labelledby'),'tab-'+tab);
-    if (tab==='gsi' && await panel.locator('#gi-idle').isVisible()) {
+    if (tab==='ratings') {
+      assert(await panel.locator('.idle').isVisible(),'The test card has no local pair to rate');
+      assert(await panel.locator('#ratings').isHidden());
+    } else if (tab==='gsi' && await panel.locator('#gi-idle').isVisible()) {
       assert(await panel.locator('#gi-idle-models').isEnabled());
     } else if (tab==='gsi' && await panel.locator('#gi-model').inputValue()==='writing-tools') {
       assert(await panel.locator('#apple-select').isVisible());
@@ -86,7 +89,7 @@ run(async ({p, click, text}) => {
         sheet.deleteRule(rule);
       }
       return errors;
-    },{expanded:Boolean(state),controlPanel:controls.includes(tab)});
+    },{expanded:Boolean(state),controlPanel:controls.includes(tab) || tab==='ratings'});
     assert.deepEqual(issues, [], label+' '+issues.join(', '));
   }
 
@@ -141,5 +144,5 @@ run(async ({p, click, text}) => {
     await select(tab);
     await inspect(tab,'without analysis');
   }
-  console.log('PASS all ten instrument tabs, LLM AI 🧠, TS and VMAF without analysis, expanded help, gap neighbors, resizing and playback on four viewports.');
+  console.log('PASS all eleven instrument tabs, LLM AI 🧠, TS and VMAF without analysis, expanded help, gap neighbors, resizing and playback on four viewports.');
 });

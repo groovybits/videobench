@@ -1,5 +1,13 @@
 # Perception Studio changes
 
+## VideoBench 0.7.5 · Perception Studio 0.7.0
+
+- Open **Tuner** on A or B in a supported browser. Preview a camera, screen, window or tab with optional audio. Record a clip, then save it locally or load it on the selected deck.
+- Compare A and B frame rates in **Report**. Recurring gaps that fit a different frame rate are labeled separately from unexplained gaps. Pair counts and scores stay unchanged.
+- Shorter analysis panels keep more of the picture monitor in view while you check the readings.
+- **MPEG-TS** now has separate tabs for the program overview, packet IDs, bitrates, clock timing, network arrivals, and captions and teletext. Use clock timing to check PCR spacing and network arrivals to inspect captured datagram intervals.
+- Mac build 23.5 uses the same player. The suite and alignment engine remain at 0.7.0.
+
 ## VideoBench 0.7.4 · Perception Studio 0.7.0
 
 - Read closed captions and DVB teletext on A and B directly from local transport recordings. Select independent programs and services, inspect page layout and step through timed changes on the picture monitor.

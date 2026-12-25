@@ -53,6 +53,7 @@ require('./local-player.cjs')(async page=>{
     }
     // B plays 202 even while the packet graph inspects program 101's audio.
     await q('tab-ts').click();
+    await q('ts-tab-pids').click();
     await q('ts-side-b').click();
     await q('ts-program').selectOption('101');
     await q('ts-stream').selectOption('257');

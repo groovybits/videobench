@@ -2,7 +2,7 @@
 import {mountCadence,readout} from './cadence.js?v=gap133';
 export {readout};
 import {analyzeAudio,createMeter} from './audio-meter.js?v=studio074';
-import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio070';
+import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio075';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -327,6 +327,7 @@ function trace(host, label, color, rows, limits, axes, clock, source, name, jump
     traces.set(chart,{render,move,series});
     traceSizes.observe(chart);
     move();
+    return box;
 }
 
 // Compare whole inputs, independent of the preview span or encoder target.
@@ -427,8 +428,55 @@ function streamRates(host, result, files, signal, report) {
         trackBitrates(d.file,signal).catch(()=>[]):[])).then(show);
 }
 
-function streams(host,result,clocks) {
+// Keep all charts mounted. A concealed trace still follows the cursor and
+// remains available in the expanded graph viewer and exports.
+function sections(host, name, labels, choices) {
+    const row=add(host,'div','analysis-sections');
+    host.prepend(row);
+    row.setAttribute('role','group');
+    row.setAttribute('aria-label',name);
+    let current=choices.get(name);
+    if (!labels.includes(current)) current=labels[0];
+    const buttons=labels.map(label=>{
+        const button=add(row,'button','',label);
+        button.type='button';
+        button.addEventListener('click',()=>select(label));
+        return button;
+    });
+    function select(label) {
+        if (!labels.includes(label)) return;
+        current=label;
+        choices.set(name,label);
+        refresh();
+    }
+    function refresh() {
+        buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(labels[i]===current)));
+        for (const node of host.querySelectorAll('[data-analysis-view]'))
+            node.hidden=!node.dataset.analysisView.split(' ').includes(current);
+    }
+    row.addEventListener('keydown',event=>{
+        const i=buttons.indexOf(event.target);
+        const step=event.key==='ArrowRight'?1:event.key==='ArrowLeft'?-1:0;
+        if (i<0 || !step) return;
+        event.preventDefault();
+        const next=buttons[(i+step+buttons.length)%buttons.length];
+        next.focus();
+        next.click();
+    });
+    refresh();
+    return {row,refresh,select};
+}
+
+function streams(host,result,clocks,choices) {
+    const rates=host.querySelector('.rate-monitor');
+    const hasInputs=result.metadata?.some(Boolean);
+    const labels=hasInputs?['Inputs','Capture','Intervals']:['Intervals','Capture'];
     const grid=add(host,'div','console-grid');
+    if (rates) {
+        grid.dataset.analysisView=labels.join(' ');
+        rates.dataset.analysisView='Rates';
+        labels.splice(1,0,'Rates');
+    }
     for (const [i,seq] of result.sequences.entries()) {
         const card=add(grid,'article','meter side-'+i);
         add(card,'h3','','Deck '+letter(i)+(i?' · Encode':' · Reference'));
@@ -443,28 +491,40 @@ function streams(host,result,clocks) {
             ['File size',(info.bytes/1048576).toFixed(2)+' MiB']
         ] : [['Input','Test pattern']];
         const local=info?.fileDecode || info?.queue || info?.ts;
-        items.push(['Preview',width+' × '+height],['Sample count',seq.length],
+        const samples=[['Preview',width+' × '+height],['Sample count',seq.length],
             ['First picture',sec(seq[0].timeUs/1000)],['Last picture',sec(seq.at(-1).timeUs/1000)],
-            ['Observed rate',rate+' Hz'],['Capture',info?.overview?'Overview':result.seek?'Time sampling':info?.decoded?(local?'Local FFmpeg':'Mac decoder'):info?.avc?'AVC decoder preview':'Presentation'],
+            ['Observed rate',rate+' Hz']];
+        const capture=[['Capture',info?.overview?'Overview':result.seek?'Time sampling':info?.decoded?(local?'Local FFmpeg':'Mac decoder'):info?.avc?'AVC decoder preview':'Presentation'],
             ...(info?.decoded ? [[local?'Decoded pictures':'Mac decoded frames',info.decoded]] : info?.avc ? [['AVC decoded frames',info.retained]] : [
-                ['Browser frames',info?.presented??'—'],['Browser drops',info?.dropped??'—'],
-                ['Callback counter gaps',info?.callbackMisses??'—']]),
-            ['Paired',result.pairs.length || '—'],['Capture gaps',result.skipped[i]?'Possible':'None reported']);
-        stats(card,items);
+                ['Browser frames',info?.presented??'—'],['Browser drops',info?.dropped??'—']]),
+            ['Paired',result.pairs.length || '—'],['Capture gaps',result.skipped[i]?'Possible':'None reported']];
+        const groups=[['Capture',capture],['Intervals',samples]];
+        if (hasInputs) groups.push(['Inputs',items]);
+        else samples.unshift(...items);
+        if (info && !info.decoded && !info.avc)
+            groups.push(['Inputs Capture',[['Callback counter gaps',info.callbackMisses??'—']]]);
+        for (const [view,values] of groups) {
+            const group=add(card,'div');
+            group.dataset.analysisView=view;
+            stats(group,values);
+        }
         const deltas=seq.slice(1).map((s,k)=>(s.timeUs-seq[k].timeUs)/1000);
         const peak=deltas.reduce((high,v)=>Math.max(high,v),1);
         const origin = seq[0].timeUs;
         const at = fraction => (origin + fraction*span) / 1000;
         trace(card,'Sample intervals · ms',ink[i],deltas.map((v,k)=>({
             x:(seq[k+1].timeUs-origin)/Math.max(1,span),y:v,gap:!!seq[k+1].interrupted
-        })),[0,peak*1.05],[sec(at(0)),'Max '+peak.toFixed(1)+' ms',sec(at(1))],at,clocks[i],'Sample intervals');
+        })),[0,peak*1.05],[sec(at(0)),'Max '+peak.toFixed(1)+' ms',sec(at(1))],at,clocks[i],'Sample intervals').dataset.analysisView='Intervals';
     }
-    add(host,'p','caveat','File average includes all tracks. Browser totals can include repeat displays. Callback gaps count missing presentation numbers. A final picture can go missing without a counter gap. Verify suspected losses with a native decode. See Signals for timing and color metadata.');
+    add(host,'p','caveat','Browser totals can include repeat displays. Callback gaps count missing presentation numbers. A final picture can go missing without a counter gap. Verify suspected losses with a native decode.').dataset.analysisView='Capture';
+    return sections(host,'Stream measurements',labels,choices);
 }
 
 function soundCard(host, track, index, saveRows, source) {
     const {channels,channelCount,peakDb,rmsDb,hotSamples,silencePct,correlation,sampleRate,duration,start}=track;
-    stats(host,[['Sample peak',db(peakDb)],['RMS',db(rmsDb)],['Render rate',sampleRate+' Hz'],
+    const levels=add(host,'div');
+    levels.dataset.analysisView='Levels';
+    stats(levels,[['Sample peak',db(peakDb)],['RMS',db(rmsDb)],['Render rate',sampleRate+' Hz'],
         ['Channels',channelCount],['Quiet time',silencePct.toFixed(1)+'%'],['At full scale',hotSamples],
         ['L/R correlation',correlation===null?'—':correlation.toFixed(3)],['Measured',sec(duration*1000)]]);
     const csv=['channel,bin_start_s,bin_end_s,min,max,rms_linear'];
@@ -480,10 +540,10 @@ function soundCard(host, track, index, saveRows, source) {
             return {x:((at(i)+at(i+1))/2-start)/duration,min:c.min[i],y:c.max[i]};
         });
         const channel='Audio · '+(channelCount===1?'Mono':k?'R':'L')+' · ';
-        trace(host,name+' · peak '+db(c.peakDb),ink[index],rows,[-1,1],axes,clock,source,channel+'Waveform');
+        trace(host,name+' · peak '+db(c.peakDb),ink[index],rows,[-1,1],axes,clock,source,channel+'Waveform').dataset.analysisView='Waveform';
         trace(host,name+' · RMS '+db(c.rmsDb),ink[index],Array.from(c.rms,(v,i)=>({
             x:rows[i].x,y:20*Math.log10(Math.max(.0001,v))
-        })),[-80,0],axes,clock,source,channel+'RMS');
+        })),[-80,0],axes,clock,source,channel+'RMS').dataset.analysisView='RMS';
     }
     key(host,'Save '+letter(index)+' levels ↓',()=>saveRows(csv,'videobench-audio-'+sides[index]+'.csv'));
 }
@@ -534,9 +594,22 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
     const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap});
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
-    const idle=document.querySelectorAll('.bay .idle');
+    // Ratings has its own eligibility check. The test card and solo clips
+    // still need its empty-state guidance after the other instruments load.
+    const idle=document.querySelectorAll('.bay:not(#bay-ratings) .idle');
     const driftByTracks = new WeakMap();
-    let rateReader;
+    const choices=new Map();
+    function notes(panel,label,id=label) {
+        const box=add(panel,'details','analysis-details');
+        add(box,'summary','',label);
+        box.open=!!choices.get(id);
+        box.addEventListener('toggle',()=>{if (box.isConnected) choices.set(id,box.open);});
+        return box;
+    }
+    // A report bitrate link always opens the input rates, even if the
+    // previous visit to Streams ended on another reading.
+    let rateReader,streamViews;
+    get('report-rates').addEventListener('click',()=>streamViews?.select('Rates'));
     let task,tracks=[],buttons=[],scans=[],result,position=0,gapSample=null,timing=null;
     // Every trace uses its source's clock. A gap can contain a picture from
     // just one deck, and an independent preview has a position per deck.
@@ -566,7 +639,7 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
     }
     function clear() {
         task?.abort(); task=null;
-        rateReader?.abort(); rateReader=null;
+        rateReader?.abort(); rateReader=streamViews=null;
         releaseAudio();
         get('instruments').hidden=true;
         tracks=[]; buttons=[]; scans=[]; result=null; position=0; gapSample=null; timing=null;
@@ -605,7 +678,7 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
         const csv=['deck_a_time_ms,deck_b_time_ms,video_offset_ms,gap_before',
             ...pts.map(p=>[p.a,p.b,p.video,+p.gap].map(field).join(','))];
         key(panel,'Save picture timing ↓',()=>saveRows(csv,'videobench-video-timing.csv'));
-        add(panel,'p','caveat','Positive video offset means the picture occurs later in B. Times include the selected starts. Amber bands mark gaps between pairs.');
+
         const limited=result.seek || result.partial.some(Boolean) || result.metadata?.some(m=>m?.overview);
         const both=!!(tracks[0] && tracks[1]);
         const envelopes=both && tracks.every(track=>track.syncEnvelope.length);
@@ -613,6 +686,8 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
             driftByTracks.set(tracks,estimateDrift(pts,tracks,result.starts));
         const windows=driftByTracks.get(tracks) || [];
         handoffCard(panel,result,pts,both?windows:null,seek);
+        const guide=notes(panel,'Reading the timing graphs');
+        add(guide,'p','caveat','Positive video offset means the picture occurs later in B. Times include the selected starts. Amber bands mark gaps between pairs.');
         if (limited) {
             add(panel,'p','','Audio drift unavailable with a time-sampled or partial preview. Use a complete continuous comparison.');
             return;
@@ -646,8 +721,8 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
         stats(panel,[['Usable windows',good.length+' / '+windows.length],['Last change',ms(good.at(-1).drift)],
             ['Largest change',ms(peak.drift)],
             ['Min correlation',good.reduce((low,p)=>Math.min(low,p.r),1).toFixed(2)]]);
-        if (result.tones) add(panel,'p','','Demo · B skips one picture at 8 fps. Its sound continues, so it falls 125 ms behind the picture.');
-        add(panel,'p','caveat','Positive means B sound moved later relative to picture than at the first accepted window. The estimate compares 400 ms of sound every 250 ms, searching ±300 ms around the picture match. Amber blanks indicate insufficient evidence. Browser playback timing can vary. This cannot establish absolute lip sync.');
+        if (result.tones) add(guide,'p','','Demo · B skips one picture at 8 fps. Its sound continues, so it falls 125 ms behind the picture.');
+        add(guide,'p','caveat','Positive means B sound moved later relative to picture than at the first accepted window. The estimate compares 400 ms of sound every 250 ms, searching ±300 ms around the picture match. Amber blanks indicate insufficient evidence. Browser playback timing can vary. This cannot establish absolute lip sync.');
         const rows=['deck_a_time_ms,video_offset_ms,rendered_audio_offset_ms,relative_av_drift_ms,correlation',
             ...windows.map(w=>[w.time+result.starts.a/1000,w.video,w.audio,w.drift,w.r].map(field).join(','))];
         key(panel,'Save A/V timing ↓',()=>saveRows(rows,'videobench-av-drift.csv'));
@@ -658,10 +733,23 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
         get('instruments').hidden=false;
         for (const el of idle) el.hidden=true;
         cadence.show(result);
+        const rates=get('cadence-panel').querySelector('.cd-clocks');
+        if (rates) {
+            const clocks=[...rates.children];
+            const label=clocks.map(clock=>clock.querySelector('b').textContent).join(' · ');
+            notes(rates,label,'cadence').append(...clocks);
+        }
         rateReader?.abort();
         rateReader=new AbortController();
         streamRates(sources,result,files,rateReader.signal,ratesChanged);
-        streams(sources,result,clocks);
+        streamViews=streams(sources,result,clocks,choices);
+        const audioViews=sections(sound,'Audio measurements',['Waveform','RMS','Levels'],choices);
+        audioViews.row.hidden=true;
+        function showTrack(host,i) {
+            soundCard(host,tracks[i],i,saveRows,clocks[i]);
+            audioViews.row.hidden=false;
+            audioViews.refresh();
+        }
         const grid=add(sound,'div','console-grid');
         for (const [i,side] of sides.entries()) {
             const card=add(grid,'article','meter side-'+i);
@@ -673,7 +761,7 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
                 const meter=createMeter(tone.sampleRate,tone.samples.length/tone.sampleRate);
                 meter.push([tone.samples]);
                 tracks[i]={...meter.result(),start:0};
-                soundCard(card,tracks[i],i,saveRows,clocks[i]);
+                showTrack(card,i);
                 continue;
             }
             const file=files[side];
@@ -695,7 +783,7 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
             const duration=Math.min(requested,info.duration-start);
             function displayTrack(track) {
                 hint.textContent=letter(i)+' · '+sec(start*1000)+' to '+sec((start+track.duration)*1000);
-                soundCard(out,track,i,saveRows,clocks[i]);
+                showTrack(out,i);
             }
             if (tracks[i]) displayTrack(tracks[i]);
             const measure=async(automatic=false)=>{
@@ -752,7 +840,7 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
             button.id='measure-'+side;
             buttons.push(button);
         }
-        add(sound,'p','caveat',result.tones
+        add(notes(sound,'About the audio measurements'),'p','caveat',result.tones
             ? 'Demo tones share the same level changes. The speaker plays these samples at reduced volume. Open A/V sync to see what happens when B skips a picture.'
             : 'Browser playback can shift the edges of the measured interval slightly. Measures up to two rendered channels. Quiet time uses intervals below −60 dBFS. Full-scale counts samples at or above ±1. Measure both tracks for the A/V sync graph.');
         showSync();
@@ -1400,7 +1488,7 @@ export function mountTapeFormats() {
         cache.set(file,parsed);
         return parsed;
     }
-    return (side,file,recording,mux,m,seq)=>{
+    const update=(side,file,recording,mux,m,seq)=>{
         const source=recording?.file||file, button=get('format-'+side);
         const ts=!!recording || file?.type==='video/mp2t';
         let s=states.get(side);
@@ -1439,4 +1527,6 @@ export function mountTapeFormats() {
         s.seq=seq;
         paint(s);
     };
+    update.video=side=>states.get(side)?.header?.video;
+    return update;
 }
