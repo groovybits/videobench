@@ -31,9 +31,9 @@ run(async p=>{
   const packets=Buffer.alloc(28*188,255);
   for(let i=0;i<28;i++)packets.set([0x47,1,0,16+((i+(i>=24?2:0))%16)],i*188);
   const other=Buffer.from(packets);other[20]^=1;
-  const exact={...sample,sample_bytes:packets.length,
+  const exact={...structuredClone(sample),sample_bytes:packets.length,
       sample_sha256:require('node:crypto').createHash('sha256').update(packets).digest('hex')};
-  const scan=async bytes=>p.locator('#ts-scan-a').setInputFiles({name:'same.ts',mimeType:'video/mp2t',buffer:bytes});
+  const scan=async (bytes,side='a')=>p.locator('#ts-scan-'+side).setInputFiles({name:'same.ts',mimeType:'video/mp2t',buffer:bytes});
   await pick(JSON.stringify(exact));
   await scan(other);
   await p.locator('#ts-readings').waitFor();
@@ -50,6 +50,7 @@ run(async p=>{
   assert(await p.locator('#ts-finding').isHidden());
   await pick(JSON.stringify(exact));
   await p.getByText(/Recording verified · Deck A/).waitFor();
+  assert.equal(await by('slider').inputValue(),'1');
   await scan(other);
   await p.locator('#ts-readings').waitFor();
   assert.match(await by('binding').innerText(),/Independent/);
@@ -67,4 +68,41 @@ run(async p=>{
   assert.match(await by('buckets').innerText(),/timeline only/);
   await by('clear').click();assert(await by('report').isHidden());
   console.log('PASS independent IAT timeline, peak selection, blank windows, histogram totals, older reports, reset');
+
+  // Identical packet bytes at two receivers do not imply identical timing.
+  const second=structuredClone(exact);
+  Object.assign(second.iat,{mean_ns:42000000,max_ns:125000000});
+  Object.assign(second.timeline.bins[1],{min_ns:125000000,mean_ns:125000000,max_ns:125000000});
+  const pair=(a,b)=>p.evaluate(detail=>window.dispatchEvent(new CustomEvent('studio-arrival-pair',{detail})),{a,b});
+  const a=JSON.stringify(exact), b=JSON.stringify(second);
+  await pair(a,b);
+  assert(await by('report').isHidden(),'Wrong hash on A and no recording on B');
+  await scan(packets,'b');
+  await by('binding').filter({hasText:'Deck B'}).waitFor();
+  assert(await by('side').isHidden());
+  assert.match(await by('metrics').innerText(),/Peak 125.000 ms/);
+  await scan(packets);
+  await by('side').waitFor();
+  assert.match(await p.locator('#report-mux-a').textContent(),/Peak IAT 200.00 ms/);
+  assert.match(await p.locator('#report-mux-b').textContent(),/Peak IAT 125.00 ms/);
+  await by('side').selectOption('b');
+  assert.match(await by('metrics').innerText(),/Peak 125.000 ms/);
+  await p.click('#ts-side-a');
+  assert.equal(await by('side').inputValue(),'a');
+  assert.match(await by('metrics').innerText(),/Peak 200.000 ms/);
+  await pair('',b);
+  assert(await by('side').isHidden());
+  assert.doesNotMatch(await p.locator('#report-mux-a').textContent(),/Peak IAT/);
+  assert.match(await by('status').innerText(),/Deck B/);
+  await pair(a,'bad JSON');
+  assert.doesNotMatch(await p.locator('#report-mux-b').textContent(),/Peak IAT/);
+  assert.match(await by('status').innerText(),/Deck A/);
+  await scan(other);
+  await p.locator('#ts-readings').waitFor();
+  assert(await by('report').isHidden());
+  await pair('','');
+  await scan(packets);
+  await p.locator('#ts-readings').waitFor();
+  assert(await by('report').isHidden());
+  console.log('PASS separate receiver clocks for identical TS packets, side selection, missing timing, reload and clear');
 });

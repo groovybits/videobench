@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.6.12 · Perception Studio 0.6.0
+
+* Open Graphs to inspect one or two measurements. Zoom in on a dip and step through its neighbors. A timed VMAF report follows the preview only when both picture times agree. Gaps stay unscored.
+* With automatic VMAF enabled, scoring can start as soon as picture matching finishes while audio analysis continues. Reopen stored audio readings for the selected TapeDeck revision.
+* In the Mac tuner, choose Test A and B and then Compare captures for a two-receiver UDP or RTP test on this Mac.
+* On Mac, if native playback fails for a supported AV1 MP4 up to 256 MiB, use a temporary H.264 playback copy. Encoding and offline VMAF still read the original.
+
 ## VideoBench 0.6.11 · Perception Studio 0.6.0
 
 * Open Your ratings automatically. Keep scores locally with the comparison, collect rating files on the tape and review group averages separately from your own ratings.

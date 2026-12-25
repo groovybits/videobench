@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // One local job per worker, either an encode input or a VMAF pair.
 import {readTrack} from './avc-clock.js?v=beta10';
-import {checkScoringFile} from '../quick-encode.js?v=studio069';
+import {checkScoringFile} from '../quick-encode.js?v=studio0612';
 import {createScorer} from './vmaf-wasm.js?v=phone132';
 
 const budget=134217728;
@@ -400,7 +400,9 @@ async function score(decks,pairs) {
                 origin_us:d.origin??0,box_reduction:d.scale??1,rotation:d.rotation??0})),
             pad:decks.map((_,i)=>transforms[shared?0:i].pad),assumed709:decks.map(d=>d.assumed)},
         models:{neg:'vmaf_v0.6.1neg',v1:'vmaf_v1.0.16_3d0h',legacy:'vmaf_v0.6.1'},vmaf_alias:'neg',
-        alignment:{reference_count:counts[0],candidate_count:counts[1],pairs}};
+        // All decoded pictures, including unpaired ones, on each deck's own
+        // presentation clock. The dense scoring pass has a different clock.
+        alignment:{reference_count:counts[0],candidate_count:counts[1],pairs,times_us:decks.map(d=>d.times)}};
 }
 
 // A selected MPEG-TS video has no MP4 sample table. Walk decoded frames in

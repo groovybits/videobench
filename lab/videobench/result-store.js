@@ -734,7 +734,7 @@ export function measuredTapeSettings(s,hashes) {
 // Native Tape.reopen already checked the bytes. Bind the files supplied by
 // its one-shot picker in recipe order, even if WebKit returns another order.
 // Never pass a path or a metadata file to the native capture bridge.
-export function nativeQueueFiles({format,decks,settings,queue},files) {
+export function nativeQueueFiles({format,decks,settings,queue},files,member) {
     if (format!=='groovy-tape/1'||!tapeTwo(decks)||!tapeHash(queue?.queue_sha256)||
         queue.variant!=='VB01'||!Array.isArray(queue.history)||queue.history.length||
         !Array.isArray(queue.tracks)||!queue.tracks.length||!queue.tracks.every(tapeTrack)||
@@ -742,8 +742,9 @@ export function nativeQueueFiles({format,decks,settings,queue},files) {
         files.length!==1+queue.tracks.length||decks[0]?.side!=='a'||decks[1]?.side!=='b'||
         decks[1].sha256!==queue.tracks[0].sha256||decks[1].bytes!==queue.tracks[0].bytes) return null;
     const source=[decks[0],...queue.tracks].map(({bytes},i)=>{
-        const name=(i===0?'A':i===1?'B':'VB0'+i)+'.mp4';
-        return files.find(f=>f.name===name && f.size===bytes);
+        const slot=i===0?'a':i===1?'b':'vb0'+i;
+        if (member) return member(slot,'mp4',bytes);
+        return files.find(f=>f.name===slot.toUpperCase()+'.mp4' && f.size===bytes);
     });
     return source.every(Boolean)?source:null;
 }

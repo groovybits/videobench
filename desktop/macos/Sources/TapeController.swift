@@ -6,7 +6,8 @@ import WebKit
 @MainActor
 final class TapeController {
     private var incoming: Tape.Opened?
-    private var picker: Tape.Opened?
+    private var picker: (tape: Tape.Opened, playback: [Pick])?
+    private var restoring: VMAFJob?
     private var transfer: Progress?
     private static let operations = DispatchGroup()
     private static let reviewQueue = DispatchQueue(label: "net.ensomnia.videobench.reviews", qos: .userInitiated)
@@ -15,7 +16,7 @@ final class TapeController {
         transfer?.cancel()
         transfer = nil
         incoming = nil
-        picker = nil
+        navigating()
     }
 
     static func drainOnQuit() {
@@ -52,7 +53,7 @@ final class TapeController {
         }
     }
 
-    private func perform<T>(in owner: BenchWindow, title: String,
+    private func perform<T>(in owner: BenchWindow, title: String, job: VMAFJob? = nil,
                             operation: @escaping (Progress) throws -> T, done: @escaping (T,Progress) -> Void) {
         guard let window = owner.window, transfer == nil else { return }
         let p = Progress(totalUnitCount: 0)
@@ -62,21 +63,32 @@ final class TapeController {
         alert.informativeText = "Your original clips and other tapes stay unchanged."
         alert.addButton(withTitle: "Cancel")
         let meter = NSProgressIndicator(frame: NSRect(x: 0, y: 0, width: 280, height: 16))
-        meter.isIndeterminate = false
-        meter.observedProgress = p
+        if let job {
+            p.cancellationHandler = { job.cancel() }
+            meter.isIndeterminate = true
+            meter.startAnimation(nil)
+        } else {
+            meter.isIndeterminate = false
+            meter.observedProgress = p
+        }
         alert.accessoryView = meter
         alert.beginSheetModal(for: window) { response in
             if response == .alertFirstButtonReturn { p.cancel() }
         }
         Self.operations.enter()
         let group = Self.operations
-        DispatchQueue.global(qos: .userInitiated).async {
+        let work: @Sendable () -> Void = {
             let result = Result { try operation(p) }
             group.leave()
             DispatchQueue.main.async { [weak self, weak owner] in
                 if window.attachedSheet === alert.window { window.endSheet(alert.window, returnCode: .abort) }
                 guard let self, let owner, self.transfer === p else { return }
                 self.transfer = nil
+                if let job {
+                    guard self.restoring === job else { return }
+                    self.restoring = nil
+                    guard !p.isCancelled else { return }
+                }
                 switch result {
                 case let .success(value): done(value,p)
                 case let .failure(error):
@@ -84,6 +96,17 @@ final class TapeController {
                 }
             }
         }
+        if let job {
+            guard job.start(work) else {
+                group.leave()
+                transfer = nil
+                restoring = nil
+                window.endSheet(alert.window, returnCode: .abort)
+                owner.showError(NSError(domain: "Tape", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "Finish the current local job, then open the tape again."]))
+                return
+            }
+        } else { DispatchQueue.global(qos: .userInitiated).async(execute: work) }
     }
 
     // Separate from the chooser to exercise the real player in the native test.
@@ -149,18 +172,53 @@ final class TapeController {
     // quality paths receive the same files as an explicit deck selection.
     func openAfterLoad(_ tape: Tape.Opened) { incoming = tape }
 
-    func navigating() { picker = nil }
+    func navigating() {
+        restoring?.cancel()
+        restoring = nil
+        picker = nil
+    }
 
     func loaded(_ owner: BenchWindow) {
         guard let tape = incoming else { return }
         incoming = nil
-        receive(tape, in:owner)
+        // Check markers off the main thread. A regular tape needs no FFmpeg
+        // process and can reopen even when another window is scoring.
+        let job = VMAFJob()
+        restoring = job
+        let check = DispatchWorkItem {
+            let candidate = tape.picks.contains(where: PlaybackCopy.isCandidate)
+            DispatchQueue.main.async { [weak self, weak owner] in
+                guard let self, let owner, self.restoring === job else { return }
+                guard candidate else {
+                    self.restoring = nil
+                    self.receive(tape, playback: tape.picks, in: owner)
+                    return
+                }
+                self.perform(in: owner, title: "Preparing AV1 playback for this tape…", job: job, operation: { progress in
+                    try tape.picks.map { pick in
+                        guard !progress.isCancelled else { throw Tape.Failure.cancelled }
+                        return try PlaybackCopy.prepare(pick, task: job)
+                    }
+                }) { playback, _ in
+                    self.receive(tape, playback: playback, in: owner)
+                }
+            }
+        }
+        DispatchQueue.global(qos: .userInitiated).async(execute: check)
     }
 
-    private func receive(_ tape: Tape.Opened, in owner: BenchWindow) {
+    private func receive(_ tape: Tape.Opened, playback: [Pick], in owner: BenchWindow) {
         guard let url = owner.web.url, owner.server.localPath(url) == "lab/videobench/index.html",
+              tape.current, playback.allSatisfy({ $0.current }),
               let data = try? JSONEncoder().encode(tape.transfer),
               let text = String(data:data, encoding:.utf8) else { owner.showError(Tape.Failure.invalid); return }
+        // The archive manifest and its digests always describe the originals.
+        // Send only the byte counts of local replacements, keyed by tape slot.
+        var copies = [String:Int]()
+        for pick in playback where pick.original != nil {
+            let slot = pick.source.url.deletingPathExtension().lastPathComponent.lowercased()
+            copies[slot] = pick.size
+        }
         // Navigation can finish before WebKit evaluates the shared ES module.
         // Accept either order and never offer the files until the player is ready.
         let prepare = """
@@ -173,16 +231,16 @@ final class TapeController {
                 const deadline = setTimeout(ready,10000);
                 window.addEventListener('groovytapeready',ready);
             });
-            return window.groovyTape?.prepare(json) === true;
+            return window.groovyTape?.prepare(json, copies) === true;
             """
-        owner.web.callAsyncJavaScript(prepare, arguments:["json":text],
+        owner.web.callAsyncJavaScript(prepare, arguments:["json":text, "copies":copies],
                                       in:nil, in:.page) { [weak owner] result in
             guard let owner else { return }
             guard case let .success(ok) = result, ok as? Bool == true else {
                 owner.showError(Tape.Failure.invalid)
                 return
             }
-            self.picker = tape
+            self.picker = (tape, playback)
             // A refused click cannot lend these files to a later picker.
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak owner] in
                 guard let self, self.picker != nil else { return }
@@ -199,16 +257,16 @@ final class TapeController {
     }
 
     func supplyPicker(for owner: BenchWindow, multiple: Bool, completion: @escaping ([URL]?) -> Void) -> Bool {
-        guard let tape = picker else { return false }
+        guard let (tape, playback) = picker else { return false }
         picker = nil
         guard multiple, let url = owner.web.url,
               owner.server.localPath(url) == "lab/videobench/index.html",
-              owner.capture.prepareTape(tape) else {
+              owner.capture.prepareTape(tape, playback: playback) else {
             completion(nil)
             owner.showError(Tape.Failure.changed)
             return true
         }
-        completion(tape.picks.map(\.url))
+        completion(playback.map(\.url))
         return true
     }
 }

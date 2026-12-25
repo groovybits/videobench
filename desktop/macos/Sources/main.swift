@@ -197,7 +197,8 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
             }
             let urls = panel.urls
             if self.server.localPath(url) == "lab/videobench/index.html",
-               urls.contains(where: { $0.pathExtension.lowercased() == "ts" }) {
+               urls.contains(where: { $0.pathExtension.lowercased() == "ts" ||
+                   ($0.pathExtension.lowercased() == "mp4" && Pick($0).map(PlaybackCopy.isCandidate) == true) }) {
                 // WebKit does not identify the input in WKOpenPanelParameters.
                 // Only A/B need a playable copy. Streams reads the original TS.
                 webView.evaluateJavaScript("window.groovyDeckPicker || ''") { [weak self] value, error in

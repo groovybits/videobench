@@ -558,6 +558,10 @@ export function nativeQuality(text) {
       !hashes.every(h=>typeof h==='string' && /^[a-f0-9]{64}$/.test(h)) ||
       alias!=='neg' || !Object.entries(nativeModels).every(([k,v])=>models?.[k]===v) ||
       !fields.every(([k])=>k==='vmaf' || report.series.some(r=>r.key===k))) fail();
+  if (map.times_us!==undefined && (!Array.isArray(map.times_us) || map.times_us.length!==2 ||
+      !map.times_us.every((times,side)=>Array.isArray(times) &&
+        times.length===(side?map.candidate_count:map.reference_count) &&
+        times.every((us,i)=>Number.isSafeInteger(us) && us>=0 && (!i || us>times[i-1]))))) fail();
   if (working?.kernel==='identity') {
     const hd=s=>s[0]===1920 && s[1]===1080;
     if (engine!=='videobench-mac-vmaf/2' || !hd(working.target) || !working.sources.every(hd) ||
@@ -591,7 +595,95 @@ export function nativeCSV({map,series,working}) {
   return [columns.join(','),...map.pairs.map((pair,i)=>[i,...pair,...series.map(s=>s.values[i]),...context].join(','))];
 }
 
-function drawQuality(container, entry) {
+function scoreRows(map) {
+  const rows=new Int32Array(map.reference_count).fill(-1);
+  map.pairs.forEach(([a],i)=>rows[a]=i);
+  return rows;
+}
+
+// Independent media readers can round a timestamp a microsecond apart. Never
+// snap to the nearest frame, or resolve an ambiguous rounding tie by order.
+function timedFrame(times,us) {
+  if (!Number.isSafeInteger(us)) return -1;
+  let lo=0,hi=times.length;
+  while (lo<hi) {
+    const mid=(lo+hi)>>>1;
+    if (times[mid]<us) lo=mid+1;
+    else hi=mid;
+  }
+  if (times[lo]===us) return lo;
+  const left=times[lo-1]===us-1, right=times[lo]===us+1;
+  return left===right ? -1 : left ? lo-1 : lo;
+}
+
+// The two VMAF plots use reference-frame coordinates, including unpaired
+// pictures. Only an explicit user selection is allowed to drive the player.
+function scoreCursor(entry,plot,link,paint) {
+  const {map}=entry.data, rows=scoreRows(map);
+  let frame=-1,row=-1,message='';
+  function show(a,i,note,remember=false) {
+    frame=a; row=i; message=note;
+    const text=paint(a,i,note,remember);
+    plot.setAttribute('aria-valuenow',String(Math.max(0,a)));
+    plot.setAttribute('aria-valuetext',text);
+  }
+  function position() {
+    const current=link.current(entry);
+    if (!current) return null;
+    const [ta,tb,paired]=current;
+    const [left,right]=map.times_us;
+    const a=timedFrame(left,ta), b=timedFrame(right,tb);
+    const i=rows[a]??-1;
+    if (!paired || ta===null || tb===null || (a>=0 && i<0))
+      return [a,-1,'Preview gap · No score'];
+    if (i<0 || map.pairs[i][1]!==b) return [a,-1,'No matching score for this preview pair'];
+    return [a,i,ta===left[a] && tb===right[b]?'Preview':'Preview · Within 1 µs'];
+  }
+  function follow() {
+    const point=position();
+    if (point) show(...point);
+    return !!point;
+  }
+  function select(i) {
+    const a=map.pairs[i][0];
+    const sought=link.seek(entry,a);
+    // A seek updates the preview synchronously. For a sparse preview the
+    // requested full-file score can differ from the frame actually shown.
+    const point=sought && position();
+    if (point?.[1]===i) return show(...point,true);
+    show(a,i,sought===false?'Full file · Outside preview range':
+      sought?'Full file · No matching preview pair':'Full file',true);
+  }
+  plot.tabIndex=0;
+  plot.setAttribute('role','slider');
+  plot.setAttribute('aria-valuemin','0');
+  plot.setAttribute('aria-valuemax',String(rows.length-1));
+  plot.title='Choose a reference frame or use the arrow keys to step through scored pairs.';
+  plot.onclick=e=>{
+    const {left,width}=plot.getBoundingClientRect();
+    if (!width) return;
+    const a=Math.max(0,Math.min(rows.length-1,Math.floor((e.clientX-left)/width*rows.length)));
+    if (rows[a]<0) show(a,-1,'Unpaired A frame '+a+' · No score');
+    else select(rows[a]);
+  };
+  plot.onkeydown=e=>{
+    const step={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];
+    if (!step && e.key!=='Home' && e.key!=='End') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!step) return select(e.key==='Home'?0:map.pairs.length-1);
+    let a=frame+step;
+    while (rows[a]===-1) a+=step;
+    select(rows[a]??(a<0?0:map.pairs.length-1));
+  };
+  return {follow,select,refresh(initial) {
+    if (initial!==undefined) {
+      if (!follow()) show(map.pairs[initial][0],initial,'Full file');
+    } else show(frame,row,message,true);
+  }};
+}
+
+function drawQuality(container, entry, link) {
   container.replaceChildren();
   const {data,selection}=entry;
   const {map,series,count}=data;
@@ -630,6 +722,7 @@ function drawQuality(container, entry) {
   const plot=add(container,'canvas','vm-trace');
   plot.width=1000;
   plot.height=220;
+  plot.setAttribute('aria-label','Quality by reference frame');
   const slider=add(container,'input','vm-position');
   slider.type='range';slider.min='0';slider.max=String(count-1);slider.value='0';
   slider.setAttribute('aria-label','Scored pair');
@@ -639,16 +732,20 @@ function drawQuality(container, entry) {
     add(part,'small','',name);
     return add(part,'b','');
   });
+  const clock=add(container,'p','vm-clock');
   add(container,'p','', 'Frame indices start at 0. Dark orange columns mark unpaired reference frames. Breaks in the trace indicate a gap in either file. Means cover scored pairs only.');
   add(container,'p','', 'NEG limits credit for enhancement. V1 uses a three-picture-height viewing distance. Compare runs with the same model. Lower CAMBI means less banding. ADM, AIM, VIF and motion are model inputs, not quality grades.');
   const scored=new Set(map.pairs.map(([a])=>a));
-  function render(i,remember=true) {
-    const r=series[Number(metric.value)], [a,b]=map.pairs[i];
+  const cursor=scoreCursor(entry,plot,link,(a,i,note,remember)=>{
+    const r=series[Number(metric.value)], b=map.pairs[i]?.[1];
     // Keep the cursor with this result, separate from its measurements.
-    if (remember && entry.generated) entry.selection={row:i,metric:r.key};
-    slider.value=String(i);
-    [i,a,b,r.values[i].toFixed(r.precision)].forEach((v,k)=>cells[k].textContent=v);
-    slider.setAttribute('aria-valuetext','Pair '+i+', A '+a+', B '+b+', '+r.label+' '+cells[3].textContent);
+    if (i>=0 && remember && entry.generated) entry.selection={row:i,metric:r.key};
+    if (i>=0) slider.value=String(i);
+    [i>=0?i:'—',a>=0?a:'—',b??'—',i>=0?r.values[i].toFixed(r.precision):'—']
+      .forEach((v,k)=>cells[k].textContent=v);
+    clock.textContent=note;
+    const text=i<0?note:'Pair '+i+', A '+a+', B '+b+', '+r.label+' '+cells[3].textContent+', '+note;
+    slider.setAttribute('aria-valuetext',text);
     const ctx=plot.getContext('2d'), w=plot.width, h=plot.height;
     const y=v=>r.low===r.high ? h/2 : 17+(h-34)*(r.high-v)/(r.high-r.low);
     const dx=w/map.reference_count, x=v=>(v+.5)*dx;
@@ -665,10 +762,14 @@ function drawQuality(container, entry) {
       ctx.fillStyle='#77eacc';ctx.fillRect(px-3,py-3,6,6);
     });
     ctx.stroke();
-    ctx.fillStyle='#ffc197';ctx.fillRect(x(a)-1,0,2,h);
-    ctx.beginPath();ctx.arc(x(a),y(r.values[i]),7,0,2*Math.PI);ctx.fill();
-  }
-  function choose(k,remember=true) {
+    ctx.fillStyle='#ffc197';
+    if (a>=0) ctx.fillRect(x(a)-1,0,2,h);
+    if (i>=0) {
+      ctx.beginPath();ctx.arc(x(a),y(r.values[i]),7,0,2*Math.PI);ctx.fill();
+    }
+    return text;
+  });
+  function choose(k,initialRow) {
     const r=series[k], fmt=v=>v.toFixed(r.precision);
     metric.value=String(k);
     tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===k)));
@@ -677,21 +778,19 @@ function drawQuality(container, entry) {
     const pct=r.key.startsWith('cambi') ? 95 : 5;
     const tail=sorted[Math.ceil(count*pct/100)-1];
     stats.textContent='Mean '+fmt(r.mean)+' · P'+pct+' '+fmt(tail)+' · Range '+fmt(r.low)+' to '+fmt(r.high);
-    render(Number(slider.value),remember);
+    cursor.refresh(initialRow);
   }
   metric.onchange=()=>choose(Number(metric.value));
-  worst.onclick=()=>render(series[Number(metric.value)].worst);
-  slider.oninput=()=>render(Number(slider.value));
-  plot.onclick=e=>{
-    const rect=plot.getBoundingClientRect(), frame=(e.clientX-rect.left)/rect.width*map.reference_count-.5;
-    const best=map.pairs.reduce((b,p,i)=>Math.abs(p[0]-frame)<Math.abs(map.pairs[b][0]-frame)?i:b,0);
-    render(best);
-  };
+  worst.onclick=()=>cursor.select(series[Number(metric.value)].worst);
+  slider.oninput=()=>cursor.select(Number(slider.value));
+  // At a gap the scored-pair slider has no corresponding stop. Step from
+  // the chart's real position instead of its last valid slider value.
+  slider.onkeydown=plot.onkeydown;
   // Drawing the initial view is not a user selection. Older tapes start at NEG.
   const initial=series.findIndex(r=>r.key===selection?.metric);
   const restore=initial>=0 && Number.isInteger(selection.row) && selection.row>=0 && selection.row<count;
-  if (restore) slider.value=String(selection.row);
-  choose(restore?initial:0,false);
+  choose(restore?initial:0,restore?selection.row:0);
+  return cursor;
 }
 
 // The public sample encodes carry no color tags. Identify those exact bytes
@@ -714,7 +813,7 @@ async function demoPair(pair) {
   return true;
 }
 
-export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,match,onSummary}) {
+export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,match,onSummary,seekTime,clockOrigin=()=>0}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -727,6 +826,50 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     return !localFiles.a && !localFiles.b && !report?.archived ? report : null;
   }
   let report=null, operation=null, revision=0;
+  const bay=document.getElementById('bay-vmaf');
+  let preview=null,overviewCursor=null,detailCursor=null;
+  function offsets(entry) {
+    const data=entry?.data, times=data?.map.times_us;
+    if (!times || !complete() || hasScan() || !ready() || cached()!==entry) return null;
+    // Decoded timestamps start at the first picture. Native presentation
+    // clocks may retain a leading edit. Only the preview knows its time base.
+    const starts=times.map((_,side)=>clockOrigin(side,data.working?.decks?.[side]?.origin_us));
+    return starts.every((us,i)=>Number.isSafeInteger(us) &&
+      Number.isSafeInteger(times[i].at(-1)+us)) ? starts : null;
+  }
+  const link={
+    current(entry) {
+      const starts=preview && offsets(entry);
+      if (!starts) return null;
+      const [a,b,paired]=preview;
+      return [a===null?null:a-starts[0],b===null?null:b-starts[1],paired];
+    },
+    seek(entry,a) {
+      const starts=offsets(entry);
+      if (starts) return seekTime?.(0,entry.data.map.times_us[0][a]+starts[0]);
+    }
+  };
+  function track(a,b,paired=true) {
+    preview=[a,b,paired];
+    if (!bay.hidden) overviewCursor?.follow();
+    if (view.open) detailCursor?.follow();
+  }
+  function traces() {
+    const entry=cached(), starts=offsets(entry);
+    if (!starts) return [];
+    const {map,series}=entry.data, rows=scoreRows(map);
+    return series.map(({key,label,values})=>({
+      name:/^(VMAF|PSNR) /.test(label)?label.split(' · ')[0]:label,
+      side:0,unit:key.startsWith('psnr_')?'dB':'',
+      quality:true,
+      points:map.times_us[0].map((us,a)=>{
+        const row=rows[a], b=map.pairs[row]?.[1];
+        return {timeUs:us+starts[0],value:values[row]??null,
+          otherUs:b==null?null:map.times_us[1][b]+starts[1],
+          gap:row>0 && map.pairs[row-1][1]!==b-1};
+      })
+    }));
+  }
   // A report opened without its original files can be inspected separately,
   // but must never appear as this comparison's measurement.
   function summary() {
@@ -795,6 +938,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   const scanLimit='VMAF measures progressive originals. Set both deinterlace controls to Off in Cadence.';
   const inspect=el('inspect');
   function overview() {
+    overviewCursor=null;
     onSummary?.(summary());
     const box=el('overview');
     box.replaceChildren();
@@ -820,20 +964,37 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       add(model,'small','',r.label.replace(/^VMAF /,''));
       add(model,'b','',r.mean.toFixed(2));
     }
-    const plot=add(box,'canvas','');
+    const plot=add(box,'canvas','vm-playhead');
     plot.width=760;plot.height=172;
     plot.setAttribute('aria-label','VMAF NEG per reference frame. Gaps indicate unscored frames.');
     const ctx=plot.getContext('2d'), dx=plot.width/map.reference_count;
-    ctx.fillStyle='#213a3c';
-    for(let i=1;i<4;i++)ctx.fillRect(0,i*43,plot.width,1);
-    ctx.fillStyle='#85e3c9';
+    const clock=add(box,'p','vm-clock');
+    add(box,'small','','NEG by A frame · 0–100 · Click or use arrows to inspect scored pairs.');
+    // Cache the bars once per view. Playback only moves the marker.
+    const bars=document.createElement('canvas');
+    bars.width=plot.width;bars.height=plot.height;
+    const bg=bars.getContext('2d');
+    bg.fillStyle='#213a3c';
+    for(let i=1;i<4;i++)bg.fillRect(0,i*43,plot.width,1);
+    bg.fillStyle='#85e3c9';
     map.pairs.forEach(([a],i)=>{
-      const h=1.62*Math.max(0,Math.min(100,series[0].values[i]));
-      ctx.fillRect(a*dx+1,plot.height-h,Math.max(1,dx-2),h);
+      const h=Math.max(1,1.62*Math.min(100,series[0].values[i]));
+      bg.fillRect(a*dx+Math.min(1,dx/4),plot.height-h,Math.max(1,dx-2),h);
     });
-    add(box,'small','','NEG by reference frame · 0–100 · blank positions are unpaired');
+    overviewCursor=scoreCursor(saved,plot,link,(a,i,note,remember)=>{
+      ctx.clearRect(0,0,plot.width,plot.height);
+      ctx.drawImage?.(bars,0,0);
+      if (a>=0) {
+        ctx.fillStyle='#ffc197';
+        ctx.fillRect((a+.5)*dx-2,0,4,plot.height);
+      }
+      if (remember && i>=0 && saved.generated) saved.selection={row:i,metric:'neg'};
+      clock.textContent=i<0?note:note+' · A '+a+' / B '+map.pairs[i][1]+' · NEG '+series[0].values[i].toFixed(2);
+      return clock.textContent;
+    });
+    overviewCursor.refresh(saved.selection?.row??0);
   }
-  document.getElementById('bay-vmaf').addEventListener('benchactive',overview);
+  bay.addEventListener('benchactive',overview);
   view.addEventListener('close',overview);
   inspect.onclick=()=>open(complete());
   function present(entry) {
@@ -849,7 +1010,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     el('help').open=false;
     el('help').hidden=el('sources').hidden=false;
     readings.replaceChildren();
-    if (entry) drawQuality(readings,entry);
+    detailCursor=entry?drawQuality(readings,entry,link):null;
     overview();
   }
   const complete=()=>!!(localFiles.a && localFiles.b);
@@ -878,6 +1039,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   }
   assume.onchange=()=>{cancel();hideStrip();present(null);note(helpText());sync();};
   function changed() {
+    preview=null;
     revision++;
     cancel();
     hideStrip();
@@ -904,17 +1066,20 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     try {
       if (hasScan()) problem(scanLimit);
       if (!ready() || !!pair[0]!==!!pair[1]) problem('Select both local files, or clear both decks to read a report separately.');
-      let text;
+      let text, playbackChecks;
       if(input) {
         note('Checking the local report…');
         if (input.size>qualityBytes) problem('Choose a report under 16 MiB.');
         text=await input.text();
+        if (desktop && complete() && pair.some(f=>f.name?.endsWith(' (AV1 playback).mp4'))) {
+          playbackChecks=(await desktop.postMessage({op:'playbackChecks'}))?.playbackChecks;
+        }
       } else {
         if (!complete()) problem('Choose both clips.');
         const assume709=assume.checked || await demoPair(pair);
         if (!current()) return;
         if(!desktop) {
-          const {scoreBrowser}=await import('./quick-score.js?v=studio069');
+          const {scoreBrowser}=await import('./quick-score.js?v=studio0612');
           if (!current()) return;
           text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);},{assume709,match});
         } else {
@@ -951,6 +1116,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
         try {
           const reply=await desktop.postMessage({op:'vmaf',...(assume709?{assume709}:{}),...(settings?{picture:settings}:{})});
           text=reply?.json;
+          playbackChecks=reply?.playbackChecks;
         } finally { clearInterval(tick); }
         }
       }
@@ -964,7 +1130,9 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
           const digest=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
           if (!current()) return;
           const hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
-          if (data.hashes[i]!==hex) problem('Report does not match deck '+(i?'B':'A')+'. Check the files and their order.');
+          const bound=playbackChecks?.[i];
+          const verifiedCopy=bound?.length===2 && bound[0]===data.hashes[i] && bound[1]===hex;
+          if (bound?.length || (desktop && f.name?.endsWith(' (AV1 playback).mp4')) ? !verifiedCopy : data.hashes[i]!==hex) problem('Report does not match deck '+(i?'B':'A')+'. Check the files and their order.');
         }
       }
       if (!current()) return;
@@ -1132,8 +1300,9 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     view.scrollTop=0;
   }
   function resetInline() {
+    preview=null;
     if(operation?.inline) cancel();
     hideStrip();
   }
-  return {changed,open,runAfterCompare,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline};
+  return {changed,open,runAfterCompare,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline,track,traces};
 }

@@ -59,13 +59,22 @@ struct Pick {
     // Keep a private remux alive through selection, decoding, encoding and scoring.
     private let backing: AnyObject?
     let recording: TransportRecording?
+    // Playback can require a local compatibility copy. Preserve the original
+    // grant separately for encoding, VMAF and saving the experiment.
+    private final class Original {
+        let source: Pick
+        init(_ source: Pick) { self.source = source }
+    }
+    private let originalGrant: Original?
+    var original: Pick? { originalGrant?.source }
+    var source: Pick { original ?? self }
     // Reopened tapes use a different disk name but retain the original label.
     var isPreviewProxy: Bool {
         label.hasSuffix(" (TS preview).mp4") || url.lastPathComponent.hasSuffix(" (TS preview).mp4")
     }
 
     init?(_ selected: URL, label: String? = nil, retaining backing: AnyObject? = nil,
-          recording: TransportRecording? = nil) {
+          recording: TransportRecording? = nil, original: Pick? = nil) {
         guard selected.isFileURL else { return nil }
         let file = selected.resolvingSymlinksInPath()
         guard let info = try? file.resourceValues(forKeys: [
@@ -83,6 +92,7 @@ struct Pick {
         identity = id
         self.backing = backing
         self.recording = recording
+        originalGrant = original.map(Original.init)
     }
     func matches(_ data: [String: Any]) -> Bool {
         guard let name = data["name"] as? String, name == url.lastPathComponent,
@@ -95,7 +105,7 @@ struct Pick {
         return abs(ms - seconds * 1000) < 2 || ms == floor(seconds) * 1000
     }
     var current: Bool {
-        guard let now = Pick(url) else { return false }
+        guard original?.current != false, let now = Pick(url) else { return false }
         return now.inode == inode && now.device == device && now.identity == identity &&
             now.size == size && now.modified == modified
     }

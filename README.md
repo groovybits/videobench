@@ -2,7 +2,7 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.6.11](CHANGELOG.md#videobench-0611--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.6.12](CHANGELOG.md#videobench-0612--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
@@ -11,6 +11,8 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 **[Try a complete experiment](INSTALL.md#test-a-recorded-program-on-two-workers)** · [Install or upgrade the suite](INSTALL.md) · [Read the native frame matching results](RELEASE.md#verification-scope) and check the limits of the browser preview. Check both encodes and their measurements with the [recovery guide](INSTALL.md#upgrade-the-player-and-reopen-an-experiment).
 
 **[What changed in 0.4](CHANGELOG.md#perception-studio-040)** · On [210 evaluation cases](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md), the Rust CLI and the FFmpeg `framealign` filter found 1,029 more correct picture pairs. Coverage rose from 58.16% to 63.77%. Browser previews use thumbnails and can give different counts. [Check the 0.6.0 field workflows](ROADMAP.md#06--field-testing-and-everyday-reliability).
+
+**Inspect a quality drop.** After comparing two clips, open **Graphs**. Choose a measurement, add another with **Compare with** and zoom in. Use the arrows to step between readings. **Fit** shows the whole range again. New VMAF reports link to the preview by both picture timestamps. Older reports and packet arrival charts have separate clocks.
 
 ## Find the same scene in two recordings
 

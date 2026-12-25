@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+import Foundation
+
+let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+let source = Pick(folder.appendingPathComponent("delivery.mp4"))!
+let ordinary = Pick(folder.appendingPathComponent("ordinary.mp4"))!
+let control = try PlaybackCopy.prepare(ordinary, task: VMAFJob())
+precondition(control.identity == ordinary.identity && control.original == nil)
+precondition(PlaybackCopy.isCandidate(source))
+precondition((try? PlaybackCopy.hashes(control)) == nil && (try? PlaybackCopy.hashes(source)) == nil)
+print("PASS H.264 stays on the original grant")
+
+func times(_ pick: Pick) throws -> [Int] {
+    let reader = try MovieReader(url: pick.url, startUs: 0, endUs: 3_000_000, width: 64, height: 36)
+    defer { reader.cancel() }
+    var pts = [Int]()
+    while let frame = try reader.next() { pts.append(frame.timeUs) }
+    return pts
+}
+
+func check() throws -> URL? {
+    let native = (try? times(source).isEmpty) == false
+    let pick = try PlaybackCopy.prepare(source, task: VMAFJob())
+    let pts = try times(pick)
+    let expected = (0..<24).filter { $0 != 8 }.map { Int((Double($0) * 1001000 / 24).rounded()) }
+    precondition(pts == expected && pick.current && pick.source.identity == source.identity)
+    if native {
+        precondition(pick.identity == source.identity && pick.original == nil)
+        print("PASS natively decodable AV1 stays on the original grant")
+        return nil
+    }
+    precondition(pick.identity != source.identity && pick.original?.identity == source.identity)
+    precondition(pick.label == "delivery (AV1 playback).mp4")
+    let manager = FileManager.default
+    try manager.copyItem(at: pick.url, to: folder.appendingPathComponent("verified.mp4"))
+    let binding = try PlaybackCopy.hashes(pick)
+    try (binding.joined(separator: "\n") + "\n").write(to: folder.appendingPathComponent("hashes"),
+                                                       atomically: true, encoding: .utf8)
+    let task = VMAFJob()
+    task.cancel()
+    do {
+        _ = try PlaybackCopy.prepare(source, task: task)
+        preconditionFailure("Cancelled import produced a file")
+    } catch VMAFJob.Failure.cancelled {}
+    try manager.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: source.url.path)
+    precondition(!source.current && !pick.current)
+    precondition((try? PlaybackCopy.hashes(pick)) == nil)
+    do {
+        _ = try PlaybackCopy.prepare(source, task: VMAFJob())
+        preconditionFailure("Stale source was reused")
+    } catch PlaybackCopy.Failure.changed {}
+    print("PASS AV1 playback copy, 23 native picture times including gap, original grant, cancellation and stale source")
+    return pick.url
+}
+
+do {
+    if let path = try check() {
+        precondition(!FileManager.default.fileExists(atPath: path.deletingLastPathComponent().path))
+        print("PASS private playback folder removed after release")
+    }
+} catch {
+    print("Playback check failed", error)
+    exit(1)
+}

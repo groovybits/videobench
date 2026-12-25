@@ -37,6 +37,7 @@ final class LiveInput: ObservableObject {
     @Published var reel = SignalReel.spts
     private var signal: LiveSignal?
     private var sending: Task<Void, Never>?
+    private weak var waitingFor: LiveInput?
     @Published private(set) var running = false
     @Published private(set) var report: ArrivalReport?
     @Published private(set) var runID = UUID()
@@ -84,6 +85,53 @@ final class LiveInput: ObservableObject {
     var testOnLAN: Bool {
         guard let testInterface else { return false }
         return !testInterface.isEmpty && testInterface != "127.0.0.1"
+    }
+
+    private var loopbackPort: UInt16? {
+        let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let port = UInt16(text.split(separator: ":").last ?? ""), port >= 1024,
+              text == "127.0.0.1:\(port)" else { return nil }
+        return port
+    }
+
+    fileprivate func pairTestIssue(with other: LiveInput) -> String? {
+        if running || other.running {
+            if (running && monitoring) || (other.running && other.monitoring) {
+                return "Discard empty listeners before testing. Use Stop & keep sample to compare incoming feeds."
+            }
+            return "Captures continue in the background. Compare once both recordings are ready."
+        }
+        if hasSample || other.hasSample {
+            let deck = (hasSample ? side : other.side).uppercased()
+            return "Capture the other deck to compare, or save and clear deck \(deck) before testing both."
+        }
+        guard !isClient, !other.isClient, let first = loopbackPort, let second = other.loopbackPort,
+              first != second else {
+            return "Use UDP or RTP on two different local ports, such as 127.0.0.1:5000 and 127.0.0.1:5001."
+        }
+        return nil
+    }
+
+    /// Only the native pair button can request this. Use each tuner's existing
+    /// loopback settings and leave any recording or active receiver untouched.
+    @discardableResult
+    func startPairTest(with other: LiveInput) -> Bool {
+        guard let owner, owner.isLive, owner.live === self, owner.liveB === other, other.owner === owner,
+              pairTestIssue(with: other) == nil else { return false }
+        start(test: true)
+        guard running else { return false }
+        other.start(test: true)
+        guard other.running else {
+            cancel()
+            warning = true
+            message = "Could not start the test on deck B. \(other.message)"
+            return false
+        }
+        // Receiver callbacks also run on the main actor. Neither can publish a
+        // progress row until both start calls and this pairing have completed.
+        waitingFor = other
+        other.waitingFor = self
+        return true
     }
 
     func start(test: Bool = false, allowLAN: Bool = false) {
@@ -144,13 +192,33 @@ final class LiveInput: ObservableObject {
         report = data
         publishStatus()
         guard !stopping else { return }
-        guard let signal else {
-            message = data.accepted == 0 ? "Listening for valid MPEG-TS packets…" :
-                data.bitrate == 0 ? "Waiting for more packets…" : "Receiving MPEG-TS."
+        guard signal != nil else {
+            if data.received == 0 {
+                let stop = monitoring ? "Discard" : "Cancel capture"
+                message = "Receive only · 0 packets. Start a sender or choose \(stop), then Send & capture for a test."
+            } else if data.accepted == 0 {
+                message = "Datagrams arrived but no TS packets passed. Check the sender filter and transport."
+            } else {
+                message = data.bitrate == 0 ? "Waiting for more packets…" : "Receiving MPEG-TS."
+            }
             return
         }
-        let name = signal.reel.rawValue
-        message = "\(name) test · received \(data.ts_packets) of \(signal.bytes.count / 188) packets"
+        // Start paired senders only after both helpers confirm their binds.
+        if let other = waitingFor {
+            guard other.report != nil else {
+                message = "Waiting for deck \(other.side.uppercased()) to open its receiver…"
+                return
+            }
+            waitingFor = nil
+            other.waitingFor = nil
+            other.sendSignal()
+        }
+        sendSignal()
+    }
+
+    private func sendSignal() {
+        guard let signal else { return }
+        message = "\(signal.reel.rawValue) test · received \(packets) of \(signal.bytes.count / 188) packets"
         guard sending == nil else { return }
         // The first progress row confirms the bind and any membership join.
         sending = Task { [weak self] in
@@ -166,6 +234,13 @@ final class LiveInput: ObservableObject {
     }
 
     private func stopSignal() {
+        if let other = waitingFor {
+            waitingFor = nil
+            other.waitingFor = nil
+            other.cancel()
+            other.warning = true
+            other.message = "Paired test stopped before sending. Check deck \(side.uppercased())."
+        }
         sending?.cancel()
         sending = nil
         signal = nil
@@ -208,9 +283,13 @@ final class LiveInput: ObservableObject {
             report = data
             warning = data.accepted == 0 || !(data.stop == "deadline" || data.stop == "stopped")
             if data.accepted == 0 {
-                message = data.received == 0
-                    ? "No datagrams arrived. Check the feed, interface, port and Local Network permission."
-                    : "No MPEG-TS accepted. Check the sender, 188-byte framing and RTP payload type 33."
+                if data.received > 0 {
+                    message = "No MPEG-TS accepted. Check the sender, 188-byte framing and RTP payload type 33."
+                } else if test != nil {
+                    message = "No test packets arrived. Check the receiver address, port and interface."
+                } else {
+                    message = "No datagrams arrived. Check the sender and port, or use Send & capture on 127.0.0.1."
+                }
             } else if let test {
                 let exact = sampleURL.flatMap { try? Data(contentsOf: $0) } == test.bytes
                 warning = warning || !exact
@@ -331,18 +410,26 @@ final class LiveInput: ObservableObject {
 final class LiveRecording {
     private var lease: AnyObject?
     private var pending: URL?
+    private var pair: [Pick]?
+    private var secondTiming: String?
+    func preparePair(_ a: Pick, _ b: Pick, timingA: String?, timingB: String?) {
+        prepare(a.url, lease: a as AnyObject, packetsOnly: false, timing: timingA, side: "pair")
+        pair = [a,b]
+        secondTiming = timingB
+    }
     private var packetsOnly = false
     private var waiting = false
     private var timing: String?
     private var side = "a"
     func prepare(_ url: URL, lease: AnyObject, packetsOnly: Bool, timing: String? = nil, side: String = "a") {
+        clear()
         self.side = side
         self.timing = timing
         self.lease = lease
         self.pending = url
         self.packetsOnly = packetsOnly
     }
-    func clear() { waiting = false; pending = nil; lease = nil; timing = nil }
+    func clear() { waiting = false; pending = nil; lease = nil; timing = nil; pair = nil; secondTiming = nil }
     func loaded(_ owner: BenchWindow) {
         guard pending != nil, !waiting, let url = owner.web.url,
               owner.server.localPath(url) == "lab/videobench/index.html" else { return }
@@ -356,19 +443,21 @@ final class LiveRecording {
                 const timer = setTimeout(done, 5000);
                 window.addEventListener('groovytapeready', done);
             });
-            if (window.groovyTape && timingJSON) {
+            if (window.groovyTape && paired) {
+                document.getElementById('live-pair').arrivalReports = {a: timingJSON, b: timingB};
+            } else if (window.groovyTape && timingJSON) {
                 window.dispatchEvent(new CustomEvent('studio-arrival', { detail: timingJSON }));
             }
             return !!window.groovyTape;
             """
-        owner.web.callAsyncJavaScript(ready, arguments: ["timingJSON": timing ?? ""], in: nil, in: .page) { [weak self, weak owner] response in
+        owner.web.callAsyncJavaScript(ready, arguments: ["timingJSON": timing ?? "", "timingB": secondTiming ?? "", "paired": pair != nil], in: nil, in: .page) { [weak self, weak owner] response in
             guard let self, self.pending != nil, let owner else { return }
             guard case .success(let ok) = response, ok as? Bool == true,
                   owner.web.url == url, !owner.isLive else { self.refused(owner); return }
             self.waiting = true
             // Make a fresh native WebKit user gesture after the module is ready.
             let deck = self.side == "b" ? "b" : "a"
-            let id = self.packetsOnly ? "ts-scan-" + deck : self.side == "both" ? "live-both" : deck
+            let id = self.pair != nil ? "live-pair" : self.packetsOnly ? "ts-scan-" + deck : self.side == "both" ? "live-both" : deck
             let action = "document.getElementById('\(id)').click()"
             owner.web.evaluateJavaScript(action) { _, error in
                 if error != nil, self.waiting { self.refused(owner) }
@@ -388,9 +477,12 @@ final class LiveRecording {
         guard waiting, let sample = pending else { return false }
         waiting = false
         pending = nil
-        guard multiple == (side == "b" && !packetsOnly), let window = owner.window, let url = owner.web.url, !owner.isLive,
+        guard multiple == (pair != nil || (side == "b" && !packetsOnly)), let window = owner.window, let url = owner.web.url, !owner.isLive,
               owner.server.localPath(url) == "lab/videobench/index.html" else { completion(nil); return true }
-        if packetsOnly { completion([sample]) }
+        if let pair {
+            clear()
+            owner.capture.importTransport(pair.map { $0.url }, in: window, pair: pair, completion: completion)
+        } else if packetsOnly { completion([sample]) }
         else if let source = Pick(sample, retaining: lease) {
             owner.capture.importTransport([source.url], in: window, demo: source, both: side == "both", completion: completion)
         } else { completion(nil) }
@@ -398,20 +490,40 @@ final class LiveRecording {
     }
 }
 
+extension LiveInput {
+    // Both leases travel with their original TS. Closing or clearing a tuner
+    // after import must never turn the other deck into a copy of this one.
+    func openPair(with other: LiveInput) {
+        guard let owner, owner.isLive, owner.live === self, owner.liveB === other,
+              hasSample, other.hasSample, let first = sampleURL, let second = other.sampleURL,
+              let left = sampleLease, let right = other.sampleLease,
+              let a = Pick(first, retaining: left), let b = Pick(second, retaining: right) else {
+            message = "Both tuners need a finished recording. Check the packet counts and try again."
+            warning = true
+            return
+        }
+        owner.recording.preparePair(a, b, timingA: report?.timingJSON, timingB: other.report?.timingJSON)
+        owner.closeTuner(load: true)
+    }
+}
+
 struct TunerPanel: View {
     @ObservedObject var a: LiveInput
     @ObservedObject var b: LiveInput
     @State var active: String
+    private let mint = Color(red: 0.54, green: 0.92, blue: 0.81)
 
     private func channel(_ input: LiveInput) -> some View {
         let selected = input.side == active
-        let mint = Color(red: 0.54, green: 0.92, blue: 0.81)
-        let state = input.running ? "LIVE" : input.hasSample ? "READY" : "IDLE"
+        let waiting = input.running && input.packets == 0
+        let state = input.running ? (waiting ? "WAITING" : "LIVE") :
+            input.hasSample ? "READY" : input.warning ? "CHECK" : "IDLE"
         return Button {
             active = input.side
         } label: {
             HStack(spacing: 8) {
-                Circle().fill(input.running ? mint : Color.gray).frame(width: 7, height: 7)
+                Circle().fill(waiting || input.warning ? .orange : input.running ? mint : .gray)
+                    .frame(width: 7, height: 7)
                 Text("Deck " + input.side.uppercased()).fontWeight(.bold)
                 Text(state).font(.caption)
                 Spacer(minLength: 0)
@@ -438,10 +550,25 @@ struct TunerPanel: View {
                 Button("Back to decks") { a.owner?.closeTuner() }
                     .help("Both tuners keep running. Reopen either tuner to stop it.")
             }.padding(.horizontal, 22).padding(.top, 14)
-            if a.running || b.running {
-                Text("Monitoring continues when you return to the decks. Use Stop to keep a sample.")
-                    .font(.callout).foregroundStyle(.secondary).padding(.top, 6)
+            HStack(spacing: 12) {
+                if a.hasSample && b.hasSample {
+                    Button("Compare captures") { a.openPair(with: b) }
+                        .foregroundStyle(Color.black)
+                        .help("Load A’s recording on deck A and B’s recording on deck B.")
+                    Text("Use each deck’s own recording.").foregroundStyle(.secondary)
+                } else {
+                    let issue = a.pairTestIssue(with: b)
+                    Button("Test A and B") { a.startPairTest(with: b) }
+                        .foregroundStyle(Color.black)
+                        .disabled(issue != nil)
+                        .help("Send and record the selected signal on each deck for five seconds on this Mac only.")
+                    Text(issue ?? "Send and record for 5 s on this Mac only · A \(a.reel.rawValue) / B \(b.reel.rawValue)")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
             }
+            .buttonStyle(.borderedProminent).tint(mint)
+            .padding(.horizontal, 22).padding(.top, 8)
             LivePanel(live: active == "a" ? a : b).id(active)
         }
         .background(Color(red: 0.04, green: 0.075, blue: 0.095))
@@ -496,11 +623,11 @@ private struct LivePanel: View {
                         .help("Try once more after a disconnect, timeout or expired live segment. Attempts are never combined.")
                 } else {
                     entry(live.multicast ? "Multicast group · IPv4:port" : "Local or multicast IPv4:port",
-                          "127.0.0.1:5000", $live.address)
+                          live.side == "a" ? "127.0.0.1:5000" : "127.0.0.1:5001", $live.address)
                     if live.multicast {
                         entry("Local interface", "IPv4 address", $live.interface).frame(width: 143)
                     }
-                    entry("Sender · optional", "Any first valid sender", $live.sender)
+                    entry("Sender filter · optional", "Any first valid sender", $live.sender)
                         .help("Restrict to an exact sender IPv4 address and port.")
                 }
             }.disabled(live.running)
@@ -559,6 +686,11 @@ private struct LivePanel: View {
                 .autocorrectionDisabled()
         }
     }
+    private var receiveLabel: String {
+        if !live.isClient { return live.continuous ? "Listen only" : "Timed receive only" }
+        return live.continuous ? "Start monitoring" : live.hasSample ? "New capture" : "Start capture"
+    }
+
     private var status: some View {
         HStack(spacing: 15) {
             VStack(alignment: .leading, spacing: 7) {
@@ -590,10 +722,10 @@ private struct LivePanel: View {
                 }
             } else {
                 Button { live.start() } label: {
-                    Label(live.continuous ? "Start monitoring" : live.hasSample ? "New capture" : "Start capture",
+                    Label(receiveLabel,
                           systemImage: live.continuous ? "antenna.radiowaves.left.and.right" : "record.circle")
-                        .foregroundStyle(ink).fontWeight(.semibold)
-                }.buttonStyle(.borderedProminent).tint(mint).controlSize(.large)
+                }.buttonStyle(.bordered).controlSize(.large)
+                    .help("Receive an existing feed. This does not generate a test signal.")
             }
         }
         .padding(.horizontal, 2).frame(minHeight: 45)
@@ -601,7 +733,7 @@ private struct LivePanel: View {
 
     private var diagnostic: String {
         guard let r = live.report else {
-            return "Receive one flow at a time. UDP has no sequence counter. Socket drop counts are unavailable."
+            return "One feed per deck. UDP has no sequence counter. Socket drop counts are unavailable."
         }
         let scope = r.continuous ? "Session totals" : "\(r.sample_limit_drops) over sample limit"
         return "\(r.mode.uppercased())  ·  \(r.invalid) invalid  ·  \(r.filtered) filtered  ·  \(scope)  ·  Socket drops unavailable"
@@ -623,7 +755,7 @@ private struct LivePanel: View {
                 HStack(spacing: 10) {
                     Button("Load deck " + live.side.uppercased()) { live.open(packetsOnly: false) }
                         .help("Load this recording in the selected deck and leave the other deck in place.")
-                    Button("Load A+B") { live.open(packetsOnly: false, both: true) }
+                    Button("Duplicate to both") { live.open(packetsOnly: false, both: true) }
                         .help("Replace both decks with this recording.")
                     Button("Inspect packets") { live.open(packetsOnly: true) }
                         .help("Read the raw TS, even without a playable program.")

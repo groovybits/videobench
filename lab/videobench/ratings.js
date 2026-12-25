@@ -1,5 +1,5 @@
 import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio069';
-import { ratingStorage, readRatingFile } from './result-store.js?v=audio070';
+import { ratingStorage, readRatingFile } from './result-store.js?v=studio0612';
 
 // Personal observations are local to a measured comparison. They never
 // participate in matching, objective scores or the pair CSV.

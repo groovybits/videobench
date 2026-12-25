@@ -37,7 +37,8 @@ require('./local-player.cjs')(async(page, fixture) => {
         await check('Add reference','Add encode','Choose reference');
         assert(encode.y>=b.y+b.height-1 && Math.abs(encode.y-vmaf.y)<1 && Math.abs(encode.y-settings.y)<1);
         assert.equal(await page.locator('#options-open svg').count(),1);
-        assert.equal(await page.locator('.instrument-label button').count(),0);
+        assert.equal(await page.locator('.instrument-label button').count(),1);
+        assert(await q('graphs-open').isDisabled());
         assert.equal(await page.getByRole('button',{name:'Run demo'}).count(),0);
         assert(await page.locator('.title-strip').evaluateAll(labels=>labels.every(el=>el.scrollWidth<=el.clientWidth+1)));
         const [chooser]=await Promise.all([page.waitForEvent('filechooser'),q('report-action').click()]);

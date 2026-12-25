@@ -27,7 +27,7 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
             try app.server.start()
             original = try Data(contentsOf: URL(fileURLWithPath: args[1]))
             controller = hidden()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { self.fail("timeout") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 80) { self.fail("timeout") }
             ready()
         } catch { fail(error.localizedDescription) }
     }
@@ -200,8 +200,75 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
         print("PASS · Two active tuners, A+B share one remux, live B stays on air, Stop and load B preserves deck A")
         controller.capture.reset()
         controller.recording.clear()
-        app.server.stop()
-        exit(0)
+        // A fresh player cannot satisfy the pair check with an earlier result.
+        stage = "opening paired test tuners"
+        controller = hidden()
+        openPairTuner()
+    }
+    func openPairTuner() {
+        controller.web.evaluateJavaScript("document.readyState === 'complete' && !!window.groovyTape") { value, _ in
+            guard value as? Bool == true else { self.later(self.openPairTuner); return }
+            self.controller.openTuner { opened in
+                guard opened else { self.fail("paired tuner unavailable") }
+                self.stage = "starting paired SPTS receivers"
+                self.live.address = self.args[2]
+                self.second.address = self.args[3]
+                self.live.mode = "udp"
+                self.second.mode = "rtp"
+                self.live.reel = .spts
+                self.second.reel = .spts
+                guard self.live.startPairTest(with: self.second), self.live.running, self.second.running
+                else { self.fail(self.live.message + " · " + self.second.message) }
+                self.later(self.checkPairCaptures)
+            }
+        }
+    }
+    func checkPairCaptures() {
+        if live.running || second.running {
+            if live.packets > 0 || second.packets > 0 {
+                guard live.report != nil, second.report != nil else { fail("sent before both receivers were ready") }
+            }
+            later(checkPairCaptures)
+            return
+        }
+        stage = "checking paired UDP and RTP recordings"
+        guard let expected = try? SignalReel.spts.load(), expected.count == 2261 * 188,
+              !live.warning, !second.warning, let a = live.sampleURL, let b = second.sampleURL, a != b,
+              (try? Data(contentsOf: a)) == expected, (try? Data(contentsOf: b)) == expected,
+              live.packets == 2261, second.packets == 2261,
+              live.report?.mode == "udp", second.report?.mode == "rtp",
+              live.report?.timingJSON != nil, second.report?.timingJSON != nil,
+              second.report?.rtp?.gap_slots == 0
+        else { fail(live.message + " · " + second.message) }
+        stage = "comparing both captures and linking receiver timing"
+        live.openPair(with: second)
+        // Only the pending import and its two picks should retain these files.
+        live.clear()
+        second.clear()
+        later { self.checkPairPlayback(expected) }
+    }
+    func checkPairPlayback(_ expected: Data) {
+        controller.web.evaluateJavaScript("""
+            (() => {
+                const el = id => document.getElementById(id);
+                if (el('ts-arrival-choice').hidden || !el('report-mux-a').textContent.includes('UDP') ||
+                    !el('report-mux-b').textContent.includes('RTP')) return 0;
+                return Number(el('count').textContent) || 0;
+            })()
+            """) { value, error in
+            if let error { self.fail(error.localizedDescription) }
+            guard let count = value as? Int, count > 0, !self.controller.isLive,
+                  let picks = self.controller.capture.tapeFiles, let a = picks["a"], let b = picks["b"]
+            else { self.later { self.checkPairPlayback(expected) }; return }
+            guard a.identity != b.identity, let left = a.recording, let right = b.recording, left !== right,
+                  (try? left.read(at: 0)) == expected, (try? right.read(at: 0)) == expected
+            else { self.fail("paired import lost its independent TS recordings") }
+            print("PASS · Paired UDP A and RTP B, 2261 exact SPTS packets each, independent IAT, \(count) matched pairs")
+            self.controller.capture.reset()
+            self.controller.recording.clear()
+            self.app.server.stop()
+            exit(0)
+        }
     }
 }
 let app = NSApplication.shared

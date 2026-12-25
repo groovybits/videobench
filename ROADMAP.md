@@ -4,19 +4,19 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.6.11](CHANGELOG.md#videobench-0611--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+**[VideoBench 0.6.12](CHANGELOG.md#videobench-0612--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
 
 ## Road to 1.0.0
 
 ### Now to 0.7.0
 
-**Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.11 and the corresponding Mac source builds 22.11. The next suite milestone is 0.7.0.
+**Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.12 and the corresponding Mac source builds 22.12. The next suite milestone is 0.7.0.
 
 **What ships in 0.7.0** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
 
 **Today** · Local tapes can reopen selected preview and VMAF positions. Worker trials recovered two revisions from MinIO. The single combined workflow below still needs verification. The 0.7.0 development build passed manual and automatic audio checks in Chromium and WebKit. Both browsers reopened audio charts from a selected TapeDeck review. [Try that workflow](tools/QUEUE-TAPE.md#reopen-saved-audio-in-the-development-build). The 0.6 field count stays at 11 of 12. It measures a different set of workflows.
 
-1. **Restore the full comparison.** Reopen the right program, video and audio tracks, time range and graphs for each revision. Keep audio levels, sync, picture, packet timing, ratings and offline VMAF together. Fix the WebKit audio timeout and refresh the report after a manual measurement.
+1. **Restore the full comparison.** Reopen the right program, video and audio tracks, time range and graphs for each revision. Keep audio levels, sync, picture, packet timing, ratings and offline VMAF together. Keep packet readings with the correct program and revision.
 2. **Compare two saved revisions.** Show both recipes and their results side by side. Return to the selected excerpt, picture and metric. Label uncertain pairs and capture gaps separately. Keep unpaired pictures visible and unscored.
 3. **Make the recipe repeatable.** Start with H.264 or a delivery preset. Show where the job will run and which options that encoder supports. Rerun one saved recipe from the player, command line or worker queue. Compare the requested settings with the actual file.
 4. **Restore the library somewhere new.** Make local and MinIO setup clear. Run two variants on two workers, interrupt one and resume it. Restore both reviews in an empty library. Check media identity, selected programs, ratings and separate broadcast, live and on-demand rights.
@@ -25,6 +25,8 @@
 **After this release** · Check frame correspondence on fixed maps, then work on adaptive delivery in 0.8.0. The full [encoding plan](ENCODER-PLAN.md) covers options by topic.
 
 ### Available now
+
+**0.6.12** links timed VMAF results to the preview, adds a zoomable two-graph view and keeps audio readings with a saved revision. Mac users can run a two-receiver test and play supported AV1 MP4s through a temporary copy.
 
 **0.6.11** adds on-device ratings, file-based replies and group averages. The Mac tuners can monitor A and B together, and the command-line receivers support continuous monitoring. Compare completed samples, two programs from a local multiplex, or overlapping excerpts from a supported HLS master. The next steps for 0.7 are to retain the remaining audio and packet readings, program selection and recipes across revisions and workers. Continuous picture matching and hosted review links remain future work.
 

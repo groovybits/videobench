@@ -157,7 +157,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
               window.attachedSheet == nil, let page = owner.web.url,
               owner.server.localPath(page) == "lab/videobench/index.html"
         else { reply(nil, "Finish the current job or close the dialog first."); return }
-        guard let master = decks["a"], DeliveryEncode.supported(master)
+        guard let master = decks["a"]?.source, DeliveryEncode.supported(master)
         else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.master)); return }
         guard let player = owner.server.deliveryPlayer,
               let recipe = try? DeliveryEncode(settings: settings, player: player)
@@ -190,7 +190,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     self.encoding = nil
                     do {
                         let staged = try result.get()
-                        guard owner.web.url == page, !owner.isLive, self.decks["a"]?.identity == master.identity,
+                        guard owner.web.url == page, !owner.isLive, self.decks["a"]?.source.identity == master.identity,
                               master.current else { throw DeliveryEncode.Failure.master }
                         reply(try staged.publish(), nil)
                     } catch { reply(nil, DeliveryEncode.Failure.message(error)) }
@@ -222,7 +222,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private func encode(_ settings: Any?, requestID: Int?, reply: @escaping (Any?, String?) -> Void) {
         guard !isActive, encoding == nil, quality == nil else { reply(nil, "Another job is running."); return }
-        guard let master = decks["a"], master.current else { reply(nil, "Choose a local reference in A."); return }
+        guard let master = decks["a"]?.source, master.current else { reply(nil, "Choose a local reference in A."); return }
         guard !master.isPreviewProxy else {
             reply(nil, "Deck A is a TS playback preview. Choose the source movie for encoding.")
             return
@@ -291,6 +291,41 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         quality = nil
     }
 
+    private static func playbackChecks(_ pair: [Pick]) throws -> [[String]] {
+        let checks = try pair.map { pick -> [String] in
+            guard pick.original != nil else { return [] }
+            return try PlaybackCopy.hashes(pick)
+        }
+        guard pair.allSatisfy({ $0.current }) else { throw VMAFJob.Failure.invalid }
+        return checks
+    }
+
+    // Imported reports need the same original-to-copy binding as a new score.
+    // Accept no filenames, digests, or deck selectors from the page.
+    private func checkPlayback(in owner: BenchWindow, reply: @escaping (Any?, String?) -> Void) {
+        guard canSwitchToLive, let page = owner.web.url,
+              owner.server.localPath(page) == "lab/videobench/index.html",
+              let a = decks["a"], let b = decks["b"], !a.isPreviewProxy, !b.isPreviewProxy
+        else { reply(nil, "Choose two local clips to check this report."); return }
+        let task = VMAFJob()
+        quality = task
+        let started = task.start {
+            let checks = try? Self.playbackChecks([a, b])
+            DispatchQueue.main.async { [weak owner] in
+                guard self.quality === task else { reply(nil, "Cancelled"); return }
+                self.quality = nil
+                guard let owner, !owner.isLive, owner.web.url == page, let checks,
+                      self.decks["a"]?.identity == a.identity, self.decks["b"]?.identity == b.identity,
+                      a.current, b.current else { reply(nil, "Selection changed. Choose the files again."); return }
+                reply(["playbackChecks": checks], nil)
+            }
+        }
+        if !started {
+            quality = nil
+            reply(nil, "Another local job is running. Try again after it finishes.")
+        }
+    }
+
     private func scoreSelected(_ data: [String: Any], _ reply: @escaping (Any?, String?) -> Void) {
         guard !isActive, encoding == nil, quality == nil else { reply(nil, "Another analysis is running."); return }
         guard let a = decks["a"], let b = decks["b"]
@@ -320,15 +355,17 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         let task = VMAFJob()
         quality = task
         let started = task.start {
-            let result: Result<String, VMAFJob.Failure>
+            let result: Result<(String, [[String]]), VMAFJob.Failure>
             let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                 reason: "Measure matched video quality in VideoBench")
             defer { ProcessInfo.processInfo.endActivity(activity) }
             do {
                 guard a.current, b.current else { throw VMAFJob.Failure.invalid }
-                let json = try task.score(a.url, b.url, tools: .installed(), settings: settings)
-                guard a.current, b.current else { throw VMAFJob.Failure.invalid }
-                result = .success(json)
+                let json = try task.score(a.source.url, b.source.url, tools: .installed(), settings: settings)
+                // A compatibility preview is a separate file. Bind both hashes
+                // to this native job without changing the original report.
+                let checks = try Self.playbackChecks([a, b])
+                result = .success((json, checks))
             } catch {
                 result = .failure(error as? VMAFJob.Failure ?? .invalid)
             }
@@ -336,7 +373,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 guard self.quality === task else { reply(nil, VMAFJob.Failure.cancelled.message); return }
                 self.quality = nil
                 switch result {
-                case let .success(json): reply(["json": json], nil)
+                case let .success((json, checks)): reply(["json": json, "playbackChecks": checks], nil)
                 case let .failure(error): reply(nil, error.message)
                 }
             }
@@ -355,7 +392,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
     // Available only to an explicit File menu command in this window.
     var experimentMaster: URL? {
-        guard let master = decks["a"], master.current, !master.isPreviewProxy else { return nil }
+        guard let master = decks["a"]?.source, master.current, !master.isPreviewProxy else { return nil }
         return master.url
     }
 
@@ -363,19 +400,20 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     var tapeFiles: [String:Pick]? {
         guard !isActive, encoding == nil, quality == nil, transport == nil, !decks.isEmpty,
               !decks.values.contains(where: { $0.isPreviewProxy }) else { return nil }
-        return decks
+        return decks.mapValues { $0.source }
     }
     func pairedSnapshot(_ data: Data) -> (Tape.Settings,[String:Pick])? {
         guard let tapePair, let selected = tapeFiles else { return nil }
-        return try? tapePair.snapshot(data, decks:selected, variants:variants)
+        return try? tapePair.snapshot(data, decks:selected, variants:variants.map { $0?.source })
     }
 
-    func prepareTape(_ tape: Tape.Opened) -> Bool {
-        guard !isActive, encoding == nil, quality == nil, decks.isEmpty, pending.isEmpty,
-              variants.isEmpty, let grants = tape.grants
+    func prepareTape(_ tape: Tape.Opened, playback: [Pick]) -> Bool {
+        guard canSwitchToLive, decks.isEmpty, pending.isEmpty, variants.isEmpty,
+              let grants = tape.grants, playback.count == tape.picks.count,
+              zip(playback, tape.picks).allSatisfy({ $0.current && $0.source.identity == $1.identity })
         else { return false }
-        pending = grants.pending
-        variants = grants.variants
+        pending = Array(playback.prefix(grants.pending.count))
+        variants = playback.dropFirst(grants.pending.count).map { $0 }
         tapePair = tape.manifest.settings.run.map { Tape.PairGrant(tape, run:$0) }
         reviewGrant = Tape.ReviewGrant(tape)
         return true
@@ -404,12 +442,13 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     // Local open panel or a bundled broadcast test. Keep the existing deck intact
     // until the complete selection has been remuxed and checked.
-    func importTransport(_ urls: [URL], in window: NSWindow, demo: Pick? = nil, both: Bool = false,
+    func importTransport(_ urls: [URL], in window: NSWindow, demo: Pick? = nil, both: Bool = false, pair: [Pick]? = nil,
                          completion: @escaping ([URL]?) -> Void) {
+        let hasTS = urls.contains { $0.pathExtension.lowercased() == "ts" }
         func explain(_ message: String) {
             completion(nil)
             let error = NSAlert()
-            error.messageText = "Could not open the TS recording"
+            error.messageText = hasTS ? "Could not open the TS recording" : "Could not prepare the MP4 for playback"
             error.informativeText = message
             error.beginSheetModal(for: window)
         }
@@ -419,6 +458,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         let sheet = NSAlert()
         sheet.messageText = "Copying TS picture and audio to a temporary MP4…"
         sheet.informativeText = "Video begins at the first keyframe, so audio may start earlier. The MPEG-TS tab reads packets from the original recording."
+        if !hasTS {
+            sheet.messageText = "Checking AV1 playback on this Mac…"
+            sheet.informativeText = "If needed, FFmpeg makes a temporary H.264 copy for playback and preview analysis. VMAF and encodes use the original."
+        }
         sheet.addButton(withTitle: "Cancel")
         transport = task
         func showProgress() {
@@ -431,7 +474,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let started = task.start {
             let result = Result {
-                try TransportMovie.prepare(urls, task: task, demo: demo, allowPreview: { number, program in
+                let picks = try TransportMovie.prepare(urls, task: task, demo: demo, pair: pair, allowPreview: { number, program in
                     DispatchQueue.main.sync {
                         guard self.transport === task else { return false }
                         if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
@@ -451,7 +494,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         guard self.transport === task else { return nil }
                         if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
                         let chooser = NSAlert()
-                        chooser.messageText = "Choose a program for " + urls[number - 1].lastPathComponent
+                        chooser.messageText = "Choose a program for " + (pair == nil ? urls[number - 1].lastPathComponent : (number == 1 ? "deck A" : "deck B"))
                         chooser.informativeText = "Video starts at the first keyframe. Earlier audio stays in place. Only H.264 and HEVC pictures are listed. Programs without compatible AAC, AC-3 or E-AC-3 audio open as video only."
                         let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 535, height: 28), pullsDown: false)
                         menu.addItems(withTitles: options)
@@ -463,6 +506,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         return menu.indexOfSelectedItem
                     }
                 }
+                return try picks.map { try PlaybackCopy.prepare($0, task: task) }
             }
             DispatchQueue.main.async {
                 if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
@@ -474,16 +518,17 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         explain("A file changed. Choose the clips again.")
                         return
                     }
-                    self.pending = picks.count == 1 ? picks : []
+                    self.pending = picks.count == 1 || pair != nil ? picks : []
                     self.tunerPair = both ? self.pending.first?.identity : nil
                     self.reviewGrant = nil
                     if picks.count > 1 {
                         self.tapePair = nil
-                        self.variants = picks
+                        self.variants = pair == nil ? picks : []
                     }
                     completion(picks.map { $0.url })
                 case .failure(let error):
                     if case VMAFJob.Failure.cancelled = error { completion(nil) }
+                    else if let failure = error as? PlaybackCopy.Failure { explain(failure.localizedDescription) }
                     else if let failure = error as? TransportMovie.Failure { explain(failure.localizedDescription) }
                     else if case VMAFJob.Failure.missing = error { explain("Install Homebrew FFmpeg and FFprobe, then choose the TS recording again.") }
                     else { explain(TransportMovie.Failure.remux.localizedDescription) }
@@ -639,7 +684,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         case "loadQueueReview", "saveQueueReview", "clearQueueReview":
             guard let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html",
                   let grant = reviewGrant, let key = data["sha256"] as? String,
-                  let slot = grant.slot(key, decks: decks, variants: variants),
+                  let slot = grant.slot(key, decks: decks.mapValues { $0.source }, variants: variants.map { $0?.source }),
                   data.count == (op == "saveQueueReview" ? 3 : 2), !reviewing
             else { reply(nil, "Reopen the verified worker export to review it."); return }
             let action: Tape.ReviewGrant.Action
@@ -654,7 +699,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 guard let self else { reply(nil, "Window closed."); return }
                 self.reviewing = false
                 guard self.reviewGrant === grant,
-                      grant.slot(key, decks: self.decks, variants: self.variants) == slot
+                      grant.slot(key, decks: self.decks.mapValues { $0.source }, variants: self.variants.map { $0?.source }) == slot
                 else { reply(nil, "Selection changed."); return }
                 switch result {
                 case .success(let state):
@@ -765,6 +810,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard data.count == 1 else { reply(nil, "Unavailable"); return }
             cancelEncode()
             reply(true, nil)
+            return
+        case "playbackChecks":
+            guard data.count == 1 else { reply(nil, "Unavailable"); return }
+            checkPlayback(in: owner, reply: reply)
             return
         case "vmafProgress":
             guard data.count == 1 else { reply(nil, "Unavailable"); return }

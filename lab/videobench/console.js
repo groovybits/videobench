@@ -1,8 +1,8 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
 import {mountCadence,readout} from './cadence.js?v=gap133';
 export {readout};
-import {analyzeAudio,createMeter} from './audio-meter.js?v=audio070';
-import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=handoff153';
+import {analyzeAudio,createMeter} from './audio-meter.js?v=studio0612';
+import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio0612';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -85,7 +85,7 @@ function selectBay() {
 // Unobserving discarded canvases also releases their cached bitmap and samples.
 const traces = new WeakMap();
 const traceSizes = new ResizeObserver(entries => {
-    for (const {target} of entries) traces.get(target)?.();
+    for (const {target} of entries) traces.get(target)?.render();
 });
 function emptyPanel(panel) {
     for (const chart of panel.querySelectorAll('.trace canvas')) {
@@ -95,7 +95,7 @@ function emptyPanel(panel) {
     panel.replaceChildren();
 }
 
-function trace(host, label, color, rows, limits, axes, clock, jump, focus) {
+function trace(host, label, color, rows, limits, axes, clock, source, name, jump, focus) {
     const box=add(host,'figure','trace');
     const title=add(box,'figcaption');
     add(title,'b','',label);
@@ -110,15 +110,19 @@ function trace(host, label, color, rows, limits, axes, clock, jump, focus) {
     const available=p=>Number.isFinite(p.y);
     const missing=rows.filter(p=>!available(p)).length;
     const gaps=rows.filter(p=>p.gap).length;
-    chart.setAttribute('role','img');
-    chart.setAttribute('aria-label',label+' · '+axes.join(' · ')+' · '+unit+
+    const {side,seekTime}=source;
+    const startUs=Math.round(clock(0)*1000), endUs=Math.round(clock(1)*1000);
+    const seekable=!!seekTime && endUs>startUs;
+    Object.assign(chart.dataset,{side,startUs,endUs});
+    chart.setAttribute('role',seekable?'slider':'img');
+    chart.setAttribute('aria-label','Deck '+letter(side)+' · '+label+' · '+axes.join(' · ')+' · '+unit+
         ' · '+missing+(missing===1?' missing estimate':' missing estimates')+
         ' · '+gaps+(gaps===1?' gap':' gaps'));
     const pen=chart.getContext('2d'), ctx=base.getContext('2d');
-    let width,height,left,right,top,bottom,scale,hover,selected;
+    let width,height,left,right,top,bottom,scale,hover,selected,playhead;
     if (Number.isInteger(focus) && available(rows[focus])) {
         selected=rows[focus];
-        current.textContent='A '+selected.timeLabel+' · '+selected.offsetLabel;
+        current.textContent='Peak · A '+selected.timeLabel+' · '+selected.offsetLabel;
         chart.setAttribute('aria-label',chart.getAttribute('aria-label')+' · Marked window '+current.textContent);
     }
     const x=p=>left+p*(right-left);
@@ -126,6 +130,15 @@ function trace(host, label, color, rows, limits, axes, clock, jump, focus) {
     function paint() {
         if (!width) return;
         pen.drawImage(base,0,0,width,height);
+        // A playhead marks the actual displayed picture. A hovered audio bin
+        // or marked drift estimate can be well away from that timestamp.
+        if (playhead!=null) {
+            const u=x(playhead);
+            pen.fillStyle='#fff1a6';
+            pen.fillRect(u-1,top,2,bottom-top);
+            pen.beginPath(); pen.moveTo(u-4,1); pen.lineTo(u+4,1); pen.lineTo(u,top+1);
+            pen.fill();
+        }
         const p=hover || selected;
         if (!p) return;
         const u=x(p.x);
@@ -159,6 +172,8 @@ function trace(host, label, color, rows, limits, axes, clock, jump, focus) {
         left=Math.min(width*.35,Math.ceil(Math.max(...limits.map(v=>ctx.measureText(tick(v)).width)))+8);
         const timed=height>=54;
         top=7; bottom=height-(timed?17:7); right=width-5;
+        chart.dataset.left=left/width;
+        chart.dataset.right=right/width;
         ctx.fillStyle='#07151a'; ctx.fillRect(0,0,width,height);
         const ground=ctx.createLinearGradient(0,0,0,height);
         ground.addColorStop(0,'#153339'); ground.addColorStop(1,'#0a1e23');
@@ -215,10 +230,12 @@ function trace(host, label, color, rows, limits, axes, clock, jump, focus) {
         ctx.stroke();
         paint();
     }
-    traces.set(chart,render);
-    traceSizes.observe(chart);
-    function nearest(event) {
-        const pos=(event.clientX-chart.getBoundingClientRect().left-left)/(right-left);
+    function fraction(event) {
+        const rect=chart.getBoundingClientRect();
+        const u=(event.clientX-rect.left)*width/rect.width;
+        return Math.min(1,Math.max(0,(u-left)/(right-left)));
+    }
+    function nearest(pos) {
         let lo=0,hi=rows.length-1;
         while (lo<hi) {
             const mid=(lo+hi)>>1;
@@ -228,32 +245,91 @@ function trace(host, label, color, rows, limits, axes, clock, jump, focus) {
         return rows[lo && pos-rows[lo-1].x<rows[lo].x-pos?lo-1:lo];
     }
     chart.className='seekable';
-    const probe=e=>{if (width) {hover=nearest(e);paint();}};
+    const probe=e=>{if (width) {hover=nearest(fraction(e));paint();}};
     const leave=()=>{hover=null;paint();};
     chart.addEventListener('pointermove',probe);
     chart.addEventListener('pointerdown',probe);
     chart.addEventListener('pointercancel',leave);
     chart.addEventListener('pointerleave',leave);
-    if (!jump) return;
-    const widthFor = key => rows.reduce((w,row)=>Math.max(w,row[key].length),0);
-    const timeWidth=widthFor('timeLabel'), offsetWidth=widthFor('offsetLabel');
-    const slider=add(box,'input');
-    slider.type='range'; slider.min=0; slider.max=rows.length-1;
-    slider.setAttribute('aria-label',label+' sample');
-    slider.addEventListener('input',()=>jump(rows[slider.value].pair));
-    chart.addEventListener('click',event=>{if (width) jump(nearest(event).pair);});
-    return index=>{
-        const point=rows[index];
-        if (!point) return;
-        selected=point;
-        readout(current,'A ',[point.timeLabel,timeWidth],' · ',[point.offsetLabel,offsetWidth]);
-        slider.value=index;
-        slider.setAttribute('aria-valuetext',current.textContent);
+    if (seekable) {
+        chart.tabIndex=0;
+        chart.style.touchAction='pan-y pinch-zoom';
+        chart.setAttribute('aria-valuemin',startUs);
+        chart.setAttribute('aria-valuemax',endUs);
+        const scrub=e=>{if (width) seekTime(side,Math.round(clock(fraction(e))*1000));};
+        chart.addEventListener('pointerdown',e=>{
+            if (!e.isPrimary || e.button!==0) return;
+            chart.setPointerCapture(e.pointerId);
+            if (e.pointerType!=='touch') scrub(e);
+        });
+        chart.addEventListener('pointermove',e=>{
+            if (chart.hasPointerCapture(e.pointerId)) scrub(e);
+        });
+        chart.addEventListener('pointerup',e=>{
+            if (e.pointerType==='touch' && chart.hasPointerCapture(e.pointerId)) scrub(e);
+        });
+        chart.addEventListener('keydown',e=>{
+            if (e.altKey || e.ctrlKey || e.metaKey) return;
+            const step={ArrowLeft:-1,ArrowRight:1,ArrowDown:-1,ArrowUp:1}[e.key];
+            let time;
+            if (e.key==='Home') time=startUs;
+            else if (e.key==='End') time=endUs;
+            else if (step) {
+                // Step through pictures, not audio bins or drift windows.
+                const index=source.index;
+                time=index==null ? (step>0?startUs:endUs) : source.sequence[index+step]?.timeUs;
+            } else return;
+            e.preventDefault();
+            if (Number.isFinite(time)) seekTime(side,Math.max(startUs,Math.min(endUs,time)));
+        });
+    } else if (jump) {
+        chart.addEventListener('click',e=>{if (width) jump(nearest(fraction(e)).pair);});
+    }
+    let moveSlider;
+    if (jump) {
+        const widthFor = key => rows.reduce((w,row)=>Math.max(w,row[key].length),0);
+        const timeWidth=widthFor('timeLabel'), offsetWidth=widthFor('offsetLabel');
+        const slider=add(box,'input');
+        slider.type='range'; slider.min=0; slider.max=rows.length-1;
+        slider.setAttribute('aria-label',label+' sample');
+        slider.addEventListener('input',()=>jump(rows[slider.value].pair));
+        moveSlider=()=>{
+            selected=rows[source.pair];
+            if (selected) {
+                readout(current,'A ',[selected.timeLabel,timeWidth],' · ',[selected.offsetLabel,offsetWidth]);
+                slider.value=source.pair;
+            } else current.textContent='Unpaired picture · no offset';
+            slider.setAttribute('aria-valuetext',current.textContent);
+        };
+    }
+    function move() {
+        const us=source.sequence[source.index]?.timeUs;
+        if (Number.isFinite(us)) chart.dataset.timeUs=us;
+        else delete chart.dataset.timeUs;
+        playhead=us>=startUs && us<=endUs && endUs>startUs ? (us-startUs)/(endUs-startUs) : null;
+        if (seekable) {
+            chart.setAttribute('aria-valuenow',Number.isFinite(us)?Math.max(startUs,Math.min(endUs,us)):startUs);
+            chart.setAttribute('aria-valuetext',Number.isFinite(us)?sec(us/1000):'No picture on this deck');
+        }
+        moveSlider?.();
         paint();
-    };
+    }
+    // Build a fresh snapshot only when the expanded graph view requests it.
+    function series() {
+        const points=rows.map((p,i)=>{
+            const point={timeUs:Math.round(clock(p.x)*1000),value:available(p)?p.y:null};
+            if (Number.isFinite(p.min)) point.min=p.min;
+            if (p.gap || (i && !available(rows[i-1]))) point.gap=true;
+            return point;
+        });
+        return {name,side,unit,points};
+    }
+    traces.set(chart,{render,move,series});
+    traceSizes.observe(chart);
+    move();
 }
 
-function streams(host,result) {
+function streams(host,result,clocks) {
     const grid=add(host,'div','console-grid');
     for (const [i,seq] of result.sequences.entries()) {
         const card=add(grid,'article','meter side-'+i);
@@ -284,12 +360,12 @@ function streams(host,result) {
         const at = fraction => (origin + fraction*span) / 1000;
         trace(card,'Sample intervals · ms',ink[i],deltas.map((v,k)=>({
             x:(seq[k+1].timeUs-origin)/Math.max(1,span),y:v,gap:!!seq[k+1].interrupted
-        })),[0,peak*1.05],[sec(at(0)),'Max '+peak.toFixed(1)+' ms',sec(at(1))],at);
+        })),[0,peak*1.05],[sec(at(0)),'Max '+peak.toFixed(1)+' ms',sec(at(1))],at,clocks[i],'Sample intervals');
     }
     add(host,'p','caveat','File average includes all tracks. Browser totals can include repeat displays. Callback gaps count missing presentation numbers. A final picture can go missing without a counter gap. Verify suspected losses with a native decode. See Signals for timing and color metadata.');
 }
 
-function soundCard(host, track, index, saveRows) {
+function soundCard(host, track, index, saveRows, source) {
     const {channels,channelCount,peakDb,rmsDb,hotSamples,silencePct,correlation,sampleRate,duration,start}=track;
     stats(host,[['Sample peak',db(peakDb)],['RMS',db(rmsDb)],['Render rate',sampleRate+' Hz'],
         ['Channels',channelCount],['Quiet time',silencePct.toFixed(1)+'%'],['At full scale',hotSamples],
@@ -303,12 +379,14 @@ function soundCard(host, track, index, saveRows) {
         const at=i=>start+Math.min(i*width/sampleRate,duration);
         const rows=Array.from(c.rms,(v,i)=>{
             csv.push([k+1,at(i),at(i+1),c.min[i],c.max[i],v].map(field).join(','));
-            return {x:(i+.5)/c.rms.length,min:c.min[i],y:c.max[i]};
+            // The final bin can be shorter than a full bin.
+            return {x:((at(i)+at(i+1))/2-start)/duration,min:c.min[i],y:c.max[i]};
         });
-        trace(host,name+' · peak '+db(c.peakDb),ink[index],rows,[-1,1],axes,clock);
+        const channel='Audio · '+(channelCount===1?'Mono':k?'R':'L')+' · ';
+        trace(host,name+' · peak '+db(c.peakDb),ink[index],rows,[-1,1],axes,clock,source,channel+'Waveform');
         trace(host,name+' · RMS '+db(c.rmsDb),ink[index],Array.from(c.rms,(v,i)=>({
-            x:(i+.5)/c.rms.length,y:20*Math.log10(Math.max(.0001,v))
-        })),[-80,0],axes,clock);
+            x:rows[i].x,y:20*Math.log10(Math.max(.0001,v))
+        })),[-80,0],axes,clock,source,channel+'RMS');
     }
     key(host,'Save '+letter(index)+' levels ↓',()=>saveRows(csv,'videobench-audio-'+sides[index]+'.csv'));
 }
@@ -355,13 +433,25 @@ function handoffCard(panel,result,points,sound,seek) {
     confirm.addEventListener('change',refresh);
 }
 
-export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged}) {
+export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audioChanged}) {
     const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap});
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
     const idle=document.querySelectorAll('.bay .idle');
     const driftByTracks = new WeakMap();
-    let task,tracks=[],buttons=[],scans=[],cursor,result,position=0,gapSample=null,timing=null;
+    let task,tracks=[],buttons=[],scans=[],result,position=0,gapSample=null,timing=null;
+    // Every trace uses its source's clock. A gap can contain a picture from
+    // just one deck, and an independent preview has a position per deck.
+    const clocks=sides.map((_,side)=>({
+        side,seekTime,
+        get sequence(){return result?.sequences[side] ?? [];},
+        get pair(){return gapSample?null:position;},
+        get index(){
+            if (gapSample) return gapSample[2]?.[side] ?? (gapSample[0]===side?gapSample[1]:null);
+            const pair=result?.pairs[position];
+            return pair ? (side?pair.candidate:pair.reference) : result?.positions?.[side];
+        }
+    }));
     // WebKit requires resume() in the original user gesture, before picture
     // analysis yields. Share one silent context only for this run's two scans.
     let audioContext=null, audioReady=null;
@@ -380,13 +470,13 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
         task?.abort(); task=null;
         releaseAudio();
         get('instruments').hidden=true;
-        tracks=[]; buttons=[]; scans=[]; cursor=null; result=null; position=0; gapSample=null; timing=null;
+        tracks=[]; buttons=[]; scans=[]; result=null; position=0; gapSample=null; timing=null;
         for (const el of idle) el.hidden=false;
         for (const el of [sources,sound,sync]) emptyPanel(el);
         cadence.clear();
     }
     function showSync() {
-        emptyPanel(sync); cursor=null; timing=null;
+        emptyPanel(sync); timing=null;
         const panel=add(sync,'article','meter');
         add(panel,'h3','','Timing across matched pictures');
         const pts=videoOffsets(result);
@@ -394,7 +484,11 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
             add(panel,'p','','A shared picture timeline requires matched frames. Inspect each deck in Cadence or Audio.');
             return;
         }
-        const span=Math.max(1,pts.at(-1).elapsed,(tracks[0]?.duration||0)*1000);
+        // The A clock includes unpaired pictures before and after the matches.
+        const first=result.starts.a/1000;
+        const origin=Math.min(first,result.sequences[0][0].timeUs/1000);
+        const end=Math.max(result.sequences[0].at(-1).timeUs/1000,first+(tracks[0]?.duration||0)*1000);
+        const span=Math.max(1,end-origin);
         function trend(title,rows,k,color,focus) {
             let bottom=Infinity,top=-Infinity;
             for (const p of rows) if (Number.isFinite(p[k])) {
@@ -402,13 +496,13 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
                 top=Math.max(top,p[k]);
             }
             const pad=Math.max(5,(top-bottom)*.12);
-            return trace(panel,title,color,rows.map(p=>({x:p.time/span,y:p[k],gap:p.gap,pair:p.pair,
+            return trace(panel,title,color,rows.map(p=>({x:(first+p.time-origin)/span,y:p[k],gap:p.gap,pair:p.pair,
                 timeLabel:sec(p.time+result.starts.a/1000),offsetLabel:ms(p[k])})),[bottom-pad,top+pad],
-                ['A '+sec(result.starts.a/1000),ms(bottom)+' to '+ms(top),sec(result.starts.a/1000+span)],
-                fraction=>result.starts.a/1000+fraction*span,k==='video'?seek:null,focus);
+                ['A '+sec(origin),ms(bottom)+' to '+ms(top),sec(origin+span)],
+                fraction=>origin+fraction*span,clocks[0],k==='video'?'Video offset':'Relative A/V drift',
+                k==='video'?seek:null,focus);
         }
-        cursor=trend('Video offset · B − A',pts.map(p=>({...p,time:p.elapsed})),'video',ink[0]);
-        cursor(position);
+        trend('Video offset · B − A',pts.map(p=>({...p,time:p.elapsed})),'video',ink[0]);
         const csv=['deck_a_time_ms,deck_b_time_ms,video_offset_ms,gap_before',
             ...pts.map(p=>[p.a,p.b,p.video,+p.gap].map(field).join(','))];
         key(panel,'Save picture timing ↓',()=>saveRows(csv,'videobench-video-timing.csv'));
@@ -465,7 +559,7 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
         get('instruments').hidden=false;
         for (const el of idle) el.hidden=true;
         cadence.show(result);
-        streams(sources,result);
+        streams(sources,result,clocks);
         const grid=add(sound,'div','console-grid');
         for (const [i,side] of sides.entries()) {
             const card=add(grid,'article','meter side-'+i);
@@ -477,7 +571,7 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
                 const meter=createMeter(tone.sampleRate,tone.samples.length/tone.sampleRate);
                 meter.push([tone.samples]);
                 tracks[i]={...meter.result(),start:0};
-                soundCard(card,tracks[i],i,saveRows);
+                soundCard(card,tracks[i],i,saveRows,clocks[i]);
                 continue;
             }
             const file=files[side];
@@ -495,7 +589,7 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
             const duration=Math.min(requested,info.duration-start);
             function displayTrack(track) {
                 hint.textContent=letter(i)+' · '+sec(start*1000)+' to '+sec((start+track.duration)*1000);
-                soundCard(out,track,i,saveRows);
+                soundCard(out,track,i,saveRows,clocks[i]);
             }
             if (tracks[i]) displayTrack(tracks[i]);
             const measure=async(automatic=false)=>{
@@ -564,12 +658,24 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
             ? windows.map(w=>w.drift===null?null:Math.round(w.drift*1000)) : [];
         return {decks,driftUs};
     }
-    const cadenceBay=get('bay-cadence'), syncBay=get('bay-sync');
+    const cadenceBay=get('bay-cadence');
     cadenceBay.addEventListener('benchactive',()=>{if(gapSample)cadence.gap(...gapSample);else if(result)cadence.update(position);});
-    syncBay.addEventListener('benchactive',()=>cursor?.(position));
-    return {show,clear,audioEvidence,timingFinding:()=>timing,gap(side,n,all=false){
-        gapSample=[side,n];
+    const traceBays=[sources,sound,sync].map(panel=>panel.closest('.bay'));
+    function moveTraces(bay) {
+        for (const chart of bay.querySelectorAll('.trace canvas')) traces.get(chart)?.move();
+    }
+    for (const bay of traceBays) bay.addEventListener('benchactive',()=>moveTraces(bay));
+    return {show,clear,audioEvidence,traces(){
+        const series=[];
+        for (const panel of [sources,sound,sync]) for (const chart of panel.querySelectorAll('.trace canvas')) {
+            const data=traces.get(chart)?.series();
+            if (data?.points.length) series.push(data);
+        }
+        return series;
+    },timingFinding:()=>timing,gap(side,n,all=false,indices){
+        gapSample=[side,n,indices];
         if (all || !cadenceBay.hidden) cadence.gap(side,n);
+        for (const bay of traceBays) if (all || !bay.hidden) moveTraces(bay);
     },prepareAudio,cancelAudio(){task?.abort();releaseAudio();},async measureAll(current,progress) {
         const inputs=scans;
         try {
@@ -603,6 +709,246 @@ export function mountConsole({files,seek,stop,saveRows,inspectGap,audioChanged})
     },update(i,all=false){
         position=i;gapSample=null;
         if (all || !cadenceBay.hidden) cadence.update(i);
-        if (all || !syncBay.hidden) cursor?.(i);
+        for (const bay of traceBays) if (all || !bay.hidden) moveTraces(bay);
     }};
+}
+
+// Build expanded plots only while the dialog is open. Each series retains
+// its own media clock. A and B can drift or jump at different picture numbers.
+export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
+    const ui=name=>get('graphs-'+name);
+    const open=ui('open'), dialog=ui('view'), host=ui('plots'), slider=ui('position');
+    const metric=ui('metric'), second=ui('second'), clock=ui('clock'), help=ui('help');
+    const hint=help.textContent;
+    let moment=[null,null],matched=false,series=[],plots=[],zoom=1,selected=null;
+    let lastMetric='',lastSecond='',lastTab='',drag=null;
+    const stamp=t=>t==null?'—':(t/1e6).toFixed(6)+' s';
+    const label=line=>letter(line.side)+' · '+line.name;
+    const rounded=n=>Number(n.toFixed(3)).toString();
+    const limit=(n,a,b)=>Math.max(a,Math.min(b,n));
+    const primary=()=>series[metric.selectedIndex];
+    function nearest(points,t) {
+        let l=0,r=points.length-1;
+        while(l<r) {
+            const mid=(l+r)>>>1;
+            if (points[mid].timeUs<t) l=mid+1;
+            else r=mid;
+        }
+        return l>0 && t-points[l-1].timeUs<=points[l].timeUs-t ? l-1:l;
+    }
+    function focus(line) {
+        if (selected?.line===line) return selected.index;
+        const t=moment[line.side];
+        return t==null?null:nearest(line.points,t);
+    }
+    function collect(result) {
+        const lines=measurements();
+        if(result.pairs.length){
+            const pairs=new Map(result.pairs.map((pair,i)=>[pair.reference,{...pair,i}]));
+            for(const [name,key,unit] of [['Hash distance','distance','bits'],['Preview RGB error','mse','MSE']]){
+                const points=result.sequences[0].map(({timeUs},i)=>{
+                    const p=pairs.get(i);
+                    return {timeUs,value:p?.[key]??null,gap:p?.i>0 && result.pairs[p.i-1].candidate+1!==p.candidate};
+                });
+                lines.push({name,side:0,unit,points});
+            }
+        }
+        return lines.filter(line=>line.points.length);
+    }
+    function inspect(line,index) {
+        const point=line.points[index];
+        selected={line,index};
+        const found=seekTime(line.side,point.timeUs);
+        const exact=found && Math.abs(moment[line.side]-point.timeUs)<=1;
+        const pairOK=!line.quality || (matched && moment[1]!=null && point.otherUs!=null && Math.abs(point.otherUs-moment[1])<=1);
+        help.textContent=!found?'Outside the preview range. The player stays on its current picture.':
+            !exact?'The player shows the nearest available preview. The selected measurement keeps its own time.':
+            !pairOK?'No corresponding scored preview pair. The full-file graph and preview are independent here.':hint;
+        draw();
+    }
+    function makePlot(line) {
+        const box=add(host,'figure','gx-plot');
+        const cap=add(box,'figcaption');
+        add(cap,'b','',label(line));
+        const value=add(cap,'output');
+        const canvas=add(add(box,'div','gx-frame'),'canvas');
+        canvas.setAttribute('aria-label',label(line)+' over time');
+        canvas.setAttribute('role','slider');
+        canvas.setAttribute('aria-valuemin','0');
+        canvas.setAttribute('aria-valuemax',line.points.length-1);
+        canvas.tabIndex=0;
+        const info=add(box,'div','gx-stats');
+        const plot={line,canvas,value,info,left:0,right:0,start:0,end:0};
+        function pointAt(event) {
+            const x=event.clientX-canvas.getBoundingClientRect().left;
+            const fraction=limit((x-plot.left)/(plot.right-plot.left),0,1);
+            inspect(line,nearest(line.points,plot.start+fraction*(plot.end-plot.start)));
+        }
+        canvas.onpointerdown=e=>{
+            if (e.button!==0 || !e.isPrimary) return;
+            canvas.setPointerCapture(e.pointerId);
+            drag=plot;
+            pointAt(e);
+        };
+        canvas.onpointermove=e=>{if(drag===plot && canvas.hasPointerCapture(e.pointerId))pointAt(e);};
+        canvas.onlostpointercapture=()=>{drag=null;draw();};
+        canvas.onkeydown=e=>{
+            const i=focus(line)??0, last=line.points.length-1;
+            const next={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:last}[e.key];
+            if (next===undefined)return;
+            e.preventDefault();
+            e.stopPropagation();
+            inspect(line,limit(next,0,last));
+        };
+        return plot;
+    }
+    function paint(plot) {
+        const {canvas,line,value,info}=plot, {points,side,unit}=line;
+        const width=canvas.clientWidth,height=canvas.clientHeight;
+        if (!width || !height)return;
+        const ratio=Math.min(2,devicePixelRatio||1);
+        canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
+        const ctx=canvas.getContext('2d');
+        ctx.scale(ratio,ratio);
+        const index=focus(line),point=index==null?null:points[index];
+        const cursor=selected?.line===line?point.timeUs:moment[side];
+        const first=points[0].timeUs,last=points.at(-1).timeUs;
+        const span=Math.max(1,(last-first)/zoom);
+        plot.left=width>485?74:56;plot.right=width-12;
+        if(drag!==plot || plot.end<=plot.start){
+            plot.start=limit((cursor??first)-span/2,first,last-span);
+            plot.end=plot.start+span;
+        }
+        const {left,right,start,end}=plot, top=15,bottom=height-25;
+        let count=0,low=Infinity,high=-Infinity,sum=0;
+        const from=nearest(points,start), to=nearest(points,end);
+        for(let i=from;i<=to;i++){
+            const p=points[i];
+            if(p.timeUs<start || p.timeUs>end || !Number.isFinite(p.value))continue;
+            low=Math.min(low,p.min??p.value);
+            high=Math.max(high,p.value);
+            sum+=p.value;count++;
+        }
+        const suffix=unit?' '+unit:'';
+        const wave=points[from].min!=null;
+        info.textContent=count?count+' samples  ·  Min '+rounded(low)+'  ·  '+(wave?'':'Mean '+rounded(sum/count)+'  ·  ')+'Max '+rounded(high)+suffix:'No measurements in this window';
+        const exact=point && cursor!=null && Math.abs(point.timeUs-cursor)<=1;
+        const aligned=!line.quality || selected?.line===line || (matched && moment[1]!=null &&
+            point?.otherUs!=null && Math.abs(point.otherUs-moment[1])<=1);
+        const show=point && cursor!=null && cursor>=first-1 && cursor<=last+1 && Number.isFinite(point.value) && aligned &&
+            (exact || !line.quality && !point.gap && !points[index+1]?.gap);
+        const reading=show?(!exact?'Nearest · ':'')+stamp(point.timeUs)+'  ·  '+
+            (point.min==null?'':rounded(point.min)+' … ')+rounded(point.value)+suffix:
+            stamp(cursor)+(line.quality?' · No matching score':' · No reading');
+        value.textContent=reading;
+        canvas.setAttribute('aria-valuenow',index??0);
+        canvas.setAttribute('aria-valuetext',reading);
+        if (!count) {low=0;high=1;}
+        if(low===high){low-=.5;high+=.5;}
+        const x=t=>left+(right-left)*(t-start)/(end-start);
+        const y=v=>bottom-(bottom-top)*(v-low)/(high-low);
+        ctx.font='11px ui-monospace, monospace';ctx.textAlign='right';
+        ctx.fillStyle='#bad0d3';ctx.strokeStyle='#284349';ctx.lineWidth=1;
+        const ticks=height<165?2:4;
+        for(let i=0;i<=ticks;i++){
+            const n=low+(high-low)*i/ticks, py=y(n);
+            ctx.fillText(rounded(n),left-8,py+4,left-10);
+            ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();
+        }
+        const divisions=width<500?2:5;
+        for(let k=0;k<=divisions;k++) {
+            const t=start+(end-start)*k/divisions,px=x(t);
+            ctx.textAlign=k===0?'left':k===divisions?'right':'center';
+            ctx.fillText((t/1e6).toFixed(span<1e6?4:2)+'s',px,height-6);
+            ctx.beginPath();ctx.moveTo(px,top);ctx.lineTo(px,bottom);ctx.stroke();
+        }
+        ctx.save();ctx.beginPath();ctx.rect(left-2,top-3,right-left+4,bottom-top+6);ctx.clip();
+        ctx.strokeStyle=ctx.fillStyle=ink[side];
+        ctx.lineWidth=wave?1:1.6;
+        let connected=false;
+        ctx.beginPath();
+        for(let i=from;i<=to;i++){
+            const p=points[i],px=x(p.timeUs);
+            if (!Number.isFinite(p.value)){
+                ctx.fillStyle='#ffaf7044';ctx.fillRect(px-1,top,2,bottom-top);ctx.fillStyle=ink[side];
+                connected=false;continue;
+            }
+            if(p.min!=null)ctx.moveTo(px,y(p.min));
+            else if(!connected || p.gap)ctx.moveTo(px,y(p.value));
+            ctx.lineTo(px,y(p.value));
+            if(to-from<width/5 || !connected)ctx.fillRect(px-1.5,y(p.value)-1.5,3,3);
+            connected=true;
+        }
+        ctx.stroke();
+        if(cursor!=null){
+            ctx.fillStyle='#fff';ctx.fillRect(x(cursor)-.75,top,1.5,bottom-top);
+            if(show){ctx.beginPath();ctx.arc(x(point.timeUs),y(point.value),4,0,Math.PI*2);ctx.fill();}
+        }
+        ctx.restore();
+    }
+    function draw() {
+        if(!dialog.open || !plots.length)return;
+        const line=primary(), index=focus(line)??0;
+        clock.textContent='A '+stamp(moment[0])+'   B '+stamp(moment[1]);
+        slider.max=line.points.length-1;
+        slider.value=index;
+        ui('prev').disabled=index===0;
+        ui('next').disabled=index>=line.points.length-1;
+        ui('out').disabled=zoom===1;
+        ui('in').disabled=zoom>=64 || zoom*2>=line.points.length;
+        ui('fit').textContent=zoom===1?'Fit':zoom+'× · Fit';
+        plots.forEach(paint);
+        slider.setAttribute('aria-valuetext',plots[0].value.textContent);
+    }
+    function refresh() {
+        selected=drag=null;
+        help.textContent=hint;
+        host.replaceChildren();
+        plots=[makePlot(primary())];
+        if(second.value)plots.push(makePlot(series[second.selectedIndex-1]));
+        lastMetric=metric.value;lastSecond=second.value;
+        draw();
+    }
+    open.onclick=()=>{
+        if(!read())return;
+        stop();
+        series=collect(read());
+        if(!series.length)return;
+        const tab=document.querySelector('.selector [aria-selected=true]')?.id;
+        const preferred={'tab-vmaf':'VMAF','tab-sync':'Relative A/V drift','tab-audio':'Audio',
+            'tab-streams':'Sample intervals','tab-picture':'Picture activity','tab-cadence':'Video offset'}[tab]||'Hash distance';
+        metric.replaceChildren();second.replaceChildren(new Option('Single graph',''));
+        for(const line of series) {
+            metric.add(new Option(label(line),label(line)));
+            second.add(new Option(label(line),label(line)));
+        }
+        const choice=series.find(s=>tab===lastTab && label(s)===lastMetric)||
+            series.find(s=>s.name.startsWith(preferred))||series[0];
+        metric.value=label(choice);
+        if(lastSecond && lastSecond!==metric.value && series.some(s=>label(s)===lastSecond))second.value=lastSecond;
+        lastTab=tab;
+        dialog.showModal();
+        refresh();
+    };
+    for(const field of [metric,second])field.onchange=()=>{
+        if(metric.value===second.value)second.value='';
+        zoom=1;refresh();
+    };
+    ui('prev').onclick=()=>inspect(primary(),Number(slider.value)-1);
+    ui('next').onclick=()=>inspect(primary(),Number(slider.value)+1);
+    slider.oninput=()=>inspect(primary(),Number(slider.value));
+    ui('fit').onclick=()=>{zoom=1;draw();};
+    ui('out').onclick=()=>{zoom=Math.max(1,zoom/2);draw();};
+    ui('in').onclick=()=>{zoom=Math.min(64,zoom*2);draw();};
+    ui('close').onclick=()=>dialog.close();
+    dialog.onclose=()=>{plots=[];series=[];selected=drag=null;host.replaceChildren();};
+    new ResizeObserver(()=>requestAnimationFrame(draw)).observe(host);
+    return {
+        track(a,b,paired=true){moment=[a,b];matched=paired;open.disabled=false;},
+        clear(){
+            if(dialog.open)dialog.close();
+            open.disabled=true;moment=[null,null];matched=false;
+            lastMetric=lastSecond=lastTab='';zoom=1;
+        }
+    };
 }

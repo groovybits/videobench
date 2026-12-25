@@ -8,6 +8,12 @@ Start one copy on the computer where you want to use it. Open [VideoBench on thi
 
 ## Choose one way to start
 
+### Mac app
+
+In the [Mac app built from this checkout](desktop/macos/README.md#build-from-a-checkout-or-source-archive), open **File → Live Tuner…** and keep the default UDP and SPTS settings on both decks. Choose **Test A and B** to send two five-second signals on this Mac. When both tuners show **READY**, choose **Compare captures** to [analyze the two recordings](desktop/macos/README.md#compare-two-captures). Playing these captures requires Homebrew FFmpeg and FFprobe.
+
+Use the deck file picker to [open a local AV1 MP4](desktop/macos/README.md#open-an-av1-mp4). If the Mac needs an H.264 playback copy, preview measurements describe that copy. Native VMAF scoring and encoding use the original AV1 file.
+
 ### Docker or Podman
 
 Use the [0.6.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.

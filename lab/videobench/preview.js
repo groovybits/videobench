@@ -910,7 +910,7 @@ function filmstrip(panel, columns, result, seek, empty) {
 
 export function mountPreview(panel, save, saveRows) {
     const settings = {whole:true,peak:true,detail:false,picture:false};
-    let render = null;
+    let render = null, current = [];
     function empty(container) {
         // Release backing stores before allocating the next set on mobile.
         for (const screen of container.querySelectorAll('canvas')) screen.width = 0;
@@ -918,6 +918,7 @@ export function mountPreview(panel, save, saveRows) {
     }
     function clear() {
         render = null;
+        current = [];
         panel.hidden = true;
         empty(panel);
     }
@@ -937,6 +938,7 @@ export function mountPreview(panel, save, saveRows) {
             ...perDeck(cards.slice(3))
         ] : cards;
         if (!columns.length) return;
+        current = columns;
         const markFilm = filmstrip(panel,columns,result,seek,empty);
         markerPanel(panel,columns,result,seek,saveRows);
         const activity = activityPlots(panel, columns, seek, settings, single ? null : save, inspect);
@@ -1055,7 +1057,24 @@ export function mountPreview(panel, save, saveRows) {
     function summary(result) {
         return result.sequences.map((samples,i) => samples.length ? activitySummary(i ? 'b':'a', scan(samples)) : '').filter(Boolean);
     }
-    return {clear, show, summary, exportRows, update:pair => render?.(pair)};
+    function traces() {
+        const lines=[];
+        for(const [side,k] of ['a','b'].entries()){
+            const rows=current.map(c=>c[k]).filter(Boolean);
+            if(!rows.length)continue;
+            for(const [name,key,unit] of [
+                ['Picture activity','bits','bits'], ['Peak regional activity','peak','bits'],
+                ['Mean luma','luma','code'], ['Contrast','contrast','code'],
+                ['Near black','black','%'], ['Still duration','still','s']
+            ]){
+                if (!rows.some(r=>Number.isFinite(r[key]))) continue;
+                lines.push({side,name,unit,points:rows.map(r=>({timeUs:r.timeUs,value:r[key]??null,
+                    gap:r.gap==='capture'||r.gap==='clock'}))});
+            }
+        }
+        return lines;
+    }
+    return {clear, show, summary, traces, exportRows, update:pair => render?.(pair)};
 }
 
 // SPDX-License-Identifier: LGPL-2.1-or-later

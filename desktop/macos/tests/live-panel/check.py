@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 tx.sendto(header + data[start:start+1316], (host, port))
                 tx.sendto(data[start:start+1316], (host, second))
                 time.sleep(0.01)
-        output, _ = child.communicate(timeout=55)
+        output, _ = child.communicate(timeout=85)
         print(output)
         if child.returncode != 0:
             raise SystemExit(child.returncode)

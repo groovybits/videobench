@@ -150,6 +150,13 @@ def fit_duration(target, counts):
     return [360, 640] if target[1] > target[0] else [640, 360]
 
 
+def presentation_us(time):
+    # Match av_rescale_q and AVFoundation: nearest, ties away from zero.
+    magnitude = math.floor(abs(time) * 1_000_000 + Fraction(1, 2))
+    require(magnitude < 2**53)
+    return -magnitude if time < 0 else magnitude
+
+
 def inspect(media, path, settings, assume, side):
     profile = 'profile-' + side
     try:
@@ -182,6 +189,10 @@ def inspect(media, path, settings, assume, side):
     tolerance = min(Fraction(1, 1000), Fraction(stream['time_base']))
     rate = Fraction(header['avg_frame_rate'])
     require(0 < rate <= 60 and all(b-a+tolerance >= Fraction(1,60) for a,b in zip(times, times[1:])), profile)
+    # The browser's FFmpeg decoder rebases after rounding, once per deck.
+    origin_us = presentation_us(times[0])
+    recipe['times_us'] = [presentation_us(t) - origin_us for t in times]
+    require(recipe['times_us'][-1] < 2**53, profile)
     # A diagnostic may use *only* an explicitly signalled HLG base layer.
     # No guessing HDR tags, mixing transfers or interpreting Dolby Vision RPU.
     hlg = all(stream.get(k) == v for k, v in picture.HLG.items())
@@ -223,7 +234,7 @@ def inspect(media, path, settings, assume, side):
             return layout(fit_hd([tw, th]))
         require(dimensions(tw, th), profile)
         working.update(codec=header['codec_name'], container=path.suffix[1:], dolby_vision_base=dolby,
-                       rotation=rotation)
+                       rotation=rotation, origin_us=origin_us)
         recipe.update(working=working, filter=working['filter'], manual_rotation=bool(rotation))
     layout(settings['target'])
     recipe.update(assumed=missing, hlg=hlg, rate=rate, layout=layout)
@@ -356,6 +367,9 @@ def score(files, settings, tools, folder, replay=None, *, phase=lambda name: Non
         target = recipe['working']['target']
         counts.append(len(recipe['pictures']))
     require(recipes[0]['hlg'] == recipes[1]['hlg'], 'color-B')
+    # Use the complete original clocks, even when replaying a supplied pair
+    # list. The dense setpts=N scoring filter intentionally discards this timing.
+    times_us = [r.pop('times_us') for r in recipes]
     bounded = fit_duration(target, counts)
     scaled_for_budget = bounded != target
     if scaled_for_budget:
@@ -389,8 +403,10 @@ def score(files, settings, tools, folder, replay=None, *, phase=lambda name: Non
                     report['vmaf_alias'] == 'neg' and target == [1920, 1080] and
                     [mapping['reference_count'], mapping['candidate_count']] == counts and
                     len(ordered(mapping['pairs'], counts)) == len(report['frames']))
+            mapping['times_us'] = times_us
             report.update(engine='videobench-mac-vmaf/2',
                           working=dict(target=target, sources=[w['source'] for w in prepared],
+                                       decks=[dict(origin_us=w['origin_us']) for w in prepared],
                                        rotation=[0, 0], assumed709=[False, False], kernel='identity',
                                        matching_format=matching_format, scoring_format=scoring_format))
             return json.dumps(report, allow_nan=False, separators=(',', ':'))
@@ -431,7 +447,7 @@ def score(files, settings, tools, folder, replay=None, *, phase=lambda name: Non
     report = score_pairs(media, resources, pairs, target, folder, depth)
     phase('verifying')
     report.update(models=MODELS, vmaf_alias='neg', source_sha256=hashes, engine='videobench-mac-vmaf/2',
-                  alignment=dict(reference_count=counts[0], candidate_count=counts[1], pairs=pairs),
+                  alignment=dict(reference_count=counts[0], candidate_count=counts[1], pairs=pairs, times_us=times_us),
                   working=dict(target=target, kernel=prepared[0]['kernel'], matching_format=matching_format,
                                scoring_format=scoring_format, scaled_for_budget=scaled_for_budget,
                                rotation=[p['rotation'] for p in prepared], fit_hd=recipes[0].get('fit_hd', False),

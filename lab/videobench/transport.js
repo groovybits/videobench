@@ -1675,24 +1675,45 @@ export function arrivalWindow(r,packet) {
 function mountArrivals(el,jobs,changed) {
     const input=el('arrival-file'), report=el('arrival-report'), status=el('arrival-status');
     if (!input) return {sync(){},show(){}};
-    let generation=0, current=null;
-    const binding=el('arrival-binding');
+    let generation=0, pair=null, current=null;
+    const binding=el('arrival-binding'), selector=el('arrival-side');
+    const prompt=status.textContent;
     function sync() {
         const matched=[];
         for(const [side,job] of Object.entries(jobs)) {
             if(!job?.data) continue;
-            job.arrival=current?.sample_sha256 && current.sample_sha256===job.hash &&
-                current.ts_packets===job.data.packets && !job.head && !job.data.tail_bytes ? current : null;
-            if(job.arrival)matched.push(side.toUpperCase());
+            // Two receivers can capture identical packets on different clocks.
+            // Only independently opened reports may link to either recording.
+            const r=pair ? pair[side] : current;
+            job.arrival=r?.sample_sha256 && r.sample_sha256===job.hash &&
+                r.ts_packets===job.data.packets && !job.head && !job.data.tail_bytes ? r : null;
+            if(job.arrival)matched.push(side);
+        }
+        el('arrival-choice').hidden=!pair || matched.length<2;
+        el('arrival-clear').hidden=!current && !pair;
+        if (pair) {
+            if (!matched.includes(selector.value)) selector.value=matched[0]??'a';
+            const selected=jobs[selector.value]?.arrival??null;
+            if (current!==selected) draw(selected);
+            if (!current) status.textContent='Waiting for a matching TS recording on its original deck.';
         }
         binding.hidden=!current;
-        binding.textContent=!current?'':matched.length?'Recording verified · Deck '+matched.join(' and ')+
+        binding.textContent=!current?'':matched.length?'Recording verified · Deck '+matched.map(s=>s.toUpperCase()).join(' and ')+
             '. Select a packet section or follow a finding to locate its arrival window.':
             !current.sample_sha256?'Independent timing only. This report has no recording fingerprint.':
             'Independent timing. Scan the original matching TS file to link it.';
     }
+    selector.onchange=()=>{
+        if (!pair || !jobs[selector.value]?.arrival) return;
+        sync();
+        changed(selector.value);
+    };
     function show(job,packet) {
         const window=arrivalWindow(job?.arrival,packet);
+        if(window && pair && current!==job.arrival) {
+            selector.value=job===jobs.a?'a':'b';
+            draw(job.arrival);
+        }
         const slider=el('arrival-slider');
         if(window && !report.hidden && slider.oninput) {
             slider.value=String(window.index);
@@ -1700,23 +1721,30 @@ function mountArrivals(el,jobs,changed) {
         }
         return window;
     }
-    const clear=()=>{
+    function install(r=null,paired=null) {
         ++generation;
-        current=null;
+        draw(null);
+        current=r;
+        pair=paired;
+        input.value='';
+        status.textContent=prompt;
         sync();
         changed();
-        input.value='';
+        // A standalone report opens at its peak, even after a TS scan.
+        if (r) draw(r);
+    }
+    const clear=()=>install();
+    function draw(r) {
+        current=r;
         report.hidden=true;
         el('arrival-buckets').replaceChildren();
+        el('arrival-window').textContent=el('arrival-metrics').textContent='';
         el('arrival-slider').oninput=null;
-        status.textContent='Open a UDP or RTP receiver report. Plain TS files do not record network arrivals.';
-    };
-    const draw=r=>{
-        current=r;
-        sync();
-        changed();
+        el('arrival-slider').removeAttribute('aria-valuetext');
+        if (!r) return;
         const {iat,timeline:{bins}}=r;
-        status.textContent=r.mode.toUpperCase()+' · '+r.accepted.toLocaleString()+' datagrams · '+
+        status.textContent=(pair?'Deck '+selector.value.toUpperCase()+' · ':'')+
+            r.mode.toUpperCase()+' · '+r.accepted.toLocaleString()+' datagrams · '+
             r.ts_packets.toLocaleString()+' TS packets'+(r.stop==='progress'?' · Partial capture':'');
         if (!bins.length || !iat.intervals) {
             status.textContent+=' · Need at least two timed arrivals to measure an interval.';
@@ -1767,15 +1795,34 @@ function mountArrivals(el,jobs,changed) {
             line.append(name,meter,n.toLocaleString());
             buckets.append(line);
         });
-    };
-    window.addEventListener('studio-arrival',({detail})=>{
-        if(typeof detail!=='string' || detail.length>65536) return;
-        try {
-            const r=readArrivalReport(detail);
+    }
+    window.addEventListener('studio-arrival-pair',({detail})=>{
+        const reports={};
+        for (const side of ['a','b']) {
+            const text=detail?.[side];
+            if (typeof text!=='string' || !text || text.length>65536) continue;
+            try {
+                const r=readArrivalReport(text);
+                if (r.sample_sha256) reports[side]=r;
+            } catch { /* A bad report on one receiver cannot invalidate the other. */ }
+        }
+        if (!reports.a && !reports.b) {
             clear();
-            draw(r);
+            if (detail?.a || detail?.b) status.textContent='Could not verify the receiver timing. The TS can still be inspected.';
+            return;
+        }
+        install(null,reports);
+        el('arrivals').open=true;
+    });
+    window.addEventListener('studio-arrival',({detail})=>{
+        if(typeof detail!=='string' || detail.length>65536) return clear();
+        try {
+            install(readArrivalReport(detail));
             el('arrivals').open=true;
-        } catch { status.textContent='Could not read the receiver timing. The TS can still be inspected.'; }
+        } catch {
+            clear();
+            status.textContent='Could not read the receiver timing. The TS can still be inspected.';
+        }
     });
     el('arrival-open').onclick=()=>input.click();
     el('arrival-clear').onclick=clear;
@@ -1789,7 +1836,7 @@ function mountArrivals(el,jobs,changed) {
         try {
             if (!file.size || file.size>4194304) throw Error();
             const text=await file.text();
-            if (attempt===generation) draw(readArrivalReport(text));
+            if (attempt===generation) install(readArrivalReport(text));
         } catch {
             if (attempt!==generation) return;
             report.hidden=true;
@@ -1802,9 +1849,11 @@ function mountArrivals(el,jobs,changed) {
 export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onReading=()=>{}, onTiming=()=>{}}={}) {
     const el=id=>document.getElementById('ts-'+id);
     const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
-    const arrivals=mountArrivals(el,jobs,()=>{
+    const arrivals=mountArrivals(el,jobs,side=>{
         unmark();
+        if(side)active=side;
         if(jobs[active]?.data)display();
+        update(position);
         onTiming();
     });
     const program=el('program'), stream=el('stream');

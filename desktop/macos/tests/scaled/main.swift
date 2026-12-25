@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import Foundation
 
+func frames24(_ count: Int) -> [Int] {
+    (0..<count).map { ($0 * 1_000_000 + 12) / 24 }
+}
+
 let tools = try VMAFJob.Tools.installed()
 if CommandLine.arguments[1] == "--direct" {
     let folder = URL(fileURLWithPath:CommandLine.arguments[2])
@@ -12,10 +16,16 @@ if CommandLine.arguments[1] == "--direct" {
     let direct = try read(nil), app = try read(Data("{}".utf8))
     let plan = app["working"] as! [String:Any]
     precondition(plan["kernel"] as? String == "identity")
-    for key in ["version","models","frames","alignment","source_sha256"] {
+    for key in ["version","models","frames","source_sha256"] {
         precondition((direct[key] as! NSObject).isEqual(app[key]))
     }
-    let pairs = (app["alignment"] as! [String:Any])["pairs"] as! [[Int]]
+    var alignment = app["alignment"] as! [String:Any]
+    let times = alignment.removeValue(forKey:"times_us") as! [[Int]]
+    precondition(times == [frames24(12),frames24(11)])
+    precondition((direct["alignment"] as! NSDictionary).isEqual(alignment))
+    let decks = plan["decks"] as! [[String:Any]]
+    precondition(decks.compactMap { $0["origin_us"] as? Int } == [0,0])
+    let pairs = alignment["pairs"] as! [[Int]]
     precondition(pairs.count == 11 && pairs.enumerated().allSatisfy { i,row in
         row[1] == i && row[0] == i + (i >= 5 ? 1 : 0)
     })
@@ -98,6 +108,11 @@ if CommandLine.arguments[1] == "--formats" {
     precondition(plan["scoring_format"] as? String == "yuv420p10le")
     precondition(plan["assumed709"] as? [Bool] == [false, false])
     precondition((hlg["frames"] as? [[String:Any]])?.count == 8)
+    let alignment = hlg["alignment"] as! [String:Any]
+    precondition(alignment["times_us"] as? [[Int]] == [
+        [0,16667,35000,51667,70000,86667,105000,121667],
+        [0,16667,33333,50000,66667,83333,100000,116667]
+    ])
     print("PASS variable-rate and 60 fps 10-bit HEVC MOV and AVC MP4 HLG base-layer code-value diagnostic")
     do {
         _ = try read("master.mp4","hlg.mov")
@@ -152,6 +167,7 @@ for pair in pairs {
 }
 if gap {
     precondition(count == 72 && pairs.contains(where: { $0[0] < 25 }) && pairs.contains(where: { $0[0] > 25 }))
+    precondition(alignment["times_us"] as? [[Int]] == [frames24(72),frames24(71)])
 }
 var malformed = parsed
 malformed.removeValue(forKey: "working")

@@ -7,13 +7,13 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0611';
-import { mountPreview, prepareActivity } from './preview.js?v=edit143';
-import { mountRatings, mountBlindReview, mountDelivery, savedPreview, ratingExchange } from './ratings.js?v=audio070';
-import { mountConsole, readout } from './console.js?v=audio070';
+import { mountPreview, prepareActivity } from './preview.js?v=studio0612';
+import { mountRatings, mountBlindReview, mountDelivery, savedPreview, ratingExchange } from './ratings.js?v=studio0612';
+import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio0612';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
-import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=audio070';
-import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport } from './transport.js?v=studio056';
-import { mountVmaf } from './quality.js?v=audio070';
+import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0612';
+import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport } from './transport.js?v=studio0612';
+import { mountVmaf } from './quality.js?v=studio0612';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -242,10 +242,40 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio069');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio0612');
     return renditionMetadata(file,signal);
 }});
-const desk = mountConsole({files, saveRows, stop: () => player.stop(),
+// Always navigate on the clock of the deck that owns the measurement.
+// A missing preview partner is a real review step, never a nearby scored pair.
+function seekTime(side,timeUs) {
+    const seq=result?.sequences[side];
+    if(!seq?.length || !Number.isFinite(timeUs) ||
+        timeUs<seq[0].timeUs-1 || timeUs>seq.at(-1).timeUs+1)return false;
+    let lo=0,hi=seq.length-1;
+    while(lo<hi){
+        const mid=(lo+hi)>>>1;
+        if(seq[mid].timeUs<timeUs)lo=mid+1;
+        else hi=mid;
+    }
+    const index=lo && timeUs-seq[lo-1].timeUs<=seq[lo].timeUs-timeUs?lo-1:lo;
+    player.stop();
+    if(!result.pairs.length){
+        if(result.side!==side)selectDeck(side);
+        visitSolo(index);
+    }else{
+        const field=side?'candidate':'reference';
+        const pair=result.pairs.findIndex(p=>p[field]===index);
+        if(pair>=0)visit(pair);
+        else{
+            if(!review)setReview(true);
+            reviewVisit(review.lookup[side][index],side);
+            if(gapStep && (player.view()===sides[1-side] || player.view()==='delta'))
+                player.changeMode(sides[side]);
+        }
+    }
+    return true;
+}
+const desk = mountConsole({seekTime, files, saveRows, stop: () => player.stop(),
     audioChanged:automatic=>{
         player.refreshLevels();
         if (!automatic && result) reportLine('report-sound',measuredAudio(result),'audio');
@@ -408,6 +438,7 @@ function sync() {
 function reset(message, help = '') {
     cancelPreviewStart();
     extraRun=null;
+    viewer.clear();
     vmaf.resetInline();
     dismissQuality();
     reportLine('report-sound',null);
@@ -843,6 +874,7 @@ function select(side, list, {remote=false,dropped=false,automatic=false}={}) {
     sync();
     if(valid && automatic && !remote && !$('auto-preview').checked) queueScannedPair();
     if (!valid) status('Choose one nonempty video per deck.', true);
+    else if (desktop && file?.name.endsWith(' (AV1 playback).mp4')) status('AV1 · Playing an H.264 copy. Preview readings use this copy. Encoding and VMAF use the original.');
     else if (isTransportPreview(file)) status('Temporary TS preview. Measurements describe this converted copy. Choose the original for VMAF or encoding.');
     else status(local ? 'Play or analyze the loaded clips.' :
         ready ? 'Keep this tab visible during analysis.' : 'Analyze one deck or add a second clip to compare.');
@@ -1514,6 +1546,20 @@ function sparse(samples, startUs, duration) {
 // path-based read API. Browser jobs retain the presentation-clock safeguards.
 const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
 if (desktop) {
+    $('live-pair').onchange=event=>{
+        const input=event.currentTarget, clips=Array.from(input.files);
+        const detail=input.arrivalReports || {a:'',b:''};
+        input.value='';
+        delete input.arrivalReports;
+        if (task || clips.length!==2 || clips.some(f=>!f.size)) return;
+        // A and B are two independently captured recordings, even if the
+        // programs happen to contain exactly the same TS packets.
+        $('span').value='';
+        select('a',[clips[0]]);
+        select('b',[clips[1]]);
+        window.dispatchEvent(new CustomEvent('studio-arrival-pair',{detail}));
+        void run(false,false);
+    };
     $('live-both').onchange=event=>{
         const input=event.currentTarget, file=input.files[0];
         input.value='';
@@ -1526,7 +1572,7 @@ if (desktop) {
         const key=$('tuner-'+detail.side);
         const active=detail.running===true;
         key.classList.toggle('on-air',active);
-        key.lastChild.textContent=active?'Live':'Tuner';
+        key.lastChild.textContent=active?(detail.packets?'Live':'Waiting'):'Tuner';
         const label=active?'Live · '+(Number(detail.bitrate)/1e6).toFixed(2)+' Mb/s · '+
             Number(detail.packets)+' packets':'Live tuner';
         key.title=label+' · Deck '+detail.side.toUpperCase();
@@ -1928,8 +1974,11 @@ async function writeReport(question,evidence,event,signal) {
     if (mode!=='local') return null;
     return desktop || nativeNotes?appleAnswer(question,facts,signal,style,instructions):browserAnswer(question,facts,signal,style,instructions);
 }
+function playbackProxy(side) {
+    return !!desktop && [localFiles[side],files[side]].some(f=>f?.name?.endsWith(' (AV1 playback).mp4'));
+}
 function readings() {
-    const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]));
+    const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]) || playbackProxy(k));
     return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:desk.timingFinding()?.text};
 }
 // Export allowlisted measurements, never an application snapshot. In particular,
@@ -3057,7 +3106,23 @@ function isTransportPreview(file) {
 }
 const selected = {a:null,b:null};
 const tsReport = mountTransport(() => player.stop());
-const vmaf = mountVmaf({desktop, selected, saveRows, onSummary:reportQuality,
+function clockOrigin(side,origin) {
+    const m=result?.metadata?.[side], first=result?.sequences[side]?.[0]?.timeUs;
+    if (!m || first==null) return null;
+    // The local FFmpeg preview and file score are both zeroed at the
+    // first picture. A trimmed preview keeps the deck's absolute times.
+    if (m.fileDecode || m.ts || m.queue || origin===0) return 0;
+    if (desktop && m.decoded && !m.scan?.active && !isTransportPreview(localFiles[sides[side]]))
+        return Number.isSafeInteger(origin) ? origin : null;
+    // With edited media, the element clock may use a different origin.
+    // Only bind the two clocks if the opening picture disambiguates them.
+    if (!result.starts?.[sides[side]] && !result.truncated?.[side] && !m.overview) {
+        if (Math.abs(first)<=1) return 0;
+        if (Number.isSafeInteger(origin) && Math.abs(first-origin)<=1) return origin;
+    }
+    return null;
+}
+const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
     localFiles:{get a(){return scoreFile('a');},get b(){return scoreFile('b');}},
     pendingVideo:()=>!desktop && sides.find(side=>packetOnly[side] && !localFiles[side]),
     hasScan: () => sides.some(side => scanMode(side)!=='off'),
@@ -3065,6 +3130,8 @@ const vmaf = mountVmaf({desktop, selected, saveRows, onSummary:reportQuality,
     match: (decks,signal) => compareWindows(decks,{a:0,b:0},signal,true),
     ready: () => !task && canScore(),
     pause: () => player.stop()});
+const viewer=mountGraphViewer({seekTime,stop:()=>player.stop(),read:()=>result,
+    traces:()=>[...vmaf.traces(),...signals.traces(),...desk.traces()]});
 function showTransportSummary() {
     const panel=$('ts-overview'), data=tsReport.summary();
     panel.replaceChildren();
@@ -3526,7 +3593,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio069');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio0612');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -3588,7 +3655,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         }
         return image;
     }
-    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio069',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio0612',import.meta.url),{type:'module'});
     async function pull(request) {
         let stop,timer;
         try {
@@ -3735,7 +3802,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
                 continue;
             }
         }
-        if (!fit && side === 'b' && scanMode('a') === scanMode('b') && starts.a === starts.b && files.a && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
+        if (!fit && !sides.some(playbackProxy) && side === 'b' && scanMode('a') === scanMode('b') && starts.a === starts.b && files.a && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
             display('placeholder', 'Checking for identical files…');
             identical = await sameBytes(files.a, files.b, signal);
             check(signal);
@@ -4257,6 +4324,8 @@ function visitSolo(index) {
         ' · No comparative score.');
     panel.putImageData(sample.image,0,0);
     player.drawSolo(side,sample,pos);
+    vmaf.track(side?null:sample.timeUs,side?sample.timeUs:null,false);
+    viewer.track(side?null:sample.timeUs,side?sample.timeUs:null,false);
     updateInstruments(pos);
 }
 function setReview(on) {
@@ -4321,7 +4390,9 @@ function reviewVisit(index,focus,recalling=false) {
     }
     const side=focus??(frames[0]?0:1);
     updateFieldTrace();
-    desk.gap(side,step.indices[side],recalling);
+    desk.gap(side,step.indices[side],recalling,step.indices);
+    vmaf.track(frames[0]?.timeUs??null,frames[1]?.timeUs??null,false);
+    viewer.track(frames[0]?.timeUs??null,frames[1]?.timeUs??null,false);
     player.draw(...frames,null,pos,true);
     wipe();
 }
@@ -4350,6 +4421,8 @@ function visit(index) {
     readout($('details'),'Pair ',n,' · B − A = ',[offset(left,right),10],
         ' · Hash distance ',[p.distance,2],' / 64 · Preview PSNR ',[psnr(p.mse),9]);
     player.draw(left,right,p,cursor);
+    vmaf.track(left.timeUs,right.timeUs);
+    viewer.track(left.timeUs,right.timeUs);
     updateInstruments(pos);
     wipe();
 }
@@ -4390,6 +4463,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
+        ...sides.map(k=>playbackProxy(k)?k.toUpperCase()+' · AV1 playback copy. Preview bytes and picture readings describe the H.264 copy. VMAF uses the original.':''),
         result.metadata?.[0]?.fileDecode ? 'Local file decode · Last picture duration estimated.' : '',
         result.metadata?.[0]?.disputedPairs ? 'Playback missed pictures. Pairs left unscored after the file check disagreed · '+result.metadata[0].disputedPairs+'.' : '',
         result.metadata?.[0]?.previousSamples ? 'Rechecked both files after missed browser updates. Kept all earlier pairs. Additional pictures on A and B · '+
@@ -5189,7 +5263,7 @@ function describeFeed() {
     show('feed-run',localSignal);
     display('feed-note',localSignal?
         'Send '+signal.toUpperCase()+' over '+name+' on this server only. Record 5 seconds into A and view packet timing. B stays loaded.':
-        desktop?'Open Tuner on either deck (⌘L for A), then choose '+name+' and the '+signal.toUpperCase()+' test signal.':
+        desktop?'Open Tuner (⌘L). For one '+name+' feed, select '+signal.toUpperCase()+' and choose Send & capture. To compare two local signals, choose Test A and B, then Compare captures.':
         'This page cannot open UDP sockets. Use the local container for one-click capture or run this sender on your computer.');
     $('feed-manual').open=!desktop && !localSignal;
     display('feed-how','Start a '+name+' receiver on '+address+':5000'+(multicast?' with interface 127.0.0.1':'')+
@@ -5550,21 +5624,29 @@ function mountMacTapes() {
                 delivery:active.includes('a') ? deliveryEditor?.snapshot() : undefined,
                 experiment:comparisonSnapshot() ? trial.snapshot() : null});
         },
-        prepare(json) {
+        prepare(json,copies={}) {
             if (waiting || task || result || sides.some(s=>files[s])) return false;
-            waiting=JSON.parse(json);
+            waiting={tape:JSON.parse(json),copies};
             return true;
         }
     });
     input.onchange=async()=>{
-        const tape=waiting;
+        const {tape,copies}=waiting || {};
         waiting=null;
         const items=Array.from(input.files);
         input.value='';
         if (!tape || task || result || sides.some(s=>files[s])) return;
         const {settings,decks,queue}=tape;
-        const source=queue?nativeQueueFiles(tape,items):
-            decks.map(d=>items.find(f=>f.name===d.side.toUpperCase()+'.'+d.ext && f.size===d.bytes));
+        // The verified tape and queue describe original bytes. A temporary
+        // copy has its own fixed slot name and size supplied by the Mac.
+        const member=(side,ext,bytes)=>{
+            const copy=Object.hasOwn(copies,side);
+            if (copy && ext!=='mp4') return;
+            const name=side.toUpperCase()+(copy?' (AV1 playback).mp4':'.'+ext);
+            return items.find(f=>f.name===name && f.size===(copy?copies[side]:bytes));
+        };
+        const source=queue?nativeQueueFiles(tape,items,member):
+            decks.map(d=>member(d.side,d.ext,d.bytes));
         if (!source || source.some(f=>!f) || items.length!==source.length) {
             status('Tape files changed. Open the original folder again.',true);
             return;
@@ -5577,7 +5659,8 @@ function mountMacTapes() {
             return;
         }
         const run=settings.run;
-        const safeLabel=d=>d.label.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128);
+        const safeLabel=d=>(copies[d.side]?'AV1 playback · ':'')+
+            d.label.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128);
         if (queue) {
             // Selecting A first clears native B slots on an empty window.
             select('b',source.slice(1));
@@ -6958,7 +7041,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio069');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio0612');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;

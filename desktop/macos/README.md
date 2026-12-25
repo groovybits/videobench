@@ -4,7 +4,7 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
-**VideoBench 0.6.11 · Mac build 22.11** · [Live tuner](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
+**VideoBench 0.6.12 · Mac build 22.12** · [Live tuner](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
 
 After comparing clips, choose **LLM AI 🧠 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 
@@ -30,11 +30,19 @@ Use **TapeDeck → Save review** to [resume this worker batch](../../tools/QUEUE
 
 ## Monitor a live transport stream
 
-Choose **Tuner** beside deck A or B, or **File → Live Tuner…** (⌘L). The sheet opens over the decks and pauses playback. A receiver starts only after you press **Start monitoring**, **Start capture** or **Send & capture**. Use authorized MPEG-TS network feeds. The tuner does not operate an RF antenna or scan channels.
+Choose **Tuner** beside deck A or B, or **File → Live Tuner…** (⌘L). The sheet pauses playback. Choose a bundled test below or listen to an MPEG-TS feed you have permission to receive.
 
 **Continuous** is the default. Each deck has its own receiver. Start A, select B in the sheet, and start a second feed on a different address or port. Both rates stay visible while you inspect either feed. **Back to decks** keeps active receivers running. The deck buttons show **Live** and their tooltips show TS bitrate and packet count. Reopen either tuner to see its graphs. **Stop & keep sample** finishes the selected monitor. **Discard** stops it without saving. Closing the window discards unsaved samples and stops both tuners.
 
-**Load deck A** or **Load deck B** replaces only that deck with the completed sample. **Load A+B** sends the same program to both decks. Both use the same playback copy. Loading a recording leaves the other tuner running. For two separate sources, stop and load each in turn. Live statistics show the received transport. Playback, picture comparison and detailed packet scans use completed recordings.
+**Load deck A** or **Load deck B** replaces only that deck and leaves the other tuner running. **Duplicate to both** loads one recording on both decks. **Compare captures** uses each tuner's own finished recording and starts picture analysis.
+
+### Compare two captures
+
+1. Start with both tuners idle and empty. Leave **SPTS** selected on both. Use **UDP** or **RTP** with two different local ports. The defaults are `127.0.0.1:5000` on A and `127.0.0.1:5001` on B.
+2. Choose **Test A and B**. Once both receivers are ready, the app sends each selected five-second signal on this Mac only. After about six seconds, both decks should show **READY**. For SPTS, check that each tuner reports all 2,261 packets matched.
+3. Choose **Compare captures**. The app uses Homebrew FFmpeg and FFprobe to prepare both recordings for playback. If you chose **MPTS**, select a program when prompted. Open **MPEG-TS → Network timing · IAT** and switch decks under **Receiver timing** to compare datagram arrivals.
+
+If the test is unavailable, use **Discard** on an empty listener. To keep a live feed, choose **Stop & keep sample**. Save any recordings you need with **Save TS…** before using **Clear** on each tuner.
 
 ### Try a bundled signal
 
@@ -48,10 +56,10 @@ Watch the live graph and packet count. The app compares the recorded bytes to th
 
 1. Choose **UDP** or **RTP**. Enter the local IPv4 address and port receiving the feed, such as `127.0.0.1:5000`. For a multicast group, enter the group and port in that field and this Mac’s interface IPv4 address in the field that appears. Use a port from 1024 through 65535.
 2. To restrict the sender, enter its IPv4 address and source port. Otherwise the first valid sender wins. The receiver expects complete 188-byte TS packets. RTP requires payload type 33 and keeps one SSRC.
-3. Choose **Start monitoring**. Continuous UDP/RTP uses one socket with no session deadline. The timeline scrolls across 30 seconds in 250 ms windows. The histogram, packet counts, continuity errors, TEI flags and RTP skips cover the whole session. The rate uses up to one second of complete TS windows.
+3. Choose **Listen only**. Continuous UDP/RTP uses one socket with no session deadline. The timeline scrolls across 30 seconds in 250 ms windows. The histogram, packet counts, continuity errors, TEI flags and RTP skips cover the whole session. The rate uses up to one second of complete TS windows.
 4. Hover to read an interval. Click to hold it until it scrolls off, or choose **Latest** to follow. A blank interval means there was no timing measurement. A skipped RTP sequence number can still arrive late. Socket timing includes buffering and scheduling. Kernel drops are unknown.
 5. **Stop & keep sample** retains up to the latest 32 MiB of whole accepted datagrams. Earlier bytes roll out of memory. **Save TS…** writes the retained packets to a new local file. **Inspect packets** works even without playable video. Playback requires a decodable keyframe, FFmpeg and FFprobe.
-6. For a matched timing report, select **Timed**, set 1–30 seconds and choose **Start capture**. These recordings stop at the requested duration, 32 MiB or the [receiver input limits](../../tools/transport-iat/README.md). Use **Save TS…** and **Save IAT…** before replacing the sample. In **MPEG-TS**, scan the saved TS and choose **Network timing · IAT → Open IAT report** to [find packet arrival windows](../../transport/README.md#network-timing). A rolling sample cannot be paired with session-wide timing.
+6. For a matched timing report, select **Timed**, set 1–30 seconds and choose **Timed receive only**. These recordings stop at the requested duration, 32 MiB or the [receiver input limits](../../tools/transport-iat/README.md). Use **Save TS…** and **Save IAT…** before replacing the sample. In **MPEG-TS**, scan the saved TS and choose **Network timing · IAT → Open IAT report** to [find packet arrival windows](../../transport/README.md#network-timing). A rolling sample cannot be paired with session-wide timing.
 
 For **HLS**, **RTSP** or **SRT**, enter a [supported stream address](../../tools/live-sample/README.md). Continuous mode shows delivery rate, PID count, packets, continuity errors and TEI flags as data arrives. These protocols do not expose per-datagram arrival timing. Stop verifies a recent clip of up to 30 seconds and 32 MiB. End of stream, a disconnect, timeouts or a failed check can end reception. **Retry once** allows one fresh attempt before media arrives. A timed capture can also retry after a disconnect. Attempts stay separate. After an SRT timeout, **First recording kept** identifies the original verified clip.
 
@@ -80,6 +88,12 @@ If this Mac cannot decode that copy, you can choose a temporary H.264 preview. T
 The **MPEG-TS** tab now graphs the original recording automatically after selection. **Scan A** or **Scan B** reads packets alone and also works with video the Mac cannot play. Select a program or PID to inspect its traffic without changing playback. The graphs use complete packets and mark a partial final packet separately.
 
 In the web player use a playable MP4 for A/B playback or open a TS to graph the packets directly. **Streams → Open transport report** on both platforms still reads a report from the [recorded transport reader](../../transport/README.md). Use the original TS files to verify that report. A program copy does not include the source packet counters or cue data.
+
+## Open an AV1 MP4
+
+Use **Choose file** on A or **Choose files** on B to open a local AV1 MP4. If this Mac cannot decode it, the app uses Homebrew FFmpeg and FFprobe to make a temporary H.264 playback copy and verify the picture and audio timestamps. The original and the copy can each be up to 256 MiB.
+
+When the filename ends in **(AV1 playback).mp4**, playback and **Analyze** preview measurements use the H.264 copy. **Run VMAF** scores the original AV1 file when it meets the [scoring requirements](#matched-vmaf). **Encode** also reads the original. Keep it in place and unchanged while you work.
 
 ## Make a quick copy
 
