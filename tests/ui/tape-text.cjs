@@ -1,6 +1,6 @@
 // The same TS bytes go through the shelf and a file picker. No reports.
 const assert=require('node:assert/strict');
-const {writeFileSync}=require('node:fs');
+const {readFileSync,writeFileSync}=require('node:fs');
 const {gunzipSync}=require('node:zlib');
 const {execFileSync}=require('node:child_process');
 const {dirname}=require('node:path');
@@ -54,6 +54,79 @@ require('./local-player.cjs')(async(p,file)=>{
     }));
     await q('text-show').selectOption('b');
     assert(await q('text-overlay').isHidden());
+    // Export the second that starts at A's first flash, with B half a
+    // second late. The monitor selection must never authorize an export.
+    await q('text-show').selectOption('a');
+    await click('tab-report');
+    const save=async id=>{
+        const [download]=await Promise.all([p.waitForEvent('download'),click(id)]);
+        return download.path();
+    };
+    const original=readFileSync(await save('download'));
+    await click('copy-open');
+    const burn=q('copy-captions');
+    assert.equal(await burn.inputValue(),'');
+    assert.match(await burn.innerText(),/A .*888[\s\S]*B .*888/);
+    await q('copy-cursor').check();
+    await q('copy-length').selectOption('1');
+    await expect('copy-info',/30 pictures · 1\.000 s.*00:01\.000/);
+    const preview=()=>q('copy-screen').evaluate(canvas=>canvas.toDataURL());
+    const plain=await preview();
+    await burn.selectOption('a');
+    assert.notEqual(await preview(),plain);
+    await burn.selectOption('b');
+    assert.equal(await preview(),plain);
+    const size=p.viewportSize();
+    await p.setViewportSize({width:320,height:568});
+    assert(await q('copy-review').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await p.setViewportSize(size);
+    if (process.env.VIDEOBENCH_WEBKIT!=='1' || await q('copy-build').isEnabled()) {
+        assert(await q('copy-build').isEnabled(),await text('copy-status'));
+        const sample=async()=>{
+            await click('copy-build');
+            await q('copy-save').waitFor({timeout:40000});
+            const path=await save('copy-save');
+            const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams',path]));
+            assert.equal(streams.length,1);
+            assert.equal(streams[0].codec_name,'h264');
+            assert.equal(Number(streams[0].nb_frames),30);
+            assert.equal(Number(streams[0].duration),1);
+            return execFileSync('ffmpeg',['-nostdin','-v','error','-i',path,'-vf',
+                'scale=320:180:flags=area,crop=320:120:0:0,format=gray','-f','rawvideo','pipe:1'],{maxBuffer:2000000});
+        };
+        const late=await sample();
+        await burn.selectOption('');
+        assert.equal(await q('copy-save').getAttribute('href'),null);
+        const off=await sample(), pixels=320*120;
+        assert.equal(late.length,30*pixels);
+        const changes=Array.from({length:30},(_,frame)=>late.subarray(frame*pixels,(frame+1)*pixels)
+            .reduce((n,v,j)=>n+(Math.abs(v-off[frame*pixels+j])>60),0));
+        assert(Math.max(...changes.slice(0,15))<10 && Math.min(...changes.slice(15))>10,changes.join(','));
+        console.log('PASS 30 decoded pictures, B burn-in starts on picture 16, silent H.264 only');
+    }
+    await burn.selectOption('a');
+    await q('copy-view').selectOption('b');
+    assert.equal(await burn.inputValue(),'');
+    assert.equal(await burn.locator('option[value=a]').count(),0);
+    await burn.selectOption('b');
+    await click('copy-close');
+    await click('copy-open');
+    assert.equal(await burn.inputValue(),'');
+    // Simulate a service replacement while the modal is open.
+    await burn.selectOption('a');
+    await q('text-service-a').evaluate(el=>{
+        el.value='CC1';
+        el.dispatchEvent(new Event('change'));
+    });
+    assert(await q('copy-review').isHidden());
+    assert.equal(await burn.inputValue(),'');
+    assert.equal(await q('copy-screen').evaluate(c=>c.width),1);
+    assert.deepEqual(readFileSync(await save('download')),original);
+    await click('tab-ts');
+    await click('ts-tab-captions');
+    assert.equal(await q('text-show').inputValue(),'a');
+    await q('text-service-a').selectOption('TTX-258-888');
+    await q('text-show').selectOption('b');
     await line(/1\.500 s/).click();
     await q('text-overlay').waitFor();
     await q('text-show').selectOption('');
@@ -90,7 +163,7 @@ require('./local-player.cjs')(async(p,file)=>{
     assert.equal(await text('text-lines'),'');
     // Simulate the Mac original-file grant. A playable copy would have
     // dropped the two teletext services. Split a packet at each boundary.
-    await p.evaluate(async()=>{
+    const nativeView=await p.evaluateHandle(async()=>{
         const {mountTapeText}=await import('./tape-text.js?v=studio077');
         const sample=await import('./demo-teletext.js');
         const raw=await new Response(new Blob([Uint8Array.from(atob(sample.default),x=>x.charCodeAt(0))])
@@ -113,10 +186,22 @@ require('./local-player.cjs')(async(p,file)=>{
                 {demo:true});
         }
         document.querySelector('#tab-ts').click();
+        return view;
     });
     await click('ts-tab-captions');
     for(const k of 'ab') await ready(k,'TTX-258-888');
     await click('text-next');
     await expect('text-diff',/Start \+500 ms/);
+    // Feed different clocks to the two decks. Missing, cleared, interrupted
+    // and out-of-range B pictures never borrow A's text or a previous cue.
+    const visible=await nativeView.evaluate(view=>{
+        const canvas=document.createElement('canvas'), b=view.reviewOverlay('b');
+        const check=timeUs=>b.render(canvas,[{timeUs:1000000},timeUs==null?null:{timeUs}]);
+        const states=[null,1000000,1500000,2700000,4900000,5000000,5100000,9000000].map(check);
+        document.getElementById('text-service-b').value='S1';
+        return [...states,check(1500000),view.reviewOverlay('b').render(canvas,[null,{timeUs:1500000}])];
+    });
+    assert.deepEqual(visible,[false,false,true,false,true,false,true,false,false,true]);
+    await nativeView.dispose();
     console.log('PASS direct caption and teletext selection, timing, interruption, recovery and multiplex program change on two decks.');
 },'empty');

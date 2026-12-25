@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // One reader per tape. The graph inspector can change its PID independently.
-// Keep text in this view only, out of snapshots, scores and the model context.
+// Only a deliberate review burn-in can copy text. Keep it out of snapshots,
+// scores and the model context.
 const sides=['a','b'];
 const el=id=>document.getElementById('text-'+id);
 const seconds=t=>(t/90000).toFixed(3)+' s';
@@ -13,6 +14,11 @@ function after(rows,t) {
         else hi=mid;
     }
     return lo;
+}
+const pictureTicks=us=>us==null?null:Math.round(us*9/100);
+function cueAt(track,end,t) {
+    if (!track || t==null || t>end) return null;
+    return track.cues[after(track.cues,t)-1];
 }
 
 function draw(canvas,track,cue,overlay) {
@@ -143,7 +149,7 @@ export function compareServices(a,b) {
     });
 }
 
-export function mountTapeText({native,seek,selectProgram,stop}) {
+export function mountTapeText({native,seek,selectProgram,stop,onTracksChanged}) {
     const root=document.getElementById('tape-text'),jobs={},times=[null,null];
     const show=el('show'), screen=el('overlay');
     let rows=[], readings=new Map(), pos=-1, page=0, painted=null, manual=false, linkedPicture=false;
@@ -151,10 +157,19 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
     const program=k=>el('program-'+k);
     const track=k=>jobs[k]?.tracks?.find(t=>t.id===service(k).value);
     const error=(k,msg)=>{el('issues-'+k).textContent=msg;};
-    function at(i,t) {
-        const k=sides[i], cues=track(k)?.cues;
-        if (!cues || t==null || t>jobs[k].end) return null;
-        return cues[after(cues,t)-1];
+    // Bind one selected service to its own deck. Never read the live overlay,
+    // transcript cursor or the elapsed clock of the exported excerpt.
+    function reviewOverlay(k) {
+        const job=jobs[k], selected=track(k), i=sides.indexOf(k);
+        if (!job?.linked || !selected?.cues.some(c=>c.text && !c.issue)) return null;
+        const label=selected.kind==='teletext'?'Page '+selected.page+' · PID '+selected.pid:selected.label;
+        return {label,render(canvas,frames) {
+            if (jobs[k]!==job || track(k)!==selected || !job.linked) return false;
+            const cue=cueAt(selected,job.end,pictureTicks(frames[i]?.timeUs));
+            if (!cue?.text || cue.issue) return false;
+            draw(canvas,selected,cue,true);
+            return true;
+        }};
     }
     const write=(k,s)=>{el('status-'+k).textContent=s;};
     const pageSize=10;
@@ -203,7 +218,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             el('diff').textContent='';
             return;
         }
-        const active=times.map((t,i)=>at(i,t));
+        const active=sides.map((k,i)=>cueAt(track(k),jobs[k]?.end,times[i]));
         const current=rows[pos];
         if (!manual || !current) {
             const match=active.map(cue=>cue?rowsByCue.get(cue):-1);
@@ -291,7 +306,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             for (const value of [item.a,item.b,item.note]) row.insertCell().textContent=value;
         }
     }
-    function rebuild() {
+    function rebuild(changed) {
         const selected=show.value;
         show.replaceChildren(new Option('Off',''));
         root.hidden=!jobs.a && !jobs.b;
@@ -331,6 +346,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
         rendered=null;
         pos=-1;
         paint();
+        onTracksChanged?.(changed);
     }
     function scan(k,choice,skip=0,linked=false) {
         const job=jobs[k];
@@ -348,7 +364,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
         error(k,'');
         service(k).replaceChildren();
         service(k).hidden=true;
-        rebuild();
+        rebuild(k);
         if (!choice) { write(k,'Choose the video program on tape '+k.toUpperCase()+'.');return; }
         const {file,head,size,shift}=job.source;
         const option=choice.program+':'+choice.pid;
@@ -361,7 +377,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             job.worker=null;
             job.tracks=[];
             write(k,msg);
-            rebuild();
+            rebuild(k);
         }
         try {
             worker=job.worker=new Worker(new URL('./text-worker.js?v=studio074',import.meta.url),{type:'module'});
@@ -403,7 +419,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
                     write(k,'No readable captions or teletext found.');
                     error(k,warnings.join(' · '));
                 }
-                rebuild();
+                rebuild(k);
             };
             worker.postMessage({file,head,size,track:{...choice,skip,shift}});
         } catch {done('Could not start the local text reader.');}
@@ -426,7 +442,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
         if (!source) {
             delivery();
             el('delivery').open=false;
-            return rebuild();
+            return rebuild(k);
         }
         const {choices}=source;
         jobs[k]={source,demo};
@@ -436,7 +452,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
         for (const c of choices) picker.add(new Option('P'+c.program+(c.pid?' · Video '+c.pid:''),c.program+':'+c.pid));
         picker.disabled=choices.length<2;
         picker.onchange=()=>follow?selectProgram(k,picker.value):select(k,picker.value,0,false);
-        service(k).onchange=rebuild;
+        service(k).onchange=()=>rebuild(k);
         el('layout-'+k).ontoggle=()=>{
             if (el('layout-'+k).open && track(k)) draw(el('page-'+k),track(k),jobs[k].shown,false);
         };
@@ -450,8 +466,8 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
         scan(k,job.source.choices.find(c=>c.program+':'+c.pid===value),skip,linked);
     }
     function trackClock(a,b) {
-        times[0]=a==null?null:Math.round(a*9/100);
-        times[1]=b==null?null:Math.round(b*9/100);
+        times[0]=pictureTicks(a);
+        times[1]=pictureTicks(b);
         manual=false;
         linkedPicture=a!=null || b!=null;
         if (rows.length) {
@@ -460,5 +476,5 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             paint();
         }
     }
-    return {load,select,track:trackClock};
+    return {load,select,track:trackClock,reviewOverlay};
 }

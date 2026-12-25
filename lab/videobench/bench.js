@@ -3256,6 +3256,7 @@ async function afterMeasurement(data,inspect,previous=null) {
 const pageDemos=new WeakSet();
 const tapeText=mountTapeText({
     native:desktop,stop:()=>player.stop(),
+    onTracksChanged:k=>reviewCopy.textChanged(k),
     seek:(side,timeUs)=>!task && seekTime(side,timeUs),
     selectProgram:(side,value)=>{
         const deck=$('ts-video-'+side);
@@ -5512,7 +5513,7 @@ function reviewWindow(data,start,seconds) {
 }
 // Do not copy monitor pixels. Compose from the original preview pictures
 // into a separate canvas, leaving wipe, cursor, CSV and scoring untouched.
-function copyPainter(canvas,first,{mode,split,shape,crop,includeScores}) {
+function copyPainter(canvas,first,{mode,split,shape,crop,includeScores,overlay}) {
     const sample=first.frames.find(Boolean).image;
     const portrait=shape==='tall' || (shape==='auto' && sample.height>sample.width);
     canvas.width=shape==='square'?960:portrait?720:1280;
@@ -5529,7 +5530,15 @@ function copyPainter(canvas,first,{mode,split,shape,crop,includeScores}) {
     // Position the split within the visible area even after center cropping.
     const cut=Math.max(0,x)+Math.min(w,pw)*split/100;
     const ratio=(cut-x)*100/pw;
-    return ({frames:[a,b],lines,paired})=>{
+    // Lay out the selected service over the visible picture, including when
+    // a vertical crop would cut away the original caption positions.
+    const text=overlay && document.createElement('canvas');
+    if (text) {
+        text.width=Math.min(w,pw);
+        text.height=Math.min(zone,ph);
+    }
+    return ({frames,lines,paired})=>{
+        const [a,b]=frames;
         pen.fillStyle='#050b0f';pen.fillRect(0,0,w,h);
         // A single-deck export must never substitute the other deck's picture.
         const missing=(mode==='a' && !a) || (mode==='b' && !b);
@@ -5547,6 +5556,7 @@ function copyPainter(canvas,first,{mode,split,shape,crop,includeScores}) {
                 pen.fillStyle='#f4fafb';
                 pen.fillRect(Math.round(cut)-1,Math.max(0,y),2,Math.min(ph,zone));
             }
+            if (overlay?.render(text,frames)) pen.drawImage(text,Math.max(0,x),Math.max(0,y));
         }
         const label=view==='wipe'?'A '+split+'% / B '+(100-split)+'%':view==='delta'?'DIFFERENCE ×8':view.toUpperCase();
         pen.fillStyle='#0b1b23';pen.fillRect(0,zone,w,h-zone);
@@ -5565,9 +5575,26 @@ function mountReviewCopy() {
     const canvas=$('copy-screen'), progress=$('copy-progress'), close=$('copy-close');
     const shape=$('copy-shape'), view=$('copy-view'), length=$('copy-length');
     const split=$('copy-split'), scores=$('copy-scores'), fit=$('copy-fit');
-    const remember=$('copy-remember');
-    const controls=[start,shape,view,length,split,scores,fit,remember];
+    const remember=$('copy-remember'), captions=$('copy-captions');
+    const controls=[start,shape,view,length,split,scores,fit,remember,captions];
+    const overlays=new Map();
     let job, prepared, draft;
+    // Explicit consent is for this dialog and service only. The monitor
+    // selection and the seven saved settings never enable a burn-in.
+    function textOptions(selected='') {
+        overlays.clear();
+        captions.replaceChildren(new Option('Off',''));
+        const only=view.value==='wipe' ? (split.value==='0'?'b':split.value==='100'?'a':null) : view.value;
+        for (const k of sides) {
+            if (sides.includes(only) && only!==k) continue;
+            const overlay=tapeText.reviewOverlay(k);
+            if (!overlay) continue;
+            overlays.set(k,overlay);
+            captions.add(new Option(k.toUpperCase()+' · '+overlay.label,k));
+        }
+        captions.parentElement.hidden=!overlays.size;
+        if (overlays.has(selected)) captions.value=selected;
+    }
     // Keep only bounded controls. No rendered pictures, output URLs or text
     // belong in the draft, even when a saved tape has been edited.
     function valid(d) {
@@ -5594,6 +5621,8 @@ function mountReviewCopy() {
         job?.abort();
         job=null;
         prepared=null;
+        overlays.clear();
+        captions.replaceChildren(new Option('Off',''));
         clearFile();
         canvas.width=canvas.height=1;
         if (dialog.open) dialog.close();
@@ -5611,7 +5640,8 @@ function mountReviewCopy() {
         $('copy-balance').hidden=view.value!=='wipe';
         display('copy-percent',ratio+'% / '+(100-ratio)+'%');
         const paint=copyPainter(canvas,first,{
-            mode:view.value,split:ratio,shape:shape.value,crop:fit.value==='crop',includeScores:scores.checked
+            mode:view.value,split:ratio,shape:shape.value,crop:fit.value==='crop',includeScores:scores.checked,
+            overlay:overlays.get(captions.value)
         });
         paint(first);
         prepared={data:result,events,endUs,paint,includeScores:scores.checked};
@@ -5635,10 +5665,12 @@ function mountReviewCopy() {
         fit.value=draft?.fit ?? 'fit';
         length.value=draft?.length ?? '120';
         split.value=draft?.split ?? $('split').value;
+        textOptions();
         prepare();
         dialog.showModal();
     };
     for (const control of controls) control.oninput=()=>{
+        if (control===view || control===split) textOptions(control===view?'':captions.value);
         updateDraft();
         if (control!==remember) prepare();
     };
@@ -5685,6 +5717,11 @@ function mountReviewCopy() {
     };
     return {
         reset(){draft=undefined;resetCopy();},
+        textChanged(k){
+            if (!dialog.open) return;
+            if (captions.value===k) return resetCopy();
+            textOptions(captions.value);
+        },
         snapshot:()=>draft,
         restore(values){if (valid(values)) draft=values;}
     };
