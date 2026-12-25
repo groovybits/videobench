@@ -16,6 +16,17 @@ require('./local-player.cjs')(async player=>{
     await p.route(/^https?:/,r=>{issues.push(r.request().url());return r.abort();});
     await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>{window.saved=t;}}}));
     const file=pathToFileURL(path.resolve(__dirname,'../../tools/share.html')).href;
+    // Inspect the actual labels drawn by this page, even when a browser
+    // dithers a fresh raster of the same chart. Leave drawing unchanged.
+    await p.addInitScript(()=>{
+        const proto=CanvasRenderingContext2D.prototype;
+        const draw=proto.fillText;
+        window.drawn=[];
+        proto.fillText=function(text,...args){
+            window.drawn.push(String(text));
+            return draw.call(this,text,...args);
+        };
+    });
     await p.goto(file);
     const q=id=>p.locator('#'+id);
     p.setDefaultTimeout(6000);
@@ -24,7 +35,27 @@ require('./local-player.cjs')(async player=>{
         await q('copyLink').click();
         return await p.evaluate(()=>window.saved);
     };
+    const labels=()=>p.evaluate(()=>window.drawn.splice(0));
+    const metadata=png=>{
+        // Compare every non-pixel chunk, including any text or EXIF.
+        const out=[];
+        for(let i=8;i<png.length;){
+            const end=i+12+png.readUInt32BE(i);
+            assert(end<=png.length);
+            if(png.toString('ascii',i+4,i+8)!=='IDAT')out.push(png.subarray(i,end));
+            i=end;
+        }
+        return out;
+    };
+    const chart=async()=>{
+        const href=await q('download').getAttribute('href');
+        assert.match(href,/^data:image\/png;base64,/);
+        return Buffer.from(href.split(',')[1],'base64');
+    };
     const example=await readLink();
+    const expectedLabels=await labels();
+    assert(expectedLabels.includes('Matched preview pairs'));
+    const expectedMeta=metadata(await chart());
     assert.match(await q('post').inputValue(),/Quick test card.*#signals/);
     const checkWidth=async width=>{
         await p.setViewportSize({width,height:900});
@@ -38,6 +69,9 @@ require('./local-player.cjs')(async player=>{
     await load(data);
     await q('name').filter({hasText:'Your comparison'}).waitFor();
     assert.equal(await readLink(),example);
+    const expectedChart=await chart();
+    assert.deepEqual(await labels(),expectedLabels);
+    assert.deepEqual(metadata(expectedChart),expectedMeta);
     assert.match(await q('summary').innerText(),/23 matched preview pairs.+-125 to 0 ms/);
     await q('post').fill('What changed?');
     await q('recreate').check();await q('includeResult').check();
@@ -48,6 +82,7 @@ require('./local-player.cjs')(async player=>{
     assert.match(link,/^https:\/\/ensomnia\.net\/lab\/share\/#v1\.23\.-125000\.0\.0\.[0-9.-]+$/);
     await q('copyPost').click();
     const post=await p.evaluate(()=>window.saved);
+    assert((await chart()).equals(expectedChart),'A private draft or media link changed the PNG');
     assert(post.includes(media) && post.includes(link) && post.includes('What changed?') && !post.includes('private-project'));
     await q('media').fill('https://example.org/tape?X-Amz-Signature=example');
     assert(await q('copyPost').isDisabled() && !(await q('post').inputValue()).includes(media));
@@ -99,12 +134,15 @@ require('./local-player.cjs')(async player=>{
     await p.evaluate(()=>{navigator.clipboard.writeText=async t=>{window.saved=t;};});
     const d=p.waitForEvent('download');await q('download').click();
     const bytes=fs.readFileSync(await (await d).path());
+    assert(bytes.equals(expectedChart),'The delivered PNG differed from the measurements-only chart');
     assert.equal(bytes.readUInt32BE(16),1200);
     assert.equal(bytes.readUInt32BE(20),675);
     if(process.env.POST_SHOT)fs.writeFileSync(process.env.POST_SHOT+'card.png',bytes);
     await p.goto(file+new URL(link).hash);
     await q('readonly').waitFor();
     assert(await q('editor').isHidden());
+    assert.deepEqual(await labels(),expectedLabels);
+    assert.deepEqual(metadata(await chart()),expectedMeta);
     assert.equal(await readLink(),example);
     assert.equal(await q('media').inputValue(),'');
     await p.goto(file+'#v1.99.1.2.0.1');
@@ -114,6 +152,7 @@ require('./local-player.cjs')(async player=>{
     assert(await q('result').isHidden());
     await load(Buffer.from(data.toString().replace(/,0,0,0,0,0,0,0,0\r\n/,',1,0,0,1,0,0,0,1\r\n')));
     await q('warnings').waitFor();
+    assert(!(await chart()).equals(expectedChart),'A changed measurement warning should change the chart');
     assert.match(await q('warnings').innerText(),/Capture warning on A.*Partial preview on B.*Truncated on B/);
     assert.deepEqual(issues,[]);
     console.log('PASS local paired CSV, PNG, social draft, private link separation, chart round trip and warning flags');
