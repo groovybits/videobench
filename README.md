@@ -16,7 +16,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 For your own test, load the original in A and the copy in B. Or use **Record → Balanced → Record A → B** on a supported clip. Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md).
 
-In **0.8.0**, open **Advanced settings · Broadcast & streaming** under **Record** for [more presets and delivery formats](ENCODER-PLAN.md#delivery-editor). If B already holds a clip, save any work you want to keep before choosing **Replace B**. Check measurements in **Report** and open **Ratings** to score a copy or compare two encodes blind.
+In **0.9.0**, open **Advanced settings · Broadcast & streaming** under **Record** for [more presets and delivery formats](ENCODER-PLAN.md#delivery-editor). If B already holds a clip, save any work you want to keep before choosing **Replace B**. Check measurements in **Report** and open **Ratings** to score a copy or compare two encodes blind.
 
 ## Choose a way to run it
 
@@ -57,7 +57,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-**Ensomnia Labs · Perception Studio** · [Player 0.8.0](CHANGELOG.md#perception-studio-080) · [Suite 0.8.0](INSTALL.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
+**Ensomnia Labs · Perception Studio** · [Player 0.9.0](CHANGELOG.md#perception-studio-090) · [Suite 0.9.0](INSTALL.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
 
 <details>
 <summary>Player guide and technical references</summary>

@@ -39,7 +39,7 @@ Open a pull request against main. Describe the visible effect, include a short r
 | [HTTPS loader](lab/videobench/feed.js) | Bounded worker requests and HLS parsing |
 | [FFmpeg panel](lab/videobench/quality.js) | Filter graph generation and local report validation |
 | [Rust adapter](matcher/web.rs) | Bounded buffers and WebAssembly entry points |
-| [FrameAlign sources](matcher/framealign-0.8.0/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/aff706153600bcc8daf0aade6c818380ceebbe5b) for this build |
+| [FrameAlign sources](matcher/framealign-0.9.0/) | [Pinned Rust source](https://github.com/groovybits/framealign/tree/0e2e001a548ebdace6b487485e00451835781580) for this build |
 | [Tests](tests/) | Generated media, URL policy, browser controls and native scoring |
 
 The [corresponding source bundle](lab/videobench/engine/source.zip) combines `matcher/` with the two JavaScript files and notices from [engine/](lab/videobench/engine/). Its [build notes](matcher/README.md) explain how to replace the matcher independently. Keep algorithm development in the upstream Rust project so the CLI, FFmpeg and browser can share improvements.

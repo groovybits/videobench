@@ -1,6 +1,6 @@
 # Install Perception Studio
 
-**0.8.0** · Download the [suite archive](https://github.com/groovybits/videobench/releases/tag/suite-v0.8.0), unpack it and run ./start from the top folder.
+**0.9.0** · Download the [suite archive](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0), unpack it and run ./start from the top folder.
 
 For a quick look, [open the player](https://ensomnia.net/lab/videobench/), choose **Test Signals → Run reel**, then **Play**. Local clips stay on your device.
 
@@ -10,7 +10,7 @@ For a local install, download the source from one [numbered suite release](https
 python3 -IB tools/suite.py --list
 ```
 
-[VideoBench 0.8.0](CHANGELOG.md#perception-studio-080) can encode a selected progressive MPEG-TS program in the browser. Load the recording into A, choose its video PID and select **Record A → B**. The browser preview is silent. For a compatible H.264 program, the MP4 can keep a time-aligned AAC-LC track. The completion message identifies the audio PID or explains why the copy has video only. Keep the original for [transport analysis](ANALYZERS.md#choose-a-transport-program). For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). For a second check on a short completed recording, [run native regional recovery](RELEASE.md#recover-pairs-in-completed-files).
+[VideoBench 0.9.0](CHANGELOG.md#perception-studio-090) can encode a selected progressive MPEG-TS program in the browser. Load the recording into A, choose its video PID and select **Record A → B**. The browser preview is silent. For a compatible H.264 program, the MP4 can keep a time-aligned AAC-LC track. The completion message identifies the audio PID or explains why the copy has video only. Keep the original for [transport analysis](ANALYZERS.md#choose-a-transport-program). For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). For a second check on a short completed recording, [run native regional recovery](RELEASE.md#recover-pairs-in-completed-files).
 
 The player and the Mac app use the same interface. TapeDeck keeps recordings and experiments. FrameAlign matches pictures and reports gaps. FFmpeg PHAlign sends corresponding pictures to filters. Use the [upgrade and restore steps](#upgrade-the-player-and-reopen-an-experiment) if you already have saved tapes.
 
@@ -117,7 +117,7 @@ To inspect an export in the browser, choose **TapeDeck → Open folder…** or *
 
 ### Create a Rust library
 
-Install [TapeDeck 0.8.0](https://github.com/groovybits/tapedeck/tree/a2449aca3ff28c8049db5038940c8eb241106e73) with a current Rust toolchain on macOS or Linux. The first build needs internet access. The commands below use the TapeDeck revision pinned by this release and a new local install directory. The manifest key for the library is `gallery`.
+Install [TapeDeck 0.9.0](https://github.com/groovybits/tapedeck/tree/e8544dcaf04afdc8bd14fa01b80012889cb44e7b) with a current Rust toolchain on macOS or Linux. The first build needs internet access. The commands below use the TapeDeck revision pinned by this release and a new local install directory. The manifest key for the library is `gallery`.
 
 ```sh
 rev=$(python3 -c 'import json; print(json.load(open("suite.json"))["components"]["gallery"]["revision"])')
@@ -142,8 +142,8 @@ Local storage works without a cloud account. The player has no bucket sign-in or
 
 For a two-encode experiment, [save both encodes](tools/QUEUE-TAPE.md#keep-a-full-file-vmaf-measurement-with-a-pair), then switch B and check each saved score and rating in **Report**. Use **Save active only** to prepare a measured pair for each variant. Add the original files to the library in the same order and use `tapedeck record` for each pair. Keep the **new** tape ID printed after the last recording step. Earlier IDs still refer to their original revisions.
 
-1. For a new local test service, follow [the isolated MinIO setup](https://github.com/groovybits/tapedeck/blob/a2449aca3ff28c8049db5038940c8eb241106e73/docs/native-storage.md#optional-development-minio) from the **TapeDeck** checkout. Its default S3 API is `http://127.0.0.1:19070`. Keep the new volume separate from any existing archive. Skip this step if you already have a private S3 endpoint.
-2. Create a private bucket and dedicated client account with your storage administrator’s tools. Follow [the destination settings](https://github.com/groovybits/tapedeck/blob/a2449aca3ff28c8049db5038940c8eb241106e73/docs/native-storage.md#configure-the-destination) to supply the endpoint, bucket, region and client credentials to the CLI. Keep keys out of the player, tape folders and shell commands.
+1. For a new local test service, follow [the isolated MinIO setup](https://github.com/groovybits/tapedeck/blob/e8544dcaf04afdc8bd14fa01b80012889cb44e7b/docs/native-storage.md#optional-development-minio) from the **TapeDeck** checkout. Its default S3 API is `http://127.0.0.1:19070`. Keep the new volume separate from any existing archive. Skip this step if you already have a private S3 endpoint.
+2. Create a private bucket and dedicated client account with your storage administrator’s tools. Follow [the destination settings](https://github.com/groovybits/tapedeck/blob/e8544dcaf04afdc8bd14fa01b80012889cb44e7b/docs/native-storage.md#configure-the-destination) to supply the endpoint, bucket, region and client credentials to the CLI. Keep keys out of the player, tape folders and shell commands.
 3. In the terminal where you set `STUDIO`, set `TAPE_ID` to the 64-character `id` printed by `add` or `tapedeck list "$STUDIO/library"`. Keep that ID and the chosen prefix (`studio/experiments` below). Save a copy, restore into a separate library and verify it before relying on the backup.
 
 ```sh
@@ -161,7 +161,7 @@ tapedeck check-store studio/experiments
 tapedeck backup "$STUDIO/library" "$TAPE_ID" studio/experiments "$STUDIO/verified-copy"
 ```
 
-For a reviewed program and its encodes, save both the source and queue tapes. Export each outlet decision and keep the link folders and IDs separately. After restoring the tapes and importing the decisions, run `source-check` for each rendition. The [program recovery guide](https://github.com/groovybits/tapedeck/blob/a2449aca3ff28c8049db5038940c8eb241106e73/docs/recover-program.md) covers the commands. Packet evidence stays with the original program.
+For a reviewed program and its encodes, save both the source and queue tapes. Export each outlet decision and keep the link folders and IDs separately. After restoring the tapes and importing the decisions, run `source-check` for each rendition. The [program recovery guide](https://github.com/groovybits/tapedeck/blob/e8544dcaf04afdc8bd14fa01b80012889cb44e7b/docs/recover-program.md) covers the commands. Packet evidence stays with the original program.
 
 ## Upgrade the player and reopen an experiment
 
@@ -208,7 +208,7 @@ python3 desktop/macos/scripts/package-app.py
 open desktop/macos/build/VideoBench.app
 ```
 
-The locally signed universal app and `VideoBench-macOS.zip` are in `desktop/macos/build/`. The 0.8.0 uses build 24.0. To encode locally, install Homebrew FFmpeg with the required encoders. [Check the delivery options](ENCODER-PLAN.md#delivery-editor) before loading a new copy into B.
+The locally signed universal app and `VideoBench-macOS.zip` are in `desktop/macos/build/`. The 0.9.0 uses build 25.0. To encode locally, install Homebrew FFmpeg with the required encoders. [Check the delivery options](ENCODER-PLAN.md#delivery-editor) before loading a new copy into B.
 
 ## Add command-line analysis
 

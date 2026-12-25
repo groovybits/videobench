@@ -82,6 +82,11 @@ async function run(){
     await page.goto(url+'#avc-preview');
     await version(baseline,previous);
     // Adapted from tests/ui/experiment.cjs. Choose the real two-rate encoder.
+    // The 0.8.0 player can start a fourth comparison on its own when B
+    // is recorded. This fixture runs exactly the three explicit comparisons.
+    await q('options-open').click();
+    await q('auto-preview').uncheck();
+    await q('options-close').click();
     await q('avc-control').check();
     for(const side of ['a','b']) await q(side).setInputFiles(file(side+'.mp4'));
     await q('compare').click();

@@ -1,14 +1,14 @@
 # Perception Studio · Release roadmap
 
-**Perception Studio 0.8.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Perception Studio 0.9.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.8.0](CHANGELOG.md#perception-studio-080)** · [Try the web player](https://ensomnia.net/lab/videobench/). Record a camera take, compare two encodes and reopen each copy with its own review. [Read the release notes](RELEASE-NOTES.md).
+**[VideoBench 0.9.0](CHANGELOG.md#perception-studio-090)** · [Try the web player](https://ensomnia.net/lab/videobench/). Check a recording before starting, verify the output and retry without losing the existing comparison. [Read the release notes](RELEASE-NOTES.md).
 
 ## Steps to 0.9.0
 
-The next suite release focuses on recording, playback and export. The numbered steps below are player updates. A link to the change log means that step has landed in source. The [current suite download](https://github.com/groovybits/videobench/releases/tag/suite-v0.8.0) stays at 0.8.0 until the combined release.
+The [0.9.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0) combines these five player updates.
 
 | VideoBench | What to try | Progress |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ The next suite release focuses on recording, playback and export. The numbered s
 | 0.8.4 | Review interlaced and heavily compressed pictures. Count wrong, missing and lost pairs separately and preserve real gaps. | [Changes](CHANGELOG.md#videobench-084--perception-studio-080) |
 | 0.8.5 | Cancel and retry a recording. Switch encodes, reopen the right audio, captions, ratings and VMAF, and check receiver recovery. | [Changes](CHANGELOG.md#videobench-085--perception-studio-080) |
 
-**0.9.0** · Repeat the recording and playback checks on the web, Mac, command line and containers where supported. Verify report explanations against measured results. Check downloads, packages and the hosted player against one release manifest.
+**Next up** · Follow the checklist below for setup, sharing and recovery. [Check the release manifest](suite.json) to see which versions belong together.
 
 ## Steps to 1.0.0
 
@@ -530,7 +530,7 @@ See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable ex
 
 ## After stable
 
-The [road to 1.0.0](#road-to-100) covers saved experiments, transport conversion, station rehearsal and recovery. The [store checklist](STORE-READINESS.md) records the earlier iOS assessment. No store submission is scheduled.
+The [road to 1.0.0](#road-to-100) covers the video lab, saved experiments and recovery. Station rehearsal follows 1.0.0. The [store checklist](STORE-READINESS.md) records the earlier iOS assessment. No store submission is scheduled.
 
 ### Optional local model research
 

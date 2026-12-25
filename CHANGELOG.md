@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## Perception Studio 0.9.0
+
+- Record a supported copy, check the result and reopen a two-encode experiment. Includes the five 0.8.1–0.8.5 player changes and a matching set of native tools. [See the release notes](RELEASE-NOTES.md).
+
 ## VideoBench 0.8.5 · Perception Studio 0.8.0
 
 - Stop a two-copy recording and retry with the same settings. Check both original decks, the comparison and its rating before the retry.
