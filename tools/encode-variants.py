@@ -166,13 +166,21 @@ def check_aac(*, timeout=300):
         raise argparse.ArgumentTypeError('The requested AAC encoder is unavailable.')
 
 
+def source_rate(source):
+    try:
+        return Fraction(source['r_frame_rate'])
+    except (ValueError, ZeroDivisionError):
+        # FFprobe reports 0/0 for a rate it cannot determine.
+        return Fraction(0)
+
+
 def output_window(item, source):
     # A CFR conversion rounds the end of the selected interval to a frame boundary.
     duration = source['window_duration_us']
     if not item.fps:
         # A missing picture at the trim boundary can leave the last encoded
         # sample ending before the requested cut. Do not extend its soundtrack.
-        rate = Fraction(source['r_frame_rate'])
+        rate = source_rate(source)
         if rate > 0:
             duration = min(duration, source['window_pts_us'][-1] + round(1_000_000 / rate))
         return duration
@@ -244,6 +252,14 @@ def window_filter(start, seconds, *, rebase=True):
     return chain
 
 
+def audio_language(stream):
+    # Carry just the MP4 language code. Never import arbitrary stream metadata.
+    value = stream.get('tags', {}).get('language', '')
+    if re.fullmatch(r'[a-zA-Z]{3}', value) and value.lower() != 'und':
+        return value.lower()
+    return None
+
+
 def measure(path, seconds, start=0, *, cache=None):
     # Cache only the clock and metadata. Keep this cache inside one batch.
     select = window_filter(start, seconds, rebase=False)
@@ -255,10 +271,10 @@ def measure(path, seconds, start=0, *, cache=None):
                           '-show_entries', 'stream=codec_name,profile,level,has_b_frames,pix_fmt,width,height,time_base,'
                           'start_time,duration,nb_frames,avg_frame_rate,r_frame_rate', '-of', 'json', str(path)).stdout)
     stream = data['streams'][0]
-    audio = json.loads(run('ffprobe', '-v', 'error', *INPUT, '-select_streams', 'a:0',
-                           '-show_entries', 'stream=codec_name,sample_rate,channels,start_time,duration,bit_rate',
-                           '-of', 'json', str(path)).stdout)['streams']
-    sound = audio[0] if audio else {}
+    fields = 'stream=codec_type,codec_name,sample_rate,channels,start_time,duration,bit_rate:stream_tags=language'
+    tracks = json.loads(run('ffprobe', '-v', 'error', *INPUT, '-show_entries', fields,
+                            '-of', 'json', str(path)).stdout)['streams']
+    sound = next((track for track in tracks if track.get('codec_type') == 'audio'), {})
     # Decode through the same trim as the encoder. One integer per picture, with
     # one extra to detect overflow, even for late starts and variable frame rates.
     ticks = run('ffmpeg', '-nostdin', '-v', 'error', '-xerror', *INPUT, '-i', str(path),
@@ -275,6 +291,10 @@ def measure(path, seconds, start=0, *, cache=None):
         return (t * num * 1_000_000 + den // 2) // den
     first = int(ticks[0])
     stamps = [us(int(t) - first) for t in ticks]
+    # Compare the original ticks before rounding the display clock to µs.
+    step = int(ticks[1]) - first if len(ticks) > 1 else 0
+    if not all(int(t) == first + i * step for i, t in enumerate(ticks)):
+        step = 0
     if any(a >= b for a, b in zip(stamps, stamps[1:])):
         raise ValueError('Expected video with increasing presentation times.')
     duration = micros(stream['duration'])
@@ -292,6 +312,13 @@ def measure(path, seconds, start=0, *, cache=None):
                 audio_start_us=micros(sound['start_time']) if 'start_time' in sound else None,
                 audio_duration_us=micros(sound['duration']) if 'duration' in sound else None,
                 measured_audio_kbps=int(sound['bit_rate']) / 1000 if 'bit_rate' in sound else None)
+    if step:
+        info['window_tick_step'] = step
+    subtitles = sum(track.get('codec_type') == 'subtitle' for track in tracks)
+    if subtitles:
+        info['separate_subtitle_tracks'] = subtitles
+    if language := audio_language(sound):
+        info['audio_language'] = language
     if cache is not None:
         cache[key] = info
     return info
@@ -311,7 +338,7 @@ def source_packet_duration(master):
     # Some FFmpeg builds leave the last MP4 sample at zero duration after
     # setpts. This shortens the video by one picture and rejects valid AAC.
     # Only supply a duration for a complete, proven constant-rate grid.
-    rate = Fraction(master['r_frame_rate'])
+    rate = source_rate(master)
     pts = master['window_pts_us']
     if not 1 <= rate <= 240 or len(pts) < 2:
         return []
@@ -326,6 +353,20 @@ def source_packet_duration(master):
     return ['-bsf:v', f'setts=pts=PTS:dts=DTS:duration={ticks.numerator}']
 
 
+def resample_filter(fps, master):
+    # FFmpeg's fps filter can move embedded caption data to the preceding
+    # frame even at 1:1. Keep original picture timing only on a proven grid.
+    if not fps:
+        return ''
+    rate = Fraction(fps)
+    if (rate == source_rate(master)
+            and master.get('window_tick_step', 0) * Fraction(master['time_base']) * rate == 1
+            and master['window_pictures'] == len(master['window_pts_us'])
+            and source_packet_duration(master)):
+        return ''
+    return f'fps=fps={fps}:round=near'
+
+
 def audio_options(spec, master):
     if not spec.audio_kbps:
         return ['-an']
@@ -335,7 +376,9 @@ def audio_options(spec, master):
     begin = master['first_pts_us'] + master['window_start_us']
     end = begin + output_window(spec, master)
     chain = f'atrim=start={begin}us:end={end}us,asetpts=PTS-({begin}/1000000)/TB'
-    return ['-map', '0:a:0', '-map_metadata:s:a', '-1', '-af', chain, '-c:a', 'aac',
+    language = master.get('audio_language')
+    tag = ['-metadata:s:a:0', 'language=' + language] if language else []
+    return ['-map', '0:a:0', '-map_metadata:s:a', '-1', *tag, '-af', chain, '-c:a', 'aac',
             '-b:a', f'{spec.audio_kbps}k', '-threads:a', '1']
 
 
@@ -386,8 +429,12 @@ def encode_receipt(spec, master, output, start, seconds):
     require(all(type(n) is int and n > 0 for n in (output['width'], output['height']))
             and (output['width'], output['height']) == size, 'Output dimensions')
     scale = f'scale={spec.width}:{spec.height}:flags=lanczos' if spec.width else ''
-    fps = f'fps=fps={spec.fps}:round=near' if spec.fps else ''
     window = window_filter(start, seconds)
+    # An explicit fps filter is valid on a matching grid too. Describe what
+    # actually ran, checking any request to pass through the source clock.
+    fps = f'fps=fps={spec.fps}:round=near' if spec.fps else ''
+    if fps and ','.join(filter(None, (window, scale))) in argv:
+        fps = resample_filter(spec.fps, master)
     option('-vf', ','.join(filter(None, (window, fps, scale))))
     dimensions = f"{output['width']}x{output['height']}"
     add('Size', dimensions if scale else 'Source size', scale or 'No scaling', dimensions)
@@ -402,6 +449,7 @@ def encode_receipt(spec, master, output, start, seconds):
     if spec.fps:
         rate = Fraction(spec.fps)
         require(Fraction(average) == rate, 'Output frame rate')
+        require(bool(fps) or same, 'Unchanged source clock')
         require(all(abs(stamp * rate.numerator - i * 1_000_000 * rate.denominator) <= rate.numerator
                     for i, stamp in enumerate(clock)), 'Output frame timestamps')
     else:
@@ -422,6 +470,9 @@ def encode_receipt(spec, master, output, start, seconds):
         ' '.join(filter(None, limits)) or 'Encoder defaults', observed, 'info')
     require(output['audio_codec'] == ('aac' if spec.audio_kbps else None), 'Output audio track')
     if spec.audio_kbps:
+        language = master.get('audio_language')
+        require(output.get('audio_language') == language, 'Audio language')
+        option('-metadata:s:a:0', f'language={language}' if language else None)
         if (not output['audio_sample_rate'] or not output['audio_duration_us']
                 or output['audio_start_us'] is None or output['audio_start_us'] + output['audio_duration_us']
                 > output['duration_us'] + 1_000_000 // output['audio_sample_rate'] + 2):
@@ -456,6 +507,8 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
                     start_seconds=start_seconds, seconds=seconds, audio=any(s.audio_kbps for s in specs),
                     source=measured or measure(source, seconds, start_seconds), variants=[])
     check_formats(specs, manifest['source'])
+    if manifest['source'].get('separate_subtitle_tracks'):
+        print('Separate subtitle tracks will be omitted. Keep the original for subtitle review.')
     directory.mkdir(mode=0o700)
     for index, spec in enumerate(specs, 1):
         gop, b_frames = spec.max_gop, spec.max_b_frames
@@ -472,8 +525,9 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
         encoder_args = (['-x265-params', 'pools=none:frame-threads=1', '-tag:v', 'hvc1'] if hevc else [])
         master = manifest['source']
         filters = select
-        if spec.fps:
-            filters += f',fps=fps={spec.fps}:round=near'
+        fps = resample_filter(spec.fps, master)
+        if fps:
+            filters += ',' + fps
         if spec.width:
             filters += f',scale={spec.width}:{spec.height}:flags=lanczos'
         argv = ['ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-n', '-xerror',
@@ -481,8 +535,8 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
                 *INPUT, '-i', '{master}', '-map', '0:V:0', *audio_options(spec, master), '-sn', '-dn',
                 '-map_metadata', '-1', '-map_metadata:s:v', '-1', '-map_chapters', '-1',
                 '-vf', filters, '-fps_mode', 'passthrough',
-                '-enc_time_base:v', 'filter' if spec.fps else 'demux',
-                *(['-frames:v', str(MAX_PICTURES + 1)] if spec.fps else source_packet_duration(master)),
+                '-enc_time_base:v', 'filter' if fps else 'demux',
+                *(['-frames:v', str(MAX_PICTURES + 1)] if fps else source_packet_duration(master)),
                 '-c:v', spec.codec, '-threads:v', '1', '-pix_fmt', spec.pixel_format,
                 *encoder_args,
                 *rate_args, '-preset', spec.preset, *(['-g', str(gop)] if gop else []),

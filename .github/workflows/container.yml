@@ -75,6 +75,7 @@ jobs:
             -v "$PWD/tests/queue:/app/tests/queue:ro" --entrypoint /bin/sh \
             localhost/ensomnia-videobench:local -ec '
               /bin/sh /opt/live/receiver.sh package --help
+              python3 -IB tests/queue/stream_language.py
               python3 -IB tests/queue/delivery_sources.py
               python3 -IB tests/queue/delivery_playlist.py
               python3 -IB tests/queue/package_delivery.py'

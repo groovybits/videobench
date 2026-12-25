@@ -56,7 +56,7 @@ def probe(path, *args):
 def inspect(path, slot):
     fields = ('codec_name,codec_type,width,height,pix_fmt,field_order,time_base,avg_frame_rate,'
               'color_transfer,profile,channels,sample_rate,extradata')
-    streams = probe(path, '-show_entries', 'stream=' + fields, '-show_data')['streams']
+    streams = probe(path, '-show_entries', 'stream=' + fields + ':stream_tags=language', '-show_data')['streams']
     video = streams[0]
     require(len(streams) in (1, 2) and video['codec_name'] == 'h264'
             and video['pix_fmt'] == 'yuv420p' and video['field_order'] == 'progressive'
@@ -72,15 +72,19 @@ def inspect(path, slot):
                 and track['sample_rate'] in ('44100', '48000') and track['channels'] in (1, 2),
                 'Choose AAC-LC at 44.1 or 48 kHz, mono or stereo.')
         codecs += ',mp4a.40.2'
-        sound = (track['sample_rate'], track['channels'])
+        sound = (track['sample_rate'], track['channels'], sources['avc'].audio_language(track))
     row = dict(id=slot, width=video['width'], height=video['height'], fps=video['avg_frame_rate'],
                codecs=codecs, audio=sound is not None)
     return row, sound, [Fraction(s['time_base']) for s in streams]
 
 
-def packets(path, bases, shift=0):
+def packets(path, bases, shift=0, language=None):
     data = probe(path, '-read_intervals', f'%+#{MAX_PACKETS + 1}',
-                 '-show_entries', 'packet=stream_index,pts,dts,flags:packet_side_data=')
+                 '-show_entries', 'packet=stream_index,pts,dts,flags:packet_side_data='
+                                  ':stream=codec_type:stream_tags=language')
+    if len(bases) > 1:
+        tags = [sources['avc'].audio_language(s) for s in data['streams'] if s['codec_type'] == 'audio']
+        require(tags == [language], 'Audio language changed during packaging.')
     require(0 < len(data['packets']) <= MAX_PACKETS, 'Use 1–100,000 packets per variant.')
     tracks = [[] for _ in bases]
     for packet in data['packets']:
@@ -101,11 +105,13 @@ def check_copy(original, output):
                 'A packet, keyframe or timestamp changed during packaging.')
 
 
-def remux(folder, path, slot, seconds):
+def remux(folder, path, slot, seconds, language):
     (folder / slot).mkdir()
     copy = ['-map', '0:v:0', '-map', '0:a:0?', '-codec', 'copy', '-bsf:v', 'h264_mp4toannexb',
             '-map_metadata', '-1', '-map_chapters', '-1', '-avoid_negative_ts', 'disabled',
             '-output_ts_offset', str(SHIFT), '-muxdelay', '0']
+    if language:
+        copy.extend(['-metadata:s:a:0', 'language=' + language])
     subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-nostdin', '-n', '-copyts', *LOCAL, *MOV,
                     '-i', path, *copy, '-f', 'mpegts', slot + '.ts', *copy, '-f', 'hls',
                     '-hls_time', str(seconds), '-hls_playlist_type', 'vod', '-hls_segment_type', 'mpegts',
@@ -114,13 +120,13 @@ def remux(folder, path, slot, seconds):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=180)
 
 
-def verify(folder, slot, original):
+def verify(folder, slot, original, language):
     bases = [Fraction(1, CLOCK)] * len(original)
-    check_copy(original, packets(folder / (slot + '.ts'), bases))
+    check_copy(original, packets(folder / (slot + '.ts'), bases, language=language))
     combined = [[] for _ in bases]
     switches = []
     for path in sorted((folder / slot).glob('seg-*.ts')):
-        part = packets(path, bases)
+        part = packets(path, bases, language=language)
         for track, chunk in zip(combined, part):
             track.extend(chunk)
         # EXTINF can agree even when audio packets cross different segment
@@ -155,7 +161,8 @@ def package(args):
                 require(fingerprint(row['path'], copy) == {k: row[k] for k in ('bytes', 'sha256')},
                         'A source changed while packaging.')
             variant, audio, bases = inspect(path, slot)
-            original = packets(path, bases, SHIFT)
+            language = audio[2] if audio else None
+            original = packets(path, bases, SHIFT, language)
             # A single FRAME-RATE for the ladder must describe actual playback,
             # even when the encoder inherited a variable-rate phone recording.
             fps = Fraction(variant['fps'])
@@ -163,10 +170,10 @@ def package(args):
             require(1 <= fps <= 240 and all(abs(t - pictures[0] - round(i * CLOCK / fps)) <= 1
                                            for i, t in enumerate(pictures)),
                     f'{slot} needs a constant frame rate. Set the same fps on every recipe.')
-            remux(folder, path, slot, args.segment_seconds)
-            switches = verify(folder, slot, original)
+            remux(folder, path, slot, args.segment_seconds, language)
+            switches = verify(folder, slot, original, language)
             require(reference is None or reference == (audio, switches),
-                    f'{slot} does not switch cleanly. Match frame rate, GOP, B-frames and AAC settings.')
+                    f'{slot} does not switch cleanly. Match frame rate, GOP, B-frames, AAC settings and audio language.')
             reference = (audio, switches)
             variants.append(dict(**variant, transport=slot + '.ts', pictures=len(original[0]),
                                  audio_packets=len(original[1]) if audio else 0))

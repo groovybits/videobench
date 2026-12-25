@@ -96,6 +96,12 @@ ffmpeg -nostdin -n -protocol_whitelist file -copyts -i VB01/index.m3u8 \
   -map 0:v:0 -map '0:a:0?' -c copy -muxdelay 0 -mpegts_copyts 1 recovered.ts
 ```
 
+### Check language and captions
+
+With AAC enabled, VideoBench keeps the first audio track’s three-letter language code in the MP4, continuous TS and each HLS segment. If the language is unknown, it stays unspecified. The packager checks that all renditions carry the same audio language. File titles and custom handler names stay out of the output.
+
+For embedded captions, leave the frame rate at **Source** when possible. Selecting a rate that already matches every picture and the end of the clip also keeps the original timing. Changing the frame rate can move captions. Check the words, start times and clear times with the [service comparison tool](../transport/CAPTION-DELIVERY.md). Separate subtitle tracks are omitted. Keep the broadcast recording for teletext and cue checks.
+
 ### If switching is unavailable
 
 - Keep one source window and the same fixed frame rate, keyframe spacing, B-frame settings and sound layout across the set. A two-second target waits for a keyframe. If there is just one segment, shorten the GOP or use a longer clip.
