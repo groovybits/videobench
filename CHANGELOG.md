@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.7.10 · Perception Studio 0.7.0
+
+- Keep the H.264 transport stream and [review its pictures on B](ENCODER-PLAN.md#delivery-editor). Mac saves the TS and checks an MP4 stream copy. In the browser, prepare a local FFmpeg command and load the finished MP4. This path supports progressive 8-bit 4:2:0 AVC with AAC or no audio.
+- In **Report → Annotated MP4**, opt in to saving your review controls with an A/B tape. A matching comparison restores framing, duration, wipe position, picture mode, start choice and score display. Keep exported movies separately.
+- When a camera or shared screen disconnects, review any usable partial clip before loading it. No data or lost permission leaves the existing deck unchanged.
+- On the [comparison card](https://ensomnia.net/lab/share/), **Writing help** can suggest a question if the browser already has an on-device model. Review the draft before copying it. The prompt contains the matched pair count and two clock differences. Links and draft text stay out of the prompt.
+
 ## VideoBench 0.7.9 · Perception Studio 0.7.0
 
 - Open **Cadence → Review repeats** after comparing short excerpts with different steady frame rates. See how often a sample from the slower tape corresponds to more than one on the faster tape.
