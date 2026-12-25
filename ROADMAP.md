@@ -4,7 +4,7 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.12](CHANGELOG.md#videobench-0712--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Compare two renditions from one delivery on A and B. The packaged suite stays at 0.7.0.
+**[VideoBench 0.7.13](CHANGELOG.md#videobench-0713--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Review a camera recording after tapping Stop and load it on either deck. The packaged suite stays at 0.7.0.
 
 ## What remains for 0.8.0
 
@@ -99,6 +99,10 @@ Choose one tape for sound and either tape for captions or teletext in [Annotated
 ### VideoBench 0.7.12 · Review a delivery
 
 [Package the finished encodes](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) as HLS and individual MPEG-TS files in one pass. Use **TapeDeck → Open delivery** to check the local streams against their receipt and load a rendition on either tape. [HEVC export review](ENCODER-PLAN.md#delivery-editor) is also available for compatible players.
+
+### VideoBench 0.7.13 · Use a camera recording
+
+Tuner checks WebM timing even when the browser defers the first frame. Tap **Stop** and choose **Use recording** for the selected deck. If the preview fails, retry or save the clip locally.
 
 <a id="available-now"></a>
 
