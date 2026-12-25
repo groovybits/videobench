@@ -62,6 +62,26 @@ def check_browser(spec, player=None, asset=None):
             raise ValueError('Browser matcher notice differs from source.zip')
 
 
+def check_tag(spec, tag):
+    """Only a newly tagged, coordinated commit may pass the release gate."""
+    version = spec['version']
+    require(release_stage(version) and spec['stage'] == release_stage(version), 'Invalid release stage')
+    require(tag == spec['tag'] == 'suite-v' + version, 'Pushed tag differs from manifest')
+    series = '.'.join(version.split('.')[:2])
+    refs = git(ROOT, 'branch', '--remotes', '--contains', 'HEAD', '--format=%(refname)').splitlines()
+    require('refs/remotes/origin/main' in refs or f'refs/remotes/origin/release/{series}' in refs,
+            f'Tagged commit must be on main or release/{series}')
+
+
+def promote_latest(version, latest):
+    """Do not displace a newer stable release with an older patch or prerelease."""
+    require(release_stage(version), 'Invalid suite version')
+    current = re.fullmatch(r'suite-v([0-9]+\.[0-9]+\.[0-9]+)', latest)
+    require(current, 'Latest is not a stable suite tag')
+    return (release_stage(version) == 'stable' and
+            tuple(map(int, version.split('.'))) > tuple(map(int, current[1].split('.'))))
+
+
 def check(remote):
     spec = json.loads((ROOT / 'suite.json').read_text())
     tag = spec['tag']
@@ -74,7 +94,8 @@ def check(remote):
             'Incorrect release URL')
     require(json.loads((ROOT / 'package.json').read_text())['version'] == version, 'Incorrect package version')
     workflow = (ROOT / '.github/workflows/suite.yml').read_text()
-    require(f"tags: ['{tag}']" in workflow, 'Release workflow must trigger on the exact suite tag')
+    require("tags: ['suite-v*']" in workflow and '--check-tag "$GITHUB_REF_NAME"' in workflow,
+            'Release workflow must verify the pushed suite tag against the manifest')
     html = (ROOT / 'lab/videobench/index.html').read_text()
     player = player_version(html.encode())
     require(spec['release'] in html and '"softwareVersion":"' + player + '"' in html, 'Incorrect web version')
@@ -141,8 +162,15 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--remote', action='store_true', help='Check public tags via GitHub HTTPS')
     mode.add_argument('--list', action='store_true', help='Display the release manifest without checking installations')
+    mode.add_argument('--check-tag', metavar='TAG', help='Check the manifest and remote branch ancestry offline')
+    mode.add_argument('--latest-tag', metavar='TAG', help='Print whether this release should replace Latest')
     args = parser.parse_args()
-    if args.list:
+    if args.check_tag is not None:
+        check_tag(json.loads((ROOT / 'suite.json').read_text()), args.check_tag)
+    elif args.latest_tag is not None:
+        version = json.loads((ROOT / 'suite.json').read_text())['version']
+        print(str(promote_latest(version, args.latest_tag)).lower())
+    elif args.list:
         spec = json.loads((ROOT / 'suite.json').read_text())
         members = repositories(spec['version'])
         require(set(spec['components']) == set(members) == set(NAMES), 'Incomplete release set')

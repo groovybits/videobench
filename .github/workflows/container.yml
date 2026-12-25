@@ -1,15 +1,36 @@
 name: VideoBench container
 on:
   push:
-    branches: [main]
-    # Rerun the full gate when its workflow or capture test is repaired.
-    # Numbered tags are promoted separately by suite.yml.
-    paths: ['suite.json', 'tests/ui/presentation-race.cjs', '.github/workflows/container.yml']
+    branches: [main, 'release/*']
+    paths: &container_paths
+      - 'suite.json'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'compose*.yaml'
+      - 'lab/**'
+      - 'tools/serve.py'
+      - 'tools/verify.py'
+      - 'tools/*queue*.py'
+      - 'tools/encode-variants.py'
+      - 'tools/framealign-lab'
+      - 'tools/udp_signal.py'
+      - 'tools/live-sample/**'
+      - 'tools/transport-iat/**'
+      - 'tools/worker-panel/**'
+      - 'tools/*deploy_zip.py'
+      - 'tools/*suite*.py'
+      - 'tests/queue/**'
+      - 'tests/ui/presentation-race.cjs'
+      - '.github/workflows/container.yml'
+      - '.github/workflows/suite.yml'
+  pull_request:
+    branches: [main, 'release/*']
+    paths: *container_paths
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: videobench-edge
+  group: videobench-container-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -28,6 +49,7 @@ jobs:
         run: |
           python3 -B tools/verify.py
           python3 -B tools/test_deploy_zip.py
+          (cd tools && python3 -B -m unittest test_suite_members test_release_sync)
       - name: Test presentation timing and capture retries
         run: node tests/ui/presentation-race.cjs
       - name: Test local queue
@@ -64,7 +86,11 @@ jobs:
         run: docker compose down
   publish:
     needs: test
-    if: github.repository == 'groovybits/videobench' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'groovybits/videobench' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      !github.event.deleted &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
     permissions:
       contents: read
       packages: write
@@ -79,11 +105,18 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE: ghcr.io/groovybits/videobench
         run: |
+          set -eu
+          tags=(--tag "$IMAGE:sha-$GITHUB_SHA")
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            tags+=(--tag "$IMAGE:edge")
+          else
+            [[ "$GITHUB_REF_NAME" =~ ^release/[0-9]+\.[0-9]+$ ]]
+          fi
           docker buildx create --use --driver docker-container
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
           docker buildx build --platform linux/amd64,linux/arm64 --push \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --build-arg "VIDEOBENCH_REVISION=$GITHUB_SHA" \
-            --tag "$IMAGE:sha-$GITHUB_SHA" --tag "$IMAGE:edge" .
+            "${tags[@]}" .
           docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA"
