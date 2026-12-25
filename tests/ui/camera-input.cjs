@@ -25,7 +25,7 @@ async function run() {
             return route.fulfill({path});
         });
         await page.addInitScript(apple=>{
-            const test=window.fixture={calls:[],streams:[],deny:true,webm:!apple && !location.hash,clips:[]};
+            const test=window.fixture={calls:[],streams:[],deny:true,webm:!apple && location.hash!=='#mp4',clips:[]};
             const supports=MediaRecorder.isTypeSupported.bind(MediaRecorder);
             MediaRecorder.isTypeSupported=mime=>(!test.webm || mime.startsWith('video/webm')) && supports(mime);
             const url=URL.createObjectURL.bind(URL);
@@ -209,55 +209,74 @@ async function run() {
         await allReleased();
         // Simulate a portrait phone that waits for Play before loadeddata.
         // Check the visible tap targets before Playwright can scroll them.
-        await page.setViewportSize({width:320,height:568});
-        await page.goto(origin+'/videobench/index.html?mobile#phone');
-        await page.evaluate(()=>{
-            fixture.deny=false;
-            fixture.portrait=true;
-            document.getElementById('camera-video').addEventListener('loadeddata',e=>{
-                if (!e.target.srcObject) e.stopImmediatePropagation();
-            },true);
-        });
-        const tapVisible=async id=>{
-            const bounds=await q(id).evaluate(el=>{
-                const {left,top,right,bottom}=el.getBoundingClientRect();
-                const hit=document.elementFromPoint((left+right)/2,(top+bottom)/2);
-                return {left,top,right,bottom,visible:left>=0 && top>=0 && right<=innerWidth &&
-                    bottom<=innerHeight && el.contains(hit) && !el.disabled};
-            });
-            assert(bounds.visible,id+' '+JSON.stringify(bounds));
-        };
-        await click('tuner-b');
-        await q('camera-source').selectOption('environment');
-        await q('camera-preview').tap();
-        await q('camera-record').tap();
-        await page.waitForTimeout(1450);
-        await tapVisible('camera-stop');
-        await q('camera-stop').tap();
-        const usable=()=>page.waitForFunction(()=>!document.getElementById('camera-load').disabled);
-        await usable();
-        assert.equal(await text('camera-load'),'Use recording on B');
-        for (const [width,height] of [[320,568],[667,320],[390,664]]) {
-            await page.setViewportSize({width,height});
-            await tapVisible('camera-load');
+        for (const format of (apple?['mp4']:['mp4','webm'])) {
+            await page.setViewportSize({width:320,height:568});
+            const webm=format==='webm';
+            // A hash-only navigation would reuse the previous document and recorder.
+            await page.goto(origin+'/videobench/index.html?mobile='+format);
+            await page.evaluate(webm=>{
+                fixture.webm=webm;
+                fixture.deny=false;
+                fixture.portrait=true;
+                document.getElementById('camera-video').addEventListener('loadeddata',e=>{
+                    if (!e.target.srcObject) e.stopImmediatePropagation();
+                },true);
+            },webm);
+            const tapVisible=async id=>{
+                const bounds=await q(id).evaluate(el=>{
+                    const {left,top,right,bottom}=el.getBoundingClientRect();
+                    const hit=document.elementFromPoint((left+right)/2,(top+bottom)/2);
+                    return {left,top,right,bottom,visible:left>=0 && top>=0 && right<=innerWidth &&
+                        bottom<=innerHeight && el.contains(hit) && !el.disabled};
+                });
+                assert(bounds.visible,id+' '+JSON.stringify(bounds));
+            };
+            await click('tuner-b');
+            await q('camera-source').selectOption('environment');
+            await q('camera-preview').tap();
+            await q('camera-record').tap();
+            await page.waitForTimeout(1450);
+            await tapVisible('camera-stop');
+            await q('camera-stop').tap();
+            const usable=()=>page.waitForFunction(()=>!document.getElementById('camera-load').disabled);
+            await usable();
+            assert.equal(await text('camera-load'),'Use recording on B');
+            for (const [width,height] of [[320,568],[667,320],[390,664]]) {
+                await page.setViewportSize({width,height});
+                await tapVisible('camera-load');
+                await tapVisible('camera-save');
+                await tapVisible('camera-cancel');
+            }
+            const clip=await page.evaluateHandle(()=>fixture.clips.at(-1));
+            assert.equal(await clip.evaluate(f=>f.type),'video/'+format);
+            // A finite preview alone does not mean a streaming WebM can be
+            // reopened. Its header must carry a Duration (float32 or float64).
+            if (webm) assert(await clip.evaluate(async f=>{
+                const bytes=new Uint8Array(await f.slice(0,8192).arrayBuffer());
+                return bytes.some((v,i)=>v===0x44 && bytes[i+1]===0x89 &&
+                    (bytes[i+2]===0x84 || bytes[i+2]===0x88));
+            }),'Recording is missing the WebM Duration field');
+            assert(await q('camera-video').evaluate(v=>v.videoWidth===180 && v.videoHeight===320 &&
+                Number.isFinite(v.duration) && v.duration>0 && v.duration<10));
+            const before=await text('name-b');
+            await q('camera-video').dispatchEvent('error');
+            await tapVisible('camera-retry');
             await tapVisible('camera-save');
-            await tapVisible('camera-cancel');
+            await q('camera-retry').tap();
+            await usable();
+            assert.equal(await text('name-b'),before);
+            assert(await clip.evaluate(f=>fixture.calls.length===1 && f===fixture.clips.at(-1)));
+            await clip.dispose();
+            await q('camera-load').tap();
+            await q('camera-picker').waitFor({state:'hidden'});
+            assert(await q('camera-video').evaluate(v=>!v.srcObject && !v.hasAttribute('src') &&
+                !v.ondurationchange && !v.onresize && !v.onseeked));
+            assert.match(await text('name-b'),webm?/^camera-\d+\.webm$/:/^camera-\d+\.mp4$/);
+            assert.equal(await text('name-a'),'Add original');
+            assert.match(await text('status'),/Analysis starts automatically/);
+            await allReleased();
+            console.log('PASS phone '+format+' take · metadata only, visible actions, retry same clip and analyze on B.');
         }
-        const before=await text('name-b');
-        await q('camera-video').dispatchEvent('error');
-        await tapVisible('camera-retry');
-        await tapVisible('camera-save');
-        await q('camera-retry').tap();
-        await usable();
-        assert.equal(await text('name-b'),before);
-        assert(await page.evaluate(()=>fixture.calls.length===1 && fixture.clips[0]===fixture.clips.at(-1)));
-        await q('camera-load').tap();
-        await q('camera-picker').waitFor({state:'hidden'});
-        assert.match(await text('name-b'),/^camera-\d+\.mp4$/);
-        assert.equal(await text('name-a'),'Add original');
-        assert.match(await text('status'),/Analysis starts automatically/);
-        await allReleased();
-        console.log('PASS phone take · metadata only, visible actions, retry same clip and analyze on B.');
         await page.setViewportSize({width:1280,height:920});
         // Bundled Apple shells use the same HTML. Network remains one click
         // away, even when the recorder is absent. The phone grants notes only.
