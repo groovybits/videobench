@@ -52,7 +52,7 @@ jobs:
         run: |
           python3 -B tools/verify.py
           python3 -B tools/test_deploy_zip.py
-          (cd tools && python3 -B -m unittest test_suite_members test_release_sync)
+          (cd tools && python3 -B -m unittest test_suite_members test_release_sync test_suite_assets)
       - name: Test presentation timing and capture retries
         run: node tests/ui/presentation-race.cjs
       - name: Test local queue

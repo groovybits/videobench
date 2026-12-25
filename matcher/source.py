@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parent
-CRATE = Path('framealign-0.9.0')
+CRATE = Path('framealign-1.0.0')
 
 
 def archive(engine):

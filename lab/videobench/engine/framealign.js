@@ -183,7 +183,7 @@ export async function align(reference, candidate, { signal, session, rateMap = f
         }
     }
     return new Promise((resolve, reject) => {
-        const worker = state.worker ??= new Worker(new URL("./worker.js?v=studio090", import.meta.url), {type: "module"});
+        const worker = state.worker ??= new Worker(new URL("./worker.js?v=studio100", import.meta.url), {type: "module"});
         const finish = (settle, value) => {
             if (state.abort !== abort) return;
             state.abort = null;

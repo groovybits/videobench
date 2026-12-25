@@ -1,31 +1,51 @@
 # Perception Studio · Release roadmap
 
-**Perception Studio 0.9.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**[Perception Studio 1.0.0](RELEASE-NOTES.md)** brings together VideoBench, TapeDeck, FrameAlign and FFmpeg PHAlign. [Open VideoBench](https://ensomnia.net/lab/videobench/) and try **Test Signals → Quick test card**. Step through a missing picture, compare the two clocks and save the matched pairs as a CSV.
 
-[Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
-
-**[VideoBench 0.9.4](CHANGELOG.md#videobench-094--perception-studio-090)** · [Try the web player](https://ensomnia.net/lab/videobench/). Check a recording before starting, verify the output and retry without losing the existing comparison. [Read the release notes](RELEASE-NOTES.md).
+[Downloads](https://ensomnia.net/lab/#downloads) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#after-100)
 
 ## Steps to 1.0.0
 
-The [0.9.0 downloads](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0) stay pinned. The web player includes 0.9.1 through 0.9.4. The iOS pilot has passed the [iPhone and iPad simulator checks](https://github.com/groovybits/videobench/actions/runs/51852740295).
+These seven updates connect the [0.9.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0) to [1.0.0](CHANGELOG.md#perception-studio-100).
 
-| Player | What changed | How to verify |
+| Version | What changed | What to try |
 | --- | --- | --- |
-| 0.9.1 | Navigate Test Signals with the arrow keys and use Enter to select a reel. | [Follow the keyboard walkthrough](PLAYER.md#try-a-missing-frame). Check 23 pairs, one unpaired picture and 23 CSV rows. |
-| 0.9.2 | Check that a reopened comparison belongs to the same two files. | [Check a shared review](SHARING.md). Give each replacement a new object path. An existing signed link can still read a replacement at the old path until it expires. |
-| 0.9.3 | Verify the selected encode, media, ratings, reports and recipe through an upgrade and rollback. | [Reopen a saved comparison](INSTALL.md#reproduce-the-recovery-check) and [restore a TapeDeck library](https://github.com/groovybits/tapedeck/blob/9b39f0a6c60fdf7ae21669cdf36fa0c94d47b287/docs/native-storage.md). |
-| 0.9.4 | Reopen a saved tape in the iOS pilot, compare clips and choose **Save CSV**. Check the Mac distribution tools offline. | [Run the simulator check](desktop/ios/README.md#simulator-smoke-test) and [check Mac packaging](tools/DEVELOPER-ID.md). |
+| 0.9.1 | Choose a test signal from the keyboard. | [Follow the walkthrough](PLAYER.md#try-a-missing-frame). Move with the arrow keys, press Enter to select a signal and press Enter again to start. |
+| 0.9.2 | Check both source files when reopening a shared review, even if a replacement has the same size. | [Check access to the review and its media](SHARING.md). Give each revision a new path. An earlier signed link can still open a replacement at the old path until it expires. |
+| 0.9.3 | Follow a saved comparison through an upgrade, restore and rollback. | [Reopen both encodes](INSTALL.md#upgrade-the-player-and-reopen-an-experiment) and [restore a TapeDeck backup](https://github.com/groovybits/tapedeck/blob/suite-v1.0.0/docs/native-storage.md#upgrade-and-roll-back-a-library). Compare the media, recipe, ratings and report for each revision. |
+| 0.9.4 | Reopen the same local library across simulator launches and export a report with the share sheet. | [Run the iPhone or iPad pilot](desktop/ios/README.md#simulator-smoke-test), load the saved tape and choose **Report → Save CSV**. |
+| 0.9.5 | See whether recording can replace B, when a preview is incomplete and where tapes are saved. | [Review the recording options](https://ensomnia.net/lab/features/#record-to-b). Check the original clip before treating a preview warning as a lost frame. Open **Models** to choose an available writer. |
+| 0.9.6 | The FrameAlign command line and FFmpeg’s `framealign` filter use timing and motion in both directions to review quiet sequences near confirmed matches. | [Review a completed recording](RELEASE.md#recover-pairs-in-completed-files). Check the timestamps and neighboring pictures. Uncertain pairs stay out of quality scores. |
+| 0.9.7 | The release workflow checks the source files before promoting the container image. | [Verify the downloads](tools/RELEASE-SYNC.md#check-the-source-downloads). Compare the ZIP, manifest, Compose file and checksums with the reviewed Git commit. |
+| **1.0.0** | Use one release manifest for all four projects. | [Choose an installation](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md). |
 
-### In progress
+## Road to 1.0.0
 
-- **0.9.5 · Everyday use.** Show whether a recording can go directly to B. Make incomplete preview capture easy to distinguish from a missing picture. Clarify how to choose an AI writer and keep saved work.
-- **0.9.6 · Frame matching.** Check interlaced video, changes in frame rate and heavy compression. Count new correct pairs, wrong pairs and lost matches separately in the command line and FFmpeg. Keep true gaps open and uncertain pictures out of quality scores.
-- **0.9.7 · Release checks.** Verify the release files against the chosen revisions. Check sharing permissions, backup, restore and rollback before publishing.
+### First use and community at 1.0.0
 
-**1.0.0** · Verify the public Mac download, browser player, native tools, packages and containers against one release manifest. Publish supported platforms, limits, checksums and recovery steps together. A locally signed Mac build and an iOS simulator build are for development.
+Start with the [player guide](PLAYER.md#try-your-first-comparison). For a recording of your own, save the original and a copy, compare them, then reopen the saved report. If you need help, include the player version and steps to reproduce the problem. [See the contributor guide](CONTRIBUTING.md) before sharing media or logs.
 
-Station scheduling, playout and the full two-way adaptive streaming and broadcast bridge follow 1.0.0.
+### Downloads on the Labs homepage
+
+[Downloads](https://ensomnia.net/lab/#downloads) links to the browser player, source ZIP, command-line tools, container setup and the four releases. For Mac build 26.0, [build locally from source](INSTALL.md#build-the-mac-app). Keep the previous app and your saved tape folders until you can reopen each comparison.
+
+### iPhone and iPad pilot at 1.0.0
+
+The [iOS pilot](desktop/ios/README.md) uses the shared player in iPhone and iPad simulators. Import two clips, compare them, save a tape and reopen it after relaunch. Choose **Save CSV** to open the share sheet. For a phone or tablet, use the [web player](https://ensomnia.net/lab/videobench/).
+
+## After 1.0.0
+
+These are proposals for future work.
+
+- **Station playout.** Schedule programs and breaks, keep a standby feed in sync and rehearse a return to live video.
+- **Broadcast and streaming.** [Use one library for both paths](#one-media-library-for-broadcast-and-streaming). Carry the selected program between MPEG-TS and adaptive HLS while checking timestamps, audio, captions and splice cues.
+- **Viewer access.** Explore a searchable catalog, program guide and resume playback. Apply permissions and viewing windows to each stream.
+- **Cloud encoding.** Explore [optional temporary workers](#aws-cloud-encoding) for larger batches. Keep the job limits, outputs and measurements with the experiment.
+- **Review clips.** Prepare side-by-side clips and captions for review. Let the author decide when and where to share them.
+
+## Earlier releases and plans
+
+The sections below preserve earlier milestones and their original goals. See the [1.0.0 overview](#steps-to-100) for the current release.
 
 ## Steps to 0.9.0
 
@@ -58,20 +78,6 @@ The [0.9.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0
 [Follow the public plan](https://ensomnia.net/lab/roadmap/#road-to-1-0) · [Check the encoding controls](ENCODER-PLAN.md)
 
 **Try it now.** Record a copy from A to B and compare bitrates in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
-
-## Road to 1.0.0
-
-### First use and community at 1.0.0
-
-Start from each of the four GitHub project pages. A new reader should be able to identify the tool, recognize the inputs and output in a current illustration, try one example and verify the result. [Follow the first-use checks](RELEASE.md#first-use-and-community) before publishing 1.0.0. Keep troubleshooting, contributor instructions and release history in their own guides.
-
-### Downloads on the Labs homepage
-
-The [Downloads section](https://ensomnia.net/lab/#downloads) provides the browser player, source archives and installation steps. Make the Mac app easy to get from a second computer. Publish a signed, notarized universal app with its version, minimum macOS, file size and SHA-256. Check the download and first launch on a clean install. Keep the current browser option visible while the iPhone and iPad app is in development.
-
-### iPhone and iPad pilot at 1.0.0
-
-Build on the [existing iOS target](desktop/ios/README.md) and shared player. Start with a simulator build, local file import, comparison, a tape that survives relaunch and a shareable export. Check the on-device writer when available and keep measurements usable without it. Show the browser route on [Downloads](https://ensomnia.net/lab/#downloads) until a tested app is available. Decide TestFlight access, App Store publication and Android distribution separately.
 
 ## Release history · 0.7
 
@@ -539,7 +545,7 @@ See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable ex
 
 ## After stable
 
-The [road to 1.0.0](#road-to-100) covers the video lab, saved experiments and recovery. Station rehearsal follows 1.0.0. The [store checklist](STORE-READINESS.md) records the earlier iOS assessment. No store submission is scheduled.
+The [road to 1.0.0](#road-to-100) covers the video lab, saved experiments and recovery. Station rehearsal follows 1.0.0.
 
 ### Optional local model research
 

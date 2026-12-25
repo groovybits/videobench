@@ -1,13 +1,21 @@
-# Ensomnia Labs Perception Studio 0.9.0
+# Ensomnia Labs Perception Studio 1.0.0
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) and choose **Test Signals → Night drive**. Select **Encode master** to record your own copy, then compare the lane markings and lights on the two decks.
+[Open VideoBench](https://ensomnia.net/lab/videobench/) and choose **Test Signals → Quick test card → Run reel**. Turn on **Show gaps** and step back from the first pair where the clocks disagree. The picture on A has no partner on B. **Report → Save CSV** exports the matched pairs.
 
-- **Before recording** · Check whether the source and output work on this device. Some settings need the actual decoder or a worker to confirm support.
-- **After recording** · Read the measured size, frame rate and video bitrate. Supported browser copies check AAC packets and track timing. The player distinguishes separate timed text from embedded captions it cannot verify.
-- **Test Signals** · Water cut switches scenes at two seconds on both tapes. A has 120 pictures and B has 60. Night drive keeps the same timing while compressing dark, moving detail.
-- **FrameAlign** · Completed-file recovery checks motion in shorter sequences near confirmed matches. Positions without adequate evidence stay out of scores.
-- **Recovery** · Stop during a second copy and retry with the same settings. Reopen a saved experiment to switch between the reports, scores and ratings for each encode.
+## What changed since 0.9.0
 
-The source ZIP, version manifest, checksums and Compose file are attached. The Linux container supports AMD64 and ARM64. The Mac app uses a locally signed build from source. The iOS target remains a development project.
+- **0.9.1 · Keyboard controls.** Move between signals with the arrow keys. Press Enter to select one and Enter again to run it.
+- **0.9.2 · Shared comparisons.** Check both original files when reopening a review. Give each replacement its own storage path. A signed link can still open another file at the old path until the link expires.
+- **0.9.3 · TapeDeck recovery.** Keep a backup of each revision you need. After an upgrade or rollback, switch between B1 and B2 and check the media, recipe, ratings and report for each copy.
+- **0.9.4 · Mac and mobile.** Build the Mac app locally from source. The iPhone and iPad simulator pilot keeps the same local address across launches and opens the share sheet for CSV exports.
+- **0.9.5 · Recording and previews.** Check whether the selected settings can record directly to B. If a preview is incomplete, check the original before reporting a missing picture. Open **Models** to find an available writer.
+- **0.9.6 · FrameAlign.** For completed recordings, the FrameAlign command line and FFmpeg’s `framealign` filter use the same core. It checks nearby motion in both directions and uses timing to keep quiet pictures in order near a confirmed match. Uncertain pictures stay unpaired and unscored.
+- **0.9.7 · Release files.** The release workflow checks the source ZIP, suite manifest, Compose file and checksums against the chosen commit before promoting the container image.
 
-[Installation](https://github.com/groovybits/videobench/blob/suite-v0.9.0/INSTALL.md) · [Changes](https://github.com/groovybits/videobench/blob/suite-v0.9.0/CHANGELOG.md#perception-studio-090) · [Manuals](https://ensomnia.net/lab/manuals/) · [Roadmap](https://ensomnia.net/lab/roadmap/)
+## Install or upgrade
+
+Find the matching versions of VideoBench, TapeDeck, FrameAlign and FFmpeg PHAlign under [Downloads](https://ensomnia.net/lab/#downloads). The Mac app is a local source build (26.0). The iPhone and iPad pilot is limited to simulators. On a phone or tablet, use the [browser player](https://ensomnia.net/lab/videobench/).
+
+Before upgrading, keep your original clips and exported reports outside the browser. Reopen the same address in the same browser profile to find your tapes. Follow the [recovery guide](https://github.com/groovybits/videobench/blob/suite-v1.0.0/INSTALL.md#upgrade-the-player-and-reopen-an-experiment) to switch versions.
+
+[Installation](https://github.com/groovybits/videobench/blob/suite-v1.0.0/INSTALL.md) · [Check the downloads](https://github.com/groovybits/videobench/blob/suite-v1.0.0/tools/RELEASE-SYNC.md#check-the-source-downloads) · [Manuals](https://ensomnia.net/lab/manuals/) · [Roadmap](https://ensomnia.net/lab/roadmap/)

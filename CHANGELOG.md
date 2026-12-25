@@ -1,5 +1,21 @@
 # Perception Studio changes
 
+## Perception Studio 1.0.0
+
+- Bring the seven 0.9.1–0.9.7 updates together. Check a recording, compare it with the original, review uncertain pictures and reopen a saved experiment. [Read the release notes](RELEASE-NOTES.md).
+
+## VideoBench 0.9.7 · Perception Studio 0.9.0
+
+- Check the downloaded source, checksums, Compose file and release manifest against the same commit before promoting a container.
+
+## VideoBench 0.9.6 · Perception Studio 0.9.0
+
+- Compare the timing and motion of nearby pictures at the edge of a matched sequence. Competing matches and breaks in timing keep uncertain pictures out of the score.
+
+## VideoBench 0.9.5 · Perception Studio 0.9.0
+
+- See whether Record can load B, check a supported setting or save a separate file. The player explains incomplete preview capture, model choices and where tapes are stored.
+
 ## VideoBench 0.9.4 · Perception Studio 0.9.0
 
 - Keep the TapeDeck library on the same local address across iOS app launches. If that address is busy, retry after it becomes available. The iOS build is a development preview.

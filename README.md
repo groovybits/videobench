@@ -23,7 +23,7 @@ Open **Advanced settings · Broadcast & streaming** under **Record** for [more p
 
 ## Choose a way to run it
 
-For the [published 0.9.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0), follow the [installation guide](INSTALL.md). [Downloads](https://ensomnia.net/lab/#downloads) lists the browser player, source archive, container and command-line tools.
+For the [published 1.0.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0), follow the [installation guide](INSTALL.md). [Downloads](https://ensomnia.net/lab/#downloads) lists the browser player, source archive, container and command-line tools.
 
 On macOS or Linux, use Git and Python 3.11 or newer to try the latest changes on `main`. No Python packages required.
 
@@ -62,7 +62,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-**Ensomnia Labs · Perception Studio** · [Player changes](CHANGELOG.md) · [Suite 0.9.0](RELEASE.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
+**Ensomnia Labs · Perception Studio** · [Player changes](CHANGELOG.md) · [Suite 1.0.0](RELEASE.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
 
 <details>
 <summary>Player guide and technical references</summary>

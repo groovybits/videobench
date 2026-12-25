@@ -55,6 +55,8 @@ jobs:
           version=$(jq -r .version suite.json)
           git archive --format=zip --prefix=videobench/ -o "VideoBench-$version.zip" HEAD
           sha256sum "VideoBench-$version.zip" compose.registry.yaml suite.json > SHA256SUMS
+          revision=$(git rev-parse "$GITHUB_SHA^{commit}")
+          python3 -IB tools/suite_assets.py --revision "$revision" .
       - name: Promote the tested commit image for both architectures
         env:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}

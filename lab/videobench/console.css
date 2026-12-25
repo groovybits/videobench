@@ -1349,6 +1349,7 @@ header nav a{white-space:nowrap}
 #ollama-setup a{display:block;color:var(--aqua);padding:.5em 0}
 #ollama-model{display:block;width:100%;min-width:0;padding:8px;background:#102329;color:#edf7f7}
 #gi-model{min-width:0;max-width:100%}
+#gsi #gsi-writer{cursor:pointer;border:0;padding:4px 0;background:none;text-decoration:underline;color:var(--aqua);font:inherit}
 
 #model-result{background:#0b191e;border-left:3px solid var(--aqua);padding:.6rem;margin:.65rem 0;scroll-margin-block:4rem 1rem}
 #model-result[aria-busy=true]{border-color:#ffb37b}
@@ -2523,7 +2524,7 @@ header nav a{white-space:nowrap}
 #encoder-view .record-dock{position:sticky;bottom:-1px;border-top:1px solid #668088;background:#13242dfc;padding:4px 0;z-index:1}
 #encoder-view .record-dock .delivery-b{margin:4px 0;gap:7px}
 #encoder-view .record-targets{display:flex;flex:1 1 170px;flex-wrap:wrap;gap:6px}
-#encoder-view #delivery-fit-b{flex:1 1 130px;min-height:42px;color:#acf5dc}
+#encoder-view :is(#delivery-fit-b,#delivery-adjust){flex:1 1 130px;min-height:42px;color:#acf5dc}
 #encoder-view #encoder-preflight{font:550 .84rem/1.45 system-ui;color:#a8f6e4}
 #encoder-view #encoder-preflight[data-state=checking]{color:#c7d6df}
 #encoder-view #encoder-preflight:is([data-state=blocked],[data-state=unknown]),
