@@ -1,10 +1,10 @@
 # Perception Studio · Release roadmap
 
-**Perception Studio 0.7.0 candidate** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Perception Studio 0.7.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.0](CHANGELOG.md#perception-studio-070)** · Compare an original and an encode. Read measurements in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
+**[VideoBench 0.7.1](CHANGELOG.md#videobench-071--perception-studio-070)** · Compare an original and an encode. Read measurements in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
 
 ## Road to 1.0.0
 
@@ -12,13 +12,17 @@
 
 Start from each of the four GitHub project pages. A new reader should be able to identify the tool, recognize the inputs and output in a current illustration, try one example and verify the result. [Follow the first-use checks](RELEASE.md#first-use-and-community) before publishing 1.0.0. Keep troubleshooting, contributor instructions and release history in their own guides.
 
-### Now to 0.7.0
+### VideoBench 0.7.1 · Player update
 
-**Release preparation** · The 0.7.0 candidate pairs the shared web player with Mac build 23.0. The previous releases were suite 0.6.0, player 0.6.16 and Mac build 22.16.
+Play one or both tapes, inspect either deck and read offline quality in the same report. Turn on **Stats** to check each picture or create a separate annotated review. See the [player changes and limits](CHANGELOG.md#videobench-071--perception-studio-070).
+
+### Perception Studio 0.7.0 · Released
+
+[Install the suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.7.0) with Mac build 23.0 or use the browser player.
 
 **Goal** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
 
-**Step 5 of 5** · Verify the coordinated builds before publication. [Reopen audio](tools/QUEUE-TAPE.md#reopen-saved-audio), [compare saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) and [check a replay](tools/QUEUE-TAPE.md#check-a-replay). Include a restored source tape, its reviewed program copy and both queue renditions.
+**Try the workflow** · [Reopen audio](tools/QUEUE-TAPE.md#reopen-saved-audio), [compare saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) and [check a replay](tools/QUEUE-TAPE.md#check-a-replay). Include a restored source tape, its reviewed program copy and both queue renditions.
 
 1. **Restore the full comparison.** Reopen the right program, video and audio tracks, time range and graphs for each revision. Keep audio levels, sync, picture, packet timing, ratings and offline VMAF together. Keep packet readings with the correct program and revision.
 2. **Compare two saved revisions.** Show both recipes and their results side by side. Return to the selected excerpt, picture and metric. Label uncertain pairs and capture gaps separately. Keep unpaired pictures visible and unscored.
@@ -26,7 +30,7 @@ Start from each of the four GitHub project pages. A new reader should be able to
 4. **Restore the library somewhere new.** Run two variants on two workers, interrupt one and resume it. Restore both reviews in an empty library. Verify media identity, selected programs, ratings and separate broadcast, live, catch-up and on-demand decisions.
 5. **Verify and publish 0.7.0.** Repeat that workflow on the web, Mac and command line. Check the container builds, downloads, Homebrew packages and Rust crates against one release manifest. Publish the four projects together and verify the live pages.
 
-**After this release** · Check frame correspondence on fixed maps, then work on adaptive delivery in 0.8.0. The full [encoding plan](ENCODER-PLAN.md) covers options by topic.
+**Next** · Check frame correspondence on fixed maps, then work on adaptive delivery in 0.8.0. The full [encoding plan](ENCODER-PLAN.md) covers options by topic.
 
 ### Available now
 
