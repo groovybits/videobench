@@ -3,6 +3,18 @@
 const assert = require('node:assert/strict');
 const {selectReel} = require('./test-card.cjs');
 require('./local-player.cjs')(async page=>{
+    // Observe the actual matcher output before the UI reduces it to counts.
+    await page.evaluate(()=>{
+        const OriginalWorker=window.Worker;
+        window.Worker=class extends OriginalWorker {
+            constructor(url,opts) {
+                super(url,opts);
+                if(String(url).includes('/engine/worker.js'))this.addEventListener('message',e=>{
+                    if(Array.isArray(e.data))window.reelMatches.push(e.data);
+                });
+            }
+        };
+    });
     const el=id=>page.locator('#'+id);
     const ready=()=>page.waitForFunction(()=>!document.querySelector('#show-signals').disabled,null,{timeout:60000});
     await ready();
@@ -10,6 +22,7 @@ require('./local-player.cjs')(async page=>{
         await selectReel(page,key);
         assert((await el('demo-overview').textContent()).includes(key==='express'?'24 → 30 fps':'30 fps'));
         assert.equal(await page.locator('#signal-grid button[aria-pressed=true]').getAttribute('value'),key);
+        await page.evaluate(()=>window.reelMatches=[]);
         await el('demo-run').click();
         await ready();
         const status=await el('status').textContent();
@@ -17,9 +30,17 @@ require('./local-player.cjs')(async page=>{
         assert.equal(await el('name-b').textContent(),'VideoBench-'+key+'.mp4',status);
         console.log(key,await el('count').textContent(),status.slice(0,110));
         const pairs=Number(await el('count').textContent());
-        if(key==='lanterns' && pairs===0)assert.match(status,/No shared pictures verified/);
-        else assert(Number.isInteger(pairs) && pairs>0 && pairs<=({express:96,orbit:108,pulse:120,lanterns:120})[key],status);
-        if(key==='pulse')assert.equal(pairs,120);
+        const minimum={express:72,orbit:107,pulse:120,lanterns:120}[key];
+        assert(pairs>=minimum,status);
+        const maps=await page.evaluate(()=>window.reelMatches);
+        assert(maps.some(rows=>rows.length===pairs),status);
+        for(const rows of maps){
+            for(const {reference,candidate} of rows){
+                const wanted=key==='express'?Math.floor((4*candidate+1)/5):
+                    key==='orbit' && candidate>=60 && candidate<72?59:candidate;
+                assert.equal(reference,wanted,key+' B '+candidate);
+            }
+        }
         if(key==='express'){
             await el('options-open').click();
             await el('auto-vmaf').uncheck();

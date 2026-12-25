@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.7.18 · Perception Studio 0.7.0
+
+- Check a change in shadow levels in the Lanterns test. Frame matching can recover consistent picture sequences when the exposure changes. Check the unpaired counts alongside the score.
+
 ## VideoBench 0.7.17 · Perception Studio 0.7.0
 
 - Open [Test Signals](DEMO.md#four-diagnostic-tapes) to compare a 24 to 30 fps conversion, a twelve-frame freeze, a stereo channel swap and lost shadow detail. Each tape includes a master you can encode.
