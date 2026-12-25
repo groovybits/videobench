@@ -13,7 +13,7 @@ The next suite release focuses on recording, playback and export. The numbered s
 | VideoBench | What to try | Progress |
 | --- | --- | --- |
 | 0.8.1 | See whether this device can read the source and record the selected format before starting. | [Changes](CHANGELOG.md#videobench-081--perception-studio-080) |
-| 0.8.2 | Compare known changes in motion, frame rate and detail using built-in test signals. | In progress |
+| 0.8.2 | Compare known changes in motion, frame rate and detail using built-in test signals. | [Changes](CHANGELOG.md#videobench-082--perception-studio-080) |
 | 0.8.3 | Check the recorded file against the requested size, rate, audio and caption timing. Identify anything that could not be verified. | In progress |
 | 0.8.4 | Review interlaced and heavily compressed pictures. Count wrong, missing and lost pairs separately and preserve real gaps. | In progress |
 | 0.8.5 | Cancel and retry a recording. Switch encodes, reopen the right audio, captions, ratings and VMAF, and check receiver recovery. | Planned |

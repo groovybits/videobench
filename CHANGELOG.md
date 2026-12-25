@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.8.2 · Perception Studio 0.8.0
+
+- Try Water cut and Night drive in Test Signals. Step through a 30 to 15 fps conversion and inspect the effect of heavy compression on fast-moving lights.
+
 ## VideoBench 0.8.1 · Perception Studio 0.8.0
 
 - Open Record to check whether the source and chosen output work on this device. The panel distinguishes unsupported formats from checks that require decoding or a worker.

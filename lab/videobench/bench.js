@@ -3,18 +3,18 @@ import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, m
 import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
-import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio081';
+import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio082';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0713';
-import { mountPreview, prepareActivity } from './preview.js?v=studio081';
-import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio081';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio081';
+import { mountPreview, prepareActivity } from './preview.js?v=studio082';
+import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio082';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio082';
 import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
-import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio081';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio081';
-import { mountVmaf } from './quality.js?v=studio081';
+import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio082';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio082';
+import { mountVmaf } from './quality.js?v=studio082';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -260,7 +260,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio081');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio082');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -3888,7 +3888,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio081');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio082');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -5794,7 +5794,7 @@ function mountReviewCopy() {
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value,includeScores));
-            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio081');
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio082');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,sound:selected,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
@@ -5953,6 +5953,8 @@ $('compare').addEventListener('click', () => run(false));
 // Use literal, lazy imports. A standalone master and the reference for the
 // same pair must always use the same module, including on the Mac.
 const reelMasters = {
+    'estuary-master':()=>import('./demo-estuary-master.js'),
+    'nightdrive-master':()=>import('./demo-nightdrive-master.js'),
     'express-master':()=>import('./demo-express-master.js'),
     'lanterns-master':()=>import('./demo-lanterns-master.js'),
     'orbit-master':()=>import('./demo-orbit-master.js'),
@@ -5982,6 +5984,15 @@ const reels = {
     card:{group:'timing',source:'Ensomnia Labs · Local test card and oscillator.',
         hint:'Three-second moving test card with a missing sample. Preview and tones only.',
         recipe:'Step through the missing sample with Gaps on, then play only the confirmed pairs.'},
+    estuary:{group:'timing',master:'estuary-master',load:()=>import('./demo-estuary.js'),
+        image:new URL('./signal-estuary.webp',import.meta.url),size:'944 kB',rate:'30 → 15',silent:true,
+        source:'U.S. Geological Survey · Green River and American avocets. U.S. public domain excerpts by Fort Collins Science Center and Peter Pearsal.',
+        hint:'Both tapes cut from the river to the birds at 2 s. B keeps every other picture and runs at half the frame rate.',
+        recipe:'Step across the cut. The first bird picture should appear at 2.000 s on both tapes. Compare 120 pictures on A with 60 on B.'},
+    nightdrive:{group:'picture',master:'nightdrive-master',load:()=>import('./demo-nightdrive.js'),
+        image:new URL('./signal-nightdrive.webp',import.meta.url),source:studioSource,size:'655 kB',
+        hint:'B uses strong compression. Watch the fast lane markings and faint lights against the dark road.',
+        recipe:'Pause at 2 s. Move the wipe across the posts and shadows. Try a lower bitrate and compare the same picture. Both tapes contain 120 pictures.'},
     express:{group:'timing',master:'express-master',load:()=>import('./demo-express.js'),
         image:new URL('./signal-express.webp',import.meta.url),source:studioSource,size:'820 kB',rate:'24 → 30',
         hint:'B repeats 24 pictures over four seconds. Watch the train windows as you step through the conversion.',
@@ -7838,7 +7849,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!file) return;
         const control=new AbortController();
         const state=soundCheck={file,control,status:'checking'};
-        import('./quick-encode.js?v=studio081').then(({recordingAudioStatus})=>
+        import('./quick-encode.js?v=studio082').then(({recordingAudioStatus})=>
             recordingAudioStatus(file,control.signal)).catch(()=>'unverified').then(status=>{
             if (state!==soundCheck || file!==localFiles.a) return;
             state.status=status;
@@ -8319,7 +8330,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
                         (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio081');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio082');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
@@ -8499,7 +8510,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 throw new RangeError('AVI input. Convert it to an H.264 MP4 or MOV with FFmpeg to record a copy.');
         }
         if (desktop) return true;
-        const module=await import('./quick-encode.js?v=studio081');
+        const module=await import('./quick-encode.js?v=studio082');
         const input=await module.inspectRecordingInput(file,{transport,deviceTake},signal);
         return {input,module};
     }
@@ -8879,7 +8890,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio081');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio082');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;
