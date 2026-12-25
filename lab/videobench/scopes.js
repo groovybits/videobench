@@ -1189,8 +1189,8 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
                 if (!s.bytes) return fail(s,'No video was recorded. Try a longer take.');
                 const type=(r.mimeType||s.chunks[0].type||s.mimeType).split(';')[0].trim().toLowerCase();
                 if (type!=='video/mp4' && type!=='video/webm') return fail(s,'Unsupported recording format.');
-                const name=(s.source==='display'?'screen':'camera')+'-'+Date.now()+'.'+type.slice(6);
-                const file=new File(s.chunks,name,{type});
+                const stamp=Date.now(), name=(s.source==='display'?'screen':'camera')+'-'+stamp+'.'+type.slice(6);
+                const file=new File(s.chunks,name,{type,lastModified:stamp});
                 cancel();
                 report({state:'ready',file,note:s.note||'Recording ended early. Check the clip.'});
             };
@@ -1212,13 +1212,46 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
     return {preview,record,stop,cancel,get bytes(){return current?.bytes??0;}};
 }
 
-export function openCamera(side,validSize,load) {
+// Stream only this reviewed recording to the Mac. No file paths or
+// picker grants cross the bridge. One outstanding chunk bounds memory.
+export async function importTake(bridge,side,file,signal,progress,commit) {
+    const match=/^(camera|screen)-(\d{13})\.mp4$/.exec(file.name);
+    if (!match || file.type!=='video/mp4' || !file.size || file.size>maxBytes) throw Error();
+    const send=message=>bridge.postMessage(message);
+    const size=file.size, stride=384*1024;
+    signal.throwIfAborted();
+    const token=await send({op:'startTake',side,size,kind:match[1],stamp:Number(match[2])});
+    if (!token || typeof token!=='string') throw Error();
+    let selected=false;
+    try {
+        for (let offset=0;offset<size;offset+=stride) {
+            signal.throwIfAborted();
+            const data=await new Promise((resolve,reject)=>{
+                const reader=new FileReader();
+                reader.onload=()=>resolve(reader.result.split(',')[1]);
+                reader.onerror=reader.onabort=()=>reject(Error());
+                reader.readAsDataURL(file.slice(offset,offset+stride));
+            });
+            signal.throwIfAborted();
+            if (await send({op:'appendTake',token,offset,data})!==true) throw Error();
+            progress(Math.min(offset+stride,size),size);
+        }
+        signal.throwIfAborted();
+        if (!commit()) throw Error();
+        selected=await send({op:'select',source:'take',side,token})===true;
+        if (!selected) throw Error();
+    } finally {
+        if (!selected) await send({op:'discardTake',token}).catch(()=>{});
+    }
+}
+
+export function openCamera(side,validSize,load,desktop,available) {
     const el=id=>document.getElementById('camera-'+id);
     const dialog=el('picker'), source=el('source'), audio=el('audio'), video=el('video');
     const start=el('preview'), record=el('record'), stop=el('stop'), use=el('load');
     const note=el('note'), save=el('save'), deck=side.toUpperCase();
     if (dialog.open) return;
-    let file, url, timer;
+    let file, url, timer, transfer, committing=false;
     const capture=createCapture(show);
     function detach() {
         clearInterval(timer);
@@ -1320,6 +1353,8 @@ export function openCamera(side,validSize,load) {
         show({state:'idle',note:'Start preview to request access. Nothing is recorded until you press Record.'});
     }
     function close() {
+        if (committing) return;
+        transfer?.abort();
         capture.cancel();
         detach();
         window.removeEventListener('pagehide',close);
@@ -1336,13 +1371,43 @@ export function openCamera(side,validSize,load) {
     start.onclick=e=>{if (e.isTrusted) void capture.preview(source.value,audio.checked);};
     record.onclick=e=>{if (e.isTrusted) capture.record();};
     stop.onclick=()=>capture.stop();
-    use.onclick=()=>{
-        if (!file || use.disabled) return;
-        if (!load(file)) { note.textContent='Wait for the current task to finish and try again.'; return; }
+    const cancel=el('cancel');
+    cancel.disabled=false;
+    use.onclick=async event=>{
+        if (!event.isTrusted || !file || use.disabled) return;
+        if (!available()) { note.textContent='The deck is busy or changed. Save this take and reopen it later.'; return; }
+        const clip=file;
+        if (desktop) {
+            video.pause();
+            use.disabled=true;
+            transfer=new AbortController();
+            note.textContent='Preparing recording on this Mac…';
+            try {
+                await importTake(desktop,side,clip,transfer.signal,(done,size)=>{
+                    if (file===clip) note.textContent='Loading '+deck+' · '+Math.round(100*done/size)+'%';
+                },()=>{
+                    if (file!==clip || !available()) return false;
+                    note.textContent='Checking the recording…';
+                    cancel.disabled=committing=true;
+                    return true;
+                });
+            } catch {
+                if (file===clip) {
+                    note.textContent='Could not load this recording on '+deck+'. The tape is unchanged. Retry or save the clip.';
+                    use.disabled=false;
+                }
+                return;
+            } finally {
+                transfer=null;
+                if (file===clip) cancel.disabled=committing=false;
+            }
+        }
+        if (file!==clip) return;
         close();
+        load(clip);
     };
-    el('cancel').onclick=close;
-    dialog.oncancel=close;
+    cancel.onclick=close;
+    dialog.oncancel=event=>{event.preventDefault();close();};
     dialog.onclose=()=>{if (!dialog.open) close();};
     window.addEventListener('pagehide',close);
     reset();

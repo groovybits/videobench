@@ -25,7 +25,7 @@ async function run() {
             return route.fulfill({path});
         });
         await page.addInitScript(apple=>{
-            const test=window.fixture={calls:[],streams:[],deny:true,webm:!apple,clips:[]};
+            const test=window.fixture={calls:[],streams:[],deny:true,webm:!apple && !location.hash,clips:[]};
             const supports=MediaRecorder.isTypeSupported.bind(MediaRecorder);
             MediaRecorder.isTypeSupported=mime=>(!test.webm || mime.startsWith('video/webm')) && supports(mime);
             const url=URL.createObjectURL.bind(URL);
@@ -185,26 +185,113 @@ async function run() {
         await q('camera-record').waitFor();
         await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
         await allReleased();
-        // Bundled Apple shells serve the same HTML. A Mac must still route
-        // both tuners to its original receiver. The phone grants notes only.
+        // Bundled Apple shells use the same HTML. Network remains one click
+        // away, even when the recorder is absent. The phone grants notes only.
         await page.addInitScript(()=>{
             const key=location.search.slice(1);
-            window.nativeRequests=[];
+            const t=window.nativeTake={network:[],selected:[],calls:[],fail:true,discarded:0};
             window.webkit={messageHandlers:{[key]:{async postMessage(request) {
-                if (request.op==='modelAvailability') return 'unsupported';
-                if (request.op==='openLiveInput') nativeRequests.push(request.side);
+                const {op,side,token,source}=request;
+                if (op==='modelAvailability') return 'unsupported';
+                if (op==='openLiveInput') t.network.push(side);
+                if (op==='startTake') {
+                    t.calls.push(request);
+                    t.bytes='';
+                    return 'temporary';
+                }
+                if (op==='appendTake') {
+                    if (token!=='temporary'||request.offset!==t.bytes.length||t.fail) return false;
+                    t.bytes+=atob(request.data);
+                }
+                if (op==='discardTake') t.discarded++;
+                if (op==='select' && source==='take') {
+                    if (token!=='temporary'||t.calls.at(-1).side!==side ||
+                        t.bytes.length!==t.calls.at(-1).size || t.bytes.slice(4,8)!=='ftyp') return false;
+                    t.selected.push(side);
+                } else if (op==='select' && request.name) throw Error('Unexpected picker grant');
                 return true;
             }}}};
         });
-        await page.goto(origin+'/videobench/index.html?videoBenchCapture');
-        for (const side of ['a','b']) {
-            await click('tuner-'+side);
-            assert(await q('camera-picker').isHidden());
+        const desktop=origin+'/videobench/index.html?videoBenchCapture';
+        await page.goto(desktop);
+        // Without MP4 the Mac needs only the network buttons.
+        if (!apple) {
+            assert(await q('take-a').isHidden());
+            await click('tuner-a');
+            assert.deepEqual(await page.evaluate(()=>nativeTake.network),['a']);
+            await page.goto(desktop+'#mp4');
+            await page.reload();
         }
-        assert.deepEqual(await page.evaluate(()=>nativeRequests),['a','b']);
-        assert.equal(await page.evaluate(()=>fixture.calls.length),0);
+        await click('options-open');
+        await q('auto-preview').uncheck();
+        await click('options-close');
+        await page.evaluate(()=>{fixture.deny=false;});
+        for (const side of ['a','b']) {
+            const tuner='tuner-'+side, take='take-'+side;
+            await click(tuner);
+            assert(await q('camera-picker').isHidden());
+            for(const running of [true,false]) {
+                await page.evaluate(({side,running})=>window.dispatchEvent(
+                    new CustomEvent('studio-tuner',{detail:{side,running,packets:0}})),{side,running});
+                assert.equal(await q(take).isHidden(),running);
+            }
+            const count=await page.evaluate(()=>fixture.calls.length);
+            await click(take);
+            assert.equal(await page.evaluate(()=>fixture.calls.length),count);
+            assert.equal(await q('camera-audio').isChecked(),false);
+            if (side==='b') await q('camera-source').selectOption('display');
+            else await q('camera-audio').check();
+            await click('camera-preview');
+            await click('camera-record');
+            await page.waitForFunction(()=>document.getElementById('camera-elapsed').textContent.startsWith('00:00:01'));
+            await click('camera-stop');
+            await q('camera-load').waitFor();
+            await allReleased();
+            if (side==='a') {
+                await click('camera-load');
+                await q('camera-note').filter({hasText:'unchanged'}).waitFor();
+                assert.equal(await text('name-a'),'Add original');
+                assert.equal(await page.evaluate(()=>nativeTake.discarded),1);
+                await page.evaluate(()=>{nativeTake.fail=false;});
+            }
+            await click('camera-load');
+            await q('camera-picker').waitFor({state:'hidden'});
+            const {stamp,kind}=await page.evaluate(()=>nativeTake.calls.at(-1));
+            assert.equal(kind,side==='a'?'camera':'screen');
+            assert.equal(await text('name-'+side),kind+'-'+stamp+'.mp4');
+        }
+        assert.deepEqual(await page.evaluate(()=>nativeTake.network),['a','b']);
+        assert.deepEqual(await page.evaluate(()=>nativeTake.selected),['a','b']);
+        assert.equal(await page.evaluate(()=>fixture.calls.length),2);
+        assert(await q('compare').isEnabled());
+        const lifecycle=await page.evaluate(async()=>{
+            const {importTake}=await import('./scopes.js');
+            const file=new File([new Uint8Array(384*1024+7)],'camera-1700000000000.mp4',{type:'video/mp4'});
+            async function attempt(mode) {
+                const abort=new AbortController(), steps=[];
+                const bridge={async postMessage({op,offset,data}) {
+                    steps.push(op==='appendTake'?[offset,atob(data).length]:op);
+                    if (op==='startTake') return 'single use';
+                    if (op==='appendTake' && mode==='cancel') abort.abort();
+                    return true;
+                }};
+                try {
+                    await importTake(bridge,'a',file,abort.signal,()=>{},()=>mode!=='changed');
+                    steps.push('loaded');
+                } catch { steps.push('stopped'); }
+                return steps;
+            }
+            return [await attempt('cancel'),await attempt('changed'),await attempt('ok')];
+        });
+        const partial=['startTake',[0,384*1024]], full=[...partial,[384*1024,7]];
+        assert.deepEqual(lifecycle,[
+            [...partial,'discardTake','stopped'], [...full,'discardTake','stopped'], [...full,'select','loaded']
+        ]);
         await page.goto(origin+'/videobench/index.html?videoBenchNotes');
-        for (const side of ['a','b']) assert(await q('tuner-'+side).isHidden());
+        for (const side of ['a','b']) {
+            assert(await q('tuner-'+side).isHidden());
+            assert(await q('take-'+side).isHidden());
+        }
         assert.equal(await page.evaluate(()=>fixture.calls.length),0);
         assert.deepEqual(errors,[]);
         console.log('PASS local A/B capture, 320 px, denial, switch, interrupt, cancel, pagehide and native bridge isolation.');

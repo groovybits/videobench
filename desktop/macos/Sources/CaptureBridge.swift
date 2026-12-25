@@ -83,6 +83,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var pending = [Pick]()
     private var tunerPair: AnyHashable?
     private var loadingReel: UUID?
+    private var take: CameraTake?
+    private var writingTake = false
     private var variants = [Pick?]()
     private var decks = [String: Pick]()
     private var transportReads = [String: (grant: String, next: Int)]()
@@ -435,9 +437,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         !isActive && !busy && encoding == nil && quality == nil && transport == nil && preparation == nil
     }
     // Available only to an explicit File menu command in this window.
-    var experimentMaster: URL? {
+    var experimentMaster: Pick? {
         guard let master = decks["a"]?.source, master.current, !master.isPreviewProxy else { return nil }
-        return master.url
+        return master
     }
 
     // Used by the native tape controller. No path crosses the page bridge.
@@ -452,6 +454,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     func prepareTape(_ tape: Tape.Opened, playback: [Pick]) -> Bool {
+        take = nil
         guard canSwitchToLive, decks.isEmpty, pending.isEmpty, variants.isEmpty,
               let grants = tape.grants, playback.count == tape.picks.count,
               zip(playback, tape.picks).allSatisfy({ $0.current && $0.source.identity == $1.identity })
@@ -464,6 +467,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     func authorize(_ url: URL) {
+        take = nil
         if let grant = Pick(url) {
             pendingDelivery = nil
             reviewGrant = nil
@@ -471,6 +475,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
     func authorizePanel(_ urls: [URL]) {
+        take = nil
         // A report is read through the web file input only. It never becomes
         // a native video grant or supersedes a selected deck or variant.
         if urls.count == 1 && urls[0].pathExtension.lowercased() == "json" { return }
@@ -489,6 +494,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     // until the complete selection has been remuxed and checked.
     func importTransport(_ urls: [URL], in window: NSWindow, demo: Pick? = nil, both: Bool = false, pair: [Pick]? = nil,
                          completion: @escaping ([URL]?) -> Void) {
+        take = nil
         let hasTS = urls.contains { $0.pathExtension.lowercased() == "ts" }
         func explain(_ message: String) {
             completion(nil)
@@ -647,6 +653,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     func stop() {
+        take = nil
         preparation?.cancel()
         preparation = nil
         if let old = job { queue.async { old.close() } }
@@ -675,6 +682,65 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         decks.removeAll()
     }
 
+    // A verified recording or delivery has no matching open-panel request.
+    // Replace only the chosen side and invalidate dependent grants at commit.
+    private func selectPrivate(_ pick: Pick, side: String) {
+        pendingDelivery = nil
+        pending.removeAll()
+        tunerPair = nil
+        transportReads[side] = nil
+        if side == "b" {
+            generated = nil
+            variants.removeAll()
+        }
+        tapePair = nil
+        reviewGrant = nil
+        decks[side] = pick
+    }
+
+    private func cameraMessage(_ data: [String: Any], op: String, owner: BenchWindow,
+                               reply: @escaping (Any?, String?) -> Void) {
+        if op == "discardTake" {
+            guard data.count == 2, let take, data["token"] as? String == take.token
+            else { reply(false, nil); return }
+            self.take = nil
+            reply(true, nil)
+            return
+        }
+        guard canSwitchToLive, loadingReel == nil, deliveryCheck == nil, !writingTake,
+              let window = owner.window, owner.web.window === window, window.attachedSheet == nil,
+              let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
+        else { take = nil; reply(false, nil); return }
+        if op == "startTake" {
+            take = CameraTake(data)
+            guard let take else { reply(nil, "Invalid recording."); return }
+            reply(take.token, nil)
+            return
+        }
+        if op == "select" {
+            defer { take = nil }
+            guard let side = data["side"] as? String, let pick = take?.selected(data)
+            else { reply(false, nil); return }
+            selectPrivate(pick, side: side)
+            reply(true, nil)
+            return
+        }
+        guard let take, data["token"] as? String == take.token else { reply(false, nil); return }
+        // One write at a time, including validation of the last chunk.
+        // Navigation, a new job or cancellation can revoke it while in flight.
+        writingTake = true
+        queue.async {
+            let success = (try? take.append(data)) != nil
+            DispatchQueue.main.async {
+                self.writingTake = false
+                guard self.take === take else { reply(false, nil); return }
+                guard success, !owner.isLive, owner.web.url == page, self.canSwitchToLive
+                else { self.take = nil; reply(false, nil); return }
+                reply(true, nil)
+            }
+        }
+    }
+
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping (Any?, String?) -> Void) {
@@ -686,6 +752,21 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
         let side = data["side"] as? String ?? ""
+        if ["startTake", "appendTake", "discardTake"].contains(op) ||
+           (op == "select" && data["source"] as? String == "take") {
+            let origin = message.frameInfo.securityOrigin
+            guard origin.protocol == "http", origin.host == "127.0.0.1", origin.port == Int(owner.server.port)
+            else { reply(nil, "Unavailable"); return }
+            cameraMessage(data, op: op, owner: owner, reply: reply)
+            return
+        }
+        switch op {
+        case "select", "begin", "openLiveInput", "demoReel", "demoSource", "openLocalTape", "saveLocalTape",
+             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDelivery", "encodeDeliveryToB",
+             "encode", "cancelEncode", "playbackChecks", "vmaf", "cancelVmaf":
+            take = nil
+        default: break
+        }
         switch op {
         case "openLiveInput":
             // Only the destination deck crosses this bridge. The native
@@ -897,15 +978,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             if data["source"] != nil {
                 guard canSwitchToLive, let pick = pendingDelivery?.selected(data, source: decks["a"]?.source)
                 else { reply(false,nil); return }
-                pendingDelivery = nil
-                pending.removeAll()
-                tunerPair = nil
-                transportReads["b"] = nil
-                generated = nil
-                variants.removeAll()
-                tapePair = nil
-                reviewGrant = nil
-                decks["b"] = pick
+                selectPrivate(pick, side: "b")
                 reply(true,nil)
                 return
             }
@@ -1019,3 +1092,5 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 }
+
+extension Pick: ExperimentInput {}

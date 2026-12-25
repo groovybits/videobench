@@ -27,9 +27,11 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     weak var appDelegate: BenchApp?
     private var downloads = [ObjectIdentifier: (URL, URL)]()
     private var activeDownloads = [ObjectIdentifier: WKDownload]()
+    private let isPlayerWindow: Bool
     private var isClosing = false
     init(server: StaticServer, owner: BenchApp, tools: Bool = false) {
         self.server = server; self.appDelegate = owner
+        isPlayerWindow = !tools
         let configuration = WKWebViewConfiguration()
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.allowsAirPlayForMediaPlayback = false
@@ -177,6 +179,19 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         } else if let remote = remoteForLocal(url) { external(remote) }
         else { external(url) }
         return nil
+    }
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        guard isPlayerWindow, !isClosing, !isLive, !openingTuner,
+              let window, window.attachedSheet == nil, web.window === window,
+              webView === web, frame.webView === web else { decisionHandler(.deny); return }
+        let source = frame.securityOrigin
+        decisionHandler(MediaCapturePermission.decision(
+            type: type, mainFrame: frame.isMainFrame,
+            origin: (origin.protocol, origin.host, origin.port),
+            frameOrigin: (source.protocol, source.host, source.port),
+            frameURL: frame.request.url, pageURL: web.url, playerURL: server.mainURL))
     }
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         guard !isLive, frame.isMainFrame, let url = frame.request.url, server.contains(url), let window else { completionHandler(nil); return }
@@ -328,6 +343,7 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         TapeController.drainOnQuit()
         server?.stop()
         VMAFJob.drainOnQuit()
+        CameraTake.drainOnQuit()
     }
     @MainActor private lazy var experiments = ExperimentController()
     @MainActor @objc func runExperiment() {
@@ -413,6 +429,10 @@ func selfTest() throws {
     let base = "/\(server.token)/lab/videobench/"
     func expect(_ condition: @autoclosure () -> Bool, _ name: String) throws {
         if !condition() { throw NSError(domain: "Perception Studio test", code: 1, userInfo: [NSLocalizedDescriptionKey: name]) }
+    }
+    for key in ["NSCameraUsageDescription", "NSMicrophoneUsageDescription"] {
+        let purpose = Bundle.main.object(forInfoDictionaryKey: key) as? String
+        try expect(purpose?.isEmpty == false, key)
     }
     try expect(server.reply(method: "GET", target: base + "index.html", headers: headers).status == 200, "HTML")
     let wasm = server.reply(method: "GET", target: base + "engine/framealign.wasm", headers: headers)

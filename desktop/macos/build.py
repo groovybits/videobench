@@ -114,6 +114,8 @@ def make_app(staging, architectures, preview, *, development_helper=None):
         "NSHighResolutionCapable": True,
         "NSPrincipalClass": "NSApplication",
         "NSSupportsAutomaticGraphicsSwitching": True,
+        "NSCameraUsageDescription": "Preview your camera and record a clip for the selected VideoBench deck.",
+        "NSMicrophoneUsageDescription": "Include microphone audio when you enable sound for a VideoBench camera preview or recording.",
         "NSLocalNetworkUsageDescription": "Receive your selected stream, measure arrival timing and send a test signal on a network you choose.",
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
         "NSHumanReadableCopyright": "Perception Studio by Christi Kennedy / Ensomnia Labs. "
