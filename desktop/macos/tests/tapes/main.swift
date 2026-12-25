@@ -300,6 +300,232 @@ func testAudio(_ files: [String:Pick]) throws {
     print("PASS audio-only evidence, one or both decks, bin and RMS bounds, drift baseline and gaps, malformed audio and full trace (\(encoded.count) bytes)")
 }
 
+// Matches trial(): four samples on A and three on B, only three pairs.
+func picture(_ side: Int, _ metric: Tape.Picture.Metric) -> Tape.Picture {
+    let first: [Int?] = [nil,nil,0,0,100_000,0,0]
+    return .init(side:side,metric:metric,decks:[
+        [first,[64,0,255_000,255_000,0,500_000,0],[nil,nil,1,2,3,0,1],[nil,64,1,2,3,1,0]],
+        [first,[0,nil,1,2,3,1_000_000,0],[nil,nil,1,2,3,0,2]]
+    ])
+}
+
+func testPicture(_ files: [String:Pick]) throws {
+    var snapshot = trial()
+    snapshot.experiment = nil
+    let metrics: [Tape.Picture.Metric] = [.bits,.peak,.luma,.contrast,.black,.still]
+    for (index,metric) in metrics.enumerated() {
+        snapshot.picture = picture(index % 2,metric)
+        let incoming = try JSONDecoder().decode(Tape.Settings.self,from:JSONEncoder().encode(snapshot))
+        let folder = try Tape.save(incoming,files:files,inside:library,progress:progress())
+        defer { try? fm.removeItem(at:folder) }
+        let opened = try Tape.reopen(folder,progress:progress())
+        let data = try JSONEncoder().encode(opened.transfer)
+        let sent = try JSONDecoder().decode(Tape.Manifest.self,from:data).settings
+        check(sent.picture == snapshot.picture && sent.audio == nil && sent.readings == nil,
+              "picture alone through Mac snapshot, disk and transfer")
+    }
+    for var base in [trial(sides:["b"]),trial(pairs:[]),Tape.Settings(sides:["a","b"],startMs:[0,0],lengthMs:nil,preview:nil)] {
+        base.experiment = nil
+        base.picture = snapshot.picture
+        check(!base.valid, "picture needs both decks and at least one pair")
+    }
+    var single = trial(pairs:[[2,1]],skipped:true,partial:true)
+    single.experiment = nil
+    single.picture = snapshot.picture
+    check(single.valid, "one matching pair is enough to retain both decks' samples")
+
+    // Give every sample after the first a 16-digit time and still duration.
+    let last = 9_007_199_254_740_991
+    let times = [0] + Array((last - 16_000 + 2)...last)
+    let rows: [[Int?]] = times.map { [nil,nil,255_000,255_000,100_000,$0,0] }
+    var full = trial(times:[times,times],pairs:times.indices.map { [$0,$0] })
+    full.experiment = nil
+    full.picture = .init(side:0,metric:.still,decks:[rows,rows])
+    let large = try Tape.save(full,files:files,inside:library,progress:progress())
+    defer { try? fm.removeItem(at:large) }
+    let restored = try Tape.reopen(large,progress:progress()).transfer
+    let size = try JSONEncoder().encode(restored).count
+    check(size <= Tape.manifestLimit && restored.settings.picture == full.picture,
+          "16,000 samples on each deck fit the manifest and restore exactly")
+
+    let folder = try Tape.save(snapshot,files:files,inside:library,progress:progress())
+    defer { try? fm.removeItem(at:folder) }
+    let file = folder.appendingPathComponent("Tape.json")
+    var manifest = try JSONSerialization.jsonObject(with:Data(contentsOf:file)) as! [String:Any]
+    var fields = manifest["settings"] as! [String:Any]
+    let original = fields["picture"] as! [String:Any]
+    let decks = original["decks"] as! [[[Any]]]
+    func reject(_ value: Any) throws {
+        fields["picture"] = value
+        manifest["settings"] = fields
+        try JSONSerialization.data(withJSONObject:manifest).write(to:file)
+        expectRefusal("malformed picture \(value)") { _ = try Tape.reopen(folder,progress:progress()) }
+    }
+    try reject(NSNull())
+    try reject(["side":0,"decks":decks])
+    for (key,value) in [("extra",0),("side",-1),("side",2),("side",true),("side",0.5),("metric","motion"),
+                        ("metric",0),("decks",[decks[0]]),("decks",decks + [decks[1]]),
+                        ("decks",[decks[1],decks[0]])] as [(String,Any)] {
+        var bad = original
+        bad[key] = value
+        try reject(bad)
+    }
+    func rejectRow(_ side: Int, _ index: Int, _ row: [Any]) throws {
+        var changed = decks
+        changed[side][index] = row
+        try reject(["side":0,"metric":"bits","decks":changed])
+    }
+    try rejectRow(0,1,Array(decks[0][1].dropLast()))
+    try rejectRow(0,1,decks[0][1] + [0])
+    for (column,value) in [(0,-1),(0,65),(1,-1),(1,65),(2,-1),(2,255001),(3,-1),(3,255001),
+                           (4,-1),(4,100001),(5,-1),(5,500001),(6,-1),(6,3),(0,true),(1,"0"),
+                           (2,0.5),(2,NSNull()),(3,NSNull()),(4,NSNull()),(5,NSNull()),(6,NSNull())] as [(Int,Any)] {
+        var row = decks[0][1]
+        row[column] = value
+        try rejectRow(0,1,row)
+    }
+    // The B clock starts at 250000, so its second sample has only 1 s of history.
+    try rejectRow(1,1,[0,1,2,3,4,1_000_001,0])
+    try rejectRow(1,0,[NSNull(),NSNull(),1,2,3,0,1])
+    for (side,index) in [(0,0),(0,2),(1,2)] {
+        for column in [0,1,5] {
+            var row = decks[side][index]
+            row[column] = 1
+            try rejectRow(side,index,row)
+        }
+    }
+    fields["extra"] = 0
+    try reject(original)
+    print("PASS picture-only graph, six metrics, unpaired samples, gaps, timing, malformed records and 32,000 samples (\(size) bytes)")
+}
+
+func packetGraph(_ program: Int, _ pid: Int, _ clock: Bool) -> Tape.PacketGraph {
+    // Two complete packets, with a 187-byte prefix and a one-byte tail.
+    var bins = Array(repeating:0,count:96), video = bins, errors = bins
+    var spacing = Array<Double?>(repeating:nil,count:96)
+    bins[0] = 1
+    bins[48] = 1
+    video[0] = 1
+    errors[48] = 188
+    if clock { spacing[0] = 0.125 }
+    return .init(scope:"original",program:program,pid:pid,pcrPid:clock ? pid : nil,
+                 programs:2,sourceBytes:564,leadingBytes:187,packets:2,
+                 bins:bins,video:video,errors:errors,pcrMs:spacing)
+}
+
+func testPackets(_ files: [String:Pick]) throws {
+    let stream = root.appendingPathComponent("Original.ts")
+    let copy = root.appendingPathComponent("Program B.mp4")
+    try Data(repeating:71,count:564).write(to:stream)
+    try other.write(to:copy)
+    defer { try? fm.removeItem(at:stream); try? fm.removeItem(at:copy) }
+    let source = Pick(stream)!
+    let left = packetGraph(101,257,true), right = packetGraph(202,513,false)
+    let label = "Original (TS copy 1 · P101).mp4"
+    func remux(_ origin: Pick, _ program: Int, _ pid: Int, _ head: Int, _ name: String = label) -> Pick {
+        Pick(files["a"]!.url,label:name,recording:.init(origin,program:program,pid:pid,leadingBytes:head))!
+    }
+    let a = remux(source,101,257,187)
+    let b = Pick(copy,label:"Other (TS copy 2 · P202 · video only).mp4",
+                 recording:.init(source,program:202,pid:513,leadingBytes:187))!
+    let solo = Tape.Settings(sides:["a"],startMs:[0,0],lengthMs:nil,preview:nil,packets:["a":left])
+    let both = Tape.Settings(sides:["a","b"],startMs:[0,0],lengthMs:nil,preview:nil,packets:["a":left,"b":right])
+    var absent = solo
+    absent.packets = ["b":right]
+    check(!absent.valid, "graph must refer to an active deck")
+    var mixed = trial()
+    mixed.picture = picture(0,.contrast)
+    mixed.packets = ["a":left]
+    for (snapshot,picks) in [(solo,["a":a]),(mixed,["a":a,"b":files["b"]!])] {
+        let incoming = try JSONDecoder().decode(Tape.Settings.self,from:JSONEncoder().encode(snapshot))
+        let folder = try Tape.save(incoming,files:picks,inside:library,progress:progress())
+        defer { try? fm.removeItem(at:folder) }
+        let sent = try Tape.reopen(folder,progress:progress()).transfer.settings
+        check(sent.packets == snapshot.packets && sent.picture == snapshot.picture, "single and mixed packet evidence")
+    }
+    func refuseSave(_ candidate: Pick) {
+        expectRefusal("wrong recording grant or remux") {
+            _ = try Tape.save(solo,files:["a":candidate],inside:library,progress:progress())
+        }
+    }
+    for invalid in [remux(source,102,257,187),remux(source,101,258,187),remux(source,101,257,0),
+                    remux(files["b"]!,101,257,187),remux(source,101,257,187,"X (TS preview).mp4"),
+                    remux(source,101,257,187,"master.mp4"),remux(source,101,257,187,"X (TS copy 1 · P102).mp4"),
+                    Pick(files["b"]!.url,label:label,recording:a.recording)!] { refuseSave(invalid) }
+
+    let folder = try Tape.save(both,files:["a":a,"b":b],inside:library,progress:progress())
+    defer { try? fm.removeItem(at:folder) }
+    try fm.removeItem(at:stream)
+    refuseSave(a)
+    let opened = try Tape.reopen(folder,progress:progress())
+    refuseSave(opened.picks[0])
+    let transfer = try JSONEncoder().encode(opened.transfer)
+    let sent = try JSONDecoder().decode(Tape.Manifest.self,from:transfer)
+    check(sent.settings.packets == both.packets && opened.picks.allSatisfy { $0.recording == nil },
+          "transfer includes original packet evidence, explicit null PCR PID and no live grants")
+    let file = folder.appendingPathComponent("Tape.json")
+    var manifest = try JSONSerialization.jsonObject(with:transfer) as! [String:Any]
+    let fields = manifest["settings"] as! [String:Any]
+    let original = (fields["packets"] as! [String:[String:Any]])["a"]!
+    func reject(_ packets: Any) throws {
+        var changed = fields
+        changed["packets"] = packets
+        manifest["settings"] = changed
+        try JSONSerialization.data(withJSONObject:manifest).write(to:file)
+        expectRefusal("malformed packet graph") { _ = try Tape.reopen(folder,progress:progress()) }
+    }
+    for value in [NSNull(),[:],["c":original],["a":NSNull()],["a":original,"b":original]] as [Any] {
+        try reject(value)
+    }
+    for key in original.keys {
+        var changed = original
+        changed.removeValue(forKey:key)
+        try reject(["a":changed])
+    }
+    let empty = Array(repeating:0,count:96)
+    for (key,value) in [("extra",0),("scope","copy"),("program",0),("program",65536),("pid",15),("pid",8191),
+                        ("pcrPid",15),("pcrPid",8191),("pcrPid",NSNull()),("programs",0),("programs",65536),
+                        ("sourceBytes",187),("sourceBytes",256*1024*1024+1),("leadingBytes",-1),("leadingBytes",188),
+                        ("leadingBytes",true),("packets",3),("bins",empty),("video",empty),("errors",[]),("pcrMs",[])]
+                       as [(String,Any)] {
+        var changed = original
+        changed[key] = value
+        try reject(["a":changed])
+    }
+    for (key,index,value) in [("bins",0,2),("video",0,2),("video",0,0.5),("errors",48,189),("errors",1,1),
+                              ("pcrMs",0,-1),("pcrMs",0,Double(1 << 33)/90),("pcrMs",1,0),("pcrMs",48,1)]
+                             as [(String,Int,Any)] {
+        var changed = original, row = original[key] as! [Any]
+        row[index] = value
+        changed[key] = row
+        try reject(["a":changed])
+    }
+    // The CLI relabels decks. Only a verified selected revision can do so.
+    manifest["settings"] = fields
+    var decks = manifest["decks"] as! [[String:Any]]
+    decks[0]["label"] = "master.mp4"
+    decks[1]["label"] = "VB01.mp4"
+    manifest["decks"] = decks
+    try JSONSerialization.data(withJSONObject:manifest).write(to:file)
+    expectRefusal("canonical labels without review") { _ = try Tape.reopen(folder,progress:progress()) }
+    let id = String(repeating:"a",count:64)
+    manifest["review_id"] = id
+    let data = try JSONSerialization.data(withJSONObject:manifest)
+    try data.write(to:file)
+    expectRefusal("unverified review ID") { _ = try Tape.reopen(folder,progress:progress()) }
+    let receipt: [String:Any] = [
+        "schema":"ensomnia.review.v2","variant":"VB01","tape_id":id,"selected_review_id":id,
+        "tape_sha256":SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined(),
+        "tracks":[["id":"VB01","sha256":decks[1]["sha256"]!,"bytes":decks[1]["bytes"]!]],
+        "history":[["review_id":id,"variant":"VB01","parent":id,"pairs":0]]
+    ]
+    try JSONSerialization.data(withJSONObject:receipt).write(to:folder.appendingPathComponent("Review.json"))
+    let review = try Tape.reopen(folder,progress:progress()).transfer
+    check(review.reviewSelection?.number == 1 && review.settings.packets == both.packets, "verified packet-only review")
+    try reject(["a":original])
+    print("PASS original TS graphs, recording guards, bin and PCR limits, remux labels and verified packet-only review")
+}
+
 func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
     let first = Tape.Selection.Quality(row:0,metric:"neg")
     let last = Tape.Selection.Quality(row:46,metric:"integer_motion3")
@@ -359,6 +585,8 @@ func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
             values["ratings"] = [["type":"detail","score":4+i,"pair":i+1]]
             let audio = Tape.Audio(decks:[mono,stereo],driftUs:[0,nil,i+1])
             values["audio"] = try JSONSerialization.jsonObject(with:JSONEncoder().encode(audio))
+            let imageTrace = picture(i,i == 0 ? .luma : .still)
+            values["picture"] = try JSONSerialization.jsonObject(with:JSONEncoder().encode(imageTrace))
             manifest["settings"] = values
             let data = try JSONSerialization.data(withJSONObject:manifest)
             try data.write(to:file)
@@ -372,13 +600,15 @@ func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
             let review = try Tape.reopen(folder,progress:progress()).transfer
             check(review.reviewSelection?.number == i+1 && review.reviewSelection?.count == 2 &&
                   review.settings.selection == positions[i] && review.settings.readings?.first == [Double(i),0] &&
-                  review.settings.ratings == [.init(type:.detail,score:4+i,pair:i+1)] && review.settings.audio == audio,
-                  "selection, readings, ratings and audio belong to the selected revision")
-            var altered = values
-            altered.removeValue(forKey:"audio")
-            manifest["settings"] = altered
-            try JSONSerialization.data(withJSONObject:manifest).write(to:file)
-            expectRefusal("audio removed after review") { _ = try Tape.reopen(folder,progress:progress()) }
+                  review.settings.ratings == [.init(type:.detail,score:4+i,pair:i+1)] && review.settings.audio == audio &&
+                  review.settings.picture == imageTrace, "selection and measurements belong to the selected revision")
+            for key in ["audio","picture"] {
+                var altered = values
+                altered.removeValue(forKey:key)
+                manifest["settings"] = altered
+                try JSONSerialization.data(withJSONObject:manifest).write(to:file)
+                expectRefusal("\(key) removed after review") { _ = try Tape.reopen(folder,progress:progress()) }
+            }
             values["selection"] = ["previewPair":1]
             manifest["settings"] = values
             try JSONSerialization.data(withJSONObject:manifest).write(to:file)
@@ -414,6 +644,12 @@ func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
     multi.readings = nil
     multi.ratings = [.init(type:.motion,score:4,pair:1)]
     check(!multi.valid, "multi-encode track preview cannot supply a rating")
+    multi.ratings = nil
+    multi.picture = picture(0,.bits)
+    check(!multi.valid, "multi-encode track preview cannot supply a picture graph")
+    multi.picture = nil
+    multi.packets = ["a":packetGraph(1,16,false)]
+    check(!multi.valid, "no packet graph in multi-encode tapes")
     print("PASS independent selections, revision restore, malformed cursors, missing measurements and multi-encode tapes")
 }
 
@@ -521,6 +757,9 @@ func testScore(_ files: [String:Pick], _ hashes: [String]) throws {
         _ = try Tape.save(only,files:["a":files["b"]!, "b":files["a"]!],inside:library,progress:progress())
     }
     try testGraph(files,only)
+    only.packets = ["a":packetGraph(1,16,false)]
+    check(!only.valid, "no packet graph with full-file VMAF")
+    only.packets = nil
     only.experiment = trial().experiment
     check(!only.valid,"no experiment without a preview")
     try fm.removeItem(at:saved)
@@ -569,7 +808,8 @@ func reopen() throws {
     check(restored.picks.map(\.label) == ["Original.mp4","Second.mov"], "labels")
     let saved = restored.manifest.settings
     check(saved.experiment == nil && saved.delivery == nil && saved.selection == nil &&
-          saved.readings == nil && saved.ratings == nil && saved.audio == nil, "legacy tape")
+          saved.readings == nil && saved.ratings == nil && saved.audio == nil &&
+          saved.picture == nil && saved.packets == nil, "legacy tape")
     check(saved.startMs == [500,750] && saved.lengthMs == 1250, "time range")
     check(saved.preview?.skipped == [false,true] && saved.preview?.partial == [false,true] &&
           saved.preview?.pairs == [[0,0]] && saved.preview?.timesUs[0] == [500000,600000], "preview")
@@ -579,12 +819,15 @@ func reopen() throws {
     let meta = tape.appendingPathComponent("Tape.json")
     let data = try Data(contentsOf:meta)
     let json = String(decoding:data,as:UTF8.self)
-    check(["experiment","selection","readings","ratings","audio"].allSatisfy { !json.contains($0) }, "legacy JSON unchanged")
+    check(["experiment","selection","readings","ratings","audio","picture","packets"].allSatisfy { !json.contains($0) },
+          "legacy JSON unchanged")
     let picks = ["a":restored.picks[0], "b":restored.picks[1]]
     try testDelivery(restored.picks[0])
     try testTrial(picks)
     try testPairEvidence(picks)
     try testAudio(picks)
+    try testPicture(picks)
+    try testPackets(picks)
     try testScore(picks, restored.manifest.decks.map(\.sha256))
     check(!String(decoding:data,as:UTF8.self).contains(root.path), "no paths")
     func refuse(_ why: String) {

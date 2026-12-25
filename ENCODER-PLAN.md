@@ -6,7 +6,7 @@ This is a plan. The baseline is [VideoBench 0.6.0](https://github.com/groovybits
 
 ## Delivery editor
 
-VideoBench 0.6.13 starts new quick copies with balanced H.264. It puts **Quick copy** and **Broadcast & streaming** at the top of **Encode**. Start with any of 13 delivery presets. Open the sections below the picture format to adjust tracks, timing and output. The fields follow the selected container and codec.
+VideoBench 0.6.14 starts new quick copies with balanced H.264. It puts **Quick copy** and **Broadcast & streaming** at the top of **Encode**. Start with any of 13 delivery presets. Open the sections below the picture format to adjust tracks, timing and output. The fields follow the selected container and codec.
 
 | Choose | Adjust |
 | --- | --- |

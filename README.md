@@ -53,7 +53,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-**Ensomnia Labs · Perception Studio** · [Player 0.6.13](CHANGELOG.md#videobench-0613--perception-studio-060) · [Suite 0.6.0](INSTALL.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
+**Ensomnia Labs · Perception Studio** · [Player 0.6.14](CHANGELOG.md#videobench-0614--perception-studio-060) · [Suite 0.6.0](INSTALL.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
 
 <details>
 <summary>Player guide and technical references</summary>

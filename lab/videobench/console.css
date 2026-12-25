@@ -938,9 +938,12 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #tape-review:not([hidden]){margin:0 0 9px;padding:8px 11px;color:#cfe5eb;background:#0d242a;border-left:3px solid var(--aqua);font:500 .8rem/1.5 var(--mono);overflow-wrap:anywhere}
 #tape-review summary{color:#a4ecdc;cursor:pointer;font-weight:650}
 #tape-review p{margin:6px 0}
-#tape-review .saved-preview{display:grid;gap:4px;margin-block:8px;font-variant-numeric:tabular-nums;grid-template-columns:minmax(0,1fr)}
+#tape-review .saved-preview,#tape-review .saved-packets{display:grid;gap:4px;margin-block:8px;font-variant-numeric:tabular-nums;grid-template-columns:minmax(0,1fr)}
 .saved-preview canvas{display:block;width:100%;height:56px;cursor:crosshair;border-radius:3px;background:linear-gradient(to right,#07171b calc(var(--cursor) - .6px),#f6fffb 0 calc(var(--cursor) + .6px),#07171b 0)}
 .saved-preview input{width:100%;margin:0;accent-color:var(--aqua)}
+.saved-preview .saved-picture select{display:block;max-width:100%;width:100%;margin:6px 0;font:inherit;color:inherit;background:#11343a}
+.saved-preview .saved-picture-value{display:block;min-height:3em;margin-block:4px}
+#tape-review .saved-packets{border-top:1px solid #38545c;padding-top:8px}
 .saved-preview .saved-values,.saved-pair-actions{display:flex;flex-wrap:wrap;gap:4px 12px;color:var(--aqua)}
 .saved-preview .saved-values span+span{color:#ffb27e}
 .saved-preview .ratings-history button{color:var(--aqua);background:transparent;border:0;text-decoration:underline;cursor:pointer;font:inherit}

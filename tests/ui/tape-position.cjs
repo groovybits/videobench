@@ -25,6 +25,9 @@ require('./local-player.cjs')(async(page,file)=>{
     for(const side of ['a','b']) await q(side).setInputFiles(file('a.mp4'));
     await q('compare').click();
     await wait();
+    await q('graphs-open').click();
+    await q('graphs-metric').selectOption({label:'B · Contrast'});
+    await q('graphs-close').click();
     await q('timeline').fill('8');
     const ratings=q('ratings'), scale=ratings.locator('.ratings-scale');
     assert(await scale.isVisible());
@@ -42,6 +45,10 @@ require('./local-player.cjs')(async(page,file)=>{
     await job.saveAs(file('Tape.json'));
     const tape=JSON.parse(fs.readFileSync(file('Tape.json')));
     assert.deepEqual(tape.settings.selection,{previewPair:7});
+    const {picture,preview}=tape.settings;
+    assert.equal(picture.side,1);
+    assert.equal(picture.metric,'contrast');
+    assert.deepEqual(picture.decks.map(s=>s.length),preview.timesUs.map(s=>s.length));
     assert.deepEqual(tape.settings.ratings,[{type:'overall',score:4,pair:8}]);
     assert.equal(tape.settings.readings.length,tape.settings.preview.pairs.length);
     assert(tape.settings.readings.every(([d,m])=>d===0 && m===0));
@@ -53,7 +60,18 @@ require('./local-player.cjs')(async(page,file)=>{
     const chart=q('tape-review').getByLabel('Saved preview pair');
     assert.equal(await chart.inputValue(),'8');
     assert.match(await q('tape-review').innerText(),/RGB MSE 0.00/);
+    const graph=q('tape-review').locator('.saved-picture');
+    await graph.locator('summary').click();
+    assert.equal(await graph.locator('select').inputValue(),'1:contrast');
+    const cursor=graph.getByLabel('Saved picture sample');
+    assert.equal(await cursor.inputValue(),String(preview.pairs[7][1]+1));
+    await cursor.fill(String(preview.pairs[4][1]+1));
+    assert.equal(await chart.inputValue(),'5');
+    await graph.locator('select').selectOption('0:luma');
     await chart.fill('3');
+    assert.equal(await cursor.inputValue(),String(preview.pairs[2][0]+1));
+    assert.match(await graph.locator('.saved-picture-value').textContent(),/A .*Pair 3/);
+    await graph.locator('summary').click();
     assert.match(await q('tape-review').innerText(),/Saved preview · Pair 3 of/);
     await q('tape-review').getByRole('button',{name:'Return to saved'}).click();
     assert.equal(await chart.inputValue(),'8');
@@ -107,5 +125,6 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('tape-review').locator('details[open]').waitFor();
     assert.match(await q('tape-review').innerText(),/Saved preview · Pair 8 of/);
     assert.equal(await chart.inputValue(),'8');
-    console.log('PASS preview graph, ratings isolation, paused two-deck seek, identical-map resume, changed cues, deck replacement and native folder bridge');
+    assert.equal(await graph.locator('select').inputValue(),'1:contrast');
+    console.log('PASS picture graphs, preview graph, ratings isolation, paused two-deck seek, identical-map resume, changed cues, deck replacement and native folder bridge');
 },'video');

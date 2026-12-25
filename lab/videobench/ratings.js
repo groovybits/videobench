@@ -1,5 +1,5 @@
 import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio0613';
-import { ratingStorage, readRatingFile } from './result-store.js?v=studio0612';
+import { ratingStorage, readRatingFile, pictureMetrics } from './result-store.js?v=studio0614';
 
 // Personal observations are local to a measured comparison. They never
 // participate in matching, objective scores or the pair CSV.
@@ -40,7 +40,7 @@ function position({pairs,sequences}, number = document.getElementById('timeline'
 
 // Read-only evidence from one saved revision. Never import these observations
 // into the current viewer's votes or recompute a full-file quality score.
-export function savedPreview(host,{preview,selection,readings,ratings,audio},inspect) {
+export function savedPreview(host,{preview,selection,readings,ratings,audio,picture},inspect) {
     const {pairs,timesUs}=preview;
     const origin=selection?.previewPair;
     const panel=add(host,'div','saved-preview');
@@ -69,6 +69,7 @@ export function savedPreview(host,{preview,selection,readings,ratings,audio},ins
         back=button(actions,'Return to saved',()=>select(origin));
         back.className='console-key';
     }
+    const followPicture=picture && savedPicture(panel,preview,picture,select);
     if (audio) savedAudio(panel,audio);
     if (ratings?.length) {
         const votes=add(panel,'details');
@@ -109,6 +110,7 @@ export function savedPreview(host,{preview,selection,readings,ratings,audio},ins
     function select(i) {
         index=i;
         const [a,b]=pairs[i];
+        followPicture?.(i);
         heading.textContent='Saved preview · Pair '+(i+1)+' of '+pairs.length;
         clocks.textContent='A '+(a+1)+' at '+(timesUs[0][a]/1e6).toFixed(3)+' s · B '+(b+1)+' at '+(timesUs[1][b]/1e6).toFixed(3)+' s';
         if (back) back.disabled=origin===i;
@@ -123,6 +125,85 @@ export function savedPreview(host,{preview,selection,readings,ratings,audio},ins
         }
     }
     select(origin??0);
+}
+
+// The source clocks can have different lengths. Follow a paired scrub on
+// the chosen deck. Inspecting an unmatched sample never selects a new pair.
+function savedPicture(host,{timesUs,pairs},{decks,side,metric},selectPair) {
+    const box=add(host,'details','saved-picture');
+    const title=add(box,'summary');
+    const pick=add(box,'select');
+    pick.setAttribute('aria-label','Saved picture graph');
+    const plot=add(box,'canvas');
+    plot.width=768;
+    plot.height=120;
+    plot.setAttribute('aria-hidden','true');
+    const value=add(box,'span','saved-picture-value');
+    const slider=add(box,'input');
+    slider.type='range';
+    slider.min='1';
+    slider.setAttribute('aria-label','Saved picture sample');
+    const indices=decks.map((rows,k)=>{
+        for (const [name,key] of pictureMetrics) {
+            const option=add(pick,'option','', (k?'B':'A')+' · '+name);
+            option.value=k+':'+key;
+        }
+        return new Map(pairs.map((p,i)=>[p[k],i]));
+    });
+    let paired=0, rows, column;
+    const x=i=>4+(plot.width-8)*(rows.length===1?.5:i/(rows.length-1));
+    function mark(i) {
+        const row=rows[i],index=indices[side].get(i);
+        const [name,,unit,scale]=pictureMetrics[column];
+        const gap=row[6]===1?' · Capture gap':row[6]===2?' · Clock gap':'';
+        const reading=row[column]===null?'No reading':Number((row[column]/scale).toFixed(3))+' '+unit;
+        const at=(side?'B':'A')+' '+(i+1)+' · '+(timesUs[side][i]/1e6).toFixed(6)+' s';
+        const pair=index===undefined?'Unpaired · Preview only':'Pair '+(index+1);
+        title.textContent='Saved picture · '+(side?'B':'A')+' · '+name;
+        value.textContent=at+' · '+reading+' · '+pair+gap;
+        slider.value=String(i+1);
+        slider.setAttribute('aria-valuetext',value.textContent);
+        plot.style.setProperty('--cursor',100*x(i)/plot.width+'%');
+    }
+    function redraw() {
+        rows=decks[side];
+        column=pictureMetrics.findIndex(([,key])=>key===metric);
+        slider.max=String(rows.length);
+        slider.disabled=rows.length<2;
+        const ctx=plot.getContext('2d');
+        const max=column<2?64:Math.max(1,rows.reduce((m,r)=>Math.max(m,r[column]),0));
+        ctx.clearRect(0,0,plot.width,plot.height);
+        ctx.strokeStyle=ctx.fillStyle=side?'#ffb27e':'#8ce8d1';
+        ctx.lineWidth=2;
+        ctx.beginPath();
+        rows.forEach((row,i)=>{
+            if (row[column]===null) return;
+            const y=plot.height-5-(plot.height-10)*row[column]/max;
+            if (!i || row[6] || rows[i-1][column]===null) ctx.moveTo(x(i),y);
+            else ctx.lineTo(x(i),y);
+            ctx.fillRect(x(i)-1,y-1,2,2);
+        });
+        ctx.stroke();
+        mark(pairs[paired][side]);
+    }
+    function inspect(i) {
+        const p=indices[side].get(i);
+        if (p===undefined) mark(i);
+        else selectPair(p);
+    }
+    pick.value=side+':'+metric;
+    pick.onchange=()=>{
+        side=Number(pick.value[0]);
+        metric=pick.value.slice(2);
+        redraw();
+    };
+    slider.oninput=()=>inspect(slider.valueAsNumber-1);
+    plot.onclick=e=>{
+        const r=plot.getBoundingClientRect();
+        if (r.width) inspect(Math.round(Math.min(1,Math.max(0,((e.clientX-r.left)*plot.width/r.width-4)/(plot.width-8)))*(rows.length-1)));
+    };
+    redraw();
+    return i=>{paired=i;mark(pairs[i][side]);};
 }
 
 // The final bin may be shorter. Weight power by frames on each measured

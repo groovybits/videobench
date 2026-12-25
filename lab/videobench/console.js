@@ -2,7 +2,7 @@
 import {mountCadence,readout} from './cadence.js?v=gap133';
 export {readout};
 import {analyzeAudio,createMeter} from './audio-meter.js?v=studio0612';
-import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio0612';
+import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio0614';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -721,7 +721,7 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
     const metric=ui('metric'), second=ui('second'), clock=ui('clock'), help=ui('help');
     const hint=help.textContent;
     let moment=[null,null],matched=false,series=[],plots=[],zoom=1,selected=null;
-    let lastMetric='',lastSecond='',lastTab='',drag=null;
+    let lastMetric='',lastSecond='',lastTab='',drag=null,pictureChoice;
     const stamp=t=>t==null?'—':(t/1e6).toFixed(6)+' s';
     const label=line=>letter(line.side)+' · '+line.name;
     const rounded=n=>Number(n.toFixed(3)).toString();
@@ -907,6 +907,8 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
         plots=[makePlot(primary())];
         if(second.value)plots.push(makePlot(series[second.selectedIndex-1]));
         lastMetric=metric.value;lastSecond=second.value;
+        const picture=primary().pictureMetric ? primary() : second.value && series[second.selectedIndex-1];
+        if (picture?.pictureMetric) pictureChoice={side:picture.side,metric:picture.pictureMetric};
         draw();
     }
     open.onclick=()=>{
@@ -944,11 +946,12 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
     dialog.onclose=()=>{plots=[];series=[];selected=drag=null;host.replaceChildren();};
     new ResizeObserver(()=>requestAnimationFrame(draw)).observe(host);
     return {
+        pictureChoice:()=>pictureChoice,
         track(a,b,paired=true){moment=[a,b];matched=paired;open.disabled=false;},
         clear(){
             if(dialog.open)dialog.close();
             open.disabled=true;moment=[null,null];matched=false;
-            lastMetric=lastSecond=lastTab='';zoom=1;
+            lastMetric=lastSecond=lastTab='';pictureChoice=null;zoom=1;
         }
     };
 }

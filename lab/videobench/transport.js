@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=studio056';
 import { packetFinding } from './packet-finding.js?v=studio023';
-export { selectTransportVideo };
+import { validPacketSnapshot } from './result-store.js?v=studio0614';
+export { selectTransportVideo, validPacketSnapshot };
 
 // Display the native pair map only. Browser preview samples use different clocks.
 const mib = 1024 * 1024, cycle = 2 ** 33;
@@ -1846,6 +1847,95 @@ function mountArrivals(el,jobs,changed) {
     return {sync,show};
 }
 
+// Both live and archived graphs use the meter's packet sections. A missing
+// interval is a gap, whereas an observed zero has a visible baseline.
+function drawPacketChart(canvas,side,values,ceiling,errors,description,bin) {
+    const ctx=canvas.getContext('2d');
+    const {width:w,height:h}=canvas, dx=w/values.length;
+    const accent=side==='a'?'#81ead2':'#ffb781';
+    ctx.fillStyle='#061416';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#1d393c';
+    for(let i=0;i<9;i++)ctx.fillRect(Math.round(i*w/8),0,2,h);
+    for(let i=0;i<5;i++)ctx.fillRect(0,Math.round(i*(h-10)/4),w,2);
+    values.forEach((n,i)=>{
+        if(n!==null) {
+            const y=Math.max(2,Math.round((h-13)*n/ceiling));
+            ctx.fillStyle=accent;
+            ctx.fillRect(i*dx,h-y-9,dx-1,y);
+        }
+        if(errors[i]) {
+            ctx.fillStyle='#ff717c';ctx.fillRect(i*dx,h-8,dx,8);
+        }
+    });
+    if(values.every(n=>n===null)) {
+        ctx.fillStyle='#becfd0';ctx.textAlign='center';ctx.font='500 27px monospace';
+        ctx.fillText('No measured intervals',w/2,h/2+9);
+    }
+    if(Number.isInteger(bin)) {
+        ctx.strokeStyle='#fff';ctx.lineWidth=2;
+        ctx.strokeRect(bin*dx+1,1,Math.max(1,dx-2),h-2);
+    }
+    canvas.setAttribute('aria-label',description+' by packet position, start to end. Red marks a multiplex error.'+
+        (Number.isInteger(bin)?' Selected section '+(bin+1)+' of '+values.length+'.':''));
+}
+
+// The shelf has only a selected playback copy for a multiplex. Show the
+// original packet measurement separately, without seeking either live deck.
+export function showPacketSnapshot(host,side,value) {
+    if (!['a','b'].includes(side) || !validPacketSnapshot(value,value)) return;
+    const panel=document.createElement('section');
+    panel.className='saved-packets';
+    panel.dataset.side=side;
+    Object.assign(panel.style,{display:'grid',gridTemplateColumns:'minmax(0,1fr)',gap:'4px',marginBlock:'8px'});
+    const add=(tag,text='')=>{
+        const node=document.createElement(tag);
+        node.textContent=text;
+        panel.append(node);
+        return node;
+    };
+    const {program,pid,programs,packets,bins,video,errors,pcrPid,pcrMs}=value;
+    const letter=side.toUpperCase(), share=bins.map((n,i)=>n?100*video[i]/n:null);
+    const peak=Math.max(1,...pcrMs);
+    add('strong',letter+' · Saved original TS · Program '+program+' · Video PID '+pid);
+    add('small',packets.toLocaleString()+' packets · '+programs+(programs===1?' program':' programs')+
+        ' · Red marks mux errors. Blank sections have no measurement.');
+    const chart=label=>{
+        add('small',label);
+        const canvas=add('canvas');
+        canvas.width=960;
+        canvas.height=112;
+        canvas.style.width='100%';
+        canvas.style.display='block';
+        return canvas;
+    };
+    const traffic=chart('Video share · 0–100% of mux');
+    const clock=chart(pcrPid===null?'No PCR PID signalled':'Peak PCR spacing · PID '+pcrPid+
+        (pcrMs.some(n=>n!==null)?' · '+Math.max(...pcrMs).toFixed(2)+' ms max':''));
+    const cursor=add('input'), detail=add('small');
+    cursor.type='range';
+    cursor.min='1';
+    cursor.max='96';
+    cursor.value='1';
+    cursor.style.width='100%';
+    cursor.setAttribute('aria-label',letter+' saved packet section');
+    cursor.oninput=()=>{
+        const i=cursor.valueAsNumber-1;
+        drawPacketChart(traffic,side,share,100,errors,letter+' saved video share',i);
+        drawPacketChart(clock,side,pcrMs,peak,errors,letter+' saved PCR spacing',i);
+        detail.textContent='Section '+(i+1)+' of 96 · '+
+            (bins[i]?video[i]+'/'+bins[i]+' video packets ('+share[i].toFixed(1)+'%)':'No packets')+
+            ' · '+(pcrMs[i]===null?'No PCR interval':pcrMs[i].toFixed(2)+' ms peak PCR spacing')+
+            ' · '+errors[i]+' mux errors';
+        cursor.setAttribute('aria-valuetext',detail.textContent);
+    };
+    for (const canvas of [traffic,clock]) canvas.onclick=event=>{
+        cursor.value=String(1+Math.floor(event.offsetX/canvas.clientWidth*96));
+        cursor.oninput();
+    };
+    cursor.oninput();
+    host.append(panel);
+}
+
 export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onReading=()=>{}, onTiming=()=>{}}={}) {
     const el=id=>document.getElementById('ts-'+id);
     const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
@@ -1968,35 +2058,8 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         return nearest;
     }
     function chart(id,values,ceiling,description,unit) {
-        const canvas=el(id), ctx=canvas.getContext('2d');
-        const {width:w,height:h}=canvas, dx=w/values.length;
-        const accent=active==='a'?'#81ead2':'#ffb781';
-        ctx.fillStyle='#061416';ctx.fillRect(0,0,w,h);
-        ctx.fillStyle='#1d393c';
-        for(let i=0;i<9;i++)ctx.fillRect(Math.round(i*w/8),0,2,h);
-        for(let i=0;i<5;i++)ctx.fillRect(0,Math.round(i*(h-10)/4),w,2);
-        const errors=jobs[active].data.errors;
-        values.forEach((n,i)=>{
-            if(n!==null) {
-                const y=Math.max(2,Math.round((h-13)*n/ceiling));
-                ctx.fillStyle=accent;
-                ctx.fillRect(i*dx,h-y-9,dx-1,y);
-            }
-            if(errors[i]) {
-                ctx.fillStyle='#ff717c';ctx.fillRect(i*dx,h-8,dx,8);
-            }
-        });
-        if(values.every(n=>n===null)) {
-            ctx.fillStyle='#becfd0';ctx.textAlign='center';ctx.font='500 27px monospace';
-            ctx.fillText('No measured intervals',w/2,h/2+9);
-        }
-        const bin=marked?.bin;
-        if(Number.isInteger(bin)) {
-            ctx.strokeStyle='#fff';ctx.lineWidth=2;
-            ctx.strokeRect(bin*dx+1,1,Math.max(1,dx-2),h-2);
-        }
-        canvas.setAttribute('aria-label',description+' by packet position, start to end. Red marks a multiplex error.'+
-            (Number.isInteger(bin)?' Selected section '+(bin+1)+' of '+values.length+'.':''));
+        const canvas=el(id), errors=jobs[active].data.errors;
+        drawPacketChart(canvas,active,values,ceiling,errors,description,marked?.bin);
         const interactive=id==='traffic' && native;
         if(interactive)canvas.onclick=event=>{
             const index=binPair(event.offsetX/canvas.clientWidth);
@@ -2309,9 +2372,27 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         return detail;
     }
 
-    async function scan(side,file,selection) {
+    // The graph selector can be inspecting an unrelated service. Derive the
+    // archived curves from the deck's playback choice and its own scan only.
+    function snapshot(side,pick) {
+        const job=jobs[side], d=job?.data;
+        if (!d || !pick || job.file!==pick.file || job.selectedCopy) return null;
+        // On Mac the granted file is a remux. Only the original TS grant
+        // identifies its program, PID and packet boundaries.
+        const {program,pid}=job.original?{program:job.service,pid:job.videoPID}:pick;
+        if (job.playback && (job.playback.program!==program || job.playback.pid!==pid)) return null;
+        const service=d.programs.find(p=>p.program===program);
+        if (!service?.streams.some(t=>t.kind==='video' && t.pid===pid)) return null;
+        const row=job.byPID.get(pid);
+        if (!row) return null;
+        const value={scope:'original',program,pid,pcrPid:service.pcr,programs:d.programs.length,
+            sourceBytes:job.sourceBytes,leadingBytes:job.head??0,packets:d.packets,bins:d.bins.slice(),video:row.bins.slice(),
+            errors:d.errors.slice(),pcrMs:job.byPID.get(service.pcr)?.pcr.slice()??Array(96).fill(null)};
+        return validPacketSnapshot(value,value)?value:null;
+    }
+    async function scan(side,file,selection,selectedCopy=false) {
         unmark();
-        const job=jobs[side]={note:'Reading transport packets…'};
+        const job=jobs[side]={file,selectedCopy,note:'Reading transport packets…'};
         arrivals.sync();
         active=side;display();
         onReading(side,{pending:true});
@@ -2341,6 +2422,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 }
                 if(jobs[side]!==job)return;
                 const head=job.head??0;
+                job.sourceBytes=size;
                 meter??=createPacketMeter(size-head);
                 if(!bytes.length)throw Error('Recording changed. Choose it again.');
                 // The receiver saves at most 32 MiB. Use the original packet
@@ -2375,7 +2457,8 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             }
             if(!data.programs.some(p=>p.program===job.program))job.program=data.programs[0]?.program;
             job.note=(data.programs.length>1?'MPTS · '+data.programs.length+' programs':
-                data.programs.length?'Single program':'No complete PAT')+(original || !native?' · Original TS':' · Scan only');
+                data.programs.length?'Single program':'No complete PAT')+
+                (selectedCopy?' · Selected video copy':original || !native?' · Original TS':' · Scan only');
             if(original && data.programs.some(p=>p.program===job.service &&
                 p.streams.some(t=>t.kind==='video' && t.pid===job.videoPID))) job.clock=job.pendingClock;
             if(job.head)job.note+=' · '+job.head+' leading bytes excluded';
@@ -2390,14 +2473,15 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             videos:d.programs.flatMap(p=>p.streams.filter(t=>t.kind==='video').map(t=>({
                 program:p.program,pid:t.pid,codec:t.codec
             }))),
-            tei:d.tei,crc:d.crc,invalid:d.invalid,tail:d.tail_bytes,original:!!job.original,errors:d.errors.slice()} : {failed:true});
+            tei:d.tei,crc:d.crc,invalid:d.invalid,tail:d.tail_bytes,original:!!job.original,...(selectedCopy?{selectedCopy:true}:{}),errors:d.errors.slice()} : {failed:true});
         refresh();
         if(active===side)display();
     }
-    return {scan,update,finding,inspect,timing:side=>jobs[side]?.arrival,follow(side,track) {
+    return {scan,snapshot,update,finding,inspect,timing:side=>jobs[side]?.arrival,follow(side,track) {
         const job=jobs[side];
         if (!job?.data || job.original) return;
         if(active===side)unmark();
+        job.playback={program:track.program,pid:track.pid};
         job.program=track.program;
         job.pid=track.pid;
         if (active===side) display();

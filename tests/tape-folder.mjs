@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Run with Node 22+. Generated in memory. No decoder or contact with a tape server.
+// Run with Node 22+. Set TAPEDECK to test the local Rust CLI with synthetic files.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {measuredTapeSettings,nativeQueueFiles,tapeVmaf,verifyTapeFolder} from '../lab/videobench/result-store.js';
@@ -209,6 +209,70 @@ for (const invalid of [null,{}, {...audio,envelope:[1]}, {...audio,decks:new Arr
 for (const change of [{seek:true},{partial:[false,true]},{pairs:[]}]) assert(!acceptsAudio(audio,{...withPosition.preview,...change}));
 assert(!acceptsAudio(audio,null));
 console.log('PASS saved audio levels, incomplete decks and discontinuous drift windows');
+// The middle picture on A has no match. Keep its levels, but never carry
+// hash distances or still duration across the capture gap.
+const picture={side:0,metric:'luma',decks:[
+    [[null,null,26000,1100,500,0,0],[null,null,10500,300,80000,0,1],[3,12,76000,900,120,0,0]],
+    [[null,null,23000,2700,1100,0,0],[0,0,23000,2700,1100,40000,0]]
+]};
+const changed=structuredClone(picture);
+changed.side=1;
+changed.metric='peak';
+changed.decks[1][1]=[7,42,91000,3300,50,0,0];
+const reports=[{...withPosition,selection,audio,picture},
+    {...withPosition,selection:{previewPair:0},audio:{...audio,driftUs:[0,3200]},picture:changed}];
+for (const report of reports) {
+    const opened=await verifyTapeFolder(pinned(t=>t.settings=report));
+    assert.deepEqual(opened.tape.settings,report);
+}
+const invalidGap=structuredClone(reports[0]);
+invalidGap.picture.decks[0][1][0]=4;
+await assert.rejects(verifyTapeFolder(pinned(t=>t.settings=invalidGap)),/Invalid saved/);
+for (const mutate of [
+    p=>p.metric='unknown', p=>p.side=2, p=>p.decks[0].splice(1,1),
+    p=>p.decks[1][1][5]=40001, p=>p.decks[1][0][6]=2
+]) {
+    const bad=structuredClone(reports[0]);
+    mutate(bad.picture);
+    assert(!measuredTapeSettings(bad,hashes));
+}
+console.log('PASS both picture clocks, unpaired samples, metric and gap validation');
+
+if (process.env.TAPEDECK) {
+    const {execFileSync}=await import('node:child_process');
+    const fs=await import('node:fs'), {join}=await import('node:path'), {tmpdir}=await import('node:os');
+    const dir=fs.mkdtempSync(join(tmpdir(),'tape-graphs-'));
+    const file=name=>join(dir,name);
+    const cli=(cmd,...args)=>JSON.parse(execFileSync(process.env.TAPEDECK,
+        [cmd,file('library'),...args],{stdio:'pipe'}));
+    try {
+        fs.writeFileSync(file('master.mp4'),'master');
+        fs.writeFileSync(file('chosen.mov'),'chosen');
+        let {id}=cli('add','Saved graphs',file('master.mp4'),file('chosen.mov'));
+        cli('open',id,'VB01',file('pair'));
+        const path=file('pair/Tape.json'), pair=JSON.parse(fs.readFileSync(path));
+        function record(settings) {
+            fs.writeFileSync(path,JSON.stringify({...pair,settings}));
+            return cli('record',id,'VB01',file('pair')).id;
+        }
+        assert.throws(()=>record(invalidGap),/Choose a measured VideoBench/);
+        for (const report of reports) id=record(report);
+        const reviews=cli('reviews',id,'VB01');
+        assert.equal(reviews.length,2);
+        assert.notEqual(reviews[0].review_id,reviews[1].review_id);
+        for (const [i,{review_id}] of reviews.entries()) {
+            const out=file('revision'+i);
+            cli('open',id,'VB01',out,'--review',review_id);
+            const opened=await verifyTapeFolder(fs.readdirSync(out).map(name=>selected(name,fs.readFileSync(join(out,name)))));
+            assert.equal(opened.review.selected_review_id,review_id);
+            assert.deepEqual(opened.tape.settings,reports[i]);
+        }
+        console.log('PASS Rust CLI opens both revisions with their own picture samples, selected metric and audio');
+    } finally {
+        fs.rmSync(dir,{recursive:true,force:true});
+    }
+}
+
 const readings=[[0,0],[64,65025]];
 const vote={type:'detail',score:4,pair:2};
 const ratings=[vote,{type:'sync',score:1,pair:null}];
@@ -298,7 +362,7 @@ const workerFiles=()=>[...clips,selected('Queue.json',receipt),selected('sweep.j
     selected('Tape.json',JSON.stringify(worker))];
 await verifyTapeFolder(workerFiles());
 assert.deepEqual(nativeQueueFiles({...worker,queue},clips),clips);
-for (const settings of [{vmaf:score},{vmaf:null},{vmaf_graph:graph},{vmaf:score,vmaf_graph:graph},{selection},{readings},{ratings}]) {
+for (const settings of [{vmaf:score},{vmaf:null},{vmaf_graph:graph},{vmaf:score,vmaf_graph:graph},{selection},{picture},{readings},{ratings}]) {
     worker.settings={sides:['a','b'],startMs:[0,0],lengthMs:null,...settings};
     await assert.rejects(verifyTapeFolder(workerFiles()),/VMAF/);
     assert.equal(nativeQueueFiles({...worker,queue},clips),null);

@@ -253,6 +253,80 @@ enum Tape {
         }
     }
 
+    // Picture rows follow each deck's samples, including unpaired frames.
+    // Measurements are integers so the bridge can restore the graph exactly.
+    struct Picture: Codable, Equatable {
+        enum Metric: String, Codable { case bits, peak, luma, contrast, black, still }
+        let side: Int
+        let metric: Metric
+        let decks: [[[Int?]]]
+
+        fileprivate func valid(for preview: Preview) -> Bool {
+            guard decks.count == 2, decks.indices.contains(side) else { return false }
+            for (rows,times) in zip(decks,preview.timesUs) {
+                guard rows.count == times.count, let first = times.first else { return false }
+                for (index,row) in rows.enumerated() {
+                    guard row.count == 7,
+                          let luma = row[2], (0...255_000).contains(luma),
+                          let contrast = row[3], (0...255_000).contains(contrast),
+                          let black = row[4], (0...100_000).contains(black),
+                          let stillUs = row[5], stillUs >= 0, stillUs <= times[index] - first,
+                          let gap = row[6], (0...2).contains(gap), index > 0 || gap == 0
+                    else { return false }
+                    // Neither the first frame nor a capture or clock gap has
+                    // a continuous predecessor for a hash or still duration.
+                    if index == 0 || gap != 0 {
+                        guard row[0] == nil, row[1] == nil, stillUs == 0 else { return false }
+                    } else {
+                        for case let hash? in row.prefix(2) where !(0...64).contains(hash) { return false }
+                    }
+                }
+            }
+            return true
+        }
+    }
+
+    // A remux can retain the packet measurements of its original recording.
+    // Packet positions exclude leading bytes and the final incomplete packet.
+    struct PacketGraph: Codable, Equatable {
+        private enum CodingKeys: String, CodingKey, CaseIterable {
+            case scope, program, pid, pcrPid, programs, sourceBytes, leadingBytes, packets, bins, video, errors, pcrMs
+        }
+        let scope: String
+        let program, pid: Int
+        let pcrPid: Int?
+        let programs, sourceBytes, leadingBytes, packets: Int
+        let bins, video, errors: [Int]
+        let pcrMs: [Double?]
+
+        var valid: Bool {
+            guard scope == "original", (1...65535).contains(program), (1...65535).contains(programs),
+                  (16...8190).contains(pid), pcrPid.map({ (16...8190).contains($0) }) ?? true,
+                  (0...187).contains(leadingBytes), (188...256*1024*1024).contains(sourceBytes),
+                  packets == (sourceBytes - leadingBytes) / 188,
+                  bins.count == 96, video.count == 96, errors.count == 96, pcrMs.count == 96,
+                  video.contains(where: { $0 > 0 }) else { return false }
+            // Invert the meter's floor(packetIndex * 96 / packets) assignment.
+            func boundary(_ i: Int) -> Int { (i * packets + 95) / 96 }
+            for i in bins.indices {
+                let count = boundary(i+1) - boundary(i)
+                guard bins[i] == count, (0...count).contains(video[i]),
+                      (0...188*count).contains(errors[i]) else { return false }
+                if let ms = pcrMs[i] {
+                    guard count > 0, let pcrPid, pcrPid != pid || video[i] > 0,
+                          ms.isFinite, ms >= 0, ms < Double(1 << 33) / 90 else { return false }
+                }
+            }
+            return true
+        }
+
+        fileprivate func matchesLabel(_ label: String) -> Bool {
+            label.range(
+                of:#"\(TS copy [0-9]+ · P0*\#(program)(?: · video only)?\)\.mp4\z"#,
+                options:.regularExpression) != nil
+        }
+    }
+
     // A local tape can remember the delivery form for A. Accept only its
     // control values. The player revalidates the complete combination with
     // deliveryArgs on restore and rebuilds the command from the controls.
@@ -322,9 +396,12 @@ enum Tape {
         var readings: [[Double]]? = nil
         var ratings: [Rating]? = nil
         var audio: Audio? = nil
+        var picture: Picture? = nil
+        var packets: [String:PacketGraph]? = nil
 
         fileprivate var closedSchema: Bool {
-            delivery != nil || vmaf != nil || selection != nil || readings != nil || ratings != nil || audio != nil
+            delivery != nil || vmaf != nil || selection != nil || readings != nil || ratings != nil ||
+                audio != nil || picture != nil || packets != nil
         }
 
         // A and B remain the two logical decks. Only an explicit two-encode
@@ -339,9 +416,14 @@ enum Tape {
                   lengthMs.map({ (1...bound).contains($0) }) ?? true,
                   preview?.valid ?? true, vmaf_graph == nil || vmaf != nil,
                   selection?.valid(for:self) ?? true else { return false }
-            if readings != nil || ratings != nil || audio != nil {
+            if let packets {
+                guard run == nil, vmaf == nil, !packets.isEmpty,
+                      packets.allSatisfy({ sides.contains($0.key) && $0.value.valid }) else { return false }
+            }
+            if readings != nil || ratings != nil || audio != nil || picture != nil {
                 guard sides == ["a","b"], run == nil, let preview, !preview.pairs.isEmpty else { return false }
                 if let audio, !audio.valid(for:preview) { return false }
+                if let picture, !picture.valid(for:preview) { return false }
                 let count = preview.pairs.count
                 if let readings {
                     guard readings.count == count, readings.allSatisfy({ row in
@@ -404,9 +486,16 @@ enum Tape {
         let decks: [Deck]
         var review_id: ReviewID? = nil
 
+        fileprivate var packetLabelsMatch: Bool {
+            decks.allSatisfy { settings.packets?[$0.side]?.matchesLabel($0.label) ?? true }
+        }
+
         var valid: Bool {
             guard format == settings.format, settings.valid,
                   decks.map({ $0.side }) == settings.members else { return false }
+            if let packets = settings.packets {
+                guard decks.allSatisfy({ packets[$0.side] == nil || $0.ext == "mp4" }) else { return false }
+            }
             if let vmaf = settings.vmaf {
                 // Save hashes the bytes during staging. Reopen hashes each
                 // archived member again before offering any picker grants.
@@ -563,6 +652,16 @@ enum Tape {
         if settings.vmaf != nil && files.values.contains(where: {
             $0.recording != nil || transportLabel($0.label) || transportLabel($0.url.lastPathComponent)
         }) { throw Failure.unsupported }
+        for (side,graph) in settings.packets ?? [:] {
+            guard let file = files[side], !file.isPreviewProxy, file.url.pathExtension.lowercased() == "mp4",
+                  graph.matchesLabel(file.label),
+                  let source = file.recording, source.program == graph.program, source.pid == graph.pid,
+                  source.size == graph.sourceBytes, source.leadingBytes == graph.leadingBytes
+            else { throw Failure.invalid }
+            // The original grant is separate from the remux. Check that it
+            // is still live without retaining or archiving any source bytes.
+            _ = try source.read(at:0)
+        }
         let total = try checkedSize(files.values.map { $0.size })
         progress.totalUnitCount = total
         // Some volumes report zero for important-usage capacity even when
@@ -701,7 +800,8 @@ enum Tape {
                   preview.timesUs.allSatisfy({ !$0.isEmpty }), preview.strictlyOrdered
             else { throw Failure.invalid }
         } else {
-            guard manifest.settings.vmaf != nil, choices[index].pairs == 0 else { throw Failure.invalid }
+            guard manifest.settings.vmaf != nil || manifest.settings.packets != nil,
+                  choices[index].pairs == 0 else { throw Failure.invalid }
         }
         return (ReviewSelection(number:index+1, count:choices.count),recipe)
     }
@@ -775,6 +875,9 @@ enum Tape {
             (position,recipe) = try selection(raw, manifest:manifest, data:data)
             checks.append(receipt)
         }
+        // Only a selected v2 review has verified the canonical master/VBnn
+        // labels and bound the exact manifest bytes to its receipt.
+        guard position != nil || manifest.packetLabelsMatch else { throw Failure.invalid }
         progress.totalUnitCount = try checkedSize(members.map { $0.bytes })
         var picks = [Pick]()
         for deck in members {
@@ -832,6 +935,14 @@ extension Tape.Settings {
             else { throw Tape.Failure.invalid }
             audio = try fields.decode(Tape.Audio.self, forKey:.audio)
         }
+        if fields.contains(.picture) {
+            guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.picture).allKeys.count == 3
+            else { throw Tape.Failure.invalid }
+            picture = try fields.decode(Tape.Picture.self, forKey:.picture)
+        }
+        if fields.contains(.packets) {
+            packets = try fields.decode([String:Tape.PacketGraph].self, forKey:.packets)
+        }
         if closedSchema {
             // A missing key is a legacy tape. Explicit null, program IDs or
             // additional metadata must not turn into an apparently valid pair.
@@ -843,6 +954,43 @@ extension Tape.Settings {
                 else { throw Tape.Failure.invalid }
             }
         }
+    }
+}
+
+extension Tape.PacketGraph {
+    init(from decoder: Decoder) throws {
+        guard try decoder.container(keyedBy:Tape.Field.self).allKeys.count == CodingKeys.allCases.count
+        else { throw Tape.Failure.invalid }
+        let fields = try decoder.container(keyedBy:CodingKeys.self)
+        scope = try fields.decode(String.self, forKey:.scope)
+        program = try fields.decode(Int.self, forKey:.program)
+        pid = try fields.decode(Int.self, forKey:.pid)
+        pcrPid = try fields.decode(Int?.self, forKey:.pcrPid)
+        programs = try fields.decode(Int.self, forKey:.programs)
+        sourceBytes = try fields.decode(Int.self, forKey:.sourceBytes)
+        leadingBytes = try fields.decode(Int.self, forKey:.leadingBytes)
+        packets = try fields.decode(Int.self, forKey:.packets)
+        bins = try fields.decode([Int].self, forKey:.bins)
+        video = try fields.decode([Int].self, forKey:.video)
+        errors = try fields.decode([Int].self, forKey:.errors)
+        pcrMs = try fields.decode([Double?].self, forKey:.pcrMs)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy:CodingKeys.self)
+        try fields.encode(scope, forKey:.scope)
+        try fields.encode(program, forKey:.program)
+        try fields.encode(pid, forKey:.pid)
+        // An unsignalled PCR PID must be explicit null on the wire.
+        try fields.encode(pcrPid, forKey:.pcrPid)
+        try fields.encode(programs, forKey:.programs)
+        try fields.encode(sourceBytes, forKey:.sourceBytes)
+        try fields.encode(leadingBytes, forKey:.leadingBytes)
+        try fields.encode(packets, forKey:.packets)
+        try fields.encode(bins, forKey:.bins)
+        try fields.encode(video, forKey:.video)
+        try fields.encode(errors, forKey:.errors)
+        try fields.encode(pcrMs, forKey:.pcrMs)
     }
 }
 

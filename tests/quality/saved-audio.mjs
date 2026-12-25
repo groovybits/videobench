@@ -2,23 +2,7 @@
 import assert from 'node:assert/strict';
 import {savedPreview} from '../../lab/videobench/ratings.js';
 
-class Element {
-    children=[];
-    style={setProperty(){}};
-    path=[];
-    append(child) { this.children.push(child); }
-    replaceChildren() { this.children=[]; }
-    setAttribute(name,value) { this[name]=value; }
-    addEventListener(name,listener) { this[name]=listener; }
-    getContext() { return this; }
-    beginPath() {}
-    fillRect(...args) { assert.ok(args.every(Number.isFinite)); }
-    moveTo(x,y) { this.path.push(['move',x,y]); }
-    lineTo(x,y) { this.path.push(['line',x,y]); }
-    stroke() {}
-    all() { return [this,...this.children.flatMap(child=>child.all())]; }
-}
-globalThis.document={createElement:()=>new Element()};
+import {Element} from './saved-dom.mjs';
 function render(audio) {
     const host=new Element();
     const settings={audio,preview:{pairs:[[0,0],[1,1]],timesUs:[[0,40000],[0,40000]]},

@@ -187,6 +187,10 @@ Use **Cue last second**, play and select **Preview A** or **Preview B**. The spe
 
 Choose **TapeDeck** to open the VideoBench archive. The web player can save and reopen decks in the same browser profile. Mac uses folders you choose. On Mac, **MPEG-TS** can open a local recording and select one program from a multiplex for playback. For aligned packet and caption evidence, open an optional [paired report](transport/README.md) under **Streams**.
 
+**Reopen a graph.** In **Graphs**, choose a Picture metric on A or B. Save the comparison from **TapeDeck** and open it again. In **Report**, expand **Saved picture**. Move the sample slider to inspect the selected deck. A match also moves the preview pair. A sample without a partner shows its own time and keeps the previous pair selected.
+
+**Revisit a program.** With the MPEG-TS analyzer enabled, let the scan finish before saving. The saved charts show that video PID’s share of the original multiplex and the spacing of its program clock references. The section slider follows packet order. It measures neither network arrival times nor wall-clock playback. [What stays with the tape](tools/QUEUE-TAPE.md#reopen-picture-and-transport-graphs).
+
 Load a master in A and compare up to six encodes in B. Follow the picture and audio traces to a moment worth inspecting, then rate the result and export your observations.
 
 **Compare several encodes.** Select the local variants together in B. Compare each in turn. A check mark identifies a completed result. Switch back to restore the pictures, measurements and cursor. A new reference or different timing settings can invalidate earlier comparisons. Use Clear to release the current set.

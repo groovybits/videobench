@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.6.14 · Perception Studio 0.6.0
+
+* Reopen a saved comparison in **Report** and inspect picture activity, luma, contrast, near-black pixels and still duration. The graph follows the saved pair. Unpaired samples stay visible and unscored.
+* Save a selected transport program with its original video share, mux errors and PCR spacing. Review the saved graph independently of any new scan of the playback copy. Mac build 22.14 saves these measurements alongside supported TS remuxes.
+* The tape shelf shows a small PID chart when there is no decoded picture. Rescanning a selected program in the browser reads local bytes without trying to use the Mac bridge.
+
 ## VideoBench 0.6.13 · Perception Studio 0.6.0
 
 * On iPhone, **Apple Intelligence · Writing Tools** is back in the **Model** menu. Tap **Select report text**, then use **Writing Tools → Summarize** on the selected text. A ready in-app writer still takes priority. Switching keeps your question.

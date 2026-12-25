@@ -7,12 +7,12 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0611';
-import { mountPreview, prepareActivity } from './preview.js?v=studio0612';
-import { mountRatings, mountBlindReview, mountDelivery, savedPreview, ratingExchange } from './ratings.js?v=studio0613';
-import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio0612';
+import { mountPreview, prepareActivity } from './preview.js?v=studio0614';
+import { mountRatings, mountBlindReview, mountDelivery, savedPreview, ratingExchange } from './ratings.js?v=studio0614';
+import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio0614';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
-import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0612';
-import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport } from './transport.js?v=studio0612';
+import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0614';
+import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio0614';
 import { mountVmaf } from './quality.js?v=studio0612';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
@@ -2937,7 +2937,7 @@ function receiverSummary(side) {
 function renderMuxLine(side,d,newReport=false) {
     const title=side.toUpperCase()+' · TS · ';
     const text=!d?'':d.pending?'Reading packets…':d.failed?'Scan unavailable · Check MPEG-TS':
-        (d.original || !desktop?'Original · ':'Scan only · ')+d.programs+(d.programs===1?' program · ':' programs · ')+d.pids+' PIDs · '+
+        (d.selectedCopy?'Selected video copy · ':d.original || !desktop?'Original · ':'Scan only · ')+d.programs+(d.programs===1?' program · ':' programs · ')+d.pids+' PIDs · '+
         d.packets.toLocaleString()+' packets · '+d.cc+' CC · '+d.tei+' TEI · '+d.crc+' CRC · '+d.invalid+
         ' malformed'+(d.tail?' · '+d.tail+' trailing bytes':'');
     const timing=d?.packets && receiverSummary(side);
@@ -2962,7 +2962,7 @@ function reportQuality(data) {
 }
 function runMeter(side) {
     const r=recordings[side];
-    if (r) meter.scan(side,r.file,r.selection);
+    if (r) meter.scan(side,r.file,desktop?r.selection:null,!desktop && (r.replay?.pick ?? r.archived)?.kind==='selected-video');
 }
 function autoTransport(side,file,selection) {
     recordings[side]={file,selection};
@@ -3211,7 +3211,8 @@ function programOptions(side,data) {
         return;
     }
     if (recording.replay) {
-        const {pick,cue}=recording.replay;
+        const {pick,cue,packets}=recording.replay;
+        recording.savedPackets=packets;
         recording.replay=null;
         if (videos.length!==1 || videos[0].program!==pick.program || videos[0].pid!==pick.pid)
             return programNote(side,'Saved program changed. Choose the original recording.',true);
@@ -5512,6 +5513,8 @@ function tapeView(graph) {
     const snap=comparisonSnapshot();
     if (snap?.result.pairs.length) {
         view.readings=snap.result.pairs.map(p=>[p.distance,p.mse]);
+        const picture=signals.pictureEvidence(snap.result,viewer.pictureChoice());
+        if (picture) view.picture=picture;
         if (!gapStep && snap.result.pairs[snap.position]) selection.previewPair=snap.position;
         const audio=desk.audioEvidence(snap.result);
         if (audio) {
@@ -5547,8 +5550,10 @@ function restorePair(bookmark,index) {
     note.textContent='Showing pair '+(index+1)+' on the matching preview.';
 }
 function showSavedPair(container,settings) {
+    for (const side of sides) if (settings.packets?.[side])
+        showPacketSnapshot(container,side,settings.packets[side]);
     const resume=settings.selection?.previewPair;
-    if (resume==null && !settings.readings && !settings.ratings && !settings.audio) return;
+    if (resume==null && !settings.readings && !settings.ratings && !settings.audio && !settings.picture) return;
     const {preview,startMs,lengthMs}=settings;
     const note=document.createElement('small');
     note.setAttribute('role','status');
@@ -5649,7 +5654,15 @@ function mountMacTapes() {
             const preview=nativePreview(result) ?? variants[activeVariant]?.outcome?.preview ?? null;
             const score=fileMeasurement();
             const graph=score && vmaf.tapeGraph();
+            const packets={};
+            for (const side of active) {
+                const file=localFiles[side];
+                if (!recordings[side] || recordings[side].file!==file || isTransportPreview(file)) continue;
+                const saved=meter.snapshot(side,{file});
+                if (saved) packets[side]=saved;
+            }
             return JSON.stringify({...base,preview,vmaf:score,vmaf_graph:graph,...tapeView(graph),
+                packets:Object.keys(packets).length?packets:undefined,
                 delivery:active.includes('a') ? deliveryEditor?.snapshot() : undefined,
                 experiment:comparisonSnapshot() ? trial.snapshot() : null});
         },
@@ -5681,8 +5694,12 @@ function mountMacTapes() {
             return;
         }
         // A local delivery draft is separate from the closed measurement schema.
-        const {delivery:draft,...metrics}=settings;
-        const savedPreviewData=['selection','readings','ratings'].some(k=>k in settings);
+        const {delivery:draft,packets,...metrics}=settings;
+        if (packets!==undefined && (queue || !validRemuxPackets(settings,decks,!!tape.reviewSelection))) {
+            status('The saved packet graph does not match this tape. Reopen the original folder.',true);
+            return;
+        }
+        const savedPreviewData=['selection','readings','ratings','audio','picture'].some(k=>k in settings);
         if (('vmaf_graph' in settings || savedPreviewData) && !measuredTapeSettings(metrics,decks.map(d=>d.sha256))) {
             status('The saved measurement or position does not match this tape. Reopen the original folder.',true);
             return;
@@ -5761,14 +5778,14 @@ function mountMacTapes() {
         }
         const recipe=tapeRecipe(tape.reviewRecipe,1);
         const measured=tapeVmaf(settings.vmaf,decks.map(d=>d.sha256));
-        if(recipe || measured || savedPreviewData) {
+        if(recipe || measured || savedPreviewData || packets) {
             const box=$('tape-review');
             const details=document.createElement('details');
             const summary=document.createElement('summary');
             summary.textContent='TapeDeck · '+(position||'Saved result')+(old?' · '+coverageLine(old):'')+(measured?' · VMAF':'');
             details.append(summary);
             showSavedPair(details,settings);
-            if (savedPreviewData) {
+            if (savedPreviewData || packets) {
                 details.open=true;
                 $('tab-report').click();
             }
@@ -7417,7 +7434,7 @@ function mountTapes() {
     function renderReceipt(review,settings,expanded=false) {
         const box=$('tape-review');
         const details=el('details','');
-        details.open=expanded || !!settings.vmaf || !!settings.selection || !!settings.readings || !!settings.ratings || !!settings.audio;
+        details.open=expanded || !!settings.vmaf || !!settings.selection || !!settings.readings || !!settings.ratings || !!settings.audio || !!settings.picture || !!settings.packets;
         const preview=settings.preview;
         const line=review.queue_sha256?'worker export':preview?coverageLine(preview):settings.vmaf?'full files':'no saved comparison';
         const trackReviews=review.history.filter(h=>h.variant===review.variant);
@@ -7563,8 +7580,12 @@ function mountTapes() {
             span:card.span===''?null:Number(card.span),avc:false});
     }
     async function measuredPair(card,media,transfer=false) {
-        if ('transport' in card || !card.originalFiles || card.decks!=='ab' || card.run || media?.other ||
-            !sides.every(k=>fullFile(media?.[k]))) return null;
+        // A verified shelf program is a preview source only. IndexedDB keeps
+        // the chosen video bytes, not an exportable copy of the multiplex.
+        const ts='transport' in card;
+        if ((ts && (transfer || 'vmaf' in card || 'quality' in card || 'quality' in media)) ||
+            !card.originalFiles || card.decks!=='ab' || card.run || media?.other ||
+            !sides.every(k=>ts && card.transport?.[k] ? tapeProgram(card.transport[k]) : fullFile(media?.[k]))) return null;
         let preview=null;
         if (card.report!=null) {
             const {pairs,sampleTimesUs,skipped,partial,truncated,seek}=card.report;
@@ -7577,6 +7598,7 @@ function mountTapes() {
             preview};
         if ('selection' in card) settings.selection=card.selection;
         if ('audio' in card) settings.audio=card.audio;
+        if ('picture' in card) settings.picture=card.picture;
         if ('ratings' in card) settings.ratings=card.ratings;
         if (card.hasReadings) settings.readings=card.report?.pairs.map(row=>row.slice(4,6));
         if ('vmaf' in card) settings.vmaf=card.vmaf;
@@ -7631,7 +7653,14 @@ function mountTapes() {
             message('This tape is unavailable. Refresh the shelf and try again.');
             return;
         }
+        if ('packets' in card) {
+            const entries=card.packets && Object.entries(card.packets);
+            if (!entries?.length || !entries.every(([k,saved])=>sides.includes(k) && saved &&
+                saved.graph?.leadingBytes===0 && saved.sourceHash===card.transport?.[k]?.sourceHash && validPacketSnapshot(saved.graph,card.transport?.[k])))
+                return message('The saved packet graph does not match this program. The current decks are unchanged.');
+        }
         if ('transport' in card) {
+            if (desktop) return message('Open this browser program in its original browser library.');
             const stamp=generation;
             message('Checking saved program and video PID…');
             const ok=await verifyPrograms(card,media,createPacketMeter).catch(()=>false);
@@ -7639,7 +7668,7 @@ function mountTapes() {
             if (!ok) return message('The saved program or recording changed. The current decks are unchanged.');
         }
         let measured;
-        if ('quality' in media || ['vmaf','quality','selection','ratings','audio','hasReadings','previewKey'].some(k=>k in card)) {
+        if ('quality' in media || ['vmaf','quality','selection','ratings','audio','picture','hasReadings','previewKey'].some(k=>k in card)) {
             const stamp=generation;
             message('Verifying both recordings for the saved measurements…');
             const pair=await measuredPair(card,media);
@@ -7660,7 +7689,8 @@ function mountTapes() {
                     return track;
                 })};
             } else if (card.transport?.[k]) {
-                scanRecording(k,restored[k],{replay:{pick:card.transport[k],cue:card[k]}});
+                scanRecording(k,restored[k],{manual:true,replay:{
+                    pick:card.transport[k],cue:card[k],packets:card.packets?.[k]}});
             } else {
                 select(k,k==='b' && queueOutputs ? queueOutputs : [restored[k]]);
                 $('start-'+k).value = card[k];
@@ -7677,12 +7707,13 @@ function mountTapes() {
         const deliveryNote=card.delivery && restored.a && !queueOutputs && !card.transport?.a ?
             deliveryEditor.restore(card.delivery)+' ' : '';
         if (!recovered.length) showArchivedTrial(savedReview(card));
-        if (measured) {
+        if (measured || card.packets) {
             const box=$('tape-review'), details=el('details','');
             details.open=true;
             details.append(el('summary','TapeDeck'+(card.vmaf?' · Saved VMAF':'')+
-                (card.report?' · '+card.report.pairs.length+' preview pairs':' · Full files')));
-            showSavedPair(details,measured);
+                (card.report?' · '+card.report.pairs.length+' preview pairs':card.packets?' · Saved transport':' · Full files')));
+            if (measured) showSavedPair(details,measured);
+            for (const k of sides) if (card.packets?.[k]) showPacketSnapshot(details,k,card.packets[k].graph);
             if (card.vmaf) showFileMeasurement(details,card.vmaf,measured.vmaf_graph,measured.selection?.quality);
             for (const note of reportNotes(card.report)) details.append(el('p',note));
             box.replaceChildren(details);
@@ -7807,8 +7838,32 @@ function mountTapes() {
             video.src=url;
         });
     }
+    // Until a decoded picture exists, use the selected PID's measured
+    // share. Opening the shelf must never start another native TS decoder.
+    function packetStill(canvas,graph) {
+        if (!validPacketSnapshot(graph,graph)) { canvas.hidden=true;return; }
+        const ctx=canvas.getContext('2d');
+        ctx.fillStyle='#07181a';
+        ctx.fillRect(0,0,224,126);
+        ctx.font='600 21px monospace';
+        ctx.fillStyle='#e6fff6';
+        ctx.fillText('P'+graph.program+' · PID '+graph.pid,10,29);
+        graph.bins.forEach((n,i)=>{
+            if (!n) return;
+            ctx.fillStyle=graph.errors[i]?'#ff946a':'#82e4c3';
+            const h=74*graph.video[i]/n;
+            ctx.fillRect(16+2*i,112-h,2,h);
+        });
+        canvas.dataset.ready='packets';
+        canvas.title='Original TS · Video PID '+graph.pid+' share by packet section';
+    }
     function tapeThumb(card) {
         const canvas=tapeScreen();
+        const side=card.decks?.includes('a')?'a':'b';
+        if (!card.poster && card.transport?.[side]) {
+            packetStill(canvas,card.packets?.[side]?.graph);
+            return canvas;
+        }
         readers.set(canvas,async()=>{
             if (card.poster instanceof ArrayBuffer && card.poster.byteLength<=65536) {
                 const bitmap=await createImageBitmap(new Blob([card.poster],{type:'image/jpeg'}));
@@ -7830,6 +7885,11 @@ function mountTapes() {
             const canvas=deckStill(side) || tapeScreen();
             slot.querySelector('b').after(canvas);
             if (canvas.dataset.ready) continue;
+            const recording=recordings[side];
+            if (recording && !desktop) {
+                packetStill(canvas,recording.savedPackets?.graph ?? meter.snapshot(side,recording.selection));
+                continue;
+            }
             readers.set(canvas,()=>videoStill(canvas,file,$('start-'+side).value));
             visible.observe(canvas);
         }
@@ -7863,6 +7923,8 @@ function mountTapes() {
             await restore(media,card);
         })),newWindow('saved-'+card.id));
         if (card.report) bar.append(action('Report ↓',()=>exportReport(card)));
+        if (card.picture || card.packets) row.append(el('small','Saved graphs · '+
+            [card.picture && 'Picture',card.packets && 'Original TS'].filter(Boolean).join(' · ')));
         if ((card.vmaf || card.previewKey) && !('transport' in card)) {
             row.append(el('small',card.vmaf?'Saved VMAF · Load to verify. Tape.json includes '+
                 (card.report?'preview times, ':'')+'file fingerprints and '+(card.quality?'scores with graphs.':'scores.'):
@@ -7876,6 +7938,8 @@ function mountTapes() {
                 if (!pair) return message('Could not verify the saved measurement against both recordings.');
                 if (!pair.decks.every(d=>['mp4','mov','webm'].includes(d.ext)))
                     return message('TapeDeck transfer supports MP4, MOV and WebM. Load this tape here to review its score.');
+                if (new Blob([JSON.stringify(pair)]).size>4*1024**2)
+                    return message('This report exceeds the 4 MiB Tape.json limit. The full graphs stay on this device. Analyze a shorter interval to transfer.');
                 downloadReport(pair,'Tape.json');
                 message('Keep Tape.json with copies of the original files named '+pair.decks.map(d=>d.label).join(' and ')+'. Use tapedeck record to save a revision.');
             })));
@@ -7965,9 +8029,12 @@ function mountTapes() {
             const graph=score && vmaf.tapeGraph();
             const view=tapeView(graph);
             if (view.readings && ratings.key()) card.ratingKey=ratings.key();
-            if (score || (view.readings && globalThis.crypto?.subtle && sides.every(k=>!recordings[k] && fullFile(media[k])))) {
+            if (score || (view.readings && globalThis.crypto?.subtle && sides.every(k=>recordings[k] ?
+                !desktop && recordings[k].video===media[k] && media[k] instanceof File :
+                fullFile(media[k])))) {
                 if (view.selection) card.selection=view.selection;
                 if (view.audio) card.audio=view.audio;
+                if (view.picture) card.picture=view.picture;
                 if (view.ratings) card.ratings=view.ratings;
                 // Local tapeReport already holds both readings in each row.
                 if (view.readings) card.hasReadings=true;
@@ -7987,7 +8054,9 @@ function mountTapes() {
                 if (media[k] && r?.video===media[k]) {
                     if (fromURL[k] || hlsSegments.has(r.file) || hlsSegments.has(media[k]))
                         return message('Choose a local TS recording to save a program.');
-                    saved[k]={...r};
+                    // Keep the original multiplex graph when reopening a
+                    // video-only copy. Never relabel the copy as the source.
+                    saved[k]={...r,graph:r.savedPackets?.graph ?? meter.snapshot(k,r.selection)};
                 }
             }
             if (Object.keys(saved).length) {
@@ -7995,8 +8064,12 @@ function mountTapes() {
                 message('Checking transport recordings and selected video…');
                 card.transport={};
                 try {
-                    for (const k of Object.keys(saved))
-                        card.transport[k]=await saveProgram(saved[k],media[k]);
+                    for (const k of Object.keys(saved)) {
+                        const program=card.transport[k]=await saveProgram(saved[k],media[k]);
+                        const graph=saved[k].graph;
+                        if (graph && validPacketSnapshot(graph,program))
+                            (card.packets??={})[k]={sourceHash:program.sourceHash,graph};
+                    }
                 } catch {
                     return message('Could not verify the selected program. Reopen the local TS recording and try again.');
                 }

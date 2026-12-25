@@ -1,3 +1,4 @@
+import {pictureMetrics} from './result-store.js?v=studio0614';
 import {readout} from './cadence.js?v=quality91';
 import {activityHashes} from './engine/framealign.js?v=beta10';
 
@@ -910,7 +911,7 @@ function filmstrip(panel, columns, result, seek, empty) {
 
 export function mountPreview(panel, save, saveRows) {
     const settings = {whole:true,peak:true,detail:false,picture:false};
-    let render = null, current = [];
+    let render = null, current = [], measured;
     function empty(container) {
         // Release backing stores before allocating the next set on mobile.
         for (const screen of container.querySelectorAll('canvas')) screen.width = 0;
@@ -919,6 +920,7 @@ export function mountPreview(panel, save, saveRows) {
     function clear() {
         render = null;
         current = [];
+        measured = null;
         panel.hidden = true;
         empty(panel);
     }
@@ -939,6 +941,7 @@ export function mountPreview(panel, save, saveRows) {
         ] : cards;
         if (!columns.length) return;
         current = columns;
+        measured = result;
         const markFilm = filmstrip(panel,columns,result,seek,empty);
         markerPanel(panel,columns,result,seek,saveRows);
         const activity = activityPlots(panel, columns, seek, settings, single ? null : save, inspect);
@@ -1062,19 +1065,31 @@ export function mountPreview(panel, save, saveRows) {
         for(const [side,k] of ['a','b'].entries()){
             const rows=current.map(c=>c[k]).filter(Boolean);
             if(!rows.length)continue;
-            for(const [name,key,unit] of [
-                ['Picture activity','bits','bits'], ['Peak regional activity','peak','bits'],
-                ['Mean luma','luma','code'], ['Contrast','contrast','code'],
-                ['Near black','black','%'], ['Still duration','still','s']
-            ]){
+            for(const [name,key,unit] of pictureMetrics){
                 if (!rows.some(r=>Number.isFinite(r[key]))) continue;
-                lines.push({side,name,unit,points:rows.map(r=>({timeUs:r.timeUs,value:r[key]??null,
+                lines.push({side,name,unit,pictureMetric:key,points:rows.map(r=>({timeUs:r.timeUs,value:r[key]??null,
                     gap:r.gap==='capture'||r.gap==='clock'}))});
             }
         }
         return lines;
     }
-    return {clear, show, summary, traces, exportRows, update:pair => render?.(pair)};
+    // Snapshot the same measured rows used by Graphs. Timestamps already
+    // live in preview.timesUs. No image, pixel buffer or filename is retained.
+    function pictureEvidence(result,choice) {
+        if (!result?.pairs.length || measured!==result) return;
+        const decks=[[],[]];
+        for (const column of current) for (const [side,key] of ['a','b'].entries()) {
+            const r=column[key];
+            if (!r) continue;
+            const rows=decks[side];
+            if (result.sequences[side][rows.length]?.timeUs!==r.timeUs) return;
+            rows.push([r.bits,r.peak,Math.round(r.luma*1000),Math.round(r.contrast*1000),
+                Math.round(r.black*1000),Math.round(r.still*1e6),r.gap==='capture'?1:r.gap==='clock'?2:0]);
+        }
+        if (decks.some((rows,i)=>rows.length!==result.sequences[i].length)) return;
+        return {decks,side:choice?.side??0,metric:choice?.metric??(decks[0].some(r=>r[0]!=null)?'bits':'luma')};
+    }
+    return {clear, show, summary, traces, pictureEvidence, exportRows, update:pair => render?.(pair)};
 }
 
 // SPDX-License-Identifier: LGPL-2.1-or-later
