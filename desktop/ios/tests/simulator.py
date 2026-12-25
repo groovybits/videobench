@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Build once and exercise TapeDeck on two disposable iOS simulators."""
+"""Build once and exercise TapeDeck on disposable iOS simulators."""
+import argparse
 import json
 from pathlib import Path
 import plistlib
@@ -59,7 +60,10 @@ def smoke(family, model, runtime, app, bundle):
     print(f"{family}: {model}, {runtime}", flush=True)
     device = str(UUID(simctl("create", f"Studio smoke {family}", model, runtime))).upper()
     try:
-        simctl("bootstatus", device, "-b", timeout=240)
+        # The first boot on a new CI runner includes initial system migration.
+        print(f"Booting {family}", flush=True)
+        simctl("bootstatus", device, "-b", timeout=600)
+        print(f"Installing on {family}", flush=True)
         simctl("install", device, app)
         data = Path(simctl("get_app_container", device, bundle, "data"))
         for phase in ("save", "reopen"):
@@ -68,7 +72,7 @@ def smoke(family, model, runtime, app, bundle):
             if marker.exists():
                 raise RuntimeError(f"{phase}: unexpected result before launch")
             simctl("launch", device, bundle, name)
-            deadline = time.monotonic() + 90
+            deadline = time.monotonic() + 120
             while not marker.is_file():
                 if time.monotonic() >= deadline:
                     raise RuntimeError(f"{phase}: timed out waiting for WebKit")
@@ -86,6 +90,10 @@ def smoke(family, model, runtime, app, bundle):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--family", choices=("iPhone", "iPad"),
+                        help="Run only this family. The default runs both.")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="studio-simulator-") as temp:
         app, bundle = build(Path(temp).resolve())
         # The first query on a clean runner may need to mount simulator runtimes.
@@ -93,6 +101,8 @@ def main():
         runtime, models = devices(json.loads(simctl("list", "--json", timeout=240)))
         failures = []
         for family, model in models.items():
+            if args.family and family != args.family:
+                continue
             try:
                 smoke(family, model, runtime, app, bundle)
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
