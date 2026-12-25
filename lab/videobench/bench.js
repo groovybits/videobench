@@ -10,7 +10,7 @@ import { transport, deckSignals, openCamera, paintPreview, counter, playbackFram
 import { mountPreview, prepareActivity } from './preview.js?v=studio075';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio077';
-import { mountTapeText } from './tape-text.js?v=studio074';
+import { mountTapeText } from './tape-text.js?v=studio077';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio070';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio076';
