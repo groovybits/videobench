@@ -3,6 +3,7 @@
 ## VideoBench 0.9.4 · Perception Studio 0.9.0
 
 - Keep the TapeDeck library on the same local address across iOS app launches. If that address is busy, retry after it becomes available. The iOS build is a development preview.
+- In the iOS pilot, use **Report → Save CSV** to open the system share sheet. The temporary CSV stays local until you choose a destination.
 
 ## VideoBench 0.9.3 · Perception Studio 0.9.0
 
