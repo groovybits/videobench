@@ -108,6 +108,31 @@ pub fn align_file_frames(
     )
 }
 
+/// Compare completed inputs at different steady rates. Uses file recovery.
+/// Each picture on the faster clock occurs at most once. Consecutive
+/// pairs may refer to the same picture on the slower clock.
+///
+/// # Errors
+/// The same buffer and option checks apply as in [align_file_frames].
+pub fn align_rate_frames(
+    reference: &[u8],
+    reference_us: &[i64],
+    candidate: &[u8],
+    candidate_us: &[i64],
+    options: Options,
+) -> Result<Vec<Pair>, String> {
+    if options.relock {
+        return Err("disable relock before requesting file recovery".into());
+    }
+    run(
+        reference,
+        reference_us,
+        candidate,
+        candidate_us,
+        options.flags() | 64 | crate::RATE_MAP,
+    )
+}
+
 /// Compare completed inputs with enhanced tracking and experimental recovery
 /// of visually confirmed 4:5 repeats. Returns one pair per accepted source
 /// instant, using the first of two validated copies. Do not use for live input.
@@ -141,7 +166,7 @@ fn run(
             return Err(format!("expected 1 to {MAX_FRAMES} thumbnails of {FRAME_BYTES} bytes with one timestamp each"));
         }
     }
-    let mut out = vec![Pair::default(); reference_us.len().min(candidate_us.len())];
+    let mut out = vec![Pair::default(); reference_us.len().max(candidate_us.len())];
     let count = compare(
         reference,
         candidate,

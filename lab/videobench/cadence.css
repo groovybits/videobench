@@ -53,3 +53,12 @@
 .cd-neighbors figcaption{font:550 .76rem/1.4 var(--mono);color:#c7dbdf;text-align:center;margin-top:5px}
 .cd-neighbors .cd-focus{border-color:var(--warm)}
 .cd-focus figcaption{color:var(--warm)}
+.cd-review-rate{margin:10px 8px 0 0}
+.cd-review-rate:disabled{cursor:progress;color:#c2d4da}
+.cd-rate-status{font-size:.82rem}
+.cd-rate-review{margin-top:10px;padding:9px 11px;border-radius:5px;background:#101e26;color:#e5f3f4;line-height:1.45}
+.cd-rate-review h3{margin:0 0 4px;color:var(--aqua);font:650 .86rem/1.45 var(--mono)}
+.cd-rate-review summary{padding:8px 0;color:var(--aqua)}
+.cd-review-rate:focus-visible,.cd-rate-review summary:focus-visible{outline:2px solid var(--aqua);outline-offset:2px}
+.cd-rate-review .cd-rate-ids{font-family:var(--mono)}
+.cd-rate-note{margin-top:5px;color:#c2d4da;font-size:.82rem}

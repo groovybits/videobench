@@ -5,7 +5,12 @@ pub fn status(result: &Alignment) -> &'static str {
     let n = result.pairs.len();
     if n == 0 {
         "unresolved"
-    } else if n == result.left.len() && n == result.right.len() {
+    } else if result
+        .left
+        .iter()
+        .chain(&result.right)
+        .all(|&v| v == Reason::Matched)
+    {
         "complete"
     } else {
         "partial"
@@ -38,6 +43,7 @@ fn gap_spans(out: &mut String, result: &Alignment) {
                 .copied()
                 .unwrap_or((result.left.len(), result.right.len(), 0));
         if l < end_l || r < end_r {
+            let (end_l, end_r) = (end_l.max(l), end_r.max(r));
             let position = if result.pairs.is_empty() {
                 "unresolved"
             } else if k == 0 {
@@ -81,6 +87,9 @@ pub fn json(
     } else {
         format!(r#","window":{},"search":{}"#, opts.radius, opts.search)
     };
+    if opts.rate_map {
+        bounds.push_str(r#","rate_map":true"#);
+    }
     if opts.guard_chroma {
         bounds.push_str(r#","guard_chroma":true"#);
     }
@@ -187,6 +196,20 @@ pub fn json(
 mod tests {
     use super::*;
     use crate::align::align;
+    #[test]
+    fn rate_map_reports_covered_pictures_and_preserves_unscored_slots() {
+        let mut a = align(&[Some(3), Some(31)], &[Some(3), Some(31)], 0, 1);
+        a.right.insert(1, Reason::Matched);
+        a.pairs = vec![(0, 0, 0), (0, 1, 0), (1, 2, 0)];
+        assert_eq!(status(&a), "complete");
+        a.right.insert(1, Reason::Ambiguous);
+        a.pairs = vec![(0, 0, 0), (0, 2, 0), (1, 3, 0)];
+        assert_eq!(status(&a), "partial");
+        let mut s = String::new();
+        gap_spans(&mut s, &a);
+        assert!(s.contains(r#""left":[1,1],"right":[1,2]"#));
+    }
+
     #[test]
     fn output_limit_preserves_input_gaps_and_status() {
         let a = align(&[Some(3), None, Some(31)], &[Some(3), Some(31)], 0, 1);

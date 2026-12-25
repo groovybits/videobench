@@ -91,6 +91,14 @@ python3 -IB tests/broadcast/motion_evidence.py
 
 ## Review frame rate changes and gaps
 
+Compare a short excerpt on both decks. Open **Cadence** and choose **Review repeats**. Expand **Reused samples** to see which pictures appear more than once. Sample numbers start at 1 in the selected excerpt. If A has 48 samples and the review links them to 60 on B, the 12 extra uses can explain why a conversion has more pictures on B. Check the pictures around any remaining gaps.
+
+The optional pass compares the retained previews locally. It requires at least one matched pair and two steady clocks with a faster-to-slower rate ratio of 1.04 to 4.01. Use 4 to 300 samples within 60 seconds on each deck. For 24 and 30 fps, try two seconds. Missed callbacks, field processing and uneven sample timing can prevent review. The map describes the selected samples. It cannot prove that the original file lost pictures.
+
+A repeated picture would get more weight if each use counted toward the average. Review links stay out of scores, including VMAF. Playback, gap navigation and the exported cadence CSV continue to use one-to-one matches.
+
+### Review a file conversion from the command line
+
 Use the [comparison CLI](tools/framealign-lab) when you need to tell a picture match from a timestamp coincidence. For example, a recording at 30 fps has six more display positions per second than one at 24 fps. An extra position can be consistent with the rate change even when both files are intact.
 
 ```sh

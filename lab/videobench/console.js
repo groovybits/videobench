@@ -1,8 +1,8 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
-import {mountCadence,readout} from './cadence.js?v=gap133';
+import {mountCadence,readout} from './cadence.js?v=studio079';
 export {readout};
 import {analyzeAudio,createMeter} from './audio-meter.js?v=studio074';
-import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio075';
+import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio079';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -601,8 +601,8 @@ function handoffCard(panel,result,points,sound,seek) {
     confirm.addEventListener('change',refresh);
 }
 
-export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audioChanged,ratesChanged,transportProgram}) {
-    const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap});
+export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,reviewRate,audioChanged,ratesChanged,transportProgram}) {
+    const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap,reviewRate});
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
     // Ratings has its own eligibility check. The test card and solo clips

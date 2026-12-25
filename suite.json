@@ -40,7 +40,8 @@
   "browser_matcher": {
     "source": "groovybits/framealign",
     "version": "0.7.0",
-    "revision": "566e44d100234d83c8f92e0e260b0ebed056cc4a"
+    "revision": "015587facc858ff843bf330aedd770e7317dc1e0",
+    "player_maintenance": "0.7.9"
   },
   "test_support": {
     "ph": {

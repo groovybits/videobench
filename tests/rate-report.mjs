@@ -59,3 +59,51 @@ assert.doesNotMatch(report(sparse),/Likely/);
 assert.match(report({...sparse,pairs:[]}),/No shared pairs/);
 assert.equal(report({sequences:[[],[]],pairs:[]}), '');
 console.log('Frame-rate report checks passed.');
+
+// A second pass is explicit, offline and bounded. Sampling artifacts cannot
+// authorize reusing a picture. The time check must also work on a late excerpt.
+const index=code.indexOf('function reviewRate(');
+assert.ok(index>=0);
+let calls=0;
+const review=runInNewContext('('+code.slice(index,code.indexOf('\n}',index)+2)+')',{
+    MAX_FRAMES:300,
+    check:signal=>signal.throwIfAborted(),
+    packed:(seq,t)=>seq.map(s=>s.timeUs-t),
+    align:(a,b,opts)=>{
+        calls++;
+        assert.equal(opts.rateMap,true);
+        assert.equal(a[0],0);
+        assert.equal(b[0],0);
+        return [{reference:0,candidate:0}];
+    }
+});
+assert.equal(review(same),null);
+assert.equal(review({...fixture(),pairs:[]}),null);
+assert.equal(review(fixture(24,24.5)),null);
+assert.match(review(fixture(10,60)).reason,/limit/);
+assert.match(review(uneven).reason,/steady/);
+for (const issue of ['callbackMisses','countMismatch','overview','dropped','clockCorrections','uncertainTail','disputedPairs']) {
+    const limited=fixture();
+    limited.metadata[0][issue]=1;
+    assert.match(review(limited).reason,/uninterrupted/);
+}
+assert.match(review({...fixture(),partial:[false,true]}).reason,/on B/);
+assert.match(review({...fixture(),skipped:[true,false]}).reason,/on A/);
+const interrupted=fixture();
+interrupted.sequences[1][4].interrupted=true;
+assert.match(review(interrupted).reason,/on B/);
+const long=fixture();
+long.sequences[0]=Array.from({length:301},(_,i)=>({timeUs:Math.round(i*1e6/24)}));
+assert.match(review(long).reason,/shorter/);
+const cut=fixture();
+cut.truncated=[true,true];
+cut.metadata[0].decoded+=24;
+const plan=review(cut);
+assert.equal(calls,0);
+await assert.rejects(plan.run(AbortSignal.abort()),{name:'AbortError'});
+assert.equal(calls,0);
+const before=JSON.stringify(cut);
+assert.equal((await plan.run(new AbortController().signal)).links.length,1);
+assert.equal(calls,1);
+assert.equal(JSON.stringify(cut),before);
+console.log('Rate review limits, cancellation and excerpt checks passed.');

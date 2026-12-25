@@ -10,7 +10,8 @@ mod align;
 mod api;
 pub mod audio;
 pub use api::{
-    align_cadence_frames, align_file_frames, align_frames, Options, FRAME_BYTES, MAX_FRAMES,
+    align_cadence_frames, align_file_frames, align_frames, align_rate_frames, Options, FRAME_BYTES,
+    MAX_FRAMES,
 };
 mod cadence;
 mod chroma;
@@ -29,10 +30,12 @@ mod neighborhood;
 mod trace;
 pub use trace::GapHint;
 mod overlay;
+mod rate_path;
 mod rate_repeat;
 mod recovery;
 mod refine;
 pub mod regional;
+mod repeat_runs;
 mod replay;
 mod sadd;
 mod scenes;
@@ -47,6 +50,7 @@ mod window;
 const LIMIT: usize = 2048;
 // Exclusive ABI selection for the standalone tracker's default settings.
 const CLI_DEFAULTS: u32 = 1 << 8;
+const RATE_MAP: u32 = 1 << 9;
 const STRIDE: usize = 32 * 32 * 3;
 
 #[repr(C)]
@@ -207,6 +211,15 @@ fn compare(
             clocks,
         );
     }
+    if flags & RATE_MAP != 0 {
+        rate_path::recover(
+            [&left, &right],
+            clocks,
+            &mut result.map,
+            tuning.distance,
+            tuning.search,
+        );
+    }
     let n = result.map.pairs.len();
     if n > out.len() {
         return Err("pair buffer too small".to_owned());
@@ -247,6 +260,9 @@ fn compare(
 }
 
 /// Return the pair count or a negative error. An empty map is valid.
+/// Bit 9 requests rate mapping with bit 6, excluding bit 7 and CLI defaults.
+/// This mode needs capacity for the larger input. One side of a returned
+/// pair may repeat when the clocks and pictures support a rate conversion.
 /// Flags are bit 0 for distant recovery, bit 1 for texture and bit 2 for
 /// the additional blend guard. Bit 3 enables before/after checks. Bit 4 screens replayed runs.
 /// Bit 5 screens persistent motion conflicts in chroma. Bit 6 requests
@@ -358,7 +374,9 @@ pub unsafe extern "C" fn framealign_batch_v3(
         || out.is_null()
         || apos.is_null()
         || bpos.is_null()
-        || flags > CLI_DEFAULTS
+        || (flags & !RATE_MAP) > CLI_DEFAULTS
+        || (flags & RATE_MAP != 0
+            && (flags & (CLI_DEFAULTS | 128 | 64 | 1) != 64 || capacity < na.max(nb)))
         || (flags == CLI_DEFAULTS && (!left_marks.is_null() || !hints.is_null()))
         || (flags & 128 != 0 && !matches!(flags, 191 | 254))
         || flags & 65 == 65
@@ -468,6 +486,10 @@ mod bridge_tests {
             (255, -1),
             (256, 0),
             (257, -1),
+            (512, -1),
+            (576, 0),
+            (577, -1),
+            (768, -1),
             (u32::MAX, -1),
         ] {
             // SAFETY: Both inputs are initialized single-picture buffers.
@@ -487,6 +509,14 @@ mod bridge_tests {
             assert_eq!(count, expected);
         }
     }
+}
+
+fn ordered(map: &[Pair]) -> bool {
+    map.windows(2).all(|p| {
+        let (i, j) = (p[0].reference, p[0].candidate);
+        let (x, y) = (p[1].reference, p[1].candidate);
+        x >= i && y >= j && (x, y) != (i, j)
+    })
 }
 
 /// Stream non-scoring JSON observations to a synchronous FFmpeg log sink.
@@ -513,7 +543,7 @@ pub unsafe extern "C" fn framealign_events_v1(
     let Some(send) = sink else { return -1 };
     if na > LIMIT
         || nb > LIMIT
-        || count > na.min(nb)
+        || count > na.max(nb)
         || (count > 0 && map.is_null())
         || (na > 0 && (a.is_null() || apos.is_null()))
         || (nb > 0 && (b.is_null() || bpos.is_null()))
@@ -549,11 +579,7 @@ pub unsafe extern "C" fn framealign_events_v1(
         let pairs = rows
             .iter()
             .map(|m| (m.reference as usize, m.candidate as usize));
-        if pairs.clone().any(|(i, j)| i >= na || j >= nb)
-            || rows
-                .windows(2)
-                .any(|p| p[1].reference <= p[0].reference || p[1].candidate <= p[0].candidate)
-        {
+        if pairs.clone().any(|(i, j)| i >= na || j >= nb) || !ordered(rows) {
             return -1;
         }
         timeline::inspect([&left, &right], [lt, rt], pairs, |line| {
@@ -591,7 +617,7 @@ pub unsafe extern "C" fn framealign_clock_runs_v1(
     };
     if nl > LIMIT
         || nr > LIMIT
-        || count > nl.min(nr)
+        || count > nl.max(nr)
         || map.is_null()
         || lt.is_null()
         || lf.is_null()
@@ -611,11 +637,7 @@ pub unsafe extern "C" fn framealign_clock_runs_v1(
         let pairs = rows
             .iter()
             .map(|m| (m.reference as usize, m.candidate as usize));
-        if pairs.clone().any(|(i, j)| i >= nl || j >= nr)
-            || rows
-                .windows(2)
-                .any(|p| p[1].reference <= p[0].reference || p[1].candidate <= p[0].candidate)
-        {
+        if pairs.clone().any(|(i, j)| i >= nl || j >= nr) || !ordered(rows) {
             return -1;
         }
         clock_runs::report([deck(lt, lf, nl), deck(rt, rf, nr)], pairs, |line| {

@@ -11,18 +11,21 @@ const root = pathToFileURL(resolve(process.argv[3]) + '/');
 const wasm = new WebAssembly.Module(await readFile(new URL('./framealign.wasm', root)));
 assert.deepEqual(WebAssembly.Module.imports(wasm), []);
 assert.deepEqual(WebAssembly.Module.exports(wasm).map(e => e.name).sort(),
-  ['clock_buffer','frame_buffer','match_frames','memory','pair_buffer']);
+  ['clock_buffer','frame_buffer','match_frames','match_rate_frames','memory','pair_buffer']);
 const e = new WebAssembly.Instance(wasm).exports;
 assert.equal(e.match_frames(0, 1), -1);
 assert.equal(e.match_frames(1, 301), -1);
+assert.equal(e.match_rate_frames(0, 1), -1);
+assert.equal(e.match_rate_frames(1, 301), -1);
 const clock = e.clock_buffer();
 new Uint32Array(e.memory.buffer, clock, 1)[0] = 60000001;
 assert.equal(e.match_frames(1, 1), -1);
+assert.equal(e.match_rate_frames(1, 1), -1);
 assert.throws(() => e.memory.grow(1025), RangeError);
 let running = 0, started = 0;
 globalThis.Worker = class {
   constructor(url) {
-    assert.equal(url.href, new URL('./worker.js?v=beta10', root).href);
+    assert.equal(url.href, new URL('./worker.js?v=studio079', root).href);
     this.thread = new Thread(new URL('./worker-test.mjs', import.meta.url), {workerData:url.href});
     this.thread.on('message', data => this.onmessage?.({data}));
     this.thread.on('error', err => this.onerror?.(err));
@@ -47,19 +50,19 @@ function make(seed, levels=1) {
 function frames(ids, levels=1) {
   return ids.map((seed, i) => ({timeUs:i * 40000, thumbnail:make(seed, levels)}));
 }
-function native(a,b) {
+function native(a,b,rateMap=false) {
   const meta = [a.length,b.length,...a.map(v=>v.timeUs),...b.map(v=>v.timeUs)];
   const header = Buffer.alloc(meta.length * 4);
   meta.forEach((t,i)=>header.writeUInt32LE(t,i*4));
   const input = Buffer.concat([header,...a.map(v=>v.thumbnail),...b.map(v=>v.thumbnail)]);
-  const r = spawnSync(process.argv[2], [], {input, encoding:'utf8'});
+  const r = spawnSync(process.argv[2], rateMap ? ['--rate-map'] : [], {input, encoding:'utf8'});
   if (r.status !== 0) throw new Error(r.stderr || r.error?.message);
   return r.stdout.trim().split('\n').filter(Boolean).map(line=>line.split(' ').map(Number));
 }
 let trials=0, entries=0;
-async function compare(a,b) {
-  const pairs = await align(a,b);
-  const expected = native(a,b);
+async function compare(a,b,rateMap=false) {
+  const pairs = await align(a,b,rateMap ? {rateMap} : undefined);
+  const expected = native(a,b,rateMap);
   assert.deepEqual(pairs.map(p=>[p.reference,p.candidate,p.distance,p.leftStep,p.rightStep,p.run]),expected);
   assert.equal(running,0);
   trials++;
@@ -91,6 +94,38 @@ for (const [name,events,levels] of [['clean',ids,1],['cut',cut,1],['insert',inse
     assert.deepEqual(saved.map(p=>[p.reference,p.candidate]),back.map(p=>[p.candidate,p.reference]));
   }
 }
+// Only the slower source ID may repeat. Verify the exact zero-based coordinates,
+// not just native parity or the number of rows. Run the same checks in reverse.
+function timed(events, hz) {
+  return frames(events).map((v,i)=>({...v, timeUs: Math.round(i * 1000000 / hz)}));
+}
+const coordinates = rows => rows.map(p => [p.reference,p.candidate]);
+const slow = timed(ids,25);
+const doubled = ids.flatMap(id=>[id,id]);
+const fast = timed(doubled,50);
+const upper = Array.from({length:150},(_,i)=>i);
+const repeated = upper.flatMap(id=>[id,id]);
+const ntsc = Array.from({length:30},(_,i)=>Math.floor(i*4/5));
+for (const [left,right,events] of [
+  [slow, fast, doubled],
+  [slow, timed(doubled.toSpliced(24,0,800,801,802),50), doubled.toSpliced(24,0,null,null,null)],
+  [timed(ids.slice(0,24),24),timed(ntsc,30),ntsc],
+  [timed(upper,30000/1001),timed(repeated,60000/1001),repeated]
+]) {
+  const expected = events.flatMap((id,i)=>id === null ? [] : [[id,i]]);
+  const forward = await compare(left,right,true);
+  const backward = await compare(right,left,true);
+  assert.deepEqual(coordinates(forward),expected);
+  assert.deepEqual(coordinates(backward),expected.map(([i,j])=>[j,i]));
+}
+const strict = await compare(slow,fast);
+assert.ok(strict.length <= slow.length);
+assert.ok(strict.every((p,i)=>!i || (p.reference > strict[i-1].reference && p.candidate > strict[i-1].candidate)));
+for (const other of [slow, timed(doubled,25), fast.with(10,{...fast[10],timeUs:205000}),
+                     fast.with(9,{...fast[9],timeUs:fast[8].timeUs}),flat]) {
+  assert.deepEqual(await compare(slow,other,true),await compare(slow,other));
+}
+await assert.rejects(align(slow,fast,{rateMap:'true'}),TypeError);
 await assert.rejects(align([],max),RangeError);
 await assert.rejects(align([...max,max[0]],max),RangeError);
 await assert.rejects(align([{timeUs:0,thumbnail:new Uint8Array(3071)}],max),TypeError);
@@ -111,6 +146,9 @@ const shared = {signal, session};
 const first = align(max, max, shared);
 await assert.rejects(align(flat, flat, shared), /already running/);
 assert.equal((await first).length, MAX_FRAMES);
+assert.deepEqual(coordinates(await align(slow,fast,{...shared,rateMap:true})),
+                 doubled.map((v,i)=>[v,i]));
+assert.deepEqual(await align(slow,fast,shared),strict);
 for (const [a,b] of [[flat,flat], [frames(ids),frames(cut)], [frames(both),frames(ids)], [max,max]]) {
   const map = await align(a,b,shared);
   assert.deepEqual(map.map(p=>[p.reference,p.candidate,p.distance,p.leftStep,p.rightStep,p.run]),native(a,b));

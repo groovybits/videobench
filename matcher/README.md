@@ -3,12 +3,12 @@
 Christi Kennedy · Ensomnia Labs · LGPL-2.1-or-later
 
 This archive contains the browser adapter, the FrameAlign 0.7.0
-Rust sources at revision `566e44d100234d83c8f92e0e260b0ebed056cc4a`, a native reference runner and a local parity test. The library
+Rust sources at revision `015587facc858ff843bf330aedd770e7317dc1e0`, a native reference runner and a local parity test. The library
 matches decoded picture samples. It receives no audio or media files.
 
 ## Completed sample matching
 
-VideoBench uses `align_file_frames` with the enhanced settings and unconditional
+By default VideoBench uses `align_file_frames` with the enhanced settings and unconditional
 relock disabled. The matcher tries local tracking first. On qualifying gaps,
 it can retry once using the prepared thumbnails. Each call needs complete
 sample arrays for both sides of its analysis window. A gap in browser capture still means
@@ -19,6 +19,21 @@ recovery pass needs additional decoded YUV pictures and runs separately in
 the CLI and FFmpeg. The native three-anchor check uses this additional picture data.
 The native benchmark score does not measure browser
 capture or thumbnail-only accuracy.
+
+## Review recordings at different rates
+
+For an unscored review of two completed sample arrays, call
+`await align(a, b, {signal, rateMap: true})`. This selects
+`match_rate_frames` in WebAssembly and `align_rate_frames` in Rust.
+Use the original presentation timestamps relative to the start of each
+window. The matcher checks picture evidence and steady clocks roughly
+4% apart through a 4× ratio. Unsupported clocks leave the ordinary map intact.
+
+The result includes the full map. Consecutive rows can share the slower
+picture's index. Each faster picture appears at most once. Count distinct
+indices on each side to measure coverage. Keep these rows separate from
+quality scoring because reused pictures would receive extra weight.
+Omitting `rateMap` selects one-to-one matching even in a reused session.
 
 ## Build or replace the matcher
 
@@ -37,8 +52,24 @@ sh build.sh
 sh verify.sh
 ```
 
+For a checkout of VideoBench, run these commands from the repository root.
+The final command uses Python 3.11 or later to package the crate's declared
+sources, browser adapters, licenses and tests in a fixed order. Check the
+SHA-256 digest in `engine/NOTICE.txt` after rebuilding and update it if the
+module has intentionally changed.
+
+```sh
+sh matcher/build.sh ../lab/videobench/engine/framealign.wasm
+sh matcher/verify.sh ../lab/videobench/engine
+python3 -IB matcher/source.py lab/videobench/engine
+```
+
+If your WebAssembly standard library is installed separately, set
+`TARGET_SYSROOT` to the directory containing `lib/rustlib/wasm32-unknown-unknown`.
+
 To change the matcher, edit or replace the supplied framealign directory's
-Rust files and keep the align_file_frames interface and Pair layout compatible.
+Rust files and keep the `align_file_frames` and `align_rate_frames` interfaces
+and `Pair` layout compatible.
 Run the build again. The build omits native C symbol exports in a temporary
 copy. It keeps the matching code intact. Replace framealign.wasm in the
 engine directory of your own copy of VideoBench. The browser loads the
@@ -99,12 +130,13 @@ did not establish a step at that position.
 The test uses generated thumbnails. It compares all six fields against a
 native build of the included Rust library, including a cut, an insertion,
 a long lead-in, a long interruption, quantization, repeated images,
-unrelated pictures, flat pictures and the
-300-sample bound. It also checks cancellation and invalid inputs. The web
+unrelated pictures, flat pictures and the 300-sample bound. It checks rate
+review in both directions, an insertion, irregular timestamps, cancellation
+and invalid inputs. The web
 conversion uses full-range gray and limited-range Cb/Cr approximated from
 RGB. Browser frame delivery, scale and color conversion can differ from
 FFmpeg. Native parity tests cover identical input bytes and timestamps.
 
-* Source commit [566e44d1](https://github.com/groovybits/framealign/tree/566e44d100234d83c8f92e0e260b0ebed056cc4a)
+* Source commit [015587fa](https://github.com/groovybits/framealign/tree/015587facc858ff843bf330aedd770e7317dc1e0)
 * [FrameAlign sources included in this build](framealign-0.7.0/Cargo.toml)
 * The license and standard library notices are in NOTICE.txt and rust-notices/.

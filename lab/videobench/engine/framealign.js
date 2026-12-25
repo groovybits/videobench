@@ -153,8 +153,10 @@ export function createSession() {
 
 // Keep files, names and full-resolution pixels out of the matcher. Only packed
 // thumbnails and microsecond clocks cross the disposable worker boundary.
-export async function align(reference, candidate, { signal, session } = {}) {
+// rateMap is for unscored file review only. The slower clock may reuse a frame.
+export async function align(reference, candidate, { signal, session, rateMap = false } = {}) {
     if (signal?.aborted) throw cancelled();
+    if (typeof rateMap !== "boolean") throw new TypeError("Expected a boolean rateMap option.");
     const owner = session ?? createSession();
     const state = sessions.get(owner);
     if (!state) throw new Error("The comparison session is closed.");
@@ -181,7 +183,7 @@ export async function align(reference, candidate, { signal, session } = {}) {
         }
     }
     return new Promise((resolve, reject) => {
-        const worker = state.worker ??= new Worker(new URL("./worker.js?v=beta10", import.meta.url), {type: "module"});
+        const worker = state.worker ??= new Worker(new URL("./worker.js?v=studio079", import.meta.url), {type: "module"});
         const finish = (settle, value) => {
             if (state.abort !== abort) return;
             state.abort = null;
@@ -203,7 +205,7 @@ export async function align(reference, candidate, { signal, session } = {}) {
         };
         try {
             signal?.addEventListener("abort", abort, {once: true});
-            worker.postMessage({na: reference.length, nb: candidate.length, pixels, clocks},
+            worker.postMessage({na: reference.length, nb: candidate.length, pixels, clocks, rateMap},
                                [pixels.buffer, clocks.buffer]);
         } catch (err) {
             finish(reject, err);

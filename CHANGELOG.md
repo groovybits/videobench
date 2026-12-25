@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.7.9 · Perception Studio 0.7.0
+
+- Open **Cadence → Review repeats** after comparing short excerpts with different steady frame rates. See how often a sample from the slower tape corresponds to more than one on the faster tape.
+- Check distinct sample coverage, extra uses and unmapped samples on each deck. [Rate review](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) leaves the one-to-one scores, gap navigation and CSV intact.
+- The browser matcher and shared app player use [FrameAlign 015587fa](https://github.com/groovybits/framealign/tree/015587facc858ff843bf330aedd770e7317dc1e0), including updates to file recovery. The packaged suite stays at 0.7.0.
+
 ## VideoBench 0.7.8 · Perception Studio 0.7.0
 
 - After **Stop** in Tuner, choose **Use recording on A** or **Use recording on B**. The controls stay in view on phones. Save the take or retry the preview without recording again. The selected deck follows **Analyze on load**.

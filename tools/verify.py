@@ -154,8 +154,10 @@ def verify():
             src = base / rel
             require(not src.is_symlink() and z.read(name) == src.read_bytes(),
                     f'Source bundle mismatch for {name}')
+        crate = f"framealign-{browser['version']}"
         for key in ['web.rs','build.sh','native.rs','verify.sh','framealign.js','worker.js',
-                    'NOTICE.txt',f"framealign-{browser['version']}/bridge.rs"]:
+                    'test.mjs','worker-test.mjs','source.py','NOTICE.txt', f'{crate}/bridge.rs',
+                    f'{crate}/api.rs', f'{crate}/rate_path.rs', f'{crate}/repeat_runs.rs']:
             require('videobench-engine/' + key in names, f'Missing source {key}')
     print(f'Checked {len(files)} public files, module digest and {len(names)} source entries.')
 

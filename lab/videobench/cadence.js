@@ -208,6 +208,47 @@ function clockReadout(parent,clock,k) {
         fixed(clock.median/1000,3)+' ms median · '+clock.outliers+' irregular' : 'No positive intervals'));
 }
 
+// Count sample IDs within each deck. A second link to the same sample adds
+// one use, while the paired timeline and its gaps stay one-to-one.
+function rateReadout({links,reason},sequences) {
+    const section = document.createElement('section');
+    section.className = 'cd-rate-review';
+    section.setAttribute('aria-label','Rate map');
+    if (!links) {
+        add(section,'h3','','Rate map unavailable');
+        add(section,'p','cd-warning',reason);
+        return section;
+    }
+    add(section,'h3','','Rate map · '+links.length+(links.length===1?' link':' links')+' · Unscored');
+    const reused = [];
+    for (const [k,id] of ids.entries()) {
+        const total = sequences[k].length;
+        const uses = new Uint32Array(total);
+        for (const link of links) {
+            const i = k ? link.candidate : link.reference;
+            if (!Number.isInteger(i) || i<0 || i>=total) throw new RangeError('Invalid rate map sample.');
+            uses[i]++;
+        }
+        let mapped = 0;
+        uses.forEach((count,i)=>{
+            if (count) mapped++;
+            if (count>1) reused.push(id+' #'+one(i)+' × '+count);
+        });
+        const coverage = total ? ' ('+Number((100*mapped/total).toFixed(2))+'%)' : '';
+        const extra = links.length-mapped;
+        add(section,'p','cd-rate-deck',id+' · '+mapped+' of '+total+' distinct samples mapped'+coverage+
+            ' · '+extra+(extra===1?' extra use':' extra uses')+' · '+(total-mapped)+' unmapped');
+    }
+    if (reused.length) {
+        const details = add(section,'details');
+        add(details,'summary','','Reused samples ('+reused.length+')');
+        add(details,'p','','Each entry shows the sample number in this excerpt and its total uses, including the first.');
+        add(details,'p','cd-rate-ids',reused.join(', '));
+    }
+    add(section,'p','cd-rate-note','This review leaves gaps and measurements unchanged. It cannot prove frame loss or interpolation.');
+    return section;
+}
+
 // Text stays copyable. Fixed-width fields keep decimals, units and following
 // labels on the same columns. Reuse the nodes during playback.
 export function readout(el,...parts) {
@@ -232,12 +273,43 @@ export function readout(el,...parts) {
     }
 }
 
-export function mountCadence(host,{seek,stop,saveRows,inspectGap}) {
-    let follow = null, gap = null;
+export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
+    let follow = null, gap = null, review = null;
     function clear() {
+        review?.abort();
+        review = null;
         follow = gap = null;
         for (const canvas of host.querySelectorAll('canvas')) canvas.width = 0;
         host.replaceChildren();
+    }
+    function offerReview(root,result) {
+        const plan = reviewRate?.(result);
+        if (!plan) return;
+        if (!plan.run) {
+            root.append(rateReadout(plan,result.sequences));
+            return;
+        }
+        const area = add(root,'div','cd-rate-action');
+        area.setAttribute('aria-live','polite');
+        const button = add(area,'button','cd-review-rate','Review repeats');
+        const status = add(area,'span','cd-rate-status');
+        button.onclick = async () => {
+            if (button.disabled) return;
+            const controller = review = new AbortController();
+            button.disabled = true;
+            status.textContent = 'Checking for repeated samples…';
+            try {
+                const data = await plan.run(controller.signal);
+                if (controller.signal.aborted) return;
+                area.replaceChildren(rateReadout(data,result.sequences));
+            } catch {
+                if (controller.signal.aborted) return;
+                button.disabled = false;
+                status.textContent = 'The review could not finish. Try again.';
+            } finally {
+                if (review===controller) review = null;
+            }
+        };
     }
     function show(result) {
         clear();
@@ -306,6 +378,7 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap}) {
         add(details,'p','',paired ? 'Each column holds a matched pair or a single unpaired sample. Select an unpaired picture to see it on the monitor. In a two-sided gap, the wipe shows pictures by order only. Jump to a verified pair with Before or After. Blank slots indicate no verified partner. Columns are equally spaced regardless of time.' :
             'The map follows the active deck. Switch decks on the monitor to inspect the other clock. Independent samples have no cross-deck gap labels.');
         if (paired) add(details,'p','','With A as reference, a sample only in A can indicate a skip in B, and one only in B can indicate an insert. A repeat exactly matches an adjacent scaled image on the same deck. Still scenes, captures and matching errors can mimic these events. Confirm conversions and source frame numbers with a native decode.');
+        if (paired) offerReview(root,result);
         let active, cells, values;
         function build() {
             active = paired ? -1 : result.side ?? (solo[0].length ? 0 : 1);

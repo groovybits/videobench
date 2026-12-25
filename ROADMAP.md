@@ -4,12 +4,12 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.8](CHANGELOG.md#videobench-078--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Record a take on either deck, compare the pictures and export a short review clip. The packaged suite stays at 0.7.0.
+**[VideoBench 0.7.9](CHANGELOG.md#videobench-079--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Compare two excerpts at different frame rates and open **Cadence → Review repeats**. The packaged suite stays at 0.7.0.
 
 ## What remains for 0.8.0
 
 1. Finish guided sharing. Check consent for AI drafts, restore comparison settings and verify the recipient view using test media. The [offline access check](tests/sharing/check_minio_access.py) covers a generated chart in disposable storage.
-2. Integrate optional frame rate mapping. Distinguish reused pictures from gaps and show how reuse affects scoring.
+2. Verify rate review alongside the delivery checks. Keep repeated pictures out of quality averages.
 3. Check device changes and stopped captures. Align encoder choices across the player, command line and workers. Review more output formats on B.
 4. Follow one program from MPEG-TS through adaptive HLS and back. Check timing, audio, captions, teletext and cues through quality changes.
 5. Add more test recordings, validate files and streaming packages, and verify the four projects together.
@@ -84,6 +84,10 @@ On a phone, stop the recording and choose **Use recording on A** or **Use record
 
 The [review export](SHARING.md#share-a-video-or-a-chart) can fit or center crop the preview, adjust the wipe independently, and limit an excerpt to a chosen duration. Choose a wide, square or vertical frame. The copy is silent and has no caption track. Keep both tapes private by sharing only the timing chart when pictures are unnecessary.
 
+### VideoBench 0.7.9 · Repeated pictures
+
+[Review repeats](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) on short steady-rate comparisons. A second pass maps the retained previews. Check distinct sample coverage on both decks, extra uses and unmapped samples. The original pairs, gaps and scores remain available.
+
 <a id="available-now"></a>
 
 ### Earlier player updates
@@ -129,7 +133,7 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 
 ### Frame alignment after 0.7.0
 
-The optional file rate map has merged in [FrameAlign](https://github.com/groovybits/framealign/pull/7) and the [FFmpeg filter](https://github.com/groovybits/ffmpeg-phalign/pull/4). The released player still uses one-to-one matching.
+The optional file rate map has merged in [FrameAlign](https://github.com/groovybits/framealign/pull/7) and the [FFmpeg filter](https://github.com/groovybits/ffmpeg-phalign/pull/4). The [comparison CLI](tools/framealign-lab) and the player offer a separate review. Only one-to-one pairs count toward scores.
 
 When two recordings drift apart, find the first picture where their timing changes. Compare shifts in both directions and look ahead across a sequence. If a still picture repeats, use the pictures on either side to decide whether the timing held, an edit moved the next scene or a frame-rate conversion used a picture twice. Keep genuine gaps visible. A plausible pair stays separate from the verified score.
 

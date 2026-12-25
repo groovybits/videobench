@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // VideoBench port. The host writes packed gray/Cb/Cr scenes and microseconds
 // to two fixed-size buffers. No file, decoder or raw user pointer enters Rust.
-use framealign::{align_file_frames, Options, Pair, FRAME_BYTES};
+use framealign::{align_file_frames, align_rate_frames, Options, Pair, FRAME_BYTES};
 use std::cell::RefCell;
 
 const CAP: usize = 300;
@@ -38,6 +38,16 @@ pub extern "C" fn pair_buffer() -> *const Pair {
 
 #[no_mangle]
 pub extern "C" fn match_frames(na: usize, nb: usize) -> i32 {
+    compare(na, nb, false)
+}
+
+// A separate entry point keeps the one-to-one export strict for existing callers.
+#[no_mangle]
+pub extern "C" fn match_rate_frames(na: usize, nb: usize) -> i32 {
+    compare(na, nb, true)
+}
+
+fn compare(na: usize, nb: usize, rate_map: bool) -> i32 {
     if !(1..=CAP).contains(&na) || !(1..=CAP).contains(&nb) {
         return -1;
     }
@@ -50,7 +60,12 @@ pub extern "C" fn match_frames(na: usize, nb: usize) -> i32 {
         let clocks: Vec<i64> = times.iter().copied().map(i64::from).collect();
         let (ta, tb) = clocks.split_at(na);
         let (a, b) = s.frames[..(na + nb) * FRAME_BYTES].split_at(na * FRAME_BYTES);
-        match align_file_frames(
+        let align = if rate_map {
+            align_rate_frames
+        } else {
+            align_file_frames
+        };
+        match align(
             a,
             ta,
             b,

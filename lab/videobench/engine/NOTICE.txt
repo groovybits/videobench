@@ -12,12 +12,14 @@ Download the matching source, build and replacement instructions and tests
 https://ensomnia.net/lab/videobench/engine/source.zip
 
 Rust sources
-https://github.com/groovybits/framealign/tree/566e44d100234d83c8f92e0e260b0ebed056cc4a
+https://github.com/groovybits/framealign/tree/015587facc858ff843bf330aedd770e7317dc1e0
 
-Browser changes · December 24, 2026
+Browser changes · December 25, 2026
 The build omits native C symbol exports and adds a bounded WebAssembly
 adapter. The adapter uses conditional file recovery on completed
-thumbnail arrays. The native tools can use additional regional picture
+thumbnail arrays. The default matcher returns one-to-one pairs. A separate
+rate review entry point allows repeated pictures on the slower clock for
+inspection only. The native tools can use additional regional picture
 samples and optional audio for timing. The browser loads
 framealign.wasm separately. You can replace it with a compatible build
 in a local copy. See README.md in the source archive.
@@ -28,7 +30,7 @@ implementation with native Rust on generated whole and regional images.
 No activity values enter the matcher.
 
 SHA-256 of the distributed WebAssembly module
-8ae6ac22a09b270c1d366203e15f58cf8b424bf789f289e7685a4719c0a0b44a
+505010d2be8396c1ed2009beeeef78d82c2829fa7978b35c40547ee5dcf59aea
 
 This module includes components of the Rust standard library.
 Copyright (c) The Rust Project Contributors. See rust-notices/ in the
