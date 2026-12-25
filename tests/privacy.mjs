@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-for (const [page, entry] of [['index.html', 'bench.js?v=studio070'], ['tools.html', 'tools.js?v=studio070']]) {
+for (const [page, entry] of [['index.html', 'bench.js?v=studio071'], ['tools.html', 'tools.js?v=studio071']]) {
   const html = file(page);
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
   assert.equal(policy.length, 1);
@@ -30,7 +30,7 @@ for (const [page, entry] of [['index.html', 'bench.js?v=studio070'], ['tools.htm
     for (const network of ['twitter','og'])
       assert(html.includes('"'+network+':'+property+'" content="'+expected+'"'));
   }
-  if (page === 'index.html') assert(html.includes('./console.css?v=studio070'));
+  if (page === 'index.html') assert(html.includes('./console.css?v=studio071'));
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
     assert.match(html, /href="\.\/tools\.css\?v=vision13"/);
