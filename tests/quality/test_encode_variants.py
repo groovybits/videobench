@@ -188,6 +188,31 @@ class Variants(unittest.TestCase):
         self.invoke(out/scaled['file'], rejected, '--variant', '20:fast', '--variant', '20:fast:::::::128')
         self.assertFalse(rejected.exists())
 
+    def test_fragmented_full_range_take(self):
+        source = self.root / 'camera.mp4'
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-n', '-i', str(self.source),
+                        '-an', '-vf', 'scale=out_range=full', '-color_range', 'pc',
+                        '-fps_mode', 'passthrough', '-c:v', 'libx264', '-threads', '1', '-bf', '0',
+                        '-g', '8', '-movflags', '+frag_keyframe+empty_moov+default_base_moof',
+                        str(source)], check=True, timeout=15)
+        spec = AVC['variant']('22:fast:48')
+        record = AVC['encode'](source, self.root / 'full-range', 'end', [spec])
+        original, (variant,) = record['source'], record['variants']
+        self.assertEqual((original['color_range'], variant['color_range']), ('pc', 'pc'))
+        self.assertEqual(variant['window_pts_us'], original['window_pts_us'])
+        self.assertEqual(variant['window_pictures'], 23)
+        pixel = variant['receipt']['rows'][3]
+        self.assertEqual(pixel['requested'], 'yuv420p')
+        self.assertEqual(pixel['observed'], variant['pixel_format'] + ' (full range)')
+        verify = AVC['encode_receipt']
+        alias = dict(variant, pixel_format='yuvj420p')
+        self.assertEqual(verify(spec, original, alias, 0, 'end')['rows'][3]['status'], 'match')
+        for master, output in [(dict(original, color_range='tv'), alias),
+                               (original, dict(alias, color_range=None)),
+                               (original, dict(alias, pixel_format='yuvj422p'))]:
+            with self.assertRaisesRegex(argparse.ArgumentTypeError, 'Output pixel format differs'):
+                verify(spec, master, output, 0, 'end')
+
     def test_unsupported_format_and_mismatched_output_never_publish(self):
         encode = AVC['encode']
         spec = AVC['variant']('28:ultrafast')
