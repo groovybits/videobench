@@ -2,7 +2,7 @@
 
 Load the original in A. Choose a preset in **Record**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
-**VideoBench 0.7.11** adds optional sound and captions to [annotated clips](SHARING.md#share-a-video-or-a-chart) in [Perception Studio 0.7.0](suite.json). See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
+**VideoBench 0.7.12** adds delivery review to [Perception Studio 0.7.0](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
 
 ## Delivery editor
 
@@ -113,7 +113,7 @@ ffprobe -v error -show_format -show_programs -show_streams -of json master.mp4
 
 **Available from source** · [Package a completed queue or sweep](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) as adaptive HLS VOD and a continuous MPEG-TS file per rendition. The CLI and worker image check H.264 and optional AAC packet times before writing the master. Keep the original MP4s for review.
 
-**Next** · Bring this workflow into the delivery editor. Check HLS and DASH playback, rendition switches and clock continuity. Keep [phone cameras, webcams and screen recording](ROADMAP.md#camera-and-screen-inputs-in-080) available as local sources where supported.
+**Next** · Build the entire ladder in the delivery editor. Check HLS and DASH playback, rendition switches and clock continuity. Keep [phone cameras, webcams and screen recording](ROADMAP.md#camera-and-screen-inputs-in-080) available as local sources where supported.
 
 Build profiles for a single service, a multiplex and adaptive HLS. Keep separate services distinct. A set of bitrate variants represents the same program. Preserve language choices, accessible audio and captions. Configure TS service IDs, PMT and elementary PIDs, PCR source and repetition, PSI intervals, mux rate and stuffing. For HLS expose rendition ladders, aligned random access points, segment time, TS or fragmented MP4 segments, alternate tracks, cue mapping and discontinuities.
 

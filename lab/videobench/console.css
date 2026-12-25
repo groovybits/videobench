@@ -866,6 +866,17 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 @media(max-width:700px){#public-tapes{grid-template-columns:1fr}#show-tapes{font-size:.8rem;padding:5px 8px}#tape-window h2{font-size:1.1rem}}
 
 #tape-window [hidden]{display:none!important}
+#delivery-shelf{margin:12px 0;padding:10px 12px;border:1px solid #42626a;border-radius:8px;background:#12252c}
+#delivery-shelf summary{cursor:pointer;color:#a4ecdc;font:600 .97rem/1.6 system-ui}
+#delivery-badge{margin-inline-start:6px;color:#c0cdd4;font:500 .78rem ui-monospace,monospace;white-space:nowrap}
+#delivery-shelf .delivery-row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+#delivery-shelf .delivery-row button{flex:1 1 auto;min-height:42px}
+#delivery-shelf label{color:#d2e3e6;font:600 .87rem system-ui}
+#delivery-shelf select{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:42px;background:#0c1920;border:1px solid #6d8a91;border-radius:5px;color:#fff;padding:6px;font:600 1rem system-ui}
+#delivery-shelf #delivery-a{color:#102c25;background:#98efdc}
+#delivery-shelf #delivery-b{color:#351d10;background:#ffc291}
+#delivery-shelf #delivery-status{color:#a4ecdc}
+#delivery-shelf #delivery-status.problem{color:#ffc291}
 #tape-window #mac-save-pair,#tape-window #mac-save-pair[hidden]+#mac-save-tape{color:#052928;background:#8de4cc;border-color:#91eacd}
 #tape-window #browse-tapes{display:inline-block;margin-top:12px}
 @media screen and (max-width:1179px){header #show-tapes{display:none}}

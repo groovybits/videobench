@@ -967,6 +967,106 @@ export async function verifyTapeFolder(files,{pin='',progress}={}) {
     return {media,tape,review,outputs};
 }
 
+// The delivery receipt describes both HLS and continuous streams. Validate
+// its inventory by constructing the only permitted keys locally. Never open
+// a playlist or segment. Only caller-selected continuous files are hashed.
+function validDelivery(r) {
+    if (!tapeKeys(r,['schema','master','target_duration','segments','duration_us','variants','offset_90khz','files']) ||
+        r.schema!=='videobench.delivery.v1' || r.master!=='master.m3u8' || r.offset_90khz!==180000 ||
+        !tapeInteger(r.target_duration,1,10) || !tapeInteger(r.segments,1,100000) || !tapeInteger(r.duration_us,1) ||
+        !Array.isArray(r.variants) || !tapeInteger(r.variants.length,1,6) ||
+        !r.files || typeof r.files!=='object' || Array.isArray(r.files) ||
+        Object.keys(r.files).length!==1+r.variants.length*(2+r.segments)) return false;
+    const entry=name=>{
+        const f=r.files[name];
+        return tapeKeys(f,['bytes','sha256']) && tapeInteger(f.bytes,1) && tapeHash(f.sha256);
+    };
+    if (!entry(r.master)) return false;
+    const ids=new Set();
+    for (const v of r.variants) {
+        if (!tapeKeys(v,['id','playlist','transport','bytes','bandwidth','average_bandwidth','width','height',
+            'fps','codecs','audio','pictures','audio_packets'])) return false;
+        const {id,width,height,fps,audio,pictures,audio_packets}=v;
+        if (typeof id!=='string' || !/^VB0[1-6]$/.test(id) || ids.has(id) ||
+            v.playlist!==id+'/index.m3u8' || v.transport!==id+'.ts' || !entry(v.playlist) || !entry(v.transport) ||
+            !tapeInteger(width,1,3840) || !tapeInteger(height,1,3840) || width*height>3840*2160 ||
+            typeof fps!=='string' || !/^[1-9]\d{0,11}(?:\/[1-9]\d{0,11})?$/.test(fps) ||
+            typeof audio!=='boolean' || typeof v.codecs!=='string' ||
+            !/^avc1\.[\da-fA-F]{6}(?:,mp4a\.40\.2)?$/.test(v.codecs) || audio!==v.codecs.includes(',') ||
+            !tapeInteger(pictures,r.segments,100000) || !tapeInteger(audio_packets,0,100000-pictures) ||
+            audio!==(audio_packets>0) || pictures!==r.variants[0].pictures || audio_packets!==r.variants[0].audio_packets ||
+            ![v.bytes,v.bandwidth,v.average_bandwidth].every(n=>tapeInteger(n,1))) return false;
+        ids.add(id);
+        const [num,den=1]=fps.split('/').map(Number);
+        if (num<den || num>240*den) return false;
+        // variants[].bytes sums HLS segments. The continuous file has a
+        // separate byte count and digest under files["VBnn.ts"].
+        let bytes=0;
+        for (let i=0;i<r.segments;i++) {
+            const name=id+'/seg-'+String(i).padStart(5,'0')+'.ts';
+            if (!entry(name)) return false;
+            bytes+=r.files[name].bytes;
+        }
+        if (bytes!==v.bytes) return false;
+    }
+    return true;
+}
+
+export async function verifyDeliveryFiles(files,{progress,cancelled}={}) {
+    const choose='Choose receipt.json and one or more original VB01.ts through VB06.ts files from one delivery.';
+    const current=()=>{ if (cancelled?.()) throw new DOMException('Cancelled','AbortError'); };
+    current();
+    if (!globalThis.crypto?.subtle) throw Error('Use HTTPS or localhost to verify a delivery.');
+    const selected=new Map();
+    let directory;
+    for (const file of files) {
+        if (!(file instanceof File)) throw Error(choose);
+        const name=file.name, path=file.webkitRelativePath||name;
+        if (name==='.DS_Store' || /^(?:master\.m3u8|index\.m3u8|seg-\d{5}\.ts)$/.test(name)) continue;
+        const parent=path.slice(0,-name.length);
+        if (!/^(?:receipt\.json|VB0[1-6]\.ts)$/.test(name) || selected.has(name) || !path.endsWith(name) ||
+            (parent && !/^(?!\.{1,2}\/)[^/\\]+\/$/.test(parent)) || (directory!==undefined && directory!==parent))
+            throw Error(choose);
+        directory=parent;
+        selected.set(name,file);
+    }
+    const receipt=selected.get('receipt.json');
+    selected.delete('receipt.json');
+    if (!receipt || !selected.size) throw Error(choose);
+    if (!tapeInteger(receipt.size,1,4*1024**2)) throw Error('Choose a nonempty receipt.json up to 4 MiB.');
+    const read=async file=>{
+        let data;
+        try { data=await file.arrayBuffer(); } catch { /* Keep local paths private. */ }
+        current();
+        if (data?.byteLength!==file.size) throw Error('A delivery file changed or is unavailable. Select it again.');
+        return data;
+    };
+    const raw=await read(receipt);
+    let r;
+    try { r=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)); }
+    catch { throw Error('Unreadable receipt.json. Choose the original delivery receipt.'); }
+    if (!validDelivery(r)) throw Error('Invalid delivery receipt. Choose the original v1 receipt.json.');
+    const rows=[];
+    for (const [name,file] of selected) {
+        const v=r.variants.find(item=>item.transport===name);
+        if (!v) throw Error('A selected stream is missing from this delivery receipt.');
+        if (!tsFile(file)) throw Error(v.id+' needs a TS recording of 188 bytes to 256 MiB.');
+        if (file.size!==r.files[name].bytes) throw Error(v.id+' size differs from the receipt.');
+        const {id,width,height,fps,audio,pictures,bandwidth,average_bandwidth}=v;
+        rows.push({id,file,width,height,fps,audio,pictures,bandwidth,average_bandwidth});
+    }
+    rows.sort((a,b)=>a.id.localeCompare(b.id));
+    for (const [i,{id,file}] of rows.entries()) {
+        current();
+        const hash=hex(await digest(await read(file)));
+        current();
+        if (hash!==r.files[file.name].sha256) throw Error(id+' SHA-256 differs from the receipt. Choose the original file.');
+        progress?.(i+1,rows.length);
+    }
+    current();
+    return rows;
+}
+
 // A batch review is a numeric notebook. Keep it separate from playable
 // previews and tapes, keyed by the digest of the verified worker receipt.
 const reviewLimit=9*1024*1024, maxReviewMs=Math.floor(Number.MAX_SAFE_INTEGER/1000);

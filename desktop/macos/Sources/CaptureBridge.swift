@@ -783,6 +783,11 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             cameraMessage(data, op: op, owner: owner, reply: reply)
             return
         }
+        if op == "forgetDelivery", data.count == 1 {
+            owner.forgetDelivery()
+            reply(true, nil)
+            return
+        }
         switch op {
         case "select", "begin", "openLiveInput", "demoReel", "demoSource", "openLocalTape", "saveLocalTape",
              "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDelivery", "encodeDeliveryToB",

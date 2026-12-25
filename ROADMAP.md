@@ -4,14 +4,14 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.11](CHANGELOG.md#videobench-0711--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Select the sound and text for a review clip or share just its viewing link. The packaged suite stays at 0.7.0.
+**[VideoBench 0.7.12](CHANGELOG.md#videobench-0712--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Compare two renditions from one delivery on A and B. The packaged suite stays at 0.7.0.
 
 ## What remains for 0.8.0
 
 1. Verify the sharing workflow end to end with a saved comparison and a separate recipient. Keep access to media and results distinct. The [offline access check](tests/sharing/check_minio_access.py) covers a generated chart in disposable storage.
 2. Verify rate review alongside the delivery checks. Keep repeated pictures out of quality averages.
 3. Align encoder choices across the player, command line and workers. Check the selected program and review more outputs on B.
-4. Follow one program from MPEG-TS through adaptive HLS and back. Check timing, audio, captions, teletext and cues through quality changes.
+4. Test adaptive playback through quality changes. The worker now packages H.264 and optional AAC as HLS and continuous MPEG-TS. Verify clock continuity, accessibility services, languages, captions, teletext and cues across the full program path.
 5. Add more test recordings, validate files and streaming packages, and verify the four projects together.
 
 [Follow the public plan](https://ensomnia.net/lab/roadmap/#now-070) · [Check the encoding controls](ENCODER-PLAN.md)
@@ -95,6 +95,10 @@ Save progressive H.264 MPEG-TS and compare a stream copy on B. A camera interrup
 ### VideoBench 0.7.11 · Review sound, captions and sharing
 
 Choose one tape for sound and either tape for captions or teletext in [Annotated MP4](SHARING.md#share-a-video-or-a-chart). Each export starts silent with text off. **Copy media link only** leaves the post and measurements out of the clipboard. See [sharing and access](SHARING.md).
+
+### VideoBench 0.7.12 · Review a delivery
+
+[Package the finished encodes](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) as HLS and individual MPEG-TS files in one pass. Use **TapeDeck → Open delivery** to check the local streams against their receipt and load a rendition on either tape. [HEVC export review](ENCODER-PLAN.md#delivery-editor) is also available for compatible players.
 
 <a id="available-now"></a>
 

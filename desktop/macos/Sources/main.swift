@@ -29,6 +29,12 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     private var activeDownloads = [ObjectIdentifier: WKDownload]()
     private let isPlayerWindow: Bool
     private var isClosing = false
+    private var deliverySelection: DeliverySelection?
+    private var pickerGeneration = UUID()
+    func forgetDelivery() {
+        deliverySelection = nil
+        pickerGeneration = UUID()
+    }
     init(server: StaticServer, owner: BenchApp, tools: Bool = false) {
         self.server = server; self.appDelegate = owner
         isPlayerWindow = !tools
@@ -124,6 +130,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
 
     func windowWillClose(_ notification: Notification) {
         isClosing = true
+        forgetDelivery()
         live.clear()
         liveB.clear()
         recording.clear()
@@ -194,37 +201,83 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
             frameURL: frame.request.url, pageURL: web.url, playerURL: server.mainURL))
     }
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
-        guard !isLive, frame.isMainFrame, let url = frame.request.url, server.contains(url), let window else { completionHandler(nil); return }
+        guard !isClosing, !isLive, webView === web, frame.isMainFrame, let url = frame.request.url,
+              server.contains(url), let window else { completionHandler(nil); return }
         if recording.supplyPicker(for:self, multiple:parameters.allowsMultipleSelection, completion:completionHandler) { return }
         if tapes.supplyPicker(for:self, multiple:parameters.allowsMultipleSelection, completion:completionHandler) { return }
-        let panel = NSOpenPanel()
-        panel.title = parameters.allowsMultipleSelection ? "Choose video clips" : "Choose a video clip or JSON report"
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.beginSheetModal(for: window) { [weak self] result in
-            guard result == .OK, let self, !self.isClosing else { completionHandler(nil); return }
-            guard panel.urls.count <= 6 else {
-                let alert = NSAlert()
-                alert.messageText = "Choose up to six local encodes at a time."
-                alert.beginSheetModal(for: window) { _ in completionHandler(nil) }
+        let multiple = parameters.allowsMultipleSelection
+        guard isPlayerWindow, server.localPath(url) == "lab/videobench/index.html" else {
+            presentPicker(in: window, multiple: multiple, marker: nil, completionHandler: completionHandler)
+            return
+        }
+        // WebKit does not identify the input in WKOpenPanelParameters. Read
+        // the marker once, before displaying UI or reusing any delivery grant.
+        let generation = pickerGeneration
+        let origin = frame.securityOrigin
+        guard frame.webView === web, origin.protocol == "http", origin.host == "127.0.0.1",
+              origin.port == server.mainURL.port else { completionHandler(nil); return }
+        webView.evaluateJavaScript("window.groovyDeckPicker || ''") { [weak self] value, error in
+            guard let self, !self.isClosing, !self.isLive, generation == self.pickerGeneration,
+                  let current = webView.url, self.server.localPath(current) == "lab/videobench/index.html",
+                  error == nil, let marker = value as? String else { completionHandler(nil); return }
+            if marker == "delivery-files" {
+                self.forgetDelivery()
+                guard multiple else { completionHandler(nil); return }
+            } else if marker.hasPrefix("delivery-") {
+                guard let pick = self.deliverySelection?.stream(for: marker, multiple: multiple) else {
+                    self.rejectPicker("Reopen the delivery in TapeDeck to check the files again.", in: window, completionHandler)
+                    return
+                }
+                // Pass through the original single-file grant so the worker
+                // checks its identity again instead of granting a new path.
+                self.capture.importTransport([pick.url], in: window, demo: pick, completion: completionHandler)
                 return
             }
+            self.presentPicker(in: window, multiple: multiple, marker: marker, completionHandler: completionHandler)
+        }
+    }
+    private func rejectPicker(_ reason: String, in window: NSWindow, _ completion: @escaping ([URL]?) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = reason
+        alert.beginSheetModal(for: window) { _ in completion(nil) }
+    }
+    private func presentPicker(in window: NSWindow, multiple: Bool, marker: String?, completionHandler: @escaping ([URL]?) -> Void) {
+        let generation = pickerGeneration
+        let delivery = marker == "delivery-files"
+        let panel = NSOpenPanel()
+        panel.title = delivery ? "Choose receipt.json and the delivered TS files" :
+            (multiple ? "Choose video clips" : "Choose a video clip or JSON report")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = multiple
+        if delivery { panel.resolvesAliases = false }
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let self, !self.isClosing, !self.isLive, generation == self.pickerGeneration,
+                  let current = self.web.url, self.server.contains(current),
+                  marker == nil || self.server.localPath(current) == "lab/videobench/index.html"
+            else { completionHandler(nil); return }
             let urls = panel.urls
-            if self.server.localPath(url) == "lab/videobench/index.html",
+            if delivery {
+                guard let selection = DeliverySelection(urls) else {
+                    self.rejectPicker("Select receipt.json and one to six TS files named VB01.ts through VB06.ts.", in: window, completionHandler)
+                    return
+                }
+                self.deliverySelection = selection
+                completionHandler(urls)
+                return
+            }
+            guard urls.count <= 6 else {
+                self.rejectPicker("Choose up to six local encodes at a time.", in: window, completionHandler)
+                return
+            }
+            if let marker,
                urls.contains(where: { $0.pathExtension.lowercased() == "ts" ||
                    ($0.pathExtension.lowercased() == "mp4" && Pick($0).map(PlaybackCopy.isCandidate) == true) }) {
-                // WebKit does not identify the input in WKOpenPanelParameters.
                 // Only A/B need a playable copy. Streams reads the original TS.
-                webView.evaluateJavaScript("window.groovyDeckPicker || ''") { [weak self] value, error in
-                    guard let self, !self.isClosing, let current = webView.url,
-                          self.server.localPath(current) == "lab/videobench/index.html", error == nil
-                    else { completionHandler(nil); return }
-                    if value as? String == (parameters.allowsMultipleSelection ? "b" : "a") {
-                        self.capture.importTransport(urls, in: window, completion: completionHandler)
-                    } else {
-                        completionHandler(urls)
-                    }
+                if marker == (multiple ? "b" : "a") {
+                    self.capture.importTransport(urls, in: window, completion: completionHandler)
+                } else {
+                    completionHandler(urls)
                 }
                 return
             }
@@ -288,11 +341,13 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         recording.loaded(self)
     }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        forgetDelivery()
         tapes.navigating()
         externalReview.cancel()
         capture.reset()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        forgetDelivery()
         tapes.cancel()
         externalReview.cancel()
         capture.reset()

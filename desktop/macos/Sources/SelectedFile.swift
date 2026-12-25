@@ -46,6 +46,36 @@ final class TransportRecording {
     }
 }
 
+// File grants for one panel in one player window. The shared player validates
+// the receipt and digests. Its subsequent request can only name a granted slot.
+struct DeliverySelection {
+    private let receipt: Pick
+    private let streams: [String: Pick]
+
+    init?(_ urls: [URL]) {
+        guard (2...7).contains(urls.count) else { return nil }
+        var files = [String: Pick]()
+        for url in urls {
+            let name = url.lastPathComponent
+            guard name == "receipt.json" || (1...6).contains(where: { name == "VB0\($0).ts" }),
+                  files[name] == nil, url.isFileURL,
+                  (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  let pick = Pick(url), pick.url.lastPathComponent == name else { return nil }
+            files[name] = pick
+        }
+        guard let receipt = files.removeValue(forKey: "receipt.json") else { return nil }
+        self.receipt = receipt
+        streams = files
+    }
+
+    func stream(for marker: String, multiple: Bool) -> Pick? {
+        let prefix = multiple ? "delivery-b-" : "delivery-a-"
+        guard marker.hasPrefix(prefix), let pick = streams[String(marker.dropFirst(prefix.count)) + ".ts"],
+              receipt.current, pick.current else { return nil }
+        return pick
+    }
+}
+
 // Only a file picked in this window can become a deck. No filesystem path or
 // network URL is accepted from the page. Forget grants on navigation or close.
 struct Pick {
