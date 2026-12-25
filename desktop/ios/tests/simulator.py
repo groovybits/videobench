@@ -86,9 +86,11 @@ def smoke(family, model, runtime, app, bundle):
 
 
 def main():
-    runtime, models = devices(json.loads(simctl("list", "--json")))
     with tempfile.TemporaryDirectory(prefix="studio-simulator-") as temp:
         app, bundle = build(Path(temp).resolve())
+        # The first query on a clean runner may need to mount simulator runtimes.
+        print("Looking for available iOS runtimes", flush=True)
+        runtime, models = devices(json.loads(simctl("list", "--json", timeout=240)))
         failures = []
         for family, model in models.items():
             try:
