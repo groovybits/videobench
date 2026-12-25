@@ -18,6 +18,40 @@ func entries() throws -> [String] {
     try FileManager.default.contentsOfDirectory(atPath: temp.path).sorted()
 }
 
+// Ignore similarly named encoders, wrong media types and raw diagnostic text.
+let sample = """
+Encoders:
+ ------
+ V....D libx264rgb     RGB only
+ V....D libx264        /private/encoder
+ A....D libx265        wrong media type
+ A..... aac_at         alternate AAC
+ Abogus aac            malformed flags
+ A..... mp2            MPEG audio
+ V..... /private/tool  diagnostic
+"""
+let limited = try DeliveryEncode.Capabilities(listing: sample) { name in
+    precondition(name == "libx264")
+    return "Encoder libx264 [encoder]:\n    Supported pixel formats: yuv420p yuvj420p /private/path\n"
+}
+precondition(limited.encoders == ["libx264", "mp2"] && limited.pixelFormats == ["libx264":["yuv420p"]])
+let silent = try recipe(["audio":"none"])
+let defaultRecipe = try recipe([:])
+let unsupportedPixels = try recipe(["audio":"none", "pixel":"yuv420p10le"])
+let missingVideo = try recipe(["audio":"none", "codec":"hevc"])
+precondition(limited.supports(silent) && !limited.supports(defaultRecipe) &&
+             !limited.supports(unsupportedPixels) && !limited.supports(missingVideo))
+precondition((try? DeliveryEncode.Capabilities(listing: sample) { _ in "Encoder libx264rgb [RGB]:" }) == nil)
+precondition((try? DeliveryEncode.Capabilities(listing: "") { _ in "" }) == nil)
+print("PASS exact delivery encoder and pixel-format matching, missing audio and malformed replies")
+
+let report = try DeliveryEncode.capabilities()
+let payload = try JSONSerialization.data(withJSONObject: report.payload)
+precondition(!String(decoding: payload, as: UTF8.self).contains("/") && report.payload.count == 2)
+precondition(report.supports(defaultRecipe) && report.encoders.contains("pcm_s16le") &&
+             report.pixelFormats["prores_ks"]?.contains("yuv422p10le") == true)
+print("PASS local delivery probe", report.encoders, report.pixelFormats)
+
 // Neither untrusted settings nor an unmarked source can supply executable text.
 for bad: Any in [["codec":"h264", "argv":"-y"], ["size":"320x180;throw Error()"],
                  ["container":"../missing"], ["audio":"file:/tmp/no"], ["bitrate":"-1"],

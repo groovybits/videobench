@@ -3,6 +3,7 @@
 !tools/
 tools/*
 !tools/serve.py
+!tools/udp_signal.py
 !tools/verify.py
 !tools/encode-variants.py
 !tools/framealign-lab

@@ -46,3 +46,7 @@ The Python server checks the loopback listener and client, Host, origin and requ
 ## Home launcher
 
 The home launcher serves a fixed asset list and accepts same-origin, empty POSTs for temporary queue slots. Its page permits same-origin connections for the queue and configured local services. The public static build retains its no-connections page policy. Both use browser workers for matching. Keep the home service on loopback and use a single replica. Slot limits are cooperative, apply per server process and do not limit separately launched FFmpeg commands. See [home installation](HOME.md).
+
+## Test signals
+
+The hosted player has no UDP receiver or sender. The optional Python download includes one public test reel. The local receiver endpoint accepts only the signal name, protocol and multicast flag from the same origin. It uses loopback, a pinned source, a temporary recording and one bounded job. The test cannot accept custom media or destination addresses. Mac Live Input also supports an explicitly confirmed LAN multicast destination. Do not send on a network without permission.

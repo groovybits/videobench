@@ -92,6 +92,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var progress: EncodeProgress?
     private var polling = false
     private var deliveryPanel: NSOpenPanel?
+    private var deliveryCheck: UUID?
     private var encoding: VMAFJob? {
         didSet { progress = nil }
     }
@@ -562,6 +563,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
     func reset() {
         loadingReel = nil
+        deliveryCheck = nil
         ranking?.cancel()
         ranking = nil
         transport?.cancel()
@@ -707,6 +709,25 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     reply(loaded.map { $0.1 }, nil)
                 }
             }
+            return
+        case "deliveryCapabilities":
+            guard data.count == 1, let page = owner.web.url,
+                  owner.server.localPath(page) == "lab/videobench/index.html"
+            else { reply(nil, "Unavailable"); return }
+            let id = UUID()
+            guard deliveryCheck == nil, VMAFJob().start({
+                let result = Result { try DeliveryEncode.capabilities() }
+                DispatchQueue.main.async {
+                    guard self.deliveryCheck == id else { reply(nil, "Cancelled"); return }
+                    self.deliveryCheck = nil
+                    guard !owner.isLive, owner.web.url == page else { reply(nil, "Cancelled"); return }
+                    switch result {
+                    case .success(let report): reply(report.payload, nil)
+                    case .failure(let error): reply(nil, DeliveryEncode.Failure.message(error))
+                    }
+                }
+            }) else { reply(nil, "Another local job is running. Try again after it finishes."); return }
+            deliveryCheck = id
             return
         case "encodeDelivery":
             guard data.count == 2, let settings = data["settings"] else { reply(nil, "Unavailable"); return }

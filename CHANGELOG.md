@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.6.10 · Perception Studio 0.6.0
+
+* Switch tabs without moving the wooden shelf. Long reports remain accessible.
+* Test the receive path with a five-second single-program or multi-program transport stream. Use UDP or RTP and inspect measured arrival intervals. The container test stays on loopback. The Mac also offers an explicit LAN multicast test. The hosted player can save a standalone Python sender.
+* Keep validated broadcast and streaming settings with an eligible local tape. The Mac checks FFmpeg support and explains which settings need another encoder. Restoring a draft never launches a command.
+
 ## VideoBench 0.6.9 · Perception Studio 0.6.0
 
 * Pick **Test Signals** to see seven built-in examples, or **TapeDeck** to see your own recordings. Compatible saved clips get local previews. Analyzed tapes show their pictures on the labels.

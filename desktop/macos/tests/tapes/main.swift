@@ -22,6 +22,59 @@ let settings = Tape.Settings(sides: ["a","b"], startMs: [500,750], lengthMs: 125
     .init(timesUs: [[500000,600000],[750000]], pairs: [[0,0]], skipped: [false,true],
           partial: [false,true], truncated: [true,true], seek: false))
 
+let delivery = Tape.Delivery(version:1, preset:12, values:[
+    "container":"ts", "codec":"mpeg2", "pixel":"yuv420p", "size":"704x576", "fps":"30000/1001",
+    "scan":"tff", "mode":"vbr", "bitrate":"6000", "service":"1", "videoPid":"256", "audioPid":"257",
+    "muxrate":"0", "audio":"mp2", "audioRate":"192", "audioHz":"48000", "channels":"2",
+    "videoIndex":"0", "audioIndex":"0", "gop":"12", "bframes":"2", "maxrate":"0", "bufsize":"0",
+    "scaler":"lanczos", "range":"limited", "color":"bt601-pal", "cropTop":"0", "cropBottom":"0",
+    "cropLeft":"0", "cropRight":"0", "trimStart":"1.125", "trimLength":"0"
+])
+
+func testDelivery(_ master: Pick) throws {
+    let solo = Tape.Settings(sides:["a"],startMs:[0,0],lengthMs:nil,preview:nil,delivery:delivery)
+    check(!Tape.Settings(sides:["b"],startMs:[0,0],lengthMs:nil,preview:nil,delivery:delivery).valid,
+          "delivery requires A")
+    let incoming = try JSONDecoder().decode(Tape.Settings.self,from:JSONEncoder().encode(solo))
+    let folder = try Tape.save(incoming,files:["a":master],inside:library,progress:progress())
+    let opened = try Tape.reopen(folder,progress:progress())
+    let transfer = try JSONEncoder().encode(opened.transfer)
+    let sent = try JSONDecoder().decode(Tape.Manifest.self,from:transfer)
+    check(sent.settings.delivery == delivery && sent.format == "groovy-tape/1", "delivery round trip")
+    let receipt = folder.appendingPathComponent("Review.json")
+    try Data(#"{"schema":"ensomnia.review.v1"}"#.utf8).write(to:receipt)
+    expectRefusal("delivery on a review") { _ = try Tape.reopen(folder,progress:progress()) }
+    try fm.removeItem(at:receipt)
+    let meta = folder.appendingPathComponent("Tape.json")
+    var manifest = try JSONSerialization.jsonObject(with:transfer) as! [String:Any]
+    var snapshot = manifest["settings"] as! [String:Any]
+    let draft = snapshot["delivery"] as! [String:Any]
+    func refuse(_ value: Any) throws {
+        snapshot["delivery"] = value
+        manifest["settings"] = snapshot
+        try JSONSerialization.data(withJSONObject:manifest).write(to:meta)
+        expectRefusal("invalid delivery \(value)") { _ = try Tape.reopen(folder,progress:progress()) }
+    }
+    try refuse(NSNull())
+    for (key,value) in [("version",2),("preset",-1),("preset",13),("preset",0.5),
+                        ("command","ffmpeg"),("values",[:])] as [(String,Any)] {
+        var changed = draft
+        changed[key] = value
+        try refuse(changed)
+    }
+    for (key,value) in [("width","704"),("command","ffmpeg"),("codec","text"),("fps","./path"),
+                        ("size","custom"),("size","704x576\n"),("trimStart","1.0001"),
+                        ("bitrate",6000),("gop","-1"),("videoPid","8192")] as [(String,Any)] {
+        var fields: [String:Any] = delivery.values
+        fields[key] = value
+        var changed = draft
+        changed["values"] = fields
+        try refuse(changed)
+    }
+    try fm.removeItem(at:folder)
+    print("PASS local A delivery form, Mac transfer, required source, review and malformed record checks")
+}
+
 func trial(rates: [Int] = [1500,4000], pairIndex: Int = 1, mse: Double = 23.01, distance: Int = 2,
            sides: [String] = ["a","b"], start: Int = 1000, length: Int? = 1000,
            times: [[Int]] = [[0,500000,1000000,2000000],[250000,1250000,2250000]],
@@ -106,10 +159,11 @@ func testGraph(_ files: [String:Pick], _ score: Tape.Settings) throws {
     var preview = settings
     preview.vmaf = scored.vmaf
     preview.vmaf_graph = graph
+    preview.delivery = delivery
     let combined = try Tape.save(preview,files:files,inside:library,progress:progress())
     let report = try Tape.reopen(combined,progress:progress()).manifest.settings
-    check(report.vmaf_graph == graph && report.preview?.pairs == settings.preview?.pairs,
-          "graph independent of preview samples")
+    check(report.vmaf_graph == graph && report.preview?.pairs == settings.preview?.pairs &&
+          report.delivery == delivery, "graph independent of preview samples and delivery draft")
     try fm.removeItem(at:combined)
 
     var broken = scored
@@ -230,7 +284,7 @@ func reopen() throws {
     let restored = try Tape.reopen(tape, progress:progress())
     check(restored.picks.map(\.label) == ["Original.mp4","Second.mov"], "labels")
     let saved = restored.manifest.settings
-    check(saved.experiment == nil, "legacy tape")
+    check(saved.experiment == nil && saved.delivery == nil, "legacy tape")
     check(saved.startMs == [500,750] && saved.lengthMs == 1250, "time range")
     check(saved.preview?.skipped == [false,true] && saved.preview?.partial == [false,true] &&
           saved.preview?.pairs == [[0,0]] && saved.preview?.timesUs[0] == [500000,600000], "preview")
@@ -241,6 +295,7 @@ func reopen() throws {
     let data = try Data(contentsOf:meta)
     check(!String(decoding:data,as:UTF8.self).contains("experiment"), "legacy JSON unchanged")
     let picks = ["a":restored.picks[0], "b":restored.picks[1]]
+    try testDelivery(restored.picks[0])
     try testTrial(picks)
     try testScore(picks, restored.manifest.decks.map(\.sha256))
     check(!String(decoding:data,as:UTF8.self).contains(root.path), "no paths")

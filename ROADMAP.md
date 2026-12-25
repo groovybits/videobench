@@ -4,11 +4,13 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.6.9](CHANGELOG.md#videobench-069--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+**[VideoBench 0.6.10](CHANGELOG.md#videobench-0610--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
 
 ## Road to 1.0.0
 
 ### Your tapes first
+
+**0.6.10** keeps the shelf in place as you switch tabs. Under **Test Signals**, choose SPTS or MPTS to send a five-second UDP or RTP stream. Use **Send & capture** in the local container or Mac **Live Input**. The hosted player offers a downloadable sender. See [how to run a test](tools/transport-iat/README.md#send-a-test-stream). Local tapes can remember the broadcast delivery form and the Mac checks which encoders and pixel formats are available.
 
 **0.6.9** adds **Test Signals** beside **TapeDeck**, with seven picture previews, local tape thumbnails and illustrated analyzer tabs. A ready built-in writer is the default. Switching writers keeps the conversation. Find optional writing controls under **Advanced settings**. Use **Encode → Broadcast & streaming** to set up a delivery in the browser or render it on a Mac with FFmpeg.
 

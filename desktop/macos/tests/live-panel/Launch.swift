@@ -24,7 +24,7 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
             try app.server.start()
             original = try Data(contentsOf: URL(fileURLWithPath: args[1]))
             controller = hidden()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self.fail("timeout") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 45) { self.fail("timeout") }
             ready()
         } catch { fail(error.localizedDescription) }
     }
@@ -60,9 +60,55 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
         guard live.multicast else { fail("no multicast interface") }
         live.start()
         guard !live.running, live.warning else { fail("multicast without interface") }
+        live.start(test: true)
+        guard !live.running, live.warning else { fail("multicast test without interface") }
+        live.interface = "192.0.2.1"
+        guard live.testOnLAN else { fail("missing LAN confirmation") }
+        live.start(test: true)
+        guard !live.running, live.warning, live.message.contains("Confirm") else { fail("LAN without confirmation") }
+        live.address = "192.0.2.1:5000"
+        live.start(test: true)
+        guard !live.running, live.warning else { fail("off-host unicast test") }
+
+        stage = "cancelling a test signal"
+        live.address = args[2]
+        live.sender = "127.0.0.1:1"
+        live.start(test: true)
+        later(cancelTest)
+    }
+    func cancelTest() {
+        guard live.running else { fail(live.message) }
+        guard (live.report?.accepted ?? 0) > 0 else { later(cancelTest); return }
+        live.cancel()
+        guard !live.running, !live.hasSample, live.report == nil else { fail("partial test kept") }
+        later { self.testSignal(.spts) }
+    }
+    func testSignal(_ reel: SignalReel) {
+        stage = "testing " + reel.rawValue
+        live.reel = reel
+        live.mode = reel == .spts ? "udp" : "rtp"
+        live.interface = "127.0.0.1"
+        live.address = reel == .spts ? args[2] : args[2].replacingOccurrences(of: "127.0.0.1", with: "239.255.42.17")
+        guard !live.testOnLAN else { fail("test requires loopback") }
+        live.start(test: true)
+        guard live.running, live.duration == 6 else { fail(live.message) }
+        later(checkSignal)
+    }
+    func checkSignal() {
+        if live.running { later(checkSignal); return }
+        guard let report = live.report, !live.warning, let sample = live.sampleURL,
+              let expected = try? live.reel.load(), (try? Data(contentsOf: sample)) == expected,
+              report.accepted == (expected.count + 1315) / 1316, report.invalid == 0,
+              report.continuity_errors == 0, report.timingJSON != nil,
+              report.rtp?.gap_slots == (live.mode == "rtp" ? 0 : nil),
+              report.timeline.bins.filter({ $0.datagrams > 0 }).count >= 18,
+              live.seconds == 2, live.sender == "127.0.0.1:1"
+        else { fail(live.message) }
+        if live.mode == "udp" { testSignal(.mpts); return }
+        live.sender = ""
         live.address = args[2]
         live.start()
-        guard live.running else { fail(live.message) }
+        guard live.running, live.duration == 2 else { fail(live.message) }
         stage = "waiting for live reports"
         later(poll)
     }
@@ -81,6 +127,7 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
               let file = live.receiver.sampleURL, let lease = live.receiver.sampleLease,
               (try? Data(contentsOf: file)) == original else { fail(live.message) }
         stage = "opening recording"
+        print("PASS · Cancel, paced SPTS UDP and MPTS RTP loopback multicast, exact bytes and IAT, restored capture settings")
         print("PASS · File → Live, explicit start, incoming RTP before completion, 1 skip, 0 CC errors, 8 bins")
         let next = hidden()
         next.recording.prepare(file, lease: lease, packetsOnly: true)

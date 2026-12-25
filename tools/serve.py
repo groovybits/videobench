@@ -12,6 +12,7 @@ import runpy
 import secrets
 import signal
 import sqlite3
+import subprocess
 import threading
 import time
 import webbrowser
@@ -70,7 +71,7 @@ TYPES = {
 }
 
 
-def static_site():
+def static_site(*, test_signal=False):
     # Snapshot only the distribution. No request path ever reaches the filesystem.
     if __package__:
         from .verify import FILES, SITE, verify_tools, stamp_player
@@ -91,7 +92,10 @@ def static_site():
             policy = b"connect-src 'none'"
             if data.count(marker) != 1 or data.count(policy) != 1:
                 raise ValueError('Unexpected VideoBench page or connection policy')
-            data = data.replace(marker, marker.replace(b'"static"', b'"home"'))
+            local = marker.replace(b'"static"', b'"home"')
+            if test_signal:
+                local += b'\n<meta name="videobench-signal" content="1">'
+            data = data.replace(marker, local)
             data = data.replace(policy, b"connect-src 'self'")
             # Keep media, icons and code local. Open editorial links on the Labs site.
             data = data.replace(b'<a href="../', b'<a href="https://ensomnia.net/lab/')
@@ -128,6 +132,13 @@ def worker_panel(assets, directory):
     return panel
 
 
+def unique_fields(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError
+    return data
+
+
 class OpenAIReview:
     """Optional standalone service. No conversation history or provider retries."""
 
@@ -139,15 +150,8 @@ class OpenAIReview:
             self.model = self.key = ''
         self.busy = threading.Lock()
 
-    @staticmethod
-    def unique_fields(pairs):
-        data = dict(pairs)
-        if len(data) != len(pairs):
-            raise ValueError
-        return data
-
     def payload(self, body):
-        data = json.loads(body.decode('utf-8'), object_pairs_hook=self.unique_fields)
+        data = json.loads(body.decode('utf-8'), object_pairs_hook=unique_fields)
         if (not isinstance(data, dict) or set(data) != {'confirmed', 'question', 'evidence', 'images'}
                 or data['confirmed'] is not True):
             raise ValueError
@@ -246,6 +250,52 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return origins == ['http://' + host]
 
+    def json_length(self):
+        lengths = self.headers.get_all('Content-Length', [])
+        types = self.headers.get_all('Content-Type', [])
+        if ('Transfer-Encoding' in self.headers or 'Content-Encoding' in self.headers
+                or len(lengths) != 1 or not re.fullmatch(r'[1-9][0-9]*', lengths[0])
+                or len(types) != 1 or not re.fullmatch(r'application/json(?:;\s*charset=utf-8)?', types[0], re.I)):
+            return None
+        return lengths[0]
+
+    def signal_request(self):
+        job = getattr(self.server, 'test_signal', None)
+        if self.headers.get_all('Sec-Fetch-Site') not in (None, ['same-origin']):
+            return 403, {'error': 'Use the local player to run a test signal.'}
+        if job is None:
+            return 404, {'error': 'Local test signals are disabled.'}
+        length = self.json_length()
+        if length is None:
+            return 400, {'error': 'Send one uncompressed JSON request.'}
+        if len(length) > 3 or int(length) > 128:
+            return 413, {'error': 'Test signal requests are limited to 128 bytes.'}
+        try:
+            body = self.rfile.read(int(length))
+        except TimeoutError:
+            return 408, {'error': 'Incomplete test signal request.'}
+        try:
+            data = json.loads(body.decode('utf-8'), object_pairs_hook=unique_fields)
+            if (len(body) != int(length) or not isinstance(data, dict)
+                    or set(data) != {'signal', 'mode', 'multicast'}
+                    or data['signal'] not in ('spts', 'mpts') or data['mode'] not in ('udp', 'rtp')
+                    or not isinstance(data['multicast'], bool)):
+                raise ValueError
+        except ValueError:
+            return 400, {'error': 'Choose SPTS or MPTS, UDP or RTP, and a multicast flag.'}
+        if not job.busy.acquire(blocking=False):
+            return 409, {'error': 'A test signal is already running.'}
+        try:
+            if self.server.test_signal is not job:  # Shutdown while reading the request.
+                return 503, {'error': 'Local test signals are disabled.'}
+            return 200, job.capture(self.server.assets, **data)
+        except (TimeoutError, subprocess.TimeoutExpired):
+            return 504, {'error': 'The local test signal timed out.'}
+        except (OSError, ValueError, TypeError, LookupError, subprocess.SubprocessError):
+            return 503, {'error': 'Could not capture the local test signal.'}
+        finally:
+            job.busy.release()
+
     def ai_request(self):
         ai = getattr(self.server, 'ai', None)
         if (ai is None or self.server.server_address[0] != '127.0.0.1'
@@ -256,18 +306,15 @@ class Handler(BaseHTTPRequestHandler):
             return 200, {'available': bool(ai.key), 'model': ai.model}
         if not ai.key:
             return 503, {'error': 'Configure OPENAI_API_KEY and a supported model on the local server.'}
-        lengths = self.headers.get_all('Content-Length', [])
-        types = self.headers.get_all('Content-Type', [])
-        if ('Transfer-Encoding' in self.headers or 'Content-Encoding' in self.headers
-                or len(lengths) != 1 or not re.fullmatch(r'[1-9][0-9]*', lengths[0])
-                or len(types) != 1 or not re.fullmatch(r'application/json(?:;\s*charset=utf-8)?', types[0], re.I)):
+        length = self.json_length()
+        if length is None:
             return 400, {'error': 'Send one uncompressed JSON request.'}
-        if len(lengths[0]) > 7 or int(lengths[0]) > 6 * 1048576:
+        if len(length) > 7 or int(length) > 6 * 1048576:
             return 413, {'error': 'Reduce the review request to 6 MiB or less.'}
         if not ai.busy.acquire(blocking=False):
             return 429, {'error': 'Wait for the current OpenAI review to finish.'}
         try:
-            size = int(lengths[0])
+            size = int(length)
             body = self.rfile.read(size)
             if len(body) != size:
                 return 400, {'error': 'Incomplete review request.'}
@@ -301,11 +348,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         target = self.requestline.split()[1]
         if not self.allowed() or self.headers.get_all('X-VideoBench') != ['1']:
+            if target == '/api/test-signal':
+                return self.reply(403, b'{"error":"Use the local player to run a test signal."}')
             if target == '/_ai/review':
                 return self.reply(403, b'{"error":"Open VideoBench on this local server to request a review."}')
             return self.reply(403)
         if target == '/_ai/review':
             return self.ai_reply()
+        if target == '/api/test-signal':
+            try:
+                code, data = self.signal_request()
+                self.reply(code, json.dumps(data).encode())
+            except OSError:
+                self.close_connection = True
+            return
         if 'Transfer-Encoding' in self.headers or self.headers.get_all('Content-Length') not in (None, ['0']):
             return self.reply(400)
         if target.startswith('/_variants/') and self.server.variants is not None:
@@ -335,6 +391,7 @@ def main():
                         help='Listen on all container interfaces. Publish to 127.0.0.1 only.')
     parser.add_argument('--jobs', type=int, default=os.getenv('VIDEOBENCH_JOBS', '1'))
     parser.add_argument('--variant-queue', type=Path, help='Monitor and control one trusted, initialized sweep')
+    parser.add_argument('--transport-iat', type=Path, help='Enable loopback test signals with this trusted receiver binary')
     parser.add_argument('--open', action='store_true', help='Open the workbench in a browser')
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
@@ -343,7 +400,20 @@ def main():
         parser.error('--public-port must be between 1 and 65535')
     if not 1 <= args.jobs <= 4:
         parser.error('--jobs must be between 1 and 4')
-    assets = static_site()
+    binary = args.transport_iat
+    if args.container and binary is None:
+        binary = Path('/usr/local/bin/transport-iat')
+    test_signal = None
+    if binary is not None:
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            parser.error('Expected an executable transport-iat receiver')
+        if __package__:
+            from .udp_signal import LoopbackSignal
+        else:
+            from udp_signal import LoopbackSignal
+        # The read-only container has a writable, memory-backed /dev/shm.
+        test_signal = LoopbackSignal(binary.resolve(), '/dev/shm' if args.container else None)
+    assets = static_site(test_signal=test_signal is not None)
     variants = worker_panel(assets, args.variant_queue) if args.variant_queue else None
     address = '0.0.0.0' if args.container else '127.0.0.1'
     with ThreadingHTTPServer((address, args.port), Handler) as server:
@@ -352,6 +422,7 @@ def main():
         if port == 80:
             server.hosts.update(('127.0.0.1', 'localhost'))
         server.jobs = Jobs(args.jobs)
+        server.test_signal = test_signal
         server.variants = variants
         server.assets = assets
         # Do not pass the API key to a browser launched by --open.
@@ -360,9 +431,8 @@ def main():
             server.ai = OpenAIReview(key, os.getenv('OPENAI_MODEL'))
         url = f'http://127.0.0.1:{port}/videobench/'
         try:
-            if args.container:
-                # Linux PID 1 needs an explicit TERM handler. Unwind the
-                # serving loop like Ctrl-C so the context closes the socket.
+            if args.container or test_signal is not None:
+                # Let PID 1 and local receivers unwind on TERM as on Ctrl-C.
                 signal.signal(signal.SIGTERM, signal.default_int_handler)
             print(url, flush=True)
             if args.open:
@@ -370,6 +440,12 @@ def main():
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            # Handler threads are daemons. Let any in-flight bounded capture
+            # reap its receiver and remove private files before the server exits.
+            if test_signal is not None:
+                with test_signal.busy:
+                    server.test_signal = None
 
 
 if __name__ == '__main__':

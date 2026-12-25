@@ -1,5 +1,15 @@
 # Sample one MPEG transport stream
 
+## Send a test stream
+
+The two built-in signals are five seconds long. SPTS carries program 101. MPTS carries 101 and 202. Each datagram carries up to seven original 188-byte packets, paced evenly. RTP uses payload type 33. The test measures arrivals at the receiver. Its pace does not reproduce a broadcast network.
+
+* **Mac** · Open **File → Live Input** (⌘L). Choose UDP or RTP, select SPTS or MPTS and press **Send & capture**. Leave the address at `127.0.0.1:5000` to stay on this Mac. For multicast, enter a group such as `239.255.41.17:5000` and an interface. The loopback interface uses TTL 0. A LAN test asks for confirmation and uses TTL 1.
+* **Local container** · Open **Test Signals**, choose SPTS or MPTS, expand **Send a test stream**, choose a transport and press **Send & capture**. The server starts the receiver first and sends only inside the container. The player opens the actual recording in A with the timing graph and leaves B in place. The pairing uses the SHA-256 of the captured bytes. With a source checkout, build the receiver below and run `python3 tools/serve.py --transport-iat /absolute/path/to/transport-iat` from the repository root.
+* **Hosted page** · A browser tab cannot send raw UDP. The same panel offers **Save Python sender** with the selected example included. Start a receiver on the indicated address, then run the displayed command in the download folder using Python 3.8 or later. Unicast stays on loopback. For a permitted LAN multicast test, supply your local IPv4 address with `--interface`, an optional administratively scoped `--group` and `--port`. The destination must be in 239.0.0.0/8. Use only a network and group you control.
+
+A full SPTS run receives 323 datagrams containing 2,261 packets. MPTS receives 608 containing 4,254 packets. The first arrival has no previous interval. Compare the counts and inspect the timing graph. A local test does not establish what arrived at another device.
+
 Build the standalone Rust receiver from this directory. It listens on a single IPv4 UDP destination you specify. It uses ordinary sockets with no interface scanning, forwarding, capture drivers or elevated privileges. Use only a stream and network you are authorized to receive.
 
 ```sh

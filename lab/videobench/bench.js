@@ -12,7 +12,7 @@ import { mountRatings, mountBlindReview, mountDelivery } from './ratings.js?v=st
 import { mountConsole, readout } from './console.js?v=studio063';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, measuredTapeSettings, nativeQueueFiles, queueReviewStorage } from './result-store.js?v=studio066';
-import { mountTransport, mountPacketMonitor, selectTransportVideo } from './transport.js?v=studio056';
+import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport } from './transport.js?v=studio056';
 import { mountVmaf } from './quality.js?v=studio069';
 import { loadFeed, validateFeedURL } from './feed.js';
 
@@ -1618,7 +1618,7 @@ function tapeReport() {
         }))
     };
 }
-let reviewEncoder;
+let reviewEncoder, deliveryEditor;
 const trial=mountTrial({
     $,
     inspect:index=>{if (result && !task) { player.stop(); visit(index); }},
@@ -3102,6 +3102,7 @@ function selectLocal(side, file) {
         if (side==='a' || isTransportPreview(file)) $('picture-on').checked=false;
     }
     $('pick-'+side).querySelector('.tape-thumb')?.remove();
+    if (side==='a' && (localFiles.a || !file)) deliveryEditor?.reset();
     localFiles[side]=file instanceof File ? file : null;
     vmaf.changed();
     if (side==='a') {
@@ -4997,6 +4998,8 @@ function demoHint() {
     show('demo-encodes',movie);
     show('demo-run',!ts);
     show('ts-choices',ts);
+    show('feed-test',ts);
+    if (ts) describeFeed();
     for (const k of ['spts','mpts']) {
         show('demo-'+k,kind===k);
         show('save-'+k,kind===k);
@@ -5007,6 +5010,85 @@ function demoHint() {
         reels[kind].hint+(movie?' Audio and VMAF follow automatically unless switched off.':''));
     $('demo-copy').title='Load '+$('demo-kind').selectedOptions[0].text+' in A for a new encode';
 }
+// Only the loopback player with a receiver may open a test socket. Static
+// hosts offer the same five-second test source as a standalone sender.
+const localSignal=!desktop && location.protocol==='http:' &&
+    ['localhost','127.0.0.1'].includes(location.hostname) &&
+    document.querySelector('meta[name="videobench-signal"]')?.content==='1';
+function feedPlan() {
+    const signal=$('demo-kind').value, format=$('feed-format').value;
+    const multicast=format.endsWith('multicast'), mode=format.startsWith('rtp')?'rtp':'udp';
+    return {signal,mode,multicast};
+}
+function describeFeed() {
+    const {signal,mode,multicast}=feedPlan();
+    const address=multicast?'239.255.41.17':'127.0.0.1';
+    const name=mode.toUpperCase()+(multicast?' multicast':'');
+    show('feed-run',localSignal);
+    display('feed-note',localSignal?
+        'Send '+signal.toUpperCase()+' over '+name+' on this server only. Record 5 seconds into A and view packet timing. B stays loaded.':
+        desktop?'In File → Live Input (⌘L), choose '+name+' and the '+signal.toUpperCase()+' test signal.':
+        'This page cannot open UDP sockets. Use the local container for one-click capture or run this sender on your computer.');
+    $('feed-manual').open=!desktop && !localSignal;
+    display('feed-how','Start a '+name+' receiver on '+address+':5000'+(multicast?' with interface 127.0.0.1':'')+
+        '. Save the sender and run it from Downloads with Python 3. The tape is included.');
+    display('feed-cmd','python3 VideoBench-'+signal+'-'+$('feed-format').value+'.py');
+    display('feed-network',multicast?'Default is local only. For your LAN, add --interface followed by your local IPv4 address. Use --group and --port to change the destination. TTL is one on the LAN.':'Stays on this device. Add --port followed by the receiver port to change it.');
+    display('feed-result','');
+}
+$('feed-format').onchange=describeFeed;
+// Never interpolate user input or a filename into executable code. This
+// portable sender needs no packages. Only the two public TS reels qualify.
+function signalSender({mode,multicast},data) {
+    if (typeof data!=='string' || data.length>1200000 || !/^[a-zA-Z0-9+/]+=*$/.test(data))
+        throw Error();
+    return `#!/usr/bin/env python3
+# VideoBench · one bundled 5-second test signal. Python 3.8+. No file access.
+import argparse, base64, ipaddress, secrets, socket, struct, time
+
+multi, rtp = ${multicast?'True':'False'}, ${mode==='rtp'?'True':'False'}
+parser = argparse.ArgumentParser(description="Send one VideoBench test reel")
+parser.add_argument("--port", type=int, default=5000)
+if multi:
+    parser.add_argument("--interface", type=ipaddress.IPv4Address, default="127.0.0.1")
+    parser.add_argument("--group", type=ipaddress.IPv4Address, default="239.255.41.17")
+args = parser.parse_args()
+if not 1024 <= args.port <= 65535:
+    parser.error("Choose port 1024 to 65535.")
+local, host = "127.0.0.1", "127.0.0.1"
+if multi:
+    if args.group not in ipaddress.IPv4Network("239.0.0.0/8"):
+        parser.error("Choose an administratively scoped group (239.x.x.x).")
+    if args.interface.is_multicast or args.interface.is_unspecified or args.interface.is_reserved:
+        parser.error("Choose a local IPv4 interface.")
+    local, host = str(args.interface), str(args.group)
+media = base64.b64decode("${data}", validate=True)
+size = 7 * 188
+count = (len(media) + size - 1) // size
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+    sock.bind((local, 0))
+    sock.settimeout(0.25)
+    if multi:
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(local))
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 0 if args.interface.is_loopback else 1)
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 1)
+    print("Sending", "RTP" if rtp else "UDP", "to", host, args.port, "from", sock.getsockname())
+    seq, clock, ssrc = secrets.randbits(16), secrets.randbits(32), secrets.randbits(32)
+    start = time.monotonic()
+    for i in range(count):
+        delay = start + i * 5 / count - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+        if time.monotonic() > start + 5.1:
+            raise SystemExit("Timing interrupted. Start a fresh test.")
+        chunk = media[i * size:(i + 1) * size]
+        if rtp:
+            chunk = struct.pack("!BBHII", 128, 33, (seq+i)&65535, (clock+i*450000//count)&0xffffffff, ssrc) + chunk
+        sock.sendto(chunk, (host, args.port))
+    print("Sent", count, "datagrams containing", len(media)//188, "TS packets.")
+`;
+}
+
 $('demo-kind').addEventListener('change',demoHint);
 demoHint();
 // The original TS feeds the packet meter and download. On Mac the native
@@ -5247,6 +5329,7 @@ function mountMacTapes() {
             const preview=nativePreview(result) ?? variants[activeVariant]?.outcome?.preview ?? null;
             const score=fileMeasurement();
             return JSON.stringify({...base,preview,vmaf:score,vmaf_graph:score && vmaf.tapeGraph(),
+                delivery:active.includes('a') ? deliveryEditor?.snapshot() : undefined,
                 experiment:comparisonSnapshot() ? trial.snapshot() : null});
         },
         prepare(json) {
@@ -5268,7 +5351,9 @@ function mountMacTapes() {
             status('Tape files changed. Open the original folder again.',true);
             return;
         }
-        if ('vmaf_graph' in settings && !measuredTapeSettings(settings,decks.map(d=>d.sha256))) {
+        // A local delivery draft is separate from the closed measurement schema.
+        const {delivery:draft,...metrics}=settings;
+        if ('vmaf_graph' in settings && !measuredTapeSettings(metrics,decks.map(d=>d.sha256))) {
             status('The saved VMAF graphs do not match this tape. Reopen the original folder.',true);
             return;
         }
@@ -5330,6 +5415,8 @@ function mountMacTapes() {
         }
         sync();
         const parts=['Tape opened.'];
+        if (draft && settings.sides.includes('a') && !tape.reviewSelection)
+            parts.push(deliveryEditor.restore(draft));
         const old=settings.preview;
         const position=reviewPosition(tape.reviewSelection?.number,tape.reviewSelection?.count);
         if(position)parts.push(position+'.');
@@ -5908,7 +5995,19 @@ function mountBroadcastEncoder({node,button,field,select,number,container,getSou
     progress.setAttribute('aria-label','Encoding delivery');
     progress.hidden=true;
     bar.append(render,copy,save);
-    container.append(route,profiles,fields,message,preview,bar,progress,feedback);
+    const support=node('div','delivery-support'), availability=node('output'), probe=button('Check again');
+    availability.id='delivery-support';
+    availability.setAttribute('role','status');
+    probe.id='delivery-recheck';
+    support.hidden=!desktop;
+    support.append(availability,probe);
+    const remember=node('input');
+    remember.type='checkbox';
+    remember.checked=true;
+    remember.id='delivery-remember';
+    const keep=node('label','delivery-remember','Keep these settings with my next tape. Terminal edits stay out.');
+    keep.prepend(remember);
+    container.append(route,profiles,support,fields,message,keep,preview,bar,progress,feedback);
     const codecs={mp4:['h264','hevc','av1'],mov:['h264','hevc','prores'],ts:['h264','hevc','mpeg2'],mxf:['mpeg2','prores'],webm:['vp9','av1'],hls:['h264','hevc']};
     const sounds={mp4:['aac','ac3'],mov:['aac','pcm','ac3'],ts:['aac','ac3','mp2'],mxf:['pcm'],webm:['opus'],hls:['aac']};
     function restrict(menu,allowed) {
@@ -5918,7 +6017,39 @@ function mountBroadcastEncoder({node,button,field,select,number,container,getSou
     function visible(show,names) {
         for(const key of names.split(' ')) controls[key].parentElement.hidden=!show;
     }
-    let active=null,edited=false;
+    let active=null,edited=false,visited=false,requirements=null;
+    let capabilities=null,checking=false,attempted=false;
+    function needs(args) {
+        const arg=key=>args.includes(key)?args[args.indexOf(key)+1]:null;
+        return {video:arg('-c:v'),audio:arg('-c:a'),pixel:arg('-pix_fmt')};
+    }
+    function unavailable(plan) {
+        if (!capabilities || !plan) return '';
+        const {video,audio,pixel}=plan;
+        const missing=[video,audio].filter(name=>name && !capabilities.encoders.includes(name));
+        if (missing.length) return 'FFmpeg needs '+missing.join(' and ')+'.';
+        const formats=capabilities.pixelFormats[video];
+        if (!Array.isArray(formats) || !formats.length) return 'Could not verify pixel formats for '+video+'.';
+        if (!formats.includes(pixel)) return video+' cannot use '+pixel+'. Choose '+formats.join(' or ')+'.';
+        return '';
+    }
+    async function checkMac() {
+        if (!desktop || checking) return;
+        attempted=checking=probe.disabled=true;
+        capabilities=null;
+        sync();
+        try {
+            const info=await desktop.postMessage({op:'deliveryCapabilities'});
+            if (Array.isArray(info?.encoders) && info.pixelFormats && typeof info.pixelFormats==='object') capabilities=info;
+        } catch { /* Recheck stays available after a missing or busy tool. */ }
+        checking=probe.disabled=false;
+        for (const [i,option] of [...choose.options].entries()) {
+            const [name,settings]=presets[i];
+            option.textContent=name+(unavailable(needs(deliveryArgs(settings)))?' · Command only':'');
+        }
+        sync();
+    }
+    probe.onclick=checkMac;
     function build(changed) {
         const fmt=wrapper.value;
         restrict(codec,codecs[fmt]);
@@ -5980,6 +6111,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,getSou
             const quote=v=>/^[\w.:/+=,%@-]+$/.test(v)?v:"'"+v.replaceAll("'","'\\''")+"'";
             command.value=args.map(quote).join(' ');
             active=data;
+            requirements=needs(args);
             message.dataset.state='ready';
             message.textContent=desktop?'Output · '+args.at(-1)+' · FFmpeg on this Mac':
                 'Run in an empty folder. Replace input.mov with the path to your source. Output · '+args.at(-1);
@@ -5991,7 +6123,16 @@ function mountBroadcastEncoder({node,button,field,select,number,container,getSou
         sync();
     }
     function sync() {
-        render.disabled=!active || edited || !getSource();
+        const issue=active && unavailable(requirements);
+        if (desktop) {
+            availability.dataset.state=issue || (!capabilities && !checking)?'error':'ready';
+            availability.textContent=checking?'Checking FFmpeg on this Mac…':
+                !capabilities?'Cannot check local encoders. Check Homebrew FFmpeg and try again. You can still copy a command.':
+                issue?issue+' You can still copy this command for another computer.':
+                active?'Available here · '+[requirements.video,requirements.pixel,requirements.audio].filter(Boolean).join(' · '):
+                'Check the highlighted settings below.';
+        }
+        render.disabled=!active || edited || !getSource() || (desktop && (!capabilities || !!issue));
         copy.disabled=save.disabled=!command.value.trim();
         command.disabled=!active;
         if (desktop && active && !getSource())feedback.textContent='Choose a local MP4 or MOV on A. For MPEG-TS, use a lossless program copy.';
@@ -6017,7 +6158,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,getSou
     };
     save.onclick=()=>{requestDownload('VideoBench-FFmpeg.txt',command.value+'\n','text/plain');feedback.textContent='Saving FFmpeg command…';};
     render.onclick=async()=>{
-        if (!active || edited || !getSource())return;
+        if (render.disabled || !active || edited || !getSource())return;
         progress.hidden=false;
         feedback.textContent='Choose a destination. FFmpeg will write a new folder.';
         try {
@@ -6027,8 +6168,50 @@ function mountBroadcastEncoder({node,button,field,select,number,container,getSou
             feedback.textContent=err?.message || 'Unable to encode. Check the source and FFmpeg installation.';
         } finally {progress.hidden=true;}
     };
+    function resetFields() {
+        visited=false;
+        choose.selectedIndex=0;
+        remember.checked=true;
+        preview.open=false;
+        apply();
+    }
+    function snapshot() {
+        if (!visited || !remember.checked || !active || !localFiles.a || fromURL.a ||
+            recordings.a?.video===localFiles.a || isTransportPreview(localFiles.a)) return;
+        return {version:1,preset:choose.selectedIndex,values:{...active}};
+    }
+    function restore(draft) {
+        // The preset is just a starting point. Require a complete, lossless
+        // round trip through the current form before offering its settings.
+        try {
+            const {preset,values}=draft;
+            if (draft.version!==1 || !Number.isInteger(preset) || !presets[preset] ||
+                Object.keys(draft).length!==3 || Object.values(values).some(v=>typeof v!=='string'))
+                throw Error();
+            deliveryArgs(values);
+            choose.selectedIndex=preset;
+            const data={...defaults,...values};
+            if (![...size.options].some(o=>o.value===data.size)) {
+                [data.width,data.height]=data.size.split('x');
+                data.size='custom';
+            }
+            for (const [key,input] of Object.entries(controls)) input.value=data[key];
+            build();
+            if (!active || Object.keys(values).length!==Object.keys(active).length ||
+                Object.entries(active).some(([k,v])=>v!==values[k])) throw Error();
+            visited=remember.checked=true;
+            return 'Delivery settings restored in Encode → Broadcast & streaming. Review before encoding.';
+        } catch {
+            resetFields();
+            return 'Delivery settings could not be restored. Check the preset before encoding.';
+        }
+    }
     apply();
-    return sync;
+    return {reset:resetFields,snapshot,restore,open(){
+        visited=true;
+        if (desktop && !attempted) checkMac();
+        else sync();
+    }};
 }
 
 // Quick actions use the loaded A deck. Settings export is always optional.
@@ -6186,7 +6369,7 @@ function mountEncoderEditor(selectDeckFiles) {
         quickBox.hidden=pro;
         quick.setAttribute('aria-pressed',String(!pro));
         delivery.setAttribute('aria-pressed',String(pro));
-        if(pro)syncDelivery();
+        if(pro)deliveryEditor.open();
     }
     quick.onclick=()=>{setRoute(false);refresh();};
     delivery.onclick=()=>{setRoute(true);refresh();};
@@ -6627,7 +6810,7 @@ function mountEncoderEditor(selectDeckFiles) {
         a.remove();
         setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     }
-    const syncDelivery=initDelivery();
+    deliveryEditor=initDelivery();
     append(22);
     setProfile(1);
 }
@@ -6643,6 +6826,77 @@ function mountTapes() {
     $('browser-tapes').hidden=!!desktop;
     $('mac-tapes').hidden=!desktop;
     let busy = false, generation = 0;
+    $('ts-test-feed').onclick=()=>{
+        if (busy || task) return status('Finish the current analysis first.',true);
+        showShelf(true);
+        if (!['spts','mpts'].includes($('demo-kind').value)) $('demo-kind').value='spts';
+        demoHint();
+        $('feed-test').open=true;
+        $('feed-format').focus();
+    };
+    $('feed-save').onclick=()=>work(async()=>{
+        const plan=feedPlan();
+        const filename='VideoBench-'+plan.signal+'-'+$('feed-format').value+'.py';
+        try {
+            const module=plan.signal==='spts'?await import('./demo-spts.js'):await import('./demo-mpts.js');
+            const sender=signalSender(plan,module.default);
+            requestDownload(filename,sender,'text/plain');
+            display('feed-result','Save '+filename+' and run the command above after starting the receiver.');
+        } catch {display('feed-result','The test tape could not be prepared. Reload Test Signals and try again.');}
+    });
+    $('feed-run').onclick=()=>work(async()=>{
+        if (!localSignal) return;
+        const plan=feedPlan(), current=recordings.a?.file || files.a;
+        if (current && !broadcastReels.has(current) && !reelFiles.has(current) &&
+            !confirm('Replace A and its report with a test recording? B stays loaded.')) return;
+        const controller=new AbortController(), started=performance.now();
+        const timeout=setTimeout(()=>controller.abort(),15000);
+        const progress=()=>{
+            const elapsed=(performance.now()-started)/1000;
+            $('feed-time').value=Math.min(6,elapsed);
+            display('feed-phase',elapsed<.4?'Starting receiver…':elapsed<5.4?
+                'Sending and recording '+plan.signal.toUpperCase()+' · '+elapsed.toFixed(1)+' s':'Checking recording and packet timing…');
+        };
+        display('feed-result','');
+        show('feed-progress',true);
+        progress();
+        const timer=setInterval(progress,250);
+        try {
+            const response=await fetch('/api/test-signal',{method:'POST',mode:'same-origin',redirect:'error',
+                credentials:'omit',cache:'no-store',referrerPolicy:'origin',signal:controller.signal,
+                headers:{'X-VideoBench':'1','Content-Type':'application/json'},body:JSON.stringify(plan)});
+            if (!response.ok) {
+                display('feed-result',response.status===409?'Receiver busy. Try again in a few seconds.':
+                    'Could not capture the test stream. Check the local receiver or try unicast UDP.');
+                return;
+            }
+            const {sample,report,sent}=await response.json();
+            const raw=JSON.stringify(report), r=readArrivalReport(raw);
+            if (typeof sample!=='string' || sample.length>1200000 || r.mode!==plan.mode ||
+                !r.sample_sha256 || !Number.isSafeInteger(sent) || sent<1 || sent>1000 || r.accepted<1) throw Error();
+            const bytes=Uint8Array.from(atob(sample),c=>c.charCodeAt(0));
+            const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+                n=>n.toString(16).padStart(2,'0')).join('');
+            if (r.sample_sha256!==sha256 || r.ts_packets*188!==bytes.length || bytes[0]!==0x47) throw Error();
+            if (!dialog.open || task) return;
+            const file=new File([bytes],'Capture-'+plan.signal+'-'+r.mode+'.ts',{type:'video/mp2t'});
+            broadcastReels.add(file);
+            dialog.close();
+            showSetup(true);
+            scanRecording('a',file,{manual:true});
+            window.dispatchEvent(new CustomEvent('studio-arrival',{detail:raw}));
+            $('ts-arrivals').scrollIntoView({block:'nearest'});
+            status('Test stream · '+r.accepted+' of '+sent+' datagrams captured. Open MPEG-TS for timing.',r.accepted!==sent);
+        } catch {
+            display('feed-result',controller.signal.aborted?'The receiver timed out. Try again.':
+                'Could not verify the recording and timing. Your tapes are unchanged.');
+        } finally {
+            clearInterval(timer);
+            clearTimeout(timeout);
+            show('feed-progress',false);
+        }
+    });
+
     $('demo-run').onclick=()=>!busy && startDemo($('demo-kind').value);
     $('demo-encode').onclick=()=>!busy && startDemo('master',true);
     $('demo-copy').onclick=()=>!busy && startDemo($('demo-kind').value,true);
@@ -6711,6 +6965,8 @@ function mountTapes() {
         variants.length===2 && variants[activeVariant]?.file===localFiles.b;
     function controls() {
         $('demo-kind').disabled = busy;
+        $('feed-format').disabled = busy;
+        $('ts-test-feed').disabled = busy;
         savePair.hidden = desktop || !canSavePair();
         save.textContent = savePair.hidden ? 'Save tape' : 'Save active only';
         $('mac-save-pair').hidden=!desktop || !canSavePair();
@@ -7034,6 +7290,8 @@ function mountTapes() {
                 'Report shows the saved counts. Choose Analyze for a fresh preview.':'Analyze to measure this copy.'));
             return;
         }
+        const deliveryNote=card.delivery && restored.a && !queueOutputs && !card.transport?.a ?
+            deliveryEditor.restore(card.delivery)+' ' : '';
         if (!recovered.length) showArchivedTrial(savedReview(card));
         if (measured) {
             const box=$('tape-review'), details=el('details','');
@@ -7047,7 +7305,7 @@ function mountTapes() {
         }
         const notes = reportNotes(card.report);
         if (recovered.length) notes.unshift('Original filename unavailable on '+recovered.join(' and ')+'.');
-        status('Loaded '+card.title+'. '+(measured?'Verified full-file VMAF is in Report. ':'')+(notes.length ? 'Saved preview · '+notes.join(' ')+' ' : '')+
+        status('Loaded '+card.title+'. '+deliveryNote+(measured?'Verified full-file VMAF is in Report. ':'')+(notes.length ? 'Saved preview · '+notes.join(' ')+' ' : '')+
             'Play or run a fresh analysis. Saved measurements stay on the shelf.');
         return true;
     }
@@ -7193,6 +7451,7 @@ function mountTapes() {
         const row = el('article','');
         row.append(tapeThumb(card),el('strong',card.title), el('small',card.summary));
         for (const line of programLines(card)) row.append(el('small',line));
+        if (card.delivery) row.append(el('small','Saved delivery settings · Open Encode to review'));
         if (card.report) row.append(el('small',card.report.pairs.length+' pairs · '+card.report.samples.join(' / ')+' samples · saved preview'));
         const notes = reportNotes(card.report);
         if (notes.length) {
@@ -7300,6 +7559,8 @@ function mountTapes() {
             if (!validBrowserPair(card)) return message('Check both start points and the length. If a report no longer fits, compare that encode again.');
             media.other=variants[1-activeVariant].file;
         } else {
+            const draft=deliveryEditor.snapshot();
+            if (draft) card.delivery=draft;
             const memo=comparisonSnapshot() && trial.snapshot(), score=fileMeasurement();
             if (memo && savedReview({...card,experiment:memo})) card.experiment=memo;
             if (score) {
@@ -7346,7 +7607,8 @@ function mountTapes() {
         title.value = '';
         await refresh();
         const saved=both?' Both encodes and their settings saved.':
-            (report?' Preview saved.':'')+(card.vmaf?' Full-file VMAF saved.':'');
+            (report?' Preview saved.':'')+(card.vmaf?' Full-file VMAF saved.':'')+
+            (card.delivery?' Delivery settings saved.':'');
         message(['Saved “'+label+'” in this browser.'+saved+
             (inline?' Private windows can lose this tape when closed. Keep the originals.':''),...reportNotes(report)].join(' '));
     });
@@ -7428,6 +7690,8 @@ function mountTapes() {
                 ' No VMAF graphs in this save. Run VMAF on this pair first to include them.':
                 ' Only complete original files can save VMAF graphs.'));
         }
+        if (canSave() && deliveryEditor.snapshot()) message(info.textContent+(canSavePair()?
+            ' Choose Save active only for the delivery settings.':' Includes your delivery settings.'));
         shelfView(tests);
         dialog.showModal();
         controls();

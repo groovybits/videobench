@@ -30,7 +30,17 @@ Use **TapeDeck → Save review** to [resume this worker batch](../../tools/QUEUE
 
 ## Monitor a live transport stream
 
-In the Mac app, switch from **File** to **Live** in the title bar or choose **File → Live Input** (⌘L). File is the default. Switching modes pauses file playback and keeps the decks. No socket opens until you choose **Start capture**.
+In the Mac app, switch from **File** to **Live** in the title bar or choose **File → Live Input** (⌘L). File is the default. Switching modes pauses file playback and keeps the decks. Opening Live does not start a receiver or send any packets.
+
+### Try a bundled signal
+
+Keep **UDP** and `127.0.0.1:5000`, select **SPTS** (one program) or **MPTS** (two programs) and choose **Send & capture**. Switch to **RTP** for payload type 33. The app starts the receiver, waits for its first update, then sends the shared player's five-second reel once over a real socket. It sends up to seven TS packets per datagram at an even pace. The six-second capture allows time to start and finish. The test sets its own sender filter and leaves your normal sender and duration settings unchanged.
+
+The default test stays on this Mac. To try multicast locally, enter a group such as `239.255.41.17:5000` with interface `127.0.0.1` (TTL 0). For an authorized LAN test, enter the group and your Mac’s LAN interface IPv4 address, choose **Test on LAN…** and confirm the destination (TTL 1). Other devices on the LAN may receive the test. The sender accepts only the two bundled reels. Off-host unicast is unavailable for tests.
+
+Watch the live graph and packet count. The app compares the recorded bytes to the reel. **Inspect packets** opens the recording with arrival timing. A match checks the path back to this Mac and cannot verify reception on other devices. **Cancel capture**, switching back to **File**, or closing the window stops both the test and its capture.
+
+### Capture an existing feed
 
 1. Choose **UDP** or **RTP**. Enter the local IPv4 address and port receiving the feed, such as `127.0.0.1:5000`. For a multicast group, enter the group and port in that field and this Mac’s interface IPv4 address in the field that appears. Use a port from 1024 through 65535.
 2. To restrict the sender, enter its IPv4 address and source port. Otherwise the first valid sender wins. The receiver expects complete 188-byte TS packets. RTP requires payload type 33 and keeps one SSRC.
@@ -228,7 +238,7 @@ python3 desktop/macos/scripts/test-server.py
 python3 desktop/macos/scripts/package-app.py
 ```
 
-The signed receiver is built from [transport-iat](../../tools/transport-iat/) and placed in `Contents/Helpers` outside the player. No Rust installation is required to launch a built copy. To check the receiver and controls, run `python3 -IB desktop/macos/tests/live-receiver/check.py` and `python3 -IB desktop/macos/tests/live-panel/check.py`. These checks use generated video, FFmpeg with libx264 and local loopback sockets.
+The signed receiver is built from [transport-iat](../../tools/transport-iat/) and placed in `Contents/Helpers` outside the player. No Rust installation is required to launch a built copy. To check the receiver and controls, run `python3 -IB desktop/macos/tests/live-receiver/check.py` and `python3 -IB desktop/macos/tests/live-panel/check.py`. These checks use generated video, FFmpeg with libx264 and local loopback sockets. The panel check also exercises the two bundled test signals, including TTL 0 multicast on `127.0.0.1`.
 
 The build checks both archive hashes before extracting and signing the SRT library. For an offline build, point `GVB_SRT_SOURCES` at the two previously downloaded archives in one directory. The app includes the build script and notices in `Contents/Resources/Receivers/Notices`.
 

@@ -133,7 +133,8 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
    column-gap:var(--space);margin-top:clamp(9px,1.8dvh,21px)}
  main noscript{position:absolute;inset:0 0 auto;z-index:2;background:#10171c;padding:12px}
  .bench{grid-area:1/1/4/2;grid-template-columns:var(--sources) minmax(0,1fr);gap:var(--space);min-height:var(--height);align-items:start;padding:0}
- .bench:before,.bench:after{right:calc(-1% - var(--readout) - var(--space));left:-1%}
+ /* Anchor the wood to the equipment row even when a taller report extends the bench. */
+ .bench:before,.bench:after{grid-row:1/2;right:calc(-1% - var(--readout) - var(--space));left:-1%}
  .bench:before{bottom:-11px;height:min(23%,165px)}
  .bench:after{bottom:-23px}
  /* Long readings use the page. Keep both decks and the monitor in reach. */
@@ -2013,6 +2014,16 @@ header nav a{white-space:nowrap}
  #tape-window #demo-kind{-webkit-appearance:none;appearance:none;cursor:pointer;padding-right:27px;
   background:linear-gradient(45deg,transparent 49%,#c4dedc 50%) right 15px center / 5px 5px no-repeat,
              linear-gradient(-45deg,transparent 49%,#c4dedc 50%) right 10px center / 5px 5px no-repeat,#101c24}
+ #feed-test{grid-column:1/-1;background:#0c1a20;border:1px solid #455865;border-radius:6px;padding:.65rem .8rem;color:#d4e2e8;min-width:0}
+ #feed-test summary{color:var(--aqua);cursor:pointer;font:600 .86rem/1.5 var(--mono)}
+ #feed-test .feed-line{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:.55rem}
+ #feed-test select{min-height:44px;min-width:0;max-width:100%;color:#f6ffff;background:#14232b;border:1px solid #5d7381;border-radius:4px;padding:0 .5rem}
+ #feed-test #feed-run{background:linear-gradient(#b4f1dd,#6ccab9);color:#102626}
+ #feed-test p,#feed-test code,#feed-phase{overflow-wrap:anywhere;font-size:.84rem;line-height:1.45;margin:.45rem 0}
+ #feed-test code{display:block;color:#f9ca98;user-select:all}
+ #feed-test p:empty{display:none}
+ #feed-test progress{width:100%;accent-color:var(--aqua)}
+ #feed-test #feed-result{color:#ffcb9d}
  #ts-choices{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}
  #tape-window #ts-choices button[id^=demo-],#tape-window #demo-run{color:#102626;background:linear-gradient(#b3f2df,#77d1bd)}
  #reel-shelf:has(#demo-run[hidden]) #demo-kind{grid-column:2/-1}
@@ -2180,7 +2191,12 @@ header nav a{white-space:nowrap}
 @media screen{
  .spine .tape-thumb{flex:none;height:calc(100% - 4px);width:auto;margin-right:3px;aspect-ratio:16/9;border-radius:2px;pointer-events:none}
  .spine .tape-thumb+.ridges{display:none}
- #delivery-panel summary svg{vertical-align:middle;margin:-2px 7px 0 4px;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+ #delivery-panel .delivery-support:not([hidden]){display:flex;align-items:center;gap:8px}
+ #delivery-panel .delivery-support output{flex:1 1 0;min-width:0}
+ #delivery-panel .delivery-support button{min-height:38px;flex:none;font-size:.8rem}
+ #encoder-view #delivery-panel .delivery-remember{display:flex;align-items:center;gap:8px;line-height:1.4;margin:10px 0;cursor:pointer}
+ #encoder-view #delivery-panel .delivery-remember input{flex:none;width:18px;min-height:18px;height:18px;margin:0;accent-color:#7ae4cf}
+ #delivery-panel summary svg{display:inline-block;vertical-align:middle;margin:-2px 7px 0 4px;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
  #encoder-view #encoder-title{min-width:0;overflow-wrap:anywhere;white-space:normal;line-height:1.2}
  #encoder-view .vm-actions #encoder-close{flex:none}
  #encoder-view #delivery-panel select{min-width:0;min-height:40px;max-width:100%;text-overflow:ellipsis}

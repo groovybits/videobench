@@ -7,13 +7,15 @@ import JavaScriptCore
 // as the player in a new context without a DOM, native bridge or file access.
 struct DeliveryEncode {
     enum Failure: Error {
-        case settings, master, destination, output
+        case settings, master, destination, output, probe, encoder
 
         static func message(_ error: Error) -> String {
             switch error {
             case VMAFJob.Failure.cancelled: return "Delivery cancelled."
             case VMAFJob.Failure.timeout: return "Delivery timed out. Try a shorter interval."
             case VMAFJob.Failure.missing: return "Install Homebrew FFmpeg on this Mac to encode a delivery."
+            case Failure.probe: return "Could not check FFmpeg on this Mac. Try the check again."
+            case Failure.encoder: return "This FFmpeg does not support the selected video encoder, pixel format or audio encoder."
             case Failure.master: return "Choose a local MP4 or MOV in A. For a TS, choose a program with a lossless copy."
             case Failure.settings: return "Check the delivery settings and selected format."
             case Failure.destination: return "Choose a writable local folder and check free space."
@@ -58,6 +60,149 @@ struct DeliveryEncode {
         return !master.isPreviewProxy && ["mp4", "mov"].contains(master.url.pathExtension.lowercased()) &&
             lstat(master.url.path, &info) == 0 && info.st_flags & 0x40000000 == 0 &&
             (try? master.url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true && master.current
+    }
+
+    private static func ffmpeg() throws -> URL {
+        try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
+    }
+
+    // Only return names used by deliveryArgs. Descriptions, diagnostics and
+    // paths from the local tool must never cross the WebKit bridge.
+    final class Capabilities: Sendable {
+        private static let video = ["libx264", "libx265", "mpeg2video", "libsvtav1", "libvpx-vp9", "prores_ks"]
+        private static let audio = ["aac", "ac3", "mp2", "pcm_s16le", "libopus"]
+        private static let pixels = ["yuv420p", "yuv420p10le", "yuv422p", "yuv422p10le", "yuv444p", "yuv444p10le"]
+        fileprivate let expires = DispatchTime.now() + .seconds(60)
+        let encoders: [String]
+        let pixelFormats: [String:[String]]
+        var payload: [String:Any] { ["encoders":encoders, "pixelFormats":pixelFormats] }
+
+        init(listing: String, help: (String) throws -> String) throws {
+            let lines = listing.split(separator: "\n")
+            guard lines.first == "Encoders:", let start = lines.firstIndex(of: " ------"),
+                  start + 1 < lines.count else { throw Failure.probe }
+            var names = Set<String>()
+            for line in lines.dropFirst(start + 1) {
+                let words = line.split(maxSplits: 2, whereSeparator: \.isWhitespace)
+                guard words.count == 3, words[0].count == 6,
+                      words[0].dropFirst().allSatisfy({ ".FSXBD".contains($0) }) else { continue }
+                let name = String(words[1])
+                if words[0].first == "V" && Self.video.contains(name) ||
+                    words[0].first == "A" && Self.audio.contains(name) { names.insert(name) }
+            }
+            encoders = (Self.video + Self.audio).filter(names.contains)
+            var formats = [String:[String]]()
+            for name in Self.video where names.contains(name) {
+                let detail = try help(name)
+                guard detail.hasPrefix("Encoder \(name) [") else { throw Failure.probe }
+                let line = detail.split(separator: "\n").first {
+                    $0.trimmingCharacters(in: .whitespaces).hasPrefix("Supported pixel formats:")
+                }
+                let values = (line ?? "").split(whereSeparator: \.isWhitespace).dropFirst(3)
+                formats[name] = Self.pixels.filter { values.contains(Substring($0)) }
+            }
+            pixelFormats = formats
+        }
+
+        func supports(_ recipe: DeliveryEncode) -> Bool {
+            let args = recipe.arguments
+            func option(_ key: String) -> String? {
+                guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
+                return args[i + 1]
+            }
+            guard let encoder = option("-c:v"), let pixel = option("-pix_fmt"),
+                  pixelFormats[encoder]?.contains(pixel) == true else { return false }
+            if let audio = option("-c:a") { return Self.audio.contains(audio) && encoders.contains(audio) }
+            return args.contains("-an")
+        }
+    }
+
+    // The shared job slot serializes checks and encodes. An explicit check
+    // always refreshes. An in-place upgrade must invalidate a recent check
+    // even if Homebrew resolves to the same path.
+    private static let recent = NSCache<NSString, Capabilities>()
+    static func capabilities() throws -> Capabilities {
+        try probe(ffmpeg(), refresh: true)
+    }
+
+    private static func identity(_ tool: URL) throws -> NSString {
+        var info = stat()
+        guard lstat(tool.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { throw Failure.probe }
+        let changed = info.st_ctimespec
+        return "\(info.st_dev):\(info.st_ino):\(changed.tv_sec):\(changed.tv_nsec)" as NSString
+    }
+
+    private static func probe(_ tool: URL, refresh: Bool) throws -> Capabilities {
+        let key = try identity(tool)
+        if !refresh, let cached = recent.object(forKey: key), cached.expires > .now() {
+            return cached
+        }
+        recent.removeAllObjects()
+        let deadline = DispatchTime.now() + .seconds(5)
+        let listing = try inspect(tool, encoder: nil, until: deadline)
+        let result = try Capabilities(listing: listing) { encoder in
+            try inspect(tool, encoder: encoder, until: deadline)
+        }
+        guard try identity(tool) == key else { throw Failure.probe }
+        recent.setObject(result, forKey: key)
+        return result
+    }
+
+    // No input or output files, inherited environment or page-supplied
+    // arguments. Bound all seven possible queries by one deadline.
+    private static func inspect(_ tool: URL, encoder: String?, until deadline: DispatchTime) throws -> String {
+        guard DispatchTime.now() < deadline else { throw Failure.probe }
+        let query = encoder.map { ["-h", "encoder=" + $0] } ?? ["-encoders"]
+        let command = [tool.path, "-nostdin", "-hide_banner"] + query
+        let output = Pipe(), fd = output.fileHandleForReading.fileDescriptor
+        var actions: posix_spawn_file_actions_t?
+        var attrs: posix_spawnattr_t?
+        guard posix_spawn_file_actions_init(&actions) == 0 else { throw Failure.probe }
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        guard posix_spawnattr_init(&attrs) == 0 else { throw Failure.probe }
+        defer { posix_spawnattr_destroy(&attrs) }
+        guard posix_spawnattr_setflags(&attrs, Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT)) == 0,
+              posix_spawnattr_setpgroup(&attrs, 0) == 0,
+              posix_spawn_file_actions_addchdir_np(&actions, "/") == 0,
+              posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0,
+              posix_spawn_file_actions_adddup2(&actions, output.fileHandleForWriting.fileDescriptor, STDOUT_FILENO) == 0,
+              posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0,
+              fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else { throw Failure.probe }
+        var argv = command.map { strdup($0) } + [nil]
+        var envp = [strdup("LC_ALL=C"), nil]
+        defer { for p in argv + envp { free(p) } }
+        var pid: pid_t = 0
+        guard !argv.dropLast().contains(nil), envp[0] != nil,
+              posix_spawn(&pid, tool.path, &actions, &attrs, &argv, &envp) == 0 else { throw Failure.probe }
+        defer {
+            if pid > 0 {
+                kill(-pid, SIGKILL)
+                while waitpid(pid, nil, 0) < 0 && errno == EINTR {}
+            }
+            try? output.fileHandleForReading.close()
+        }
+        try? output.fileHandleForWriting.close()
+        var data = Data(), bytes = [UInt8](repeating: 0, count: 8192)
+        while DispatchTime.now() < deadline {
+            let n = Darwin.read(fd, &bytes, bytes.count)
+            if n > 0 {
+                guard data.count + n <= 65536 else { throw Failure.probe }
+                data.append(contentsOf: bytes.prefix(n))
+                continue
+            }
+            if n == 0 {
+                var status: Int32 = 0
+                let result = waitpid(pid, &status, WNOHANG)
+                if result > 0 || (result < 0 && errno != EINTR) {
+                    pid = 0
+                    guard result > 0, status == 0, let text = String(data: data, encoding: .utf8)
+                    else { throw Failure.probe }
+                    return text
+                }
+            } else if errno != EAGAIN && errno != EINTR { throw Failure.probe }
+            usleep(5_000)
+        }
+        throw Failure.probe
     }
 
     // Keep partial segments private. Only the still-current main-thread job
@@ -120,7 +265,11 @@ struct DeliveryEncode {
 
     func run(master: Pick, parent: URL, task: VMAFJob) throws -> Staged {
         guard Self.supported(master) else { throw Failure.master }
-        let tool = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
+        let tool = try Self.ffmpeg()
+        // FFmpeg can silently substitute a different pixel format. Check the
+        // actual encoder before making a destination or opening the master.
+        guard try Self.probe(tool, refresh: false).supports(self) else { throw Failure.encoder }
+        guard master.current else { throw Failure.master }
         let stage = try Staged(parent: parent, file: file)
         // Force the permitted demuxer, including for a remuxed TS program.
         // Never autodetect playlists or enable external QuickTime data references.

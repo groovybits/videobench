@@ -24,6 +24,9 @@ final class LiveInput: ObservableObject {
     @Published var interface = ""
     @Published var sender = ""
     @Published var seconds = 5
+    @Published var reel = SignalReel.spts
+    private var signal: LiveSignal?
+    private var sending: Task<Void, Never>?
     @Published private(set) var running = false
     @Published private(set) var report: ArrivalReport?
     @Published private(set) var runID = UUID()
@@ -44,8 +47,16 @@ final class LiveInput: ObservableObject {
         return args
     }
     var hasSample: Bool { sampleURL != nil && !running }
-    func start() {
-        guard owner?.isLive == true, !running else { return }
+    var testInterface: String? {
+        multicast ? interface.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+    }
+    var testOnLAN: Bool {
+        guard let testInterface else { return false }
+        return !testInterface.isEmpty && testInterface != "127.0.0.1"
+    }
+
+    func start(test: Bool = false, allowLAN: Bool = false) {
+        guard owner?.isLive == true, !running, !test || !isClient else { return }
         do {
             if isClient {
                 try stream.start(protocolName: mode, endpoint: endpoint.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -54,27 +65,59 @@ final class LiveInput: ObservableObject {
                 }
                 receiver.discard()
             } else {
-                try receiver.start(arguments: arguments, onUpdate: { [weak self] data in
-                    self?.report = data
-                    self?.message = data.accepted > 0 ? "Receiving MPEG-TS." : "Listening for valid MPEG-TS packets…"
+                let source = test ? try LiveSignal(reel: reel, mode: mode,
+                    address: address.trimmingCharacters(in: .whitespacesAndNewlines),
+                    interface: testInterface, allowLAN: allowLAN) : nil
+                try receiver.start(arguments: source?.arguments ?? arguments, onUpdate: { [weak self] data in
+                    self?.update(data)
                 }, completion: { [weak self] result in
                     self?.finish(result)
                 })
+                signal = source
                 stream.discard()
             }
             receipt = nil
             started = Date()
             clientKind = isClient ? mode : nil
             runID = UUID()
-            duration = seconds
+            duration = test ? LiveSignal.captureSeconds : seconds
             report = nil
             running = true
-            message = isClient ? "Receiving and checking the stream…" : "Opening receiver…"
+            message = test ? "Opening receiver before sending the test signal…" :
+                isClient ? "Receiving and checking the stream…" : "Opening receiver…"
             warning = false
         } catch {
             warning = true
             message = error.localizedDescription
         }
+    }
+
+    private func update(_ data: ArrivalReport) {
+        report = data
+        guard let signal else {
+            message = data.accepted > 0 ? "Receiving MPEG-TS." : "Listening for valid MPEG-TS packets…"
+            return
+        }
+        let name = signal.reel.rawValue
+        message = "\(name) test · received \(data.ts_packets) of \(signal.bytes.count / 188) packets"
+        guard sending == nil else { return }
+        // The first progress row confirms the bind and any membership join.
+        sending = Task { [weak self] in
+            do {
+                try await signal.send()
+            } catch {
+                guard let self, self.signal === signal else { return }
+                self.cancel()
+                self.message = error.localizedDescription
+                self.warning = true
+            }
+        }
+    }
+
+    private func stopSignal() {
+        sending?.cancel()
+        sending = nil
+        signal = nil
     }
 
     private func finishStream(_ result: Result<StreamReceipt, Error>) {
@@ -98,6 +141,8 @@ final class LiveInput: ObservableObject {
     }
 
     private func finish(_ result: Result<ArrivalReport, Error>) {
+        let test = signal
+        stopSignal()
         running = false
         switch result {
         case .failure(let error):
@@ -111,6 +156,12 @@ final class LiveInput: ObservableObject {
                 message = data.received == 0
                     ? "No datagrams arrived. Check the feed, interface, port and Local Network permission."
                     : "No MPEG-TS accepted. Check the sender, 188-byte framing and RTP payload type 33."
+            } else if let test {
+                let exact = sampleURL.flatMap { try? Data(contentsOf: $0) } == test.bytes
+                warning = warning || !exact
+                let name = test.reel.rawValue
+                message = exact ? "\(name) test complete. All \(data.ts_packets) packets match the bundled signal." :
+                    "\(name) test differs from the original. Inspect the recording for missing or reordered packets."
             } else {
                 let size = String(format: "%.2f MiB", Double(data.sample_bytes) / 1_048_576)
                 let stop = data.stop == "sample-limit" ? "Sample size limit reached." :
@@ -122,6 +173,7 @@ final class LiveInput: ObservableObject {
 
     func cancel() {
         guard running else { return }
+        stopSignal()
         receiver.cancel()
         stream.cancel()
         clientKind = nil
@@ -132,6 +184,7 @@ final class LiveInput: ObservableObject {
     }
 
     func clear() {
+        stopSignal()
         receiver.discard()
         stream.discard()
         receipt = nil
@@ -266,6 +319,7 @@ final class LiveRecording {
 
 struct LivePanel: View {
     @ObservedObject var live: LiveInput
+    @State private var confirmLAN = false
     private let mint = Color(red: 0.54, green: 0.92, blue: 0.81)
     private let quiet = Color(red: 0.70, green: 0.79, blue: 0.82)
     private let ink = Color(red: 0.04, green: 0.075, blue: 0.095)
@@ -329,6 +383,34 @@ struct LivePanel: View {
                 Spacer()
                 Text("Up to 30 s · 32 MiB per recording · VMAF off")
             }.foregroundStyle(quiet)
+            if !live.isClient {
+                Divider()
+                HStack(spacing: 12) {
+                    Picker("Test signal", selection: $live.reel) {
+                        ForEach(SignalReel.allCases, id: \.self) { reel in
+                            Text(reel.rawValue).tag(reel)
+                        }
+                    }.pickerStyle(.segmented).fixedSize()
+                    Text(live.testOnLAN ? "5 s · LAN multicast · TTL 1" :
+                        live.multicast && live.testInterface?.isEmpty == true ? "Enter an interface to test multicast" :
+                        "5 s · This Mac only · TTL 0")
+                        .foregroundStyle(live.testOnLAN ? .orange : quiet)
+                    Spacer()
+                    Button {
+                        if live.testOnLAN { confirmLAN = true }
+                        else { live.start(test: true) }
+                    } label: {
+                        Label(live.testOnLAN ? "Test on LAN…" : "Send & capture", systemImage: "waveform")
+                    }
+                    .help("Send a bundled 5-second signal to the address above. The test sets its own sender and a 6-second capture.")
+                    .alert("Send a test signal on the local network?", isPresented: $confirmLAN) {
+                        Button("Cancel", role: .cancel) {}
+                        Button("Send & capture") { live.start(test: true, allowLAN: true) }
+                    } message: {
+                        Text("Send the bundled \(live.reel.rawValue) over \(live.mode.uppercased()) to \(live.address) via \(live.interface) for 5 seconds (TTL 1). Use only a group you have permission to test.")
+                    }
+                }.disabled(live.running)
+            }
         }
         .font(.system(size: 12, weight: .medium))
         .padding(15).background(surface, in: RoundedRectangle(cornerRadius: 10))

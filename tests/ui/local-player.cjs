@@ -7,10 +7,11 @@ const {createInterface} = require('node:readline');
 const {chromium,webkit} = require('playwright');
 const mobileWebKit = process.env.VIDEOBENCH_WEBKIT === '1';
 
-async function run(compare, fixtures) {
+async function run(compare, fixtures, receiver) {
     const dir=execFileSync('sh',[join(__dirname,'fixtures.sh'),fixtures],{encoding:'utf8'}).trimEnd();
     assert.match(basename(dir),/^videobench\.[a-zA-Z0-9]{8}$/);
-    const server=spawn('python3',['-B','tools/serve.py','--port','0'],{
+    const server=spawn('python3',['-B','tools/serve.py','--port','0',
+        ...(receiver?['--transport-iat',receiver]:[])],{
         cwd:join(__dirname,'../..'),stdio:['ignore','pipe','inherit']});
     let browser;
     try {
@@ -28,6 +29,8 @@ async function run(compare, fixtures) {
         const issues=[];
         p.on('pageerror',e=>issues.push(e.message));
         p.on('request',r=>{
+            if (receiver && r.method()==='POST' && r.url()===new URL('/api/test-signal',url).href &&
+                /^\{"signal":"[sm]pts","mode":"(udp|rtp)","multicast":(false|true)\}$/.test(r.postData())) return;
             if (!r.url().startsWith('blob:') && (new URL(r.url()).origin!==new URL(url).origin ||
                 (r.method()==='POST' && (!r.url().includes('/_queue/') || r.postData())))) issues.push(r.url());
         });
@@ -41,4 +44,4 @@ async function run(compare, fixtures) {
         finally {rmSync(dir,{recursive:true,force:true});}
     }
 }
-module.exports=(fn,fixtures='')=>run(fn,fixtures).catch(error=>{console.error(error);process.exitCode=1;});
+module.exports=(fn,fixtures='',receiver)=>run(fn,fixtures,receiver).catch(error=>{console.error(error);process.exitCode=1;});

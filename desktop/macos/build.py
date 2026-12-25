@@ -14,7 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "22.9"
+BUILD = "22.10"
 PREVIEW_ID = IDENTIFIER + ".preview.b" + BUILD.replace(".", "-")
 MINIMUM = "14.0"
 
@@ -114,7 +114,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
         "NSHighResolutionCapable": True,
         "NSPrincipalClass": "NSApplication",
         "NSSupportsAutomaticGraphicsSwitching": True,
-        "NSLocalNetworkUsageDescription": "Receive the video stream you select in Live mode and measure its arrival timing on this Mac.",
+        "NSLocalNetworkUsageDescription": "Receive your selected stream, measure arrival timing and send a test signal on a network you choose.",
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
         "NSHumanReadableCopyright": "Perception Studio by Christi Kennedy / Ensomnia Labs. "
                                     "FrameAlign LGPL-2.1-or-later. See bundled notices and source.",

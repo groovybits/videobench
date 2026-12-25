@@ -18,11 +18,14 @@ COPY --from=build /build/transport-iat /usr/local/bin/
 COPY tools/live-sample/arrivals.html tools/live-sample/receiver.sh tools/live-sample/sample.py tools/live-sample/test_srt.py /opt/live/
 COPY tools/transport-iat/loopback.py /opt/live/
 WORKDIR /app
-COPY tools/serve.py tools/verify.py ./tools/
+COPY tools/serve.py tools/verify.py tools/udp_signal.py ./tools/
 COPY tools/encode-variants.py tools/framealign-lab tools/variant-queue.py tools/queue-tape.py ./tools/
 COPY tools/worker-panel/ ./tools/worker-panel/
 RUN install -d -m 0700 -o 65532 -g 65532 /jobs
 COPY lab/ ./lab/
+# Restricted host umasks can otherwise leave the non-root player unable to
+# read its own bundled assets. Only change files copied into the image.
+RUN chmod -R a+rX /app/tools /app/lab /opt/live
 ARG VIDEOBENCH_REVISION
 ENV VIDEOBENCH_JOBS=1 VIDEOBENCH_PORT=8080 VIDEOBENCH_REVISION=${VIDEOBENCH_REVISION}
 USER 65532:65532

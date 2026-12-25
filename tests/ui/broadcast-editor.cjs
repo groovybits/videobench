@@ -1,6 +1,7 @@
 // Local settings, compatibility checks and the Mac delivery bridge.
 // Run the corresponding FFmpeg smoke tests to inspect actual media.
 const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
 require('./local-player.cjs')(async(p,fixture)=>{
     const q=id=>p.locator('#'+id);
     const open=async()=>{
@@ -48,6 +49,12 @@ require('./local-player.cjs')(async(p,fixture)=>{
         window.deliveries=[];
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(msg) {
             if (msg.op==='modelAvailability') return 'unsupported';
+            if (msg.op==='deliveryCapabilities') {
+                window.checks=(window.checks || 0)+1;
+                if (window.checks===1)throw Error('offline');
+                return {encoders:['libx264','prores_ks','pcm_s16le','aac'],
+                    pixelFormats:{libx264:['yuv420p'],prores_ks:['yuv422p10le']}};
+            }
             if (msg.op==='encodeDelivery') {
                 window.deliveries.push(msg);
                 return {folder:'VideoBench Delivery',file:'output.mov',files:1};
@@ -58,10 +65,29 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await p.reload();
     await q('a').setInputFiles(fixture('a.mp4'));
     await open();
+    await q('delivery-support').filter({hasText:'Cannot check'}).waitFor();
+    assert(await q('delivery-render').isDisabled());
+    await q('delivery-recheck').click();
+    await q('delivery-support').filter({hasText:'Available here'}).waitFor();
+    assert(await q('delivery-render').isEnabled());
+    await preset.selectOption('2');
+    assert.match(await q('delivery-support').textContent(),/libx265/);
+    assert(await q('delivery-render').isDisabled());
+    assert(await q('delivery-copy-command').isEnabled());
+    await preset.selectOption('7');
+    assert.match(await q('delivery-support').textContent(),/yuv444p10le/);
+    assert(await q('delivery-render').isDisabled());
     await preset.selectOption('6');
     await p.locator('#delivery-panel .delivery-expert summary').click();
     await settings.fill('ffmpeg edited');
     assert(await q('delivery-render').isDisabled());
+    const snapshot=()=>p.evaluate(async()=>JSON.parse(await window.groovyTape.snapshot()));
+    const tape=await snapshot();
+    assert.equal(tape.delivery.preset,6);
+    assert.doesNotMatch(JSON.stringify(tape),/ffmpeg edited/);
+    await q('delivery-remember').uncheck();
+    assert.equal((await snapshot()).delivery,undefined);
+    await q('delivery-remember').check();
     await p.getByRole('button',{name:'Restore command'}).click();
     assert(await q('delivery-render').isEnabled());
     await q('delivery-render').click();
@@ -73,5 +99,27 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.equal(jobs[0].settings.container,'mov');
     assert(Object.values(jobs[0].settings).every(v=>typeof v==='string'));
     assert(!/ffmpeg|input\.mov|a\.mp4|edited/.test(JSON.stringify(jobs)));
+    // Simulate a new Mac tape window. Reopening a plan must never start a job.
+    const buffer=readFileSync(fixture('a.mp4'));
+    async function reopen(settings) {
+        await p.reload();
+        await q('native-tape-input').waitFor({state:'attached'});
+        const json=JSON.stringify({format:'groovy-tape/1',settings,
+            decks:[{side:'a',bytes:buffer.length,ext:'mp4',label:'Saved.mp4'}]});
+        assert(await p.evaluate(data=>window.groovyTape.prepare(data),json));
+        await q('native-tape-input').setInputFiles({name:'A.mp4',mimeType:'video/mp4',buffer});
+        await q('name-a').filter({hasText:'Saved.mp4'}).waitFor();
+        await open();
+        assert.deepEqual(await p.evaluate(()=>window.deliveries),[]);
+    }
+    await reopen(tape);
+    assert.equal(await preset.inputValue(),'6');
+    assert.match(await settings.inputValue(),/prores_ks/);
+    const bad=structuredClone(tape);
+    bad.delivery.values.unlisted='shell';
+    await reopen(bad);
+    assert.equal(await preset.inputValue(),'0');
+    assert.doesNotMatch(await settings.inputValue(),/shell|prores_ks/);
+    console.log('PASS Mac draft, opt out, stale form rejection and no automatic render');
     console.log('PASS 13 presets on 3 layouts, TS conflict, HLS segments, ProRes and typed Mac settings');
 });

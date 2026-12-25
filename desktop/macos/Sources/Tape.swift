@@ -171,6 +171,61 @@ enum Tape {
         }
     }
 
+    // A local tape can remember the delivery form for A. Accept only its
+    // control values. The player revalidates the complete combination with
+    // deliveryArgs on restore and rebuilds the command from the controls.
+    struct Delivery: Codable, Equatable {
+        let version, preset: Int
+        let values: [String:String]
+
+        private static let choices: [String:Set<String>] = [
+            "container":["mp4","mov","ts","mxf","webm","hls"],
+            "codec":["h264","hevc","mpeg2","av1","vp9","prores"],
+            "profile":["auto","baseline","main","high","high10","high422","high444","main10",
+                       "main422-10","main444-8","main444-10","lt","standard","hq","4444"],
+            "fps":["source","24000/1001","24","25","30000/1001","30","50","60000/1001","60"],
+            "scan":["progressive","deinterlace","tff","bff"],
+            "pixel":["yuv420p","yuv420p10le","yuv422p","yuv422p10le","yuv444p","yuv444p10le"],
+            "color":["source","bt709","bt601-pal","bt601-ntsc","bt2020-pq","bt2020-hlg"],
+            "range":["source","limited","full"], "scaler":["lanczos","bicubic","bilinear","area"],
+            "audio":["aac","mp2","ac3","pcm","opus","none"],
+            "audioHz":["44100","48000","96000"], "channels":["1","2","6"],
+            "mode":["vbr","cbr","crf"],
+            "speed":["medium","ultrafast","superfast","veryfast","faster","fast","slow","slower","veryslow"],
+            "tune":["none","film","animation","grain","fastdecode","zerolatency","psnr","ssim"]
+        ]
+        private static let integers: [String:ClosedRange<Int>] = [
+            "bitrate":100...200000, "maxrate":0...400000, "bufsize":0...800000, "muxrate":0...500000,
+            "crf":0...51, "gop":1...600, "bframes":0...8, "audioRate":32...512,
+            "videoPid":32...8186, "audioPid":32...8186, "service":1...65535, "segment":1...30,
+            "videoIndex":0...255, "audioIndex":0...255, "cropLeft":0...7680, "cropRight":0...7680,
+            "cropTop":0...7680, "cropBottom":0...7680, "refs":0...16, "sceneThreshold":0...100,
+            "lookahead":0...250, "avSpeed":0...8
+        ]
+
+        var valid: Bool {
+            guard version == 1, (0...12).contains(preset),
+                  ["container","codec","size","pixel"].allSatisfy({ values[$0] != nil })
+            else { return false }
+            return values.allSatisfy { name, value in
+                guard name.utf8.count <= 16, value.utf8.count <= 16 else { return false }
+                if let options = Self.choices[name] { return options.contains(value) }
+                if name == "size" {
+                    return value == "source" ||
+                        value.range(of:#"^[1-9][0-9]{1,3}x[1-9][0-9]{1,3}\z"#, options:.regularExpression) != nil
+                }
+                if name == "trimStart" || name == "trimLength" {
+                    return value.range(of:#"^[0-9]{1,6}(?:\.[0-9]{1,3})?\z"#, options:.regularExpression) != nil &&
+                        Double(value).map { $0 <= 86400 } == true
+                }
+                guard let range = Self.integers[name], value.utf8.count <= 6,
+                      value.utf8.allSatisfy({ (48...57).contains($0) }), let number = Int(value)
+                else { return false }
+                return range.contains(number)
+            }
+        }
+    }
+
     struct Settings: Codable {
         let sides: [String]
         let startMs: [Int]
@@ -180,6 +235,7 @@ enum Tape {
         var run: Run? = nil
         var vmaf: VMAF? = nil
         var vmaf_graph: VMAFGraph? = nil
+        var delivery: Delivery? = nil
 
         // A and B remain the two logical decks. Only an explicit two-encode
         // save uses three physical members, in the original encode order.
@@ -192,6 +248,9 @@ enum Tape {
                   startMs.allSatisfy({ (0...bound).contains($0) }),
                   lengthMs.map({ (1...bound).contains($0) }) ?? true,
                   preview?.valid ?? true, vmaf_graph == nil || vmaf != nil else { return false }
+            if let delivery {
+                guard sides.contains("a"), run == nil, delivery.valid else { return false }
+            }
             if let vmaf {
                 guard sides == ["a","b"], run == nil, vmaf.valid,
                       vmaf_graph?.valid(for:vmaf) ?? true else { return false }
@@ -598,12 +657,14 @@ enum Tape {
         var recipe: Recipe?
         let names = Set(try FileManager.default.contentsOfDirectory(atPath:root.path)).subtracting([".DS_Store"])
         if names.contains("Queue.json") || names.contains(where: { $0.hasPrefix("VB0") && $0.hasSuffix(".mp4") }) {
-            guard manifest.review_id == nil, manifest.settings.vmaf == nil else { throw Failure.invalid }
+            guard manifest.review_id == nil, manifest.settings.vmaf == nil,
+                  manifest.settings.delivery == nil else { throw Failure.invalid }
             let (queue,metadata,decks) = try worker(root,manifest:manifest,names:names)
             review = queue
             checks += metadata
             members = decks
         } else if manifest.review_id != nil || names.contains("Review.json") {
+            guard manifest.settings.delivery == nil else { throw Failure.invalid }
             let (receipt,raw) = try readManifest(root, name:"Review.json", limit:65536)
             (position,recipe) = try selection(raw, manifest:manifest, data:data)
             checks.append(receipt)
@@ -635,17 +696,25 @@ extension Tape.Settings {
         preview = try fields.decodeIfPresent(Tape.Preview.self, forKey:.preview)
         experiment = try fields.decodeIfPresent(Tape.Experiment.self, forKey:.experiment)
         run = try fields.decodeIfPresent(Tape.Run.self, forKey:.run)
-        if fields.contains(.vmaf) {
+        if fields.contains(.delivery) || fields.contains(.vmaf) {
             // A missing key is a legacy tape. Explicit null, program IDs or
             // additional metadata must not turn into an apparently valid pair.
             guard !fields.contains(.run),
-                  try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count,
-                  try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.vmaf).allKeys.count == 15
+                  try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count
             else { throw Tape.Failure.invalid }
             if preview != nil {
                 guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.preview).allKeys.count == 6
                 else { throw Tape.Failure.invalid }
             }
+        }
+        if fields.contains(.delivery) {
+            guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.delivery).allKeys.count == 3
+            else { throw Tape.Failure.invalid }
+            delivery = try fields.decode(Tape.Delivery.self, forKey:.delivery)
+        }
+        if fields.contains(.vmaf) {
+            guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.vmaf).allKeys.count == 15
+            else { throw Tape.Failure.invalid }
             vmaf = try fields.decode(Tape.VMAF.self, forKey:.vmaf)
         }
         if fields.contains(.vmaf_graph) {
@@ -663,7 +732,7 @@ extension Tape.Manifest {
         format = try fields.decode(String.self, forKey:.format)
         settings = try fields.decode(Tape.Settings.self, forKey:.settings)
         decks = try fields.decode([Tape.Deck].self, forKey:.decks)
-        if settings.vmaf != nil {
+        if settings.vmaf != nil || settings.delivery != nil {
             guard try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count
             else { throw Tape.Failure.invalid }
             var members = try fields.nestedUnkeyedContainer(forKey:.decks)

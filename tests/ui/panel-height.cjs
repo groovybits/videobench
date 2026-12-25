@@ -4,12 +4,13 @@ const assert = require('node:assert/strict');
 
 run(async ({p:page}) => {
     const q = id => page.locator('#'+id);
-    const sizes = [[1440,900],[1280,720],[1193,738],[1601,902],[768,900],[390,844],[320,650],[844,390]];
+    const sizes = [[1440,900],[1280,720],[1193,738],[1180,800],[1179,800],[1601,902],[768,900],[390,844],[320,650],[844,390]];
     async function inspect(width,height) {
         await page.setViewportSize({width,height});
         const result=await page.evaluate(async () => {
             const $=s=>document.querySelector(s);
             const box=s=>$(s).getBoundingClientRect();
+            const woodTop=layer=>box('.bench').top+parseFloat(getComputedStyle($('.bench'),layer).top);
             const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
             $('#tab-report').click();
             await frame();
@@ -30,7 +31,7 @@ run(async ({p:page}) => {
                         errors.push(tab.id+' clipped '+key);
                 }
                 samples.push([box('.rack').height,box('.review').height,box('#screen').top,
-                    box('#play').bottom,box('.selector').top]);
+                    box('#play').bottom,box('.selector').top,woodTop('::before'),woodTop('::after')]);
             }
             const shifts=samples[0].map((_,i)=>{
                 const series=samples.map(row=>row[i]);
@@ -40,8 +41,10 @@ run(async ({p:page}) => {
         });
         console.log(width,height,result.tabs,'tabs, deck / monitor px',result.deck,result.monitor,'movement',result.shifts);
         assert.deepEqual(result.errors,[]);
-        assert(result.tabs>=10 && result.shifts.every(v=>v<=1),'Switching panels moved the monitor or tab strip');
+        assert(result.tabs>=10 && result.shifts.every(v=>v<=1),'Switching panels moved the equipment, tab strip or wooden shelf');
     }
+    for(const [w,h] of [[1180,800],[390,844]]) await inspect(w,h);
+    await q('tab-report').click();
     for(const reduced of [false,true]) {
         await page.emulateMedia({reducedMotion:reduced?'reduce':'no-preference'});
         await page.setViewportSize(reduced ? {width:320,height:650} : {width:1440,height:900});
