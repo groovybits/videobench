@@ -40,6 +40,7 @@ run(async ({p, fixture, click, done, text}) => {
         within('.rack','.inputs');
         within('#limits','.rack>.bar');
         within('#saved-results','#limits');
+        within('#limits a','#limits');
         within('#variant','#variant-switch');
         for (const q of ['#pick-a','#pick-b','#eject-a','#eject-b','#variant-switch','#compare','#deck-more summary'])
           within(q,'.rack');

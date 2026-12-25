@@ -532,7 +532,10 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #saved-results{appearance:none;color:var(--aqua);font:inherit;font-weight:600;background:none;border:0;padding:0 6px;min-height:28px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .limit:has(#saved-results:not([hidden])){display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:0 6px}
 .limit:has(#saved-results:not([hidden])) span{display:none}
-@media(max-width:440px){.rack .limit:has(#saved-results:not([hidden])) a{display:none}}
+@media(max-width:440px){
+ .rack .limit:has(#saved-results:not([hidden])){font-size:.72rem;gap:4px;flex-wrap:nowrap}
+ .rack #saved-results{padding-inline:2px}
+}
 #results-drawer{box-sizing:border-box;width:min(92vw,29rem);max-height:90dvh;overflow:auto;color:var(--ink);background:#19262e;border:1px solid #67747a;border-radius:10px;box-shadow:0 18px 60px #0009;padding:20px;margin:auto}
 #results-drawer::backdrop{background:#070f15b8}
 #results-drawer h2{font:700 1.2rem var(--mono);text-transform:none;letter-spacing:0}
