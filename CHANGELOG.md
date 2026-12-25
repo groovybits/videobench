@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.7.17 · Perception Studio 0.7.0
+
+- Open [Test Signals](DEMO.md#four-diagnostic-tapes) to compare a 24 to 30 fps conversion, a twelve-frame freeze, a stereo channel swap and lost shadow detail. Each tape includes a master you can encode.
+
 ## VideoBench 0.7.16 · Perception Studio 0.7.0
 
 - Switching encodes restores the saved VMAF reading and graph position. Opening VMAF during comparison keeps the comparison running. You can also turn on scoring after analysis. Repeating analysis on the same tapes keeps your question. Changing the tapes clears answers from the previous comparison.
