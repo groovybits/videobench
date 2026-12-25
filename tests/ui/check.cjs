@@ -105,7 +105,8 @@ run(async ({p, click, text, done, fixture, requests, openTools}) => {
       return {totalVideoFrames:actual.totalVideoFrames, droppedVideoFrames:1};
     };
   });
-  await click('compare');
+  await p.locator('#deck-more summary').click();
+  await click('repeat-compare');
   await done();
   assert.match(await text('sampling-note'), /on B\./);
   assert.match(await text('sampling-note'), /B · 47 samples retained, 1 browser drop\./);
