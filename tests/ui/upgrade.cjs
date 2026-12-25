@@ -8,14 +8,23 @@ const {join,resolve}=require('node:path');
 const {mkdtempSync,readFileSync,rmSync}=require('node:fs');
 const {createHash}=require('node:crypto');
 const {chromium}=require('playwright');
-const baseline='0.8.0', candidate=readFileSync(join(__dirname,'../../lab/videobench/index.html'),'utf8')
+// Identify the release by its published digest, even when the download was renamed.
+const releases = new Map([
+    ['1c805546d2e2406f87255456ccea8eb1c92e934c1e4a829ef6c265f55d9bdf3e', '0.8.0'],
+    ['b35779d090f4c6c56140fda0d155476fe49b70c0f1e0b6b4be274d2e4f9e1684', '0.9.0'],
+]);
+const candidate=readFileSync(join(__dirname,'../../lab/videobench/index.html'),'utf8')
     .match(/data-player-build="([^"]+)"/)[1];
-const zipName=`VideoBench-${baseline}.zip`;
 const install=readFileSync(join(__dirname,'../../INSTALL.md'),'utf8');
-assert.ok(install.includes(`/releases/download/suite-v${baseline}/${zipName}`) &&
-    install.includes(`node tests/ui/upgrade.cjs /path/to/${zipName}`),'Update the recovery instructions with the tested baseline');
-if (!process.argv[2]) throw new Error(`Supply the ${zipName} release archive.`);
+for (const version of releases.values()) {
+    const zipName=`VideoBench-${version}.zip`;
+    assert.ok(install.includes(`/releases/download/suite-v${version}/${zipName}`) &&
+        install.includes(`node tests/ui/upgrade.cjs /path/to/${zipName}`),'Update the recovery instructions with the tested baseline');
+}
+if (!process.argv[2]) throw new Error('Supply one verified VideoBench 0.8.0 or 0.9.0 release ZIP.');
 const release=resolve(process.argv[2]);
+const baseline=releases.get(createHash('sha256').update(readFileSync(release)).digest('hex'));
+assert.ok(baseline,'Unrecognized release ZIP. Check the version and SHA-256 before continuing.');
 const incoming=resolve(__dirname,'../..');
 const dir=mkdtempSync(join(require('node:os').tmpdir(),'bench-upgrade-')), previous=join(dir,'videobench');
 const sha=buffer=>createHash('sha256').update(buffer).digest('hex');
@@ -40,7 +49,7 @@ async function serve(cwd){
     }
 }
 async function run(){
-    assert.equal(sha(readFileSync(release)),'1c805546d2e2406f87255456ccea8eb1c92e934c1e4a829ef6c265f55d9bdf3e');
+    assert.equal(releases.get(sha(readFileSync(release))),baseline,'Release changed before unpacking');
     execFileSync('unzip',['-q',release,'videobench/lab/*','videobench/tools/serve.py','videobench/tools/verify.py','-d',dir]);
     // Exactly the two silent fixtures in tests/ui/fixtures.sh.
     const ffmpeg=(...args)=>execFileSync('ffmpeg',['-nostdin','-loglevel','error','-n',...args],{cwd:dir});
@@ -86,7 +95,7 @@ async function run(){
     await page.goto(url+'#avc-preview');
     await version(baseline,previous);
     // Adapted from tests/ui/experiment.cjs. Choose the real two-rate encoder.
-    // The 0.8.0 player can start a fourth comparison on its own when B
+    // The released player can start a fourth comparison on its own when B
     // is recorded. This fixture runs exactly the three explicit comparisons.
     await q('options-open').click();
     await q('auto-preview').uncheck();

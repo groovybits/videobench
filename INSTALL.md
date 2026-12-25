@@ -201,9 +201,10 @@ Keep the original library until you have verified the restore. A browser bookmar
 
 The [upgrade test](tests/ui/upgrade.cjs) generates two silent clips and two encodes, saves both reports and swaps the player at the same local address. It verifies the selected encode, start times, report contents and media hashes through an upgrade and rollback. It uses a temporary browser profile and discards its own fixtures when finished.
 
-Use Node, Playwright, a Chrome build with H.264 support, FFmpeg with libx264, Python 3 and unzip. Set `CHROME_PATH` if Chrome is outside Playwright. Download [the 0.8.0 release ZIP](https://github.com/groovybits/videobench/releases/download/suite-v0.8.0/VideoBench-0.8.0.zip) into a separate directory. The test checks its SHA-256 before unpacking.
+Use Node, Playwright, a Chrome build with H.264 support, FFmpeg with libx264, Python 3 and unzip. Set `CHROME_PATH` if Chrome is outside Playwright. Download [the 0.9.0 source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v0.9.0/VideoBench-0.9.0.zip) or [the 0.8.0 release ZIP](https://github.com/groovybits/videobench/releases/download/suite-v0.8.0/VideoBench-0.8.0.zip) into a separate directory. Run the command for your archive. The test identifies the release by its published SHA-256 before unpacking.
 
 ```sh
+node tests/ui/upgrade.cjs /path/to/VideoBench-0.9.0.zip
 node tests/ui/upgrade.cjs /path/to/VideoBench-0.8.0.zip
 ```
 
