@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.9.1 · Perception Studio 0.9.0
+
+- Move among Test Signals with the arrow keys, select a signal with Enter, and start it from the focused action. Follow the illustrated guide to inspect a gap and save a CSV.
+
 ## Perception Studio 0.9.0
 
 - Record a supported copy, check the result and reopen a two-encode experiment. Includes the five 0.8.1–0.8.5 player changes and a matching set of native tools. [See the release notes](RELEASE-NOTES.md).

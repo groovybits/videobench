@@ -13,6 +13,9 @@ Compare a video with an encode or another recording. Find the same scene after a
 1. Open **Test Signals → Quick test card → Run reel**. The example comes with the player.
 2. Open **Scopes**. You should see **23 matched pairs**. On pair 10, deck A shows 1.250 seconds and B shows 1.125 seconds. B skipped one sample.
 3. Check **Gaps** and step back one picture. You can see the unmatched picture on A. It has no quality score.
+4. Choose **Report → Save CSV**. Open `videobench-pairs.csv` and check the 23 data rows. Between pairs 9 and 10, `a_sample` jumps from 9 to 11 while `b_sample` advances from 9 to 10.
+
+[Try the same steps with a keyboard](PLAYER.md#try-a-missing-frame) or [follow the clocks across two graphs](PLAYER.md#follow-a-picture-across-graphs).
 
 For your own test, load the original in A and the copy in B. Or use **Record → Balanced → Record A → B** on a supported clip. Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md).
 
@@ -26,7 +29,7 @@ For a private local copy on macOS or Linux, use Git and Python 3.11 or newer. No
 git clone --depth 1 https://github.com/groovybits/videobench.git && ./videobench/start
 ```
 
-The [launcher](start) opens [the local bench](http://127.0.0.1:8080/videobench/). Press Ctrl+C to stop. Run `./videobench/start` again to return. On Windows, download and extract the [source ZIP](https://github.com/groovybits/videobench/archive/refs/heads/main.zip) and run `py -3 tools/serve.py --open` inside the folder.
+The [launcher](start) opens [the local bench](http://127.0.0.1:8080/videobench/). If the browser stays closed, open the address printed in the terminal. Keep that terminal open while using VideoBench. Press Ctrl+C to stop. Run `./videobench/start` again to return. On Windows, download and extract the [source ZIP](https://github.com/groovybits/videobench/archive/refs/heads/main.zip) and run `py -3 tools/serve.py --open` inside the folder.
 
 The [hosted player](https://ensomnia.net/lab/videobench/) needs no installation.
 

@@ -6057,6 +6057,19 @@ for (const button of signalFilters.children) button.onclick=()=>{
 function showSignalGrid() {
     const grid=$('signal-grid'), select=$('demo-kind');
     if (grid.childElementCount) return;
+    grid.addEventListener('keydown',event=>{
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const visible=[...grid.children].filter(tile=>!tile.hidden);
+        const i=visible.indexOf(event.target);
+        if (i<0) return;
+        // The shelf wraps differently on phones and when a category is filtered.
+        const columns=visible.filter(tile=>tile.offsetTop===visible[0].offsetTop).length;
+        const next={Home:0,End:visible.length-1,ArrowLeft:i-1,ArrowRight:i+1,
+            ArrowUp:i-columns,ArrowDown:i+columns}[event.key];
+        if (!Number.isInteger(next)) return;
+        event.preventDefault();
+        visible[next]?.focus();
+    });
     const screens=new Map();
     for (const option of select.options) {
         const tile=document.createElement('button'), screen=document.createElement('canvas');
@@ -6067,9 +6080,14 @@ function showSignalGrid() {
         tile.value=option.value;
         tile.setAttribute('aria-pressed',String(option.selected));
         tile.append(screen,document.createTextNode(option.text));
-        tile.onclick=()=>{
+        tile.onclick=event=>{
             select.value=tile.value;
             select.dispatchEvent(new Event('change'));
+            if (event.detail===0) {
+                // Keyboard selection brings the action into reach without starting it.
+                ($('demo-run').hidden ? $('demo-'+tile.value) : $('demo-run')).focus();
+                return;
+            }
             // On a small display the actions can be above the visible shelf.
             const dialog=$('tape-window');
             if (dialog.scrollTop>0) {
