@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
-import {reviewSteps} from '../lab/videobench/scopes.js';
+import {reviewSteps,paintPreview} from '../lab/videobench/scopes.js';
 import {gapEvidence,askGapModel} from '../lab/videobench/experiment.js';
 
 function picture(index) {
     const data=new Uint8ClampedArray(9*9*4);
     for(let i=0;i<data.length;i+=4)data[i+3]=255;
     return {timeUs:index*40000,image:{width:9,height:9,data}};
+}
+// A two-sided gap is still inspectable at the selected wipe position.
+{
+    const a=picture(0).image, b=picture(1).image;
+    const paints=[];
+    const ctx={putImageData:(image,x,y,sx,sy,width)=>paints.push([image===a?'a':'b',width??image.width])};
+    for(const mode of ['a','b','wipe','delta']) {
+        const view=mode==='delta'?'wipe':mode;
+        assert.equal(paintPreview(ctx,a,b,mode,25,false),view);
+        assert.deepEqual(paints.splice(0),view==='wipe'?[['b',9],['a',2]]:[[view,9]]);
+    }
+    assert.equal(paintPreview(ctx,a,null,'b',25,false),'a');
+    assert.equal(paintPreview(ctx,null,b,'a',25,false),'b');
+    assert.deepEqual(paints,[['a',9],['b',9]]);
 }
 const pair=(reference,candidate)=>({reference,candidate});
 const result={sequences:[[picture(0),picture(1),picture(2)],[picture(0),picture(1)]],pairs:[pair(0,0),pair(2,1)]};

@@ -6,7 +6,7 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
-import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0611';
+import { transport, deckSignals, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0611';
 import { mountPreview, prepareActivity } from './preview.js?v=studio070';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
 import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio070';
@@ -4346,16 +4346,8 @@ function wipe() {
     const pair = pairs[Number($('timeline').value) - 1];
     const [i,j]=gapStep?.indices ?? [pair.reference,pair.candidate];
     const left=a[i]?.image,right=b[j]?.image;
-    const selected=player.view();
-    const view=!left?'b':!right?'a':gapStep && selected==='delta'?'wipe':selected;
+    const view=paintPreview(panel,left,right,player.view(),ratio,!gapStep);
     show('wipe',view==='wipe');
-    if(view!=='wipe'){
-        panel.putImageData(view==='delta'?deltaImage(left,right):view==='a'?left:right,0,0);
-        return;
-    }
-    const x = Math.round(left.width * ratio / 100);
-    panel.putImageData(right, 0, 0);
-    if (x) panel.putImageData(left, 0, 0, 0, 0, x, left.height);
 }
 // Coverage changes only when a comparison finishes. Cache a separate
 // background per deck, then paint just the current cursor on each visit.
@@ -5273,13 +5265,8 @@ function copyPainter(canvas,mode,split,first) {
     const x=Math.floor((w-pw)/2), y=Math.floor((zone-ph)/2);
     return ({frames:[a,b],lines,paired})=>{
         pen.fillStyle='#050b0f';pen.fillRect(0,0,w,h);
-        const view=!a?'b':!b?'a':!paired?'wipe':mode;
-        let label=view==='wipe'?'A / B WIPE':view==='delta'?'DIFFERENCE':view.toUpperCase();
-        if (view==='wipe') {
-            const cut=Math.round(sample.width*(paired?split:.5));
-            source.putImageData(b.image,0,0);
-            if (cut) source.putImageData(a.image,0,0,0,0,cut,sample.height);
-        } else source.putImageData(view==='a'?a.image:view==='b'?b.image:deltaImage(a.image,b.image),0,0);
+        const view=paintPreview(source,a?.image,b?.image,mode,split,paired);
+        const label=view==='wipe'?'A / B WIPE':view==='delta'?'DIFFERENCE':view.toUpperCase();
         pen.drawImage(picture,x,y,pw,ph);
         pen.fillStyle='#0b1b23';pen.fillRect(0,zone,w,h-zone);
         pen.fillStyle=paired?'#94ebce':'#ffc391';pen.fillRect(0,zone,w,3);
@@ -5321,7 +5308,7 @@ function mountReviewCopy() {
         if (!result?.pairs.length || movie) return resetCopy();
         const {events,endUs,more,estimated}=reviewWindow(result,start.checked);
         const first=reviewInfo(result,events[0].step,qualityModel.value);
-        const paint=copyPainter(canvas,player.view(),Number($('split').value)/100,first);
+        const paint=copyPainter(canvas,player.view(),Number($('split').value),first);
         paint(first);
         prepared={data:result,events,endUs,paint};
         display('copy-info',events.length+' pictures · '+((endUs-events[0].timeUs)/1e6).toFixed(3)+' s'+
