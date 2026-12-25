@@ -6,19 +6,35 @@ require('./local-player.cjs')(async(p,fixture)=>{
     const q=id=>p.locator('#'+id);
     const open=async()=>{
         await q('encoder-open').click();
-        assert.equal(await q('quick-mode').getAttribute('aria-pressed'),'true');
+        assert.equal(await q('delivery-options').evaluate(el=>el.open),false);
         const mode=await p.evaluate(()=>!!window.webkit?.messageHandlers?.videoBenchCapture);
         assert.match(await q('quick-panel').innerText(),mode?/This Mac · H\.264.*CRF 22/:/This browser · H\.264.*4000 kb\/s/);
         await q('delivery-mode').click();
         await q('delivery-preset').waitFor();
-        assert(await q('encoder-run').isHidden());
+        assert(await p.locator('.direct-profiles').isVisible());
     };
     await open();
     assert(await q('delivery-render').isHidden());
     const formats=['mp4','m3u8','m3u8','mp4','mp4','webm','mov','mov','mxf','ts','ts','ts','ts'];
     const preset=q('delivery-preset');
     const settings=q('delivery-command');
-    assert.equal(await preset.locator('option').count(),formats.length);
+    const search=q('delivery-search'),hits=q('delivery-hits');
+    const initial=await settings.inputValue();
+    await search.fill('-pix_fmt');
+    await search.press('Enter');
+    assert(await q('out-pixel').evaluate(el=>el===document.activeElement));
+    await search.fill('keyframe');
+    await hits.getByRole('button',{name:/GOP/}).click();
+    assert(await q('out-gop').evaluate(el=>el===document.activeElement));
+    await search.fill('video pid');
+    await hits.getByRole('button',{name:/Choose MPEG-TS/}).click();
+    assert(await q('out-container').evaluate(el=>el===document.activeElement));
+    assert.equal(await settings.inputValue(),initial);
+    await search.fill('no-such-control');
+    assert.match(await p.locator('.delivery-finder').innerText(),/No setting found/);
+    await search.press('Escape');
+    assert.equal(await search.inputValue(),'');
+    assert.equal(await preset.locator('option:not(:disabled)').count(),formats.length);
     for (const [width,height] of [[1440,900],[390,844],[320,700]]) {
         await p.setViewportSize({width,height});
         for (const [i,ext] of formats.entries()) {
@@ -47,7 +63,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.match(await settings.inputValue(),/-hls_time 4/);
     await q('encoder-close').click();
     await q('encoder-open').click();
-    assert.equal(await q('quick-mode').getAttribute('aria-pressed'),'true');
+    assert.equal(await q('delivery-options').evaluate(el=>el.open),false);
     await q('quick-panel').getByText('Smaller file').click();
     await q('encoder-defaults').click();
     assert.match(await q('quick-panel').innerText(),/H\.264.*4000 kb\/s/);
@@ -74,6 +90,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('a').setInputFiles(fixture('a.mp4'));
     await open();
     await q('delivery-support').filter({hasText:'Cannot check'}).waitFor();
+    await preset.selectOption('0');
     assert(await q('delivery-render').isDisabled());
     await q('delivery-recheck').click();
     await q('delivery-support').filter({hasText:'Available here'}).waitFor();
@@ -126,7 +143,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     const bad=structuredClone(tape);
     bad.delivery.values.unlisted='shell';
     await reopen(bad);
-    assert.equal(await preset.inputValue(),'0');
+    assert.equal(await preset.inputValue(),'');
     assert.doesNotMatch(await settings.inputValue(),/shell|prores_ks/);
     console.log('PASS Mac draft, opt out, stale form rejection and no automatic render');
     console.log('PASS 13 presets on 3 layouts, TS conflict, HLS segments, ProRes and typed Mac settings');

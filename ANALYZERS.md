@@ -27,7 +27,7 @@ The browser previews a selected multiplex program without sound. **Encode** can 
 
 **Report** opens with **Results at a glance**, the measured comparison and any optional automatic summary. Look at the number of pictures that contributed to VMAF alongside the score. Unpaired previews alone cannot establish that the encoder dropped pictures.
 
-Open the second tab, **LLM AI 🧠**, to explore those readings. Choose **Measurements** for the original observations, **TinyBERT** to find an existing note, or a text model to write an explanation. With a writer selected, choose **Plain English**, **Scientific**, **Literary**, **Playful** or **Broadcast briefing**. The style changes only the wording.
+Open **LLM AI 🧠** to explore those readings. Choose **Measurements** for the original observations, **TinyBERT** to find an existing note, or a text model to write an explanation. With a writer selected, choose **Plain English**, **Scientific**, **Literary**, **Playful** or **Broadcast briefing**. The style changes only the wording.
 
 Type a question and choose **Send** or press Enter. Use Shift+Enter for a line break. Leave the question empty and choose **Summarize** for an overview. Up to five earlier exchanges stay in memory until cleared. **Clear chat** removes them. Each new request uses the current question and report without the earlier exchanges.
 

@@ -1,12 +1,49 @@
 """Offline regression tests. Never extract a file or contact a server."""
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
-from deploy_zip import build, check
+from deploy_zip import INDEX, build, check
+from verify import SITE, stamp_player
 
 
 class PublicFiles(unittest.TestCase):
+    def test_revision(self):
+        source = (SITE.parent / INDEX).read_bytes()
+        revision = '0123abcd' + 'f' * 32
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ):
+            path = Path(temp) / 'player.zip'
+            os.environ['VIDEOBENCH_REVISION'] = 'short'
+            with self.assertRaisesRegex(SystemExit, 'full player Git revision'):
+                build(path)
+            self.assertFalse(path.exists())
+
+            os.environ['VIDEOBENCH_REVISION'] = revision
+            build(path)
+            with ZipFile(path) as archive:
+                self.assertEqual(archive.read(INDEX), stamp_player(source, revision))
+                self.assertIn(b'+0123abcd', archive.read(INDEX))
+                for name in archive.namelist():
+                    if name != INDEX:
+                        self.assertEqual(archive.read(name), (SITE.parent / name).read_bytes())
+            self.assertEqual((SITE.parent / INDEX).read_bytes(), source)
+            os.environ['VIDEOBENCH_REVISION'] = 'f' * 40
+            with self.assertRaisesRegex(SystemExit, 'Not the tested build'):
+                check(path)
+            del os.environ['VIDEOBENCH_REVISION']
+            with self.assertRaisesRegex(SystemExit, 'Not the tested build'):
+                check(path)
+
+            plain = Path(temp) / 'unstamped.zip'
+            build(plain)
+            with ZipFile(plain) as archive:
+                self.assertEqual(archive.read(INDEX), source)
+            os.environ['VIDEOBENCH_REVISION'] = revision
+            with self.assertRaisesRegex(SystemExit, 'Not the tested build'):
+                check(plain)
+
     def test_packaging(self):
         with tempfile.TemporaryDirectory() as temp:
             good = Path(temp) / 'player.zip'

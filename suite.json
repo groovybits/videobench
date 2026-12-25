@@ -1,9 +1,9 @@
 {
   "suite": "Ensomnia Labs Perception Studio",
-  "version": "0.6.0",
-  "tag": "suite-v0.6.0",
+  "version": "0.7.0",
+  "tag": "suite-v0.7.0",
   "stage": "stable",
-  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0",
+  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v0.7.0",
   "share_card": {
     "path": "lab/videobench-preview-v4.jpg",
     "sha256": "6d34d25f1e004cf3fd420f4b97820bd16c6f0a8bb16fbca13652bcad45c86581"
@@ -11,19 +11,19 @@
   "components": {
     "videobench": {
       "source": "groovybits/videobench",
-      "revision": "suite-v0.6.0"
+      "revision": "suite-v0.7.0"
     },
     "core": {
       "source": "groovybits/framealign",
-      "revision": "20db51885d061657785e6649a8cac135105d247a",
+      "revision": "566e44d100234d83c8f92e0e260b0ebed056cc4a",
       "crate": "framealign",
-      "version": "0.6.0"
+      "version": "0.7.0"
     },
     "filter": {
       "source": "groovybits/ffmpeg-phalign",
-      "revision": "e40d384a31023b3dc1a2f5bcc19983d68a1e5cb3",
+      "revision": "4bcbfe05fa489bafa89b6b654d0fabf5fad475b8",
       "crate": "ffmpeg-phalign",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "filters": [
         "framealign",
         "phalign",
@@ -33,20 +33,19 @@
     },
     "gallery": {
       "source": "groovybits/tapedeck",
-      "revision": "e95665bc4b04d2713380335153d8f9d552b4b145",
-      "version": "0.6.0"
+      "revision": "4938e6296a50f3bc34ef732b93323e2d72ceb91c",
+      "version": "0.7.0"
     }
   },
   "browser_matcher": {
     "source": "groovybits/framealign",
-    "revision": "e2616d6fd42527119a53bef236e75f24857e61eb",
-    "version": "0.6.0",
-    "player_maintenance": "0.6.16"
+    "version": "0.7.0",
+    "revision": "566e44d100234d83c8f92e0e260b0ebed056cc4a"
   },
   "test_support": {
     "ph": {
       "source": "groovybits/ffmpeg-phalign",
-      "revision": "e3747b96059d61058d283bc5f8d3b0f433470633",
+      "revision": "4bcbfe05fa489bafa89b6b654d0fabf5fad475b8",
       "path": "crate-test"
     }
   }

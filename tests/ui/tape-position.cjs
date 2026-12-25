@@ -30,9 +30,25 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('graphs-close').click();
     await q('timeline').fill('8');
     const ratings=q('ratings'), scale=ratings.locator('.ratings-scale');
+    assert(await scale.isHidden());
+    await q('tab-ratings').click();
     assert(await scale.isVisible());
+    const viewport=page.viewportSize();
+    for (const width of [320,390,1180]) {
+        await page.setViewportSize({width,height:844});
+        assert(await q('bay-ratings').evaluate(bay=>{
+            const controls=[...bay.querySelectorAll('.ratings-scale button')];
+            return !bay.querySelector('.idle').getClientRects().length &&
+                bay.scrollWidth<=bay.clientWidth+1 && controls.length===5 &&
+                controls.every(b=>b.offsetWidth>=44 && b.offsetHeight>=44 && b.scrollWidth<=b.clientWidth+1);
+        }), 'Rating scale must fit at '+width+'px');
+    }
+    await page.setViewportSize(viewport);
     await q('tab-scopes').click();
     await q('tab-report').click();
+    assert(await scale.isHidden());
+    assert(await q('results').isVisible());
+    await q('tab-ratings').click();
     assert(await scale.isVisible());
     await ratings.locator('summary').first().click();
     assert(await scale.isHidden());
@@ -94,9 +110,11 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('compare').click();
     await wait();
     assert.equal(await q('timeline').inputValue(),'8');
+    await q('tab-ratings').click();
     await ratings.locator('.ratings-note').filter({hasText:'restored from this device'}).waitFor();
     assert.equal(await ratings.locator('.ratings-history li').count(),1,'Local vote should survive a reload exactly once');
     await q('timeline').fill('3');
+    await q('tab-report').click();
     await view.click();
     assert.equal(await q('timeline').inputValue(),'8');
     await page.reload();
@@ -106,9 +124,11 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('compare').click();
     await wait();
     assert.equal(await q('timeline').inputValue(),'1');
+    await q('tab-ratings').click();
     await ratings.locator('.ratings-scale button').first().waitFor();
     await ratings.locator('.ratings-note').filter({hasText:'automatically'}).waitFor();
     assert.equal(await ratings.locator('.ratings-history li').count(),0,'A different analysis window must not inherit the saved rating');
+    await q('tab-report').click();
     assert.match(await q('tape-review').innerText(),/different timing or pairs/);
     await q('b').setInputFiles(file('b.mp4'));
     assert(await q('tape-review').isHidden());

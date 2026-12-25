@@ -98,6 +98,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         didSet { progress = nil }
     }
     private var generated: QuickEncodes?
+    private var pendingDelivery: DeliveryEncode.Replacement?
     private var tapePair: Tape.PairGrant?
     private var reviewGrant: Tape.ReviewGrant?
     private var reviewing = false
@@ -146,13 +147,15 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func cancelEncode() {
+        pendingDelivery = nil
         encoding?.cancel()
         encoding = nil
         deliveryPanel?.cancel(nil)
         deliveryPanel = nil
     }
 
-    private func encodeDelivery(_ settings: Any?, owner: BenchWindow, reply: @escaping (Any?, String?) -> Void) {
+    private func encodeDelivery(_ settings: Any?, toB: Bool, owner: BenchWindow,
+                                reply: @escaping (Any?, String?) -> Void) {
         guard canSwitchToLive, loadingReel == nil, let window = owner.window, owner.web.window === window,
               window.attachedSheet == nil, let page = owner.web.url,
               owner.server.localPath(page) == "lab/videobench/index.html"
@@ -163,7 +166,41 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
               let recipe = try? DeliveryEncode(settings: settings, player: player)
         else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.settings)); return }
 
-        let task = VMAFJob(), panel = NSOpenPanel()
+        pendingDelivery = nil
+        let task = VMAFJob()
+        if toB {
+            guard recipe.supportsDeckB else {
+                reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.deckFormat))
+                return
+            }
+            encoding = task
+            let started = task.start {
+                let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
+                    reason: "Prepare a delivery copy for VideoBench deck B")
+                defer { ProcessInfo.processInfo.endActivity(activity) }
+                let result = Result { try recipe.prepareDeckB(master: master, task: task) }
+                DispatchQueue.main.async {
+                    guard self.encoding === task else { reply(nil, "Delivery cancelled."); return }
+                    self.encoding = nil
+                    do {
+                        let (grant, payload) = try result.get()
+                        guard owner.web.url == page, !owner.isLive, self.decks["a"]?.source.identity == master.identity,
+                              master.current, grant.file.current else { throw DeliveryEncode.Failure.master }
+                        // The page may still fail its own playback check.
+                        // Preserve all current deck, variant and tape grants.
+                        self.pendingDelivery = grant
+                        reply(payload, nil)
+                    } catch { reply(nil, DeliveryEncode.Failure.message(error)) }
+                }
+            }
+            if !started {
+                encoding = nil
+                reply(nil, "Another local job is running. Try again after it finishes.")
+            }
+            return
+        }
+
+        let panel = NSOpenPanel()
         encoding = task
         deliveryPanel = panel
         panel.canChooseFiles = false
@@ -227,6 +264,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             reply(nil, "Deck A is a TS playback preview. Choose the source movie for encoding.")
             return
         }
+        pendingDelivery = nil
         guard let recipe = try? QuickEncodes.settings(settings),
               let count = ((settings as? [String:Any])?["variants"] as? [Any])?.count,
               let directory = Bundle.main.resourceURL?.appendingPathComponent("Experiment", isDirectory: true)
@@ -427,6 +465,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     func authorize(_ url: URL) {
         if let grant = Pick(url) {
+            pendingDelivery = nil
             reviewGrant = nil
             pending = Array(pending.suffix(1)) + [grant]
         }
@@ -524,6 +563,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         explain("A file changed. Choose the clips again.")
                         return
                     }
+                    self.pendingDelivery = nil
                     self.pending = picks.count == 1 || pair != nil ? picks : []
                     self.tunerPair = both ? self.pending.first?.identity : nil
                     self.reviewGrant = nil
@@ -792,6 +832,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         }
                         return
                     }
+                    self.pendingDelivery = nil
                     self.pending = loaded.map { $0.0 }
                     self.reviewGrant = nil
                     reply(loaded.map { $0.1 }, nil)
@@ -817,9 +858,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             }) else { reply(nil, "Another local job is running. Try again after it finishes."); return }
             deliveryCheck = id
             return
-        case "encodeDelivery":
+        case "encodeDelivery", "encodeDeliveryToB":
             guard data.count == 2, let settings = data["settings"] else { reply(nil, "Unavailable"); return }
-            encodeDelivery(settings, owner: owner, reply: reply)
+            encodeDelivery(settings, toB: op == "encodeDeliveryToB", owner: owner, reply: reply)
             return
         case "encode":
             let id = EncodeProgress.integer(data["requestId"])
@@ -851,6 +892,23 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         case "select":
             guard !isActive, side == "a" || side == "b" else { reply(false,nil); return }
+            // A delayed delivery reply cannot consume a picker grant or
+            // clear a more recent selection, even for an identical filename.
+            if data["source"] != nil {
+                guard canSwitchToLive, let pick = pendingDelivery?.selected(data, source: decks["a"]?.source)
+                else { reply(false,nil); return }
+                pendingDelivery = nil
+                pending.removeAll()
+                tunerPair = nil
+                transportReads["b"] = nil
+                generated = nil
+                variants.removeAll()
+                tapePair = nil
+                reviewGrant = nil
+                decks["b"] = pick
+                reply(true,nil)
+                return
+            }
             cancelVMAF()
             cancelEncode()
             transportReads[side] = nil

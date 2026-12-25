@@ -4,16 +4,18 @@
 
 ## Start at the decks
 
-* Load a master in A, then choose **Encode → Balanced → Encode to B** for an H.264 MP4. **Broadcast & streaming** holds the delivery presets. Open **Advanced settings** to change the quick copy.
+* Load a master in A, then choose **Encode → Balanced → Encode to B** for an H.264 MP4. The size and audio controls sit below the presets.
 * In the Mac app choose **Tuner** beside A or B to watch two network feeds. The live meters keep running when you return to the decks. Stop and keep a sample to compare pictures. Timed captures also support datagram timing export.
 * In a browser choose a reference program on A from a local multiplex, then **Compare another program on B**. For supported public HLS masters, use **Load a URL** and pick the two renditions. The highest advertised bitrate is a suggestion. VideoBench checks for overlapping fragments before replacing the decks.
-* **Report → Your ratings** saves scores on this device for matching local clips and settings. [Share and collect scores with a tape](EXPERIMENTS.md#share-and-collect-ratings).
+* **Ratings** saves scores on this device for matching local clips and settings. [Share and collect scores with a tape](EXPERIMENTS.md#share-and-collect-ratings).
 
 ## Make a broadcast or streaming copy
 
-Open **Encode → Broadcast & streaming** above the quick presets. Choose MP4, a single HLS rendition, MPEG-TS, MOV, MXF or WebM. Set the video and audio tracks, codec, frame size, cadence, field order, bitrate, prediction and transport parameters. For a production master, try **MOV · ProRes 422 HQ · PCM**.
+Open **Encode** and expand **Advanced settings · Broadcast & streaming** below the presets. Choose a preset or edit a field. Collapsing the section keeps your settings. Choose MP4, a single HLS rendition, MPEG-TS, MOV, MXF or WebM. Set the video and audio tracks, codec, frame size, cadence, field order, bitrate, prediction and transport parameters. For a production master, try **MOV · ProRes 422 HQ · PCM**.
 
-On Mac, select a local MP4 or MOV and choose **Encode to folder**. The web player builds the corresponding FFmpeg command for your computer. **Quick copy** makes H.264 locally in a supported browser. [Delivery controls and limits](ENCODER-PLAN.md#delivery-editor).
+On Mac, **Encode to B** or **Replace B** uses the selected settings for supported playable MP4 and MOV copies up to 48 MiB. Use **Encode to folder** for other outputs, including HLS. B changes only after the new movie passes a playback check.
+
+In a supported browser, **Quick copy** uses the size and target bitrate for H.264 MP4 with source timing and optional compatible AAC. For the full recipe, run the generated FFmpeg command and use **Load finished file into B** for a playable movie. [Delivery controls and limits](ENCODER-PLAN.md#delivery-editor).
 
 ## Run a demo without bringing a clip
 
@@ -89,7 +91,7 @@ Select audio A or B separately. Sliders keep their usual keys. A gap stays unsco
 
 [Choose your checks](https://ensomnia.net/lab/videobench/#analyzers), compare two clips and open **Report**. **Results at a glance** shows how much of each preview matched and, when available, how many pairs contributed to VMAF. The measured results stay visible even without a model.
 
-Open **LLM AI 🧠**, the second tab, to ask about this comparison. Native Mac and development iOS builds select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**. For a written summary in **Report** after each comparison, turn on **Advanced settings → Auto-summary** with a local writer.
+Open **LLM AI 🧠** to ask about this comparison. Native Mac and development iOS builds select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**. For a written summary in **Report** after each comparison, turn on **Advanced settings → Auto-summary** with a local writer.
 
 * **Summarize on iPhone.** Choose **Apple Intelligence · Writing Tools → Select report text**. Tap the selection, then choose **Writing Tools → Summarize**. This option prepares text for the system menu on supported devices. For questions, choose **Measurements** or a connected writer.
 * **Write an answer.** Choose an [installed browser model](ANALYZERS.md#other-model-options), Apple Intelligence in an eligible native app or [local Ollama](ANALYZERS.md#use-ollama). The writing styles are Plain English, Scientific, Literary, Playful and Broadcast briefing. To install Ollama weights on the Mac or localhost, start the service with `./tools/start-local-model.sh --serve`, then open **Models** and choose a preset or custom tag → **Download and use**.
@@ -156,7 +158,7 @@ The AWS Media Blog shows one way to answer that question in [Automatically compa
 
 When playback misses pictures, the browser can recheck both compatible local MP4s. It withholds disputed pairs. On compatible HLG files it can compare decoded picture values before display conversion. Check the [capture notes](tests/ui/PREVIEW.md) and verify a suspected omission against the original recording.
 
-[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.6.0 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
+[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.7.0 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
 
 ## Try a broadcast recording
 

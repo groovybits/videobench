@@ -1,5 +1,5 @@
 import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio0613';
-import { ratingStorage, readRatingFile, pictureMetrics, savedGap } from './result-store.js?v=studio0616';
+import { ratingStorage, readRatingFile, pictureMetrics, savedGap } from './result-store.js?v=studio070';
 
 // Personal observations are local to a measured comparison. They never
 // participate in matching, objective scores or the pair CSV.
@@ -873,6 +873,10 @@ function revealReview(host,review) {
 
 export function mountBlindReview({$,identify,stop}) {
     const el=id=>$('blind-'+id);
+    $('review-ratings').onclick=()=>{
+        $('tab-ratings').click();
+        (el('open').disabled?$('tab-ratings'):el('open')).focus();
+    };
     const dialog=el('review'), monitor=el('screen'), scrub=el('scrub');
     const labels=['x','y'];
     const scales=labels.map((key,i)=>{
@@ -1113,6 +1117,7 @@ export function mountDelivery({$,stop,metadata}) {
     const drafts=['',''];
     let slot=0;
     function update(pair,busy) {
+        el('entry').hidden=!pair;
         el('open').disabled=!pair || busy;
         if (!pair || !tracks || pair.some((t,i)=>t.file!==tracks[i].file || t.outcome!==tracks[i].outcome)) {
             if (dialog.open) dialog.close();

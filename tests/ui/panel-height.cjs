@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 
 run(async ({p:page}) => {
     const q = id => page.locator('#'+id);
-    const sizes = [[1440,900],[1280,720],[1193,738],[1180,800],[1179,800],[1601,902],[768,900],[390,844],[320,650],[844,390]];
+    const sizes = [[1440,900],[1521,900],[1280,720],[1193,738],[1180,800],[1179,800],[1601,902],[860,800],[768,900],[411,844],[390,844],[320,650],[844,390]];
     async function inspect(width,height) {
         await page.setViewportSize({width,height});
         const result=await page.evaluate(async () => {
@@ -22,6 +22,11 @@ run(async ({p:page}) => {
                 tab.click();
                 await frame();
                 const panel=$('.bay:not([hidden])');
+                if(panel.getAttribute('aria-labelledby')!==tab.id || tab.getAttribute('aria-selected')!=='true' ||
+                    tab.tabIndex!==0 || document.querySelectorAll('.selector [role=tab]:not([tabindex="-1"])').length!==1)
+                    errors.push(tab.id+' tab semantics');
+                if(tab.scrollWidth>tab.clientWidth+1 || tab.scrollHeight>tab.clientHeight+1)
+                    errors.push(tab.id+' label clipped');
                 if(panel.id!==tab.getAttribute('aria-controls') || panel.scrollHeight>panel.clientHeight+1 ||
                    panel.scrollWidth>panel.clientWidth+1 || document.documentElement.scrollWidth>innerWidth+1)
                     errors.push(tab.id+' overflow');
@@ -41,8 +46,14 @@ run(async ({p:page}) => {
         });
         console.log(width,height,result.tabs,'tabs, deck / monitor px',result.deck,result.monitor,'movement',result.shifts);
         assert.deepEqual(result.errors,[]);
-        assert(result.tabs>=10 && result.shifts.every(v=>v<=1),'Switching panels moved the equipment, tab strip or wooden shelf');
+        assert(result.tabs>=11 && result.shifts.every(v=>v<=1),'Switching panels moved the equipment, tab strip or wooden shelf');
     }
+    await q('tab-report').press('ArrowRight');
+    assert(await q('tab-ratings').evaluate(el=>el===document.activeElement));
+    assert(await q('bay-ratings').locator('.idle').isVisible());
+    assert.equal(await q('bay-report').locator('#ratings,#blind-open').count(),0);
+    await q('tab-ratings').press('Home');
+    assert(await q('tab-report').evaluate(el=>el===document.activeElement));
     for(const [w,h] of [[1180,800],[390,844]]) await inspect(w,h);
     await q('tab-report').click();
     for(const reduced of [false,true]) {

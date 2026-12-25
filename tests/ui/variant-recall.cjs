@@ -63,6 +63,7 @@ async function compare(p,fixture) {
         await input('timeline',slot+2);
         await input('split',33+slot);
         if (!slot) {
+            await click('tab-ratings');
             assert(await p.locator('#ratings .ratings-scale').isVisible());
             await p.getByRole('button',{name:'4 Good'}).click();
             firstVote=await csv(p.getByRole('button',{name:'Save ratings CSV'}));
@@ -119,11 +120,12 @@ async function compare(p,fixture) {
         await el('variant').dispatchEvent('change');
         assert.equal(await text('position'),records[0].ui.position);
     }
-    await click('tab-report');
+    await click('tab-ratings');
     assert.equal(await p.evaluate(()=>window.decoderCount),0);
     assert(await p.locator('#ratings .ratings-scale').isVisible());
     assert.equal(await csv(p.getByRole('button',{name:'Save ratings CSV'})),firstVote);
     await p.getByRole('button',{name:'Undo last'}).click();
+    await click('tab-report');
     await el('report-sound').getByRole('button').click();
     assert(await el('bay-audio').isVisible());
     assert.equal(await csv(p.getByRole('button',{name:/Save B levels/})),audio);

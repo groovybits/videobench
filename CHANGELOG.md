@@ -1,5 +1,14 @@
 # Perception Studio changes
 
+## Perception Studio 0.7.0
+
+**Release candidate** · VideoBench and the Mac app (build 23.0) share the same player. FrameAlign, FFmpeg PHAlign and TapeDeck are pinned in [suite.json](suite.json).
+
+- Start **Encode** with a preset. Open **Advanced settings · Broadcast & streaming** for [delivery options](ENCODER-PLAN.md#delivery-editor). Choose **Encode to B** or **Replace B** for a compatible copy. The browser explains which settings carry over. Mac can also write a new folder.
+- Use **Ratings** for personal scores and blind comparisons. **Report** keeps the measurements and links to the review.
+- [Reopen a review](tools/QUEUE-TAPE.md#compare-two-saved-reviews), inspect a saved gap and [check a replay](tools/QUEUE-TAPE.md#check-a-replay). Native TapeDeck can link each reviewed encode to the original program copy and check separate outlet approvals after a restore.
+- FrameAlign can show likely pairs without scoring them. FFmpeg PHAlign adds an explicit position comparison for independently verified one-to-one inputs. Content matching remains the default.
+
 ## VideoBench 0.6.16 · Perception Studio 0.6.0
 
 - Return to [a saved gap](tools/QUEUE-TAPE.md#compare-two-saved-reviews) on either deck. Likely pairs remain visible and unscored. Moving through a gap leaves the saved VMAF position alone.
@@ -371,7 +380,7 @@ The coordinated release includes the browser and Mac changes below. [Inspect unp
 
 * Use [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) to try a bitrate comparison, explore recorded signal measurements or reopen media in TapeDeck. All four setup and report links are available on phones.
 * The web and Mac players share the compact **Light, sound, context.** header. Link previews describe the current tools and retain the existing artwork.
-* The [experiment guide](EXPERIMENTS.md#try-one-change-at-a-time) separates manual recipes and measured observations from [planned suggestions](ROADMAP.md#beta-13--scenes-ratings-and-encoder-decisions). Frame matching, scoring and encoder settings are unchanged.
+* The [experiment guide](EXPERIMENTS.md#try-one-change-at-a-time) separates manual recipes and measured observations from [planned suggestions](ROADMAP.md#beta-13--decks-analysis-and-experiments). Frame matching, scoring and encoder settings are unchanged.
 
 ## Beta 13 development · Phone encoding and Mac 12.7
 

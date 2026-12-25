@@ -78,6 +78,110 @@ for format in ["mp4", "ts", "hls", "mov"] {
     precondition(folder.hasPrefix("VideoBench Delivery ") && !folder.contains("/"))
     print("PASS",format,file,delivered["files"]!)
 }
+// A temporary copy uses the same declarative settings as delivery to a
+// folder. Only the single verified, selected file can become the B grant.
+for options in [["container":"ts"], ["container":"hls"], ["scan":"tff", "fps":"25"],
+                ["container":"webm", "codec":"vp9", "audio":"opus"],
+                ["container":"mxf", "codec":"mpeg2", "audio":"pcm"],
+                ["pixel":"yuv420p10le"], ["codec":"av1"], ["audio":"ac3"]] {
+    let folderOnly = try recipe(options)
+    precondition(!folderOnly.supportsDeckB)
+    do {
+        _ = try folderOnly.prepareDeckB(master:master, task:VMAFJob())
+        fatalError("Unexpected deck format")
+    } catch DeliveryEncode.Failure.deckFormat {}
+}
+let deinterlaced = try recipe(["scan":"deinterlace", "codec":"hevc", "pixel":"yuv420p10le"])
+precondition(deinterlaced.supportsDeckB)
+print("PASS folder-only profiles and interlace rejected before a deck encode")
+
+func checkDeck(_ options: [String:String], ext: String, copy: Bool = false) throws -> URL {
+    let plan = try recipe(options.merging(["trimStart":"0.500","trimLength":"1.000"]) { _,v in v })
+    precondition(plan.supportsDeckB)
+    var selected: Pick?
+    let fileURL: URL
+    do {
+        let (grant, payload) = try plan.prepareDeckB(master:master, task:VMAFJob())
+        fileURL = grant.file.url
+        let name = payload["name"] as! String
+        let bytes = Data(base64Encoded:payload["base64"] as! String)!
+        let stored = try Data(contentsOf:fileURL)
+        precondition(Set(payload.keys) == ["name","modified","size","mime","base64"])
+        precondition(name.hasPrefix("VideoBench-B-") && name.hasSuffix("." + ext))
+        precondition(name == fileURL.lastPathComponent && fileURL != url && bytes == stored)
+        precondition(payload["mime"] as? String == (ext == "mp4" ? "video/mp4" : "video/quicktime"))
+        // WebKit sends numbers as NSNumber, including integral millisecond timestamps.
+        let metadata: [String:Any] = ["op":"select", "side":"b", "source":"delivery", "name":name,
+                                      "modified":payload["modified"]!, "size":bytes.count]
+        let request = try JSONSerialization.jsonObject(with: JSONSerialization.data(withJSONObject:metadata)) as! [String:Any]
+        var picker = request
+        picker["source"] = nil
+        precondition(grant.selected(picker, source:master) == nil)
+        for change: [String:Any] in [["source":"picker"], ["slot":0], ["size":bytes.count + 1], ["modified":0],
+                                    ["name":"other.mp4"], ["side":"a"]] {
+            let forged = request.merging(change) { _,v in v }
+            precondition(grant.selected(forged, source:master) == nil)
+        }
+        precondition(grant.selected(request, source:nil) == nil)
+        precondition(grant.selected(request, source:grant.file) == nil)
+        selected = grant.selected(request, source:master)
+        precondition(selected?.identity == grant.file.identity && selected?.original == nil)
+        precondition(selected?.source.identity != master.identity && selected?.recording == nil)
+        if copy {
+            try bytes.write(to: temp.appendingPathComponent("trimmed." + ext), options:.withoutOverwriting)
+        }
+    }
+    // A retained Pick, including one held by an analysis or save operation,
+    // owns the file after the pending delivery has gone out of scope.
+    precondition(selected?.current == true && master.current)
+    let reader = try MovieReader(url:fileURL, startUs:0, endUs:3_000_000, width:64, height:36)
+    var times = [Int]()
+    while let frame = try reader.next() { times.append(frame.timeUs) }
+    reader.cancel()
+    precondition(times == (0..<24).map { Int((Double($0) * 1_000_000 / 24).rounded()) })
+    selected = nil
+    return fileURL
+}
+
+let h264 = try checkDeck(["audio":"aac"],ext:"mp4",copy:true)
+let mov = try checkDeck(["container":"mov","codec":"prores","profile":"hq",
+                         "pixel":"yuv422p10le","audio":"pcm"],ext:"mov",copy:true)
+precondition(!FileManager.default.fileExists(atPath:h264.path) && !FileManager.default.fileExists(atPath:mov.path))
+if report.encoders.contains("libx265") {
+    let hevc = try checkDeck(["codec":"hevc","audio":"none"],ext:"mp4")
+    precondition(!FileManager.default.fileExists(atPath:hevc.path))
+}
+print("PASS B grant, exact file bytes, 24 trimmed presentation timestamps, audio profiles and private cleanup")
+do {
+    let (proposal, payload) = try silent.prepareDeckB(master:master, task:VMAFJob())
+    var request = payload
+    request["op"] = "select"
+    request["source"] = "delivery"
+    request["side"] = "b"
+    request["mime"] = nil
+    request["base64"] = nil
+    request = try JSONSerialization.jsonObject(with: JSONSerialization.data(withJSONObject:request)) as! [String:Any]
+    precondition(proposal.selected(request, source:master) != nil)
+    try Data([1,2,3]).write(to:proposal.file.url, options:.atomic)
+    precondition(proposal.selected(request, source:master) == nil)
+}
+let aborted = VMAFJob()
+aborted.cancel()
+do {
+    _ = try silent.prepareDeckB(master:master, task:aborted)
+    fatalError("Cancelled delivery created a grant")
+} catch VMAFJob.Failure.cancelled {}
+let huge = try recipe(["container":"mov","codec":"prores","profile":"4444","pixel":"yuv444p10le",
+                       "fps":"60","size":"3840x2160","audio":"none"])
+do {
+    _ = try huge.prepareDeckB(master:master, task:VMAFJob())
+    fatalError("Oversized delivery created a grant")
+} catch DeliveryEncode.Failure.deckLimit {
+    let note = DeliveryEncode.Failure.message(DeliveryEncode.Failure.deckLimit)
+    precondition(note.contains("48 MiB") && note.contains("Encode to folder"))
+}
+print("PASS changed, cancelled and oversized B deliveries produce no usable grant")
+
 let before = try entries()
 let cancelled = VMAFJob()
 let plan = try recipe(["size":"1920x1080","speed":"veryslow"])

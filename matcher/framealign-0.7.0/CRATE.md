@@ -4,13 +4,19 @@ Christi Kennedy · [Ensomnia Labs](https://ensomnia.net/lab/)
 
 Rust library and command-line tool for locating corresponding pictures across video edits. The matcher can withhold ambiguous pictures. A skipped picture alone cannot establish a deletion or a blend. Check coverage before comparing quality scores.
 
-## 0.6.0 · Tracking and regional recovery
+## 0.7.0 · Review gaps and recover picture sequences
 
-For short, equal-length recordings with different moving graphics, `--sadd --file-recovery --regional-recovery` can use independent picture detail above the graphics when the ordinary searches yield no matches. Repeats and ambiguous pictures can remain unpaired. To compare default tracking with FFmpeg, build [ffmpeg-phalign 0.6.0](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.6.0) against this core and use `framealign=cli_defaults=1` on identical 8-bit working pictures.
+Keep content matching on. Run `framealign --gap-spans master.mov copy.mp4` to inspect unmatched intervals. With the default tracker and usable timestamps on both inputs, `likely_pairs_unscored` lists the two frame indices and hash distance for each suggestion. The original gaps, accepted pairs and scores stay unchanged.
+
+When a tracking prediction fails briefly, the tracker can wait up to two pictures for confirmation before widening its search. In [completed files](#conditional-file-recovery), timing and picture evidence can support a short sequence between accepted pairs. Repeated pictures and inconsistent clocks can still leave gaps.
+
+## Tracking and regional recovery
+
+For short, equal-length recordings with different moving graphics, `--sadd --file-recovery --regional-recovery` can use independent picture detail above the graphics when the ordinary searches yield no matches. Repeats and ambiguous pictures can remain unpaired. To compare default tracking with FFmpeg, build [ffmpeg-phalign 0.7.0](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.7.0) against this core and use `framealign=cli_defaults=1` on identical 8-bit working pictures.
 
 ## Compare trusted input positions
 
-Use `framealign --alignment off master.mov copy.mp4` only for synchronized clips. The CLI pairs by index, reports assumed positions and unmatched tails, and claims no recognized matches. An internal drop shifts later comparisons. For positional quality scoring use `framealign --vmaf --alignment off` with the corresponding patched FFmpeg.
+Use `framealign --alignment off master.mov copy.mp4` only after independently verifying frame-for-frame correspondence. Equal frame counts or timestamps alone are insufficient. The CLI pairs by index, reports assumed positions and unmatched tails, and claims no recognized matches. An internal drop shifts later comparisons. For positional quality scoring use `framealign --vmaf --alignment off` with the corresponding patched FFmpeg.
 
 ## Optional OpenCV pHash experiment
 
@@ -51,7 +57,7 @@ Optional pair limits, gap spans, timeline events and clock runs report what happ
 
 ## Regional recovery
 
-Use the same suite version for both tools. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/main) links the selected Rust implementation at build time. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
+Use the same suite version for both tools. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.7.0) links the selected Rust implementation at build time. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
 
 ### Same-clock picture changes
 
@@ -59,9 +65,9 @@ Enable `--sadd --file-recovery --regional-recovery` for decoded local files. The
 
 The pass samples the center in four quadrants, avoids persistent edge graphics and checks brightness-normalized picture structure and color. In the original check, each picture in a group of three must fit its proposed partner better than nearby alternatives on either deck. For both transitions, the changes must agree in multiple quadrants. Weaker movement must also beat competing times. Static backgrounds and a common lower crawl alone cannot supply that evidence. Replays, existing locks and earlier vetoes remain protected. Reported distances are still the original full-picture Hamming distances.
 
-In the development build, weak motion between adjacent compressed pictures can still leave a useful pattern over a longer interval. Where motion agrees on both odd and even steps, the matcher checks four or eight pictures on either side. At least two regions must support the change on each side. The proposed picture must beat nearby alternatives in both directions and survive a search for distant copies. This check cannot extrapolate beyond a clip boundary.
+Weak motion between adjacent compressed pictures can still leave a useful pattern over a longer interval. Where motion agrees on both odd and even steps, the matcher checks four or eight pictures on either side. At least two regions must support the change on each side. The proposed picture must beat nearby alternatives in both directions and survive a search for distant copies. This check cannot extrapolate beyond a clip boundary.
 
-If both the existing map and the same-index proposals are empty, the development build can check for swapped field timing on 24–256 decoded pictures spaced 16–20 ms apart. It requires alternating motion and two unambiguous reciprocal matches per exchange. Emitting both would reverse time on one output, so the matcher keeps only the earlier picture from the smoother sequence and its partner. This operates on the supplied pictures without deinterlacing them.
+If both the existing map and the same-index proposals are empty, the matcher can check for swapped field timing on 24–256 decoded pictures spaced 16–20 ms apart. It requires alternating motion and two unambiguous reciprocal matches per exchange. Emitting both would reverse time on one output, so the matcher keeps only the earlier picture from the smoother sequence and its partner. This operates on the supplied pictures without deinterlacing them.
 
 With `--guard-chroma`, one-sided color evidence at a shared file boundary can reject the first or last two pairs when four consecutive interior checks agree on the same direction and channels. A gap interrupts the check. This rule can withhold a pair, never create one.
 
@@ -223,7 +229,7 @@ For the separate index retry, a gap needs four unmatched pictures on each side, 
 Install FFmpeg and ffprobe on PATH for file decoding. The library operates on decoded data without an FFmpeg runtime dependency.
 
 ```sh
-cargo install framealign --version '=0.6.0' --locked
+cargo install framealign --version '=0.7.0' --locked
 framealign --phash mean64 --temporal --sadd --check-mixes --recover-overlays \
   --relock --texture --blend-guard --context --guard-replays --guard-chroma \
   reference.mkv candidate.mp4 -o matches.json
@@ -244,7 +250,7 @@ Audio is optional. These commands use the first audio stream in local files and 
 
 ```toml
 [dependencies]
-framealign = "=0.6.0"
+framealign = "=0.7.0"
 ```
 
 Call `framealign::align_frames` with each input’s packed thumbnails and presentation timestamps in microseconds. Each thumbnail contains 32 × 32 bytes of full-range gray followed by separate 32 × 32 Cb and Cr planes. Provide one timestamp per thumbnail. The limit is 2,048 pictures per side. This is a bounded batch API. The optional enhanced settings correspond to the command above.

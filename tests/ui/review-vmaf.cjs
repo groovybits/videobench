@@ -118,8 +118,10 @@ run(async(page,file)=>{
     assert(Number(await q('count').textContent())>0,await q('status').textContent());
     if (await q('show-gaps').isVisible()) await q('show-gaps').uncheck();
     await q('timeline').fill('4');
+    await q('tab-ratings').click();
     assert(await q('ratings').locator('.ratings-scale').isVisible());
     await q('ratings').locator('.ratings-scale button').nth(4).click();
+    await q('tab-report').click();
     const report=await score(true);
     assert.equal(scoringRuns,2);
     await shelf();

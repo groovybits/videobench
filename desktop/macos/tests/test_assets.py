@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
@@ -41,25 +42,28 @@ class AssetTests(unittest.TestCase):
         return root
 
     def test_desktop_build_tracks_suite(self):
-        version = json.loads((ROOT / "suite.json").read_bytes())["version"]
-        if version == "0.6.0":
-            expected = "22.2"
-        elif version == "0.5.0":
-            expected = "21.10"
-        elif version == "0.4.0":
-            expected = "20.0"
-        elif version == "0.2.0":
-            expected = "18.0"
-        elif version == "0.2.0-rc.1":
-            expected = "17.0"
-        elif "-beta." in version:
-            beta = version.split("-beta.")[1]
-            expected = {"10": "10.1", "11": "11.5", "12": "12.12"}.get(beta, beta if "." in beta else beta + ".0")
-        else:
-            self.skipTest("No build number specified for this suite version")
-        builder = runpy.run_path(str(ROOT / "desktop/macos/build.py"))
-        self.assertEqual(builder["BUILD"], expected)
-        self.assertTrue(builder["PREVIEW_ID"].endswith(".b" + builder["BUILD"].replace(".", "-")))
+        self.stage(self.dest)
+        player = json.loads((self.dest / MANIFEST).read_bytes())["upstreamUIVersion"]
+        suite = json.loads((ROOT / "suite.json").read_bytes())
+        maintenance = suite["browser_matcher"].get("player_maintenance")
+        if maintenance is not None:
+            self.assertEqual(player, maintenance)
+        if player != suite["version"]:
+            self.assertEqual(suite["stage"], "stable")
+            series, patch = suite["version"].rsplit(".", 1)
+            current, update = player.rsplit(".", 1)
+            self.assertEqual(current, series)
+            self.assertGreater(int(update), int(patch))
+
+        # Mac build numbers are independent of suite and player versions.
+        mac = ROOT / "desktop/macos"
+        builder = runpy.run_path(str(mac / "build.py"))
+        build = builder["BUILD"]
+        self.assertRegex(build, r"^[1-9][0-9]*(?:\.[0-9]+){0,2}$")
+        self.assertEqual(builder["PREVIEW_ID"], builder["IDENTIFIER"] + ".preview.b" + build.replace(".", "-"))
+        documented = re.search(r"VideoBench (\S+) · Mac build ([0-9.]+)", (mac / "README.md").read_text())
+        self.assertIsNotNone(documented, "Missing player and Mac build pair in the Mac guide")
+        self.assertEqual(documented.groups(), (player, build))
 
     def test_batch_identity(self):
         revision = "0123abcd" + "f" * 32

@@ -1,5 +1,5 @@
 Ensomnia Labs · VideoBench
-FrameAlign 0.6.0 for WebAssembly
+FrameAlign 0.7.0 for WebAssembly
 
 Copyright (c) 2026 Christi Kennedy
 SPDX-License-Identifier: LGPL-2.1-or-later
@@ -12,7 +12,7 @@ Download the matching source, build and replacement instructions and tests
 https://ensomnia.net/lab/videobench/engine/source.zip
 
 Rust sources
-https://github.com/groovybits/framealign/tree/e2616d6fd42527119a53bef236e75f24857e61eb
+https://github.com/groovybits/framealign/tree/566e44d100234d83c8f92e0e260b0ebed056cc4a
 
 Browser changes · December 24, 2026
 The build omits native C symbol exports and adds a bounded WebAssembly

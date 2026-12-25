@@ -7,13 +7,16 @@ import JavaScriptCore
 // as the player in a new context without a DOM, native bridge or file access.
 struct DeliveryEncode {
     enum Failure: Error {
-        case settings, master, destination, output, probe, encoder
+        case settings, master, destination, output, probe, encoder, deckFormat, deckLimit, deckPlayback
 
         static func message(_ error: Error) -> String {
             switch error {
             case VMAFJob.Failure.cancelled: return "Delivery cancelled."
             case VMAFJob.Failure.timeout: return "Delivery timed out. Try a shorter interval."
             case VMAFJob.Failure.missing: return "Install Homebrew FFmpeg on this Mac to encode a delivery."
+            case Failure.deckFormat: return "For B, choose a progressive MP4 or MOV with compatible video and audio. Use Encode to folder for other delivery formats."
+            case Failure.deckLimit: return "The copy for B exceeds 48 MiB. Shorten the trim, lower the bitrate or use Encode to folder."
+            case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
             case Failure.probe: return "Could not check FFmpeg on this Mac. Try the check again."
             case Failure.encoder: return "This FFmpeg does not support the selected video encoder, pixel format or audio encoder."
             case Failure.master: return "Choose a local MP4 or MOV in A. For a TS, choose a program with a lossless copy."
@@ -53,6 +56,28 @@ struct DeliveryEncode {
         else { throw Failure.settings }
         arguments = Array(args.dropFirst(7))
         file = output
+    }
+
+    // Classify the resolved recipe, including defaults chosen by deliveryArgs.
+    // A file export can use every delivery profile. A deck must be a single
+    // progressive movie that both the native reader and the player can open.
+    var supportsDeckB: Bool {
+        func option(_ key: String) -> String? {
+            guard let i = arguments.firstIndex(of: key), i + 1 < arguments.count else { return nil }
+            return arguments[i + 1]
+        }
+        let mov = file == "output.mov"
+        guard mov || file == "output.mp4", let filters = option("-vf"),
+              !filters.contains("interlace=scan="), let pixel = option("-pix_fmt") else { return false }
+        if let audio = option("-c:a") {
+            guard audio == "aac" || (mov && audio == "pcm_s16le") else { return false }
+        } else if !arguments.contains("-an") { return false }
+        switch option("-c:v") {
+        case "libx264": return pixel == "yuv420p"
+        case "libx265": return pixel == "yuv420p" || pixel == "yuv420p10le"
+        case "prores_ks": return mov && (pixel == "yuv422p10le" || pixel == "yuv444p10le")
+        default: return false
+        }
     }
 
     static func supported(_ master: Pick) -> Bool {
@@ -263,19 +288,82 @@ struct DeliveryEncode {
         }
     }
 
+    // Keep the finished file outside the normal picker queue. The grant
+    // becomes B only after the player has decoded and selected this File.
+    struct Replacement {
+        private let master: Pick
+        let file: Pick
+        fileprivate init(master: Pick, file: Pick) {
+            self.master = master
+            self.file = file
+        }
+
+        func selected(_ request: [String:Any], source: Pick?) -> Pick? {
+            guard request.count == 6, request["op"] as? String == "select",
+                  request["source"] as? String == "delivery",
+                  request["side"] as? String == "b", file.matches(request),
+                  master.identity == source?.identity, master.current, file.current else { return nil }
+            return file
+        }
+    }
+
+    func prepareDeckB(master: Pick, task: VMAFJob) throws -> (Replacement, [String:Any]) {
+        guard supportsDeckB else { throw Failure.deckFormat }
+        let ext = file == "output.mov" ? "mov" : "mp4"
+        let name = "VideoBench-B-" + UUID().uuidString + "." + ext
+        let stage = try encode(master: master, parent: FileManager.default.temporaryDirectory,
+                               task: task, deckName: name)
+        // The Pick retains the private directory through playback, scoring
+        // and tape saves. No extra compatibility copy or original A binding.
+        let url = stage.path.appendingPathComponent(name)
+        guard let pick = Pick(url, retaining: stage) else { throw Failure.output }
+        guard pick.size <= QuickEncodes.limit else { throw Failure.deckLimit }
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw Failure.output }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
+              info.st_nlink == 1, info.st_dev == pick.device, info.st_ino == pick.inode,
+              info.st_size == pick.size else { throw Failure.output }
+        do {
+            let reader = try MovieReader(url: pick.url, startUs: 0, endUs: 7 * 24 * 3600 * 1_000_000,
+                                         width: 64, height: 36)
+            defer { reader.cancel() }
+            guard try reader.next() != nil else { throw Failure.deckPlayback }
+        } catch { throw Failure.deckPlayback }
+        guard let bytes = try handle.read(upToCount: pick.size + 1), bytes.count == pick.size,
+              master.current, pick.current else { throw Failure.output }
+        let payload: [String:Any] = ["name":name, "size":pick.size,
+            "mime":ext == "mov" ? "video/quicktime" : "video/mp4",
+            "modified":Int(pick.modified.timeIntervalSince1970 * 1000), "base64":bytes.base64EncodedString()]
+        return (Replacement(master: master, file: pick), payload)
+    }
+
     func run(master: Pick, parent: URL, task: VMAFJob) throws -> Staged {
+        try encode(master: master, parent: parent, task: task, deckName: nil)
+    }
+
+    private func encode(master: Pick, parent: URL, task: VMAFJob, deckName: String?) throws -> Staged {
         guard Self.supported(master) else { throw Failure.master }
         let tool = try Self.ffmpeg()
         // FFmpeg can silently substitute a different pixel format. Check the
         // actual encoder before making a destination or opening the master.
         guard try Self.probe(tool, refresh: false).supports(self) else { throw Failure.encoder }
         guard master.current else { throw Failure.master }
-        let stage = try Staged(parent: parent, file: file)
+        let stage = try Staged(parent: parent, file: deckName ?? file)
+        var output = arguments
+        if let deckName {
+            // A size-limited FFmpeg process may still exit successfully. A
+            // one-byte sentinel ensures its truncated movie cannot become B.
+            output.removeLast()
+            output += ["-fs", String(QuickEncodes.limit + 1), deckName]
+        }
         // Force the permitted demuxer, including for a remuxed TS program.
         // Never autodetect playlists or enable external QuickTime data references.
         let command = [tool.path, "-nostdin", "-hide_banner", "-n", "-protocol_whitelist", "file",
                        "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0", "-i", master.url.path]
-        try task.invoke(command + arguments, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
+        try task.invoke(command + output, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
                         "LC_ALL=C"], stage.path, timeoutSeconds: 6 * 60 * 60)
         guard master.current else { throw Failure.master }
         try stage.verify()

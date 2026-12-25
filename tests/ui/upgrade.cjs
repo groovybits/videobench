@@ -8,9 +8,9 @@ const {join,resolve}=require('node:path');
 const {mkdtempSync,readFileSync,rmSync}=require('node:fs');
 const {createHash}=require('node:crypto');
 const {chromium}=require('playwright');
-const baseline='0.5.0', candidate=readFileSync(join(__dirname,'../../lab/videobench/index.html'),'utf8')
+const baseline='0.6.0', candidate=readFileSync(join(__dirname,'../../lab/videobench/index.html'),'utf8')
     .match(/data-player-build="([^"]+)"/)[1];
-if (!process.argv[2]) throw new Error('Supply the VideoBench-0.5.0.zip release archive.');
+if (!process.argv[2]) throw new Error('Supply the VideoBench-0.6.0.zip release archive.');
 const release=resolve(process.argv[2]);
 const incoming=resolve(__dirname,'../..');
 const dir=mkdtempSync(join(require('node:os').tmpdir(),'bench-upgrade-')), previous=join(dir,'videobench');
@@ -36,7 +36,7 @@ async function serve(cwd){
     }
 }
 async function run(){
-    assert.equal(sha(readFileSync(release)),'9b3ab36cd51be292336ffb2e38adc71ec1a0a90e1cf999b4c5a62923384c1712');
+    assert.equal(sha(readFileSync(release)),'c7ef46d0acabc06c3ce5da7920d204d5b8cbe79506e994bf52825200e6eebdab');
     execFileSync('unzip',['-q',release,'videobench/lab/*','videobench/tools/serve.py','videobench/tools/verify.py','-d',dir]);
     // Exactly the two silent fixtures in tests/ui/fixtures.sh.
     const ffmpeg=(...args)=>execFileSync('ffmpeg',['-nostdin','-loglevel','error','-n',...args],{cwd:dir});

@@ -4,10 +4,10 @@ set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 python3 -IB scripts/stage-assets.py "$tmp/Resources"
-ffmpeg -nostdin -n -v error -f lavfi -i testsrc2=size=480x270:rate=24 -frames:v 72 \
-    -an -c:v libx264 -threads 2 -pix_fmt yuv420p "$tmp/Selected deck A's master.mp4"
+ffmpeg -nostdin -n -v error -f lavfi -i testsrc2=size=480x270:rate=24:duration=3 \
+    -f lavfi -i anullsrc=r=48000:cl=stereo:d=3 -c:a aac -c:v libx264 -threads 2 -pix_fmt yuv420p "$tmp/Selected deck A's master.mp4"
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
-    Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/DeliveryEncode.swift \
+    Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/MovieReader.swift Sources/QuickEncodes.swift Sources/DeliveryEncode.swift \
     tests/delivery/main.swift -o "$tmp/check"
 "$tmp/check" "$tmp"
 for extension in mp4 ts m3u8 mov; do
@@ -19,4 +19,11 @@ for extension in mp4 ts m3u8 mov; do
     case "$extension" in mov) codec=prores ;; *) codec=h264 ;; esac
     test "$(printf '%s\n' "$info" | head -1)" = "$codec,320,180"
     echo "PASS FFprobe ${output##*/} $codec at 320x180"
+done
+
+for extension in mp4 mov; do
+    output="$tmp/trimmed.$extension"
+    audio=$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$output")
+    case "$extension" in mov) test "$audio" = pcm_s16le ;; mp4) test "$audio" = aac ;; esac
+    echo "PASS FFprobe $extension B copy with $audio"
 done

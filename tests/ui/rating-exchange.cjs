@@ -28,6 +28,8 @@ require('./local-player.cjs')(async(page,file)=>{
     };
     const compare=async message=>{
         await q('compare').click();
+        await q('results').waitFor({timeout:30000});
+        await q('tab-ratings').click();
         await note.filter({hasText:message}).waitFor({timeout:30000});
         assert(Number(await q('count').textContent())>8);
     };

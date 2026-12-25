@@ -164,6 +164,9 @@ localPlayer(async (page,file)=>{
     }
     // Park and restore a measured B before saving. The blind votes should
     // survive a plain slot change just as the original measurements do.
+    await q('review-ratings').click();
+    assert(await q('bay-ratings').isVisible());
+    assert(await q('blind-open').evaluate(el=>document.activeElement===el));
     await q('blind-open').click();
     await q('blind-y').click();
     await q('blind-score-x').locator('button').nth(3).click();
@@ -221,6 +224,7 @@ localPlayer(async (page,file)=>{
     assert.equal(await q('variant').inputValue(),'1');
     // No live result or retained preview pixels on this fresh page. Wait for
     // actual controls as each picture becomes available, never a fixed delay.
+    await q('tab-ratings').click();
     await q('blind-open').click();
     const blind=q('blind-review');
     await blind.waitFor();
@@ -331,6 +335,7 @@ localPlayer(async (page,file)=>{
         for (const id of ['delivery-save','delivery-media']) assert(await q(id).isDisabled(),id);
     };
     const openDelivery=async()=>{
+        await q('tab-report').click();
         await q('delivery-open').click();
         await delivery.waitFor();
         assert(await delivery.evaluate(el=>el.matches(':modal')));

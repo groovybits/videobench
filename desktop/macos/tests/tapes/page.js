@@ -56,6 +56,7 @@ async function checkPair(index) {
 }
 async function blindReview() {
     const enabled=id=>el(id) && !el(id).disabled && el(id).getClientRects().length;
+    el('tab-ratings').click();
     await wait(()=>enabled('blind-open'),'blind review unavailable on reopened tape');
     el('blind-open').click();
     await wait(()=>el('blind-review')?.open,'open blind review');
@@ -82,6 +83,7 @@ async function blindReview() {
         el('blind-results').getClientRects().length,'both identities after reveal');
     el('blind-close').click();
     await wait(()=>!dialog.open,'close blind review');
+    el('tab-report').click();
     await wait(()=>enabled('delivery-open'),'export review unavailable');
     el('delivery-open').click();
     await wait(()=>el('delivery-view').open &&

@@ -1,10 +1,10 @@
 # Perception Studio · Release roadmap
 
-**Perception Studio 0.6.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Perception Studio 0.7.0 candidate** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.6.16](CHANGELOG.md#videobench-0616--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+**[VideoBench 0.7.0](CHANGELOG.md#perception-studio-070)** · Compare an original and an encode. Read measurements in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
 
 ## Road to 1.0.0
 
@@ -14,16 +14,16 @@ Start from each of the four GitHub project pages. A new reader should be able to
 
 ### Now to 0.7.0
 
-**Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.16 and the corresponding Mac source builds 22.16. The next suite milestone is 0.7.0.
+**Release preparation** · The 0.7.0 candidate pairs the shared web player with Mac build 23.0. The previous releases were suite 0.6.0, player 0.6.16 and Mac build 22.16.
 
-**What ships in 0.7.0** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
+**Goal** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
 
-**Today** · Step 4 of 5 is in progress. [Reopen audio](tools/QUEUE-TAPE.md#reopen-saved-audio-in-the-development-build), [compare saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) and [check a replay](tools/QUEUE-TAPE.md#check-a-replay). In a recovery test one worker restarted its interrupted job while the other kept its result. Both reviews reopened in an empty library from MinIO. The remaining checks cover the source program and independent permissions for each outlet. The 0.6 field count stays at 11 of 12 and measures a different set of workflows.
+**Step 5 of 5** · Verify the coordinated builds before publication. [Reopen audio](tools/QUEUE-TAPE.md#reopen-saved-audio), [compare saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) and [check a replay](tools/QUEUE-TAPE.md#check-a-replay). Include a restored source tape, its reviewed program copy and both queue renditions.
 
 1. **Restore the full comparison.** Reopen the right program, video and audio tracks, time range and graphs for each revision. Keep audio levels, sync, picture, packet timing, ratings and offline VMAF together. Keep packet readings with the correct program and revision.
 2. **Compare two saved revisions.** Show both recipes and their results side by side. Return to the selected excerpt, picture and metric. Label uncertain pairs and capture gaps separately. Keep unpaired pictures visible and unscored.
 3. **Make the recipe repeatable.** Start with H.264 or a delivery preset. Show where the job will run and which options that encoder supports. Rerun one saved recipe from the player, command line or worker queue. Compare the requested settings with the actual file.
-4. **Restore the library somewhere new.** Make local and MinIO setup clear. Run two variants on two workers, interrupt one and resume it. Restore both reviews in an empty library. Check media identity, selected programs, ratings and separate broadcast, live and on-demand rights.
+4. **Restore the library somewhere new.** Run two variants on two workers, interrupt one and resume it. Restore both reviews in an empty library. Verify media identity, selected programs, ratings and separate broadcast, live, catch-up and on-demand decisions.
 5. **Verify and publish 0.7.0.** Repeat that workflow on the web, Mac and command line. Check the container builds, downloads, Homebrew packages and Rust crates against one release manifest. Publish the four projects together and verify the live pages.
 
 **After this release** · Check frame correspondence on fixed maps, then work on adaptive delivery in 0.8.0. The full [encoding plan](ENCODER-PLAN.md) covers options by topic.
@@ -63,8 +63,8 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 | [0.6.0 · Field testing](#06--field-testing-and-everyday-reliability) | Compare recordings, inspect gaps, keep the selected program and sound, and recover interrupted capture and encoding jobs. |
 | [0.7.0 · Encoder controls and TapeDeck history](https://ensomnia.net/lab/roadmap/#tapedeck-history) | Compare saved revisions, check the source, program, timing, models and settings, replay a recipe locally or on workers and restore the experiment in a fresh library. |
 | [Frame alignment · after 0.7.0, before 0.8.0](https://ensomnia.net/lab/roadmap/#alignment-parity) | Target 100% of the expected frame pairs on a fixed set of mapped comparisons, with zero incorrect pairs and no loss of verified pairs. Preserve real gaps and report uncertainty separately. |
-| [0.8.0 · Broadcast and social exports](https://ensomnia.net/lab/roadmap/#ts-hls) | Convert a selected service to HLS and back. Compare clocks, pictures, audio, captions, SCTE-35 cues and metadata. Report anything lost or unsupported. Render a short A/B wipe and restore settings from a shared recipe. |
-| [0.9.0 · Station rehearsal](https://ensomnia.net/lab/roadmap/#station) | Schedule and record a program, preroll, break, spot, slate and live return in isolation. Test standby switching and recovery. Compare the recording and as-run log with the schedule. |
+| [0.8.0 · Capture and exports](#camera-and-screen-inputs-in-080) | Record a local clip from either tuner. Convert a selected service to HLS and back. Check clocks, pictures, audio, captions, SCTE-35 cues and metadata. Render a short A/B wipe. |
+| [0.9.0 · Private playout](https://ensomnia.net/lab/roadmap/#station) | Rehearse a schedule on isolated outputs. Test preroll, breaks, spots, slates, live return, standby switching and recovery. Compare the recording and as-run log with the schedule. |
 | [1.0.0 · Installation and recovery](https://ensomnia.net/lab/roadmap/#release-1-0) | Repeat key tasks after a clean install, upgrade, rollback and restore. Check accessibility, privacy, operator guides and the four projects across GitHub, web, Mac, containers, Homebrew and crates.io. |
 
 **11 of 12 field workflows checked.** The conversation test still needs documented dialogue with a known missing frame. SRT restart and quiet-sample retention passed separately in the published images. One combined restart with a quiet input timed out under AMD64 emulation. See the [field results](https://ensomnia.net/lab/roadmap/#field-tests).
@@ -77,16 +77,16 @@ Check both the standalone matcher and the FFmpeg filter against known picture ID
 
 ### Start with the next export
 
-In VideoBench open **Encode** below the tapes in **Source decks** and select **Broadcast & streaming**. For an H.264 or HEVC variant sweep, choose **Quick copy → Plan an FFmpeg recipe** in the browser. Check the destination before you start. A recipe describes settings. A compatible FFmpeg installation makes the file. The Mac app can start delivery encodes from the form. [Find current controls and planned options](ENCODER-PLAN.md).
+In **Encode**, start with **Smaller file**, **Balanced** or **Fine detail**. Open **Advanced settings · Broadcast & streaming** for more formats. [Check the output](ENCODER-PLAN.md#delivery-editor) before choosing **Encode to B** or **Replace B**. For an H.264 or HEVC sweep in the browser, choose **Export an FFmpeg recipe instead of encoding here**.
 
-1. **0.7.0** brings the encoder, its worker settings and experiment history together. Keep every revision and variant tied to its media, cue points, selected service, settings and measured results. Restore full charts and individual offline scores in a new library. Let people skip uncertain pictures during playback and return to the same evidence for review.
+1. **0.7.0** keeps each review tied to its media, cues, settings and available readings. Check where the encode will run, then compare the finished file with the recipe. Restore each review separately and keep unpaired pictures unscored.
 2. **0.8.0 goals** · Add delivery profiles for social video and broadcast. Preview crop, sound, captions and size. Prepare an A/B wipe for Facebook, LinkedIn, YouTube, Instagram or X with an optional AI draft. Review and approve before sharing. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.
 3. **0.9.0** rehearses the full trip from a recording to a private draft, including account choice, audience, confirmation, cancellation and retry. Rehearse timed playout, recording and standby switching separately on isolated endpoints.
 4. **1.0.0** requires a newcomer to finish and reopen an export and an operator to sustain playout through realistic faults. Verify the as-run log, drift, dropped service, alarms, access control, independent backup, restore and rollback. Document the tested capacity of each configuration.
 
 ### Camera and screen inputs in 0.8.0
 
-Choose **Camera** or **Share screen** from either deck’s tuner. Plan for phone front and rear cameras, desktop webcams in the browser and standalone app, and screen, window or tab capture wherever the host allows it. Show the active source, optional microphone or supported system audio, a preview and a clear stop button. Ask for permission only when the user starts capture. Handle denied access, device changes and a stopped share without losing the other deck. Keep samples local and make stopped recordings available for offline comparison and VMAF. Test with generated tracks and simulated devices. Verify sustained operation and cleanup for 1.0.0.
+**Planned for either tuner, A or B.** Choose a front or rear phone camera, a webcam in the browser or Mac app, or a screen, window or tab where supported. Ask for access only when selected. Preview with optional microphone or available system audio, then record a local clip for comparison or offline VMAF. Stopping should release the device. Test denied access, switching cameras, interrupted sharing and long sessions.
 
 ### Sharing a comparison in 0.8.0
 
@@ -100,7 +100,7 @@ Imagine a show premiering at 8 pm. The station sends the same approved version t
 
 | Target | What to build | How to demonstrate it |
 | --- | --- | --- |
-| **0.7.0** | Give each title, episode, tape revision and rendition a stable ID. Attach the approved program, audio tracks, captions, art, quality review and release rules. Record separate broadcast, live streaming, catch-up and on-demand rights. | Save two cuts with different rights. Reopen the exact approved cut and its settings. A draft or missing grant cannot go public. |
+| **0.7.0** | Associate each reviewed encode with a title, episode and the reviewed source copy. Record separate decisions for broadcast, live streaming, catch-up and on-demand viewing. | Restore both tapes, import decisions and verify each link. Check that drafts and missing grants fail the requested outlet check. These local checks do not control live delivery. |
 | **0.8.0** | Send the same program to MPEG-TS and adaptive HLS together. Keep unrelated services separate. Verify clocks, keyframes, audio, captions, ad markers and metadata. | Play a selected program through both paths. Switch rendition while monitoring the broadcast output. Recover each independently. |
 | **0.9.0** | Schedule a premiere, repeats, catch-up and expiry with explicit time zones. Preview eligibility by viewer, channel, region and time. Route a blackout slate or substitute independently per output. | Rehearse a restricted segment, a schedule correction and an expired grant. Check both recordings against the as-run log and verify the online schedule after restart. |
 | **1.0.0** | Prove simultaneous station and streaming operation under load. Verify access enforcement on the origin and recheck permission when playback renews. | Interrupt one destination, restart the scheduler and restore the library. Verify continuity on the other output, no duplicate events and no unauthorized access to restricted files. |

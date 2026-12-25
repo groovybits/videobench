@@ -65,7 +65,9 @@ run(async ({p,click,text,requests}) => {
   await p.evaluate(()=>{window.smoothOps.labels=[];});
   await p.locator('#tab-report').press('ArrowRight');
   const afterArrow = await selected();
-  assert.equal(afterArrow,'tab-gsi');
+  assert.equal(afterArrow,'tab-ratings');
+  await p.locator('#tab-ratings').press('ArrowRight');
+  assert.equal(await selected(),'tab-gsi');
   await p.locator('#tab-gsi').press('ArrowRight');
   await p.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const refreshed = await p.evaluate(clock => {

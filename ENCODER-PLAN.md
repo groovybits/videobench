@@ -1,12 +1,12 @@
 # Perception Studio · Encoding controls through 1.0.0
 
-Pick a source, choose an output and see what will change before pressing **Encode**. Start with a delivery profile, adjust individual tracks or search the FFmpeg options supported by the selected worker. Save the settings with the output and its measurements so someone else can repeat the experiment.
+Load the original in A. Choose a preset in **Encode**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
-This is a plan. The baseline is [VideoBench 0.6.0](https://github.com/groovybits/videobench/tree/25c58f69dce6e4c51f18303f63c61703f0ff0997). Paths below start at the VideoBench repository root. The milestones follow [the suite roadmap](https://ensomnia.net/lab/roadmap/#road-to-1-0).
+The **0.7.0 release candidate** combines presets and delivery settings in one editor. See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
 
 ## Delivery editor
 
-VideoBench 0.6.16 starts new quick copies with balanced H.264. It puts **Quick copy** and **Broadcast & streaming** at the top of **Encode**. Start with any of 13 delivery presets. Open the sections below the picture format to adjust tracks, timing and output. The fields follow the selected container and codec.
+Start with **Smaller file**, **Balanced** or **Fine detail**. For a different output, open **Advanced settings · Broadcast & streaming**. Choose one of 13 delivery presets or change a field. Collapsing the panel keeps the selected settings. Pick a simple preset to switch back.
 
 | Choose | Adjust |
 | --- | --- |
@@ -16,9 +16,14 @@ VideoBench 0.6.16 starts new quick copies with balanced H.264. It puts **Quick c
 | Audio | Select track, AAC, AC-3, MP2, PCM, Opus or mute. Choose sample rate and channels. The first audio track is optional by default. |
 | MPEG-TS or HLS | Set the service ID, video and audio PIDs and TS mux rate. For HLS, choose segment duration. AVC creates TS segments and HEVC creates fragmented MP4. |
 
-**Mac.** Install a recent Homebrew FFmpeg with the requested encoders. Select a local MP4 or MOV on A, or a lossless MP4 copy of a selected program. Choose **Encode to folder…** and select the destination. VideoBench writes into a fresh directory and publishes it after encoding. Converted preview files and a raw multiplex are ineligible. Delivery creates a file or playlist on disk. Use Quick copy for a comparison loaded into B.
+**Mac** · Use a recent Homebrew FFmpeg with the requested encoders. Select a local MP4 or MOV on A, including a lossless program copy. Converted transport previews and raw multiplexes are ineligible.
 
-**Web.** Choose **Copy command** or **Save command**. Run it in a new empty directory with a recent FFmpeg build that supports the chosen encoders and the scale filter’s `reset_sar` option. Replace `input.mov` with the quoted path to your source. Use a separate directory for every HLS run so a new segment cannot overwrite an earlier one. The player never uploads your tape. **Expert → Edit FFmpeg command** allows terminal-only changes. The Mac renderer uses validated form settings and never executes edited text.
+- **Encode to B** becomes **Replace B** when B already has a clip. Choose progressive or deinterlaced MP4 or MOV with H.264 (8-bit 4:2:0), HEVC (8- or 10-bit 4:2:0) or ProRes in MOV. Use AAC, no audio or PCM in MOV. The Mac and player check the first picture before replacing B. A trim cues A at the chosen trim start and B at zero.
+- **Encode to folder…** writes a fresh directory and leaves B alone. Use it for copies over 48 MiB, incompatible playback formats, interlaced output or playlists.
+
+**Browser** · **Encode to B · Quick copy** uses the entire clip. Choose progressive H.264 MP4, 8-bit 4:2:0, an explicit size and a target of 100–20,000 kb/s. The browser uses that size and rate, keeps source timing and can copy compatible AAC. FFmpeg frame rate, GOP, profile, buffer and scaling options do not carry over.
+
+**Full FFmpeg command** · Choose **Copy command** or **Save command**. Run it in a new empty directory with a recent FFmpeg build that supports the selected encoders and the scale filter’s `reset_sar` option. Replace `input.mov` with the quoted source path. In the browser, choose **Load finished file into B…** for a compatible movie and check its cues. Manual command edits apply only in a terminal. Restore the command before encoding from the controls.
 
 **Limits.** HLS creates a single on-demand rendition. MPEG-TS creates one service. These settings do not preserve a complete multiplex, captions, cue messages or secondary audio tracks. Color tags describe the signal. They do not perform HDR tone mapping or a gamut conversion. ProRes 4444 can report 12-bit output from a 10-bit input. Confirm the delivery specification and inspect the actual output before broadcasting.
 
@@ -26,7 +31,7 @@ Run `node tests/ui/delivery-args.cjs` to check generated encodes with FFprobe an
 
 ## H.264 and HEVC experiment recipes
 
-In **Source decks**, open **Encode → Quick copy** below the tapes and choose **Plan an FFmpeg recipe** in a browser. Adjust up to six renditions in the same panel. Review the destination and output summary. A browser recipe can be exported for a worker. Choose a browser copy for a supported quick encode on this device.
+In a browser, open **Encode** and check **Export an FFmpeg recipe instead of encoding here**. Adjust up to six variants. Choose **Export settings** to save a recipe for the Mac, command line or worker. This action keeps the source on your device.
 
 On a worker, run `python3 -IB tools/variant-queue.py capabilities` to see the local encoder and pixel format choices. Verify each worker on its own machine. An advertised format still needs an actual encode and readback with your delivery settings.
 
@@ -54,9 +59,9 @@ For a complete comparison, repeat the first command without `--dry-run`. Replay 
 
 ## 0.7.0 · Recipes, FFmpeg options and TapeDeck history
 
-**In development** — browser tape saves can identify the selected program and video PID separately from the analyzer focus. They retain fingerprints for the selected playback file and original transport, plus a deck cue. Only the selected video bytes are saved. Retain the original recording for other services, audio and packet timing. Portable review folders still require MP4, MOV or WebM. This work does not add a native TS exchange format.
+**In the candidate** · [Compare saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) and [check a replay](tools/QUEUE-TAPE.md#check-a-replay). Keep the original transport recording for other programs and packet evidence. Native TapeDeck can verify each rendition against a reviewed program copy after a restore.
 
-**Planned** — show **Profile**, **Tracks**, **Expert options** and **Review** in the same editor. The browser, Mac, CLI and worker should read the same versioned recipe. Show the actual processing destination before any file transfer. A browser-only session should show why an FFmpeg option needs an authorized worker and offer recipe export.
+**Further work** · Extend recipe support across the browser, Mac, CLI and queue. Explain which settings need an external encoder and show the destination before any transfer.
 
 1. **Discover the actual backend.** Record its FFmpeg version and configuration. Enumerate encoders, decoders, filters, muxers, protocols, hardware accelerators and their options. Cache by build and device. Check a short encode on the target before promising hardware support.
 2. **Make controls searchable.** Index global, input, stream, filter, codec and muxer options. Show type, unit, default, range, scope and conflicts. Label unavailable, read-only and restricted options with the reason. Give expert users the exact FFmpeg spelling and a redacted command preview. Validate typed arguments before execution. Keep paths, credentials, network access and untrusted filter expressions under worker control.
@@ -90,7 +95,7 @@ ffprobe -v error -show_format -show_programs -show_streams -of json master.mp4
 
 ## 0.8.0 · Broadcast and streaming delivery
 
-Today the delivery editor can produce a single HLS rendition or one MPEG-TS service. Comparing two existing HLS variants in VideoBench does not create an adaptive stream. The next delivery work covers an aligned ladder, HLS and DASH validation, and checks for compatible CMAF segments where the chosen outputs allow them. Check continuity and service identity independently on each output.
+Add [phone cameras, webcams and screen recording on either tuner](ROADMAP.md#camera-and-screen-inputs-in-080) for local clips. Extend single-rendition HLS and single-service MPEG-TS output to aligned adaptive delivery. Check HLS and DASH playback, rendition switches and clock continuity.
 
 Build profiles for a single service, a multiplex and adaptive HLS. Keep separate services distinct. A set of bitrate variants represents the same program. Preserve language choices, accessible audio and captions. Configure TS service IDs, PMT and elementary PIDs, PCR source and repetition, PSI intervals, mux rate and stuffing. For HLS expose rendition ladders, aligned random access points, segment time, TS or fragmented MP4 segments, alternate tracks, cue mapping and discontinuities.
 

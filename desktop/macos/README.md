@@ -4,7 +4,7 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
-**VideoBench 0.6.16 · Mac build 22.16** · [Live tuner](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
+**VideoBench 0.7.0 · Mac build 23.0** · [Live tuner](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
 
 After comparing clips, choose **LLM AI 🧠 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 
@@ -148,7 +148,7 @@ Open **Report → Check export** on a pair to compare destination requirements, 
 
 In **Picture → Edit reference A**, preview an edit, approve or undo each operation and export a decision list. The monitor plays a silent preview. Use the [local renderer](../../EXPERIMENTS.md#render-an-approved-list-locally) from the checkout for a supported master with sound.
 
-After measuring both copies or reopening a measured pair, choose **Report → Compare blind**. Rate X and Y, repeat, then reveal both identities. [Save the review](../../EXPERIMENTS.md#compare-blind) to keep notes outside the measurement report. New paired jobs retain the elapsed FFmpeg time. Earlier tapes can leave it unknown.
+After measuring both copies or reopening a measured pair, choose **Ratings → Compare blind**. Rate X and Y, repeat, then reveal both identities. [Save the review](../../EXPERIMENTS.md#compare-blind) to keep notes outside the measurement report. New paired jobs retain the elapsed FFmpeg time. Earlier tapes can leave it unknown.
 
 [Save a two-encode run](../../EXPERIMENTS.md#keep-both-encodes-in-tapedeck) from **TapeDeck → Save both encodes…**. Choose a private folder with space for all three files. This action is available for a verified two-copy job created in the player or a reopened two-copy tape. **Open local tape** checks the files before loading both slots in a new window. To make a new branch, change the cue, compare again and save to another tape. Earlier builds can still read ordinary active-only tapes.
 
