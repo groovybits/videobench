@@ -2,7 +2,7 @@
 
 [Install the suite](INSTALL.md) · [Update a container and check saved work](INSTALL.md#upgrade-the-player-and-reopen-an-experiment)
 
-**Suite 0.9.0.** The [manifest](suite.json) pins FrameAlign 0.9.0, FFmpeg PHAlign 0.9.0 and [native TapeDeck 0.9.0](https://github.com/groovybits/tapedeck/tree/e8544dcaf04afdc8bd14fa01b80012889cb44e7b). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0) for available builds. For rollback use the [0.5.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0).
+**Suite 1.0.0.** The [manifest](suite.json) pins FrameAlign 1.0.0, FFmpeg PHAlign 1.0.0 and [native TapeDeck 1.0.0](https://github.com/groovybits/tapedeck/tree/b3c9f8be10ff64fcb6a5943a266325a5ca738137). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0) for available builds. For rollback use the [0.5.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0).
 
 Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and choose **Test Signals → Quick test card → Run reel** and check that the moving test card yields **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Analyze** for shared footage. See [the playback guide](PLAYER.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local media stays on the device. If you save tapes or results, the browser keeps them in this profile for this address.
 
@@ -16,21 +16,21 @@ Use the deck file picker to [open a local AV1 MP4](desktop/macos/README.md#open-
 
 ### Docker or Podman
 
-Use the [0.9.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [1.0.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.9.0
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.0.0
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:0.9.0
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.0.0
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The image is prepared when the suite manifest changes. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v0.9.0/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v1.0.0/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -46,7 +46,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v0.9.0.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/archive/refs/tags/suite-v1.0.0.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
@@ -86,7 +86,7 @@ Open `arrivals.html` and drop the JSONL file onto it. Raw arrival spacing is ava
 
 [Install TapeDeck](INSTALL.md#optional-offline-tapedeck-storage) to copy a recording into a private library. The native CLI can also [import finished worker runs](tools/QUEUE-TAPE.md#open-in-native-tapedeck). Local storage needs no cloud account.
 
-For an optional backup, follow the [MinIO and S3 guide](https://github.com/groovybits/tapedeck/blob/suite-v0.9.0/docs/native-storage.md). The development MinIO service listens on loopback and keeps its own named volume. Create a private bucket, configure dedicated credentials and use `tapedeck save` for each tape ID. An interrupted save can resume with the same ID and prefix. Use `tapedeck restore` in a separate library and verify it before relying on the copy. Stop the service explicitly when finished.
+For an optional backup, follow the [MinIO and S3 guide](https://github.com/groovybits/tapedeck/blob/suite-v1.0.0/docs/native-storage.md). The development MinIO service listens on loopback and keeps its own named volume. Create a private bucket, configure dedicated credentials and use `tapedeck save` for each tape ID. An interrupted save can resume with the same ID and prefix. Use `tapedeck restore` in a separate library and verify it before relying on the copy. Stop the service explicitly when finished.
 
 ## Set the queue size
 

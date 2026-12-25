@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## Perception Studio 1.0.0
+
+- Bring the seven 0.9.1–0.9.7 updates together. Check a recording, compare it with the original, review uncertain pictures and reopen a saved experiment. [Read the release notes](RELEASE-NOTES.md).
+
 ## VideoBench 0.9.7 · Perception Studio 0.9.0
 
 - Check the downloaded source, checksums, Compose file and release manifest against the same commit before promoting a container.

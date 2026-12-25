@@ -2,7 +2,7 @@
 
 Load the original in A. Choose a preset in **Record**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
-**VideoBench 0.9.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
+**VideoBench 1.0.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
 
 ## Delivery editor
 
@@ -123,7 +123,7 @@ ffprobe -v error -show_format -show_programs -show_streams -of json master.mp4
 
 **Demonstration** — edit and save a recipe, produce two variants, compare a changed revision, replay on a second worker and restore in a clean library. Show one deliberately unsupported setting and one observed mismatch. Preserve the original recipe and explain both failures.
 
-## 0.9.0 · Broadcast and streaming delivery
+## 1.0.0 · File delivery and future streaming work
 
 **Available from source** · [Package a completed queue or sweep](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) as adaptive HLS VOD and a continuous MPEG-TS file per rendition. The CLI and worker image check H.264 and optional AAC packet times before writing the master. Keep the original MP4s for review.
 
@@ -133,7 +133,7 @@ Build profiles for a single service, a multiplex and adaptive HLS. Keep separate
 
 **Demonstration** — send a selected program from a generated multiplex through multi-rendition HLS and back to TS. Validate playlists, segments and switches. Compare the recovered service with the original using `transport/COMPARE.md`, `transport/CAPTIONS.md`, `transport/CUES.md` and `transport/SEI.md`. Report clock changes, field order, missing channels, cue shifts and metadata loss. Distinguish recorded PCR spacing from measured packet arrival time.
 
-## 0.9.0 · Station rehearsal
+## After 1.0.0 · Station rehearsal
 
 Apply approved profiles to a private schedule with preroll, program, break, spot, slate and live return. Exercise primary and standby inputs, encoder failure, recording and recovery on isolated endpoints. Show input timing, buffer pressure, encoder speed, discontinuities and any checks skipped to sustain real time. Reserve full quality scoring for the recording.
 

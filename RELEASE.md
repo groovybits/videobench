@@ -1,29 +1,29 @@
-# Perception Studio · 0.9.0
+# Perception Studio · 1.0.0
 
-**Release build** · Reproduce the browser player and Mac build 25.0 from the same clean `suite-v0.9.0` checkout. Run `export VIDEOBENCH_REVISION="$(git rev-parse HEAD)"` before staging and verifying. The player badge adds the first eight characters of that commit to `0.9.0`. Reserve `tools/bump_player.py` for subsequent player updates.
+**Release build** · Reproduce the browser player and Mac build 26.0 from the same clean `suite-v1.0.0` checkout. Run `export VIDEOBENCH_REVISION="$(git rev-parse HEAD)"` before staging and verifying. The player badge adds the first eight characters of that commit to `1.0.0`. Reserve `tools/bump_player.py` for subsequent player updates.
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
 **[Roadmap to 1.0.0](ROADMAP.md#road-to-100)** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
-[Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 25.0](https://github.com/groovybits/videobench/blob/suite-v0.9.0/desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
+[Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 26.0](https://github.com/groovybits/videobench/blob/suite-v1.0.0/desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [0.4 native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
 
-**Suite 0.9.0.** The [manifest](suite.json) pins FrameAlign 0.9.0, FFmpeg PHAlign 0.9.0 and [native TapeDeck 0.9.0](https://github.com/groovybits/tapedeck/tree/e8544dcaf04afdc8bd14fa01b80012889cb44e7b). The WebAssembly matcher uses the same FrameAlign revision as the native build. The [published release](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0) includes the source ZIP, checksums, manifest and Compose file. [Downloads](https://ensomnia.net/lab/#downloads) links to the web player, container and command-line tools. The Mac app is available as source and the iOS target is a development project.
+**Suite 1.0.0.** The [manifest](suite.json) pins FrameAlign 1.0.0, FFmpeg PHAlign 1.0.0 and [native TapeDeck 1.0.0](https://github.com/groovybits/tapedeck/tree/b3c9f8be10ff64fcb6a5943a266325a5ca738137). The WebAssembly matcher uses the same FrameAlign revision as the native build. The [published release](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0) includes the source ZIP, checksums, manifest and Compose file. [Downloads](https://ensomnia.net/lab/#downloads) links to the web player, container and command-line tools. The Mac app is available as source and the iOS target is a development project.
 
 For [rollback](INSTALL.md#upgrade-the-player-and-reopen-an-experiment), keep the [0.8.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.8.0), your previous Mac bundle and independent tape backups.
 
 [Install and recover](INSTALL.md) · [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-All four projects published `suite-v0.9.0`. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing the coordinated suite archive. Native package versions below identify the source builds. Use the pinned sources to reproduce the release checks. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+All four projects use `suite-v1.0.0`. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing the coordinated suite archive. Native package versions below identify the source builds. Use the pinned sources to reproduce the release checks. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v0.9.0) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 0.9.0](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v0.9.0) | Rust CLI and library, source version `0.9.0` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.9.0) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `0.9.0` |
-| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v0.9.0) | Version 0.9.0, local Rust library, review exchange and optional remote storage |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v1.0.0) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 1.0.0](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v1.0.0) | Rust CLI and library, source version `1.0.0` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v1.0.0) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `1.0.0` |
+| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v1.0.0) | Version 1.0.0, local Rust library, review exchange and optional remote storage |
 
 ## Recover pairs in completed files
 
@@ -53,7 +53,7 @@ For long recordings, begin with a short aligned excerpt. A 1280 × 720 input fit
 
 When three consecutive accepted picture pairs establish two intervals at the same 1:2 or 2:1 rate, the native regional pass can now check unfilled positions inside those intervals. For example, three confirmed pairs at A0/B0, A4/B2 and A8/B4 suggest looking at A2/B1 and A6/B3. Each proposal must pass picture checks before the tools emit a new pair.
 
-The [shared Rust implementation](https://github.com/groovybits/framealign/blob/0e2e001a548ebdace6b487485e00451835781580/CRATE.md#filling-gaps-at-double-or-half-rate) checks both neighboring pictures on each input. At least five of nine moving regions must agree, together with the whole picture and color checks. Shared black side bars can change where the regions fall. Both FFmpeg outputs retain their original pixels. An added pair cannot authorize another search.
+The [shared Rust implementation](https://github.com/groovybits/framealign/blob/ba79add4e26a5fa19a3947df899ec19426a8e441/CRATE.md#filling-gaps-at-double-or-half-rate) checks both neighboring pictures on each input. At least five of nine moving regions must agree, together with the whole picture and color checks. Shared black side bars can change where the regions fall. Both FFmpeg outputs retain their original pixels. An added pair cannot authorize another search.
 
 Use the commands above on completed inputs of at most 256 pictures each. Irregular timing or a disagreement between elapsed times can prevent recovery. This extra check uses decoded pictures in the Rust CLI and the Rust-backed FFmpeg filter. The browser uses thumbnails and the separate C filter retains its existing behavior.
 
@@ -95,7 +95,7 @@ On the tools page, **Filters** includes the FFmpeg command for an audio-assisted
 
 ## Verification scope
 
-**0.9.0 checks** · Compare a saved pair and gap, [reopen the audio](tools/QUEUE-TAPE.md#reopen-saved-audio) and [check the replay](tools/QUEUE-TAPE.md#check-a-replay). Interrupt one of two workers and resume it. Restore the source tape and both reviewed encodes in a fresh library. Verify each source link and separately imported outlet decision. A local eligibility check does not enforce viewer access.
+**1.0.0 checks** · Compare a saved pair and gap, [reopen the audio](tools/QUEUE-TAPE.md#reopen-saved-audio) and [check the replay](tools/QUEUE-TAPE.md#check-a-replay). Interrupt one of two workers and resume it. Restore the source tape and both reviewed encodes in a fresh library. Verify each source link and separately imported outlet decision. A local eligibility check does not enforce viewer access.
 
 The earlier benchmark results below describe their named versions.
 
@@ -145,7 +145,7 @@ For the native frame tests, [repeat the 386 comparisons](https://github.com/groo
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. Run the checks as an ordinary user. The commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v0.9.0
+tag=suite-v1.0.0
 for repo in videobench framealign ffmpeg-phalign tapedeck
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
