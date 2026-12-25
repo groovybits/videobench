@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-aBGhQYfTpgCAfpYFZavU6owP+xVkH/QNP5HIzFqVeWA='; style-src 'sha256-GuGuLzU3SAqYv0IwoMulrCeyjqrYugWYByhzYuz2gDY='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-n9fPuK8JMVzvtZZWihAjqOSK3P9UWvBPI6XVRvd80CY='; style-src 'sha256-r2eXyA2ovzsXczGzPkNJfd+gqouZ84Yc7bW3iPclz1A='">
 <title>Share a comparison · VideoBench · Ensomnia Labs</title>
 <meta name="description" content="Turn a VideoBench CSV into a picture timing chart, a PNG and a post you can share. Try the built-in example. Your video stays on your device.">
 <link rel="canonical" href="https://ensomnia.net/lab/share/">
@@ -44,7 +44,7 @@ button:disabled{opacity:.5;cursor:default}
 :focus-visible,.file:focus-within{outline:3px solid #86d4ff;outline-offset:4px}
 #source{margin:22px 0 26px}
 #clip-help{margin-top:14px}
-#clip-help summary{cursor:pointer;color:var(--mint);font-weight:650}
+#clip-help summary,#writer summary{cursor:pointer;color:var(--mint);font-weight:650}
 #clip-help p{margin:8px 0 0;max-width:72ch}
 .file{position:relative}
 #csv{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
@@ -55,6 +55,9 @@ canvas{width:100%;height:auto;display:block;border-radius:14px;border:1px solid 
 #editor{padding:21px;background:#0f2024;border:1px solid var(--line);border-radius:14px;min-width:0}
 input[type=url],textarea{padding:12px;width:100%;background:#071418;line-height:1.45;display:block;margin:8px 0}
 textarea{resize:vertical;min-height:120px;overflow-wrap:anywhere}
+#writer p{margin:8px 0}
+#writerFacts{color:var(--paper)}
+#writerPreview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:16em;overflow:auto;padding:10px;background:var(--ink)}
 input[type=checkbox]{accent-color:var(--mint);width:18px;height:18px;flex:none;margin:0}
 .check{display:flex;align-items:center;gap:9px;margin:12px 0}
 small,.fine{font-size:14px;color:var(--muted);display:block;line-height:1.5}
@@ -128,6 +131,18 @@ footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
       <h2><label for="post">Edit your post</label></h2>
       <textarea id="post" aria-describedby="postError" rows="6" maxlength="5000" autocomplete="off" spellcheck="false"></textarea>
       <p id="postError" role="alert" hidden>Use the Media link field for a viewing URL. Keep the generated link lines intact or remove them with the controls below.</p>
+      <details id="writer">
+        <summary>Writing help · optional</summary>
+        <p class="fine">Ask your browser’s on-device AI for an opening question. It gets only these measurements, never your draft, links or files. No downloads.</p>
+        <p id="writerFacts" class="fine"></p>
+        <p id="writerStatus" class="fine" role="status"></p>
+        <p id="writerPreview" tabindex="0" aria-describedby="writerStatus" hidden></p>
+        <div class="actions">
+          <button id="suggest" aria-describedby="writerFacts">Suggest a question</button>
+          <button id="applySuggestion" hidden>Use this draft</button>
+          <button id="dismissSuggestion" hidden>Dismiss</button>
+        </div>
+      </details>
       <div id="options">
         <label class="check"><input type="checkbox" id="includeResult"> Include the result link</label>
         <label class="check"><input type="checkbox" id="recreate"> Add steps to repeat in VideoBench</label>
@@ -242,6 +257,9 @@ function warningLines(f) {
 const ms = us => (us > 0 ? '+' : '') + us/1000;
 const range = d => (d.lo === d.hi ? ms(d.lo) : ms(d.lo) + ' to ' + ms(d.hi)) + ' ms';
 const pairs = d => d.count + ' matched preview pair' + (d.count === 1 ? '' : 's');
+const timing = d => pairs(d) + '. B minus A clock range ' + range(d) + '.';
+const postFacts = d => [timing(d) + ' Unpaired pictures excluded.', warningLines(d.flags).join(' · ')].filter(Boolean);
+const writerFacts = d => pairs(d) + '. B minus A minimum ' + ms(d.lo) + ' ms, maximum ' + ms(d.hi) + ' ms.';
 
 function paint(d) {
     const c = $('card').getContext('2d');
@@ -316,6 +334,9 @@ function clearFeedback() {
 function reset(readOnly) {
     generation++;
     active = null;
+    clearWriter();
+    $('writer').open = false;
+    $('writerFacts').textContent = '';
     $('download').removeAttribute('href');
     clearFeedback();
     previousLinks = [];
@@ -340,15 +361,14 @@ function display(d, readOnly=false) {
     active = d;
     const demo = d === example;
     $('name').textContent = readOnly ? 'Shared result' : demo ? 'Example · Quick test card' : 'Your comparison';
-    const summary = pairs(d) + '. B minus A clock range ' + range(d) + '.';
     const warning = warningLines(d.flags).join(' · ');
-    $('summary').textContent = summary + (demo ? ' After pair 9, B shifts from 0 to -125 ms.' :
+    $('summary').textContent = timing(d) + (demo ? ' After pair 9, B shifts from 0 to -125 ms.' :
         d.count <= 24 ? ' Each dot represents one pair.' : ' Each dot averages one of 24 consecutive groups.');
     $('warnings').hidden = !warning;
     $('warnings').textContent = warning;
     if (!readOnly) {
-        $('post').value = (demo ? 'VideoBench Quick test card' : 'VideoBench comparison') + '\n' +
-            summary + ' Unpaired pictures excluded.' + (warning ? '\n'+warning : '');
+        $('writerFacts').textContent = writerFacts(d);
+        $('post').value = [demo ? 'VideoBench Quick test card' : 'VideoBench comparison', ...postFacts(d)].join('\n');
         $('recreate').checked = demo;
         updatePost();
     }
@@ -438,6 +458,7 @@ function validatePost(links = draftLinks()) {
 }
 function updatePost() {
     if (!active || $('editor').hidden) return;
+    clearWriter();
     clearFeedback();
     const body = $('post').value.split('\n').filter(line=>!previousLinks.includes(line)).join('\n').trimEnd();
     previousLinks = draftLinks();
@@ -446,9 +467,95 @@ function updatePost() {
 }
 $('media').oninput = $('includeResult').onchange = $('recreate').onchange = updatePost;
 $('post').oninput = () => {
+    clearWriter();
     clearFeedback();
     validatePost();
 };
+
+// Only an explicit request reaches the browser model. Never interpolate
+// editor text, generated links, CSV rows or file metadata into a prompt.
+let writing = null;
+function clearWriter(message = '') {
+    const returnFocus = message && document.activeElement === $('dismissSuggestion');
+    const old = writing;
+    writing = null;
+    if (old) {
+        clearTimeout(old.timer);
+        old.controller.abort();
+    }
+    $('writerStatus').textContent = message;
+    $('writerPreview').textContent = '';
+    $('writerPreview').hidden = $('applySuggestion').hidden = $('dismissSuggestion').hidden = true;
+    $('suggest').hidden = false;
+    if (returnFocus) $('suggest').focus();
+}
+function writerSnapshot() {
+    return JSON.stringify([generation, $('post').value, $('media').value, $('recreate').checked, $('includeResult').checked]);
+}
+function currentRequest(job) {
+    if (writing !== job) return false;
+    if ($('writer').open && job.snapshot === writerSnapshot()) return true;
+    clearWriter();
+    return false;
+}
+$('writer').ontoggle = () => { if (!$('writer').open) clearWriter(); };
+$('dismissSuggestion').onclick = () => {
+    clearWriter();
+    $('suggest').focus();
+};
+$('suggest').onclick = async () => {
+    if (!active || $('editor').hidden || !$('writer').open || writing) return;
+    const facts = writerFacts(active);
+    if ($('writerFacts').textContent !== facts) return;
+    const fallback = 'No suggestion available. You can still edit and copy your post.';
+    const job = writing = {controller:new AbortController(), snapshot:writerSnapshot()};
+    const {signal} = job.controller;
+    job.timer = setTimeout(() => { if (currentRequest(job)) clearWriter(fallback); }, 30000);
+    $('suggest').hidden = true;
+    $('dismissSuggestion').hidden = false;
+    $('dismissSuggestion').focus();
+    $('writerStatus').textContent = 'Checking for an on-device model…';
+    let session;
+    try {
+        const model = globalThis.LanguageModel;
+        check(model && await model.availability() === 'available');
+        if (!currentRequest(job)) return;
+        $('writerStatus').textContent = 'Writing an opening question…';
+        session = await model.create({signal});
+        if (!currentRequest(job)) return;
+        const answer = await session.prompt('Write one short English opening question for a social post about this picture timing chart. ' +
+            'Invite the reader to compare the clocks. Use words and a final question mark only. Avoid claims, causes, numbers and links.\n' + facts, {signal});
+        if (!currentRequest(job)) return;
+        // One line of ordinary words only. The page supplies all data and links.
+        const question = answer.trim();
+        check(question.length <= 140 && /^(What|Where|When|Which|How|Can|Could|Do|Does|Did|Would|Is|Are)(?: [A-Za-z]+)+\?$/.test(question));
+        const body = $('post').value;
+        const lines = body.split('\n');
+        const missing = postFacts(active).filter(line => !lines.includes(line));
+        const existingOpening = lines[0].trim() === question;
+        const draft = existingOpening ? lines.slice(1).join('\n') : body;
+        job.preview = existingOpening && !missing.length ? body :
+            [question, ...missing, draft].filter(Boolean).join('\n');
+        check(job.preview.length <= $('post').maxLength);
+        clearTimeout(job.timer);
+        $('writerStatus').textContent = 'Check the question for accuracy. This preview includes the chart measurements and any warnings.';
+        $('writerPreview').textContent = job.preview;
+        $('writerPreview').hidden = $('applySuggestion').hidden = false;
+        if (document.activeElement === $('dismissSuggestion')) $('writerPreview').focus();
+    } catch {
+        if (currentRequest(job)) clearWriter(fallback);
+    } finally {
+        session?.destroy();
+    }
+};
+$('applySuggestion').onclick = () => {
+    if (!writing?.preview || !currentRequest(writing)) return;
+    $('post').value = writing.preview;
+    $('post').oninput();
+    $('writer').open = false;
+    $('post').focus();
+};
+window.addEventListener('pagehide', () => clearWriter());
 async function copy(text, id, message) {
     clearFeedback();
     const version = generation, revision = draftRevision;

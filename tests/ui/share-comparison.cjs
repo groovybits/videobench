@@ -19,6 +19,25 @@ require('./local-player.cjs')(async player=>{
     // Inspect the actual labels drawn by this page, even when a browser
     // dithers a fresh raster of the same chart. Leave drawing unchanged.
     await p.addInitScript(()=>{
+        // Never invoke an installed model. Record only this synthetic fixture.
+        const mock=window.writerMock={checks:0,created:0,closed:0,prompts:[],state:'available',
+            answer:'Where do the clocks diverge?'};
+        Object.defineProperty(window,'LanguageModel',{value:{
+            availability:async()=>{mock.checks++;return mock.state;},
+            create:async({signal})=>{
+                mock.created++;
+                mock.signal=signal;
+                return {
+                    prompt:async text=>{
+                        mock.prompts.push(text);
+                        if(mock.fail)throw Error('Synthetic model error');
+                        if(mock.delay)return new Promise(resolve=>{mock.finish=resolve;});
+                        return mock.answer;
+                    },
+                    destroy:()=>{mock.closed++;}
+                };
+            }
+        }});
         const proto=CanvasRenderingContext2D.prototype;
         const draw=proto.fillText;
         window.drawn=[];
@@ -162,6 +181,85 @@ require('./local-player.cjs')(async player=>{
     const warningChart=await chart();
     assert(!warningChart.equals(expectedChart),'A changed measurement warning should change the chart');
     assert.match(await q('warnings').innerText(),/Capture warning on A.*Partial preview on B.*Truncated on B/);
+    // Check consent, the exact data boundary, and an unchanged draft until Apply.
+    const writer=q('writer').locator('summary');
+    const question='Where do the clocks diverge?';
+    const facts='23 matched preview pairs. B minus A minimum -125 ms, maximum 0 ms.';
+    const initial=await q('post').inputValue();
+    await q('post').fill('Private caption');
+    await q('media').fill(storage);
+    await q('includeResult').check();
+    await q('recreate').check();
+    const original=await q('post').inputValue();
+    const saved=await p.evaluate(()=>window.saved);
+    await writer.click();
+    assert.equal(await q('writerFacts').innerText(),facts);
+    assert.equal(await p.evaluate(()=>writerMock.checks),0);
+    for(const state of ['downloadable','downloading','unavailable']){
+        await p.evaluate(state=>{writerMock.state=state;},state);
+        await q('suggest').click();
+        await q('writerStatus').filter({hasText:'edit and copy'}).waitFor();
+        assert.equal(await p.evaluate(()=>writerMock.created),0);
+        assert(await q('copyPost').isEnabled());
+    }
+    await p.evaluate(()=>{writerMock.state='available';});
+    const suggest=async()=>{
+        await q('suggest').click();
+        await q('writerPreview').waitFor();
+    };
+    await suggest();
+    const prompt=await p.evaluate(()=>writerMock.prompts[0]);
+    assert.equal(await p.evaluate(()=>writerMock.prompts.length),1);
+    assert.equal(prompt.split('\n').at(-1),facts);
+    assert.doesNotMatch(prompt,/private|https|\.csv|View media|Capture warning|Partial preview|Truncated/i);
+    assert.equal(await q('post').inputValue(),original);
+    assert.equal(await p.evaluate(()=>writerMock.closed),1);
+    await q('dismissSuggestion').click();
+    assert(await q('writerPreview').isHidden());
+    assert.equal(await q('post').inputValue(),original);
+    await p.evaluate(()=>{writerMock.fail=true;});
+    await q('suggest').click();
+    await q('writerStatus').filter({hasText:'edit and copy'}).waitFor();
+    assert.equal(await p.evaluate(()=>writerMock.closed),2);
+    assert(await q('copyPost').isEnabled());
+    await p.evaluate(()=>{writerMock.fail=false;});
+    for(const answer of ['Can you see example.org?', 'What about https://example.org?', 'Is it 42 ms?', '<b>Can you see this?</b>']){
+        await p.evaluate(answer=>{writerMock.answer=answer;},answer);
+        await q('suggest').click();
+        await q('writerStatus').filter({hasText:'edit and copy'}).waitFor();
+        assert(await q('writerPreview').isHidden());
+        assert.equal(await q('post').inputValue(),original);
+    }
+    await p.evaluate(question=>{writerMock.answer=question;},question);
+    await suggest();
+    const proposal=[question,...initial.split('\n').slice(1),original].join('\n');
+    assert.equal(await q('writerPreview').textContent(),proposal);
+    await checkWidth(320);
+    await checkWidth(1280);
+    await q('applySuggestion').click();
+    assert.equal(await q('post').inputValue(),proposal);
+    assert.equal(await p.evaluate(()=>window.saved),saved);
+    assert((await chart()).equals(warningChart));
+    await writer.click();
+    await suggest();
+    assert.equal(await q('writerPreview').textContent(),proposal);
+    await q('applySuggestion').click();
+    assert.equal(await q('post').inputValue(),proposal,'Using the same suggestion twice must keep one opening');
+    await writer.click();
+    await suggest();
+    await q('post').fill('Edited after preview');
+    assert(await q('applySuggestion').isHidden());
+    await suggest();
+    await q('media').fill('');
+    assert(await q('writerPreview').isHidden());
+    await suggest();
+    await q('includeResult').uncheck();
+    assert(await q('writerPreview').isHidden());
+    // Silent browser restoration must invalidate a preview at apply time, too.
+    await suggest();
+    await q('post').evaluate(e=>{e.value='Restored by browser';});
+    await q('applySuggestion').click();
+    assert.equal(await q('post').inputValue(),'Restored by browser');
     // Switch reports with a complete draft still visible in the manual-copy box.
     const prepareDraft=async()=>{
         await q('post').fill('Review this take');
@@ -186,10 +284,22 @@ require('./local-player.cjs')(async player=>{
         assert.equal(await p.evaluate(()=>window.saved),draft);
     };
     await prepareDraft();
+    const calls=await p.evaluate(()=>{writerMock.delay=true;return writerMock.created;});
+    await q('suggest').click();
+    await p.waitForFunction(()=>!!writerMock.finish);
+    // A second queued activation must not start another model session.
+    await q('suggest').dispatchEvent('click');
+    assert.equal(await p.evaluate(()=>writerMock.created),calls+1);
     // Keep only the first two matching pairs of the synthetic card.
     await labels();
     await load(Buffer.from(data.toString().split(/\r?\n/).slice(0,3).join('\r\n')),'second-report.csv');
     await q('summary').filter({hasText:'2 matched preview pairs'}).waitFor();
+    assert(await p.evaluate(()=>writerMock.signal.aborted));
+    await p.evaluate(()=>writerMock.finish(writerMock.answer));
+    await p.waitForFunction(()=>writerMock.closed===writerMock.created);
+    assert.equal(await q('writerPreview').textContent(),'');
+    assert(await q('applySuggestion').isHidden());
+    assert.match(await q('writerFacts').textContent(),/^2 matched preview pairs/);
     await checkSelection('VideoBench comparison\n2 matched preview pairs. B minus A clock range 0 ms. Unpaired pictures excluded.',false);
     assert.equal(new URL(await readLink()).hash,'#v1.2.0.0.0.0.0');
     const secondChart=await chart();
@@ -203,6 +313,6 @@ require('./local-player.cjs')(async player=>{
     assert.deepEqual(await labels(),expectedLabels);
     assert(!(await chart()).equals(secondChart));
     assert.deepEqual(issues,[]);
-    console.log('PASS local paired CSV, PNG, social draft, private link separation, chart round trip, warning flags, report replacement and reset');
+    console.log('PASS local paired CSV, PNG, social draft, private link separation, chart round trip, warning flags, report replacement and reset, optional writing help with a mock model');
     await p.close();
 },'empty');

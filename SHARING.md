@@ -19,6 +19,12 @@ For motion, choose **Report → Annotated MP4** while the comparison is open. Fo
 4. Choose **Add steps to repeat in VideoBench** to include the player link. Put one optional HTTPS viewing URL in **Media link**. Use a direct view path without a login, query or fragment. Standard Google Drive view links ending in `?usp=sharing` or `?usp=drive_link` also work. Only the draft includes this link.
 5. Edit the caption and use the controls to change its links. **Copy post** checks the draft again. Review it in your social app before publishing. Attach the PNG where the platform supports images.
 
+### Optional help with the opening line
+
+Open **Writing help** to see the exact measurements the browser would use. **Suggest a question** asks an already available on-device language model for one question in English. The prompt includes the matched pair count and the minimum and maximum B minus A clock differences. Your draft, links, filenames, CSV rows and clips stay out of the prompt. If the browser needs a model download or cannot offer a suggestion, keep writing in **Edit your post**.
+
+Check the full preview. VideoBench keeps your draft and restores any missing measurement and warning lines from the chart. **Dismiss** leaves your text alone. **Use this draft** puts the preview in the editor for further changes. Editing the post or links, or changing reports, clears a pending suggestion. Only **Copy post** copies the draft.
+
 ## Choose what to send
 
 | What should the reader do? | What to share |
