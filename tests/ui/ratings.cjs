@@ -52,7 +52,7 @@ async function run() {
     const before = JSON.stringify(result);
     assert(host.hidden);
     panel.show(result,input);
-    assert(!host.hidden && !find('ratings').open);
+    assert(!host.hidden && find('ratings').open);
     assert(save.disabled && undo.disabled);
     assert.deepEqual(type.children.map(el=>el.value),['overall','detail','motion','banding','audio','sync']);
     grade(5).click();

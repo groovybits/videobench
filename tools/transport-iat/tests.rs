@@ -223,10 +223,54 @@ fn per_pid_continuity_flags_and_duplicates() {
 #[test]
 fn sample_stops_before_splitting_datagram() {
     let mut f = flow("udp");
-    f.bytes = Some(vec![0; MAX_SAMPLE - TS]);
+    f.bytes = Some(vec![0; MAX_SAMPLE - TS].into());
     assert!(!f.receive(peer(2), &[packet(0), packet(1)].concat(), 1));
     assert_eq!(f.bytes.unwrap().len(), MAX_SAMPLE - TS);
     assert_eq!((f.stats.dropped, f.stats.packets), (1, 0));
+}
+
+#[test]
+fn monitor_keeps_one_flow_and_scrolls_through_silence() {
+    let base = "--mode rtp --listen 127.0.0.1:5000 --monitor yes";
+    assert!(config(base).is_err());
+    assert!(config(&format!("{base} --progress yes --seconds 5")).is_err());
+    let mut f = Flow::new(&config(&format!("{base} --progress yes")).unwrap());
+    f.receive(peer(1), &rtp(1), 1);
+    let hour = Duration::from_secs(3600);
+    let idle = f.report("progress", hour);
+    assert!(idle.contains(r#""schema":"transport-monitor/1""#));
+    assert!(idle.contains(r#""start_ms":3570000"#));
+    assert_eq!(idle.matches(r#""datagrams":0"#).count(), 120);
+    f.receive(peer(2), &rtp(2), hour.as_nanos() as u64);
+    f.receive(peer(1), &rtp(3), hour.as_nanos() as u64);
+    let last = f.report("stopped", hour + Duration::from_millis(10));
+    assert!(last.contains(r#""start_ms":3570250"#));
+    assert_eq!(f.stats.filtered, 1);
+    assert_eq!(f.stats.packets, 2);
+    assert_eq!(f.bins[119].iat.datagrams, 1);
+    assert_eq!(f.bins[119].iat.min_ns, Some(hour.as_nanos() as u64 - 1));
+    assert_eq!(f.bins[119].rtp_gap_slots, 1);
+    assert_eq!(f.bins[119].continuity_errors, 1);
+    assert!(last.len() < 65536);
+}
+
+#[test]
+fn monitor_rolls_whole_datagrams_without_stopping_or_dropping_counts() {
+    let mut f = Flow::new(&config("--mode udp --listen 127.0.0.1:5000 --monitor yes --progress yes").unwrap());
+    f.bytes = Some(VecDeque::with_capacity(MAX_SAMPLE));
+    let data = packet(0).repeat(7);
+    for i in 0..=MAX_DATAGRAMS {
+        assert!(f.receive(peer(1), &data, i * 1_000_000));
+    }
+    assert!(f.receive(peer(1), &packet(1), 101_000_000_000));
+    let bytes = f.bytes.as_mut().unwrap().make_contiguous();
+    assert!(bytes.len() <= MAX_SAMPLE && bytes.len() > MAX_SAMPLE - data.len());
+    assert_eq!(bytes.len() % data.len(), TS);
+    assert!(bytes.ends_with(&packet(1)));
+    assert_eq!(f.lengths.len(), bytes.len() / data.len() + 1);
+    assert_eq!(f.stats.dropped, 0);
+    assert_eq!(f.stats.packets, (MAX_DATAGRAMS + 1) * 7 + 1);
+    assert_eq!(f.stats.iat.window().intervals, MAX_DATAGRAMS + 1);
 }
 
 #[test]

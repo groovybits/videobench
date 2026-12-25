@@ -11,7 +11,7 @@ python3 -IB tools/live-sample/sample.py srt  --connect --seconds 5 --output cont
 
 | Input | Accepted scope |
 |---|---|
-| HLS | One HTTPS media playlist snapshot. HTTP is limited to IPv4 loopback. The newest whole segments fitting the requested duration are joined in order. Only simple unencrypted same-directory `.ts` basenames are allowed. Up to 64 KiB for the playlist and 16 selected segments. No master lists, keys, byte ranges, discontinuities or fMP4. |
+| HLS | Direct HTTPS media playlist. HTTP is limited to IPv4 loopback. A timed sample takes one snapshot and joins the newest whole segments fitting the requested duration. Only simple unencrypted same-directory `.ts` basenames are allowed. Up to 64 KiB for the playlist and 16 selected segments per request. No master lists, keys, byte ranges, discontinuities or fMP4. |
 | RTSP | One RTSP/1.0 session to a numeric IPv4 address. Requires one MPEG-TS video track using payload type 33 over interleaved TCP channels 0 and 1, with a simple track control. No separate camera tracks or UDP negotiation. |
 | SRT | Numeric IPv4 with explicit port. The installed FFmpeg libavformat must include libsrt caller support. Direct AVIO reads only. No listener, authentication or arbitrary protocol options. |
 
@@ -21,7 +21,22 @@ The signed Mac app loads its own SRT library. The player image ships the Linux S
 
 Use trusted networks for these unauthenticated sources. RTSP and SRT here use no encryption. Plain TS packets are retained as received, including discontinuities in the media. There is no remux or re-encoding. The helper does no packet capture, VMAF or network interarrival measurement.
 
-The duration range is 1–30 seconds and the byte limit is 1–32 MiB. Defaults are 6 seconds and 16 MiB. The receiver times out after the requested seconds plus five. Local FFprobe gets a separate four seconds. It reads only an already opened, seekable descriptor as MPEG-TS. Partial packets, missing streams and unavailable or excessive measured duration fail closed. A complete output is linked exclusively as a new private `.ts` file. Keep it on a filesystem that supports hard links.
+The clip duration range is 1–30 seconds and the byte limit is 1–32 MiB. Defaults are 6 seconds and 16 MiB. A timed sample expires after the requested seconds plus five. Local FFprobe gets a separate four seconds. It reads only an already opened, seekable descriptor as MPEG-TS. Partial packets, missing streams and unavailable or excessive measured duration fail closed. A complete output is linked exclusively as a new private `.ts` file. Keep it on a filesystem that supports hard links.
+
+## Monitor continuously
+
+Add `--monitor` to watch a live HLS, RTSP or SRT feed without a session time limit. Press **Ctrl-C** once to stop and save the latest clip. The container accepts the same arguments after the protocol name. For UDP and RTP, see the [transport receiver](../transport-iat/README.md).
+
+```sh
+python3 -IB tools/live-sample/sample.py rtsp --connect --monitor --seconds 15 --max-mib 32 --output latest.ts
+```
+
+- `--seconds` and `--max-mib` now control the rolling clip. The helper drops older packets as new ones arrive and writes one verified file on stop. It keeps the latest quarter-second arrival buckets that fit the window. Bursts can carry more media than the selected duration. The helper can trim whole packets from the beginning and check again. A window with too little playable media can still fail verification.
+- Each `live-monitor/1` JSON line reports elapsed time in milliseconds, total TS packets, distinct non-null PIDs, continuity and transport errors, retained bytes and the latest TS delivery rate in bits per second. Expect a line about once a second, plus a start and stop update. HLS often arrives in bursts. A zero reading between segments is normal. `network_iat` stays null. Read stdout continuously and replace the previous update to keep memory bounded.
+- RTSP and SRT keep a single connection. HLS starts with the newest segment and polls the playlist, following media sequence numbers without replaying overlaps. Each segment must fit the byte limit. Gaps and sequence rollbacks stop monitoring. An HLS end marker or normal end of finite RTSP finishes the clip.
+- Monitor mode keeps protocol read timeouts and stops a stuck worker after 8 seconds without payload, or 65 seconds for HLS. `--retry-once` permits a fresh connection only before the first payload. An interrupted feed can end the session without a saved clip. The first SRT session's timeout can still yield a verified tail.
+
+A supervising app can use `--monitor --stop-on-eof`. Write the endpoint and a newline, keep stdin open while monitoring and close it to request a save. SIGTERM also requests a save. Wait for the final `live-sample/1` line and a successful exit before opening the clip. Its counts describe the saved clip. The progress counters cover the full session.
 
 ## Recovery and result
 
@@ -42,4 +57,4 @@ A native UI can launch this helper after an explicit local action and pass the e
 - `overload` marks `server-busy` or `byte-limit`. Neither measures packet loss. `network_iat` is always null because the helper receives media through a protocol client.
 - A successful receipt also records protocol, packet count, bytes, measured duration in seconds, preservation mode and remux status.
 
-Run `python3 -IB tools/live-sample/test_sample.py -v` for generated loopback HLS and RTSP fixtures, byte identity, reconnects, timeouts, overload, duration and size checks, destination protection and rejected inputs. These tests do not exercise an SRT peer.
+Run `python3 -IB tools/live-sample/test_sample.py -v` for generated loopback HLS and RTSP fixtures, live statistics, rolling retention, graceful stops, byte identity, reconnects, timeouts, overload, duration and size checks, destination protection and rejected inputs. These tests do not exercise an SRT peer.

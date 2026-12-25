@@ -4,7 +4,7 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
-**VideoBench 0.6.0 · Mac build 22.0** · [File or Live](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
+**VideoBench 0.6.0 · Mac build 22.0** · [Live tuner](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
 
 After comparing clips, choose **LLM AI 🧠 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 
@@ -30,7 +30,11 @@ Use **TapeDeck → Save review** to [resume this worker batch](../../tools/QUEUE
 
 ## Monitor a live transport stream
 
-In the Mac app, switch from **File** to **Live** in the title bar or choose **File → Live Input** (⌘L). File is the default. Switching modes pauses file playback and keeps the decks. Opening Live does not start a receiver or send any packets.
+Choose **Tuner** beside deck A or B, or **File → Live Tuner…** (⌘L). The sheet opens over the decks and pauses playback. A receiver starts only after you press **Start monitoring**, **Start capture** or **Send & capture**. Use authorized MPEG-TS network feeds. The tuner does not operate an RF antenna or scan channels.
+
+**Continuous** is the default. Each deck has its own receiver. Start A, select B in the sheet, and start a second feed on a different address or port. Both rates stay visible while you inspect either feed. **Back to decks** keeps active receivers running. The deck buttons show **Live** and their tooltips show TS bitrate and packet count. Reopen either tuner to see its graphs. **Stop & keep sample** finishes the selected monitor. **Discard** stops it without saving. Closing the window discards unsaved samples and stops both tuners.
+
+**Load deck A** or **Load deck B** replaces only that deck with the completed sample. **Load A+B** sends the same program to both decks. Both use the same playback copy. Loading a recording leaves the other tuner running. For two separate sources, stop and load each in turn. Live statistics show the received transport. Playback, picture comparison and detailed packet scans use completed recordings.
 
 ### Try a bundled signal
 
@@ -38,20 +42,20 @@ Keep **UDP** and `127.0.0.1:5000`, select **SPTS** (one program) or **MPTS** (tw
 
 The default test stays on this Mac. To try multicast locally, enter a group such as `239.255.41.17:5000` with interface `127.0.0.1` (TTL 0). For an authorized LAN test, enter the group and your Mac’s LAN interface IPv4 address, choose **Test on LAN…** and confirm the destination (TTL 1). Other devices on the LAN may receive the test. The sender accepts only the two bundled reels. Off-host unicast is unavailable for tests.
 
-Watch the live graph and packet count. The app compares the recorded bytes to the reel. **Inspect packets** opens the recording with arrival timing. A match checks the path back to this Mac and cannot verify reception on other devices. **Cancel capture**, switching back to **File**, or closing the window stops both the test and its capture.
+Watch the live graph and packet count. The app compares the recorded bytes to the reel. **Inspect packets** opens the recording with arrival timing. A match checks the path back to this Mac and cannot verify reception on other devices. **Cancel capture** or closing the window stops both the test and its capture. Returning to the decks lets the test finish.
 
 ### Capture an existing feed
 
 1. Choose **UDP** or **RTP**. Enter the local IPv4 address and port receiving the feed, such as `127.0.0.1:5000`. For a multicast group, enter the group and port in that field and this Mac’s interface IPv4 address in the field that appears. Use a port from 1024 through 65535.
 2. To restrict the sender, enter its IPv4 address and source port. Otherwise the first valid sender wins. The receiver expects complete 188-byte TS packets. RTP requires payload type 33 and keeps one SSRC.
-3. Set 1–30 seconds. Choose **Start capture** on a feed you are authorized to receive. Cancel or return to File to discard a running capture. Each recording stops at the duration, 32 MiB sample limit or [receiver input limits](../../tools/transport-iat/README.md).
-4. Hover over a quarter-second window to see its mean and peak datagram spacing and traffic. Click to hold a window, use the arrow keys to step and choose **Latest** to follow. A blank interval means no timing measurement. A skipped RTP sequence number can still arrive late. The socket clock includes buffering and scheduling. Kernel drops are unknown.
-5. Choose **Open recording** for playback in a new File window or **Inspect packets** for raw MPEG-TS analysis, including PCR spacing. Program playback needs local FFmpeg and FFprobe plus a decodable keyframe. **Save TS…** writes the accepted packets to a new local file. Choose **Save IAT…** to keep the arrival report with it before replacing the sample or closing the window.
-6. In **MPEG-TS**, scan the saved TS and choose **Network timing · IAT → Open IAT report**. When **Recording verified** appears, select a packet section to [find its arrival window](../../transport/README.md#network-timing). The fingerprint and packet count must match. A TS file alone cannot reconstruct datagram arrivals.
+3. Choose **Start monitoring**. Continuous UDP/RTP uses one socket with no session deadline. The timeline scrolls across 30 seconds in 250 ms windows. The histogram, packet counts, continuity errors, TEI flags and RTP skips cover the whole session. The rate uses up to one second of complete TS windows.
+4. Hover to read an interval. Click to hold it until it scrolls off, or choose **Latest** to follow. A blank interval means there was no timing measurement. A skipped RTP sequence number can still arrive late. Socket timing includes buffering and scheduling. Kernel drops are unknown.
+5. **Stop & keep sample** retains up to the latest 32 MiB of whole accepted datagrams. Earlier bytes roll out of memory. **Save TS…** writes the retained packets to a new local file. **Inspect packets** works even without playable video. Playback requires a decodable keyframe, FFmpeg and FFprobe.
+6. For a matched timing report, select **Timed**, set 1–30 seconds and choose **Start capture**. These recordings stop at the requested duration, 32 MiB or the [receiver input limits](../../tools/transport-iat/README.md). Use **Save TS…** and **Save IAT…** before replacing the sample. In **MPEG-TS**, scan the saved TS and choose **Network timing · IAT → Open IAT report** to [find packet arrival windows](../../transport/README.md#network-timing). A rolling sample cannot be paired with session-wide timing.
 
-For **HLS**, **RTSP** or **SRT**, enter a [supported stream address](../../tools/live-sample/README.md) and choose **Start capture**. **Retry once** opens a fresh connection. A successful retry supplies the entire recording. After an SRT timeout, **First recording kept** means only the original verified clip was saved. Check its length before comparing it. Check duration, packet count, timeouts and overload. These clients do not expose datagram timing. They need Homebrew Python 3 and FFprobe with the fd protocol. Unencrypted SRT caller support is bundled. Use trusted networks.
+For **HLS**, **RTSP** or **SRT**, enter a [supported stream address](../../tools/live-sample/README.md). Continuous mode shows delivery rate, PID count, packets, continuity errors and TEI flags as data arrives. These protocols do not expose per-datagram arrival timing. Stop verifies a recent clip of up to 30 seconds and 32 MiB. End of stream, a disconnect, timeouts or a failed check can end reception. **Retry once** allows one fresh attempt before media arrives. A timed capture can also retry after a disconnect. Attempts stay separate. After an SRT timeout, **First recording kept** identifies the original verified clip.
 
-Live has no VMAF path. Run VMAF only on compatible completed files. The browser player continues to work with recordings and never opens these sockets.
+These clients need Homebrew Python 3 and FFprobe with the fd protocol. Unencrypted SRT caller support is bundled. Use trusted networks. VMAF runs only on compatible completed files.
 
 ## Compare different sizes
 
@@ -238,7 +242,7 @@ python3 desktop/macos/scripts/test-server.py
 python3 desktop/macos/scripts/package-app.py
 ```
 
-The signed receiver is built from [transport-iat](../../tools/transport-iat/) and placed in `Contents/Helpers` outside the player. No Rust installation is required to launch a built copy. To check the receiver and controls, run `python3 -IB desktop/macos/tests/live-receiver/check.py` and `python3 -IB desktop/macos/tests/live-panel/check.py`. These checks use generated video, FFmpeg with libx264 and local loopback sockets. The panel check also exercises the two bundled test signals, including TTL 0 multicast on `127.0.0.1`.
+The signed receiver is built from [transport-iat](../../tools/transport-iat/) and placed in `Contents/Helpers` outside the player. No Rust installation is required to launch a built copy. To check the receiver and controls, run `python3 -IB desktop/macos/tests/live-receiver/check.py` and `python3 -IB desktop/macos/tests/live-panel/check.py`. These checks use generated video, FFmpeg with libx264 and local loopback sockets. Set `LIVE_LONG_CHECK=1` for the receiver check to run beyond 35 seconds. The panel check exercises both bundled signals, TTL 0 multicast on `127.0.0.1`, simultaneous UDP and RTP, returning to the decks during reception, A+B and replacing just B. Use `python3 -IB desktop/macos/tests/stream-receiver/check.py` for local HLS and RTSP fixtures.
 
 The build checks both archive hashes before extracting and signing the SRT library. For an offline build, point `GVB_SRT_SOURCES` at the two previously downloaded archives in one directory. The app includes the build script and notices in `Contents/Resources/Receivers/Notices`.
 

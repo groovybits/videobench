@@ -23,18 +23,21 @@ with tempfile.TemporaryDirectory() as tmp:
                    "testsrc2=size=320x180:rate=24:duration=1", "-c:v", "libx264",
                    "-g", "12", "-threads", "1", "-pix_fmt", "yuv420p", "-f", "mpegts", ts)
     data = ts.read_bytes()
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as b:
         s.bind((host, 0))
         port = s.getsockname()[1]
-    with subprocess.Popen([exe, ts, f"{host}:{port}"], stdout=subprocess.PIPE, text=True) as child:
+        b.bind((host, 0))
+        second = b.getsockname()[1]
+    with subprocess.Popen([exe, ts, f"{host}:{port}", f"{host}:{second}"], stdout=subprocess.PIPE, text=True) as child:
         if child.stdout.readline().strip() != "ready":
             raise SystemExit("No initial arrival update")
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as tx:
             for index, start in enumerate(range(0, len(data), 1316)):
                 header = struct.pack("!BBHII", 128, 33, index + (index > 2), index * 90, 11)
                 tx.sendto(header + data[start:start+1316], (host, port))
+                tx.sendto(data[start:start+1316], (host, second))
                 time.sleep(0.01)
-        output, _ = child.communicate(timeout=35)
+        output, _ = child.communicate(timeout=55)
         print(output)
         if child.returncode != 0:
             raise SystemExit(child.returncode)

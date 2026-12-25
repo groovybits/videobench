@@ -16,7 +16,7 @@ This lightweight JavaScript scanner parses 188-byte packets and shows the last c
 
 ## Network timing
 
-On the Mac choose **File → Live Input** (⌘L), select UDP or RTP and start a capture on a feed you control. The [Rust receiver](../tools/transport-iat/README.md) measures the interval between successive accepted datagrams on one flow. Seven TS packets inside one datagram have one arrival. Socket buffering and scheduling can affect the measurement. A long interval alone does not prove a lost packet.
+On the Mac choose **Tuner** beside either tape or **File → Live Tuner…** (⌘L), select UDP or RTP and start a capture on a feed you control. The [Rust receiver](../tools/transport-iat/README.md) measures the interval between successive accepted datagrams on one flow. Seven TS packets inside one datagram have one arrival. Socket buffering and scheduling can affect the measurement. A long interval alone does not prove a lost packet.
 
 In the browser, choose **MPEG-TS → Network timing · IAT → Open IAT report**. Use the receiver’s JSON or JSON Lines output. Review the mean and peak in each 250 ms window. A blank has no measured interval. A zero is a measured tie. The histogram counts each interval once, up to and including the displayed limit, with a final bucket over 100 ms. Older reports can carry only the timeline. Without a matching recording the graph stands on its own.
 

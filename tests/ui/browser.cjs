@@ -73,6 +73,7 @@ async function run(test, options = {}) {
         const file = url.startsWith(bench) && (url.slice(bench.length)
           .replace(/^((?:bench|quality|tools|quick-encode|quick-score|engine\/quality-worker|report-model|experiment|ratings|gsi-browser)\.js|console\.css)\?v=studio069$/, '$1')
           .replace(/^((?:bench\.js|console\.css))\?v=studio0610$/, '$1')
+          .replace(/^((?:bench|quality|ratings|scopes|result-store|tools|feed)\.js|console\.css)\?v=studio0611$/, '$1')
           .replace(/^((?:bench|scopes|quality|tools|result-store|quick-encode|quick-score|engine\/quality-worker|report-model|experiment|ratings|gsi-browser|console)\.js|console\.css)\?v=studio06[1234567]$/, '$1')
           .replace(/^((?:bench|quick-encode)\.js)\?v=studio0510$/, '$1')
           .replace(/^((?:scopes|report-model)\.js)\?v=studio058$/, '$1')

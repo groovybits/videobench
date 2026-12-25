@@ -1,7 +1,8 @@
 import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio069';
+import { ratingStorage, readRatingFile } from './result-store.js?v=studio0611';
 
-// Personal observations stay in this tab unless saved or exported. Keep them out of the matcher,
-// the measured scores and the pair CSV. One explicit vote makes one record.
+// Personal observations are local to a measured comparison. They never
+// participate in matching, objective scores or the pair CSV.
 const limit = 128;
 const types = new Map([
     ['overall','Overall'], ['detail','Detail'], ['motion','Motion'],
@@ -37,6 +38,185 @@ function position({pairs,sequences}, number = document.getElementById('timeline'
         : {pair_number:'',a_time_us:'',b_time_us:''};
 }
 
+// Read-only evidence from one saved revision. Never import these observations
+// into the current viewer's votes or recompute a full-file quality score.
+export function savedPreview(host,{preview,selection,readings,ratings},inspect) {
+    const {pairs,timesUs}=preview;
+    const origin=selection?.previewPair;
+    const panel=add(host,'div','saved-preview');
+    const heading=add(panel,'strong');
+    const clocks=add(panel,'span');
+    let plot,slider,values,back;
+    if (readings) {
+        values=add(panel,'span','saved-values');
+        plot=add(panel,'canvas');
+        plot.width=768;
+        plot.height=116;
+        plot.setAttribute('aria-hidden','true');
+        slider=add(panel,'input');
+        slider.type='range';
+        slider.min='1';
+        slider.max=String(pairs.length);
+        slider.disabled=pairs.length<2;
+        slider.setAttribute('aria-label','Saved preview pair');
+        slider.oninput=()=>select(slider.valueAsNumber-1);
+    }
+    const actions=add(panel,'div','saved-pair-actions');
+    let index;
+    const show=button(actions,'View saved pair',()=>inspect(index));
+    show.className='console-key';
+    if (readings && origin!=null) {
+        back=button(actions,'Return to saved',()=>select(origin));
+        back.className='console-key';
+    }
+    if (ratings?.length) {
+        const votes=add(panel,'details');
+        add(votes,'summary','','Saved personal ratings · '+ratings.length);
+        const history=add(votes,'ol','ratings-history');
+        for (const {score,type,pair} of ratings) {
+            const item=add(history,'li','',types.get(type)+' · '+score+'/5 · ');
+            if (pair==null) add(item,'span','','No selected pair');
+            else button(item,'View pair '+pair,()=>{ select(pair-1); inspect(pair-1); });
+        }
+    }
+    // Same horizontal axis, separate scales. Break both traces at an edit.
+    const x=i=>4+(plot.width-8)*(pairs.length===1?.5:i/(pairs.length-1));
+    if (plot) {
+        const ctx=plot.getContext('2d');
+        const peak=readings.reduce((max,row)=>Math.max(max,row[1]),0);
+        plot.title='Hash distance 0–64 · RGB MSE 0–'+peak.toFixed(2);
+        for (const [col,scale,color] of [[0,64,'#8ce8d1'],[1,peak||1,'#ffb27e']]) {
+            const y=54+col*57;
+            ctx.fillStyle='#29434a';
+            ctx.fillRect(0,y,plot.width,1);
+            ctx.fillStyle=ctx.strokeStyle=color;
+            ctx.lineWidth=2;
+            ctx.beginPath();
+            readings.forEach((row,i)=>{
+                const height=y-48*row[col]/scale;
+                if (i && pairs[i].every((v,k)=>v===pairs[i-1][k]+1)) ctx.lineTo(x(i),height);
+                else ctx.moveTo(x(i),height);
+                ctx.fillRect(x(i)-1,height-1,2,2);
+            });
+            ctx.stroke();
+        }
+        plot.onclick=e=>{
+            const r=plot.getBoundingClientRect();
+            if (r.width) select(Math.round(Math.min(1,Math.max(0,((e.clientX-r.left)*plot.width/r.width-4)/(plot.width-8)))*(pairs.length-1)));
+        };
+    }
+    function select(i) {
+        index=i;
+        const [a,b]=pairs[i];
+        heading.textContent='Saved preview · Pair '+(i+1)+' of '+pairs.length;
+        clocks.textContent='A '+(a+1)+' at '+(timesUs[0][a]/1e6).toFixed(3)+' s · B '+(b+1)+' at '+(timesUs[1][b]/1e6).toFixed(3)+' s';
+        if (back) back.disabled=origin===i;
+        if (slider) {
+            slider.value=String(i+1);
+            const [distance,mse]=readings[i];
+            values.replaceChildren();
+            add(values,'span','','Hash '+distance+'/64');
+            add(values,'span','','RGB MSE '+mse.toFixed(2));
+            slider.setAttribute('aria-valuetext','Pair '+(i+1)+', hash distance '+distance+', RGB MSE '+mse.toFixed(2));
+            plot.style.setProperty('--cursor',100*x(i)/plot.width+'%');
+        }
+    }
+    select(origin??0);
+}
+
+// Each reviewer gets a random ID scoped to just this comparison. Reimporting
+// a reply replaces that batch. No names, paths, file bytes or free text.
+const newBatch=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),
+    n=>n.toString(16).padStart(2,'0')).join('');
+function downloadVotes(key,votes) {
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([JSON.stringify({schema:'tapedeck.ratings.v1',
+        comparison:key,votes})],{type:'application/json'}));
+    link.download='TapeDeck-ratings.json';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+}
+export function ratingExchange(host,key,desktop,mine) {
+    const panel=add(host,'details','ratings-exchange');
+    const title=add(panel,'summary','','Share & collect ratings');
+    const stats=add(panel,'p');
+    const controls=add(panel,'div','ratings-actions');
+    const send=button(controls,'Share mine ↓',()=>downloadVotes(key,mine()));
+    const file=add(controls,'input');
+    file.type='file';
+    file.accept='.json,application/json';
+    file.multiple=!desktop;
+    file.hidden=true;
+    const collect=button(controls,'Collect ratings…',()=>file.click());
+    const share=button(controls,'Export collection ↓',()=>downloadVotes(key,group));
+    const clear=button(controls,'Clear collection',async()=>{
+        if (!group.length || !confirm('Clear collected ratings for this comparison? Your own ratings stay saved.')) return;
+        await store([]);
+    });
+    const note=add(panel,'p','ratings-note');
+    note.setAttribute('role','status');
+    add(panel,'small','','Send the ratings file with the tape. Collect replies for the same clips and range. Files contain scores, timing and anonymous IDs. Nothing is uploaded.');
+    let group=[],busy=true;
+    function update() {
+        const own=mine();
+        send.disabled=!own.length;
+        collect.disabled=busy;
+        share.disabled=clear.disabled=busy||!group.length;
+        title.textContent='Share & collect ratings'+(group.length?' · '+group.length+' collected':'');
+        const summary=[];
+        for (const [type,label] of types) {
+            const votes=group.filter(r=>r.type===type);
+            if (votes.length) summary.push(label+' '+(votes.reduce((n,r)=>n+r.score,0)/votes.length).toFixed(2)+'/5 ('+votes.length+')');
+        }
+        const count=new Set(group.map(r=>r.batch)).size;
+        stats.textContent=own.length+' of yours · '+count+(count===1?' reply set':' reply sets')+
+            (summary.length?' · Collected means · '+summary.join(' · '):'');
+    }
+    async function store(next) {
+        busy=true; update();
+        try {
+            await ratingStorage(key,desktop,next,true);
+            group=next;
+            note.textContent=group.length?'Saved on this device. Repeat replies replace earlier votes.':'Collection cleared.';
+        } catch { note.textContent='Storage unavailable. The collection was not changed.'; }
+        finally { busy=false; update(); }
+    }
+    file.onchange=async()=>{
+        const files=Array.from(file.files);
+        file.value='';
+        if (busy || !files.length) return;
+        busy=true; update();
+        try {
+            if (files.length>limit || files.some(f=>!f.size || f.size>32768)) throw Error();
+            let next=group;
+            for (const reply of files) {
+                const rows=readRatingFile(await reply.text(),key);
+                const ids=new Set(rows.map(r=>r.batch));
+                if (mine().some(row=>ids.has(row.batch))) {
+                    note.textContent='Your own votes are already saved. Choose another reviewer’s reply.';
+                    return;
+                }
+                next=next.filter(r=>!ids.has(r.batch)).concat(rows);
+                if (next.length>limit) {
+                    note.textContent='The collection holds 128 ratings. Export it before starting another.';
+                    return;
+                }
+            }
+            await store(next);
+        } catch { note.textContent='Choose a TapeDeck ratings file for these same clips and analysis window.'; }
+        finally { busy=false; update(); }
+    };
+    function reload() {
+        busy=true;
+        update();
+        ratingStorage(key,desktop,undefined,true).then(rows=>{
+        group=rows||[]; busy=false; update();
+        }).catch(()=>{ note.textContent='Cannot open the local collection. Reopen the comparison to retry.'; });
+    }
+    reload();
+    return {update,reload};
+}
+
 export function mountRatings(host, saveRows) {
     let current = null, run = 0, serial = 0;
     let runs = new WeakMap();
@@ -60,13 +240,13 @@ export function mountRatings(host, saveRows) {
     const note = add(panel,'p','ratings-note');
     note.setAttribute('role','status');
     const review = add(panel,'details');
-    add(review,'summary','','Review session');
+    add(review,'summary','','Rating history');
     const history = add(review,'ol','ratings-history');
     const actions = add(panel,'div','ratings-actions');
     const undo = button(actions,'Undo last',() => {
         if (!entries.length) return;
         const last = entries.pop();
-        refresh('Removed rating #'+last.rating_id+'.');
+        changed('Removed rating #'+last.rating_id+'.');
     });
     const save = button(actions,'Save ratings CSV',() => {
         if (!entries.length) return;
@@ -76,8 +256,24 @@ export function mountRatings(host, saveRows) {
     });
     const erase = button(actions,'Clear ratings',() => {
         entries.length = 0;
-        refresh('Session ratings cleared.');
+        changed('Ratings cleared.');
     });
+    const exchange=add(panel,'div','ratings-sharing');
+
+    function changed(message) {
+        refresh(message);
+        if (!current?.book) return;
+        const {book}=current;
+        book.update?.();
+        const revision=++book.revision;
+        const rows=book.rows();
+        note.textContent=message+' Saving…';
+        const report=text=>{
+            if (current?.book===book && book.revision===revision) note.textContent=message+' '+text;
+        };
+        ratingStorage(book.key,book.desktop,rows).then(()=>report('Saved on this device.'),
+            ()=>report('Could not save on this device. Export a copy before leaving.'));
+    }
 
     function refresh(message) {
         const n = entries.length;
@@ -85,40 +281,42 @@ export function mountRatings(host, saveRows) {
         target.hidden = label.hidden = scale.hidden = !current;
         summary.textContent = 'Your ratings · '+n;
         note.textContent = n === limit ? '128 ratings saved. Export before clearing or undo the last rating.' : message;
-        for (const choice of choices) choice.disabled = !current || n === limit;
-        undo.disabled = save.disabled = erase.disabled = !n;
+        for (const choice of choices) choice.disabled = !current || current.loading || n === limit;
+        undo.disabled = save.disabled = erase.disabled = !n || !!current?.loading;
         review.hidden = !n;
         history.replaceChildren();
         for (const row of entries) {
-            const at = row.pair_number ? ' · pair '+row.pair_number : '';
+            const at = row.pair_number ? ' · pair '+row.pair_number : row.originalPair?' · previous preview '+(row.a_time_us/1e6).toFixed(3)+' s':'';
             add(history,'li','','#'+row.rating_id+' · A'+row.reference_id+' / B'+row.encode_id+
                 ' · run '+row.run_id+at+' · '+types.get(row.test_type)+' '+row.score_1_to_5+'/5');
         }
     }
 
     function record(score) {
-        if (!current || entries.length === limit || !types.has(select.value)) return;
+        if (!current || current.loading || entries.length === limit || !types.has(select.value)) return;
         const row = {rating_id:++serial,...current.selection,...position(current),
             test_type:select.value,score_1_to_5:score,label:grades[score-1]};
         entries.push(row);
-        refresh('Saved #'+serial+' · '+types.get(row.test_type)+' '+score+'/5'+
+        changed('#'+serial+' · '+types.get(row.test_type)+' '+score+'/5'+
             (row.pair_number ? ' · pair '+row.pair_number : '')+'.');
     }
 
     function hide() {
+        if (current?.persistent) entries.length=0;
+        exchange.replaceChildren();
         current = null;
         target.textContent = '';
         review.open = panel.open = false;
-        refresh('Saved in this tab. Export before clearing or closing it.');
+        refresh('These ratings are available for export.');
     }
 
     function snapshot() {
         if (!current) return [];
-        return entries.filter(row => row.run_id === current.selection.run_id)
+        return entries.filter(row => row.run_id === current.selection.run_id && !row.originalPair)
             .map(row => ({type:row.test_type, score:row.score_1_to_5, pair:row.pair_number}));
     }
 
-    function show(result, context, votes = []) {
+    async function show(result, context, votes = []) {
         hide();
         const {reference,encode,slot,count,span} = context;
         const {starts,sequences,pairs,metadata,skipped,truncated,partial} = result;
@@ -132,7 +330,7 @@ export function mountRatings(host, saveRows) {
         const returning = prior?.reference === reference && prior.encode === encode;
         const id = returning ? prior.id : ++run;
         runs.set(pairs,{id,reference,encode});
-        current = {sequences,pairs,selection:{
+        const active=current = {sequences,pairs,persistent:!!context.key,loading:!!context.key,selection:{
             run_id:id,reference_id:reference,encode_id:encode,encode_slot:slot,encode_count:count,
             variant:typeof context.variant === 'string' && /^VB0[1-6]$/.test(context.variant) ? context.variant : '',
             a_start_us:starts.a,b_start_us:starts.b,requested_span_us:length,
@@ -142,17 +340,54 @@ export function mountRatings(host, saveRows) {
             seek_preview:flag(result.seek),identical_files:flag(result.identical),
             a_overview:flag(metadata?.[0]?.overview),b_overview:flag(metadata?.[1]?.overview),
         }};
+        panel.open=true;
+        target.textContent = 'Encode '+slot+' of '+count+' · A'+reference+' / B'+encode+' · run '+id;
+        let message='Ratings stay in this window. Save a tape or export before closing.';
+        if (context.key) {
+            entries.length=0;
+            serial=0;
+            refresh('Checking for your saved ratings…');
+            try {
+                const key=await context.key;
+                if (active!==current) return;
+                const data=await ratingStorage(key,context.desktop);
+                if (active!==current) return;
+                const batch=data?.[0]?.batch??newBatch();
+                active.book={key,desktop:context.desktop,revision:0,rows:()=>entries.map(r=>({
+                    type:r.test_type,score:r.score_1_to_5,pair:r.pair_number||r.originalPair||null,
+                    a:r.a_time_us===''?null:r.a_time_us,b:r.b_time_us===''?null:r.b_time_us,batch
+                }))};
+                if (data!==null) votes=data;
+                message=data?.length?'Your ratings were restored from this device.':'Ratings save automatically on this device.';
+            } catch {
+                if (active!==current) return;
+                message='Autosave unavailable. Save a tape or export before closing.';
+            }
+            active.loading=false;
+        }
         // Reconstruct CSV fields from this comparison. Never copy exported
         // labels, clocks, source IDs or free text into the ratings ledger.
-        if (!returning && Array.isArray(votes)) for (const vote of votes.slice(0,limit)) {
+        if ((!returning || context.key) && Array.isArray(votes)) for (const vote of votes.slice(0,limit)) {
             if (entries.length === limit) break;
             if (!types.has(vote?.type) || !integer(vote.score) || vote.score<1 || vote.score>grades.length ||
-                !integer(vote.pair) || !vote.pair || vote.pair>pairs.length) continue;
-            entries.push({rating_id:++serial,...current.selection,...position(current,vote.pair),
-                test_type:vote.type,score_1_to_5:vote.score,label:grades[vote.score-1]});
+                (vote.pair!=null && (!integer(vote.pair) || !vote.pair || vote.pair>16000))) continue;
+            let location=position(current,vote.pair);
+            if (integer(vote.a) && integer(vote.b) &&
+                (location.a_time_us!==vote.a || location.b_time_us!==vote.b)) {
+                // Presentation sampling may differ on replay. Never attach a
+                // historical vote to a different pair just because it has the same index.
+                const i=pairs.findIndex(p=>sequences[0][p.reference]?.timeUs===vote.a &&
+                    sequences[1][p.candidate]?.timeUs===vote.b);
+                location={pair_number:i<0?'':i+1,a_time_us:vote.a,b_time_us:vote.b};
+                if (i<0) message='Some rated times are outside this preview. Their original clocks stay in history.';
+            } else if (vote.pair && !location.pair_number) continue;
+            const row={rating_id:++serial,...current.selection,...location,
+                test_type:vote.type,score_1_to_5:vote.score,label:grades[vote.score-1]};
+            if (!location.pair_number && vote.pair) Object.defineProperty(row,'originalPair',{value:vote.pair});
+            entries.push(row);
         }
-        target.textContent = 'Encode '+slot+' of '+count+' · A'+reference+' / B'+encode+' · run '+id;
-        refresh('Each tap saves a personal rating. Export before clearing or closing this tab.');
+        if (active.book) Object.assign(active.book,ratingExchange(exchange,active.book.key,context.desktop,active.book.rows));
+        refresh(message);
     }
 
     function clear() {
@@ -163,7 +398,7 @@ export function mountRatings(host, saveRows) {
         hide();
     }
     clear();
-    return {show,hide,clear,snapshot};
+    return {show,hide,clear,snapshot,key:()=>current?.book?.key,refreshCollection:()=>current?.book?.reload?.()};
 }
 
 // Blind trials have their own ledger. Only the two current, measured files

@@ -6,6 +6,9 @@ require('./local-player.cjs')(async(p,fixture)=>{
     const q=id=>p.locator('#'+id);
     const open=async()=>{
         await q('encoder-open').click();
+        assert.equal(await q('quick-mode').getAttribute('aria-pressed'),'true');
+        const mode=await p.evaluate(()=>!!window.webkit?.messageHandlers?.videoBenchCapture);
+        assert.match(await q('quick-panel').innerText(),mode?/This Mac · H\.264.*CRF 22/:/This browser · H\.264.*4000 kb\/s/);
         await q('delivery-mode').click();
         await q('delivery-preset').waitFor();
         assert(await q('encoder-run').isHidden());
@@ -42,7 +45,12 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.match(await settings.inputValue(),/independent_segments/);
     await q('out-segment').fill('4');
     assert.match(await settings.inputValue(),/-hls_time 4/);
-    await q('quick-mode').click();
+    await q('encoder-close').click();
+    await q('encoder-open').click();
+    assert.equal(await q('quick-mode').getAttribute('aria-pressed'),'true');
+    await q('quick-panel').getByText('Smaller file').click();
+    await q('encoder-defaults').click();
+    assert.match(await q('quick-panel').innerText(),/H\.264.*4000 kb\/s/);
     assert(await q('encoder-run').isVisible());
     await q('encoder-close').click();
     await p.addInitScript(()=>{

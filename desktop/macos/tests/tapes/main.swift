@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 // Run "save" then "reopen" as separate processes in a new temporary directory.
 let args = CommandLine.arguments
@@ -134,6 +135,195 @@ func testTrial(_ files: [String: Pick]) throws {
     print("PASS numeric experiment round trip, bounds, timing, preview and malformed records")
 }
 
+func testPairEvidence(_ files: [String:Pick]) throws {
+    var base = trial()
+    base.experiment = nil
+    var measured = base, rated = base
+    measured.readings = [[0,0],[27,0.125],[64,65025]]
+    rated.ratings = [
+        .init(type:.overall,score:5,pair:nil), .init(type:.detail,score:1,pair:1),
+        .init(type:.motion,score:2,pair:3), .init(type:.banding,score:3,pair:2),
+        .init(type:.audio,score:4,pair:nil), .init(type:.sync,score:5,pair:1)
+    ]
+    var both = measured
+    both.ratings = rated.ratings
+    both.selection = .init(previewPair:0,quality:nil)
+    for snapshot in [measured,rated,both] {
+        let incoming = try JSONDecoder().decode(Tape.Settings.self,from:JSONEncoder().encode(snapshot))
+        let folder = try Tape.save(incoming,files:files,inside:library,progress:progress())
+        defer { try? fm.removeItem(at:folder) }
+        let opened = try Tape.reopen(folder,progress:progress())
+        let data = try JSONEncoder().encode(opened.transfer)
+        let sent = try JSONDecoder().decode(Tape.Manifest.self,from:data).settings
+        check(sent.readings == snapshot.readings && sent.ratings == snapshot.ratings &&
+              sent.selection == snapshot.selection, "independent preview evidence survives Mac transfer")
+        if snapshot.ratings != nil {
+            let raw = try JSONSerialization.jsonObject(with:data) as! [String:Any]
+            let fields = raw["settings"] as! [String:Any]
+            let ratings = fields["ratings"] as! [[String:Any]]
+            check(ratings[0]["pair"] is NSNull && ratings[2]["pair"] as? Int == 3, "explicit null and one-based pair")
+        }
+    }
+    var many = base
+    many.ratings = Array(repeating:.init(type:.overall,score:5,pair:nil),count:128)
+    check(many.valid, "128 ratings allowed")
+    many.ratings?.append(.init(type:.detail,score:1,pair:1))
+    check(!many.valid, "129 ratings refused")
+    for value in [Double.nan,Double.infinity,-1,65025.001] {
+        var copy = measured
+        copy.readings?[1][1] = value
+        check(!copy.valid, "MSE must be finite and in range")
+    }
+    let unmeasured = Tape.Settings(sides:["a","b"],startMs:[0,0],lengthMs:nil,preview:nil)
+    let empty = trial(pairs:[])
+    for var missing in [unmeasured,empty] {
+        missing.experiment = nil
+        check(missing.valid, "unmeasured or zero pairs allowed without ratings")
+        missing.ratings = [.init(type:.overall,score:4,pair:nil)]
+        check(!missing.valid, "even an unpositioned rating requires pairs")
+        missing.ratings = nil
+        missing.readings = []
+        check(!missing.valid, "empty readings cannot supply pairs")
+    }
+    let folder = try Tape.save(base,files:files,inside:library,progress:progress())
+    defer { try? fm.removeItem(at:folder) }
+    let file = folder.appendingPathComponent("Tape.json")
+    var manifest = try JSONSerialization.jsonObject(with:Data(contentsOf:file)) as! [String:Any]
+    let original = manifest["settings"] as! [String:Any]
+    func reject(_ key: String, _ value: Any) throws {
+        var fields = original
+        fields[key] = value
+        manifest["settings"] = fields
+        try JSONSerialization.data(withJSONObject:manifest).write(to:file)
+        expectRefusal("malformed \(key) \(value)") { _ = try Tape.reopen(folder,progress:progress()) }
+    }
+    for bad in [NSNull(),[],[[0,0]],Array(repeating:[0,0],count:4)] as [Any] { try reject("readings",bad) }
+    for row in [NSNull(),[0],[1,2,3],[-1,0],[65,0],[0.5,0],[true,0],["0",0],[0,"1"],[0,NSNull()],
+                [0,false],[0,-1],[0,65025.001]] as [Any] {
+        try reject("readings",[[0,0],row,[1,2]])
+    }
+    for bad in [NSNull(),[],[NSNull()],[["type":"overall","score":1]],
+                [["type":"overall","score":1,"extra":1]]] as [Any] { try reject("ratings",bad) }
+    for (key,value) in [("extra",0),("type","unknown"),("type",NSNull()),("type",1),
+                        ("score",0),("score",6),("score","3"),("score",1.5),("score",true),("score",NSNull()),
+                        ("pair",0),("pair",4),("pair",1.5),("pair","1"),("pair",false)] as [(String,Any)] {
+        var rating: [String:Any] = ["type":"motion","score":3,"pair":1]
+        rating[key] = value
+        try reject("ratings",[rating])
+    }
+    print("PASS independent readings and ratings, explicit null, one-based positions, counts, bounds and malformed rows")
+}
+
+func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
+    let first = Tape.Selection.Quality(row:0,metric:"neg")
+    let last = Tape.Selection.Quality(row:46,metric:"integer_motion3")
+    var preview = trial()
+    preview.experiment = nil
+    preview.selection = .init(previewPair:2,quality:nil)
+    var graph = scored
+    graph.selection = .init(previewPair:nil,quality:last)
+    var both = preview
+    both.vmaf = scored.vmaf
+    both.vmaf_graph = scored.vmaf_graph
+    both.selection = .init(previewPair:0,quality:last)
+
+    for snapshot in [preview,graph,both] {
+        let incoming = try JSONDecoder().decode(Tape.Settings.self,from:JSONEncoder().encode(snapshot))
+        let folder = try Tape.save(incoming,files:files,inside:library,progress:progress())
+        defer { try? fm.removeItem(at:folder) }
+        let opened = try Tape.reopen(folder,progress:progress())
+        let transfer = try JSONEncoder().encode(opened.transfer)
+        let sent = try JSONDecoder().decode(Tape.Manifest.self,from:transfer)
+        check(sent.settings.selection == snapshot.selection, "selection from snapshot through Mac transfer")
+        if snapshot.selection != both.selection { continue }
+
+        let file = folder.appendingPathComponent("Tape.json")
+        var manifest = try JSONSerialization.jsonObject(with:transfer) as! [String:Any]
+        var values = manifest["settings"] as! [String:Any]
+        let bad: [Any] = [
+            NSNull(), [], [:], ["previewPair":0,"extra":1],
+            ["previewPair":NSNull(),"quality":["row":0,"metric":"neg"]], ["previewPair":0,"quality":NSNull()],
+            ["previewPair":-1], ["previewPair":3], ["previewPair":true], ["previewPair":1.5], ["previewPair":"1"],
+            ["quality":["row":1]], ["quality":["metric":"neg"]], ["quality":["row":0,"metric":"neg","extra":0]],
+            ["quality":["row":-1,"metric":"neg"]], ["quality":["row":47,"metric":"neg"]],
+            ["quality":["row":false,"metric":"neg"]], ["quality":["row":0.5,"metric":"neg"]],
+            ["quality":["row":NSNull(),"metric":"neg"]], ["quality":["row":0,"metric":NSNull()]],
+            ["quality":["row":0,"metric":1]], ["quality":["row":0,"metric":"integer_aim"]]
+        ]
+        for value in bad {
+            values["selection"] = value
+            manifest["settings"] = values
+            try JSONSerialization.data(withJSONObject:manifest).write(to:file)
+            expectRefusal("invalid selection \(value)") { _ = try Tape.reopen(folder,progress:progress()) }
+        }
+
+        // The same recordings can have several reviews. Open the newer one
+        // first, then the older one, each bound to its own exact manifest.
+        var decks = manifest["decks"] as! [[String:Any]]
+        decks[0]["label"] = "master.mp4"
+        decks[1]["label"] = "VB01.mov"
+        manifest["decks"] = decks
+        let ids = ["a","b"].map { String(repeating:$0,count:64) }
+        let history = ids.map { ["review_id":$0,"variant":"VB01","parent":ids[0],"pairs":3] as [String:Any] }
+        let positions = [Tape.Selection(previewPair:2,quality:first), both.selection!]
+        for i in [1,0] {
+            manifest["review_id"] = ids[i]
+            values["selection"] = try JSONSerialization.jsonObject(with:JSONEncoder().encode(positions[i]))
+            values["readings"] = [[i,0],[1,2],[3,4]]
+            values["ratings"] = [["type":"detail","score":4+i,"pair":i+1]]
+            manifest["settings"] = values
+            let data = try JSONSerialization.data(withJSONObject:manifest)
+            try data.write(to:file)
+            let receipt: [String:Any] = [
+                "schema":"ensomnia.review.v2","variant":"VB01","tape_id":ids[1],
+                "tape_sha256":SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined(),
+                "selected_review_id":ids[i],"tracks":[["id":"VB01","sha256":decks[1]["sha256"]!,
+                    "bytes":decks[1]["bytes"]!]],"history":history
+            ]
+            try JSONSerialization.data(withJSONObject:receipt).write(to:folder.appendingPathComponent("Review.json"))
+            let review = try Tape.reopen(folder,progress:progress()).transfer
+            check(review.reviewSelection?.number == i+1 && review.reviewSelection?.count == 2 &&
+                  review.settings.selection == positions[i] && review.settings.readings?.first == [Double(i),0] &&
+                  review.settings.ratings == [.init(type:.detail,score:4+i,pair:i+1)],
+                  "selection, readings and ratings belong to the selected revision")
+            values["selection"] = ["previewPair":1]
+            manifest["settings"] = values
+            try JSONSerialization.data(withJSONObject:manifest).write(to:file)
+            expectRefusal("selection changed after review") { _ = try Tape.reopen(folder,progress:progress()) }
+        }
+    }
+    var unmeasured = Tape.Settings(sides:["a","b"],startMs:[0,0],lengthMs:nil,preview:nil)
+    unmeasured.selection = preview.selection
+    preview.selection = graph.selection
+    graph.selection = both.selection
+    both.vmaf_graph = nil
+    for invalid in [unmeasured,preview,graph,both] {
+        expectRefusal("missing measurement for selection") {
+            _ = try Tape.save(invalid,files:files,inside:library,progress:progress())
+        }
+    }
+    // A track's own preview cannot satisfy a top-level selection.
+    let recipe = try JSONDecoder().decode(Tape.Recipe.self,from:Data("""
+        {"schema":"videobench.sweep.v1","seconds":"end","variants":[
+         {"preset":"fast","crf":22},{"preset":"fast","crf":28}]}
+        """.utf8))
+    let hashes = scored.vmaf!.source_sha256
+    let track = Tape.Run.Track(width:640,height:360,frames:47,codec:"h264",sha256:hashes[1],
+                               elapsedMs:nil,preview:preview.preview)
+    var multi = Tape.Settings(sides:["a","b"],startMs:[0,0],lengthMs:nil,preview:nil,
+        run:.init(version:"0.7.0",ffmpegVersion:"8",sourceSHA256:hashes[0],recipe:recipe,active:0,tracks:[track,track]))
+    check(multi.valid, "valid multi-encode fixture")
+    multi.selection = .init(previewPair:0,quality:nil)
+    check(!multi.valid, "multi-encode track preview cannot supply a selection")
+    multi.selection = nil
+    multi.readings = [[0,0],[0,0],[0,0]]
+    check(!multi.valid, "multi-encode readings belong to individual tracks")
+    multi.readings = nil
+    multi.ratings = [.init(type:.motion,score:4,pair:1)]
+    check(!multi.valid, "multi-encode track preview cannot supply a rating")
+    print("PASS independent selections, revision restore, malformed cursors, missing measurements and multi-encode tapes")
+}
+
 func testGraph(_ files: [String:Pick], _ score: Tape.Settings) throws {
     let base = ["neg","v1","legacy","psnr_y","psnr_cb","psnr_cr","float_ssim",
                 "cambi_full_reference","cambi_source","cambi"]
@@ -148,6 +338,7 @@ func testGraph(_ files: [String:Pick], _ score: Tape.Settings) throws {
     let graph = Tape.VMAFGraph(schema:"videobench.vmaf-graph.v1", columns:columns, rows:rows)
     var scored = score
     scored.vmaf_graph = graph
+    try testSelections(files,scored)
     let data = try JSONEncoder().encode(scored)
     let incoming = try JSONDecoder().decode(Tape.Settings.self,from:data)
     let folder = try Tape.save(incoming,files:files,inside:library,progress:progress())
@@ -284,7 +475,8 @@ func reopen() throws {
     let restored = try Tape.reopen(tape, progress:progress())
     check(restored.picks.map(\.label) == ["Original.mp4","Second.mov"], "labels")
     let saved = restored.manifest.settings
-    check(saved.experiment == nil && saved.delivery == nil, "legacy tape")
+    check(saved.experiment == nil && saved.delivery == nil && saved.selection == nil &&
+          saved.readings == nil && saved.ratings == nil, "legacy tape")
     check(saved.startMs == [500,750] && saved.lengthMs == 1250, "time range")
     check(saved.preview?.skipped == [false,true] && saved.preview?.partial == [false,true] &&
           saved.preview?.pairs == [[0,0]] && saved.preview?.timesUs[0] == [500000,600000], "preview")
@@ -293,10 +485,12 @@ func reopen() throws {
     check(try Data(contentsOf:right) == other, "B")
     let meta = tape.appendingPathComponent("Tape.json")
     let data = try Data(contentsOf:meta)
-    check(!String(decoding:data,as:UTF8.self).contains("experiment"), "legacy JSON unchanged")
+    let json = String(decoding:data,as:UTF8.self)
+    check(["experiment","selection","readings","ratings"].allSatisfy { !json.contains($0) }, "legacy JSON unchanged")
     let picks = ["a":restored.picks[0], "b":restored.picks[1]]
     try testDelivery(restored.picks[0])
     try testTrial(picks)
+    try testPairEvidence(picks)
     try testScore(picks, restored.manifest.decks.map(\.sha256))
     check(!String(decoding:data,as:UTF8.self).contains(root.path), "no paths")
     func refuse(_ why: String) {

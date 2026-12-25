@@ -24,14 +24,20 @@ struct ArrivalGraphs: View {
     private var bins: [ArrivalBin] { report?.timeline.bins ?? [] }
     private var window: Int { report?.timeline.window_ms ?? 250 }
     private var duration: Int { max(1, seconds) * 1000 }
-    private var elapsed: Int { min(report?.elapsed_ms ?? 0, duration) }
+    private var origin: Int { report?.graphOrigin ?? 0 }
+    private var elapsed: Int { min(report?.elapsedInGraph ?? 0, duration) }
     private var latest: Int {
         // A progress tick may already include a sliver of the next window.
         // Follow the last complete window until the final sample is in.
         if report?.stop == "progress" { return min(bins.count - 1, max(0, elapsed / window - 1)) }
         return bins.count - 1
     }
-    private var index: Int { min(hover ?? pinned ?? latest, bins.count - 1) }
+    // Pin by session time while the rolling timeline advances. Return to
+    // Latest once the selected interval leaves the graph.
+    private var index: Int {
+        let held = pinned.flatMap { $0 >= origin ? ($0 - origin) / window : nil }
+        return min(hover ?? held ?? latest, bins.count - 1)
+    }
     private var rtp: Bool { report.map { $0.rtp != nil } ?? isRTP }
 
     private func ms(_ ns: Double?) -> String {
@@ -57,7 +63,7 @@ struct ArrivalGraphs: View {
 
     private func step(_ delta: Int) {
         guard !bins.isEmpty else { return }
-        pinned = min(bins.count - 1, max(0, index + delta))
+        pinned = origin + min(bins.count - 1, max(0, index + delta)) * window
         hover = nil
     }
 
@@ -158,8 +164,8 @@ struct ArrivalGraphs: View {
             return "Each window covers \(window) ms. Hover to inspect, click to hold, or use the arrow keys."
         }
         let row = bins[index]
-        let start = index * window
-        let end = max(start, min(start + window, elapsed))
+        let start = origin + index * window
+        let end = max(start, min(start + window, origin + elapsed))
         let time = String(format: "%.3f–%.3f s", Double(start) / 1000, Double(end) / 1000)
         let timing = row.intervals == 0 ? "No interval" : "Mean \(ms(row.mean_ns))   Peak \(ms(row.max_ns))"
         return "\(time)    \(timing)    \(row.datagrams.formatted()) datagrams    \(row.ts_packets.formatted()) TS packets"
@@ -199,8 +205,9 @@ struct ArrivalGraphs: View {
             }
             .font(.system(size: 12, design: .monospaced)).frame(height: 36)
             .minimumScaleFactor(0.8)
-            Text((histogram ? "Whole capture" : "\(window) ms windows") +
-                 " · Receive times include socket buffering. Open the recording in File mode for PCR spacing.")
+            Text((histogram ? "Whole session" : report?.continuous == true ?
+                    "Rolling 30 s · \(window) ms windows · Session counters" : "\(window) ms windows") +
+                 " · Receive times include socket buffering.")
                 .foregroundStyle(faint).frame(height: 17)
         }
         .lineLimit(1)
@@ -225,7 +232,7 @@ struct ArrivalGraphs: View {
                     else { hover = nil }
                 }
                 .onTapGesture { point in
-                    pinned = bin(at: point.x, width: proxy.size.width)
+                    pinned = bin(at: point.x, width: proxy.size.width).map { origin + $0 * window }
                     inspecting = true
                 }
         }
@@ -275,7 +282,8 @@ struct ArrivalGraphs: View {
         for tick in 0...4 {
             let x = gutter + width * CGFloat(tick) / 4
             ctx.fill(Path(CGRect(x: x, y: upper.minY, width: 0.6, height: lower.maxY - upper.minY)), with: .color(grid))
-            label(String(format: "%g s", Double(duration * tick) / 4000), x, 155, .center)
+            let seconds = Double(origin + duration * tick / 4) / 1000
+            label(String(format: "%g s", seconds), x, 155, .center)
         }
         for (i, row) in bins.enumerated() {
             let left = gutter + CGFloat(i) * slot

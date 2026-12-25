@@ -7,12 +7,12 @@ try MainActor.assumeIsolated {
     let original = try Data(contentsOf: URL(fileURLWithPath: args[1]))
     let mode = args[2]
     let receiver = ArrivalReceiver()
-    let listen = ["--mode", mode == "rtp" ? "rtp" : "udp", "--listen", args[3]]
+    let listen = ["--mode", mode == "rtp" || mode == "monitor" ? "rtp" : "udp", "--listen", args[3]]
     let options = listen + ["--seconds", "1"]
 
     for denied in [
         options + ["--sample", "elsewhere.ts"], options + ["--progress", "yes"],
-        options + ["--seconds", "30"], listen + ["--seconds", "31"],
+        options + ["--seconds", "30"], listen + ["--seconds", "31"], listen + ["--monitor", "yes"],
         options + ["--interface", "127.0.0.1"], options + ["--source", "bad:5000"],
         ["--mode", "udp", "--listen", "0.0.0.0:5000"],
         ["--mode", "udp", "--listen", "239.1.2.3:5000"],
@@ -21,6 +21,36 @@ try MainActor.assumeIsolated {
         precondition((try? ArrivalReceiver.validate(denied)) == nil)
     }
     try ArrivalReceiver.validate(["--mode", "udp", "--listen", "239.1.2.3:5000", "--interface", "127.0.0.1"])
+
+    if mode == "monitor" {
+        let threshold = Int(args[4])!
+        var result: Result<ArrivalReport, Error>?
+        var snapshots = 0
+        try receiver.start(arguments: listen, monitor: true, onUpdate: { report in
+            precondition(receiver.sampleURL == nil && report.stop == "progress" && report.continuous)
+            precondition(report.timeline.bins.count <= 120 && report.elapsedInGraph <= 30_000)
+            snapshots += 1
+            if snapshots == 1 { print("ready"); fflush(stdout) }
+            if report.elapsed_ms >= threshold && report.accepted > 0 {
+                receiver.stop()
+                receiver.stop()
+            }
+        }, completion: { result = $0 })
+        let end = Date(timeIntervalSinceNow: Double(threshold) / 1000 + 6)
+        while result == nil && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        let report = try result!.get()
+        precondition(report.continuous && report.stop == "stopped" && report.timingJSON == nil)
+        precondition(report.rtp?.gap_slots == 1 && report.continuity_errors == 0 && snapshots > 1)
+        precondition(report.elapsed_ms >= threshold && (threshold <= 30_000 || report.graphOrigin > 0))
+        let sample = receiver.sampleURL!
+        let bytes = try Data(contentsOf: sample)
+        precondition(bytes == original)
+        receiver.discard()
+        precondition(!FileManager.default.fileExists(atPath: sample.path))
+        print("PASS monitor", report.elapsed_ms, "ms,", snapshots, "updates,", report.timeline.bins.count,
+              "bins, RTP gap, graceful stop, exact retained clip and cleanup")
+        return
+    }
 
     @MainActor
     func receive(_ arguments: [String], cancelling: Bool) throws -> ArrivalReport? {

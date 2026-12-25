@@ -6,6 +6,8 @@ import http.server
 import json
 from pathlib import Path
 import runpy
+import select
+import signal
 import socketserver
 import struct
 import subprocess as sp
@@ -88,6 +90,23 @@ class Camera(socketserver.StreamRequestHandler):
             if b'/other' in first:
                 return
         self.wfile.write(b'$\x01\x00\x04RTCP')
+        if b'/live-monitor' in first:
+            # Cross the RTP clock wrap and keep sending until the caller
+            # explicitly stops. No second connection or terminal timestamp.
+            try:
+                n = 0
+                media = self.monitor_media
+                group = 1316 * max(1, len(media) // (1316 * 400))
+                for start in range(0, len(media), group):
+                    for pos in range(start, min(start + group, len(media)), 1316):
+                        stamp = (2**32 - 9000 + n * 500) % 2**32
+                        rtp = struct.pack('!BBHII',128,33,n % 65536,stamp,123) + media[pos:pos+1316]
+                        self.wfile.write(struct.pack('!BBH',36,0,len(rtp)) + rtp)
+                        n += 1
+                    time.sleep(.1)
+            except ConnectionError:
+                return
+            return
         for n, pos in enumerate(range(0, len(TS), 1316)):
             stamp = n*500
             if b'/clock-reset' in first and n == 1:
@@ -150,6 +169,133 @@ class Stalled(Media):
 def generated(seconds):
     return sp.check_output(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i',
         f'testsrc2=s=160x96:r=25:d={seconds}','-c:v','mpeg2video','-threads','1','-g','8','-f','mpegts','pipe:1'])
+
+
+class MonitorTests(unittest.TestCase):
+    def test_live_totals_and_retention(self):
+        app = runpy.run_path(str(APP))
+        stats = app['Monitor'](1, 188 * 4 + 17)
+        packet = bytes.fromhex('47010010') + bytes(184)
+        gap = bytes.fromhex('47010014') + bytes(184)
+        reset = bytes.fromhex('470100370180') + bytes(182)
+        error = bytes.fromhex('4781001a') + bytes(184)
+        null = bytes.fromhex('471fff10') + bytes(184)
+        stats.add(packet[:150], 0)
+        stats.add(packet[150:] + packet + gap + reset + error + packet + null, .1)
+        self.assertEqual((stats.packets, stats.continuity_errors, stats.transport_errors), (7, 1, 1))
+        self.assertEqual(len(stats.previous), 1)
+        self.assertEqual(stats.size, 188 * 4)
+        self.assertEqual(bytes(stats.buckets[0][1]), reset + error + packet + null)
+        stats.add(null, 31)
+        self.assertEqual((stats.packets, stats.size), (8, 188))
+        # Two simulated days of quiet and active periods, with no growing log.
+        for t in range(32, 2 * 86400, 3):
+            stats.add(null * 8, t)
+        self.assertEqual((len(stats.buckets), stats.size), (1, 188 * 4))
+        with self.assertRaises(app['Stop']):
+            stats.add(bytes(188), 2 * 86400)
+
+    def check_stop(self, by_eof, seconds=2):
+        class LiveCamera(Camera):
+            monitor_media = generated(40)
+
+        with serve(LiveCamera) as (host, calls), tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)/'tail.ts'
+            flags = ['--stop-on-eof'] if by_eof else []
+            cmd = [sys.executable,'-IB',APP,'rtsp','--connect','--monitor',*flags,
+                   '--seconds','1','--max-mib','1','--output',out]
+            with sp.Popen(cmd, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE, bufsize=0) as child:
+                try:
+                    child.stdin.write(f'rtsp://{host}/live-monitor\n'.encode())
+                    packets = elapsed = 0
+                    while elapsed < seconds * 1000:
+                        self.assertTrue(select.select([child.stdout], [], [], 5)[0])
+                        line = child.stdout.readline()
+                        self.assertNotIn(HOST.encode(), line)
+                        self.assertLessEqual(len(line), 4096)
+                        progress = json.loads(line)
+                        self.assertEqual(progress['schema'], 'live-monitor/1')
+                        self.assertEqual(progress['protocol'], 'rtsp')
+                        self.assertEqual(progress['stop'], 'progress')
+                        self.assertIsNone(progress['network_iat'])
+                        self.assertGreaterEqual(progress['packets'], packets)
+                        self.assertLessEqual(progress['sample_bytes'], 1024**2)
+                        self.assertLessEqual(progress['sample_bytes'], 188 * progress['packets'])
+                        self.assertFalse(out.exists())
+                        elapsed, packets = progress['elapsed_ms'], progress['packets']
+                    self.assertGreater(progress['pids'], 1)
+                    self.assertGreater(progress['bitrate_bps'], 0)
+                    self.assertGreater(packets * 188, progress['sample_bytes'])
+                    if not by_eof:
+                        child.send_signal(signal.SIGINT)
+                    stdout, stderr = child.communicate(timeout=6)  # Closes the endpoint pipe.
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                self.assertNotIn(HOST.encode(), stdout + stderr)
+                self.assertEqual(child.returncode, 0, stdout + stderr)
+                receipt = json.loads(stdout.splitlines()[-1])
+                self.assertEqual((receipt['schema'], receipt['stop']), ('live-sample/1', 'saved'))
+                self.assertEqual(receipt['bytes'], out.stat().st_size)
+                self.assertLessEqual(receipt['duration'], 1)
+                self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+                self.assertTrue(out.read_bytes() in LiveCamera.monitor_media)
+                self.assertEqual(calls, ['DESCRIBE','SETUP','PLAY'])
+
+    def test_rtsp_monitor(self):
+        self.check_stop(True)
+        self.check_stop(False)
+
+    def test_trim_monitor_burst(self):
+        app = runpy.run_path(str(APP))
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)/'tail.ts'
+            result = app['verify_and_save']('hls', LONG, out, 1, app['MIB'], None, time.monotonic()+4, trims=2)
+            self.assertTrue(0 < result['duration'] <= 1)
+            self.assertTrue(LONG.endswith(out.read_bytes()))
+            self.assertEqual(result['packets'] * 188, out.stat().st_size)
+
+    def test_hls_monitor(self):
+        class Edge(Media):
+            def do_GET(self):
+                self.server.calls.append(self.path)
+                if self.path == '/rolling.m3u8':
+                    n = self.server.calls.count(self.path)
+                    first = 10 if n == 1 else 11
+                    lines = ['#EXTM3U', f'#EXT-X-MEDIA-SEQUENCE:{first}',
+                             '#EXTINF:0.5,', f'{first}.ts', '#EXTINF:0.5,', f'{first+1}.ts']
+                    if n == 3:
+                        lines.append('#EXT-X-ENDLIST')
+                    body = '\n'.join(lines).encode()
+                else:
+                    body = {'/11.ts': LONG[:188*40], '/12.ts': LONG[188*40:]}[self.path]
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        with serve(Edge) as (host, calls), tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)/'tail.ts'
+            p = sp.run([sys.executable,'-IB',APP,'hls','--connect','--monitor','--seconds','3','--output',out],
+                       input=f'http://{host}/rolling.m3u8\n'.encode(), capture_output=True, timeout=8)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            self.assertNotIn(HOST.encode(), p.stdout + p.stderr)
+            self.assertEqual(calls, ['/rolling.m3u8', '/11.ts', '/rolling.m3u8', '/12.ts', '/rolling.m3u8'])
+            self.assertEqual(out.read_bytes(), LONG)
+            lines = [json.loads(line) for line in p.stdout.splitlines()]
+            self.assertEqual(lines[-2]['packets'], len(LONG)//188)
+            self.assertEqual(lines[-1]['stop'], 'saved')
+
+    def test_hls_monitor_limits(self):
+        with serve(Unstable) as (host, calls), tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)/'tail.ts'
+            for path, expected in [('busy',8), ('large',7), ('nested',4), ('invalid',6), ('redirect',4)]:
+                calls.clear()
+                p = sp.run([sys.executable,'-IB',APP,'hls',*RETRY,'--monitor','--max-mib','1','--output',out],
+                           input=f'http://{host}/{path}.m3u8\n'.encode(), capture_output=True, timeout=5)
+                self.assertEqual(p.returncode, expected, p.stdout + p.stderr)
+                self.assertFalse(out.exists())
+                self.assertEqual(calls.count('/'+path+'.m3u8'), 1)
 
 
 class Tests(unittest.TestCase):

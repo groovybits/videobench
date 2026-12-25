@@ -4,7 +4,7 @@
 
 The two built-in signals are five seconds long. SPTS carries program 101. MPTS carries 101 and 202. Each datagram carries up to seven original 188-byte packets, paced evenly. RTP uses payload type 33. The test measures arrivals at the receiver. Its pace does not reproduce a broadcast network.
 
-* **Mac** · Open **File → Live Input** (⌘L). Choose UDP or RTP, select SPTS or MPTS and press **Send & capture**. Leave the address at `127.0.0.1:5000` to stay on this Mac. For multicast, enter a group such as `239.255.41.17:5000` and an interface. The loopback interface uses TTL 0. A LAN test asks for confirmation and uses TTL 1.
+* **Mac** · Open **File → Live Tuner…** (⌘L). Choose UDP or RTP, select SPTS or MPTS and press **Send & capture**. Leave the address at `127.0.0.1:5000` to stay on this Mac. For multicast, enter a group such as `239.255.41.17:5000` and an interface. The loopback interface uses TTL 0. A LAN test asks for confirmation and uses TTL 1.
 * **Local container** · Open **Test Signals**, choose SPTS or MPTS, expand **Send a test stream**, choose a transport and press **Send & capture**. The server starts the receiver first and sends only inside the container. The player opens the actual recording in A with the timing graph and leaves B in place. The pairing uses the SHA-256 of the captured bytes. With a source checkout, build the receiver below and run `python3 tools/serve.py --transport-iat /absolute/path/to/transport-iat` from the repository root.
 * **Hosted page** · A browser tab cannot send raw UDP. The same panel offers **Save Python sender** with the selected example included. Start a receiver on the indicated address, then run the displayed command in the download folder using Python 3.8 or later. Unicast stays on loopback. For a permitted LAN multicast test, supply your local IPv4 address with `--interface`, an optional administratively scoped `--group` and `--port`. The destination must be in 239.0.0.0/8. Use only a network and group you control.
 
@@ -22,11 +22,21 @@ rustc --edition=2021 -O main.rs -o "$tmp/transport-iat"
 
 The examples expect an existing sender on the local machine. Use a specific local IPv4 address and port 1024–65535. For multicast, use the group address in `--listen GROUP:PORT` and select the local address with `--interface LOCAL_IPV4`. Wildcard binds and hostnames are rejected. Pin the sender with `--source IPv4:PORT` or the first valid sender wins. RTP also locks to its first valid SSRC. Use RTP v2 with static MPEG-TS payload type 33.
 
-The receiver stops at 5 seconds by default (`--seconds 1` through `--seconds 30`), 100,000 datagrams or the 128 MiB input budget, whichever comes first. The receive timeout allows up to 100 ms for an idle socket to return. By default only a JSON summary is emitted. With `--sample new.ts`, it also buffers up to 32 MiB and stops before splitting a datagram. After reception it creates a new local file if any TS data was accepted. Existing files are never replaced.
+The timed receiver stops at 5 seconds by default (`--seconds 1` through `--seconds 30`), 100,000 datagrams or the 128 MiB input budget, whichever comes first. The receive timeout allows up to 100 ms for an idle socket to return. By default only a JSON summary is emitted. With `--sample new.ts`, it also buffers up to 32 MiB and stops before splitting a datagram. After reception it creates a new local file if any TS data was accepted. Existing files are never replaced.
 
 Open the saved file with **Choose file** in VideoBench and inspect **MPEG-TS**. The receiver preserves accepted 188-byte packets in arrival order, removing RTP headers and padding only. It checks framing, header and adaptation field lengths. It cannot guarantee that a short recording contains a program table, keyframe or playable codec. The original transport data may contain private metadata.
 
-## Read the report
+## Monitor continuously
+
+```sh
+"$tmp/transport-iat" --listen 127.0.0.1:5000 --mode udp --monitor yes --progress yes --sample latest.ts
+```
+
+Press Return or close stdin to stop. Each session uses one socket and keeps the same sender, RTP SSRC and continuity baselines. Continuous mode requires progress and excludes `--seconds`. It has no elapsed-time, cumulative byte or packet stop. A rolling sample keeps the most recent whole datagrams fitting in 32 MiB. No media file is created until Stop. Without `--sample` no recording is buffered.
+
+Each `transport-monitor/1` JSON line contains session totals and histogram plus up to 120 recent 250 ms bins. `timeline.start_ms` gives the first bin’s offset from the session start. Idle periods scroll through the graph. `sample_bytes` counts only retained bytes. The last line reports `stop: "stopped"`. Consume the progress output as it arrives. Redirecting every update to a file will grow that file. A monitor report cannot verify a rolling clip against session-wide totals. For an importable IAT sidecar use a timed recording.
+
+## Read the timed report
 
 Exit 0 means at least one accepted datagram, 2 means none, and 1 signals a configuration or I/O error. The JSON summary excludes endpoints, file paths and payload bytes.
 

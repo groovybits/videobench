@@ -28,6 +28,16 @@ def run(executable, original, kind, url, expected):
     print(result.stdout.strip())
 
 
+class Rolling(fixtures.Media):
+    def do_GET(self):
+        self.server.calls.append(self.path)
+        body = fixtures.TS if self.path == "/tail.ts" else b"#EXTM3U\n#EXTINF:1,\ntail.ts\n"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
 class Hang(http.server.BaseHTTPRequestHandler):
     connected = threading.Event()
     closed = threading.Event()
@@ -44,6 +54,9 @@ class Hang(http.server.BaseHTTPRequestHandler):
 def verify(executable, original):
     fixtures.setUpModule()
     original.write_bytes(fixtures.TS)
+    with fixtures.serve(Rolling) as (host, calls):
+        run(executable, original, 'hls', 'http://'+host+'/live.m3u8', 'monitor')
+        assert calls.count('/tail.ts') == 1 and calls.count('/live.m3u8') > 1
     with fixtures.serve(fixtures.Media) as (host, calls):
         base = 'http://' + host
         run(executable, original, 'hls', base+'/index.m3u8?private=1', 'rejected')

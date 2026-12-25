@@ -14,13 +14,14 @@ import time
 HERE = Path(__file__).resolve().parent
 MAC = HERE.parents[1]
 HOST = "127.0.0.1"
+MONITOR_MS = 36_000 if os.getenv("LIVE_LONG_CHECK") == "1" else 1200
 
 
 def receiver(executable, original, mode):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind((HOST, 0))
         port = sock.getsockname()[1]
-    with subprocess.Popen([executable, original, mode, f"{HOST}:{port}"],
+    with subprocess.Popen([executable, original, mode, f"{HOST}:{port}", str(MONITOR_MS)],
                           stdout=subprocess.PIPE, text=True) as child:
         # Only send after the first progress report. Reading the pipe after
         # process exit instead of live would miss every single packet here.
@@ -30,11 +31,11 @@ def receiver(executable, original, mode):
                 ts = original.read_bytes()
                 for index, start in enumerate(range(0, len(ts), 1316)):
                     data = ts[start:start+1316]
-                    if mode == "rtp":
+                    if mode in ("rtp", "monitor"):
                         data = struct.pack("!BBHII", 128, 33, index + (index > 2), index * 90, 11) + data
                     tx.sendto(data, (HOST, port))
                     time.sleep(0.002)
-        result, _ = child.communicate(timeout=12)
+        result, _ = child.communicate(timeout=12 + MONITOR_MS / 1000)
         assert child.returncode == 0, result
         print(result.strip())
 
@@ -62,5 +63,5 @@ with tempfile.TemporaryDirectory() as temporary:
                     "testsrc2=size=320x180:rate=24:duration=1", "-c:v", "libx264",
                     "-g", "12", "-threads", "1", "-pix_fmt", "yuv420p", "-f", "mpegts",
                     original], check=True, timeout=20)
-    for mode in ["udp", "rtp", "quiet"]:
+    for mode in ["udp", "rtp", "quiet", "monitor"]:
         receiver(executable, original, mode)

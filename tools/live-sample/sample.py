@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Opt-in local sampling of MPEG-TS. Endpoints enter on stdin only."""
 import argparse
+from collections import deque
 import ctypes as c
 import ctypes.util
 from decimal import Decimal
@@ -13,7 +14,8 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
+import select
+import signal
 import socket
 import subprocess
 import sys
@@ -80,8 +82,8 @@ def endpoint(kind, text):
     return u
 
 
-def hls(u, seconds, limit):
-    # Fetch once. Never give an untrusted manifest or its URLs to FFmpeg.
+def hls(u, seconds, limit, *, monitor=False):
+    # Never give an untrusted manifest or its URLs to FFmpeg.
     def fetch(path, cap, *, rolling_segment=False):
         cls = http.client.HTTPSConnection if u.scheme == 'https' else http.client.HTTPConnection
         conn = cls(u.hostname, u.port, timeout=3)
@@ -109,7 +111,50 @@ def hls(u, seconds, limit):
         finally:
             conn.close()
 
+    if monitor:
+        # Follow only the live edge. Do not replay overlapping segments on
+        # a refresh, splice across holes, or follow a reset sequence number.
+        next_index = last_sequence = None
+        while True:
+            lines = fetch(u.path, 65536).decode('ascii').splitlines()
+            parts = playlist(lines)
+            sequences = [line.split(':')[1] for line in lines if line.startswith('#EXT-X-MEDIA-SEQUENCE:')]
+            require(len(sequences) <= 1 and (not sequences or len(sequences[0]) <= 20), 4)
+            sequence = int(sequences[0]) if sequences else 0
+            end = sequence + len(parts)
+            if next_index is None:
+                next_index = end - 1
+            require(sequence <= next_index <= end and
+                    (last_sequence is None or sequence >= last_sequence), 4)
+            last_sequence = sequence
+            require(end - next_index <= 16, 4)
+            for _, name in parts[next_index - sequence:]:
+                data = fetch(u.path.rpartition('/')[0] + '/' + name, limit)
+                require(data and len(data) % 188 == 0, 6)
+                yield data
+                next_index += 1
+            if '#EXT-X-ENDLIST' in lines:
+                return
+            time.sleep(max(.5, min(3., float(parts[-1][0]) / 2)))
+
     lines = fetch(u.path, 65536).decode('ascii').splitlines()
+    parts = playlist(lines)
+    chosen = []
+    for duration, name in reversed(parts):
+        if duration > seconds or len(chosen) == 16:
+            break
+        seconds -= duration
+        chosen.append(name)
+    require(chosen, 4)
+    rolling = not any(line == '#EXT-X-ENDLIST' or line.startswith('#EXT-X-PLAYLIST-TYPE:') for line in lines)
+    for name in reversed(chosen):
+        data = fetch(u.path.rpartition('/')[0] + '/' + name, limit, rolling_segment=rolling)
+        require(data and len(data) % 188 == 0, 6)
+        limit -= len(data)
+        yield data
+
+
+def playlist(lines):
     require(lines and lines[0] == '#EXTM3U', 4)
     parts, duration = [], None
     for line in lines[1:]:
@@ -126,19 +171,7 @@ def hls(u, seconds, limit):
             parts.append((duration, line))
             duration = None
     require(parts and duration is None, 4)
-    chosen = []
-    for duration, name in reversed(parts):
-        if duration > seconds or len(chosen) == 16:
-            break
-        seconds -= duration
-        chosen.append(name)
-    require(chosen, 4)
-    rolling = not any(line == '#EXT-X-ENDLIST' or line.startswith('#EXT-X-PLAYLIST-TYPE:') for line in lines)
-    for name in reversed(chosen):
-        data = fetch(u.path.rpartition('/')[0] + '/' + name, limit, rolling_segment=rolling)
-        require(data and len(data) % 188 == 0, 6)
-        limit -= len(data)
-        yield data
+    return parts
 
 
 def rtsp(u, seconds):
@@ -229,6 +262,10 @@ def rtsp(u, seconds):
             require(elapsed < 2**31, 5)
             if elapsed >= seconds * 90000:
                 return
+            if seconds == float('inf'):
+                # Measure each step in an open-ended session. The first
+                # timestamp becomes ambiguous after half a clock cycle.
+                stamp = now
             yield raw[pos:size]
 
 
@@ -333,18 +370,23 @@ def srt(u, seconds):
 
 def receive():
     try:
-        _, _, kind, seconds, cap = sys.argv
+        _, _, kind, seconds, cap, *mode = sys.argv
+        monitor = mode == ['--monitor']
+        if monitor:
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
         u = endpoint(kind, sys.stdin.buffer.readline(2049).decode('ascii'))
         seconds, cap = int(seconds), int(cap)
         if kind == 'hls':
-            source = hls(u, seconds, cap)
+            source = hls(u, seconds, cap, monitor=monitor)
         else:
-            source = (rtsp if kind == 'rtsp' else srt)(u, seconds)
+            source = (rtsp if kind == 'rtsp' else srt)(u, float('inf') if monitor else seconds)
         count = 0
         for chunk in source:
             count += len(chunk)
-            require(count <= cap, 7)
+            require(monitor or count <= cap, 7)
             sys.stdout.buffer.write(chunk)
+            if monitor:
+                sys.stdout.buffer.flush()
         return 0
     except Stop as e:
         return e.args[0]
@@ -360,19 +402,22 @@ def receive():
         return 8
 
 
+def worker(kind, seconds, cap):
+    return [sys.executable, '-IB', '-c',
+            "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])['receive']())",
+            str(Path(__file__).resolve()), kind, str(seconds), str(cap)]
+
+
 def collect(kind, text, seconds, cap, env, retry_once, attempts):
     # One wall-clock budget covers DNS, connections, backoff and native I/O.
     deadline = time.monotonic() + seconds + 5
-    cmd = [sys.executable, '-IB', '-c',
-           "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])['receive']())",
-           str(Path(__file__).resolve()), kind, str(seconds)]
     retained = None
     for index in range(2 if retry_once else 1):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise Stop(8, 'deadline')
         try:
-            got = subprocess.run([*cmd, str(cap)], input=text.encode('ascii'), stdout=subprocess.PIPE,
+            got = subprocess.run(worker(kind, seconds, cap), input=text.encode('ascii'), stdout=subprocess.PIPE,
                                  stderr=subprocess.DEVNULL, env=env, timeout=remaining)
         except subprocess.TimeoutExpired:
             attempts.append('deadline')
@@ -405,12 +450,149 @@ def collect(kind, text, seconds, cap, env, retry_once, attempts):
         time.sleep(RETRY_DELAY)
 
 
-def sample(kind, text, output, seconds, cap, *, retry_once=False, attempts=None):
+class Monitor:
+    """Session counters plus a bounded tail in quarter-second arrival buckets."""
+
+    def __init__(self, seconds, cap):
+        self.slots, self.cap = 4 * seconds, cap - cap % 188
+        self.buckets = deque()
+        self.partial = b''
+        self.size = self.packets = self.transport_errors = self.continuity_errors = 0
+        self.previous = {}
+        self.started = self.last = time.monotonic()
+        self.last_packets = 0
+
+    def add(self, chunk, now):
+        data = self.partial + chunk
+        end = len(data) // 188 * 188
+        self.partial = data[end:]
+        if not end:
+            return
+        for pos in range(0, end, 188):
+            p = data[pos:pos + 188]
+            control = p[3] >> 4 & 3
+            require(p[0] == 0x47 and (control == 1 or control == 2 and p[4] == 183
+                                      or control == 3 and p[4] <= 182), 6)
+            self.packets += 1
+            pid = (p[1] & 31) << 8 | p[2]
+            error = p[1] & 128
+            if error:
+                self.transport_errors += 1
+            if pid == 8191:
+                continue
+            # Match transport-iat's continuity rules, including one allowed
+            # identical payload repeat. No history beyond the last TS per PID.
+            if error:
+                self.previous[pid] = None
+                continue
+            previous = self.previous.get(pid)
+            if previous and not (control & 2 and p[4] and p[5] & 128):
+                prior, repeated = previous
+                payload = control & 1
+                if payload and prior == p and not repeated:
+                    self.previous[pid] = (prior, True)
+                    continue
+                if p[3] & 15 != (prior[3] + payload) & 15:
+                    self.continuity_errors += 1
+            self.previous[pid] = (p, False)
+
+        slot = int(now * 4)
+        if not self.buckets or self.buckets[-1][0] != slot:
+            self.buckets.append((slot, bytearray()))
+        self.buckets[-1][1].extend(data[:end])
+        self.size += end
+        while self.buckets[0][0] <= slot - self.slots or self.size - self.cap >= len(self.buckets[0][1]):
+            self.size -= len(self.buckets.popleft()[1])
+        if self.size > self.cap:
+            del self.buckets[0][1][:self.size - self.cap]
+            self.size = self.cap
+
+    def progress(self, kind, now):
+        rate = round((self.packets - self.last_packets) * 188 * 8 / (now - self.last)) if now > self.last else 0
+        report = dict(schema='live-monitor/1', protocol=kind, stop='progress', network_iat=None,
+                      elapsed_ms=int((now - self.started) * 1000), packets=self.packets,
+                      sample_bytes=self.size, pids=len(self.previous), bitrate_bps=rate,
+                      transport_errors=self.transport_errors, continuity_errors=self.continuity_errors)
+        self.last, self.last_packets = now, self.packets
+        # Do not accumulate a history or block the receiver behind a slow UI.
+        if select.select([], [sys.stdout], [], 0)[1]:
+            print(json.dumps(report), flush=True)
+
+
+def monitor(kind, text, seconds, cap, env, retry_once, attempts, stop_on_eof):
+    stats = Monitor(seconds, cap)
+    stopped = False
+
+    def stop(*_):
+        nonlocal stopped
+        stopped = True
+
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    stats.progress(kind, stats.started)
+    for index in range(2 if retry_once else 1):
+        if stopped:
+            break
+        with subprocess.Popen([*worker(kind, seconds, cap), '--monitor'], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env) as child:
+            try:
+                child.stdin.write(text.encode('ascii'))
+                child.stdin.close()
+                inputs = [child.stdout] + ([sys.stdin] if stop_on_eof else [])
+                # Bound a wedged resolver, slow HTTP trickle or native read.
+                # A live HLS list may advance only every few seconds.
+                idle_limit = 65 if kind == 'hls' else 8
+                last_data = time.monotonic()
+                while not stopped:
+                    ready = select.select(inputs, [], [], .1)[0]
+                    now = time.monotonic()
+                    if sys.stdin in ready:
+                        require(not os.read(sys.stdin.fileno(), 1), 2)
+                        stop()
+                        break
+                    if child.stdout in ready:
+                        chunk = os.read(child.stdout.fileno(), 65536)
+                        if not chunk:
+                            break
+                        stats.add(chunk, now)
+                        last_data = now
+                    if now - stats.last >= 1:
+                        stats.progress(kind, now)
+                    if now - last_data >= idle_limit:
+                        raise Stop(8, 'deadline')
+                code = 0 if stopped else child.wait(timeout=1)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+        if code == 0:
+            require(stopped or not stats.partial, 6)
+            attempts.append('received')
+            break
+        attempts.append(REASONS.get(code, 'receive-error'))
+        if kind == 'srt' and code == TIMEOUT and not index and stats.packets and not stats.partial:
+            break
+        # Never silently join sessions. Retry only before receiving any TS.
+        if not retry_once or index or code not in (DISCONNECT, TIMEOUT) or stats.packets or stats.partial:
+            raise Stop(code if code in ERRORS else 8)
+        time.sleep(RETRY_DELAY)
+    stats.progress(kind, time.monotonic())
+    require(stats.size >= 188 * 3, 6)
+    return b''.join(bucket for _, bucket in stats.buckets)
+
+
+def sample(kind, text, output, seconds, cap, *, retry_once=False, attempts=None,
+           continuous=False, stop_on_eof=False):
     require(1 <= seconds <= 30 and MIB <= cap <= 32*MIB, 2)
     require(output.suffix == '.ts' and output.parent.is_dir() and not os.path.lexists(output), 10)
     endpoint(kind, text)
     env = {'PATH': os.environ.get('PATH', os.defpath), 'LC_ALL': 'C'}
     attempts = attempts if attempts is not None else []
+    if continuous:
+        data = monitor(kind, text, seconds, cap, env, retry_once, attempts, stop_on_eof)
+        result = verify_and_save(kind, data, output, seconds, cap, env, time.monotonic() + 4, trims=2)
+        if attempts == ['timeout']:
+            result['retained_attempt'] = 1
+        return result
     data, retained = collect(kind, text, seconds, cap, env, retry_once, attempts)
     # A failed replacement must never bury a usable first recording.
     # Share the original probe budget. Cancellation, deadlines, destination
@@ -428,27 +610,38 @@ def sample(kind, text, output, seconds, cap, *, retry_once=False, attempts=None)
     return result
 
 
-def verify_and_save(kind, data, output, seconds, cap, env, deadline):
+def verify_and_save(kind, data, output, seconds, cap, env, deadline, *, trims=0):
     require(188*3 <= len(data) <= cap and len(data) % 188 == 0 and
             data[::188] == b'\x47' * (len(data)//188), 6)
     # Seekable fd 0 is the sole allowed input. Avoid filenames, auto-detection,
     # network protocols and playback. Check actual duration as well as EXTINF.
     try:
         with tempfile.NamedTemporaryFile(dir=output.parent) as tmp:
-            tmp.write(data)
-            tmp.seek(0)
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise Stop(9, 'probe-timeout')
-            probe = subprocess.run(['ffprobe', '-v', 'quiet', '-protocol_whitelist', 'fd',
-                '-f', 'mpegts', '-probesize', '1048576', '-analyzeduration', '1000000', '-i', 'fd:',
-                '-show_entries', 'stream=codec_type:format=duration', '-of', 'json'], stdin=tmp,
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, timeout=remaining)
-            require(probe.returncode == 0, 9)
-            info = json.loads(probe.stdout)
-            require(any(t.get('codec_type') in ('audio', 'video') for t in info.get('streams', [])), 9)
-            duration = float(info.get('format', {}).get('duration', 0))
-            require(0 < duration <= seconds, 11)
+            while True:
+                tmp.seek(0)
+                tmp.truncate()
+                tmp.write(data)
+                tmp.seek(0)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise Stop(9, 'probe-timeout')
+                probe = subprocess.run(['ffprobe', '-v', 'quiet', '-protocol_whitelist', 'fd',
+                    '-f', 'mpegts', '-probesize', '1048576', '-analyzeduration', '1000000', '-i', 'fd:',
+                    '-show_entries', 'stream=codec_type:format=duration', '-of', 'json'], stdin=tmp,
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, timeout=remaining)
+                require(probe.returncode == 0, 9)
+                info = json.loads(probe.stdout)
+                require(any(t.get('codec_type') in ('audio', 'video') for t in info.get('streams', [])), 9)
+                duration = float(info.get('format', {}).get('duration', 0))
+                if 0 < duration <= seconds:
+                    break
+                # A live burst can carry more media time than wall time.
+                # Shorten only the monitor tail, preserving whole packets.
+                require(trims and duration > seconds, 11)
+                keep = int((len(data) // 188) * (seconds - .2) / duration)
+                require(keep >= 3, 11)
+                data = data[-keep * 188:]
+                trims -= 1
             os.link(tmp.name, output)
     except subprocess.TimeoutExpired:
         raise Stop(9, 'probe-timeout') from None
@@ -470,12 +663,18 @@ def main():
     cli = Parser(description=__doc__, allow_abbrev=False)
     cli.add_argument('protocol', choices=['hls','rtsp','srt'])
     cli.add_argument('--connect', action='store_true', required=True)
+    cli.add_argument('--monitor', action='store_true',
+                     help='Report live TS counters until Ctrl-C. Save only the latest bounded clip.')
+    cli.add_argument('--stop-on-eof', action='store_true',
+                     help='With --monitor, stop when the endpoint input pipe closes.')
     cli.add_argument('--retry-once', action='store_true',
                      help='Allow one fresh attempt after a transient failure within the original limits.')
     cli.add_argument('--output', type=Path, required=True)
     cli.add_argument('--seconds', type=int, choices=range(1,31), metavar='1..30', default=6)
     cli.add_argument('--max-mib', type=int, choices=range(1,33), metavar='1..32', default=16)
     args = cli.parse_args()
+    if args.stop_on_eof and (not args.monitor or sys.stdin.isatty()):
+        cli.error('Use --stop-on-eof with --monitor and piped input.')
     attempts = []
     receipt = dict(schema='live-sample/1', protocol=args.protocol, network_iat=None)
     status, reason = 0, None
@@ -487,7 +686,8 @@ def main():
         else:
             text = sys.stdin.buffer.readline(2050).decode('ascii').removesuffix('\n')
         receipt.update(sample(args.protocol, text, args.output, args.seconds, args.max_mib*MIB,
-                              retry_once=args.retry_once, attempts=attempts))
+                              retry_once=args.retry_once, attempts=attempts,
+                              continuous=args.monitor, stop_on_eof=args.stop_on_eof))
     except Stop as e:
         status = e.args[0]
         if len(e.args) > 1:

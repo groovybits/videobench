@@ -81,6 +81,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     weak var owner: BenchWindow?
     private let queue = DispatchQueue(label: "net.ensomnia.videobench.decode", qos: .userInitiated)
     private var pending = [Pick]()
+    private var tunerPair: AnyHashable?
     private var loadingReel: UUID?
     private var variants = [Pick?]()
     private var decks = [String: Pick]()
@@ -403,7 +404,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     // Local open panel or a bundled broadcast test. Keep the existing deck intact
     // until the complete selection has been remuxed and checked.
-    func importTransport(_ urls: [URL], in window: NSWindow, demo: Pick? = nil, completion: @escaping ([URL]?) -> Void) {
+    func importTransport(_ urls: [URL], in window: NSWindow, demo: Pick? = nil, both: Bool = false,
+                         completion: @escaping ([URL]?) -> Void) {
         func explain(_ message: String) {
             completion(nil)
             let error = NSAlert()
@@ -473,6 +475,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         return
                     }
                     self.pending = picks.count == 1 ? picks : []
+                    self.tunerPair = both ? self.pending.first?.identity : nil
                     self.reviewGrant = nil
                     if picks.count > 1 {
                         self.tapePair = nil
@@ -562,6 +565,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         activity = nil
     }
     func reset() {
+        tunerPair = nil
         loadingReel = nil
         deliveryCheck = nil
         ranking?.cancel()
@@ -592,6 +596,15 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let side = data["side"] as? String ?? ""
         switch op {
+        case "openLiveInput":
+            // Only the destination deck crosses this bridge. The native
+            // tuner still requires a separate explicit Start for any I/O.
+            guard data.count == 2, side == "a" || side == "b", canSwitchToLive,
+                  loadingReel == nil, let window = owner.window, owner.web.window === window,
+                  let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
+            else { reply(nil, "Live tuner unavailable."); return }
+            owner.openTuner(side: side) { opened in reply(opened, nil) }
+            return
         case "modelAvailability", "rankNotes", "answerReport", "cancelRank":
             guard let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
             else { reply(nil, "Unavailable"); return }
@@ -617,6 +630,11 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         case "transportChunk":
             transportChunk(side, data, reply: reply)
+            return
+        case "loadRatings", "saveRatings", "clearRatings":
+            guard let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html",
+                  let request = Ratings(data) else { reply(nil, "Invalid ratings request."); return }
+            request.submit(reply: reply)
             return
         case "loadQueueReview", "saveQueueReview", "clearQueueReview":
             guard let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html",
@@ -788,7 +806,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             let matching = pending.indices.filter { pending[$0].matches(data) }
             guard matching.count == 1, let index = matching.first else { reply(false,nil); return }
-            decks[side] = pending.remove(at: index)
+            // Load A+B explicitly authorizes one shared remux. The ordinary
+            // selection path takes the grant once for A and once more for B.
+            let pick = pending.remove(at: index)
+            if side == "a", tunerPair == pick.identity { pending.append(pick) }
+            tunerPair = nil
+            decks[side] = pick
             reply(true,nil)
             return
         case "current":

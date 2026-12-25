@@ -3,27 +3,37 @@ import SwiftUI
 import WebKit
 
 /// Only a native user action can start a socket. The page never sees receiver
-/// settings. A completed recording uses the ordinary File window and TS importer.
+/// settings. Each tuner has its own socket, rolling buffer and recording.
 @MainActor
 final class LiveInput: ObservableObject {
     weak var owner: BenchWindow?
+    let side: String
+    init(side: String) {
+        self.side = side
+        address = side == "a" ? "127.0.0.1:5000" : "127.0.0.1:5001"
+    }
     let receiver = ArrivalReceiver()
     let stream = StreamReceiver()
     @Published var endpoint = ""
     @Published var retryOnce = false
     @Published private(set) var receipt: StreamReceipt?
+    @Published private(set) var progress: StreamProgress?
+    @Published private(set) var rates = [Int]()
     @Published private(set) var clientKind: String?
     @Published private(set) var started = Date()
     var isClient: Bool { mode != "udp" && mode != "rtp" }
     var sampleURL: URL? { clientKind == nil ? receiver.sampleURL : stream.sampleURL }
     var sampleLease: AnyObject? { clientKind == nil ? receiver.sampleLease : stream.sampleLease }
-    var showingClient: Bool { running || report != nil || receipt != nil ? clientKind != nil : isClient }
+    var showingClient: Bool { running || report != nil || receipt != nil || progress != nil ? clientKind != nil : isClient }
 
     @Published var mode = "udp"
     @Published var address = "127.0.0.1:5000"
     @Published var interface = ""
     @Published var sender = ""
     @Published var seconds = 5
+    @Published var continuous = true
+    @Published private(set) var monitoring = false
+    @Published private(set) var stopping = false
     @Published var reel = SignalReel.spts
     private var signal: LiveSignal?
     private var sending: Task<Void, Never>?
@@ -41,12 +51,33 @@ final class LiveInput: ObservableObject {
     }
     var arguments: [String] {
         func clean(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-        var args = ["--listen", clean(address), "--mode", mode, "--seconds", String(seconds)]
+        var args = ["--listen", clean(address), "--mode", mode]
+        if !continuous { args += ["--seconds", String(seconds)] }
         if multicast { args += ["--interface", clean(interface)] }
         if !clean(sender).isEmpty { args += ["--source", clean(sender)] }
         return args
     }
     var hasSample: Bool { sampleURL != nil && !running }
+    var packets: Int { report?.ts_packets ?? progress?.packets ?? receipt?.packets ?? 0 }
+    var bitrate: Double { report?.bitrate ?? Double(progress?.bitrate_bps ?? 0) }
+    private var publishing = false
+    private var changed = false
+
+    // Send only numeric activity to the bundled player while the tuner is
+    // tucked away. A stalled web view cannot queue a history of snapshots.
+    func publishStatus() {
+        guard let owner, !owner.isLive, let url = owner.web.url,
+              owner.server.localPath(url) == "lab/videobench/index.html" else { return }
+        if publishing { changed = true; return }
+        publishing = true
+        let details: [String: Any] = ["side": side, "running": running, "packets": packets, "bitrate": bitrate]
+        owner.web.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('studio-tuner', {detail}));",
+                                      arguments: ["detail": details], in: nil, in: .page) { [weak self] _ in
+            guard let self else { return }
+            self.publishing = false
+            if self.changed { self.changed = false; self.publishStatus() }
+        }
+    }
     var testInterface: String? {
         multicast ? interface.trimmingCharacters(in: .whitespacesAndNewlines) : nil
     }
@@ -57,10 +88,13 @@ final class LiveInput: ObservableObject {
 
     func start(test: Bool = false, allowLAN: Bool = false) {
         guard owner?.isLive == true, !running, !test || !isClient else { return }
+        let monitor = !test && continuous
+        let window = monitor ? 30 : test ? LiveSignal.captureSeconds : seconds
         do {
             if isClient {
                 try stream.start(protocolName: mode, endpoint: endpoint.trimmingCharacters(in: .whitespacesAndNewlines),
-                                 seconds: seconds, retry: retryOnce) { [weak self] result in
+                                 seconds: window, retry: retryOnce, monitor: monitor,
+                                 onUpdate: { [weak self] stats in self?.update(stats) }) { [weak self] result in
                     self?.finishStream(result)
                 }
                 receiver.discard()
@@ -68,7 +102,7 @@ final class LiveInput: ObservableObject {
                 let source = test ? try LiveSignal(reel: reel, mode: mode,
                     address: address.trimmingCharacters(in: .whitespacesAndNewlines),
                     interface: testInterface, allowLAN: allowLAN) : nil
-                try receiver.start(arguments: source?.arguments ?? arguments, onUpdate: { [weak self] data in
+                try receiver.start(arguments: source?.arguments ?? arguments, monitor: monitor, onUpdate: { [weak self] data in
                     self?.update(data)
                 }, completion: { [weak self] result in
                     self?.finish(result)
@@ -77,10 +111,14 @@ final class LiveInput: ObservableObject {
                 stream.discard()
             }
             receipt = nil
+            progress = nil
+            rates = []
+            monitoring = monitor
+            stopping = false
             started = Date()
             clientKind = isClient ? mode : nil
             runID = UUID()
-            duration = test ? LiveSignal.captureSeconds : seconds
+            duration = window
             report = nil
             running = true
             message = test ? "Opening receiver before sending the test signal…" :
@@ -92,10 +130,23 @@ final class LiveInput: ObservableObject {
         }
     }
 
+    private func update(_ data: StreamProgress) {
+        progress = data
+        publishStatus()
+        if rates.count == 30 { rates.removeFirst() }
+        rates.append(data.bitrate_bps)
+        if !stopping {
+            message = data.packets > 0 ? "Monitoring MPEG-TS." : "Waiting for MPEG-TS…"
+        }
+    }
+
     private func update(_ data: ArrivalReport) {
         report = data
+        publishStatus()
+        guard !stopping else { return }
         guard let signal else {
-            message = data.accepted > 0 ? "Receiving MPEG-TS." : "Listening for valid MPEG-TS packets…"
+            message = data.accepted == 0 ? "Listening for valid MPEG-TS packets…" :
+                data.bitrate == 0 ? "Waiting for more packets…" : "Receiving MPEG-TS."
             return
         }
         let name = signal.reel.rawValue
@@ -121,7 +172,9 @@ final class LiveInput: ObservableObject {
     }
 
     private func finishStream(_ result: Result<StreamReceipt, Error>) {
+        defer { publishStatus() }
         running = false
+        stopping = false
         switch result {
         case .failure(let error):
             warning = true
@@ -132,18 +185,20 @@ final class LiveInput: ObservableObject {
                 message = error.localizedDescription
             }
         case .success(let data):
-            let short = data.shortSRTMessage(window: duration)
+            let short = monitoring && data.retainedAttempt == nil ? nil : data.shortSRTMessage(window: duration)
             warning = short != nil
             receipt = data
-            message = short ?? (data.retries == 0 ? "Recording verified. Open it for file analysis." :
+            message = short ?? (data.retries == 0 ? "Recording verified. Ready to load." :
                 "Reconnected. Only the second attempt contributed to the verified recording.")
         }
     }
 
     private func finish(_ result: Result<ArrivalReport, Error>) {
+        defer { publishStatus() }
         let test = signal
         stopSignal()
         running = false
+        stopping = false
         switch result {
         case .failure(let error):
             report = nil
@@ -151,7 +206,7 @@ final class LiveInput: ObservableObject {
             warning = true
         case .success(let data):
             report = data
-            warning = data.accepted == 0 || data.stop != "deadline"
+            warning = data.accepted == 0 || !(data.stop == "deadline" || data.stop == "stopped")
             if data.accepted == 0 {
                 message = data.received == 0
                     ? "No datagrams arrived. Check the feed, interface, port and Local Network permission."
@@ -164,11 +219,22 @@ final class LiveInput: ObservableObject {
                     "\(name) test differs from the original. Inspect the recording for missing or reordered packets."
             } else {
                 let size = String(format: "%.2f MiB", Double(data.sample_bytes) / 1_048_576)
+                if data.continuous {
+                    message = "Stopped. Kept the latest \(size) of MPEG-TS."
+                    return
+                }
                 let stop = data.stop == "sample-limit" ? "Sample size limit reached." :
                     data.stop == "input-limit" ? "Input limit reached." : "Capture complete."
                 message = "\(stop)  \(size) ready for file analysis."
             }
         }
+    }
+
+    func stop() {
+        guard running, monitoring, !stopping else { return }
+        stopping = true
+        message = "Finishing the latest sample…"
+        if showingClient { stream.stop() } else { receiver.stop() }
     }
 
     func cancel() {
@@ -178,9 +244,14 @@ final class LiveInput: ObservableObject {
         stream.cancel()
         clientKind = nil
         running = false
+        monitoring = false
+        stopping = false
+        progress = nil
+        rates = []
         report = nil
         warning = false
         message = "Cancelled. No partial recording was kept."
+        publishStatus()
     }
 
     func clear() {
@@ -188,6 +259,10 @@ final class LiveInput: ObservableObject {
         receiver.discard()
         stream.discard()
         receipt = nil
+        progress = nil
+        rates = []
+        monitoring = false
+        stopping = false
         clientKind = nil
         report = nil
         running = false
@@ -195,15 +270,16 @@ final class LiveInput: ObservableObject {
         warning = false
     }
 
-    func open(packetsOnly: Bool) {
-        guard let sample = sampleURL, let lease = sampleLease,
-              let controller = owner?.appDelegate?.makeWindow() else { return }
-        controller.recording.prepare(sample, lease: lease, packetsOnly: packetsOnly, timing: report?.timingJSON)
+    func open(packetsOnly: Bool, both: Bool = false) {
+        guard let sample = sampleURL, let lease = sampleLease, let owner, owner.isLive, !running else { return }
+        owner.recording.prepare(sample, lease: lease, packetsOnly: packetsOnly, timing: report?.timingJSON,
+                                side: both ? "both" : side)
+        owner.closeTuner(load: true)
     }
 
     func saveTiming() {
         guard hasSample, let json = report?.timingJSON,
-              let window = owner?.window, window.attachedSheet == nil else { return }
+              let window = owner?.tuner, window.attachedSheet == nil else { return }
         let panel = NSSavePanel()
         panel.title = "Save receiver timing"
         panel.nameFieldStringValue = "Live sample.iat.json"
@@ -226,7 +302,7 @@ final class LiveInput: ObservableObject {
 
     func save() {
         guard let sample = sampleURL, let lease = sampleLease,
-              let window = owner?.window, window.attachedSheet == nil else { return }
+              let window = owner?.tuner, window.attachedSheet == nil else { return }
         let panel = NSSavePanel()
         panel.title = "Save the received MPEG-TS packets"
         panel.nameFieldStringValue = "Live sample.ts"
@@ -249,8 +325,8 @@ final class LiveInput: ObservableObject {
     }
 }
 
-/// A one-use grant in a new File window. Retain its private source for as long
-/// as that window needs the original packet data, including after a new capture.
+/// One picker per explicit load. Each playable deck retains its own original
+/// TS through Pick, even if the other tuner is loaded or restarted later.
 @MainActor
 final class LiveRecording {
     private var lease: AnyObject?
@@ -258,7 +334,9 @@ final class LiveRecording {
     private var packetsOnly = false
     private var waiting = false
     private var timing: String?
-    func prepare(_ url: URL, lease: AnyObject, packetsOnly: Bool, timing: String? = nil) {
+    private var side = "a"
+    func prepare(_ url: URL, lease: AnyObject, packetsOnly: Bool, timing: String? = nil, side: String = "a") {
+        self.side = side
         self.timing = timing
         self.lease = lease
         self.pending = url
@@ -289,8 +367,9 @@ final class LiveRecording {
                   owner.web.url == url, !owner.isLive else { self.refused(owner); return }
             self.waiting = true
             // Make a fresh native WebKit user gesture after the module is ready.
-            let action = self.packetsOnly ? "document.getElementById('ts-scan-a').click()" :
-                                           "document.getElementById('a').click()"
+            let deck = self.side == "b" ? "b" : "a"
+            let id = self.packetsOnly ? "ts-scan-" + deck : self.side == "both" ? "live-both" : deck
+            let action = "document.getElementById('\(id)').click()"
             owner.web.evaluateJavaScript(action) { _, error in
                 if error != nil, self.waiting { self.refused(owner) }
             }
@@ -309,15 +388,68 @@ final class LiveRecording {
         guard waiting, let sample = pending else { return false }
         waiting = false
         pending = nil
-        guard !multiple, let window = owner.window, let url = owner.web.url, !owner.isLive,
+        guard multiple == (side == "b" && !packetsOnly), let window = owner.window, let url = owner.web.url, !owner.isLive,
               owner.server.localPath(url) == "lab/videobench/index.html" else { completion(nil); return true }
         if packetsOnly { completion([sample]) }
-        else { owner.capture.importTransport([sample], in: window, completion: completion) }
+        else if let source = Pick(sample, retaining: lease) {
+            owner.capture.importTransport([source.url], in: window, demo: source, both: side == "both", completion: completion)
+        } else { completion(nil) }
         return true
     }
 }
 
-struct LivePanel: View {
+struct TunerPanel: View {
+    @ObservedObject var a: LiveInput
+    @ObservedObject var b: LiveInput
+    @State var active: String
+
+    private func channel(_ input: LiveInput) -> some View {
+        let selected = input.side == active
+        let mint = Color(red: 0.54, green: 0.92, blue: 0.81)
+        let state = input.running ? "LIVE" : input.hasSample ? "READY" : "IDLE"
+        return Button {
+            active = input.side
+        } label: {
+            HStack(spacing: 8) {
+                Circle().fill(input.running ? mint : Color.gray).frame(width: 7, height: 7)
+                Text("Deck " + input.side.uppercased()).fontWeight(.bold)
+                Text(state).font(.caption)
+                Spacer(minLength: 0)
+                if input.running {
+                    Text(String(format: "%.2f Mb/s", input.bitrate / 1e6)).monospacedDigit()
+                } else {
+                    Text(input.mode.uppercased()).foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1).padding(10)
+            .background(mint.opacity(selected ? 0.12 : 0.02), in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(selected ? mint : .gray.opacity(0.4)))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                Label("Live tuner", systemImage: "antenna.radiowaves.left.and.right")
+                    .font(.system(size: 19, weight: .semibold))
+                channel(a)
+                channel(b)
+                Button("Back to decks") { a.owner?.closeTuner() }
+                    .help("Both tuners keep running. Reopen either tuner to stop it.")
+            }.padding(.horizontal, 22).padding(.top, 14)
+            if a.running || b.running {
+                Text("Monitoring continues when you return to the decks. Use Stop to keep a sample.")
+                    .font(.callout).foregroundStyle(.secondary).padding(.top, 6)
+            }
+            LivePanel(live: active == "a" ? a : b).id(active)
+        }
+        .background(Color(red: 0.04, green: 0.075, blue: 0.095))
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+private struct LivePanel: View {
     @ObservedObject var live: LiveInput
     @State private var confirmLAN = false
     private let mint = Color(red: 0.54, green: 0.92, blue: 0.81)
@@ -371,17 +503,21 @@ struct LivePanel: View {
                     entry("Sender · optional", "Any first valid sender", $live.sender)
                         .help("Restrict to an exact sender IPv4 address and port.")
                 }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Duration")
-                    Stepper(value: $live.seconds, in: 1...30) {
-                        Text("\(live.seconds) s").monospacedDigit().frame(width: 37, alignment: .leading)
-                    }
-                }.frame(width: 75)
             }.disabled(live.running)
             HStack {
-                Text(hint)
+                Picker("Capture", selection: $live.continuous) {
+                    Text("Continuous").tag(true)
+                    Text("Timed").tag(false)
+                }.pickerStyle(.segmented).labelsHidden().fixedSize().disabled(live.running)
+                if !live.continuous {
+                    Stepper(value: $live.seconds, in: 1...30) {
+                        Text("\(live.seconds) s").monospacedDigit().frame(width: 37, alignment: .leading)
+                    }.fixedSize().disabled(live.running)
+                }
+                Text(hint).lineLimit(1)
                 Spacer()
-                Text("Up to 30 s · 32 MiB per recording · VMAF off")
+                Text(live.continuous ? (live.isClient ? "Keep up to 30 s · 32 MiB" : "Keep latest 32 MiB") :
+                        "Up to 32 MiB")
             }.foregroundStyle(quiet)
             if !live.isClient {
                 Divider()
@@ -428,21 +564,34 @@ struct LivePanel: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(live.message).font(.callout).foregroundStyle(live.warning ? .orange : quiet)
                     .fixedSize(horizontal: false, vertical: true)
-                if live.showingClient && live.running {
+                if live.monitoring && live.running {
+                    let elapsed = live.report?.elapsed_ms ?? live.progress?.elapsed_ms ?? 0
+                    let bytes = live.report?.sample_bytes ?? live.progress?.sample_bytes ?? 0
+                    Text(String(format: "%02d:%02d:%02d  ·  %.3f Mb/s  ·  %.2f MiB buffered",
+                                elapsed / 3600000, elapsed / 60000 % 60, elapsed / 1000 % 60,
+                                live.bitrate / 1e6, Double(bytes) / 1_048_576))
+                        .foregroundStyle(mint).monospacedDigit()
+                } else if live.showingClient && live.running {
                     ProgressView().progressViewStyle(.linear).tint(mint)
                         .accessibilityLabel("Receiving and checking the recording")
-                } else if !live.showingClient {
+                } else if !live.showingClient && !live.monitoring && (live.running || live.report != nil) {
                     ProgressView(value: min(Double(live.report?.elapsed_ms ?? 0) / 1000, Double(live.duration)),
                                  total: Double(live.duration))
                         .accessibilityLabel("Capture time").tint(mint)
                 }
             }
             if live.running {
-                Button("Cancel capture") { live.cancel() }
+                Button(live.monitoring ? "Discard" : "Cancel capture") { live.cancel() }
                     .controlSize(.large).keyboardShortcut(.cancelAction)
+                if live.monitoring {
+                    Button("Stop & keep sample") { live.stop() }
+                        .controlSize(.large).buttonStyle(.borderedProminent).tint(mint)
+                        .foregroundStyle(ink).disabled(live.stopping)
+                }
             } else {
                 Button { live.start() } label: {
-                    Label(live.hasSample ? "New capture" : "Start capture", systemImage: "record.circle")
+                    Label(live.continuous ? "Start monitoring" : live.hasSample ? "New capture" : "Start capture",
+                          systemImage: live.continuous ? "antenna.radiowaves.left.and.right" : "record.circle")
                         .foregroundStyle(ink).fontWeight(.semibold)
                 }.buttonStyle(.borderedProminent).tint(mint).controlSize(.large)
             }
@@ -454,33 +603,28 @@ struct LivePanel: View {
         guard let r = live.report else {
             return "Receive one flow at a time. UDP has no sequence counter. Socket drop counts are unavailable."
         }
-        return "\(r.mode.uppercased())  ·  \(r.invalid) invalid  ·  \(r.filtered) filtered  ·  \(r.sample_limit_drops) over sample limit  ·  Socket drops unavailable"
+        let scope = r.continuous ? "Session totals" : "\(r.sample_limit_drops) over sample limit"
+        return "\(r.mode.uppercased())  ·  \(r.invalid) invalid  ·  \(r.filtered) filtered  ·  \(scope)  ·  Socket drops unavailable"
     }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 13) {
-                HStack {
-                    Image(systemName: "waveform.path.ecg").font(.title2).foregroundStyle(mint)
-                    Text("Live input").font(.system(size: 24, weight: .bold))
-                    Text("MPEG-TS").font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(mint)
-                    Spacer()
-                    Text(live.running ? "MONITORING" : live.hasSample ? "RECORDED" : "STANDBY")
-                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .tracking(1.3).foregroundStyle(live.running ? mint : quiet)
-                }
                 fields
                 status
                 if live.showingClient {
                     DeliveryReadout(live: live)
                 } else {
-                    ArrivalGraphs(report: live.report, seconds: live.report == nil && !live.running ? live.seconds : live.duration,
+                    ArrivalGraphs(report: live.report, seconds: live.report == nil && !live.running ?
+                                  (live.continuous ? 30 : live.seconds) : live.duration,
                                   isRTP: live.mode == "rtp").id(live.runID)
                     Text(diagnostic).font(.system(size: 12, design: .monospaced)).foregroundStyle(quiet)
                 }
                 Divider()
                 HStack(spacing: 10) {
-                    Button("Open recording") { live.open(packetsOnly: false) }
-                        .help("Open the completed recording in a new File window on deck A.")
+                    Button("Load deck " + live.side.uppercased()) { live.open(packetsOnly: false) }
+                        .help("Load this recording in the selected deck and leave the other deck in place.")
+                    Button("Load A+B") { live.open(packetsOnly: false, both: true) }
+                        .help("Replace both decks with this recording.")
                     Button("Inspect packets") { live.open(packetsOnly: true) }
                         .help("Read the raw TS, even without a playable program.")
                     Spacer()
@@ -494,12 +638,13 @@ struct LivePanel: View {
                 .padding(.trailing, 85)
                 .overlay(alignment: .trailing) {
                     Button("Clear") { live.clear() }.controlSize(.large)
-                        .disabled(live.running || (live.receipt == nil && live.report == nil && !live.warning))
+                        .disabled(live.running || (live.receipt == nil && live.report == nil && live.progress == nil && !live.warning))
                 }
-                Text("Open a recording to see its timing. Save the TS and IAT before the next capture to keep both.")
+                Text(live.continuous ? "Stop keeps a rolling sample. Save the TS before starting another capture on this tuner." :
+                        "Save the TS and any matching IAT before the next capture on this tuner.")
                     .font(.callout).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(22).frame(maxWidth: 950).frame(maxWidth: .infinity)
+            .padding(.horizontal, 22).padding(.vertical, 12).frame(maxWidth: 950).frame(maxWidth: .infinity)
         }
         .foregroundStyle(Color.white).tint(mint)
         .background(LinearGradient(colors: [surface.opacity(0.45), ink], startPoint: .top, endPoint: .center).background(ink))
@@ -540,20 +685,42 @@ private struct DeliveryReadout: View {
                             .monospacedDigit()
                     }
                 } else if let data {
-                    let short = data.shortSRTMessage(window: live.duration) != nil
+                    let short = live.warning
                     let saved = data.retainedAttempt == 1 ? "First recording kept" :
                         short ? "Short sample" : "Verified locally"
                     Text(data.status != 0 ? "No usable sample" : saved)
                         .foregroundStyle(data.status == 0 && !short ? mint : .orange)
                 }
             }
-            HStack {
-                metric("TS packets", data?.packets?.formatted())
+            if let stats = live.progress {
+                HStack {
+                    metric("Session TS packets", stats.packets.formatted())
+                    metric("PIDs", stats.pids.formatted())
+                    metric("Continuity errors", stats.continuity_errors.formatted(), warning: stats.continuity_errors > 0)
+                    metric("TEI flags", stats.transport_errors.formatted(), warning: stats.transport_errors > 0)
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("TS delivery rate · last 30 updates · peak " +
+                         String(format: "%.2f Mb/s", Double(live.rates.max() ?? 0) / 1e6))
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach(0..<30, id: \.self) { index in
+                            let value = live.rates.indices.contains(index) ? live.rates[index] : 0
+                            let peak = max(1, live.rates.max() ?? 0)
+                            Rectangle().fill(mint.opacity(value > 0 ? 0.85 : 0.15))
+                                .frame(height: max(1, 72 * CGFloat(value) / CGFloat(peak)))
+                        }
+                    }.frame(height: 72, alignment: .bottom)
+                }
+            }
+            if !live.monitoring || data != nil {
+              HStack {
+                metric("Clip packets", data?.packets?.formatted())
                 metric("Media length", data?.duration.map { String(format: "%.2f s", $0) })
                 metric("Size", data?.bytes.map { String(format: "%.2f MiB", Double($0) / 1_048_576) })
                 metric("Retries", data?.retries.formatted())
                 metric("Timeouts", data?.timeouts.formatted(), warning: (data?.timeouts ?? 0) > 0)
                 metric("Overload", data.map { $0.overload ? "Yes" : "No" }, warning: data?.overload == true)
+              }
             }
             Divider()
             if let data, !data.attempts.isEmpty {
@@ -568,7 +735,8 @@ private struct DeliveryReadout: View {
                     }
                 }
             } else {
-                Text(live.running ? "Receiving and verifying the sample locally…" :
+                Text(live.running && live.monitoring ? "Session statistics update while the tuner receives. Stop verifies the latest clip locally." :
+                    live.running ? "Receiving and verifying the sample locally…" :
                         "Retry once opens a fresh connection. Recordings from separate attempts always stay separate.")
             }
             Text(guidance).fixedSize(horizontal: false, vertical: true)

@@ -44,8 +44,19 @@ try MainActor.assumeIsolated {
     let receiver = StreamReceiver()
     let endpoint = readLine()!
     var result: Result<StreamReceipt, Error>?
+    var updates = 0
+    let monitor = expected == "monitor"
     do {
-        try receiver.start(protocolName: kind, endpoint: endpoint, seconds: 1, retry: true) {
+        try receiver.start(protocolName: kind, endpoint: endpoint, seconds: 1, retry: true, monitor: monitor,
+                           onUpdate: { stats in
+            precondition(monitor && receiver.sampleURL == nil)
+            updates += 1
+            if stats.packets > 0 {
+                precondition(stats.pids > 0 && stats.sample_bytes == stats.packets * 188)
+                precondition(stats.transport_errors == 0 && stats.continuity_errors == 0)
+                receiver.stop()
+            }
+        }) {
             result = $0
         }
         precondition(expected != "rejected")
@@ -76,6 +87,7 @@ try MainActor.assumeIsolated {
         precondition(receiver.sampleURL == nil && receiver.sampleLease == nil)
         print("PASS", kind, expected, "and no sample")
     case .success(let receipt):
+        precondition(monitor ? updates >= 2 : updates == 0)
         let original = try Data(contentsOf: URL(fileURLWithPath: args[1]))
         let sample = receiver.sampleURL!
         precondition(receipt.protocolName == kind && receipt.duration == 1)

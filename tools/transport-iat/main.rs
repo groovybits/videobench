@@ -4,15 +4,18 @@
 #[path = "lib.rs"]
 pub mod iat;
 use iat::{DatagramIat, IatWindow};
+use std::collections::VecDeque;
 use std::fs::OpenOptions;
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const HELP: &str = "transport-iat --listen IPv4:PORT --mode udp|rtp [--interface IPv4] [--source IPv4:PORT] [--seconds 1..30] [--sample new.ts] [--progress yes]\nUse a specific local address or a multicast group with a specific local interface. RTP expects MPEG-TS payload type 33. Default 5 seconds.";
+const HELP: &str = "transport-iat --listen IPv4:PORT --mode udp|rtp [--interface IPv4] [--source IPv4:PORT] [--seconds 1..30 | --monitor yes] [--sample new.ts] [--progress yes]\nUse a specific local address or a multicast group with a specific local interface. RTP expects MPEG-TS payload type 33. Default 5 seconds. Monitoring requires --progress yes. Press Return or close stdin to stop and keep the latest 32 MiB.";
 const TS: usize = 188;
 const MAX_SECONDS: u64 = 30;
 const WINDOW_MS: u64 = 250;
@@ -30,6 +33,7 @@ struct Config {
     duration: Duration,
     sample: Option<PathBuf>,
     progress: bool,
+    monitor: bool,
 }
 
 fn host(ip: &Ipv4Addr) -> bool {
@@ -63,6 +67,11 @@ fn parse(args: &[String]) -> Result<Config> {
         .map(str::parse)
         .transpose()
         .map_err(|_| HELP)?;
+    let monitor = match opts.remove("--monitor") {
+        None => false,
+        Some("yes") if !opts.contains_key("--seconds") => true,
+        _ => return Err(HELP),
+    };
     let seconds = opts
         .remove("--seconds")
         .unwrap_or("5")
@@ -75,6 +84,7 @@ fn parse(args: &[String]) -> Result<Config> {
         _ => return Err(HELP),
     };
     if !opts.is_empty()
+        || (monitor && !progress)
         || !(1..=MAX_SECONDS).contains(&seconds)
         || listen.port() < 1024
         || (!host(listen.ip()) && !listen.ip().is_multicast())
@@ -96,9 +106,10 @@ fn parse(args: &[String]) -> Result<Config> {
         interface,
         source,
         rtp,
-        duration: Duration::from_secs(seconds),
+        duration: Duration::from_secs(if monitor { MAX_SECONDS } else { seconds }),
         sample,
         progress,
+        monitor,
     })
 }
 
@@ -236,11 +247,14 @@ impl ArrivalBin {
 
 struct Flow {
     bins: Vec<ArrivalBin>,
+    first_bin: u64,
+    monitor: bool,
     peer: Option<SocketAddrV4>,
     rtp: bool,
     stream: Option<(u32, u16)>,
     previous: Vec<Option<([u8; TS], bool)>>,
-    bytes: Option<Vec<u8>>,
+    bytes: Option<VecDeque<u8>>,
+    lengths: VecDeque<u16>,
     stats: Stats,
 }
 
@@ -251,6 +265,8 @@ impl Flow {
                 ArrivalBin::default();
                 config.duration.as_millis().div_ceil(WINDOW_MS as u128) as usize
             ],
+            first_bin: 0,
+            monitor: config.monitor,
             peer: config.source,
             rtp: config.rtp,
             stream: None,
@@ -258,13 +274,32 @@ impl Flow {
             bytes: config
                 .sample
                 .as_ref()
-                .map(|_| Vec::with_capacity(MAX_SAMPLE)),
+                .map(|_| VecDeque::with_capacity(MAX_SAMPLE)),
+            lengths: VecDeque::new(),
             stats: Stats::default(),
         }
     }
 
-    // False ends this run before a whole datagram would exceed the sample cap.
+    // Session counters, sender selection, continuity and RTP sequence state
+    // survive eviction. A long pause clears at most one graph of stale bins.
+    fn advance(&mut self, index: u64) {
+        if !self.monitor {
+            return;
+        }
+        let length = self.bins.len();
+        let first = (index + 1).saturating_sub(length as u64);
+        if first > self.first_bin {
+            let discard = (first - self.first_bin).min(length as u64) as usize;
+            self.bins.rotate_left(discard);
+            self.bins[length - discard..].fill(ArrivalBin::default());
+            self.first_bin = first;
+        }
+    }
+
+    // False ends a timed capture before a datagram would exceed the sample cap.
     fn receive(&mut self, peer: SocketAddrV4, data: &[u8], ns: u64) -> bool {
+        let index = ns / WINDOW_NS;
+        self.advance(index);
         let s = &mut self.stats;
         s.received += 1;
         if self.peer.is_some_and(|x| x != peer) {
@@ -290,11 +325,18 @@ impl Flow {
             return true;
         }
         if let Some(bytes) = &mut self.bytes {
-            if bytes.len() + ts.len() > MAX_SAMPLE {
+            if self.monitor {
+                // At most MAX_SAMPLE / TS entries. A UDP payload fits in u16.
+                while bytes.len() + ts.len() > MAX_SAMPLE {
+                    let n = self.lengths.pop_front().unwrap();
+                    bytes.drain(..usize::from(n));
+                }
+                self.lengths.push_back(ts.len() as u16);
+            } else if bytes.len() + ts.len() > MAX_SAMPLE {
                 s.dropped += 1;
                 return false;
             }
-            bytes.extend_from_slice(ts);
+            bytes.extend(ts.iter().copied());
         }
         self.peer = Some(peer);
         // Give a crossing interval to the second datagram, even after
@@ -346,7 +388,7 @@ impl Flow {
             }
             *last = Some((p.try_into().unwrap(), false));
         }
-        if let Some(bin) = self.bins.get_mut((ns / WINDOW_NS) as usize) {
+        if let Some(bin) = self.bins.get_mut((index - self.first_bin) as usize) {
             bin.iat.datagrams += 1;
             if let Some(interval) = delta {
                 bin.iat.record_interval(interval);
@@ -359,15 +401,14 @@ impl Flow {
         true
     }
 
-    fn report(&self, reason: &str, elapsed: Duration) -> String {
+    fn report(&mut self, reason: &str, elapsed: Duration) -> String {
+        let count = elapsed.as_nanos().div_ceil(WINDOW_NS as u128) as u64;
+        self.advance(count.saturating_sub(1));
         let s = &self.stats;
         let w = s.iat.window();
         // recv_from may time out just past the deadline. Clamp to the
         // configured duration, or trim the tail on a byte or count stop.
-        let used = elapsed
-            .as_nanos()
-            .div_ceil(WINDOW_NS as u128)
-            .min(self.bins.len() as u128) as usize;
+        let used = count.saturating_sub(self.first_bin).min(self.bins.len() as u64) as usize;
         // A coarse clock may return the very same time for the last
         // receive and the stop. Keep a packet right on a bin boundary.
         let occupied = self
@@ -389,16 +430,22 @@ impl Flow {
         } else {
             "null".into()
         };
+        let (schema, origin) = if self.monitor {
+            ("transport-monitor/1", format!(r#""start_ms":{},"#, self.first_bin * WINDOW_MS))
+        } else {
+            ("transport-iat/1", String::new())
+        };
         format!(
             concat!(
-                r#"{{"schema":"transport-iat/1","mode":"{}","stop":"{}","elapsed_ms":{},"#,
+                r#"{{"schema":"{}","mode":"{}","stop":"{}","elapsed_ms":{},"#,
                 r#""received":{},"accepted":{},"invalid":{},"filtered":{},"sample_limit_drops":{},"socket_drops":null,"#,
                 r#""rtp":{},"ts_packets":{},"transport_errors":{},"continuity_errors":{},"#,
                 r#""discontinuities":{},"duplicates":{},"sample_bytes":{},"#,
-                r#""timeline":{{"window_ms":{},"bins":[{}]}}, "#,
+                r#""timeline":{{{}"window_ms":{},"bins":[{}]}}, "#,
                 r#""iat":{{"clock":"socket-receive-monotonic","intervals":{},"equal_timestamps":{},"min_ns":{},"mean_ns":{},"max_ns":{},"#,
                 r#""histogram":{{"upper_ns":{:?},"counts":{:?}}}}}}}"#
             ),
+            schema,
             mode,
             reason,
             elapsed.as_millis(),
@@ -413,7 +460,8 @@ impl Flow {
             s.cc_errors,
             s.resets,
             s.duplicates,
-            self.bytes.as_ref().map_or(0, Vec::len),
+            self.bytes.as_ref().map_or(0, VecDeque::len),
+            origin,
             WINDOW_MS,
             bins,
             w.intervals,
@@ -513,13 +561,25 @@ fn capture(config: Config, output: Option<SyncSender<String>>) -> Result<bool> {
     let mut input = 0;
     let period = Duration::from_millis(WINDOW_MS);
     let mut next_update = period;
+    let stopped = Arc::new(AtomicBool::new(false));
+    if config.monitor {
+        // EOF also covers the app going away while the socket is idle.
+        let flag = Arc::clone(&stopped);
+        std::thread::spawn(move || {
+            let _ = std::io::stdin().read(&mut [0]);
+            flag.store(true, Ordering::Relaxed);
+        });
+    }
     let start = Instant::now();
     let reason = loop {
         let elapsed = start.elapsed();
-        if elapsed >= config.duration {
+        if stopped.load(Ordering::Relaxed) {
+            break "stopped";
+        }
+        if !config.monitor && elapsed >= config.duration {
             break "deadline";
         }
-        if flow.stats.received >= MAX_DATAGRAMS || input > MAX_INPUT - buf.len() {
+        if !config.monitor && (flow.stats.received >= MAX_DATAGRAMS || input > MAX_INPUT - buf.len()) {
             break "input-limit";
         }
         if let Some(tx) = &output {
@@ -536,10 +596,12 @@ fn capture(config: Config, output: Option<SyncSender<String>>) -> Result<bool> {
         match socket.recv_from(&mut buf) {
             Ok((n, SocketAddr::V4(peer))) => {
                 let elapsed = start.elapsed();
-                if elapsed >= config.duration {
+                if !config.monitor && elapsed >= config.duration {
                     break "deadline";
                 }
-                input += n;
+                if !config.monitor {
+                    input += n;
+                }
                 if !flow.receive(peer, &buf[..n], elapsed.as_nanos() as u64) {
                     break "sample-limit";
                 }
@@ -559,10 +621,11 @@ fn capture(config: Config, output: Option<SyncSender<String>>) -> Result<bool> {
     drop(socket);
     let accepted = flow.stats.iat.window().datagrams > 0;
     let mut final_report = flow.report(reason, elapsed);
-    if let (Some(path), Some(data)) = (&config.sample, &flow.bytes) {
+    if let (Some(path), Some(data)) = (&config.sample, &mut flow.bytes) {
         if accepted {
+            let data = data.make_contiguous();
             save(path, data)?;
-            if let Some(id) = sample_id(data) {
+            if let Some(id) = (!config.monitor).then(|| sample_id(data)).flatten() {
                 final_report.insert_str(1, &format!(r#""sample_sha256":"{id}","#));
             }
         }

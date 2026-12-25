@@ -13,6 +13,7 @@ struct ArrivalBin: Decodable, Sendable {
 
 struct ArrivalTimeline: Decodable, Sendable {
     let window_ms: Int
+    let start_ms: Int?
     let bins: [ArrivalBin]
 }
 
@@ -62,6 +63,16 @@ struct ArrivalReport: Decodable, Sendable {
     // Keep the validated final JSON verbatim, including null timing values.
     // Never pass a partial snapshot or a file location to the player.
     var timingJSON: String?
+    var continuous: Bool { schema == "transport-monitor/1" }
+    var graphOrigin: Int { timeline.start_ms ?? 0 }
+    var elapsedInGraph: Int { elapsed_ms - graphOrigin }
+    // Use up to four complete windows. Never extrapolate a partial bin.
+    var bitrate: Double? {
+        let bins = timeline.bins.prefix(elapsedInGraph / timeline.window_ms).suffix(4)
+        guard !bins.isEmpty else { return nil }
+        let packets = bins.reduce(0.0) { $0 + Double($1.ts_packets) }
+        return packets * 188 * 8 * 1000 / Double(bins.count * timeline.window_ms)
+    }
 }
 
 private struct ArrivalFailure: LocalizedError {
@@ -96,6 +107,7 @@ final class ArrivalFolder {
 @MainActor
 final class ArrivalReceiver {
     private var current: Process?
+    private var stopPipe: Pipe?
     private var folder: ArrivalFolder?
     var sampleURL: URL? { current == nil ? folder?.url : nil }
     // A reopened file window keeps this lease for its own lifetime.
@@ -109,7 +121,21 @@ final class ArrivalReceiver {
         guard let child = current else { return }
         current = nil
         if child.isRunning { child.terminate() }
+        stopPipe = nil
         folder = nil
+    }
+
+    func stop() {
+        guard let child = current, let stopPipe else { return }
+        try? stopPipe.fileHandleForWriting.close()
+        self.stopPipe = nil
+        watchdog(child, seconds: 8)
+    }
+
+    private func watchdog(_ child: Process, seconds: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(seconds)) { [weak self, weak child] in
+            if let child, self?.current === child, child.isRunning { child.terminate() }
+        }
     }
 
     func discard() {
@@ -159,10 +185,11 @@ final class ArrivalReceiver {
         }
     }
 
-    func start(arguments: [String], onUpdate: @escaping (ArrivalReport) -> Void,
+    func start(arguments: [String], monitor: Bool = false, onUpdate: @escaping (ArrivalReport) -> Void,
                completion: @escaping (Result<ArrivalReport, Error>) -> Void) throws {
         guard current == nil else { throw ArrivalFailure("Cancel this capture before starting another.") }
         try Self.validate(arguments)
+        guard !monitor || !arguments.contains("--seconds") else { throw ArrivalFailure.malformed }
         let helper = Bundle.main.bundleURL.resolvingSymlinksInPath().appendingPathComponent("Contents/Helpers/transport-iat")
         guard helper.resolvingSymlinksInPath().path == helper.path,
               let info = try? helper.resourceValues(forKeys: [.isRegularFileKey, .volumeIsLocalKey]),
@@ -171,14 +198,18 @@ final class ArrivalReceiver {
 
         let recording = try ArrivalFolder()
         let pipe = Pipe(), child = Process()
+        let control = monitor ? Pipe() : nil
         child.executableURL = helper
         child.arguments = arguments + ["--sample", recording.url.path, "--progress", "yes"]
+            + (monitor ? ["--monitor", "yes"] : [])
         child.environment = [:]
-        child.standardInput = FileHandle.nullDevice
+        if let control { child.standardInput = control }
+        else { child.standardInput = FileHandle.nullDevice }
         child.standardError = FileHandle.nullDevice
         child.standardOutput = pipe
         do { try child.run() } catch { throw ArrivalFailure.launch }
         current = child
+        stopPipe = control
         folder = recording
 
         // All callbacks run in order on the main thread. Cancellation or a
@@ -189,6 +220,7 @@ final class ArrivalReceiver {
         let finish: @MainActor (Result<ArrivalReport, Error>) -> Void = { [weak self] result in
             guard let self, self.current === child else { return }
             self.current = nil
+            self.stopPipe = nil
             if case .success(let report) = result, report.sample_bytes > 0 {
                 guard self.folder?.verified(report.sample_bytes) == true else {
                     self.folder = nil
@@ -203,19 +235,19 @@ final class ArrivalReceiver {
 
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result {
-                try Self.read(child, from: pipe.fileHandleForReading) { report in
-                    DispatchQueue.main.async { update(report) }
+                try Self.read(child, from: pipe.fileHandleForReading, monitor: monitor) { report in
+                    // The helper drops intermediate progress when this one
+                    // is still queued. Never grow a backlog on the UI thread.
+                    DispatchQueue.main.sync { update(report) }
                 }
             }
             DispatchQueue.main.async { finish(result) }
         }
         // Rust enforces the requested deadline. Also bound a stuck child.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 35) { [weak self, weak child] in
-            if let child, self?.current === child, child.isRunning { child.terminate() }
-        }
+        if !monitor { watchdog(child, seconds: 35) }
     }
 
-    private nonisolated static func read(_ child: Process, from pipe: FileHandle,
+    private nonisolated static func read(_ child: Process, from pipe: FileHandle, monitor: Bool,
                                          update: (ArrivalReport) -> Void) throws -> ArrivalReport {
         defer {
             try? pipe.close()
@@ -225,8 +257,8 @@ final class ArrivalReceiver {
         let decoder = JSONDecoder()
         var pending = Data(), lines = 0
         var final: ArrivalReport?
-        // At most 120 progress rows plus the final summary. Even a 30 s
-        // snapshot with all 120 bins fits in 64 KiB. Reads can split a line.
+        // A timed recording has at most 120 progress rows and one summary.
+        // Every rolling snapshot also fits in 64 KiB, even after many hours.
         // FileHandle.read(upToCount:) may wait for a full buffer on macOS.
         // Read once per wakeup so a sparse stream can redraw before EOF.
         var bytes = [UInt8](repeating: 0, count: 8192)
@@ -239,18 +271,27 @@ final class ArrivalReceiver {
             while let newline = pending.firstIndex(of: 10) {
                 let row = pending[..<newline]
                 lines += 1
-                guard lines <= 121, row.count <= 65536, final == nil,
+                guard monitor || lines <= 121, row.count <= 65536, final == nil,
                       let report = try? decoder.decode(ArrivalReport.self, from: row),
-                      report.schema == "transport-iat/1", report.timeline.window_ms == 250,
+                      report.schema == (monitor ? "transport-monitor/1" : "transport-iat/1"),
+                      (report.timeline.start_ms != nil) == monitor, report.timeline.window_ms == 250,
+                      report.elapsed_ms >= 0, report.graphOrigin >= 0, report.graphOrigin.isMultiple(of: 250),
+                      (0...30_500).contains(report.elapsedInGraph),
                       report.timeline.bins.count <= 120, report.iat.clock == "socket-receive-monotonic", report.iat.valid,
                       ["udp", "rtp"].contains(report.mode), (report.mode == "rtp") == (report.rtp != nil),
                       (0...32 * 1024 * 1024).contains(report.sample_bytes),
-                      report.sample_bytes.isMultiple(of: 188), report.ts_packets == report.sample_bytes / 188
+                      report.sample_bytes.isMultiple(of: 188), report.ts_packets >= report.sample_bytes / 188,
+                      monitor || report.ts_packets == report.sample_bytes / 188
                 else { throw ArrivalFailure.malformed }
                 pending.removeSubrange(...newline)
                 switch report.stop {
                 case "progress": update(report)
+                case "stopped" where monitor:
+                    // Session counts and a rolling clip cannot form a paired
+                    // transport-iat/1 report, even if both happen to be short.
+                    final = report
                 case "deadline", "sample-limit", "input-limit":
+                    guard !monitor else { throw ArrivalFailure.malformed }
                     final = report
                     if report.sample_bytes > 0 {
                         final?.timingJSON = String(data: row, encoding: .utf8)

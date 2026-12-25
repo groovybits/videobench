@@ -113,6 +113,9 @@ function estimate(snapshot) {
 }
 
 const REVIEWS = 'ensomnia-queue-reviews';
+// Keep observations independent of evictable preview pixels. This separate
+// database leaves the existing TapeDeck media store and its version intact.
+const RATINGS = 'ensomnia-tapedeck-ratings';
 function open(create, signal, database = DATABASE) {
     check(signal);
     return new Promise((resolve, reject) => {
@@ -136,7 +139,7 @@ function open(create, signal, database = DATABASE) {
                 request.transaction.abort();
                 return;
             }
-            if (database === REVIEWS) {
+            if (database === REVIEWS || database === RATINGS) {
                 request.result.createObjectStore(STORE);
                 return;
             }
@@ -627,7 +630,7 @@ export async function loadTapeGraph(ref,file) {
 
 function tapeCues(s) {
     const limit=Math.floor(Number.MAX_SAFE_INTEGER/1000);
-    return tapeKeys(s,['sides','startMs','lengthMs','preview','experiment','vmaf','vmaf_graph'])&&
+    return tapeKeys(s,['sides','startMs','lengthMs','preview','experiment','vmaf','vmaf_graph','selection','readings','ratings'])&&
         tapeTwo(s.sides)&&s.sides[0]==='a'&&s.sides[1]==='b'&&
         tapeTwo(s.startMs)&&tapeEvery(s.startMs,n=>tapeInteger(n,0,limit))&&
         (s.lengthMs==null||tapeInteger(s.lengthMs,1,limit));
@@ -642,16 +645,45 @@ function tapeSettings(s,review,hashes) {
     if (saved) return measuredTapeSettings(s,hashes)&&(s.preview?.pairs.length??0)===saved.pairs&&
         (!s.vmaf||review.schema==='ensomnia.review.v2');
     const q=review.recipe;
-    return tapeCues(s)&&s.preview==null&&s.experiment==null&&!('vmaf' in s)&&!('vmaf_graph' in s)&&
+    return tapeCues(s)&&s.preview==null&&s.experiment==null&&
+        !['selection','vmaf','vmaf_graph','readings','ratings'].some(key=>key in s)&&
         (!q||(s.startMs[0]===(q.start_seconds??0)*1000&&s.startMs[1]===0&&
             (q.seconds==='end'?s.lengthMs==null:s.lengthMs===q.seconds*1000)));
+}
+
+// Preview pairs and full-file scores are separate maps. Never map a saved
+// selection by ordinal between them, even when the row counts agree.
+function tapeSelection(s) {
+    if (!('selection' in s)) return true;
+    const view=s.selection;
+    if (!tapeKeys(view,['previewPair','quality'])||!Object.keys(view).length) return false;
+    if ('previewPair' in view && (!Array.isArray(s.preview?.pairs) ||
+        !tapeInteger(view.previewPair,0,s.preview.pairs.length-1))) return false;
+    if (!('quality' in view)) return true;
+    const q=view.quality,g=s.vmaf_graph;
+    return !!g && tapeKeys(q,['row','metric']) && tapeInteger(q.row,0,g.rows.length-1) &&
+        typeof q.metric==='string' && g.columns.includes(q.metric);
+}
+
+// Preview readings are a dense row per matched pair. A rating may have
+// been entered on a gap, which deliberately has no pair number.
+function tapeObservations(s) {
+    const n=s.preview?.pairs?.length;
+    if ('readings' in s && !(n && Array.isArray(s.readings) && s.readings.length===n &&
+        tapeEvery(s.readings,row=>tapeTwo(row) && tapeInteger(row[0],0,64) &&
+            Number.isFinite(row[1]) && row[1]>=0 && row[1]<=65025))) return false;
+    if ('ratings' in s && !(n && Array.isArray(s.ratings) && tapeInteger(s.ratings.length,1,128) &&
+        tapeEvery(s.ratings,r=>tapeKeys(r,['type','score','pair']) && tapeInteger(r.score,1,5) &&
+            ['overall','detail','motion','banding','audio','sync'].includes(r.type) &&
+            (r.pair===null || tapeInteger(r.pair,1,n))))) return false;
+    return true;
 }
 
 // Local shelf exports have no receipt yet. Apply the same measurement
 // checks here and compare the saved pair count independently on import.
 export function measuredTapeSettings(s,hashes) {
     if (!tapeCues(s)||('vmaf' in s&&!tapeVmaf(s.vmaf,hashes))||
-        ('vmaf_graph' in s&&!tapeGraph(s.vmaf_graph,s.vmaf))) return false;
+        ('vmaf_graph' in s&&!tapeGraph(s.vmaf_graph,s.vmaf))||!tapeSelection(s)||!tapeObservations(s)) return false;
     const p=s.preview, e=s.experiment;
     // No sampled timeline was captured. Keep this distinct from a preview
     // that was captured but had no paired frames.
@@ -844,4 +876,64 @@ export async function queueReviewStorage(mode,sha256,count,desktop,review) {
         if (validQueueReview(data,sha256,count)) return data;
     }
     throw Error('Invalid saved batch review.');
+}
+
+const votesInFlight=new Map();
+const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+const ratingDigest=async fields=>hex(await digest(new TextEncoder().encode(JSON.stringify(fields))));
+export async function ratingKey(files,settings,signal) {
+    // Reuse the full bounded file read used for Saved results. Names and
+    // modification dates can't identify the encode or its analysis window.
+    const pair=await comparisonKey(files,settings,signal);
+    return ratingDigest(['tapedeck.ratings.v1',pair,settings.scan,settings.picture]);
+}
+function validVotes(rows,group) {
+    return Array.isArray(rows) && rows.length<=128 && rows.every(r=>
+        tapeKeys(r,['type','score','pair','a','b','batch']) &&
+        ['overall','motion','audio','sync','detail','banding'].includes(r.type) &&
+        tapeInteger(r.score,1,5) && (group || 'batch' in r ? tapeHash(r.batch) : true) &&
+        (r.pair===null ? r.a===null && r.b===null :
+            tapeInteger(r.pair,1,16000) && tapeInteger(r.a) && tapeInteger(r.b)));
+}
+// Serialize reads behind prior taps, even when the user switches encodes
+// before WebKit has finished the previous write. Empty arrays are tombstones
+// so reopening an older preview cannot undo an explicit Clear.
+export function ratingStorage(key,desktop,rows,group=false) {
+    if (!tapeHash(key) || (rows!==undefined && !validVotes(rows,group)))
+        return Promise.reject(Error('Invalid tape ratings.'));
+    const state=rows===undefined ? null : JSON.stringify(rows);
+    const save=state!==null;
+    const perform=async()=>{
+        const sha256=group?await ratingDigest(['collected',key]):key;
+        const value=desktop ? await desktop.postMessage(save?{op:'saveRatings',sha256,state}:
+            {op:'loadRatings',sha256}) : await transact(save?'save':'load',null,(store,done)=>{
+                if (save) { store.put(state,sha256); done(true); }
+                else {
+                    const get=store.get(sha256);
+                    get.onsuccess=()=>done(get.result??null);
+                }
+            },RATINGS);
+        if (save && value===true) return;
+        if (!save && value===null) return null;
+        if (!save && typeof value==='string' && value.length<=32768) {
+            const data=JSON.parse(value);
+            if (validVotes(data,group)) return data;
+        }
+        throw Error('Cannot read or write tape ratings.');
+    };
+    // The native queue drains posted saves on quit. Hand each tap directly
+    // to that queue before waiting for an earlier reply.
+    if (desktop && !group) return perform();
+    const task=(votesInFlight.get(key) || Promise.resolve()).catch(()=>{}).then(perform);
+    votesInFlight.set(key,task);
+    const done=()=>{ if (votesInFlight.get(key)===task) votesInFlight.delete(key); };
+    task.then(done,done);
+    return task;
+}
+export function readRatingFile(text,key) {
+    const data=JSON.parse(text);
+    if (!tapeKeys(data,['schema','comparison','votes']) ||
+        data.schema!=='tapedeck.ratings.v1' || !tapeHash(key) || data.comparison!==key ||
+        !validVotes(data.votes,true) || !data.votes.length) throw Error('Choose ratings from the same files and analysis window.');
+    return data.votes;
 }

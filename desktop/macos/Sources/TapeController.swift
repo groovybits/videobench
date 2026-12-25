@@ -18,7 +18,10 @@ final class TapeController {
         picker = nil
     }
 
-    static func drainOnQuit() { operations.wait() }
+    static func drainOnQuit() {
+        operations.wait()
+        Ratings.drainOnQuit()
+    }
 
     // Serialize updates across windows, including any final save at quit.
     static func review(_ grant: Tape.ReviewGrant, _ action: Tape.ReviewGrant.Action,

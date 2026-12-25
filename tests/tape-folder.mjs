@@ -176,6 +176,37 @@ const scoredGraph={...settings,vmaf_graph:graph};
 assert(measuredTapeSettings(scoredGraph,hashes));
 const withGraph=await verifyTapeFolder(pinned(t=>Object.assign(t.settings,{vmaf:score,vmaf_graph:graph})));
 assert.deepEqual(withGraph.tape.settings.vmaf_graph,graph);
+const withPosition={...scoredGraph,preview:result.tape.settings.preview};
+const selection={previewPair:1,quality:{row:15,metric:'integer_motion3'}};
+for (const pick of [selection,{previewPair:0},{quality:{row:0,metric:'neg'}}])
+    assert(measuredTapeSettings({...withPosition,selection:pick},hashes));
+const retained=await verifyTapeFolder(pinned(t=>Object.assign(t.settings,{vmaf:score,vmaf_graph:graph,selection})));
+assert.deepEqual(retained.tape.settings.selection,selection);
+for (const pick of [null,{},[],{previewPair:2},{previewPair:1.5},{previewPair:-1},{previewPair:true},
+    {previewPair:null},{...selection,url:'extra'},{quality:null},{quality:{}},{quality:{row:0}},
+    {quality:{row:1,metric:'missing'}},{quality:{row:0,metric:'neg',label:'extra'}},
+    {quality:{row:1.2,metric:'v1'}},{quality:{row:score.scored,metric:'v1'}}])
+    assert(!measuredTapeSettings({...withPosition,selection:pick},hashes),JSON.stringify(pick));
+assert(!measuredTapeSettings({...scoredGraph,selection},hashes),'No preview pairs');
+assert(!measuredTapeSettings({...settings,selection:{quality:selection.quality}},hashes),'Missing graph');
+assert(measuredTapeSettings({...scoredGraph,preview:null,selection:{quality:selection.quality}},hashes));
+console.log('PASS independent preview and graph positions, sparse rows, metric keys and missing selections');
+const readings=[[0,0],[64,65025]];
+const vote={type:'detail',score:4,pair:2};
+const ratings=[vote,{type:'sync',score:1,pair:null}];
+assert(measuredTapeSettings({...withPosition,readings,ratings},hashes));
+assert(measuredTapeSettings({...result.tape.settings,readings},hashes));
+assert(measuredTapeSettings({...result.tape.settings,ratings},hashes));
+for (const invalid of [null,[],[vote,...Array(128).fill(vote)],new Array(2),[null],[{}],
+    [{...vote,pair:0}],[{...vote,pair:3}],[{...vote,pair:false}],[{...vote,type:'notes'}],
+    [{...vote,score:6}],[{...vote,score:'5'}],[{...vote,name:'extra'}],[{type:'detail',score:1}]])
+    assert(!measuredTapeSettings({...withPosition,ratings:invalid},hashes));
+for (const invalid of [null,[],new Array(2),[[0,0]],[[0,0],[0,0,1]],[[.1,0],[1,0]],
+    [[65,0],[1,0]],[[0,-1],[0,0]],[[1,null],[0,0]],[[1,Infinity],[0,0]],[[0,0],[0,65026]]])
+    assert(!measuredTapeSettings({...withPosition,readings:invalid},hashes));
+for (const extra of [{readings},{ratings}])
+    assert(!measuredTapeSettings({...scoredGraph,preview:null,...extra},hashes));
+console.log('PASS saved preview readings and personal ratings require a valid matching preview');
 for (const mutate of [
     s=>delete s.vmaf, s=>s.vmaf_graph=null, s=>s.vmaf_graph.extra='unexpected',
     (_,g)=>g.schema='invalid', (_,g)=>g.columns[3]='vmaf', (_,g)=>g.columns.pop(),
@@ -249,7 +280,7 @@ const workerFiles=()=>[...clips,selected('Queue.json',receipt),selected('sweep.j
     selected('Tape.json',JSON.stringify(worker))];
 await verifyTapeFolder(workerFiles());
 assert.deepEqual(nativeQueueFiles({...worker,queue},clips),clips);
-for (const settings of [{vmaf:score},{vmaf:null},{vmaf_graph:graph},{vmaf:score,vmaf_graph:graph}]) {
+for (const settings of [{vmaf:score},{vmaf:null},{vmaf_graph:graph},{vmaf:score,vmaf_graph:graph},{selection},{readings},{ratings}]) {
     worker.settings={sides:['a','b'],startMs:[0,0],lengthMs:null,...settings};
     await assert.rejects(verifyTapeFolder(workerFiles()),/VMAF/);
     assert.equal(nativeQueueFiles({...worker,queue},clips),null);

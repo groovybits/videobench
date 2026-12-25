@@ -10,7 +10,9 @@ case "${1:-}" in
     echo 'jobs init | worker | status | cancel | retry · tape export | verify | open'
     echo 'player --variant-queue /jobs/NAME  monitor one initialized local sweep'
     echo 'srt | hls | rtsp  --connect --seconds 5 --output /work/sample.ts   (address on stdin)'
+    echo '                  add --monitor for live TS counters, Ctrl-C to keep a rolling clip'
     echo 'udp | rtp  --listen IPv4:port --seconds 5 --sample /work/sample.ts [--progress yes]'
+    echo '           replace --seconds 5 with --monitor yes --progress yes and press Return to stop'
     echo 'self-test   generated SRT, UDP and RTP on loopback'
     ;;
   srt|hls|rtsp) exec python3 -IB /opt/live/sample.py "$@" ;;

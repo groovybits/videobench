@@ -1,5 +1,14 @@
 # Perception Studio changes
 
+## VideoBench 0.6.11 · Perception Studio 0.6.0
+
+* Open Your ratings automatically. Keep scores locally with the comparison, collect rating files on the tape and review group averages separately from your own ratings.
+* Tune two independent network inputs on Mac. Monitor continuously with a bounded rolling sample. Timed capture remains available for datagram timing exports.
+* Start a new master with a balanced H.264 quick copy. In the browser, choose two HLS renditions from a supported master or compare two programs in one local multiplex.
+* Save an active comparison and reopen its preview pair, picture differences and personal ratings in Report. View saved pair pauses both sources at their recorded times. After analysis the player returns to that pair if the timing and pair map agree.
+* Reopen the selected full-file VMAF metric and scored row independently of the preview. Older reviews keep their original data.
+* Use the current TapeDeck source for CLI transfer of these fields. The published 0.6.0 CLI predates this review format.
+
 ## VideoBench 0.6.10 · Perception Studio 0.6.0
 
 * Switch tabs without moving the wooden shelf. Long reports remain accessible.

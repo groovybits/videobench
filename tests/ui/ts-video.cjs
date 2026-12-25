@@ -13,6 +13,13 @@ require('./local-player.cjs')(async(page,fixture)=>{
         '-program','program_num=101:st=0:st=1','-program','program_num=202:st=2:st=3',mux);
     ffmpeg('-i',mux,'-map','0:p:101','-c','copy','-mpegts_service_id','101',single);
     const a=q('ts-video-a'), b=q('ts-video-b');
+    await q('a').setInputFiles(mux);
+    await a.selectOption('202:512');
+    await q('compare-programs').click();
+    await page.waitForFunction(()=>document.getElementById('ts-video-b').value==='101:256' &&
+        !document.getElementById('compare').disabled);
+    assert.equal(await a.inputValue(),'202:512','Selected reference should remain on deck A');
+    await q('clear').click();
     for(const side of ['a','b']){
         await q(side).setInputFiles(mux);
         const video=q('ts-video-'+side);

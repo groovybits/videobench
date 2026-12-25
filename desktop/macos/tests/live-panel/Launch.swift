@@ -9,10 +9,13 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
     var sent = false
     var measured = false
     var live: LiveInput { controller.live }
+    var second: LiveInput { controller.liveB }
+    var firstIdentity: AnyHashable?
 
     func fail(_ why: String) -> Never {
         fputs("Live panel check failed at \(stage) · \(why)\n", stderr)
         controller?.live.clear()
+        controller?.liveB.clear()
         exit(1)
     }
     func later(_ action: @escaping () -> Void) {
@@ -24,7 +27,7 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
             try app.server.start()
             original = try Data(contentsOf: URL(fileURLWithPath: args[1]))
             controller = hidden()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 45) { self.fail("timeout") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { self.fail("timeout") }
             ready()
         } catch { fail(error.localizedDescription) }
     }
@@ -35,24 +38,19 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
         app.windows.append(window)
         return window
     }
-    func change(_ index: Int) {
-        guard let button = controller.window?.titlebarAccessoryViewControllers.first?.view as? NSSegmentedControl else {
-            fail("missing titlebar control")
-        }
-        button.selectedSegment = index
-        guard button.sendAction(button.action, to: button.target) else { fail("input action") }
-    }
     func ready() {
         controller.web.evaluateJavaScript("document.readyState === 'complete' && !!window.groovyTape") { value, _ in
             guard value as? Bool == true else { self.later(self.ready); return }
-            self.stage = "selecting Live"
-            self.change(1)
+            self.stage = "opening tuner A"
+            self.controller.web.evaluateJavaScript("document.getElementById('tuner-a').click()")
             self.later(self.start)
         }
     }
     func start() {
         guard controller.isLive else { later(start); return }
-        guard !live.running, controller.window?.contentView !== controller.web else { fail("automatic start") }
+        guard !live.running, !second.running, live.continuous, second.continuous,
+              controller.window?.contentView === controller.web,
+              controller.tuner === controller.window?.attachedSheet else { fail("unexpected tuner state") }
         stage = "selecting socket"
         live.seconds = 2
         live.mode = "rtp"
@@ -107,14 +105,18 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
         if live.mode == "udp" { testSignal(.mpts); return }
         live.sender = ""
         live.address = args[2]
+        live.continuous = false
         live.start()
         guard live.running, live.duration == 2 else { fail(live.message) }
+        second.address = args[3]
+        second.start()
+        guard second.running, second.monitoring else { fail(second.message) }
         stage = "waiting for live reports"
         later(poll)
     }
     func poll() {
         if live.running {
-            if live.report != nil && !sent {
+            if live.report != nil && second.report != nil && !sent {
                 sent = true
                 print("ready"); fflush(stdout)
             }
@@ -128,13 +130,13 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
               (try? Data(contentsOf: file)) == original else { fail(live.message) }
         stage = "opening recording"
         print("PASS · Cancel, paced SPTS UDP and MPTS RTP loopback multicast, exact bytes and IAT, restored capture settings")
-        print("PASS · File → Live, explicit start, incoming RTP before completion, 1 skip, 0 CC errors, 8 bins")
+        print("PASS · Deck A tuner, explicit start, incoming RTP before completion, 1 skip, 0 CC errors, 8 bins")
+        guard second.running, second.packets == original.count / 188 else { fail(second.message) }
         let next = hidden()
         next.recording.prepare(file, lease: lease, packetsOnly: true)
+        live.open(packetsOnly: false, both: true)
         live.clear()
-        change(0)
-        guard !controller.isLive, controller.window?.contentView === controller.web,
-              FileManager.default.fileExists(atPath: file.path) else { fail("lost file window or lease") }
+        stage = "loading both decks while tuner B runs"
         packetScan(next, file)
     }
     func packetScan(_ window: BenchWindow, _ file: URL) {
@@ -150,12 +152,56 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
                 self.later { self.packetScan(window, file) }
                 return
             }
-            print("PASS · File restored, fresh WKWebView scanned all \(self.original.count/188) transport packets after clearing Live")
+            print("PASS · Scanned all \(self.original.count/188) packets after clearing the source tuner")
             window.recording.clear()
-            guard !FileManager.default.fileExists(atPath: file.path) else { self.fail("sample not released") }
-            self.app.server.stop()
-            exit(0)
+            self.checkBoth(file)
         }
+    }
+    func checkBoth(_ file: URL) {
+        guard !controller.isLive, let picks = controller.capture.tapeFiles, let a = picks["a"], let b = picks["b"]
+        else { later { self.checkBoth(file) }; return }
+        guard second.running, a.identity == b.identity, (try? a.recording?.read(at: 0)) == original,
+              FileManager.default.fileExists(atPath: file.path) else { fail("lost the shared remux or its TS") }
+        firstIdentity = a.identity
+        stage = "reopening tuner B"
+        controller.web.evaluateJavaScript("""
+            (() => {
+                const tuner = document.getElementById('tuner-b');
+                if (!tuner.classList.contains('on-air') || tuner.disabled) return false;
+                tuner.click();
+                return true;
+            })()
+            """) { value, _ in
+            guard value as? Bool == true else { self.later { self.checkBoth(file) }; return }
+            self.later(self.stopSecond)
+        }
+    }
+    func stopSecond() {
+        guard controller.isLive else { later(stopSecond); return }
+        stage = "stopping independent tuner B"
+        guard second.running, !live.running else { fail("tuner B was interrupted") }
+        second.stop()
+        later(loadSecond)
+    }
+    func loadSecond() {
+        guard !second.running else { later(loadSecond); return }
+        guard second.hasSample, second.report?.stop == "stopped", second.report?.timingJSON == nil
+        else { fail(second.message) }
+        stage = "replacing only B"
+        second.open(packetsOnly: false)
+        second.clear()
+        later(verifySecond)
+    }
+    func verifySecond() {
+        guard !controller.isLive, let picks = controller.capture.tapeFiles, let a = picks["a"], let b = picks["b"],
+              b.identity != firstIdentity else { later(verifySecond); return }
+        guard a.identity == firstIdentity, (try? a.recording?.read(at: 0)) == original,
+              (try? b.recording?.read(at: 0)) == original else { fail("lost a packet source") }
+        print("PASS · Two active tuners, A+B share one remux, live B stays on air, Stop and load B preserves deck A")
+        controller.capture.reset()
+        controller.recording.clear()
+        app.server.stop()
+        exit(0)
     }
 }
 let app = NSApplication.shared

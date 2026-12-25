@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// A fresh comparison can resume on the same preview map. A direct seek
+// does not create a measurement. Use generated media throughout.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+require('./local-player.cjs')(async(page,file)=>{
+    const q=id=>page.locator('#'+id);
+    const wait=()=>page.waitForFunction(()=>!document.getElementById('show-tapes').disabled &&
+        Number(document.getElementById('count').textContent)>8,null,{timeout:30000});
+    const manual=async()=>{
+        await q('options-open').click();
+        await q('auto-preview').uncheck();
+        await q('options-close').click();
+    };
+    const row=q('local-tapes').locator('article').filter({hasText:'Return to pair'});
+    const load=async()=>{
+        await q('show-tapes').click();
+        await row.getByRole('button',{name:'Load',exact:true}).click();
+        await q('tape-window').waitFor({state:'hidden'});
+        await q('tape-review').locator('details[open]').waitFor();
+        assert.match(await q('tape-review').innerText(),/Saved preview · Pair 8 of/);
+        assert.doesNotMatch(await q('tape-review').innerText(),/VMAF/);
+    };
+    await manual();
+    for(const side of ['a','b']) await q(side).setInputFiles(file('a.mp4'));
+    await q('compare').click();
+    await wait();
+    await q('timeline').fill('8');
+    const ratings=q('ratings'), scale=ratings.locator('.ratings-scale');
+    assert(await scale.isVisible());
+    await q('tab-scopes').click();
+    await q('tab-report').click();
+    assert(await scale.isVisible());
+    await ratings.locator('summary').first().click();
+    assert(await scale.isHidden());
+    await ratings.locator('summary').first().click();
+    await q('ratings').locator('.ratings-scale button').nth(3).click();
+    await q('show-tapes').click();
+    await q('tape-title').fill('Return to pair');
+    await q('save-tape').click();
+    const [job]=await Promise.all([page.waitForEvent('download'),row.getByRole('button',{name:/Tape.json/}).click()]);
+    await job.saveAs(file('Tape.json'));
+    const tape=JSON.parse(fs.readFileSync(file('Tape.json')));
+    assert.deepEqual(tape.settings.selection,{previewPair:7});
+    assert.deepEqual(tape.settings.ratings,[{type:'overall',score:4,pair:8}]);
+    assert.equal(tape.settings.readings.length,tape.settings.preview.pairs.length);
+    assert(tape.settings.readings.every(([d,m])=>d===0 && m===0));
+    assert(!('vmaf' in tape.settings));
+    assert(!('previewKey' in tape.settings));
+    await page.reload();
+    await manual();
+    await load();
+    const chart=q('tape-review').getByLabel('Saved preview pair');
+    assert.equal(await chart.inputValue(),'8');
+    assert.match(await q('tape-review').innerText(),/RGB MSE 0.00/);
+    await chart.fill('3');
+    assert.match(await q('tape-review').innerText(),/Saved preview · Pair 3 of/);
+    await q('tape-review').getByRole('button',{name:'Return to saved'}).click();
+    assert.equal(await chart.inputValue(),'8');
+    await q('tape-review').getByText('Saved personal ratings · 1').click();
+    assert.match(await q('tape-review').innerText(),/Overall · 4\/5/);
+    assert(await q('tape-review').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    const view=q('tape-review').getByRole('button',{name:'View saved pair'});
+    await view.click();
+    await q('tape-review').getByRole('status').filter({hasText:'Paused at the saved times'}).waitFor();
+    await q('originals').waitFor();
+    assert.notEqual(await q('play').getAttribute('aria-pressed'),'true');
+    const videos=await q('originals').locator('video').evaluateAll(videos=>videos.map(v=>[v.paused,v.currentTime]));
+    assert.equal(videos.length,2);
+    videos.forEach(([paused,t],i)=>{
+        const {timesUs,pairs}=tape.settings.preview;
+        assert(paused && Math.abs(t-timesUs[i][pairs[7][i]]/1e6)<.002,'Seek to the saved times');
+    });
+    for (const side of ['a','b']) assert.equal(await q('start-'+side).inputValue(),'0');
+    assert.equal(await q('count').textContent(),'');
+    await q('compare').click();
+    await wait();
+    assert.equal(await q('timeline').inputValue(),'8');
+    await ratings.locator('.ratings-note').filter({hasText:'restored from this device'}).waitFor();
+    assert.equal(await ratings.locator('.ratings-history li').count(),1,'Local vote should survive a reload exactly once');
+    await q('timeline').fill('3');
+    await view.click();
+    assert.equal(await q('timeline').inputValue(),'8');
+    await page.reload();
+    await manual();
+    await load();
+    await q('span').fill('1');
+    await q('compare').click();
+    await wait();
+    assert.equal(await q('timeline').inputValue(),'1');
+    await ratings.locator('.ratings-scale button').first().waitFor();
+    await ratings.locator('.ratings-note').filter({hasText:'automatically'}).waitFor();
+    assert.equal(await ratings.locator('.ratings-history li').count(),0,'A different analysis window must not inherit the saved rating');
+    assert.match(await q('tape-review').innerText(),/different timing or pairs/);
+    await q('b').setInputFiles(file('b.mp4'));
+    assert(await q('tape-review').isHidden());
+    // Simulate the one-shot native folder bridge. No scored graph is present.
+    await page.addInitScript(()=>{
+        window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(m){return m.op==='select';}}}};
+    });
+    await page.reload();
+    await q('native-tape-input').waitFor({state:'attached'});
+    fs.mkdirSync(file('native'));
+    for(const deck of ['A','B']) fs.copyFileSync(file('a.mp4'),file('native/'+deck+'.mp4'));
+    assert(await page.evaluate(t=>window.groovyTape.prepare(JSON.stringify(t)),tape));
+    await q('native-tape-input').setInputFiles([file('native/A.mp4'),file('native/B.mp4')]);
+    await q('tape-review').locator('details[open]').waitFor();
+    assert.match(await q('tape-review').innerText(),/Saved preview · Pair 8 of/);
+    assert.equal(await chart.inputValue(),'8');
+    console.log('PASS preview graph, ratings isolation, paused two-deck seek, identical-map resume, changed cues, deck replacement and native folder bridge');
+},'video');

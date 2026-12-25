@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {nativeQuality,nativeCSV} from '../../lab/videobench/quality.js';
+import {createHash} from 'node:crypto';
+import {mountVmaf,nativeQuality,nativeCSV} from '../../lab/videobench/quality.js';
 const metrics={neg:81,vmaf:81,v1:80,legacy:83,cambi:1,cambi_source:.5,cambi_full_reference:.5,psnr_y:49,psnr_cb:48,psnr_cr:47,float_ssim:.97};
 const fixture={
     source_sha256:['a'.repeat(64),'b'.repeat(64)],
@@ -78,3 +79,80 @@ for(const bad of [{sources:[[3842,2160],[1080,1920]]},{target:[2160,3840]},{rota
   assert.throws(()=>nativeQuality(JSON.stringify(damaged)));
 }
 console.log('PASS portrait UHD report, rotation and scoring limits');
+
+// Exercise graph controls with synthetic files and a stub native scorer.
+class Element {
+    children=[]; dataset={}; classList={toggle(){}};
+    lastChild={}; firstElementChild={style:{}};
+    append(child) { this.children.push(child); }
+    replaceChildren() { this.children=[]; }
+    setAttribute(key,value) { this[key]=value; }
+    removeAttribute(key) { delete this[key]; }
+    addEventListener() {}
+    scrollIntoView() {}
+    showModal() { this.open=true; }
+    close() { this.open=false; }
+    getBoundingClientRect() { return {left:0,width:300}; }
+    getContext() {
+        return {clearRect(){},fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},arc(){},fill(){}};
+    }
+}
+const elements=new Map(), get=id=>{
+    if (!elements.has(id)) elements.set(id,new Element());
+    return elements.get(id);
+};
+const doc=globalThis.document, win=globalThis.window;
+try {
+    globalThis.document={getElementById:get,createElement:()=>new Element()};
+    globalThis.window=new Element();
+    const localFiles={a:new File(['a'],'a.mp4'),b:new File(['b'],'b.mp4')};
+    const source_sha256=['a','b'].map(s=>createHash('sha256').update(s).digest('hex'));
+    const desktop={postMessage:async()=>({json:JSON.stringify({...direct,source_sha256})})};
+    const panel=mountVmaf({desktop,localFiles,selected:{a:true,b:true},ready:()=>true,pause(){}});
+    const find=cls=>get('vmaf-readings').children.find(el=>el.className===cls);
+    const slider=()=>find('vm-position'), metric=()=>find('vm-actions').children[0];
+    const close=()=>get('vmaf-close').onclick();
+    assert.equal(panel.tapeSelection(),undefined);
+    await panel.open(true);
+    const graph=panel.tapeGraph(), evidence=panel.tapeEvidence('test');
+    assert.equal(panel.tapeSelection(),undefined);
+    find('vm-actions').children[1].onclick(); // Worst NEG is row 1, reference frame 2.
+    assert.deepEqual(panel.tapeSelection(),{row:1,metric:'neg'});
+    find('vm-models').children[1].onclick();
+    assert.deepEqual(panel.tapeSelection(),{row:1,metric:'v1'});
+    find('vm-trace').onclick({clientX:50});
+    assert.deepEqual(panel.tapeSelection(),{row:0,metric:'v1'});
+    slider().value='1';
+    slider().oninput();
+    metric().value=String(graph.columns.indexOf('psnr_y'));
+    metric().onchange();
+    close();
+    const saved={row:1,metric:'psnr_y'};
+    assert.deepEqual(panel.tapeSelection(),saved);
+    panel.tapeSelection().row=0;
+    panel.open();
+    assert.match(slider()['aria-valuetext'],/^Pair 1, A 2, B 1, PSNR Y/);
+    close();
+    panel.openTapeGraph(evidence,graph,{row:1,metric:'legacy'});
+    assert.match(slider()['aria-valuetext'],/^Pair 1, A 2, B 1, VMAF legacy/);
+    slider().value='0';
+    slider().oninput();
+    close();
+    for (const selection of [undefined,{row:2,metric:'v1'},{row:1,metric:'missing'}]) {
+        panel.openTapeGraph(evidence,graph,selection);
+        assert.match(slider()['aria-valuetext'],/^Pair 0, A 0, B 0, VMAF NEG/);
+        close();
+    }
+    assert.deepEqual(panel.tapeSelection(),saved);
+    assert.deepEqual(panel.tapeGraph(),graph);
+    panel.open();
+    await get('vmaf-run').onclick();
+    assert.equal(panel.tapeSelection(),undefined);
+    close();
+} finally {
+    if (doc===undefined) delete globalThis.document;
+    else globalThis.document=doc;
+    if (win===undefined) delete globalThis.window;
+    else globalThis.window=win;
+}
+console.log('PASS full-file graph selection, archive isolation, defaults and fresh scoring');

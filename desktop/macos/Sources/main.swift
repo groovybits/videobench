@@ -18,10 +18,12 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     let capture = CaptureBridge()
     private let externalReview = ExternalReview()
     let tapes = TapeController()
-    let live = LiveInput()
+    let live = LiveInput(side: "a")
+    let liveB = LiveInput(side: "b")
     let recording = LiveRecording()
-    private var mode: NSSegmentedControl?
-    private(set) var isLive = false
+    private(set) var tuner: NSPanel?
+    private var openingTuner = false
+    var isLive: Bool { tuner != nil }
     weak var appDelegate: BenchApp?
     private var downloads = [ObjectIdentifier: (URL, URL)]()
     private var activeDownloads = [ObjectIdentifier: WKDownload]()
@@ -52,22 +54,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         capture.owner = self
         externalReview.owner = self
         window.delegate = self
-        if !tools {
-            live.owner = self
-            let choice = NSSegmentedControl(labels: ["File", "Live"], trackingMode: .selectOne,
-                                            target: self, action: #selector(changeInput(_:)))
-            choice.selectedSegment = 0
-            choice.setWidth(55, forSegment: 0)
-            choice.setWidth(55, forSegment: 1)
-            choice.sizeToFit()
-            choice.setAccessibilityLabel("Input mode")
-            choice.toolTip = "Analyze files or monitor an incoming MPEG transport stream"
-            let accessory = NSTitlebarAccessoryViewController()
-            accessory.layoutAttribute = .right
-            accessory.view = choice
-            window.addTitlebarAccessoryViewController(accessory)
-            mode = choice
-        }
+        if !tools { live.owner = self; liveB.owner = self }
         let printHandler = PrintMessageHandler(); printHandler.target = self
         configuration.userContentController.add(printHandler, name: "printReport")
         web.navigationDelegate = self; web.uiDelegate = self
@@ -80,24 +67,12 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         web.load(URLRequest(url: tools ? server.baseURL.appendingPathComponent("lab/videobench/tools.html") : server.mainURL))
     }
     required init?(coder: NSCoder) { fatalError("Not used") }
-    @objc private func changeInput(_ sender: NSSegmentedControl) {
-        setLive(sender.selectedSegment == 1)
-    }
-    func setLive(_ wantLive: Bool) {
-        guard let window, let mode else { return }
-        mode.selectedSegment = isLive ? 1 : 0
-        guard isLive != wantLive, !isClosing, mode.isEnabled, window.attachedSheet == nil else { return }
-        if !wantLive {
-            live.cancel()
-            isLive = false
-            mode.selectedSegment = 0
-            window.contentView = web
-            window.makeFirstResponder(web)
-            return
-        }
+    func openTuner(side: String = "a", reply: @escaping (Bool) -> Void = { _ in }) {
+        guard let window, live.owner === self, !isLive, !isClosing, !openingTuner,
+              side == "a" || side == "b", window.attachedSheet == nil else { reply(false); return }
         // Pause file playback and retain the file view, decks and results.
         // Leave any in-flight measurement or modal alone.
-        mode.isEnabled = false
+        openingTuner = true
         let ready = """
             (() => {
                 if (!window.groovyTape || document.querySelector('dialog[open]') ||
@@ -107,28 +82,48 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
             })()
             """
         web.evaluateJavaScript(ready) { [weak self] value, _ in
-            guard let self, !self.isClosing, let window = self.window else { return }
-            mode.isEnabled = true
+            guard let self, !self.isClosing, let window = self.window else { reply(false); return }
+            self.openingTuner = false
             guard value as? Bool == true, self.capture.canSwitchToLive,
                   window.attachedSheet == nil, self.server.localPath(self.web.url ?? self.server.baseURL) == "lab/videobench/index.html" else {
                 if window.attachedSheet == nil {
                     let alert = NSAlert()
-                    alert.messageText = "Finish the file task or close its dialog before switching to Live."
+                    alert.messageText = "Finish the file task or close its dialog before opening the tuner."
                     alert.beginSheetModal(for: window)
                 }
+                reply(false)
                 return
             }
-            self.isLive = true
-            mode.selectedSegment = 1
-            let panel = NSHostingView(rootView: LivePanel(live: self.live))
-            panel.sizingOptions = []
-            window.contentView = panel
+            let size = NSSize(width: min(960, self.web.bounds.width), height: min(800, self.web.bounds.height))
+            let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled],
+                                backing: .buffered, defer: false)
+            panel.title = "Live tuner"
+            let view = NSHostingView(rootView: TunerPanel(a: self.live, b: self.liveB, active: side))
+            view.sizingOptions = []
+            panel.contentView = view
+            self.tuner = panel
+            window.beginSheet(panel) { [weak self] response in
+                guard let self else { return }
+                self.tuner = nil
+                guard !self.isClosing else { return }
+                self.window?.makeFirstResponder(self.web)
+                self.live.publishStatus()
+                self.liveB.publishStatus()
+                if response == .OK { self.recording.loaded(self) }
+            }
+            reply(true)
         }
+    }
+
+    func closeTuner(load: Bool = false) {
+        guard let window, let tuner, tuner.attachedSheet == nil else { return }
+        window.endSheet(tuner, returnCode: load ? .OK : .cancel)
     }
 
     func windowWillClose(_ notification: Notification) {
         isClosing = true
         live.clear()
+        liveB.clear()
         recording.clear()
         tapes.cancel()
         externalReview.cancel()
@@ -271,6 +266,8 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         showError(error)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if live.running { live.publishStatus() }
+        if liveB.running { liveB.publishStatus() }
         tapes.loaded(self)
         recording.loaded(self)
     }
@@ -326,7 +323,7 @@ final class BenchApp: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) {
-        windows.forEach { $0.live.clear(); $0.recording.clear(); $0.tapes.cancel(); $0.capture.reset(); $0.cancelDownloads() }
+        windows.forEach { $0.live.clear(); $0.liveB.clear(); $0.recording.clear(); $0.tapes.cancel(); $0.capture.reset(); $0.cancelDownloads() }
         TapeController.drainOnQuit()
         server?.stop()
         VMAFJob.drainOnQuit()
@@ -340,13 +337,21 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         guard let active = current, let window = active.window else { return }
         experiments.start(window: window, reference: active.capture.experimentMaster, repeating: true)
     }
-    private var activeBench: BenchWindow? { windows.first { $0.window === NSApp.keyWindow } ?? windows.first }
+    private var activeBench: BenchWindow? {
+        windows.first { $0.window === NSApp.keyWindow || $0.window === NSApp.keyWindow?.sheetParent } ?? windows.first
+    }
     private var current: BenchWindow? {
         guard let activeBench, !activeBench.isLive else { return nil }
         return activeBench
     }
-    @objc func showLiveInput() { activeBench?.setLive(true) }
-    @objc func showFileInput() { activeBench?.setLive(false) }
+    @objc func showLiveInput() { activeBench?.openTuner() }
+    @MainActor @objc func stopTuners() {
+        guard let activeBench else { return }
+        for input in [activeBench.live, activeBench.liveB] where input.running {
+            if input.monitoring { input.stop() } else { input.cancel() }
+        }
+    }
+    @objc func showFileInput() { activeBench?.closeTuner() }
     @objc func newComparison() { _ = makeWindow() }
     @objc func showTools() { _ = makeWindow(tools: true) }
     @objc func chooseReference() { current?.web.evaluateJavaScript("document.getElementById('a')?.click()") }
@@ -374,8 +379,9 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         app.addItem(.separator()); item(app, "Quit Perception Studio", #selector(NSApplication.terminate(_:)), "q")
         let file = menu("File")
         item(file, "New Comparison", #selector(newComparison), "n", self)
-        item(file, "Live Input", #selector(showLiveInput), "l", self)
-        item(file, "File Input", #selector(showFileInput), "L", self)
+        item(file, "Live Tuner…", #selector(showLiveInput), "l", self)
+        item(file, "Stop Both Tuners", #selector(stopTuners), "", self)
+        item(file, "Back to Decks", #selector(showFileInput), "L", self)
         item(file, "Choose Reference Clip…", #selector(chooseReference), "o", self)
         item(file, "Choose Encodes…", #selector(chooseCandidate), "O", self)
         file.addItem(.separator())

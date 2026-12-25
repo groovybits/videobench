@@ -171,6 +171,44 @@ enum Tape {
         }
     }
 
+    // The sampled preview and the full-file graph have independent row
+    // numbers. Resolve both against this revision's saved measurements.
+    struct Selection: Codable, Equatable {
+        struct Quality: Codable, Equatable {
+            let row: Int
+            let metric: String
+        }
+        let previewPair: Int?
+        let quality: Quality?
+
+        fileprivate func valid(for settings: Settings) -> Bool {
+            guard settings.run == nil, previewPair != nil || quality != nil else { return false }
+            if let previewPair {
+                guard let preview = settings.preview, preview.pairs.indices.contains(previewPair)
+                else { return false }
+            }
+            if let quality {
+                guard let graph = settings.vmaf_graph, graph.rows.indices.contains(quality.row),
+                      graph.columns.contains(quality.metric) else { return false }
+            }
+            return true
+        }
+    }
+
+    // Ratings use the one-based number shown in the player. A rating of
+    // the whole comparison carries an explicit null in the same field.
+    struct Rating: Codable, Equatable {
+        enum Kind: String, Codable { case overall, detail, motion, banding, audio, sync }
+        private enum CodingKeys: String, CodingKey { case type, score, pair }
+        let type: Kind
+        let score: Int
+        let pair: Int?
+
+        fileprivate func valid(pairCount: Int) -> Bool {
+            (1...5).contains(score) && (pair.map { $0 >= 1 && $0 <= pairCount } ?? true)
+        }
+    }
+
     // A local tape can remember the delivery form for A. Accept only its
     // control values. The player revalidates the complete combination with
     // deliveryArgs on restore and rebuilds the command from the controls.
@@ -236,6 +274,13 @@ enum Tape {
         var vmaf: VMAF? = nil
         var vmaf_graph: VMAFGraph? = nil
         var delivery: Delivery? = nil
+        var selection: Selection? = nil
+        var readings: [[Double]]? = nil
+        var ratings: [Rating]? = nil
+
+        fileprivate var closedSchema: Bool {
+            delivery != nil || vmaf != nil || selection != nil || readings != nil || ratings != nil
+        }
 
         // A and B remain the two logical decks. Only an explicit two-encode
         // save uses three physical members, in the original encode order.
@@ -247,7 +292,22 @@ enum Tape {
             guard [["a"],["b"],["a","b"]].contains(sides), startMs.count == 2,
                   startMs.allSatisfy({ (0...bound).contains($0) }),
                   lengthMs.map({ (1...bound).contains($0) }) ?? true,
-                  preview?.valid ?? true, vmaf_graph == nil || vmaf != nil else { return false }
+                  preview?.valid ?? true, vmaf_graph == nil || vmaf != nil,
+                  selection?.valid(for:self) ?? true else { return false }
+            if readings != nil || ratings != nil {
+                guard sides == ["a","b"], run == nil, let preview, !preview.pairs.isEmpty else { return false }
+                let count = preview.pairs.count
+                if let readings {
+                    guard readings.count == count, readings.allSatisfy({ row in
+                        row.count == 2 && (0...64).contains(row[0]) && row[0].rounded() == row[0] &&
+                            row[1].isFinite && (0...65025).contains(row[1])
+                    }) else { return false }
+                }
+                if let ratings {
+                    guard (1...128).contains(ratings.count), ratings.allSatisfy({ $0.valid(pairCount:count) })
+                    else { return false }
+                }
+            }
             if let delivery {
                 guard sides.contains("a"), run == nil, delivery.valid else { return false }
             }
@@ -696,17 +756,6 @@ extension Tape.Settings {
         preview = try fields.decodeIfPresent(Tape.Preview.self, forKey:.preview)
         experiment = try fields.decodeIfPresent(Tape.Experiment.self, forKey:.experiment)
         run = try fields.decodeIfPresent(Tape.Run.self, forKey:.run)
-        if fields.contains(.delivery) || fields.contains(.vmaf) {
-            // A missing key is a legacy tape. Explicit null, program IDs or
-            // additional metadata must not turn into an apparently valid pair.
-            guard !fields.contains(.run),
-                  try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count
-            else { throw Tape.Failure.invalid }
-            if preview != nil {
-                guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.preview).allKeys.count == 6
-                else { throw Tape.Failure.invalid }
-            }
-        }
         if fields.contains(.delivery) {
             guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.delivery).allKeys.count == 3
             else { throw Tape.Failure.invalid }
@@ -723,6 +772,62 @@ extension Tape.Settings {
             else { throw Tape.Failure.invalid }
             vmaf_graph = try fields.decode(Tape.VMAFGraph.self, forKey:.vmaf_graph)
         }
+        if fields.contains(.selection) {
+            selection = try fields.decode(Tape.Selection.self, forKey:.selection)
+        }
+        if fields.contains(.readings) {
+            readings = try fields.decode([[Double]].self, forKey:.readings)
+        }
+        if fields.contains(.ratings) {
+            ratings = try fields.decode([Tape.Rating].self, forKey:.ratings)
+        }
+        if closedSchema {
+            // A missing key is a legacy tape. Explicit null, program IDs or
+            // additional metadata must not turn into an apparently valid pair.
+            guard !fields.contains(.run),
+                  try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count
+            else { throw Tape.Failure.invalid }
+            if preview != nil {
+                guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.preview).allKeys.count == 6
+                else { throw Tape.Failure.invalid }
+            }
+        }
+    }
+}
+
+extension Tape.Rating {
+    init(from decoder: Decoder) throws {
+        guard try decoder.container(keyedBy:Tape.Field.self).allKeys.count == 3
+        else { throw Tape.Failure.invalid }
+        let fields = try decoder.container(keyedBy:CodingKeys.self)
+        type = try fields.decode(Kind.self, forKey:.type)
+        score = try fields.decode(Int.self, forKey:.score)
+        pair = try fields.decode(Int?.self, forKey:.pair)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy:CodingKeys.self)
+        try fields.encode(type, forKey:.type)
+        try fields.encode(score, forKey:.score)
+        try fields.encode(pair, forKey:.pair)
+    }
+}
+
+extension Tape.Selection {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy:CodingKeys.self)
+        guard !fields.allKeys.isEmpty,
+              try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count
+        else { throw Tape.Failure.invalid }
+        // An omitted cursor is valid. A present cursor must never be null.
+        previewPair = fields.contains(.previewPair) ? try fields.decode(Int.self, forKey:.previewPair) : nil
+        if fields.contains(.quality) {
+            guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.quality).allKeys.count == 2
+            else { throw Tape.Failure.invalid }
+            quality = try fields.decode(Quality.self, forKey:.quality)
+        } else {
+            quality = nil
+        }
     }
 }
 
@@ -732,7 +837,7 @@ extension Tape.Manifest {
         format = try fields.decode(String.self, forKey:.format)
         settings = try fields.decode(Tape.Settings.self, forKey:.settings)
         decks = try fields.decode([Tape.Deck].self, forKey:.decks)
-        if settings.vmaf != nil || settings.delivery != nil {
+        if settings.closedSchema {
             guard try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count
             else { throw Tape.Failure.invalid }
             var members = try fields.nestedUnkeyedContainer(forKey:.decks)

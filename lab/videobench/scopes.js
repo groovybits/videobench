@@ -999,7 +999,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         el('counter-'+name).textContent=counter(sample);
         rackDisplay(side===0?sample:null,side===1?sample:null,null,current,playing);
     }
-    function activateSource(value){
+    function activateSource(value,autoplay=true){
         source=value;
         for(const key of buttons)key.disabled=false;
         const decks=value.sides ?? ['a','b'].filter(side=>files[side]);
@@ -1008,7 +1008,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         views.wipe.disabled=decks.length<2;
         changeMode(views.wipe.disabled ? decks[0] : 'wipe');
         source.listen(sound,level());
-        toggle();
+        if (autoplay) toggle();
     }
     function reset(){
         stop();source=null;labelControls();releaseAudioURLs();sound='off';changes=0;lights(sources,sound);announce();

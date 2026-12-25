@@ -24,7 +24,7 @@ globalThis.fetch = async (address, options) => {
 };
 const MockWorker = globalThis.Worker = class {
     constructor(moduleURL, options) {
-        assert.equal(moduleURL.href,new URL('../../lab/videobench/feed.js',import.meta.url).href);
+        assert.equal(String(moduleURL),new URL('../../lab/videobench/feed.js',import.meta.url).href);
         assert.equal(options.type,'module');
         assert.equal(options.credentials,'omit');
         this.id = ++workerCount;
@@ -201,6 +201,132 @@ for (const text of [
 // A rejected response should relinquish its body, including when no length is
 // provided or the actual stream crosses its limit in the middle of a chunk.
 const mpeg='application/vnd.apple.mpegurl';
+// Discover numeric choices without exposing the worker's child URLs, any
+// signed query strings or playlist prose. Recheck the exact ordered mapping
+// before a second request can follow either selected variant.
+const root=url('master.m3u8?opaque=first');
+const variantA='#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=160x90,CODECS="avc1.42c00a,mp4a.40.2"\nlist.m3u8';
+const variantB='#EXT-X-STREAM-INF:RESOLUTION=128x72,BANDWIDTH=400000,FRAME-RATE=25.000\nlower/list.m3u8?token=private';
+const top = '#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n';
+const masterList=top+variantA+'\n'+variantB+'\n';
+const lower=url('lower/list.m3u8?token=private'), lowerHeader=url('lower/init.mp4'), lowerPart=url('lower/list0.m4s');
+const lowerManifest=String(local('lower/list.m3u8')), lowerInit=local('lower/init.mp4'), lowerFirst=local('lower/list0.m4s');
+const discover={discover:true}, choose={variants:[0,1]};
+function pairFixture(text=masterList) {
+    fixture();
+    mock(root,text,mpeg);
+    mock(lower,lowerManifest,mpeg);
+    mock(lowerHeader,lowerInit,'video/mp4');
+    mock(lowerPart,lowerFirst,'video/iso.segment');
+}
+pairFixture();
+await assert.rejects(loadFeed(root,choose),/Discover/);
+assert.deepEqual(calls,[]);cases++;
+const choices=await loadFeed(root,discover);
+assert.deepEqual(choices,{kind:'master',variants:[
+    {id:0,bandwidth:800000,label:'Variant 1 · 160×90 · 800 kb/s'},
+    {id:1,bandwidth:400000,label:'Variant 2 · 128×72 · 400 kb/s'}
+]});
+assert.deepEqual(calls,[root]);cases++;
+for (const variants of [[0,0],[-1,1],[0,2],[0],[1,0,2],[0,'1'],[0,.5],[,1],null,'0,1']) {
+    await assert.rejects(loadFeed(root,{variants}),/Discover/);
+    assert.deepEqual(calls,[root]);cases++;
+}
+calls=[];
+const pair=await loadFeed(root,choose);
+assert.equal(pair.kind,'pair');
+assert.deepEqual(calls,[root,list,lower,header,part,lowerHeader,lowerPart]);
+for (const [entry,bytes] of [[pair.a,Buffer.concat([init,first])],[pair.b,Buffer.concat([lowerInit,lowerFirst])]]) {
+    assert.equal(entry.kind,'hls');
+    assert.equal(entry.file.name,'HLS-segment.mp4');
+    assert.equal(entry.duration,2);
+    assert.deepEqual(Buffer.from(await entry.file.arrayBuffer()),bytes);
+}
+assert.doesNotMatch(JSON.stringify(pair),/https|private|opaque|\.m3u8/);
+writeFileSync(join(dir,'paired.mp4'),Buffer.from(await pair.b.file.arrayBuffer()));cases++;
+calls=[];
+const reverse=await loadFeed(root,{variants:[1,0]});
+assert.deepEqual(calls,[root,lower,list,lowerHeader,lowerPart,header,part]);
+assert.deepEqual(Buffer.from(await reverse.a.file.arrayBuffer()),Buffer.concat([lowerInit,lowerFirst]));cases++;
+for (const changed of [top+variantB+'\n'+variantA, masterList.replace('private','refreshed'),
+    masterList.replace('800000','800001'), top+variantA, manifest]) {
+    pairFixture();
+    await loadFeed(root,discover);
+    mock(root,changed,mpeg);
+    await assert.rejects(loadFeed(root,choose),/changed/);
+    await assert.rejects(loadFeed(root,choose),/Discover/);
+    assert.deepEqual(calls,[root,root]);cases++;
+}
+for (const bad of [
+    masterList.replace('lower/list.m3u8','https://cdn.example.com/list.m3u8'),
+    masterList.replace('lower/list.m3u8','//cdn.example.com/list.m3u8'),
+    masterList.replace('lower/list.m3u8','lower/list.ts'),
+    masterList.replace('lower/list.m3u8?token=private','list.m3u8'),
+    masterList.replace('BANDWIDTH=800000','BANDWIDTH=800000,BANDWIDTH=600000'),
+    masterList.replace('BANDWIDTH=800000','BANDWIDTH=800000,AUDIO="other"'),
+    masterList.replace('BANDWIDTH=800000','BANDWIDTH=0'),
+    masterList.replace('BANDWIDTH=800000','BANDWIDTH=800000,NAME="private"'),
+    masterList+'#EXT-X-SESSION-KEY:METHOD=AES-128,URI="key"\n',
+    masterList+'#EXT-X-KEY:METHOD=SAMPLE-AES,URI="key"\n',
+    masterList+'#EXT-X-STREAM-INF:BANDWIDTH=99999\n',
+    masterList+'#EXT-X-MEDIA:TYPE=AUDIO,URI="audio.m3u8"\n',
+    top+Array.from({length:33},(_,i)=>'#EXT-X-STREAM-INF:BANDWIDTH=99999\n'+i+'.m3u8').join('\n')
+]) {
+    pairFixture(bad);
+    await assert.rejects(loadFeed(root,discover),err=>!err.message.includes('private'));
+    assert.deepEqual(calls,[root]);cases++;
+}
+pairFixture(top+variantA);
+assert.equal((await loadFeed(root,discover)).kind,'hls');
+assert.deepEqual(calls,[root,list,header,part]);cases++;
+pairFixture();
+assert.equal((await loadFeed(list,discover)).kind,'hls');
+mock(direct,mp4,'video/mp4');
+assert.equal((await loadFeed(direct,discover)).kind,'direct');cases++;
+await loadFeed(root,discover);
+for (const bad of [masterList, lowerManifest.replace('list1.m4s','https://cdn.example.com/segment.m4s'),
+    lowerManifest.replace('init.mp4','https://cdn.example.com/init.mp4'),
+    lowerManifest.replace('#EXTINF:','#EXT-X-KEY:METHOD=AES-128,URI="private"\n#EXTINF:'),
+    lowerManifest.replace('#EXTINF:','#EXT-X-BYTERANGE:500@0\n#EXTINF:'),
+    lowerManifest.replace('#EXT-X-MEDIA-SEQUENCE:0','#EXT-X-MEDIA-SEQUENCE:8')]) {
+    pairFixture();
+    mock(lower,bad,mpeg);
+    await assert.rejects(loadFeed(root,choose),err=>!err.message.includes('private'));
+    assert.deepEqual(calls,[root,list,lower]);cases++;
+}
+// A shared sequence number is insufficient if wall time or real fragment
+// timestamps are disjoint. Conversely, overlapping sliding windows can start
+// at different ordinals and use different time bases.
+const dated=(m,time)=>m.replace('#EXTINF:','#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:'+time+'Z\n#EXTINF:');
+pairFixture();
+mock(list,dated(manifest,'00'),mpeg);
+mock(lower,dated(lowerManifest,'04'),mpeg);
+await assert.rejects(loadFeed(root,choose),/overlapping/);
+assert.deepEqual(calls,[root,list,lower]);cases++;
+pairFixture();
+mock(lowerPart,local('lower/list1.m4s'),'video/mp4');
+await assert.rejects(loadFeed(root,choose),/overlapping/);cases++;
+pairFixture();
+mock(lower,lowerManifest.replace('#EXT-X-MEDIA-SEQUENCE:0','#EXT-X-MEDIA-SEQUENCE:1'),mpeg);
+mock(lowerPart,local('lower/list1.m4s'),'video/mp4');
+mock(url('list1.m4s'),local('list1.m4s'),'video/mp4');
+assert.equal((await loadFeed(root,choose)).kind,'pair');
+assert.deepEqual(calls,[root,list,lower,header,url('list1.m4s'),lowerHeader,lowerPart]);cases++;
+pairFixture();
+mock(lowerPart,lowerFirst,'video/mp4',{'content-length':String(20*1024*1024)});
+await assert.rejects(loadFeed(root,choose),/20 MiB/);cases++;
+pairFixture();
+const protectedInit=Buffer.from(lowerInit);
+assert.ok(protectedInit.indexOf('avc1')>0);
+protectedInit.write('encv',protectedInit.indexOf('avc1'));
+mock(lowerHeader,protectedInit,'video/mp4');
+await assert.rejects(loadFeed(root,choose),/clear/);cases++;
+await assert.rejects(loadFeed(lower),/clear/);cases++;
+pairFixture();
+const noTime=Buffer.from(first);
+noTime.write('free',noTime.indexOf('tfdt'));
+mock(part,noTime,'video/iso.segment');
+await assert.rejects(loadFeed(root,choose),/overlapping/);cases++;
 for (const [address, payload, mime, length, expected] of [
     [list, [Buffer.alloc(128*1024), Buffer.alloc(1)], mpeg, '1', /128 KiB/],
     [list, [], mpeg, '131073', /128 KiB/],

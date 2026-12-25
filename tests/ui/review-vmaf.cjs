@@ -32,7 +32,7 @@ run(async(page,file)=>{
         await card.waitFor().catch(async e=>{console.log(await q('tape-message').textContent());throw e;});
         return card;
     };
-    const score=async()=>{
+    const score=async(bookmark=false)=>{
         await q('vmaf-open').click();
         if (!await q('vmaf-assume').isVisible()) await q('vmaf-options').locator('summary').click();
         await q('vmaf-assume').check();
@@ -40,17 +40,27 @@ run(async(page,file)=>{
         await page.locator('#vmaf-feedback:is([data-state=success],[data-state=error])').waitFor({timeout:90000});
         assert.match(await q('vmaf-state').innerText(),/Both file digests match/);
         const report=await download(q('vmaf-json'),file('score.json'));
+        if (bookmark) {
+            await q('vmaf-readings').getByLabel('Quality metric').selectOption('1');
+            await q('vmaf-readings').locator('.vm-position').fill('31');
+        }
         await q('vmaf-close').click();
         return report;
     };
     // The preview stops a second early. Check the saved full-file graph
     // through the deliberate A 15 gap and beyond the end of that preview.
-    async function checkGraph(source,expectedRuns) {
+    async function checkGraph(source,expectedRuns,metric='0',row=0) {
         await q('tape-review').getByRole('button',{name:'View saved graphs'}).click();
         const readings=q('vmaf-readings');
         await readings.locator('canvas.vm-trace').waitFor();
         const slider=readings.locator('.vm-position');
         const {pairs}=source.alignment;
+        assert.equal(await slider.inputValue(),String(row));
+        const picker=readings.getByLabel('Quality metric');
+        assert.equal(await picker.inputValue(),metric);
+        assert.deepEqual((await readings.locator('.vm-readout b').allTextContents()).slice(0,3),
+            [row,...pairs[row].slice(0,2)].map(String));
+        await picker.selectOption('0');
         const after=pairs.findIndex(([a])=>a>15);
         assert(after>0);
         assert.equal(await slider.getAttribute('max'),String(pairs.length-1));
@@ -106,13 +116,20 @@ run(async(page,file)=>{
     await q('compare').click();
     await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled,null,{timeout:30000});
     assert(Number(await q('count').textContent())>0,await q('status').textContent());
-    const report=await score();
+    if (await q('show-gaps').isVisible()) await q('show-gaps').uncheck();
+    await q('timeline').fill('4');
+    assert(await q('ratings').locator('.ratings-scale').isVisible());
+    await q('ratings').locator('.ratings-scale button').nth(4).click();
+    const report=await score(true);
     assert.equal(scoringRuns,2);
     await shelf();
     const row=await save('Original measurement');
     assert.match(await row.innerText(),/Saved VMAF/);
     const tape=await download(row.getByRole('button',{name:/Tape.json/}),path.join(pair,'Tape.json'));
     const {settings:{vmaf:v,preview,lengthMs}}=tape;
+    assert.deepEqual(tape.settings.selection,{previewPair:3,quality:{row:31,metric:'v1'}});
+    assert.deepEqual(tape.settings.ratings,[{type:'overall',score:5,pair:4}]);
+    assert.equal(tape.settings.readings.length,preview.pairs.length);
     assert.equal(lengthMs,1000);
     assert.equal(tape.settings.vmaf_graph.rows.length,report.frames.length);
     assert(preview.timesUs[0].length<48);
@@ -162,13 +179,36 @@ run(async(page,file)=>{
     await shelf();
     await row.getByRole('button',{name:'Load',exact:true}).click();
     await inspect();
-    await checkGraph(report,2);
+    assert.match(await q('tape-review').innerText(),/Saved preview · Pair 4 of/);
+    await checkGraph(report,2,'1',31);
     console.log('PASS 1 s preview and full-file graph after reload without rescoring');
     await page.reload();
     await shelf();
     await q('library-files').setInputFiles(['A.mp4','B.mp4','Tape.json','Review.json'].map(n=>path.join(folder,n)));
     await inspect();
-    await checkGraph(report,2);
+    await checkGraph(report,2,'1',31);
+    // Two immutable reviews with identical media, measurements and counts.
+    // Change only the saved cursors, then open both without resetting the tab.
+    tape.settings.selection={previewPair:1,quality:{row:0,metric:'legacy'}};
+    tape.settings.ratings=[{type:'motion',score:3,pair:2}];
+    fs.writeFileSync(path.join(pair,'Tape.json'),JSON.stringify(tape));
+    const newer=cli('record',saved.id,'VB01',pair);
+    const latest=file('latest-selection'),earlier=file('earlier-selection');
+    cli('open',newer.id,'VB01',latest);
+    cli('open',newer.id,'VB01',earlier,'--review',rows[0].review_id);
+    for (const [dir,pos,metric,index] of [[latest,2,'2',0],[earlier,4,'1',31]]) {
+        await shelf();
+        page.once('dialog',d=>d.accept());
+        await q('library-files').setInputFiles(['A.mp4','B.mp4','Tape.json','Review.json'].map(n=>path.join(dir,n)));
+        await inspect();
+        assert((await q('tape-review').innerText()).includes('Saved preview · Pair '+pos+' of'));
+        assert.equal(await q('tape-review').getByLabel('Saved preview pair').inputValue(),String(pos));
+        await q('tape-review').getByText('Saved personal ratings · 1').click();
+        const votes=await q('tape-review').locator('.ratings-history').innerText();
+        assert(votes.includes(pos===2?'Motion · 3/5':'Overall · 5/5'),votes);
+        await checkGraph(report,2,metric,index);
+    }
+    console.log('PASS earlier and latest reviews keep separate preview pairs, scored rows and metrics');
     console.log('PASS Web VMAF → shelf → Rust record → selected review → Report. Imported scores excluded.');
     // Same recording bytes with a known transport marker are not an
     // original file. Also check a genuine change to the deck identities.

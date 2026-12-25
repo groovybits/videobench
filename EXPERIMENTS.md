@@ -2,6 +2,26 @@
 
 **Light, sound, context.** Compare two copies in the player or run a saved recipe from the command line. Local files stay on your device.
 
+## Share and collect ratings
+
+**Report → Your ratings** opens on matched local comparisons. Pick a category and tap a score. Wait for **Saved on this device**. Each tap is a vote. Undo and Clear ratings update the local history. On another preview, a vote follows both original frame times or stays in history without a new pair. The full file contents, deck order, analysis window and preparation settings identify the comparison.
+
+The Mac app uses a local SQLite database. The browser uses IndexedDB in this site and browser profile. Clearing site data or closing a private session can lose local votes. An explicit TapeDeck save keeps a snapshot. Further votes do not rewrite the saved revision. A recorded vote from someone else is never counted as your own.
+
+Open **Share & collect ratings** under the report or on an eligible browser tape. **Share mine** downloads a small ratings file to send with the same media. Have each reviewer analyze the same range and send back their file. **Collect ratings** adds replies and shows the mean and vote count for each category. Each reply set has a random ID for this comparison. Importing an updated reply replaces the previous set. It does not authenticate reviewers. Use **Export collection** to take all replies with you. Personal votes and the collection each hold up to 128 scores.
+
+The ratings file contains an identifier derived from both clips, anonymous reply IDs, timestamps, categories and scores. It carries no filenames or pictures. Share it only with your chosen reviewers. No account or upload is required.
+
+## Return to a saved pair
+
+1. Analyze two local files and pause on a matched pair. You can rate it in **Report → Your ratings**. To remember a point on the full-file quality graph, run VMAF and select a metric and scored row.
+2. Open **TapeDeck** and save the active comparison. In a browser, use a secure context and two complete, eligible recordings up to 256 MiB each. On Mac choose **Save local tape**. Use an active pair for this view. A two-encode tape keeps its separate run history.
+3. Load the tape. In **Report**, drag the saved preview slider to inspect hash distance and mean squared error in the RGB preview. Each line uses its own scale. Gaps break the lines. Saved ratings belong to that revision and stay separate from new votes.
+4. **View saved pair** seeks both sources and pauses. Decoder seeking can be approximate. **Analyze** returns to the saved pair only if both clocks and the pair map match. Changing the range or recording starts a fresh review.
+5. **View saved graphs** opens the saved full-file measurement without rescoring. The scored row and the preview position can be different. A graph-only tape has no preview pair.
+
+For a revision in the Rust library use the current TapeDeck source and [record the measured pair](https://github.com/groovybits/tapedeck/blob/main/docs/reviews.md). Tape.json may contain timing, scores, personal ratings and file fingerprints. Keep it private along with the recordings.
+
 ## What changed for the viewer?
 
 Pick a short passage with a clear event, such as a hand closing a door. Compare the same moment in both copies.
@@ -131,7 +151,7 @@ On Mac, choose **File → New Encoding Experiment…**, select a master and a ne
 2. Choose **File → New Encoding Experiment…** and name a new local folder. Start with the two checked rows. Both use x264 medium with a maximum GOP of 48. Only the CRF changes, from 18 to 26.
 3. Choose **Run Experiment**. Use **Start** and **Length** for a clip, or choose **To end**. Start at zero with **To end** for the full master. The same selection applies to every encode in the batch. Deck cue positions apply to player review only. Use **Open Report** for charts or **Show in Finder** for the files.
 4. For review, load that source’s generated MP4s together in B. Set A to the experiment start and B to zero. Select the same length for review. Player preview limits are separate from the native experiment. Each B slot keeps its start time. Choose a slot, then compare. A clean, unchanged reference preview can be reused. B and every pair map are measured again.
-5. Under **Report → Your ratings**, choose a test and rate the current pair 1–5. Save the ratings CSV in the corresponding source folder before Clear or closing the window. Start a fresh session per source and run. A label such as VB01 only identifies an encode within that folder. These individual observations do not establish a mean opinion score. Enable AAC on each encode you want to audition. Use the separate [sound controls](tests/ui/PLAYBACK-LAB.md) to review audio.
+5. Under **Report → Your ratings**, choose a test and rate the current pair 1–5. The ratings save on this device. Export a ratings CSV to keep a separate copy with the source. Start a fresh session per source and run. A label such as VB01 only identifies an encode within that folder. These individual observations do not establish a mean opinion score. Enable AAC on each encode you want to audition. Use the separate [sound controls](tests/ui/PLAYBACK-LAB.md) to review audio.
 6. Choose **File → Repeat Encoding Experiment…** and select the earlier folder containing `results.json`. A single-source repeat uses the local master on A when available. For a batch, select the masters in the original order. Choose a fresh output folder, change one setting and run again. Follow **Changes from the saved run** in the new report.
 
 ## Command line

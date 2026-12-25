@@ -9,6 +9,10 @@ require('./local-player.cjs')(async (page,file)=>{
         window.webkit={messageHandlers:{videoBenchCapture:{postMessage(message) {
             if(message.op==='modelAvailability' && Object.keys(message).length===1)return Promise.resolve('unsupported');
             const {op,requestId}=message;
+            if(op==='openLiveInput') {
+                window.lastTuner=message.side;
+                return Promise.resolve(true);
+            }
             if(op==='select') {
                 bridge.selections.push(message);
                 return Promise.resolve(true);
@@ -33,6 +37,16 @@ require('./local-player.cjs')(async (page,file)=>{
     await page.reload();
     const q=id=>page.locator('#'+id);
     await q('encoder-run').waitFor({state:'attached'});
+    for(const side of ['a','b']) {
+        const tuner=q('tuner-'+side);
+        await tuner.click();
+        assert.equal(await page.evaluate(()=>window.lastTuner),side);
+        await page.evaluate(side=>window.dispatchEvent(new CustomEvent('studio-tuner',{
+            detail:{side,running:true,bitrate:4500000,packets:162}
+        })),side);
+        assert.match(await tuner.getAttribute('title'),/4.50 Mb\/s · 162 packets/);
+    }
+    assert(await q('tuner-a').evaluate(button=>button.classList.contains('on-air')));
     for(const side of ['a','b']) {
         for(const id of [side,'ts-'+side]) {
             const picker=await q(id).evaluate(input=>{

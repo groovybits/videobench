@@ -591,8 +591,9 @@ export function nativeCSV({map,series,working}) {
   return [columns.join(','),...map.pairs.map((pair,i)=>[i,...pair,...series.map(s=>s.values[i]),...context].join(','))];
 }
 
-function drawQuality(container, data) {
+function drawQuality(container, entry) {
   container.replaceChildren();
+  const {data,selection}=entry;
   const {map,series,count}=data;
   if (data.working?.sources) {
     const {sources,target,kernel,assumed709}=data.working;
@@ -641,8 +642,10 @@ function drawQuality(container, data) {
   add(container,'p','', 'Frame indices start at 0. Dark orange columns mark unpaired reference frames. Breaks in the trace indicate a gap in either file. Means cover scored pairs only.');
   add(container,'p','', 'NEG limits credit for enhancement. V1 uses a three-picture-height viewing distance. Compare runs with the same model. Lower CAMBI means less banding. ADM, AIM, VIF and motion are model inputs, not quality grades.');
   const scored=new Set(map.pairs.map(([a])=>a));
-  function render(i) {
+  function render(i,remember=true) {
     const r=series[Number(metric.value)], [a,b]=map.pairs[i];
+    // Keep the cursor with this result, separate from its measurements.
+    if (remember && entry.generated) entry.selection={row:i,metric:r.key};
     slider.value=String(i);
     [i,a,b,r.values[i].toFixed(r.precision)].forEach((v,k)=>cells[k].textContent=v);
     slider.setAttribute('aria-valuetext','Pair '+i+', A '+a+', B '+b+', '+r.label+' '+cells[3].textContent);
@@ -665,7 +668,7 @@ function drawQuality(container, data) {
     ctx.fillStyle='#ffc197';ctx.fillRect(x(a)-1,0,2,h);
     ctx.beginPath();ctx.arc(x(a),y(r.values[i]),7,0,2*Math.PI);ctx.fill();
   }
-  function choose(k) {
+  function choose(k,remember=true) {
     const r=series[k], fmt=v=>v.toFixed(r.precision);
     metric.value=String(k);
     tabs.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===k)));
@@ -674,7 +677,7 @@ function drawQuality(container, data) {
     const pct=r.key.startsWith('cambi') ? 95 : 5;
     const tail=sorted[Math.ceil(count*pct/100)-1];
     stats.textContent='Mean '+fmt(r.mean)+' · P'+pct+' '+fmt(tail)+' · Range '+fmt(r.low)+' to '+fmt(r.high);
-    render(Number(slider.value));
+    render(Number(slider.value),remember);
   }
   metric.onchange=()=>choose(Number(metric.value));
   worst.onclick=()=>render(series[Number(metric.value)].worst);
@@ -684,7 +687,11 @@ function drawQuality(container, data) {
     const best=map.pairs.reduce((b,p,i)=>Math.abs(p[0]-frame)<Math.abs(map.pairs[b][0]-frame)?i:b,0);
     render(best);
   };
-  choose(0);
+  // Drawing the initial view is not a user selection. Older tapes start at NEG.
+  const initial=series.findIndex(r=>r.key===selection?.metric);
+  const restore=initial>=0 && Number.isInteger(selection.row) && selection.row>=0 && selection.row<count;
+  if (restore) slider.value=String(selection.row);
+  choose(restore?initial:0,false);
 }
 
 // The public sample encodes carry no color tags. Identify those exact bytes
@@ -851,7 +858,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     el('help').open=false;
     el('help').hidden=el('sources').hidden=false;
     readings.replaceChildren();
-    if (entry) drawQuality(readings,entry.data);
+    if (entry) drawQuality(readings,entry);
     overview();
   }
   const complete=()=>!!(localFiles.a && localFiles.b);
@@ -1093,9 +1100,17 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   }
   // A tape stores exactly the numeric series shown by the original scorer.
   // Unlike an imported quality.json it contains no arbitrary report fields.
-  function tapeGraph() {
+  function graphEntry() {
     const item=cached();
-    if (operation || !item?.generated || !summary()) return;
+    if (!operation && item?.generated && summary()) return item;
+  }
+  function tapeSelection() {
+    const cursor=graphEntry()?.selection;
+    if (cursor) return {...cursor};
+  }
+  function tapeGraph() {
+    const item=graphEntry();
+    if (!item) return;
     const {series,map}=item.data;
     return {schema:'videobench.vmaf-graph.v1',columns:series.map(s=>s.key),
       rows:map.pairs.map((pair,i)=>[...pair,...series.map(s=>s.values[i])])};
@@ -1103,7 +1118,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
 
   // Called only for a verified, validated revision. Keep historical results
   // out of the scoring cache, live progress strip and new comparison settings.
-  function openTapeGraph(v,graph) {
+  function openTapeGraph(v,graph,selection) {
     if (view.open) return;
     if (operation) return open();
     pause();
@@ -1116,7 +1131,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
         fields.find(([key])=>key===name) || diagnostics.find(([key])=>key===name),
         rows.map(row=>row[i+3])))
     };
-    present({data,archived:true});
+    present({data,archived:true,selection});
     sync();
     el('sources').hidden=el('help').hidden=el('json').hidden=true;
     note('Saved VMAF · '+v.target.join(' × ')+' · '+(v.kernel==='identity'?'No scaling':v.kernel)+
@@ -1129,5 +1144,5 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     if(operation?.inline) cancel();
     hideStrip();
   }
-  return {changed,open,runAfterCompare,waitingForAudio,summary,measurements,tapeEvidence,tapeGraph,openTapeGraph,resetInline};
+  return {changed,open,runAfterCompare,waitingForAudio,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline};
 }
