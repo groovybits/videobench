@@ -6,7 +6,7 @@ The app supports iOS 18 and later. On-device writing requires a build with Found
 
 ## Build
 
-Open `desktop/ios/PerceptionStudio.xcodeproj` in Xcode 26 and select an installed iOS simulator. For an unsigned build from the repository root, run
+Open `desktop/ios/PerceptionStudio.xcodeproj` in Xcode 26 or later and select an installed iOS simulator. For an unsigned build from the repository root, run
 
 ```sh
 xcodebuild -project desktop/ios/PerceptionStudio.xcodeproj \
