@@ -1,0 +1,4412 @@
+[
+  {
+    "sheet": "FC-01",
+    "name": "Route index",
+    "blocks": {
+      "A1": {
+        "language": "JS",
+        "symbol": "run()",
+        "detail": "Preview comparison \u2022 FC-02",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4942"
+      },
+      "B1": {
+        "language": "JS",
+        "symbol": "compareWindows()",
+        "detail": "Normalized windows of samples",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L5001"
+      },
+      "C1": {
+        "language": "JS",
+        "symbol": "align()",
+        "detail": "Module worker \u2022 FC-03",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L156"
+      },
+      "D1": {
+        "language": "RUST",
+        "symbol": "match_frames()",
+        "detail": "Rust compiled to WebAssembly",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L40"
+      },
+      "E1": {
+        "language": "JS",
+        "symbol": "summarize()",
+        "detail": "Matched index pairs and gaps",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4198"
+      },
+      "A2": {
+        "language": "JS",
+        "symbol": "nativeQuality()",
+        "detail": "Validate serialized report",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L537"
+      },
+      "B2": {
+        "language": "JS",
+        "symbol": "score()",
+        "detail": "Fresh decoded pictures \u2022 FC-07",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L365"
+      },
+      "C2": {
+        "language": "JS",
+        "symbol": "match()",
+        "detail": "Host callback \u2022 FC-02 / 03",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quick-score.js#L36"
+      },
+      "D2": {
+        "language": "JS",
+        "symbol": "scoreBrowser()",
+        "detail": "Offline browser path \u2022 FC-06",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quick-score.js#L6"
+      },
+      "E2": {
+        "language": "JS",
+        "symbol": "evaluate()",
+        "detail": "Quality measurement",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1054"
+      },
+      "A3": {
+        "language": "JS",
+        "symbol": "desktop.postMessage()",
+        "detail": "WebKit request \u2022 FC-08",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1117"
+      },
+      "B3": {
+        "language": "SWIFT",
+        "symbol": "scoreSelected()",
+        "detail": "Hold selected sources",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/CaptureBridge.swift#L373"
+      },
+      "C3": {
+        "language": "SWIFT",
+        "symbol": "VMAFJob.score()",
+        "detail": "Run scaled_vmaf.py with settings",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/VMAFJob.swift#L189"
+      },
+      "D3": {
+        "language": "PYTHON",
+        "symbol": "score()",
+        "detail": "Choose original or prepared inputs",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L335"
+      },
+      "E3": {
+        "language": "PYTHON",
+        "symbol": "Profile test",
+        "detail": "Original files or prepared copies",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L390"
+      },
+      "A4": {
+        "language": "JS",
+        "symbol": "present()",
+        "detail": "Both profiles via Swift \u2022 FC-11",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1000"
+      },
+      "B4": {
+        "language": "PYTHON",
+        "symbol": "score_pairs()",
+        "detail": "Select, retime and score",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L301"
+      },
+      "C4": {
+        "language": "RUST",
+        "symbol": "compute()",
+        "detail": "Rust matcher on decoded inputs",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/main.rs#L648"
+      },
+      "D4": {
+        "language": "PYTHON",
+        "symbol": "match()",
+        "detail": "Launch the standalone CLI",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L266"
+      },
+      "E4": {
+        "language": "PYTHON",
+        "symbol": "prepare()",
+        "detail": "Scaled route \u2022 FC-10",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L415"
+      },
+      "A5": {
+        "language": "PYTHON",
+        "symbol": "libvmaf",
+        "detail": "[vc][vr] to report \u2022 FC-11",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L31"
+      },
+      "B5": {
+        "language": "C",
+        "symbol": "emit_pair()",
+        "detail": "Deliver original AVFrames",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L648"
+      },
+      "C5": {
+        "language": "RUST",
+        "symbol": "compare()",
+        "detail": "Regional ABI to Rust \u2022 FC-12",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L89"
+      },
+      "D5": {
+        "language": "C",
+        "symbol": "activate()",
+        "detail": "Patched FFmpeg \u2022 FC-09",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L745"
+      },
+      "E5": {
+        "language": "PYTHON",
+        "symbol": "media.run()",
+        "detail": "framealign --vmaf \u2022 FC-08",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L400"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "sequences",
+        "c"
+      ],
+      [
+        "B1",
+        "C1",
+        "a, b, signal",
+        "c"
+      ],
+      [
+        "C1",
+        "D1",
+        "na, nb",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "via worker",
+        "r"
+      ],
+      [
+        "E2",
+        "D2",
+        "File[2]",
+        "c"
+      ],
+      [
+        "D2",
+        "C2",
+        "samples",
+        "c"
+      ],
+      [
+        "C2",
+        "B2",
+        "pair triples",
+        "r"
+      ],
+      [
+        "B2",
+        "A2",
+        "JSON",
+        "r"
+      ],
+      [
+        "A3",
+        "B3",
+        "op: vmaf",
+        "c"
+      ],
+      [
+        "B3",
+        "C3",
+        "URLs, settings",
+        "c"
+      ],
+      [
+        "C3",
+        "D3",
+        "via Python",
+        "c"
+      ],
+      [
+        "D3",
+        "E3",
+        "inspect",
+        "c"
+      ],
+      [
+        "E4",
+        "D4",
+        "NUT files",
+        "c"
+      ],
+      [
+        "D4",
+        "C4",
+        "options",
+        "c"
+      ],
+      [
+        "C4",
+        "B4",
+        "ordered pairs",
+        "r"
+      ],
+      [
+        "B4",
+        "A4",
+        "verified report",
+        "r"
+      ],
+      [
+        "C2",
+        "B1",
+        "compareWindows",
+        "c"
+      ],
+      [
+        "E2",
+        "A3",
+        "native branch",
+        "o"
+      ],
+      [
+        "E3",
+        "E5",
+        "direct graph",
+        "o"
+      ],
+      [
+        "E5",
+        "D5",
+        "via GRAPH",
+        "c"
+      ],
+      [
+        "D5",
+        "C5",
+        "regional ABI",
+        "c"
+      ],
+      [
+        "C5",
+        "B5",
+        "Match[]",
+        "r"
+      ],
+      [
+        "B5",
+        "A5",
+        "pictures",
+        "d"
+      ],
+      [
+        "A5",
+        "A4",
+        "via checkedReport",
+        "r"
+      ],
+      [
+        "E3",
+        "E4",
+        "prepare",
+        "o"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-02",
+    "name": "Preview",
+    "blocks": {
+      "A1": {
+        "language": "JS",
+        "symbol": "run()",
+        "detail": "Paired comparison request",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4942"
+      },
+      "B1": {
+        "language": "JS",
+        "symbol": "compareWindows()",
+        "detail": "sequences, starts, signal, flags",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L5001"
+      },
+      "C1": {
+        "language": "JS",
+        "symbol": "times",
+        "detail": "Subtract each side's start in us",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4028"
+      },
+      "D1": {
+        "language": "JS",
+        "symbol": "createSession()",
+        "detail": "Keep one worker across windows",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4030"
+      },
+      "E1": {
+        "language": "JS",
+        "symbol": "lower()",
+        "detail": "Binary search for window offsets",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4043"
+      },
+      "A2": {
+        "language": "JS",
+        "symbol": "align()",
+        "detail": "Use relative timeUs \u2022 FC-03",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4055"
+      },
+      "B2": {
+        "language": "JS",
+        "symbol": "thumbnail()",
+        "detail": "32 x 32 RGB to packed planes",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L10"
+      },
+      "C2": {
+        "language": "JS",
+        "symbol": "packed()",
+        "detail": "Downsample images with weights()",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4000"
+      },
+      "D2": {
+        "language": "JS",
+        "symbol": "chunks",
+        "detail": "Slice both sample lists",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4050"
+      },
+      "E2": {
+        "language": "JS",
+        "symbol": "edge()",
+        "detail": "Cap time span and sample count",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4045"
+      },
+      "A3": {
+        "language": "JS",
+        "symbol": "reference, candidate",
+        "detail": "Add pos[0] and pos[1] to indices",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4060"
+      },
+      "B3": {
+        "language": "JS",
+        "symbol": "Ownership test",
+        "detail": "Skip t outside [owned, stop)",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4062"
+      },
+      "C3": {
+        "language": "JS",
+        "symbol": "Monotonicity test",
+        "detail": "Drop duplicate or earlier B",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4063"
+      },
+      "D3": {
+        "language": "JS",
+        "symbol": "pairs.push()",
+        "detail": "Keep metrics and global indices",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4064"
+      },
+      "E3": {
+        "language": "JS",
+        "symbol": "edge(MAX_FRAMES-64)",
+        "detail": "Advance with overlapping samples",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4069"
+      },
+      "A4": {
+        "language": "JS",
+        "symbol": "present()",
+        "detail": "visit() selects pair, wipe() draws",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L5039"
+      },
+      "B4": {
+        "language": "JS",
+        "symbol": "Preview result",
+        "detail": "sequences, pairs, gaps, used, mean",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4222"
+      },
+      "C4": {
+        "language": "JS",
+        "symbol": "mse()",
+        "detail": "Compare the two selected images",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4206"
+      },
+      "D4": {
+        "language": "JS",
+        "symbol": "summarize()",
+        "detail": "Count usage and unmatched ranges",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L5016"
+      },
+      "E4": {
+        "language": "JS",
+        "symbol": "session.close()",
+        "detail": "Release worker in finally",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4072"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "await",
+        "c"
+      ],
+      [
+        "B1",
+        "C1",
+        "sample.timeUs",
+        "d"
+      ],
+      [
+        "C1",
+        "D1",
+        "initialize",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "pos[2]",
+        "d"
+      ],
+      [
+        "E2",
+        "D2",
+        "end, stop",
+        "d"
+      ],
+      [
+        "D2",
+        "C2",
+        "image input",
+        "o"
+      ],
+      [
+        "C2",
+        "B2",
+        "RGBA",
+        "c"
+      ],
+      [
+        "B2",
+        "A2",
+        "a, b, session",
+        "c"
+      ],
+      [
+        "A3",
+        "B3",
+        "timeUs",
+        "d"
+      ],
+      [
+        "B3",
+        "C3",
+        "candidate",
+        "d"
+      ],
+      [
+        "C3",
+        "D3",
+        "accepted",
+        "d"
+      ],
+      [
+        "D3",
+        "E3",
+        "more windows",
+        "o"
+      ],
+      [
+        "E4",
+        "D4",
+        "pairs",
+        "r"
+      ],
+      [
+        "D4",
+        "C4",
+        "images",
+        "c"
+      ],
+      [
+        "C4",
+        "B4",
+        "p.mse",
+        "r"
+      ],
+      [
+        "B4",
+        "A4",
+        "staged result",
+        "c"
+      ],
+      [
+        "D2",
+        "A2",
+        "prepacked thumbnails",
+        "o"
+      ],
+      [
+        "E1",
+        "E2",
+        "left edge",
+        "c"
+      ],
+      [
+        "A2",
+        "A3",
+        "Pair[]",
+        "r"
+      ],
+      [
+        "E3",
+        "E4",
+        "on exit",
+        "c"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-03",
+    "name": "WASM interface",
+    "blocks": {
+      "A1": {
+        "language": "JS",
+        "symbol": "align()",
+        "detail": "Reference and candidate samples",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L156"
+      },
+      "B1": {
+        "language": "JS",
+        "symbol": "pixels, clocks",
+        "detail": "Uint8Array and Uint32Array",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L168"
+      },
+      "C1": {
+        "language": "JS",
+        "symbol": "worker.postMessage()",
+        "detail": "Transfer both backing buffers",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L206"
+      },
+      "D1": {
+        "language": "JS",
+        "symbol": "self.onmessage",
+        "detail": "One comparison per request",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L47"
+      },
+      "E1": {
+        "language": "JS",
+        "symbol": "run()",
+        "detail": "Check 1 to 300 samples per side",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L18"
+      },
+      "A2": {
+        "language": "JS",
+        "symbol": "e.match_frames()",
+        "detail": "Invoke exported Rust function",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L31"
+      },
+      "B2": {
+        "language": "JS",
+        "symbol": "TypedArray.set()",
+        "detail": "A then B, 3072 bytes per sample",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L29"
+      },
+      "C2": {
+        "language": "RUST",
+        "symbol": "clock_buffer()",
+        "detail": "Session.clocks as *mut u32",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L30"
+      },
+      "D2": {
+        "language": "RUST",
+        "symbol": "frame_buffer()",
+        "detail": "Session.frames as *mut u8",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L25"
+      },
+      "E2": {
+        "language": "JS",
+        "symbol": "loadEngine()",
+        "detail": "Instantiate framealign.wasm once",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L6"
+      },
+      "A3": {
+        "language": "RUST",
+        "symbol": "match_frames()",
+        "detail": "Check lengths and 60,000,000 us cap",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L40"
+      },
+      "B3": {
+        "language": "RUST",
+        "symbol": "Session",
+        "detail": "frames, clocks, pairs in thread-local storage",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L10"
+      },
+      "C3": {
+        "language": "RUST",
+        "symbol": "split_at()",
+        "detail": "Widen u32 to i64, split clocks and bytes",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L50"
+      },
+      "D3": {
+        "language": "RUST",
+        "symbol": "align_file_frames()",
+        "detail": "Enhanced, relock disabled \u2022 FC-04",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L53"
+      },
+      "E3": {
+        "language": "RUST",
+        "symbol": "s.pairs",
+        "detail": "Replace vector and return its length",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L64"
+      },
+      "A4": {
+        "language": "JS",
+        "symbol": "pairs.push()",
+        "detail": "Check bounds, order and distance",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L42"
+      },
+      "B4": {
+        "language": "JS",
+        "symbol": "map.subarray()",
+        "detail": "reference, candidate, distance, steps, run",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L37"
+      },
+      "C4": {
+        "language": "JS",
+        "symbol": "Uint32Array",
+        "detail": "Six words per Pair, 24-byte stride",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L34"
+      },
+      "D4": {
+        "language": "RUST",
+        "symbol": "pair_buffer()",
+        "detail": "Borrow pointer after possible growth",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L35"
+      },
+      "E4": {
+        "language": "JS",
+        "symbol": "Result count",
+        "detail": "Require 0 through min(na,nb)",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L32"
+      },
+      "A5": {
+        "language": "JS",
+        "symbol": "self.postMessage()",
+        "detail": "Send JS objects back to host",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L49"
+      },
+      "B5": {
+        "language": "JS",
+        "symbol": "worker.onmessage",
+        "detail": "Reject non-array payload",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L200"
+      },
+      "C5": {
+        "language": "JS",
+        "symbol": "finish(resolve, data)",
+        "detail": "Clear timeout and abort listener",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L202"
+      },
+      "D5": {
+        "language": "JS",
+        "symbol": "await align()",
+        "detail": "Resume compareWindows()",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4055"
+      },
+      "E5": {
+        "language": "JS",
+        "symbol": "pairs.push()",
+        "detail": "Merge global indices \u2022 FC-02",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L4064"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "na + nb",
+        "d"
+      ],
+      [
+        "B1",
+        "C1",
+        "na, nb, pixels, clocks",
+        "c"
+      ],
+      [
+        "C1",
+        "D1",
+        "event.data",
+        "d"
+      ],
+      [
+        "D1",
+        "E1",
+        "validate",
+        "c"
+      ],
+      [
+        "E2",
+        "D2",
+        "exports",
+        "c"
+      ],
+      [
+        "D2",
+        "C2",
+        "next export",
+        "c"
+      ],
+      [
+        "C2",
+        "B2",
+        "pointers",
+        "r"
+      ],
+      [
+        "B2",
+        "A2",
+        "na, nb",
+        "c"
+      ],
+      [
+        "A3",
+        "B3",
+        "borrow_mut",
+        "d"
+      ],
+      [
+        "B3",
+        "C3",
+        "na",
+        "d"
+      ],
+      [
+        "C3",
+        "D3",
+        "a, ta, b, tb, options",
+        "c"
+      ],
+      [
+        "D3",
+        "E3",
+        "Vec<Pair>",
+        "r"
+      ],
+      [
+        "E4",
+        "D4",
+        "export",
+        "c"
+      ],
+      [
+        "D4",
+        "C4",
+        "ptr, count x 6",
+        "r"
+      ],
+      [
+        "C4",
+        "B4",
+        "6 x u32",
+        "d"
+      ],
+      [
+        "B4",
+        "A4",
+        "valid row",
+        "d"
+      ],
+      [
+        "A5",
+        "B5",
+        "data",
+        "r"
+      ],
+      [
+        "B5",
+        "C5",
+        "settle",
+        "c"
+      ],
+      [
+        "C5",
+        "D5",
+        "aligned",
+        "r"
+      ],
+      [
+        "D5",
+        "E5",
+        "accepted rows",
+        "r"
+      ],
+      [
+        "E1",
+        "E2",
+        "first use",
+        "c"
+      ],
+      [
+        "A2",
+        "A3",
+        "Wasm ABI",
+        "c"
+      ],
+      [
+        "E3",
+        "E4",
+        "i32",
+        "r"
+      ],
+      [
+        "A4",
+        "A5",
+        "pairs",
+        "r"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-04",
+    "name": "Rust bridge",
+    "blocks": {
+      "A1": {
+        "language": "RUST",
+        "symbol": "align_file_frames()",
+        "detail": "Two &[u8] and two &[i64] slices",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/api.rs#L92"
+      },
+      "B1": {
+        "language": "RUST",
+        "symbol": "Options.relock",
+        "detail": "Reject relock with file recovery",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/api.rs#L99"
+      },
+      "C1": {
+        "language": "RUST",
+        "symbol": "Options.flags()",
+        "detail": "Set file recovery bit 6",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/api.rs#L107"
+      },
+      "D1": {
+        "language": "RUST",
+        "symbol": "run()",
+        "detail": "Check bytes = timestamps x FRAME_BYTES",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/api.rs#L132"
+      },
+      "E1": {
+        "language": "RUST",
+        "symbol": "Vec<Pair>",
+        "detail": "Allocate min(na, nb) output records",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/api.rs#L144"
+      },
+      "A2": {
+        "language": "RUST",
+        "symbol": "sadd::reduce()",
+        "detail": "Build reduced color samples",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/features.rs#L155"
+      },
+      "B2": {
+        "language": "RUST",
+        "symbol": "hash()",
+        "detail": "Optional u64 per eligible image",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/features.rs#L125"
+      },
+      "C2": {
+        "language": "RUST",
+        "symbol": "prepare_with_hash()",
+        "detail": "Read fixed planes from input",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/features.rs#L83"
+      },
+      "D2": {
+        "language": "RUST",
+        "symbol": "prepare_batch()",
+        "detail": "Run independently for A and B",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L113"
+      },
+      "E2": {
+        "language": "RUST",
+        "symbol": "compare()",
+        "detail": "Also accepts optional native outputs",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L89"
+      },
+      "A3": {
+        "language": "RUST",
+        "symbol": "Prepared",
+        "detail": "Clip, signatures, colors, track, bytes",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/features.rs#L10"
+      },
+      "B3": {
+        "language": "RUST",
+        "symbol": "engine::Tuning",
+        "detail": "distance 8, margin 4, radius 4, search 96",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L116"
+      },
+      "C3": {
+        "language": "RUST",
+        "symbol": "compare_prepared()",
+        "detail": "Match and retry \u2022 FC-05",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L133"
+      },
+      "D3": {
+        "language": "RUST",
+        "symbol": "Outcome",
+        "detail": "map and associated evidence",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L22"
+      },
+      "E3": {
+        "language": "RUST",
+        "symbol": "Alignment",
+        "detail": "pairs, resolved_left, left, right",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/align.rs#L29"
+      },
+      "A4": {
+        "language": "RUST",
+        "symbol": "out.truncate(count)",
+        "detail": "Web caller returns Vec<Pair>",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/api.rs#L155"
+      },
+      "B4": {
+        "language": "RUST",
+        "symbol": "Ok(n)",
+        "detail": "Return populated record count",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L246"
+      },
+      "C4": {
+        "language": "RUST",
+        "symbol": "Pair construction",
+        "detail": "Zip (i, j, distance) with cadence",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L237"
+      },
+      "D4": {
+        "language": "RUST",
+        "symbol": "cadence::observe()",
+        "detail": "Use both clocks and final pairs",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L235"
+      },
+      "E4": {
+        "language": "RUST",
+        "symbol": "trace::review()",
+        "detail": "Regional processing only \u2022 FC-12",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L136"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "must be false",
+        "x"
+      ],
+      [
+        "B1",
+        "C1",
+        "flags OR 64",
+        "d"
+      ],
+      [
+        "C1",
+        "D1",
+        "flags: u32",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "capacity",
+        "d"
+      ],
+      [
+        "E2",
+        "D2",
+        "config, limit",
+        "c"
+      ],
+      [
+        "D2",
+        "C2",
+        "impl Read",
+        "c"
+      ],
+      [
+        "C2",
+        "B2",
+        "luma",
+        "d"
+      ],
+      [
+        "B2",
+        "A2",
+        "color or guard",
+        "o"
+      ],
+      [
+        "A3",
+        "B3",
+        "settings",
+        "d"
+      ],
+      [
+        "B3",
+        "C3",
+        "left, right, clocks",
+        "c"
+      ],
+      [
+        "C3",
+        "D3",
+        "result",
+        "r"
+      ],
+      [
+        "D3",
+        "E3",
+        "map",
+        "d"
+      ],
+      [
+        "E4",
+        "D4",
+        "after recovery",
+        "c"
+      ],
+      [
+        "D4",
+        "C4",
+        "steps",
+        "r"
+      ],
+      [
+        "C4",
+        "B4",
+        "out[0..n]",
+        "r"
+      ],
+      [
+        "B4",
+        "A4",
+        "count",
+        "r"
+      ],
+      [
+        "E3",
+        "D4",
+        "without regional pass",
+        "c"
+      ],
+      [
+        "E1",
+        "E2",
+        "&mut [Pair]",
+        "c"
+      ],
+      [
+        "A2",
+        "A3",
+        "per deck",
+        "r"
+      ],
+      [
+        "E3",
+        "E4",
+        "regional pass",
+        "o"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-05",
+    "name": "Matcher",
+    "blocks": {
+      "A1": {
+        "language": "RUST",
+        "symbol": "compare_prepared()",
+        "detail": "Prepared A and B, Tuning, clocks",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L221"
+      },
+      "B1": {
+        "language": "RUST",
+        "symbol": "compare_tracked()",
+        "detail": "Require compatible chroma tracks",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L245"
+      },
+      "C1": {
+        "language": "RUST",
+        "symbol": "compare()",
+        "detail": "Choose initial recovery mode",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L464"
+      },
+      "D1": {
+        "language": "RUST",
+        "symbol": "compare_inner()",
+        "detail": "Dispatch by opts.global",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L480"
+      },
+      "E1": {
+        "language": "RUST",
+        "symbol": "track_with_relock()",
+        "detail": "Bounded search on both clips",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/window.rs#L272"
+      },
+      "A2": {
+        "language": "RUST",
+        "symbol": "temporal::phase_veto()",
+        "detail": "Test closely competing proposals",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/window.rs#L348"
+      },
+      "B2": {
+        "language": "RUST",
+        "symbol": "scan(b, a, ...)",
+        "detail": "Reverse proposals and right reasons",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/window.rs#L289"
+      },
+      "C2": {
+        "language": "RUST",
+        "symbol": "scan(a, b, ...)",
+        "detail": "Forward proposals and left reasons",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/window.rs#L288"
+      },
+      "D2": {
+        "language": "RUST",
+        "symbol": "paired_centers()",
+        "detail": "Hint positions outside Local mode",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/window.rs#L284"
+      },
+      "E2": {
+        "language": "RUST",
+        "symbol": "repeats()",
+        "detail": "Characterize repetition on each side",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/window.rs#L282"
+      },
+      "A3": {
+        "language": "RUST",
+        "symbol": "pairs.push()",
+        "detail": "Append (i, j, image.bits)",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/window.rs#L357"
+      },
+      "B3": {
+        "language": "RUST",
+        "symbol": "Alignment",
+        "detail": "Keep only Reason::Matched rows",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/window.rs#L373"
+      },
+      "C3": {
+        "language": "RUST",
+        "symbol": "temporal::resolve()",
+        "detail": "Resolve temporal ambiguity",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L512"
+      },
+      "D3": {
+        "language": "RUST",
+        "symbol": "sadd::recover()",
+        "detail": "Compare color evidence",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L517"
+      },
+      "E3": {
+        "language": "RUST",
+        "symbol": "overlay::recover()",
+        "detail": "Review overlay differences",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L549"
+      },
+      "A4": {
+        "language": "RUST",
+        "symbol": "chroma::screen()",
+        "detail": "Test compatible color tracks",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L590"
+      },
+      "B4": {
+        "language": "RUST",
+        "symbol": "replay::screen()",
+        "detail": "Screen repeated content",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L587"
+      },
+      "C4": {
+        "language": "RUST",
+        "symbol": "context::recover()",
+        "detail": "Use neighboring sequence evidence",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L566"
+      },
+      "D4": {
+        "language": "RUST",
+        "symbol": "mixture::filter()",
+        "detail": "Screen blended pictures",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L556"
+      },
+      "E4": {
+        "language": "RUST",
+        "symbol": "texture::recover()",
+        "detail": "Compare texture evidence",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L551"
+      },
+      "A5": {
+        "language": "RUST",
+        "symbol": "needs_index()",
+        "detail": "Check gaps and search range",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L267"
+      },
+      "B5": {
+        "language": "RUST",
+        "symbol": "compare_inner()",
+        "detail": "Retry with Sequence or Exact mode",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L306"
+      },
+      "C5": {
+        "language": "RUST",
+        "symbol": "preserves()",
+        "detail": "Accept retry or retain local map",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L349"
+      },
+      "D5": {
+        "language": "RUST",
+        "symbol": "confirm_order()",
+        "detail": "Check ordering if tuning permits",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L231"
+      },
+      "E5": {
+        "language": "RUST",
+        "symbol": "Outcome + label",
+        "detail": "Return map and recovery status",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L242"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "file_recovery",
+        "c"
+      ],
+      [
+        "B1",
+        "C1",
+        "clips, colors",
+        "c"
+      ],
+      [
+        "C1",
+        "D1",
+        "mode",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "local",
+        "c"
+      ],
+      [
+        "E2",
+        "D2",
+        "recovery",
+        "o"
+      ],
+      [
+        "D2",
+        "C2",
+        "hints A",
+        "c"
+      ],
+      [
+        "C2",
+        "B2",
+        "hints B",
+        "c"
+      ],
+      [
+        "B2",
+        "A2",
+        "weak lead",
+        "o"
+      ],
+      [
+        "A3",
+        "B3",
+        "pairs + reasons",
+        "r"
+      ],
+      [
+        "B3",
+        "C3",
+        "temporal",
+        "o"
+      ],
+      [
+        "C3",
+        "D3",
+        "sadd",
+        "o"
+      ],
+      [
+        "D3",
+        "E3",
+        "overlays",
+        "o"
+      ],
+      [
+        "E4",
+        "D4",
+        "blend guard",
+        "o"
+      ],
+      [
+        "D4",
+        "C4",
+        "context",
+        "o"
+      ],
+      [
+        "C4",
+        "B4",
+        "replays",
+        "o"
+      ],
+      [
+        "B4",
+        "A4",
+        "guard",
+        "o"
+      ],
+      [
+        "A5",
+        "B5",
+        "index needed",
+        "o"
+      ],
+      [
+        "B5",
+        "C5",
+        "candidate map",
+        "r"
+      ],
+      [
+        "C5",
+        "D5",
+        "clocks",
+        "o"
+      ],
+      [
+        "D5",
+        "E5",
+        "to caller",
+        "r"
+      ],
+      [
+        "A5",
+        "D5",
+        "local sufficient",
+        "o"
+      ],
+      [
+        "E1",
+        "E2",
+        "Clip A, B",
+        "c"
+      ],
+      [
+        "A2",
+        "A3",
+        "accepted",
+        "d"
+      ],
+      [
+        "E3",
+        "E4",
+        "texture",
+        "o"
+      ],
+      [
+        "A4",
+        "A5",
+        "file recovery",
+        "o"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-06",
+    "name": "Browser analysis",
+    "blocks": {
+      "A1": {
+        "language": "JS",
+        "symbol": "mountVmaf()",
+        "detail": "Inject match callback at bench.js:3159",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L3154"
+      },
+      "B1": {
+        "language": "JS",
+        "symbol": "evaluate()",
+        "detail": "Select browser quality path",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1054"
+      },
+      "C1": {
+        "language": "JS",
+        "symbol": "scoreBrowser()",
+        "detail": "Pass files, signal, notice and options",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1084"
+      },
+      "D1": {
+        "language": "JS",
+        "symbol": "new Worker()",
+        "detail": "Start quality-worker.js as a module",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quick-score.js#L16"
+      },
+      "E1": {
+        "language": "JS",
+        "symbol": "worker.postMessage()",
+        "detail": "Send files and assume709",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quick-score.js#L45"
+      },
+      "A2": {
+        "language": "JS",
+        "symbol": "self.postMessage()",
+        "detail": "Send both sample arrays",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L507"
+      },
+      "B2": {
+        "language": "JS",
+        "symbol": "deck.samples.push()",
+        "detail": "Store thumbnail and timeUs",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L193"
+      },
+      "C2": {
+        "language": "JS",
+        "symbol": "signature()",
+        "detail": "Create sampler for display size",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L191"
+      },
+      "D2": {
+        "language": "JS",
+        "symbol": "read()",
+        "detail": "Try supported browser decode",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L496"
+      },
+      "E2": {
+        "language": "JS",
+        "symbol": "self.onmessage",
+        "detail": "Prepare inputs, retain decks locally",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L473"
+      },
+      "A3": {
+        "language": "JS",
+        "symbol": "worker.onmessage",
+        "detail": "Receive data.samples",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quick-score.js#L29"
+      },
+      "B3": {
+        "language": "JS",
+        "symbol": "match()",
+        "detail": "Use injected callback when present",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quick-score.js#L36"
+      },
+      "C3": {
+        "language": "JS",
+        "symbol": "compareWindows()",
+        "detail": "A and B origins zero, signatures true",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/bench.js#L3159"
+      },
+      "D3": {
+        "language": "JS",
+        "symbol": "rows.map()",
+        "detail": "Keep reference, candidate, distance",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quick-score.js#L38"
+      },
+      "E3": {
+        "language": "JS",
+        "symbol": "score()",
+        "detail": "Second message resumes worker \u2022 FC-07",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L510"
+      },
+      "A4": {
+        "language": "JS",
+        "symbol": "samples.push()",
+        "detail": "Store relative timeUs and thumbnail",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L128"
+      },
+      "B4": {
+        "language": "JS",
+        "symbol": "planeData()",
+        "detail": "Pass plane data into signature sampler",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L128"
+      },
+      "C4": {
+        "language": "JS",
+        "symbol": "video_next()",
+        "detail": "Read next decoded picture",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L103"
+      },
+      "D4": {
+        "language": "JS",
+        "symbol": "openLocal()",
+        "detail": "Open local byte stream in decoder",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L39"
+      },
+      "E4": {
+        "language": "JS",
+        "symbol": "decodeLocal()",
+        "detail": "FFmpeg Wasm fallback when no deck",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L499"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "run",
+        "c"
+      ],
+      [
+        "B1",
+        "C1",
+        "await",
+        "c"
+      ],
+      [
+        "C1",
+        "D1",
+        "create",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "request",
+        "c"
+      ],
+      [
+        "E2",
+        "D2",
+        "eligible",
+        "o"
+      ],
+      [
+        "D2",
+        "C2",
+        "width, height",
+        "c"
+      ],
+      [
+        "C2",
+        "B2",
+        "buffer",
+        "d"
+      ],
+      [
+        "B2",
+        "A2",
+        "samples",
+        "r"
+      ],
+      [
+        "A3",
+        "B3",
+        "samples, signal",
+        "c"
+      ],
+      [
+        "B3",
+        "C3",
+        "FC-02 / 03",
+        "c"
+      ],
+      [
+        "C3",
+        "D3",
+        "Pair[]",
+        "r"
+      ],
+      [
+        "D3",
+        "E3",
+        "pairs: int[][3]",
+        "c"
+      ],
+      [
+        "E4",
+        "D4",
+        "file",
+        "c"
+      ],
+      [
+        "D4",
+        "C4",
+        "decoder export",
+        "c"
+      ],
+      [
+        "C4",
+        "B4",
+        "position",
+        "d"
+      ],
+      [
+        "B4",
+        "A4",
+        "sample",
+        "d"
+      ],
+      [
+        "E2",
+        "E4",
+        "no usable deck",
+        "o"
+      ],
+      [
+        "A4",
+        "A2",
+        "same reply",
+        "r"
+      ],
+      [
+        "E1",
+        "E2",
+        "files",
+        "d"
+      ],
+      [
+        "A2",
+        "A3",
+        "message",
+        "r"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-07",
+    "name": "Browser scores",
+    "blocks": {
+      "A1": {
+        "language": "JS",
+        "symbol": "score(decks, pairs)",
+        "detail": "Use retained inputs and triples",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L365"
+      },
+      "B1": {
+        "language": "JS",
+        "symbol": "check()",
+        "detail": "Validate bounds, order and distances",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L367"
+      },
+      "C1": {
+        "language": "JS",
+        "symbol": "scoringGrid()",
+        "detail": "Set target from A and decode budget",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L374"
+      },
+      "D1": {
+        "language": "JS",
+        "symbol": "fit()",
+        "detail": "Prepare transforms and padding",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L380"
+      },
+      "E1": {
+        "language": "JS",
+        "symbol": "loadScorer()",
+        "detail": "Get compiled scoring module",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L381"
+      },
+      "A2": {
+        "language": "JS",
+        "symbol": "Promise.all()",
+        "detail": "Advance iterators for one pair",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L386"
+      },
+      "B2": {
+        "language": "JS",
+        "symbol": "pictures()",
+        "detail": "Browser decoder selects requested IDs",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L301"
+      },
+      "C2": {
+        "language": "JS",
+        "symbol": "streams",
+        "detail": "One iterator per active input",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L382"
+      },
+      "D2": {
+        "language": "JS",
+        "symbol": "e.start()",
+        "detail": "Reserve paired YUV buffers",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/vmaf-wasm.js#L13"
+      },
+      "E2": {
+        "language": "JS",
+        "symbol": "createScorer()",
+        "detail": "Instantiate vmaf.wasm",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/vmaf-wasm.js#L4"
+      },
+      "A3": {
+        "language": "JS",
+        "symbol": "replayLocal()",
+        "detail": "Alternative FFmpeg Wasm replay",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L137"
+      },
+      "B3": {
+        "language": "JS",
+        "symbol": "video_next()",
+        "detail": "Read original presentation order",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L143"
+      },
+      "C3": {
+        "language": "JS",
+        "symbol": "yield frame",
+        "detail": "Keep only requested frame IDs",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L147"
+      },
+      "D3": {
+        "language": "JS",
+        "symbol": "Iterator result",
+        "detail": "Same interface as pictures()",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L382"
+      },
+      "E3": {
+        "language": "JS",
+        "symbol": "check()",
+        "detail": "Reject a stream that ends early",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L387"
+      },
+      "A4": {
+        "language": "JS",
+        "symbol": "e.score()",
+        "detail": "Read each metric by frame and index",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/vmaf-wasm.js#L35"
+      },
+      "B4": {
+        "language": "JS",
+        "symbol": "scorer.finish()",
+        "detail": "Flush when all pairs are complete",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/vmaf-wasm.js#L27"
+      },
+      "C4": {
+        "language": "JS",
+        "symbol": "e.add()",
+        "detail": "Submit one pair, reject nonzero status",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/vmaf-wasm.js#L24"
+      },
+      "D4": {
+        "language": "JS",
+        "symbol": "scorer.add()",
+        "detail": "Write A then B to linear memory",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/vmaf-wasm.js#L18"
+      },
+      "E4": {
+        "language": "JS",
+        "symbol": "apply()",
+        "detail": "Fit reference and candidate to grid",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L388"
+      },
+      "A5": {
+        "language": "JS",
+        "symbol": "e.close()",
+        "detail": "Release scoring state",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/vmaf-wasm.js#L42"
+      },
+      "B5": {
+        "language": "JS",
+        "symbol": "frames",
+        "detail": "Require one result per matched pair",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L394"
+      },
+      "C5": {
+        "language": "JS",
+        "symbol": "alignment",
+        "detail": "Counts, pair triples and times_us",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L405"
+      },
+      "D5": {
+        "language": "JS",
+        "symbol": "self.postMessage()",
+        "detail": "Send completed report",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/quality-worker.js#L510"
+      },
+      "E5": {
+        "language": "JS",
+        "symbol": "resolve()",
+        "detail": "JSON.stringify(data.report) \u2022 FC-11",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quick-score.js#L41"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "pair list",
+        "x"
+      ],
+      [
+        "B1",
+        "C1",
+        "sizes",
+        "d"
+      ],
+      [
+        "C1",
+        "D1",
+        "active decks",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "width, height",
+        "c"
+      ],
+      [
+        "E2",
+        "D2",
+        "dimensions",
+        "c"
+      ],
+      [
+        "D2",
+        "C2",
+        "scorer ready",
+        "r"
+      ],
+      [
+        "C2",
+        "B2",
+        "browser",
+        "o"
+      ],
+      [
+        "B2",
+        "A2",
+        "next()",
+        "r"
+      ],
+      [
+        "A3",
+        "B3",
+        "decode",
+        "c"
+      ],
+      [
+        "B3",
+        "C3",
+        "selected",
+        "d"
+      ],
+      [
+        "C3",
+        "D3",
+        "frame",
+        "r"
+      ],
+      [
+        "D3",
+        "E3",
+        "done flag",
+        "x"
+      ],
+      [
+        "E4",
+        "D4",
+        "a, b",
+        "c"
+      ],
+      [
+        "D4",
+        "C4",
+        "Wasm call",
+        "c"
+      ],
+      [
+        "C4",
+        "B4",
+        "after loop",
+        "c"
+      ],
+      [
+        "B4",
+        "A4",
+        "frameNum, i",
+        "c"
+      ],
+      [
+        "A5",
+        "B5",
+        "rows",
+        "r"
+      ],
+      [
+        "B5",
+        "C5",
+        "report fields",
+        "d"
+      ],
+      [
+        "C5",
+        "D5",
+        "report",
+        "r"
+      ],
+      [
+        "D5",
+        "E5",
+        "string",
+        "r"
+      ],
+      [
+        "C2",
+        "A2",
+        "replayLocal()",
+        "o"
+      ],
+      [
+        "A2",
+        "A3",
+        "FFmpeg deck",
+        "o"
+      ],
+      [
+        "A2",
+        "E3",
+        "browser frame",
+        "r"
+      ],
+      [
+        "E1",
+        "E2",
+        "bytes",
+        "c"
+      ],
+      [
+        "E3",
+        "E4",
+        "YUV planes",
+        "r"
+      ],
+      [
+        "A4",
+        "A5",
+        "cleanup",
+        "c"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-08",
+    "name": "Mac dispatch",
+    "blocks": {
+      "A1": {
+        "language": "JS",
+        "symbol": "desktop.postMessage()",
+        "detail": "op: vmaf, optional assume709 and picture",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1117"
+      },
+      "B1": {
+        "language": "SWIFT",
+        "symbol": "userContentController()",
+        "detail": "Receive WKScriptMessage and reply closure",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/CaptureBridge.swift#L678"
+      },
+      "C1": {
+        "language": "SWIFT",
+        "symbol": "scoreSelected()",
+        "detail": "Route the vmaf operation",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/CaptureBridge.swift#L889"
+      },
+      "D1": {
+        "language": "SWIFT",
+        "symbol": "JSONSerialization.data()",
+        "detail": "Validate plans, cap options at 2048 bytes",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/CaptureBridge.swift#L397"
+      },
+      "E1": {
+        "language": "SWIFT",
+        "symbol": "VMAFJob.start()",
+        "detail": "Run task on selected sources",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/CaptureBridge.swift#L401"
+      },
+      "A2": {
+        "language": "PYTHON",
+        "symbol": "score()",
+        "detail": "Read settings and resolve media commands",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L479"
+      },
+      "B2": {
+        "language": "SWIFT",
+        "symbol": "posix_spawn()",
+        "detail": "Launch child process group",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/VMAFJob.swift#L350"
+      },
+      "C2": {
+        "language": "SWIFT",
+        "symbol": "invoke()",
+        "detail": "Python -IB scaled_vmaf.py A B",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/VMAFJob.swift#L225"
+      },
+      "D2": {
+        "language": "SWIFT",
+        "symbol": "settings.write()",
+        "detail": "Write settings.json to private directory",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/VMAFJob.swift#L221"
+      },
+      "E2": {
+        "language": "SWIFT",
+        "symbol": "task.score()",
+        "detail": "Validate current A and B, resolve tools",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/CaptureBridge.swift#L408"
+      },
+      "A3": {
+        "language": "PYTHON",
+        "symbol": "snapshot()",
+        "detail": "Work on private copies with digests",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L353"
+      },
+      "B3": {
+        "language": "PYTHON",
+        "symbol": "inspect()",
+        "detail": "Collect per-side media recipes",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L361"
+      },
+      "C3": {
+        "language": "PYTHON",
+        "symbol": "Original-file gate",
+        "detail": "No picture override, 1080p profile and limits",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L390"
+      },
+      "D3": {
+        "language": "PYTHON",
+        "symbol": "media.run()",
+        "detail": "framealign --vmaf A B, stdout",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L400"
+      },
+      "E3": {
+        "language": "RUST",
+        "symbol": "run()",
+        "detail": "Detect --vmaf in Rust executable",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/main.rs#L1098"
+      },
+      "A4": {
+        "language": "PYTHON",
+        "symbol": "validate()",
+        "detail": "Check process logs and metrics \u2022 FC-11",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L220"
+      },
+      "B4": {
+        "language": "PYTHON",
+        "symbol": "subprocess.run()",
+        "detail": "ffmpeg-phalign and libvmaf \u2022 FC-09",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L208"
+      },
+      "C4": {
+        "language": "PYTHON",
+        "symbol": "score()",
+        "detail": "Probe copies and select GRAPH",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L193"
+      },
+      "D4": {
+        "language": "PYTHON",
+        "symbol": "main()",
+        "detail": "Parse arguments, create temporary folder",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L225"
+      },
+      "E4": {
+        "language": "RUST",
+        "symbol": "include_str!",
+        "detail": "Launch Python with embedded vmaf_cli.py",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/main.rs#L1103"
+      },
+      "A5": {
+        "language": "PYTHON",
+        "symbol": "sys.stdout.write()",
+        "detail": "Publish validated JSON to caller",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L260"
+      },
+      "B5": {
+        "language": "PYTHON",
+        "symbol": "report['alignment']",
+        "detail": "Check counts, hashes, models and target",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L401"
+      },
+      "C5": {
+        "language": "PYTHON",
+        "symbol": "mapping['times_us']",
+        "detail": "Attach the presentation clocks",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L406"
+      },
+      "D5": {
+        "language": "PYTHON",
+        "symbol": "quality.json",
+        "detail": "Persist final result in job directory",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L481"
+      },
+      "E5": {
+        "language": "SWIFT",
+        "symbol": "checkedReport()",
+        "detail": "Swift decodes and validates \u2022 FC-11",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/VMAFJob.swift#L244"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "WebKit",
+        "c"
+      ],
+      [
+        "B1",
+        "C1",
+        "data, reply",
+        "c"
+      ],
+      [
+        "C1",
+        "D1",
+        "settings",
+        "d"
+      ],
+      [
+        "D1",
+        "E1",
+        "closure",
+        "c"
+      ],
+      [
+        "E2",
+        "D2",
+        "Data",
+        "d"
+      ],
+      [
+        "D2",
+        "C2",
+        "argv + env",
+        "c"
+      ],
+      [
+        "C2",
+        "B2",
+        "command",
+        "c"
+      ],
+      [
+        "B2",
+        "A2",
+        "files, options",
+        "c"
+      ],
+      [
+        "A3",
+        "B3",
+        "sources",
+        "c"
+      ],
+      [
+        "B3",
+        "C3",
+        "eligible",
+        "o"
+      ],
+      [
+        "C3",
+        "D3",
+        "CLI",
+        "c"
+      ],
+      [
+        "D3",
+        "E3",
+        "argv",
+        "c"
+      ],
+      [
+        "E4",
+        "D4",
+        "entry",
+        "c"
+      ],
+      [
+        "D4",
+        "C4",
+        "alignment on",
+        "c"
+      ],
+      [
+        "C4",
+        "B4",
+        "filter_complex",
+        "c"
+      ],
+      [
+        "B4",
+        "A4",
+        "files + pipes",
+        "r"
+      ],
+      [
+        "A5",
+        "B5",
+        "JSON",
+        "r"
+      ],
+      [
+        "B5",
+        "C5",
+        "times_us",
+        "d"
+      ],
+      [
+        "C5",
+        "D5",
+        "report",
+        "r"
+      ],
+      [
+        "D5",
+        "E5",
+        "bytes",
+        "r"
+      ],
+      [
+        "E1",
+        "E2",
+        "URLs, tools, settings",
+        "c"
+      ],
+      [
+        "A2",
+        "A3",
+        "A, B",
+        "c"
+      ],
+      [
+        "E3",
+        "E4",
+        "python3 -I -B -c",
+        "c"
+      ],
+      [
+        "A4",
+        "A5",
+        "text",
+        "r"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-09",
+    "name": "FFmpeg filter",
+    "blocks": {
+      "A1": {
+        "language": "PYTHON",
+        "symbol": "GRAPH",
+        "detail": "[0:v:0][1:v:0]framealign ... [vr][vc]",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L39"
+      },
+      "B1": {
+        "language": "C",
+        "symbol": "activate()",
+        "detail": "Normal matched video path",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L745"
+      },
+      "C1": {
+        "language": "C",
+        "symbol": "read_video()",
+        "detail": "Poll inputs while unprepared",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L701"
+      },
+      "D1": {
+        "language": "C",
+        "symbol": "ff_inlink_consume_frame()",
+        "detail": "Fetch the next available frame",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L714"
+      },
+      "E1": {
+        "language": "C",
+        "symbol": "collect()",
+        "detail": "Check capacity and picture budget",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L222"
+      },
+      "A2": {
+        "language": "C",
+        "symbol": "Input.frames",
+        "detail": "Retain AVFrame pointer and increment count",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L270"
+      },
+      "B2": {
+        "language": "C",
+        "symbol": "Input.pts_us",
+        "detail": "Rescale PTS or keep AV_NOPTS_VALUE",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L268"
+      },
+      "C2": {
+        "language": "C",
+        "symbol": "gray_plane()",
+        "detail": "Build luma thumbnail",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L265"
+      },
+      "D2": {
+        "language": "C",
+        "symbol": "sws_scale()",
+        "detail": "Write scaled chroma planes",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L262"
+      },
+      "E2": {
+        "language": "C",
+        "symbol": "Input.features",
+        "detail": "Plane stride 1024, record stride 3072",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L257"
+      },
+      "A3": {
+        "language": "C",
+        "symbol": "EOF barrier",
+        "detail": "Return for more input until both sides end",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L732"
+      },
+      "B3": {
+        "language": "C",
+        "symbol": "prepare()",
+        "detail": "Assemble options and select ABI",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L416"
+      },
+      "C3": {
+        "language": "C",
+        "symbol": "regional()",
+        "detail": "Prepare two RegionalDeck records",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L294"
+      },
+      "D3": {
+        "language": "C",
+        "symbol": "REGIONAL_MATCH()",
+        "detail": "Call Rust and fill s->matches \u2022 FC-12",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L338"
+      },
+      "E3": {
+        "language": "C",
+        "symbol": "FrameAlignContext.count",
+        "detail": "Check returned count against capacity",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L349"
+      },
+      "A4": {
+        "language": "C",
+        "symbol": "av_log()",
+        "detail": "Emit index, distance and time evidence",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L691"
+      },
+      "B4": {
+        "language": "C",
+        "symbol": "Frame metadata",
+        "detail": "Preserve reference_pts and candidate_pts",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L666"
+      },
+      "C4": {
+        "language": "C",
+        "symbol": "AVFrame **slot[2]",
+        "detail": "Fetch A[reference] and B[candidate]",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L652"
+      },
+      "D4": {
+        "language": "C",
+        "symbol": "emit_pair()",
+        "detail": "Select next Match after preparation",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L648"
+      },
+      "E4": {
+        "language": "C",
+        "symbol": "av_log()",
+        "detail": "Emit plan counts to stderr",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L521"
+      },
+      "A5": {
+        "language": "C",
+        "symbol": "send_pair()",
+        "detail": "Pass addresses of retained slots",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L538"
+      },
+      "B5": {
+        "language": "C",
+        "symbol": "*slot[k] = NULL",
+        "detail": "Release ownership, free closed output",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L543"
+      },
+      "C5": {
+        "language": "C",
+        "symbol": "f->pts = index",
+        "detail": "duration = 1, output time base",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L548"
+      },
+      "D5": {
+        "language": "C",
+        "symbol": "ff_filter_frame()",
+        "detail": "Push to output pad k",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L551"
+      },
+      "E5": {
+        "language": "PYTHON",
+        "symbol": "[vc][vr]libvmaf",
+        "detail": "Score and write quality.json \u2022 FC-11",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L31"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "scheduler",
+        "c"
+      ],
+      [
+        "B1",
+        "C1",
+        "ctx",
+        "c"
+      ],
+      [
+        "C1",
+        "D1",
+        "link, &f",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "ctx, k, f",
+        "c"
+      ],
+      [
+        "E2",
+        "D2",
+        "color",
+        "c"
+      ],
+      [
+        "D2",
+        "C2",
+        "f, dst",
+        "c"
+      ],
+      [
+        "C2",
+        "B2",
+        "int64_t",
+        "d"
+      ],
+      [
+        "B2",
+        "A2",
+        "f",
+        "d"
+      ],
+      [
+        "A3",
+        "B3",
+        "both EOF",
+        "c"
+      ],
+      [
+        "B3",
+        "C3",
+        "regional enabled",
+        "c"
+      ],
+      [
+        "C3",
+        "D3",
+        "decks, flags",
+        "c"
+      ],
+      [
+        "D3",
+        "E3",
+        "int32_t",
+        "r"
+      ],
+      [
+        "E4",
+        "D4",
+        "activate resumes",
+        "c"
+      ],
+      [
+        "D4",
+        "C4",
+        "indices",
+        "d"
+      ],
+      [
+        "C4",
+        "B4",
+        "original PTS",
+        "d"
+      ],
+      [
+        "B4",
+        "A4",
+        "pair log",
+        "r"
+      ],
+      [
+        "A5",
+        "B5",
+        "AVFrame *",
+        "d"
+      ],
+      [
+        "B5",
+        "C5",
+        "dense clock",
+        "d"
+      ],
+      [
+        "C5",
+        "D5",
+        "[vr] and [vc]",
+        "c"
+      ],
+      [
+        "D5",
+        "E5",
+        "candidate, ref",
+        "d"
+      ],
+      [
+        "E1",
+        "E2",
+        "dst",
+        "d"
+      ],
+      [
+        "A2",
+        "A3",
+        "repeat",
+        "c"
+      ],
+      [
+        "E3",
+        "E4",
+        "summary",
+        "r"
+      ],
+      [
+        "A4",
+        "A5",
+        "slot, next",
+        "c"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-10",
+    "name": "Scaled route",
+    "blocks": {
+      "A1": {
+        "language": "PYTHON",
+        "symbol": "score()",
+        "detail": "Begin with inspected files \u2022 FC-08",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L335"
+      },
+      "B1": {
+        "language": "PYTHON",
+        "symbol": "times_us",
+        "detail": "Extract both presentation clocks",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L372"
+      },
+      "C1": {
+        "language": "PYTHON",
+        "symbol": "matching_format",
+        "detail": "Separate matching and scoring formats",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L388"
+      },
+      "D1": {
+        "language": "PYTHON",
+        "symbol": "prepare(fmt)",
+        "detail": "Build per-side working recipes",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L415"
+      },
+      "E1": {
+        "language": "PYTHON",
+        "symbol": "scan.prepare()",
+        "detail": "Write A-prepared.nut and B-prepared.nut",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L427"
+      },
+      "A2": {
+        "language": "RUST",
+        "symbol": "decode::both()",
+        "detail": "Decode each input, retain timing",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/decode.rs#L45"
+      },
+      "B2": {
+        "language": "RUST",
+        "symbol": "compute()",
+        "detail": "Run standard CLI comparison",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/main.rs#L1167"
+      },
+      "C2": {
+        "language": "PYTHON",
+        "symbol": "subprocess.run()",
+        "detail": "Set FRAMEALIGN_FFMPEG for decode",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L268"
+      },
+      "D2": {
+        "language": "PYTHON",
+        "symbol": "match_options()",
+        "detail": "Build CLI options for this job",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L254"
+      },
+      "E2": {
+        "language": "PYTHON",
+        "symbol": "match()",
+        "detail": "Start an independent comparison",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L266"
+      },
+      "A3": {
+        "language": "RUST",
+        "symbol": "Command::new()",
+        "detail": "Run FFmpeg for picture extraction",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/decode.rs#L84"
+      },
+      "B3": {
+        "language": "RUST",
+        "symbol": "prepare_with_hash()",
+        "detail": "Build Prepared from decoded data",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/decode.rs#L217"
+      },
+      "C3": {
+        "language": "RUST",
+        "symbol": "compare_prepared()",
+        "detail": "Shared Rust engine \u2022 FC-05",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/main.rs#L720"
+      },
+      "D3": {
+        "language": "RUST",
+        "symbol": "report::json()",
+        "detail": "Serialize alignment and timing",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/main.rs#L924"
+      },
+      "E3": {
+        "language": "RUST",
+        "symbol": "write_report()",
+        "detail": "Write framealign/1 JSON to stdout",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/main.rs#L1064"
+      },
+      "A4": {
+        "language": "PYTHON",
+        "symbol": "score_pairs()",
+        "detail": "Use matched indices and target size",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L301"
+      },
+      "B4": {
+        "language": "PYTHON",
+        "symbol": "prepare(scoring_format)",
+        "detail": "Rebuild for score precision if required",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L445"
+      },
+      "C4": {
+        "language": "PYTHON",
+        "symbol": "ordered()",
+        "detail": "Require matches in range and order",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L279"
+      },
+      "D4": {
+        "language": "PYTHON",
+        "symbol": "scan.verify_clock()",
+        "detail": "Verify prepared timing by side",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L277"
+      },
+      "E4": {
+        "language": "PYTHON",
+        "symbol": "json.loads()",
+        "detail": "Check matched_count and both counts",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L273"
+      },
+      "A5": {
+        "language": "PYTHON",
+        "symbol": "select()",
+        "detail": "Generate per-side selects and setpts",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L282"
+      },
+      "B5": {
+        "language": "PYTHON",
+        "symbol": "[v1][v0]libvmaf",
+        "detail": "Build graph, candidate before reference",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L304"
+      },
+      "C5": {
+        "language": "PYTHON",
+        "symbol": "subprocess.run()",
+        "detail": "Patched executable scores NUT inputs",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L310"
+      },
+      "D5": {
+        "language": "PYTHON",
+        "symbol": "json.loads()",
+        "detail": "Check metrics.json against progress",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L321"
+      },
+      "E5": {
+        "language": "PYTHON",
+        "symbol": "alignment",
+        "detail": "Restore pairs, counts and times \u2022 FC-11",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L450"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "recipes",
+        "d"
+      ],
+      [
+        "B1",
+        "C1",
+        "yuv420p",
+        "d"
+      ],
+      [
+        "C1",
+        "D1",
+        "matching format",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "source, plan",
+        "c"
+      ],
+      [
+        "E2",
+        "D2",
+        "counts, target",
+        "c"
+      ],
+      [
+        "D2",
+        "C2",
+        "argv",
+        "c"
+      ],
+      [
+        "C2",
+        "B2",
+        "Action::Run",
+        "c"
+      ],
+      [
+        "B2",
+        "A2",
+        "opts",
+        "c"
+      ],
+      [
+        "A3",
+        "B3",
+        "bytes",
+        "d"
+      ],
+      [
+        "B3",
+        "C3",
+        "clips, tuning",
+        "c"
+      ],
+      [
+        "C3",
+        "D3",
+        "Outcome",
+        "r"
+      ],
+      [
+        "D3",
+        "E3",
+        "bytes",
+        "r"
+      ],
+      [
+        "E4",
+        "D4",
+        "recipe, timing",
+        "c"
+      ],
+      [
+        "D4",
+        "C4",
+        "pairs",
+        "r"
+      ],
+      [
+        "C4",
+        "B4",
+        "format differs",
+        "o"
+      ],
+      [
+        "B4",
+        "A4",
+        "paths, pairs",
+        "c"
+      ],
+      [
+        "A5",
+        "B5",
+        "graph",
+        "d"
+      ],
+      [
+        "B5",
+        "C5",
+        "filter_complex",
+        "c"
+      ],
+      [
+        "C5",
+        "D5",
+        "metrics",
+        "r"
+      ],
+      [
+        "D5",
+        "E5",
+        "report",
+        "r"
+      ],
+      [
+        "C4",
+        "A4",
+        "same format",
+        "c"
+      ],
+      [
+        "E1",
+        "E2",
+        "paths, counts",
+        "c"
+      ],
+      [
+        "A2",
+        "A3",
+        "ffmpeg_path()",
+        "c"
+      ],
+      [
+        "E3",
+        "E4",
+        "proc.stdout",
+        "r"
+      ],
+      [
+        "A4",
+        "A5",
+        "side 0 and 1",
+        "c"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-11",
+    "name": "Verification",
+    "blocks": {
+      "A1": {
+        "language": "PYTHON",
+        "symbol": "subprocess.run()",
+        "detail": "Capture output from patched FFmpeg",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L208"
+      },
+      "B1": {
+        "language": "PYTHON",
+        "symbol": "json.loads()",
+        "detail": "Read bounded quality.json",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L219"
+      },
+      "C1": {
+        "language": "PYTHON",
+        "symbol": "validate()",
+        "detail": "Check frames, counts and progress",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L220"
+      },
+      "D1": {
+        "language": "PYTHON",
+        "symbol": "mapping()",
+        "detail": "Parse the framealign summary and pair log",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L90"
+      },
+      "E1": {
+        "language": "PYTHON",
+        "symbol": "pairs.append()",
+        "detail": "Each row is [a, b, distance]",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L134"
+      },
+      "A2": {
+        "language": "PYTHON",
+        "symbol": "quality.json",
+        "detail": "Helper adds time and working data \u2022 FC-08",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/scaled_vmaf.py#L481"
+      },
+      "B2": {
+        "language": "PYTHON",
+        "symbol": "source_sha256",
+        "detail": "Attach two ordered source digests",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L221"
+      },
+      "C2": {
+        "language": "PYTHON",
+        "symbol": "data.update()",
+        "detail": "Add models, vmaf_alias and alignment",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L169"
+      },
+      "D2": {
+        "language": "PYTHON",
+        "symbol": "scored",
+        "detail": "Number of positions or matched rows",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L141"
+      },
+      "E2": {
+        "language": "PYTHON",
+        "symbol": "Alignment plan",
+        "detail": "reference_count, candidate_count, pairs",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L136"
+      },
+      "A3": {
+        "language": "SWIFT",
+        "symbol": "checkedReport()",
+        "detail": "Decode Map and Frame records",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/VMAFJob.swift#L244"
+      },
+      "B3": {
+        "language": "SWIFT",
+        "symbol": "playbackChecks()",
+        "detail": "Bind original and compatibility copies",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/CaptureBridge.swift#L411"
+      },
+      "C3": {
+        "language": "SWIFT",
+        "symbol": "DispatchQueue.main.async",
+        "detail": "Verify task identity before replying",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/CaptureBridge.swift#L416"
+      },
+      "D3": {
+        "language": "SWIFT",
+        "symbol": "reply()",
+        "detail": "Return json and playbackChecks",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/CaptureBridge.swift#L420"
+      },
+      "E3": {
+        "language": "JS",
+        "symbol": "reply?.json",
+        "detail": "Resume evaluate() in WebKit",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1118"
+      },
+      "A4": {
+        "language": "JS",
+        "symbol": "Pair validation",
+        "detail": "Validate triples against both inputs",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L573"
+      },
+      "B4": {
+        "language": "JS",
+        "symbol": "Map validation",
+        "detail": "Bound counts and match rows to frames",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L555"
+      },
+      "C4": {
+        "language": "JS",
+        "symbol": "JSON.parse()",
+        "detail": "Extract map, hashes, working and models",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L539"
+      },
+      "D4": {
+        "language": "JS",
+        "symbol": "parseQualityReport()",
+        "detail": "Read the quality series and frame count",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L538"
+      },
+      "E4": {
+        "language": "JS",
+        "symbol": "nativeQuality()",
+        "detail": "Browser joins with serialized report",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1124"
+      },
+      "A5": {
+        "language": "JS",
+        "symbol": "Return report",
+        "detail": "map, hashes, working, engine, version",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L585"
+      },
+      "B5": {
+        "language": "JS",
+        "symbol": "crypto.subtle.digest()",
+        "detail": "When files are available, verify A then B",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1130"
+      },
+      "C5": {
+        "language": "JS",
+        "symbol": "entry",
+        "detail": "Keep data, text, key and origin",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1139"
+      },
+      "D5": {
+        "language": "JS",
+        "symbol": "present()",
+        "detail": "Bind the current report",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1000"
+      },
+      "E5": {
+        "language": "JS",
+        "symbol": "drawQuality()",
+        "detail": "Render readings with linked cursor",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1013"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "metric file",
+        "r"
+      ],
+      [
+        "B1",
+        "C1",
+        "stderr, stdout",
+        "c"
+      ],
+      [
+        "C1",
+        "D1",
+        "counts, log",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "ordered IDs",
+        "d"
+      ],
+      [
+        "E2",
+        "D2",
+        "len",
+        "d"
+      ],
+      [
+        "D2",
+        "C2",
+        "validated",
+        "d"
+      ],
+      [
+        "C2",
+        "B2",
+        "digests",
+        "d"
+      ],
+      [
+        "B2",
+        "A2",
+        "via stdout",
+        "r"
+      ],
+      [
+        "A3",
+        "B3",
+        "JSON string",
+        "r"
+      ],
+      [
+        "B3",
+        "C3",
+        "result",
+        "c"
+      ],
+      [
+        "C3",
+        "D3",
+        "success",
+        "r"
+      ],
+      [
+        "D3",
+        "E3",
+        "text",
+        "r"
+      ],
+      [
+        "E4",
+        "D4",
+        "JSON",
+        "c"
+      ],
+      [
+        "D4",
+        "C4",
+        "fields",
+        "d"
+      ],
+      [
+        "C4",
+        "B4",
+        "shape",
+        "x"
+      ],
+      [
+        "B4",
+        "A4",
+        "indices",
+        "x"
+      ],
+      [
+        "A5",
+        "B5",
+        "SHA-256",
+        "o"
+      ],
+      [
+        "B5",
+        "C5",
+        "verified",
+        "d"
+      ],
+      [
+        "C5",
+        "D5",
+        "entry",
+        "c"
+      ],
+      [
+        "D5",
+        "E5",
+        "readings, entry",
+        "c"
+      ],
+      [
+        "E1",
+        "E2",
+        "dict",
+        "r"
+      ],
+      [
+        "A2",
+        "A3",
+        "Data",
+        "c"
+      ],
+      [
+        "E3",
+        "E4",
+        "text",
+        "c"
+      ],
+      [
+        "A4",
+        "A5",
+        "data",
+        "r"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-12",
+    "name": "Regional ABI",
+    "blocks": {
+      "A1": {
+        "language": "C",
+        "symbol": "regional()",
+        "detail": "Check compatible geometry and budget",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L294"
+      },
+      "B1": {
+        "language": "C",
+        "symbol": "av_malloc_array()",
+        "detail": "Allocate packed pictures per input",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L311"
+      },
+      "C1": {
+        "language": "C",
+        "symbol": "RegionalDeck[2]",
+        "detail": "pictures, thumbnails, times and count",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L327"
+      },
+      "D1": {
+        "language": "C",
+        "symbol": "REGIONAL_MATCH()",
+        "detail": "Pass width, height, flags and output",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L338"
+      },
+      "E1": {
+        "language": "RUST",
+        "symbol": "framealign_regional_v2()",
+        "detail": "Receive *const Deck and *mut Pair",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L609"
+      },
+      "A2": {
+        "language": "RUST",
+        "symbol": "from_raw_parts_mut()",
+        "detail": "Optional hints use capacity slots",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L665"
+      },
+      "B2": {
+        "language": "RUST",
+        "symbol": "input(0), input(1)",
+        "detail": "Build source descriptors for A and B",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L654"
+      },
+      "C2": {
+        "language": "RUST",
+        "symbol": "from_raw_parts()",
+        "detail": "Borrow pictures, thumbnails and i64 times",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L647"
+      },
+      "D2": {
+        "language": "RUST",
+        "symbol": "catch_unwind()",
+        "detail": "Contain Rust panic at ABI boundary",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L633"
+      },
+      "E2": {
+        "language": "RUST",
+        "symbol": "Argument checks",
+        "detail": "Reject invalid inputs or flag combination",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L623"
+      },
+      "A3": {
+        "language": "RUST",
+        "symbol": "Pass",
+        "detail": "Sources, dimensions and mutable statistics",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L666"
+      },
+      "B3": {
+        "language": "RUST",
+        "symbol": "crate::compare()",
+        "detail": "Borrow output slice from C \u2022 FC-04",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L673"
+      },
+      "C3": {
+        "language": "RUST",
+        "symbol": "compare_prepared()",
+        "detail": "Produce first-pass map \u2022 FC-05",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L133"
+      },
+      "D3": {
+        "language": "RUST",
+        "symbol": "trace::review()",
+        "detail": "Identify gaps around established pairs",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L136"
+      },
+      "E3": {
+        "language": "RUST",
+        "symbol": "regional::recover()",
+        "detail": "Evaluate additional evidence",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L142"
+      },
+      "A4": {
+        "language": "RUST",
+        "symbol": "Pair",
+        "detail": "Write six u32 fields per output slot",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L237"
+      },
+      "B4": {
+        "language": "RUST",
+        "symbol": "cadence::observe()",
+        "detail": "Derive left and right steps and runs",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L235"
+      },
+      "C4": {
+        "language": "RUST",
+        "symbol": "trace::review()",
+        "detail": "Use recovered seed or rebuild gap review",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L217"
+      },
+      "D4": {
+        "language": "RUST",
+        "symbol": "seed::recover()",
+        "detail": "Attempt further supported additions",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L188"
+      },
+      "E4": {
+        "language": "RUST",
+        "symbol": "merge_regional()",
+        "detail": "Merge accepted additions into map",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L153"
+      },
+      "A5": {
+        "language": "RUST",
+        "symbol": "Ok(n)",
+        "detail": "Return number of accepted pairs",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L246"
+      },
+      "B5": {
+        "language": "RUST",
+        "symbol": "Regional ABI result",
+        "detail": "Convert result to signed return code",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L684"
+      },
+      "C5": {
+        "language": "C",
+        "symbol": "Count guard",
+        "detail": "Require 0 through capacity",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L341"
+      },
+      "D5": {
+        "language": "C",
+        "symbol": "av_free()",
+        "detail": "Release both temporary image arrays",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L351"
+      },
+      "E5": {
+        "language": "C",
+        "symbol": "Match m",
+        "detail": "Read s->matches[s->next] \u2022 FC-09",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L651"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "count, frame_size",
+        "c"
+      ],
+      [
+        "B1",
+        "C1",
+        "pointers",
+        "d"
+      ],
+      [
+        "C1",
+        "D1",
+        "C ABI",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "extern C",
+        "c"
+      ],
+      [
+        "E2",
+        "D2",
+        "closure",
+        "c"
+      ],
+      [
+        "D2",
+        "C2",
+        "per deck",
+        "c"
+      ],
+      [
+        "C2",
+        "B2",
+        "sources",
+        "r"
+      ],
+      [
+        "B2",
+        "A2",
+        "hints",
+        "o"
+      ],
+      [
+        "A3",
+        "B3",
+        "Some(pass)",
+        "c"
+      ],
+      [
+        "B3",
+        "C3",
+        "Tuning",
+        "c"
+      ],
+      [
+        "C3",
+        "D3",
+        "Outcome",
+        "r"
+      ],
+      [
+        "D3",
+        "E3",
+        "fixed, gaps",
+        "c"
+      ],
+      [
+        "E4",
+        "D4",
+        "eligible",
+        "o"
+      ],
+      [
+        "D4",
+        "C4",
+        "hints requested",
+        "o"
+      ],
+      [
+        "C4",
+        "B4",
+        "pairs, clocks",
+        "c"
+      ],
+      [
+        "B4",
+        "A4",
+        "steps",
+        "r"
+      ],
+      [
+        "A5",
+        "B5",
+        "count",
+        "r"
+      ],
+      [
+        "B5",
+        "C5",
+        "int32_t",
+        "x"
+      ],
+      [
+        "C5",
+        "D5",
+        "cleanup",
+        "c"
+      ],
+      [
+        "D5",
+        "E5",
+        "stored rows",
+        "r"
+      ],
+      [
+        "E1",
+        "E2",
+        "return -1 if bad",
+        "x"
+      ],
+      [
+        "A2",
+        "A3",
+        "decks",
+        "d"
+      ],
+      [
+        "E3",
+        "E4",
+        "review.added",
+        "r"
+      ],
+      [
+        "A4",
+        "A5",
+        "usize",
+        "r"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-13",
+    "name": "Record layouts",
+    "blocks": {
+      "A1": {
+        "language": "JS",
+        "symbol": "RGBA sample",
+        "detail": "32 x 32 x 4 bytes",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L10"
+      },
+      "B1": {
+        "language": "JS",
+        "symbol": "thumbnail()",
+        "detail": "Gray at 0, Cb at 1024, Cr at 2048",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L20"
+      },
+      "C1": {
+        "language": "JS",
+        "symbol": "Worker request",
+        "detail": "na, nb, pixels: u8[], clocks: u32[]",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L206"
+      },
+      "D1": {
+        "language": "RUST",
+        "symbol": "Session",
+        "detail": "Vec<u8>, Vec<u32>, Vec<Pair>",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L10"
+      },
+      "E1": {
+        "language": "RUST",
+        "symbol": "Clock slices",
+        "detail": "&[i64] per deck, microseconds",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L51"
+      },
+      "A2": {
+        "language": "RUST",
+        "symbol": "Pass",
+        "detail": "Two sources, dimensions and stats",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L539"
+      },
+      "B2": {
+        "language": "RUST",
+        "symbol": "Deck",
+        "detail": "u8 pointers, i64 clock pointer, usize count",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/regional.rs#L529"
+      },
+      "C2": {
+        "language": "C",
+        "symbol": "RegionalDeck",
+        "detail": "pixels, thumbnails, times, count, PCM fields",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L277"
+      },
+      "D2": {
+        "language": "C",
+        "symbol": "Input",
+        "detail": "frames[], pts_us[], features, count, eof",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L67"
+      },
+      "E2": {
+        "language": "C",
+        "symbol": "FrameAlignContext",
+        "detail": "Input in[2], Match matches[LIMIT]",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L77"
+      },
+      "A3": {
+        "language": "RUST",
+        "symbol": "compare()",
+        "detail": "Clocks and optional regional pass",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L89"
+      },
+      "B3": {
+        "language": "RUST",
+        "symbol": "Prepared",
+        "detail": "Clip, signatures, thumbnails, colors, track",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/features.rs#L10"
+      },
+      "C3": {
+        "language": "RUST",
+        "symbol": "Outcome",
+        "detail": "Alignment plus recovery evidence",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/engine.rs#L22"
+      },
+      "D3": {
+        "language": "RUST",
+        "symbol": "Alignment",
+        "detail": "Vec<(usize,usize,u32)> and reasons",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/align.rs#L29"
+      },
+      "E3": {
+        "language": "RUST",
+        "symbol": "cadence::observe()",
+        "detail": "Enrich each pair with step values",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L235"
+      },
+      "A4": {
+        "language": "PYTHON",
+        "symbol": "alignment.pairs[k]",
+        "detail": "[reference, candidate, distance]",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L134"
+      },
+      "B4": {
+        "language": "C",
+        "symbol": "Match",
+        "detail": "Identical C field order and widths",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L34"
+      },
+      "C4": {
+        "language": "RUST",
+        "symbol": "Cadence words",
+        "detail": "+12 left_step, +16 right_step, +20 run",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L58"
+      },
+      "D4": {
+        "language": "RUST",
+        "symbol": "Identity words",
+        "detail": "+0 reference, +4 candidate, +8 distance",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L55"
+      },
+      "E4": {
+        "language": "RUST",
+        "symbol": "Pair \u2022 repr(C)",
+        "detail": "6 x u32, 24 bytes, no pointers",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L54"
+      },
+      "A5": {
+        "language": "SWIFT",
+        "symbol": "Report.Map",
+        "detail": "Two Int counts, pairs: [[Int]]",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/VMAFJob.swift#L246"
+      },
+      "B5": {
+        "language": "SWIFT",
+        "symbol": "Report.Frame",
+        "detail": "frameNum: Int, metrics: [String:Double]",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/VMAFJob.swift#L247"
+      },
+      "C5": {
+        "language": "SWIFT",
+        "symbol": "JSONDecoder.decode()",
+        "detail": "Decode Report with Map and [Frame]",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/desktop/macos/Sources/VMAFJob.swift#L264"
+      },
+      "D5": {
+        "language": "JS",
+        "symbol": "JSON.parse()",
+        "detail": "Map, models, hashes, frames, working",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L539"
+      },
+      "E5": {
+        "language": "JS",
+        "symbol": "nativeQuality() result",
+        "detail": "Series, map, hashes and engine",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L585"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "3 x 1024 bytes",
+        "d"
+      ],
+      [
+        "B1",
+        "C1",
+        "A then B",
+        "d"
+      ],
+      [
+        "C1",
+        "D1",
+        "Wasm copy",
+        "d"
+      ],
+      [
+        "D1",
+        "E1",
+        "split at na",
+        "d"
+      ],
+      [
+        "E2",
+        "D2",
+        "in[k]",
+        "d"
+      ],
+      [
+        "D2",
+        "C2",
+        "borrow",
+        "d"
+      ],
+      [
+        "C2",
+        "B2",
+        "C layout",
+        "d"
+      ],
+      [
+        "B2",
+        "A2",
+        "checked slices",
+        "d"
+      ],
+      [
+        "A3",
+        "B3",
+        "per side",
+        "d"
+      ],
+      [
+        "B3",
+        "C3",
+        "engine",
+        "r"
+      ],
+      [
+        "C3",
+        "D3",
+        "map",
+        "d"
+      ],
+      [
+        "D3",
+        "E3",
+        "pairs, clocks",
+        "c"
+      ],
+      [
+        "E4",
+        "D4",
+        "first 12 bytes",
+        "d"
+      ],
+      [
+        "D4",
+        "C4",
+        "last 12 bytes",
+        "d"
+      ],
+      [
+        "C4",
+        "B4",
+        "native ABI",
+        "d"
+      ],
+      [
+        "B4",
+        "A4",
+        "via log",
+        "r"
+      ],
+      [
+        "A5",
+        "B5",
+        "join by k",
+        "d"
+      ],
+      [
+        "B5",
+        "C5",
+        "Data",
+        "c"
+      ],
+      [
+        "C5",
+        "D5",
+        "reply.json",
+        "r"
+      ],
+      [
+        "D5",
+        "E5",
+        "validated",
+        "r"
+      ],
+      [
+        "E1",
+        "E2",
+        "native equivalent",
+        "c"
+      ],
+      [
+        "E4",
+        "E5",
+        "same report schema",
+        "r"
+      ],
+      [
+        "A2",
+        "A3",
+        "input",
+        "c"
+      ],
+      [
+        "E3",
+        "E4",
+        "row",
+        "r"
+      ],
+      [
+        "A4",
+        "A5",
+        "JSON",
+        "r"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-14",
+    "name": "Filter options",
+    "blocks": {
+      "A1": {
+        "language": "C",
+        "symbol": "prepare()",
+        "detail": "Read feature buffers and flags",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L416"
+      },
+      "B1": {
+        "language": "C",
+        "symbol": "framealign_batch_v1()",
+        "detail": "Legacy build, thumbnails and clocks",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L429"
+      },
+      "C1": {
+        "language": "RUST",
+        "symbol": "v1 wrapper",
+        "detail": "No scene mark arrays supplied",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L266"
+      },
+      "D1": {
+        "language": "RUST",
+        "symbol": "framealign_batch_v2()",
+        "detail": "Forward with optional fields absent",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L279"
+      },
+      "E1": {
+        "language": "RUST",
+        "symbol": "framealign_batch_v3()",
+        "detail": "Delegate with no hints requested",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L317"
+      },
+      "A2": {
+        "language": "RUST",
+        "symbol": "GapHint slice",
+        "detail": "Allow output for gap evidence",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L392"
+      },
+      "B2": {
+        "language": "RUST",
+        "symbol": "SceneMark slices",
+        "detail": "Borrow paired scene annotation arrays",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L381"
+      },
+      "C2": {
+        "language": "RUST",
+        "symbol": "from_raw_parts()",
+        "detail": "Borrow signed clocks for both decks",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L379"
+      },
+      "D2": {
+        "language": "RUST",
+        "symbol": "from_raw_parts_mut()",
+        "detail": "Expose caller's Pair output slice",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L378"
+      },
+      "E2": {
+        "language": "RUST",
+        "symbol": "v3 entry",
+        "detail": "Validate counts, capacity and pointers",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L341"
+      },
+      "A3": {
+        "language": "RUST",
+        "symbol": "compare()",
+        "detail": "Regional pass is None \u2022 FC-04",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L393"
+      },
+      "B3": {
+        "language": "RUST",
+        "symbol": "ABI status",
+        "detail": "Return count or negative failure code",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L396"
+      },
+      "C3": {
+        "language": "C",
+        "symbol": "Count guard",
+        "detail": "0 to min(A.count, B.count)",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L496"
+      },
+      "D3": {
+        "language": "C",
+        "symbol": "Match guard",
+        "detail": "Distance at most 64, ordered in bounds",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L500"
+      },
+      "E3": {
+        "language": "C",
+        "symbol": "framealign_events_v1()",
+        "detail": "Pass the accepted map and log_event",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L506"
+      },
+      "A4": {
+        "language": "C",
+        "symbol": "emit_pair()",
+        "detail": "Resume frame delivery \u2022 FC-09",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L775"
+      },
+      "B4": {
+        "language": "C",
+        "symbol": "emit_count",
+        "detail": "Respect max_pairs when set",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L517"
+      },
+      "C4": {
+        "language": "C",
+        "symbol": "report_gap_spans()",
+        "detail": "Describe unmatched ranges",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L515"
+      },
+      "D4": {
+        "language": "C",
+        "symbol": "framealign_clock_runs_v1()",
+        "detail": "Use log_clock_run as callback",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L410"
+      },
+      "E4": {
+        "language": "C",
+        "symbol": "report_cadence()",
+        "detail": "Provide scan flags and presentation clocks",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L511"
+      },
+      "A5": {
+        "language": "C",
+        "symbol": "framealign_batch_v2()",
+        "detail": "Default nonlegacy batch call",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L492"
+      },
+      "B5": {
+        "language": "RUST",
+        "symbol": "v2 entry",
+        "detail": "Optionally accepts scene buffers",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L302"
+      },
+      "C5": {
+        "language": "RUST",
+        "symbol": "v2 delegates to v3",
+        "detail": "Keep supplied scene arrays",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L317"
+      },
+      "D5": {
+        "language": "RUST",
+        "symbol": "v3 common entry",
+        "detail": "Also used for trace or cadence",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L341"
+      },
+      "E5": {
+        "language": "C",
+        "symbol": "framealign_batch_v3()",
+        "detail": "Direct call on nonregional trace path",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L468"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "legacy ABI",
+        "o"
+      ],
+      [
+        "B1",
+        "C1",
+        "extern C",
+        "c"
+      ],
+      [
+        "C1",
+        "D1",
+        "delegate",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "delegate",
+        "c"
+      ],
+      [
+        "E2",
+        "D2",
+        "out, capacity",
+        "c"
+      ],
+      [
+        "D2",
+        "C2",
+        "apos, bpos",
+        "d"
+      ],
+      [
+        "C2",
+        "B2",
+        "marks",
+        "o"
+      ],
+      [
+        "B2",
+        "A2",
+        "hints",
+        "o"
+      ],
+      [
+        "A3",
+        "B3",
+        "i32",
+        "r"
+      ],
+      [
+        "B3",
+        "C3",
+        "count",
+        "x"
+      ],
+      [
+        "C3",
+        "D3",
+        "each pair",
+        "x"
+      ],
+      [
+        "D3",
+        "E3",
+        "events",
+        "o"
+      ],
+      [
+        "E4",
+        "D4",
+        "optional call",
+        "c"
+      ],
+      [
+        "D4",
+        "C4",
+        "gap spans",
+        "o"
+      ],
+      [
+        "C4",
+        "B4",
+        "output cap",
+        "d"
+      ],
+      [
+        "B4",
+        "A4",
+        "scheduler",
+        "c"
+      ],
+      [
+        "A5",
+        "B5",
+        "C ABI",
+        "c"
+      ],
+      [
+        "B5",
+        "C5",
+        "marks",
+        "c"
+      ],
+      [
+        "C5",
+        "D5",
+        "ABI",
+        "c"
+      ],
+      [
+        "A1",
+        "A5",
+        "default",
+        "o"
+      ],
+      [
+        "E5",
+        "D5",
+        "with hints",
+        "c"
+      ],
+      [
+        "E5",
+        "E2",
+        "v3 ABI",
+        "c"
+      ],
+      [
+        "E1",
+        "E2",
+        "extern C",
+        "c"
+      ],
+      [
+        "A2",
+        "A3",
+        "Rust",
+        "c"
+      ],
+      [
+        "E3",
+        "E4",
+        "cadence report",
+        "o"
+      ]
+    ]
+  },
+  {
+    "sheet": "FC-15",
+    "name": "Worked trace",
+    "blocks": {
+      "A1": {
+        "language": "JS",
+        "symbol": "thumbnail()",
+        "detail": "FFmpeg area resize to 32 x 32 RGBA",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L10"
+      },
+      "B1": {
+        "language": "JS",
+        "symbol": "Worker request shape",
+        "detail": "na = 12, nb = 11, 23 timestamps",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/framealign.js#L206"
+      },
+      "C1": {
+        "language": "JS",
+        "symbol": "run()",
+        "detail": "Use the tagged matcher worker",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L18"
+      },
+      "D1": {
+        "language": "RUST",
+        "symbol": "match_frames(12,11)",
+        "detail": "Result count = 11",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/web.rs#L40"
+      },
+      "E1": {
+        "language": "JS",
+        "symbol": "Pair at index 5",
+        "detail": "[6, 5, 1, 0, 0, 0]",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L37"
+      },
+      "A2": {
+        "language": "JS",
+        "symbol": "Following pair",
+        "detail": "A[6] with B[5], distance 1",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L42"
+      },
+      "B2": {
+        "language": "JS",
+        "symbol": "Previous pair",
+        "detail": "A[4] with B[4], distance 1",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L42"
+      },
+      "C2": {
+        "language": "JS",
+        "symbol": "Source coordinates",
+        "detail": "Single window, both offsets zero",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L37"
+      },
+      "D2": {
+        "language": "JS",
+        "symbol": "Triple projection",
+        "detail": "First three fields match the native row",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quick-score.js#L38"
+      },
+      "E2": {
+        "language": "JS",
+        "symbol": "JS object",
+        "detail": "reference 6, candidate 5, distance 1",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L42"
+      },
+      "A3": {
+        "language": "RUST",
+        "symbol": "framealign --vmaf",
+        "detail": "Use the same pair of tagged MP4 files",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/main.rs#L1100"
+      },
+      "B3": {
+        "language": "PYTHON",
+        "symbol": "subprocess.run()",
+        "detail": "Launch patched FFmpeg",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L208"
+      },
+      "C3": {
+        "language": "C",
+        "symbol": "regional()",
+        "detail": "Picture recovery with file clocks",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L294"
+      },
+      "D3": {
+        "language": "RUST",
+        "symbol": "compare()",
+        "detail": "Rust produces accepted matches",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/bridge.rs#L89"
+      },
+      "E3": {
+        "language": "C",
+        "symbol": "AVFrame slots",
+        "detail": "A[6] and B[5] for output row 5",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L652"
+      },
+      "A4": {
+        "language": "JS",
+        "symbol": "nativeQuality()",
+        "detail": "Tagged JS parser accepted all 11 rows",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L537"
+      },
+      "B4": {
+        "language": "PYTHON",
+        "symbol": "quality report",
+        "detail": "frames[5].metrics.psnr_y = 56.153758",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L169"
+      },
+      "C4": {
+        "language": "PYTHON",
+        "symbol": "mapping()",
+        "detail": "Native row 5 is [6, 5, 1]",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L134"
+      },
+      "D4": {
+        "language": "PYTHON",
+        "symbol": "libvmaf",
+        "detail": "Candidate B[5] against A[6]",
+        "source": "https://github.com/groovybits/framealign/blob/suite-v0.7.0/vmaf_cli.py#L31"
+      },
+      "E4": {
+        "language": "C",
+        "symbol": "send_pair()",
+        "detail": "Dense PTS 5 on both outputs",
+        "source": "https://github.com/groovybits/ffmpeg-phalign/blob/suite-v0.7.0/vf_framealign.c#L548"
+      },
+      "A5": {
+        "language": "JS",
+        "symbol": "Check row order",
+        "detail": "A[5] never appears in a matched row",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L573"
+      },
+      "B5": {
+        "language": "JS",
+        "symbol": "Reference indices",
+        "detail": "0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L585"
+      },
+      "C5": {
+        "language": "JS",
+        "symbol": "Candidate indices",
+        "detail": "0 through 10 inclusive",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L585"
+      },
+      "D5": {
+        "language": "JS",
+        "symbol": "Compare triples",
+        "detail": "All 11 worker and native triples agree",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/engine/worker.js#L42"
+      },
+      "E5": {
+        "language": "JS",
+        "symbol": "Viewer interpretation",
+        "detail": "Row 5 refers to A[6] and B[5]",
+        "source": "https://github.com/groovybits/videobench/blob/suite-v0.7.0/lab/videobench/quality.js#L1013"
+      }
+    },
+    "links": [
+      [
+        "A1",
+        "B1",
+        "70656 bytes",
+        "d"
+      ],
+      [
+        "B1",
+        "C1",
+        "message",
+        "c"
+      ],
+      [
+        "C1",
+        "D1",
+        "Wasm",
+        "c"
+      ],
+      [
+        "D1",
+        "E1",
+        "word 30",
+        "r"
+      ],
+      [
+        "E2",
+        "D2",
+        "[6, 5, 1]",
+        "d"
+      ],
+      [
+        "D2",
+        "C2",
+        "indices",
+        "d"
+      ],
+      [
+        "C2",
+        "B2",
+        "row 4",
+        "d"
+      ],
+      [
+        "B2",
+        "A2",
+        "row 5",
+        "d"
+      ],
+      [
+        "A3",
+        "B3",
+        "GRAPH",
+        "c"
+      ],
+      [
+        "B3",
+        "C3",
+        "graph options",
+        "c"
+      ],
+      [
+        "C3",
+        "D3",
+        "regional ABI",
+        "c"
+      ],
+      [
+        "D3",
+        "E3",
+        "Match",
+        "r"
+      ],
+      [
+        "E4",
+        "D4",
+        "two pictures",
+        "d"
+      ],
+      [
+        "D4",
+        "C4",
+        "pair log",
+        "r"
+      ],
+      [
+        "C4",
+        "B4",
+        "metrics",
+        "r"
+      ],
+      [
+        "B4",
+        "A4",
+        "JSON",
+        "r"
+      ],
+      [
+        "A5",
+        "B5",
+        "A",
+        "d"
+      ],
+      [
+        "B5",
+        "C5",
+        "B",
+        "d"
+      ],
+      [
+        "C5",
+        "D5",
+        "test result",
+        "r"
+      ],
+      [
+        "D5",
+        "E5",
+        "lookup",
+        "d"
+      ],
+      [
+        "A2",
+        "A3",
+        "same fixture",
+        "c"
+      ],
+      [
+        "E1",
+        "E2",
+        "six fields",
+        "r"
+      ],
+      [
+        "E3",
+        "E4",
+        "output index",
+        "d"
+      ],
+      [
+        "A4",
+        "A5",
+        "map",
+        "d"
+      ]
+    ]
+  }
+]

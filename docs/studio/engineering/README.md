@@ -2,6 +2,7 @@
 
 [Editable draw.io file](../site/Perceptual-Studio-Engineering.drawio) · [Vector PDF](../site/Perceptual-Studio-Engineering.pdf) · [Published manuals](https://ensomnia.net/lab/manuals/) · [Architecture and roadmap](../architecture.md)
 
+For individual calls, see the [function maps](../calls/) and [function index](../calls/index.md).
 Start on PS-01. To follow a quality result back to its inputs, find G2 and trace the incoming arrows through libvmaf at F2 and the scoring map at E2. Compare this with the preview path on row 1. The preview can use a different set of samples. Use PS-05 for the actual scoring paths and PS-14 for the native filter interface.
 
 A grid coordinate identifies one block within a sheet. Select the block to open the tagged implementation or design document. Green arrows carry data, blue arrows show control, orange arrows denote optional paths, purple arrows carry results or restored state and red arrows show rejection or hold conditions. Follow the arrowheads. Crossings without a terminal do not join. The diagrams show logical flows, including operator choices, alternative builds and shared code. They do not imply a separate running process or a direct function call for every block.
