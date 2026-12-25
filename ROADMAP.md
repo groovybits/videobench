@@ -67,7 +67,7 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 | [0.6.0 · Field testing](#06--field-testing-and-everyday-reliability) | Compare recordings, inspect gaps, keep the selected program and sound, and recover interrupted capture and encoding jobs. |
 | [0.7.0 · Encoder controls and TapeDeck history](https://ensomnia.net/lab/roadmap/#tapedeck-history) | Compare saved revisions, check the source, program, timing, models and settings, replay a recipe locally or on workers and restore the experiment in a fresh library. |
 | [Frame alignment · after 0.7.0, before 0.8.0](https://ensomnia.net/lab/roadmap/#alignment-parity) | Target 100% of the expected frame pairs on a fixed set of mapped comparisons, with zero incorrect pairs and no loss of verified pairs. Preserve real gaps and report uncertainty separately. |
-| [0.8.0 · Capture and exports](#camera-and-screen-inputs-in-080) | Start with the [Test Signals library](#test-signals-library-in-080) or record a local clip from either tuner. Convert a selected service to HLS and back. Check clocks, pictures, audio, captions, SCTE-35 cues and metadata. Render a short A/B wipe. |
+| [0.8.0 · Capture and exports](#camera-and-screen-inputs-in-080) | Start with the [Test Signals library](#test-signals-library-in-080) or record a local clip from either tuner. Inspect [captions and teletext](#captions-and-teletext-in-080). Convert a selected service to HLS and back. Check clocks, pictures, audio, captions, SCTE-35 cues and metadata. Render a short A/B wipe. |
 | [0.9.0 · Private playout](https://ensomnia.net/lab/roadmap/#station) | Rehearse a schedule on isolated outputs. Test preroll, breaks, spots, slates, live return, standby switching and recovery. Compare the recording and as-run log with the schedule. |
 | [1.0.0 · Installation and recovery](https://ensomnia.net/lab/roadmap/#release-1-0) | Repeat key tasks after a clean install, upgrade, rollback and restore. Check accessibility, privacy, operator guides and the four projects across GitHub, web, Mac, containers, Homebrew and crates.io. |
 
@@ -101,6 +101,16 @@ Keep a small starter set available immediately. Show size, duration, format and 
 ### Camera and screen inputs in 0.8.0
 
 **Planned for either tuner, A or B.** Choose a front or rear phone camera, a webcam in the browser or Mac app, or a screen, window or tab where supported. Ask for access only when selected. Preview with optional microphone or available system audio, then record a local clip for comparison or offline VMAF. Stopping should release the device. Test denied access, switching cameras, interrupted sharing and long sessions.
+
+### Captions and teletext in 0.8.0
+
+**Available today.** In **Streams → Open transport report**, open a report created with `--captions` and expand **Closed captions**. Step through [CC1–CC4](transport/CAPTIONS.md) and [supported CEA-708 services](transport/DIGITAL.md) from AVC or HEVC recordings. Compare text and timing, or use **Show pictures** with verified, compatible originals. A program map can advertise a teletext language and page even when the page never arrives. The current viewer shows those announcements only.
+
+**Planned for recordings.** Choose a program on each tape and open captions directly in the MPEG-TS panel, without preparing a report. Pick a service or a DVB teletext PID, language and page on each deck. Show captions over the picture, or open a teletext page beside it. Provide a transcript and jump to the next change on the common timeline.
+
+- Compare wording, placement, appearance, start and clear times across A and B. Keep a missing or damaged service distinct from an empty screen or an unsupported command.
+- Test single-program and multiplexed recordings with generated cues, delayed text, page changes and interrupted data. Verify the selected service through transport stream and HLS conversions. Report what was preserved, converted or lost.
+- Keep text local by default. Include it in a shared report or burned-in review only when explicitly selected.
 
 ### Sharing a comparison in 0.8.0
 
