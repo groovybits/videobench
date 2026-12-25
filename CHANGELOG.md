@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.8.4 · Perception Studio 0.8.0
+
+- Use agreement across nearby moving pictures to check compressed footage beside a verified run. Uncertain pictures remain unscored.
+
 ## VideoBench 0.8.3 · Perception Studio 0.8.0
 
 - Check the output file before it replaces B. Compare video rate and geometry, verify AAC timing on browser copies and review supported timed text separately. Missing evidence stays visible.

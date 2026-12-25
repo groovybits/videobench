@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Keep the VMAF calculation separate from preview playback. Only user-picked
 // local Files can enter this job, which has a disposable worker and no storage.
-import {align} from './engine/framealign.js?v=studio083';
+import {align} from './engine/framealign.js?v=studio084';
 
 export async function scoreBrowser(files,signal,notice,{assume709=false,match}={}) {
     for (const file of files) {

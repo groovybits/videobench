@@ -1034,6 +1034,75 @@ mod file_tests {
     }
 
     #[test]
+    fn short_windows_compare_local_changes_in_both_directions() {
+        // A fixed shift makes some neighbors closer in absolute levels.
+        let ids = [6, 40, 14, 57, 21, 63, 12, 11, 48, 16, 41, 54, 19, 24, 51, 8];
+        let a = cards(&ids);
+        let b = cards(&ids.map(|id| id + 2));
+        let times: Vec<_> = (0..16).map(|i| i * 40000).collect();
+        let left = [(0, 0), (1, 1), (2, 2), (3, 3)];
+        let right = [(12, 12), (13, 13), (14, 14), (15, 15)];
+        let anchors = [left, right].concat();
+        for clips in [[&a, &b], [&b, &a]] {
+            for fixed in [&left[..], &right, &anchors] {
+                let mut out = locks(16, 16, fixed);
+                crate::scale_runs::recover(clips, [&times, &times], &mut out.map, 20, 8);
+                assert_eq!(out.map.resolved_left, (4..12).collect::<Vec<_>>());
+                assert_eq!(out.map.pairs.len(), fixed.len() + 8);
+                assert!(out.map.pairs.iter().all(|&(i, j, _)| i == j));
+            }
+            let mut veto = locks(16, 16, &anchors);
+            veto.map.right[6] = align::Reason::PossibleReplay;
+            crate::scale_runs::recover(clips, [&times, &times], &mut veto.map, 20, 8);
+            assert_eq!(veto.map.pairs.len(), anchors.len());
+            let mut late = times.clone();
+            late[10] += 15000;
+            let mut drift = locks(16, 16, &anchors);
+            crate::scale_runs::recover(clips, [&times, &late], &mut drift.map, 20, 8);
+            assert_eq!(drift.map.pairs.len(), anchors.len());
+        }
+    }
+
+    #[test]
+    fn short_windows_reject_swaps_repeats_and_unrelated_backgrounds() {
+        let ids = [6, 40, 14, 57, 21, 63, 12, 11, 48, 16, 41, 54, 19, 24, 51, 8];
+        let a = cards(&ids);
+        let times: Vec<_> = (0..16).map(|i| i * 40000).collect();
+        let anchors = [
+            (0, 0),
+            (1, 1),
+            (2, 2),
+            (3, 3),
+            (12, 12),
+            (13, 13),
+            (14, 14),
+            (15, 15),
+        ];
+        let mut swapped = ids;
+        swapped.swap(6, 7);
+        let mut repeated = ids;
+        repeated[14] = ids[8];
+        for b in [
+            cards(&swapped),
+            cards(&repeated),
+            cards(&ids.map(|id| id + 8)),
+        ] {
+            let mut out = locks(16, 16, &anchors);
+            crate::scale_runs::recover([&a, &b], [&times, &times], &mut out.map, 20, 8);
+            assert_eq!(out.map.pairs.len(), anchors.len());
+            assert!(out.map.resolved_left.is_empty());
+        }
+        // A center that hardly differs from its local mean cannot
+        // establish phase, even if the surrounding pictures are strong.
+        let mut faint = ids;
+        faint[10] = 31;
+        let c = cards(&faint);
+        let mut out = locks(16, 16, &anchors);
+        crate::scale_runs::recover([&c, &c], [&times, &times], &mut out.map, 20, 8);
+        assert_eq!(out.map.pairs.len(), anchors.len());
+    }
+
+    #[test]
     fn multiscale_lock_needs_every_picture_and_a_stable_clock() {
         let ids: Vec<u8> = (0..44).map(|i| (1 + i * 17 % 47) as u8).collect();
         let a = cards(&ids);

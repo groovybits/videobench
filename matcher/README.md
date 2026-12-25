@@ -3,7 +3,7 @@
 Christi Kennedy · Ensomnia Labs · LGPL-2.1-or-later
 
 This archive contains the browser adapter, the FrameAlign 0.8.0
-Rust sources at revision `aff706153600bcc8daf0aade6c818380ceebbe5b`, a native reference runner and a local parity test. The library
+Rust sources at revision `70319c7764784d5ce35334e619a8f454e428a28b`, a native reference runner and a local parity test. The library
 matches decoded picture samples. It receives no audio or media files.
 
 ## Completed sample matching
@@ -143,6 +143,6 @@ conversion uses full-range gray and limited-range Cb/Cr approximated from
 RGB. Browser frame delivery, scale and color conversion can differ from
 FFmpeg. Native parity tests cover identical input bytes and timestamps.
 
-* Source commit [aff70615](https://github.com/groovybits/framealign/tree/aff706153600bcc8daf0aade6c818380ceebbe5b)
+* Source commit [70319c77](https://github.com/groovybits/framealign/tree/70319c7764784d5ce35334e619a8f454e428a28b)
 * [FrameAlign sources included in this build](framealign-0.8.0/Cargo.toml)
 * The license and standard library notices are in NOTICE.txt and rust-notices/.
