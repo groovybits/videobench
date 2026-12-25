@@ -91,6 +91,7 @@ async function replay({file,frames,duration},vfr,leap,loss,extra=0,total=frames.
   assert.equal(metadata.countMismatch,total>expected.length);
   const text=notes([metadata,null],[skipped,false],false);
   assert.equal(text.warning.includes('on A.'),warning);
+  assert.equal(text.warning.includes('Check the originals'),warning);
   assert.equal(text.counts.includes('browser counted ' + total + ' frames'),total>expected.length);
   assert.equal(text.counts.includes('the final callback may be missing'),tail);
   if (loss || extra) assert(text.counts.includes(expected.length + ' samples retained'));

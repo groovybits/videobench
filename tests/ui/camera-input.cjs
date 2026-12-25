@@ -439,8 +439,9 @@ async function run() {
         await q('delivery-preset').selectOption({label:'QuickTime MOV · H.264 · Source'});
         await q('delivery-b-help').filter({hasText:'Choose No audio'}).waitFor();
         assert(await q('delivery-to-b').isDisabled());
-        if (!await q('out-audio').isVisible()) await page.locator('#delivery-sound summary').click();
-        await q('out-audio').selectOption('none');
+        await q('delivery-adjust').filter({hasText:'Switch to video only'}).tap();
+        assert.equal(await q('out-audio').inputValue(),'none');
+        assert(await q('delivery-adjust').isHidden());
         await q('encoder-preflight[data-state=ready]').waitFor();
         assert(await q('delivery-to-b').isEnabled(),await text('delivery-b-help'));
         await click('delivery-to-b');

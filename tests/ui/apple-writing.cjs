@@ -118,7 +118,10 @@ require('./local-player.cjs')(async p=>{
     assert.equal(await q('gi-model').inputValue(),'local');
     assert.equal(await q('gi-model').locator('option:checked').textContent(),'Apple Intelligence');
     await q('gsi-question').fill('What should I check first?');
-    await q('model-open').click();
+    await q('options-open').click();
+    await q('gsi-writer').click();
+    assert(await q('model-setup').evaluate(panel=>panel.open));
+    assert(!(await p.evaluate(()=>nativeCalls.includes('answerReport'))));
     await q('gsi-install').click();
     await q('gsi-download').filter({hasText:/Saved in this browser|This tab only/}).waitFor({state:'attached',timeout:20000});
     await q('options-close').click();

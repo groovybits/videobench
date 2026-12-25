@@ -28,6 +28,9 @@ localPlayer(async(page,file)=>{
     await page.reload();
     assert.notEqual(await q('name-a').textContent(),'a.mp4');
     await openShelf();
+    await q('storage-help').locator('summary').click();
+    assert.match(await q('storage-help').innerText(),/Clearing site data can erase this shelf/);
+    await q('storage-help').locator('summary').click();
     await card.scrollIntoViewIfNeeded();
     await card.locator('canvas[data-ready]').waitFor();
     await card.getByRole('button',{name:'Load',exact:true}).click();
