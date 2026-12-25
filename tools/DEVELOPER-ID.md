@@ -1,20 +1,42 @@
 # Prepare a VideoBench Mac release
 
-Use `developer-id.py` on a trusted Mac with the Apple command-line tools and Python 3.12 or newer. Run it from a private working directory as the signing user. It never installs or publishes the application.
+Use `developer-id.py` on a trusted Mac with the Apple command-line tools and Python 3.12 or newer. Run the ZIP checks and any approved submission from a private working directory as the signing user. It never installs or publishes the application.
 
 Keep the locally signed ZIP private. The input must be the universal ZIP from the reviewed merge, after the local build, loopback smoke test and [package checks](../INSTALL.md#build-the-mac-app) have passed. Preserve `source-pin` and `smoke-pass` beside the input ZIP. Use the reviewed ZIP digest from the build record. A new digest calculated from an untrusted download cannot establish its origin.
 
-## Check locally
+## Prepare the release Mac
 
-Set `PLAYER_SHA` to the full 40-character merge commit and `DIGEST` to the reviewed 64-character SHA-256 of the local package. Use a private working directory outside version control and sync folders. Set `TOOLS` to the absolute path of this checkout’s tools directory and `LOCAL_ZIP` to the verified locally built ZIP. Run
+From the repository root, check the selected distribution tools without opening the Keychain, signing an app or submitting a package.
 
 ```sh
-python3 -IBu "$TOOLS/developer-id.py" --detect
+python3 -IB tools/developer-id.py --check-tools
+```
+
+For a distribution candidate only, start with a clean checkout of the reviewed merge. Set `PLAYER_SHA` to its full 40-character commit. After preparing the [Mac build prerequisites](../desktop/macos/README.md#build-from-a-checkout-or-source-archive), run these steps together. The build stamps the player with the short revision and packaging checks that stamp again.
+
+```sh
+(
+  set -eu
+  test "$(git rev-parse HEAD)" = "$PLAYER_SHA"
+  changes="$(git status --porcelain)"
+  test -z "$changes"
+  export VIDEOBENCH_REVISION="$PLAYER_SHA"
+  python3 desktop/macos/build.py
+  python3 desktop/macos/scripts/test-server.py
+  python3 desktop/macos/scripts/package-app.py
+)
+```
+
+## Check locally
+
+Set `DIGEST` to the reviewed 64-character SHA-256 of the local package. Use a private working directory outside version control and sync folders. Set `TOOLS` to the absolute path of this checkout’s tools directory and `LOCAL_ZIP` to the verified locally built ZIP. Run
+
+```sh
 python3 -IBu "$TOOLS/developer-id.py" --dry-run "$LOCAL_ZIP" \
   --commit "$PLAYER_SHA" --sha256 "$DIGEST"
 ```
 
-Omitting the mode also selects a dry run. Detection reads only the available tools and a count of valid Developer ID Application identities. The dry run checks the source ZIP, receipts when present, version stamp, player inventory, architectures, original signatures, executable layout and entitlements in temporary storage. It removes the temporary copy. Only detection and submission look for identities. It does not check notarization credentials.
+Omitting the mode also selects a dry run. The dry run checks the source ZIP, receipts when present, version stamp, player inventory, architectures, original signatures, executable layout and entitlements in temporary storage. It removes the temporary copy. To check the number of valid Developer ID Application identities separately, run `python3 -IB "$TOOLS/developer-id.py" --detect` in the signing account. Only detection and submission look for identities. Tool checks and dry runs leave notarization credentials untested.
 
 ## Sign and submit only after approval
 

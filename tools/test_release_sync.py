@@ -1,14 +1,18 @@
 """Offline fixtures, no account access, macOS signature service or live player needed."""
+from contextlib import redirect_stdout
 import io
 import json
 import os
 from pathlib import Path
 import plistlib
+import runpy
+import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 import release_sync as m
 
@@ -190,6 +194,51 @@ class Checks(unittest.TestCase):
         release["draft"] = True
         with self.assertRaises(ValueError):
             m.check_release(spec, raw, lambda _: enc(release))
+
+    def test_distribution_tools_without_keychain(self):
+        script = str(Path(__file__).with_name("developer-id.py"))
+        with patch("sys.platform", "darwin"), patch("sys.argv", [script, "--check-tools"]), \
+                patch.dict(os.environ), patch("os.umask"), patch("os.access", return_value=True), \
+                patch("subprocess.check_output") as read, patch("subprocess.run") as run:
+            with redirect_stdout(io.StringIO()) as out:
+                runpy.run_path(script, run_name="__main__")
+            self.assertIn("No identity, notary profile or package checked", out.getvalue())
+            self.assertEqual([c.args[0] for c in read.call_args_list],
+                             [("/usr/bin/xcrun", "--find", name) for name in ("notarytool", "stapler")])
+            read.side_effect = subprocess.CalledProcessError(1, "xcrun")
+            with self.assertRaisesRegex(SystemExit, "notarytool, stapler"):
+                runpy.run_path(script, run_name="__main__")
+            run.assert_not_called()
+
+    def test_distribution_stamp(self):
+        script = str(Path(__file__).with_name("developer-id.py"))
+        stage = runpy.run_path(script)["stage"]
+        index = b'data-player-build="1.0.0" <a id="player-version" href="/">1.0.0</a>'
+        package = self.root / "VideoBench-macOS.zip"
+        commit = "a" * 40
+        for pin in (None, "b" * 40, commit):
+            html = m.stamp_player(index, pin)
+            path = "lab/videobench/index.html"
+            records = [{"path": path, "size": len(html), "sha256": m.digest(html)}]
+            revision = m.digest(json.dumps(records, sort_keys=True, separators=(",", ":")).encode())
+            files = {"Info.plist": plistlib.dumps(dict(CFBundleIdentifier="net.ensomnia.videobench.desktop",
+                        CFBundleExecutable="VideoBench", CFBundleShortVersionString="1.0.0",
+                        CFBundleVersion="1", LSMinimumSystemVersion="14.0")),
+                     "Resources/release-manifest.json": enc(dict(upstreamUIVersion="1.0.0",
+                        upstreamRevision="sha256:" + revision, files=records)),
+                     "Resources/Web/" + path: html}
+            with ZipFile(package, "w") as z:
+                for name, data in files.items():
+                    info = ZipInfo("VideoBench.app/Contents/" + name)
+                    info.external_attr = 0o100644 << 16
+                    z.writestr(info, data)
+            args = SimpleNamespace(commit=commit, zip=package, sha256=m.digest(package.read_bytes()))
+            with TemporaryDirectory() as tmp, redirect_stdout(io.StringIO()):
+                if pin == commit:
+                    self.assertEqual(stage(args, Path(tmp))[0].name, "VideoBench.app")
+                else:
+                    with self.assertRaisesRegex(SystemExit, "VIDEOBENCH_REVISION"):
+                        stage(args, Path(tmp))
 
     def test_signed_app(self):
         rows = ["Authority=Developer ID Application: Example", "TeamIdentifier=QWER123456", "source=Notarized Developer ID"]
