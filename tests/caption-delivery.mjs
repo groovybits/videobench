@@ -2,9 +2,9 @@
 // From the repository root, run node tests/caption-delivery.mjs.
 // All recordings and playlists are generated in a temporary directory.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -14,6 +14,7 @@ const player=pathToFileURL(resolve('lab/videobench')+'/');
 const {createPacketMeter}=await import(new URL('transport-picture.js',player));
 const {createTextScan}=await import(new URL('text-packets.js',player));
 const generator=resolve('tests/ui/build-teletext-reels.py');
+const checker=resolve('tools/check-delivered-services.mjs');
 const cwd=mkdtempSync(join(tmpdir(),'vb-caption-delivery-'));
 const local=file=>readFileSync(join(cwd,file));
 const run=(command,args,input)=>execFileSync(command,args,{cwd,timeout:30000,encoding:'utf8',input});
@@ -117,6 +118,27 @@ async function read(...files) {
     return {cues,issues,warnings,teletext};
 }
 
+// Exercise the CLI independently of the exact decoded fixture assertions.
+// Never publish transcript text, a path, or a decoder dump, even on failure.
+function report(code,...files) {
+    const {status,stdout,stderr}=spawnSync(process.execPath,[checker,...files],{cwd,timeout:30000,encoding:'utf8'});
+    assert.equal(status,code,stderr);
+    assert.doesNotMatch(stdout+stderr,/FLASH|TONE|ORPHAN|\.ts\b|\.m3u8\b|vb-caption-delivery/i);
+    if (code===2) {
+        assert.equal(stdout,'');
+        assert(stderr);
+        return;
+    }
+    assert.equal(stderr,'');
+    const result=JSON.parse(stdout);
+    assert.equal(result.pass,code===0);
+    assert.equal(result.clockHz,90000);
+    return result.services;
+}
+function states(services) {
+    return Object.fromEntries(Object.entries(services).map(([key,row])=>[key,row.status]));
+}
+
 const flash=['FIRST FLASH','NEXT FLASH','LAST FLASH'];
 function expected(delay=0) {
     const events=(words,offset)=>[90000,360000,540000].flatMap((start,i)=>{
@@ -178,6 +200,66 @@ try {
     copy(b,all,'-f','mpegts','damaged.ts');
     exact('B remux, CC1 and S1 exact, loss marker gone, 889 displays ORPHAN at 5 s',await read('damaged.ts'),after);
     exact('B HLS segments reproduce the same changed 888 and 889 timelines',await read(...segments(b,'loss')),after);
+
+    const clean={CC1:'exact',S1:'exact',888:'exact',889:'exact'};
+    for (const file of ['remux.ts','return.ts']) assert.deepEqual(states(report(0,a,file)),clean);
+    assert.deepEqual(states(report(0,a,'--segments',...playlist('all'))),clean);
+    assert.deepEqual(states(report(1,a,'--segments',...playlist('av'))),{...clean,888:'missing',889:'missing'});
+    assert.deepEqual(states(report(1,a,'without-sei.ts')),{...clean,CC1:'missing',S1:'missing'});
+    assert.deepEqual(states(report(1,a,'stripped.ts')),{CC1:'missing',S1:'missing',888:'missing',889:'missing'});
+    assert.deepEqual(report(1,'stripped.ts','stripped.ts'),{}); // No readable source is never a pass.
+    const shifted=report(1,a,b);
+    for (const channel of ['CC1','S1']) {
+        assert.equal(shifted[channel].status,'late');
+        assert.deepEqual(shifted[channel].startDeltaMs,{min:500,max:500});
+        assert.deepEqual(shifted[channel].clearDeltaMs,{min:500,max:500});
+    }
+    const late=report(1,a,'late.ts');
+    assert.deepEqual(states(late),{...clean,888:'late',889:'late'});
+    for (const page of [888,889]) {
+        assert.deepEqual(late[page].startDeltaMs,{min:250,max:250});
+        assert.deepEqual(late[page].clearDeltaMs,{min:250,max:250});
+    }
+
+    // Change only the first letter on 888. These are the System B bytes
+    // for FIRST, with odd parity and the low bit transmitted first.
+    const edit=local(a), word=Buffer.from('62924acb2a','hex'), at=edit.indexOf(word);
+    assert(at>=0 && edit.lastIndexOf(word)===at);
+    edit[at]=0x43; // B
+    writeFileSync(join(cwd,'edit.ts'),edit);
+    const edited=report(1,a,'edit.ts');
+    assert.deepEqual(states(edited),{...clean,888:'altered'});
+    assert.deepEqual(edited[888].source,edited[888].delivered);
+    assert.equal(edited[888].change,'wording');
+    assert.equal(edited[888].sourcePts,90000);
+    assert.equal(edited[888].deliveredPts,90000);
+
+    // Teletext packet 11 erases the last repeated phrase on page 889.
+    copy(a,all,'-bsf:s','setts=ts=TS+22500*eq(N\\,11)','-f','mpegts','late-clear.ts');
+    const lateClear=report(1,a,'late-clear.ts');
+    assert.deepEqual(states(lateClear),{...clean,889:'late'});
+    assert.deepEqual(lateClear[889].startDeltaMs,{min:0,max:0});
+    assert.deepEqual(lateClear[889].clearDeltaMs,{min:0,max:250});
+    copy(a,all,'-bsf:s','noise=drop=eq(n\\,11)','-f','mpegts','missing-clear.ts');
+    const missing=report(1,a,'missing-clear.ts');
+    assert.deepEqual(states(missing),{...clean,889:'altered'});
+    assert.equal(missing[889].source.clears,3);
+    assert.equal(missing[889].delivered.clears,2);
+    assert.equal(missing[889].change,'event count');
+    assert.equal(missing[889].firstChangedEvent,6);
+
+    const changed=report(1,b,'damaged.ts');
+    assert.deepEqual(states(changed),{...clean,888:'altered',889:'altered'});
+    for (const page of [888,889]) {
+        assert.equal(changed[page].change,'decoder issue');
+        assert.equal(changed[page].source.unavailable,1);
+        assert.equal(changed[page].source.clears,3);
+        assert.equal(changed[page].delivered.unavailable,0);
+        assert.equal(changed[page].sourcePts,450000);
+    }
+    report(2,a,'all.m3u8');
+    report(2,a,'private-missing.ts');
+    console.log('PASS private per-service CLI, remux, TS HLS, loss, changed text, timing, missing clears, invalid inputs');
 } finally {
     globalThis.fetch=fetchBefore;
     rmSync(cwd,{recursive:true,force:true});

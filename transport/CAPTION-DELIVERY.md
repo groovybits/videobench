@@ -1,4 +1,19 @@
-# Caption delivery regression
+# Check caption delivery
+
+Compare a local transport stream with its untrimmed export using Node 24. Run one of these commands from the repository root.
+
+```sh
+node tools/check-delivered-services.mjs source.ts delivery.ts
+node tools/check-delivered-services.mjs source.ts --segments first.ts second.ts third.ts
+```
+
+For HLS, list the continuous MPEG-TS segments of one rendition in playback order. Use finished files. Each side supports up to 256 MiB of 188-byte packets, one stable program with one MPEG-2, AVC or HEVC video and up to four teletext PIDs. Playlists, URLs, clock resets and separate subtitle files are outside this check.
+
+The JSON report shows visible updates and clears by CEA-608 channel, CEA-708 service and Level 1 teletext page. It omits filenames and text. A positive delay means the export is late relative to the first picture on each side. The checker reports timing differences only when the full sequence matches. Service identifiers can survive a PID change. A change in wording, layout, teletext descriptor or decoder status warrants a closer look.
+
+Exit code 0 means the decoded services agree, the final relative video timestamps match and the reader reported no errors or warnings. Code 1 means a difference or insufficient evidence, including a source without readable captions. Code 2 means invalid input. Check picture alignment and player support separately.
+
+## Generated regression
 
 Run this check from the repository root.
 
