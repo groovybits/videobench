@@ -40,6 +40,7 @@ pub mod regional;
 mod repeat_runs;
 mod replay;
 mod sadd;
+mod scale_runs;
 mod scenes;
 mod seed;
 mod sequence;

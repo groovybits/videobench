@@ -4,7 +4,7 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
-**VideoBench 0.7.21 · Mac build 23.21** · [Live tuner](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
+**VideoBench 0.7.22 · Mac build 23.22** · [Live tuner](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
 
 After comparing clips, choose **LLM AI 🧠 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 

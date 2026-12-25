@@ -12,7 +12,7 @@ Download the matching source, build and replacement instructions and tests
 https://ensomnia.net/lab/videobench/engine/source.zip
 
 Rust sources
-https://github.com/groovybits/framealign/tree/da192fca8752b86221c014551c459fb2326bb949
+https://github.com/groovybits/framealign/tree/1840793e57ef26b6dbeb0ed0215905e92d64d2da
 
 Browser changes · December 25, 2026
 The build omits native C symbol exports and adds a bounded WebAssembly
@@ -30,7 +30,7 @@ implementation with native Rust on generated whole and regional images.
 No activity values enter the matcher.
 
 SHA-256 of the distributed WebAssembly module
-04e4598099846fb583ef1ea0354f95c8f2d6792121ff714bf0c7e5e7eec3106a
+4c3d33d7325102b060c36c7d5896631f6e454d5503d40f1dd1386356a874d590
 
 This module includes components of the Rust standard library.
 Copyright (c) The Rust Project Contributors. See rust-notices/ in the

@@ -84,6 +84,7 @@ include = [
     "/replay.rs",
     "/report.rs",
     "/sadd.rs",
+    "/scale_runs.rs",
     "/scenes.rs",
     "/sequence.rs",
     "/source.rs",

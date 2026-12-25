@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.7.22 · Perception Studio 0.7.0
+
+- Look for consistent motion at two scales beside an established match. Competing sequences and suspected replays can still leave a picture unpaired. Those pictures stay visible and unscored.
+
 ## VideoBench 0.7.21 · Perception Studio 0.7.0
 
 - Save VMAF scores, timeline position and ratings with the encode they describe. Reopen a two-encode experiment and switch B to check each result. A missing score stays empty.
