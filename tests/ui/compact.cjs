@@ -45,7 +45,10 @@ run(async ({p, click, done, fixture, text}) => {
           inside('#bay-report');
           if (rack.right > monitor.left || monitor.right > report.left) errors.push('columns overlap');
           if (state === 'demo') {
-            for (const value of ['#count','#coverage-a','#coverage-b','#quality']) inside(value,report);
+            for (const value of ['#count','#coverage-a','#coverage-b','#quality','#gap-analyze','#trial-drawer summary'])
+              inside(value,report);
+            const gap=rect('#gap-analyze'), trial=rect('#trial-drawer summary');
+            if (gap.right>trial.left || Math.abs(gap.top-trial.top)>1) errors.push('picture checks overlap or stack');
           }
         }
         return errors;
@@ -59,7 +62,24 @@ run(async ({p, click, done, fixture, text}) => {
   }
 
   await check('demo');
+  // Longer evidence should flow below the fold, never into half a column.
+  await p.setViewportSize({width:1280,height:720});
+  const trial=p.locator('#trial-drawer summary');
+  const fullWidth=async selector=>assert(await p.locator(selector).evaluate(el=>
+    el.getBoundingClientRect().width>=document.querySelector('#results').getBoundingClientRect().width-1 &&
+    el.scrollWidth<=el.clientWidth+1),selector+' should expand to the width of the report');
+  await trial.click();
+  await fullWidth('#trial-drawer');
+  await trial.click();
+  await click('gap-analyze');
+  assert(await p.locator('#gap-result').isVisible());
+  await fullWidth('#gi-gap');
   await click('clear');
+  // Hold the loaded state across resizes. Otherwise Stop can replace Analyze
+  // mid-measurement when the automatic preview starts on a slower browser.
+  await click('options-open');
+  await p.locator('#auto-preview').uncheck();
+  await click('options-close');
   for (const side of ['a','b']) await p.locator('#'+side).setInputFiles(fixture('sound-'+side+'.mp4'));
   await check('loaded');
   await click('watch');

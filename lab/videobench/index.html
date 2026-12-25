@@ -414,6 +414,29 @@
       <div><dt>Encode coverage</dt><dd id="coverage-b"></dd><small id="unpaired-b"></small></div>
       <div><dt>Preview PSNR</dt><dd id="quality"></dd><small>Pooled RGB · matched only</small></div>
     </dl>
+    <section id="file-quality" aria-label="Full-file picture quality" hidden>
+      <div class="file-head">
+        <label>Lead score
+          <select id="quality-model" autocomplete="off" aria-describedby="quality-explanation">
+            <option value="neg">Similarity · VMAF NEG</option>
+            <option value="v1">Perceptual · VMAF v1</option>
+          </select>
+        </label>
+        <button id="quality-graphs" type="button" aria-controls="bay-vmaf">VMAF graphs →</button>
+      </div>
+      <dl class="summary" aria-label="Full-file means over scored pairs">
+        <div><dt id="quality-lead"></dt><dd id="quality-mean"></dd><small id="quality-version"></small></div>
+        <div><dt id="quality-other"></dt><dd id="quality-alt"></dd><small id="quality-alt-version"></small></div>
+        <div><dt>VMAF legacy</dt><dd id="quality-legacy"></dd><small>0.6.1</small></div>
+        <div><dt>Scored pairs</dt><dd id="quality-count"></dd><small id="quality-coverage"></small></div>
+      </dl>
+      <small id="quality-explanation">Full-file means use matched pairs only. NEG limits gains from enhancement. A high score cannot prove the pictures are identical.</small>
+      <small id="quality-context"></small>
+      <details id="quality-technical">
+        <summary>SSIM, plane PSNR and banding</summary>
+        <dl id="quality-metrics"></dl>
+      </details>
+    </section>
     <div class="sample-map">
       <div class="strip"><span>A</span><canvas id="strip-a" width="960" height="22" aria-label="Reference match map"></canvas></div>
       <div class="strip"><span>B</span><canvas id="strip-b" width="960" height="22" aria-label="Encode match map"></canvas></div>
@@ -425,6 +448,7 @@
     <details id="activity-info"><summary>Perceptual activity</summary><p id="activity-summary"></p></details>
     <p class="paper-foot">VideoBench &nbsp;·&nbsp; Browser samples &nbsp;·&nbsp; Preview resolution</p>
   </section>
+    <div class="picture-checks">
       <section id="gi-gap" aria-label="Visual gap review" hidden>
         <button id="gap-analyze" class="console-key" type="button">Inspect gap pictures</button>
         <div id="gap-result" hidden>
@@ -462,6 +486,7 @@
       </section>
         <p id="trial-unavailable" hidden>No preview pair is available for this check.</p>
       </details>
+    </div>
   </div>
   <div class="bay" id="bay-ratings" role="tabpanel" aria-labelledby="tab-ratings" tabindex="0" hidden>
     <div id="blind-entry" hidden>
