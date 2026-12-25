@@ -18,6 +18,15 @@ require('./local-player.cjs')(async page=>{
     const el=id=>page.locator('#'+id);
     const ready=()=>page.waitForFunction(()=>!document.querySelector('#show-signals').disabled,null,{timeout:60000});
     await ready();
+    // SIGNAL_QUALITY=1 exercises the complete local scoring and audio passes.
+    // Use the actual report fields, which may finish in either order.
+    const withQuality=process.env.SIGNAL_QUALITY==='1';
+    if(withQuality){
+        await el('options-open').click();
+        await el('auto-audio').check();
+        await el('auto-vmaf').check();
+        await el('options-close').click();
+    }
     for(const key of ['express','orbit','pulse','lanterns']){
         await selectReel(page,key);
         assert((await el('demo-overview').textContent()).includes(key==='express'?'24 → 30 fps':'30 fps'));
@@ -41,7 +50,29 @@ require('./local-player.cjs')(async page=>{
                 assert.equal(reference,wanted,key+' B '+candidate);
             }
         }
-        if(key==='express'){
+        if(withQuality){
+            const sound=el('report-sound');
+            const readySound='Audio measured · A + B';
+            const wait={state:'attached',timeout:60000};
+            try {
+                await sound.filter({hasText:/Audio measured|Tap to measure|No audio readings/}).waitFor(wait);
+                if((await sound.textContent()).includes('Tap to measure audio'))
+                    await sound.locator('button').click();
+                await sound.filter({hasText:readySound}).waitFor(wait);
+                await el('quality-mean').filter({hasText:/[0-9]/}).waitFor(wait);
+            } catch(error) {
+                throw Error(key+' · '+await sound.textContent()+' · '+await el('vmaf-state').textContent(),{cause:error});
+            }
+            const scored=Number(await el('quality-count').textContent());
+            const sourceCount=key==='express'?96:120;
+            assert(scored>=minimum && scored<=sourceCount,key);
+            assert.equal(await el('quality-coverage').textContent(),'A '+scored+'/'+sourceCount+' · B '+scored+'/120');
+            for(const id of ['quality-mean','quality-alt','quality-legacy']){
+                const reading=await el(id).textContent();
+                assert(reading && Number.isFinite(Number(reading)),key+' '+id);
+            }
+            console.log('PASS',key,scored,'scored pictures and audio on A and B');
+        }else if(key==='express'){
             await el('options-open').click();
             await el('auto-vmaf').uncheck();
             await el('auto-audio').uncheck();
