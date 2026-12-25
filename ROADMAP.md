@@ -6,9 +6,29 @@
 
 **[VideoBench 0.8.0](CHANGELOG.md#perception-studio-080)** · [Try the web player](https://ensomnia.net/lab/videobench/). Record a camera take, compare two encodes and reopen each copy with its own review. [Read the release notes](RELEASE-NOTES.md).
 
-**Next up · 0.9.0** · Check everyday inputs, decode and export choices, audio timing, permissions and recovery across browser, desktop and container builds. Use the same test tapes to track coverage and keep real gaps visible.
+## Steps to 0.9.0
 
-**1.0.0** · Verify installation, upgrades, backup, rollback and secure sharing. Check documentation and downloads on a clean setup. Station scheduling, playout and the full two-way adaptive streaming and broadcast bridge follow 1.0.0.
+The next suite release focuses on recording, playback and export. The numbered steps below are player updates. A link to the change log means that step has landed in source. The [current suite download](https://github.com/groovybits/videobench/releases/tag/suite-v0.8.0) stays at 0.8.0 until the combined release.
+
+| VideoBench | What to try | Progress |
+| --- | --- | --- |
+| 0.8.1 | See whether this device can read the source and record the selected format before starting. | In progress |
+| 0.8.2 | Compare known changes in motion, frame rate and detail using built-in test signals. | In progress |
+| 0.8.3 | Check the recorded file against the requested size, rate, audio and caption timing. Identify anything that could not be verified. | In progress |
+| 0.8.4 | Review interlaced and heavily compressed pictures. Count wrong, missing and lost pairs separately and preserve real gaps. | In progress |
+| 0.8.5 | Cancel and retry a recording. Switch encodes, reopen the right audio, captions, ratings and VMAF, and check receiver recovery. | Planned |
+
+**0.9.0** · Repeat the recording and playback checks on the web, Mac, command line and containers where supported. Verify report explanations against measured results. Check downloads, packages and the hosted player against one release manifest.
+
+## Steps to 1.0.0
+
+- **0.9.1** · Try a clean install, a first comparison, an export and the illustrated guides. Check keyboard navigation, contributor instructions and issue reporting.
+- **0.9.2** · Review sharing and storage permissions. Verify report and media access, link expiry, revocation and revision identity using isolated test storage.
+- **0.9.3** · Back up a populated library, upgrade, restore into a clean library and roll back. Compare media, reports, recipes and ratings.
+- **0.9.4** · Check the Mac distribution path and the shared iPhone and iPad player in a simulator. Publish platform limits with the install instructions.
+- **1.0.0** · Verify the release across downloads, web, native tools, packages and containers. Publish the tested versions and recovery steps together.
+
+Station scheduling, playout and the full two-way adaptive streaming and broadcast bridge follow 1.0.0.
 
 ## Steps to 0.8.0
 
