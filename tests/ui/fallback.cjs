@@ -7,6 +7,7 @@ const {join} = require('node:path');
 const {createHash} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 const run = require('./browser.cjs');
+const checkVideosReleased = require('./videos-released.cjs');
 const {signature, identify} = require('./picture-oracle.cjs');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const injectClock = process.env.VIDEOBENCH_INJECT_CLOCK==='1';
@@ -339,7 +340,8 @@ run(async ({p, fixture, click, text, done, requests}) => {
     return csv;
   }
   async function clean() {
-    await p.waitForFunction(()=>window.liveURLs()===0 && !document.querySelector('video'));
+    await p.waitForFunction(()=>window.liveURLs()===0 && document.querySelectorAll('video').length===1);
+    await checkVideosReleased(p);
     assert.deepEqual(requests,[]);
   }
   const baselineMulti = await compare('ordinary',multi);
