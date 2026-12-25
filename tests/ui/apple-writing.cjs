@@ -22,11 +22,14 @@ require('./local-player.cjs')(async p=>{
     assert(await q('apple-idle').isVisible());
     await packets(137);
     assert(await q('apple-tools').isVisible());
-    assert.deepEqual(await q('gi-model').locator('option').allTextContents(),['Measurements','Apple Intelligence']);
+    assert.equal(await q('gi-model').inputValue(),'standard');
+    assert.deepEqual(await q('gi-model').locator('option').allTextContents(),['Measurements']);
     assert.equal(await q('gi-model').locator('option:disabled').count(),0);
     if(process.env.APPLE_PROOF)await q('gi-review').screenshot({path:process.env.APPLE_PROOF});
+    assert(await q('apple-select').isHidden());
     await q('apple-select').evaluate(el=>el.click());
     assert(await q('apple-copy').isHidden());
+    await q('gi-model').selectOption('standard');
     const switches=()=>p.locator('#options-view input[id^=auto-]').evaluateAll(els=>els.map(el=>el.checked));
     const originalChecks=await switches();
     await p.locator('#gi-ideas [data-topic=quality]').click();
@@ -44,15 +47,15 @@ require('./local-player.cjs')(async p=>{
     assert.deepEqual(await switches(),originalChecks);
     await q('gsi-question').fill('An unsent private question');
     assert(await q('question-checks').isHidden());
-    await q('gi-model').selectOption('writing-tools');
-    assert(await q('gi-chat').isHidden());
+    await p.locator('#apple-tools > summary').click();
+    assert(await q('gi-chat').isVisible());
     assert(await q('apple-select').isVisible());
     assert(await q('apple-copy').isHidden());
     assert.equal(await p.evaluate(()=>window.copied),undefined);
-    await q('gi-model').selectOption('standard');
+    await p.locator('#apple-tools > summary').click();
     assert(await q('gi-chat').isVisible());
     assert.equal(await q('gsi-question').inputValue(),'An unsent private question');
-    await q('gi-model').selectOption('writing-tools');
+    await p.locator('#apple-tools > summary').click();
     if(process.env.APPLE_SOURCE_PROOF)await q('gi-review').screenshot({path:process.env.APPLE_SOURCE_PROOF});
     await q('apple-select').click();
     const selected=()=>q('apple-text').evaluate(el=>document.activeElement===el && el.selectionStart===0 && el.selectionEnd===el.value.length);
@@ -62,6 +65,10 @@ require('./local-player.cjs')(async p=>{
     assert.doesNotMatch(original,/private|\.ts|https?:|blob:|file:/i);
     assert.equal(await p.evaluate(()=>window.copied),undefined);
     await q('apple-text').fill('My edited description');
+    await p.locator('#apple-tools > summary').click();
+    await p.locator('#apple-tools > summary').click();
+    assert.equal(await q('apple-text').inputValue(),'My edited description');
+    assert(await q('apple-text').evaluate(el=>parseInt(getComputedStyle(el).backgroundColor.match(/\d+/)[0])<85));
     await q('apple-copy-text').click();
     assert.equal(await p.evaluate(()=>window.copied),'My edited description');
     await q('apple-done').click();
@@ -74,6 +81,7 @@ require('./local-player.cjs')(async p=>{
     await packets(138);
     assert(await q('apple-copy').isHidden());
     assert.equal(await q('apple-text').inputValue(),'');
+    await p.locator('#apple-tools > summary').click();
     await q('apple-select').click();
     assert.match(await q('apple-text').inputValue(),/138 packets/);
     // The iOS bridge supplies answers directly. Search installation should
@@ -104,6 +112,16 @@ require('./local-player.cjs')(async p=>{
     assert(!(await p.evaluate(()=>nativeCalls.includes('answerReport'))));
     await q('gi-read').click();
     await q('gi-status').filter({hasText:/Apple Intelligence · Verify in Report/}).waitFor();
+    assert.equal(await p.evaluate(()=>nativeCalls.filter(op=>op==='answerReport').length),1);
+    assert(await q('gi-style').isHidden() && await q('gi-auto-write').isHidden());
+    const answer=await q('gi-advice').innerText();
+    await q('gsi-question').fill('A second unsent question');
+    for (const mode of ['standard','local','local']) {
+        await q('gi-model').selectOption(mode);
+        assert.equal(await q('gsi-question').inputValue(),'A second unsent question');
+        assert.equal(await q('gi-advice').innerText(),answer);
+        assert(await q('gi-answer').isVisible());
+    }
     assert.equal(await p.evaluate(()=>nativeCalls.filter(op=>op==='answerReport').length),1);
     console.log('PASS simulated native Apple Intelligence, preserved draft and explicit answer');
     console.log('PASS iPhone web selection, scoped report copy, draft isolation, source reset and offline controls');

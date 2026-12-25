@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.6.9 · Perception Studio 0.6.0
+
+* Pick **Test Signals** to see seven built-in examples, or **TapeDeck** to see your own recordings. Compatible saved clips get local previews. Analyzed tapes show their pictures on the labels.
+* Each analysis tab has an icon. **LLM AI 🧠** selects a ready built-in writer, retains the conversation while checks finish and keeps drafts when you switch models. Optional style and prompt controls live below the chat. Apple Writing Tools has a separate dark editor.
+* **Encode → Broadcast & streaming** adds 13 presets across six containers and six video codecs. Create an FFmpeg command in the browser or render directly into a new folder on a Mac with Homebrew FFmpeg. [See controls and limits](ENCODER-PLAN.md#delivery-editor).
+
 ## VideoBench 0.6.8 · Perception Studio 0.6.0
 
 * In **LLM AI 🧠**, start with a topic or type a question. See which measurements are available and open a missing check without changing the defaults.

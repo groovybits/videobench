@@ -51,6 +51,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert(await q('gap-info').evaluate(el=>el.open));
     }
     assert.equal(await page.evaluate(()=>window.questions.length),1);
+    await page.locator('#prompt-settings > summary').click();
     await q('gi-auto-write').check();
     await q('tab-report').click();
     await q('gi-overview').locator('.gi-sources').getByRole('button',{name:/^VMAF · 47 pairs/}).click();

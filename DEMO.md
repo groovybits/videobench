@@ -1,6 +1,6 @@
 # VideoBench test tapes
 
-Select **TapeDeck → Built-in demo reels** and choose **Run reel**. To try your own bitrate or frame size, start with **Encode master**. Keep A fixed and switch between encodes. **Encode copy** lets you see how a second round of compression affects a previously processed picture.
+Select **Test Signals** and choose **Run reel**. To try your own bitrate or frame size, start with **Encode master**. Keep A fixed and switch between encodes. **Encode copy** lets you see how a second round of compression affects a previously processed picture.
 
 The ten-second master is a 1280 × 720 progressive H.264 MP4 at 24 fps, limited-range BT.709 with 48 kHz stereo AAC. The player loads only the requested files. It measures the clips on the device. Preview sampling and full-file VMAF use separate passes. A missing preview callback alone cannot establish a dropped frame.
 

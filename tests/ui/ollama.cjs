@@ -224,7 +224,6 @@ async function run() {
         await q('prompt-reset').click();
         assert.equal(await q('prompt-instructions').inputValue(),'');
         assert.equal(await q('prompt-temp').inputValue(),'0');
-        await q('prompt-settings').locator('summary').first().click();
         const afterManual=calls.length;
         await q('gi-style').selectOption('scientific');
         await q('gi-auto-write').check();

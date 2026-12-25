@@ -14,10 +14,27 @@ require('./local-player.cjs')(async(page, fixture) => {
         await page.setViewportSize({width,height});
         await check('Add reference','Add encode','Choose reference');
         assert.equal(await page.locator('#show-tapes:visible').count(),1);
-        const [rack,tapes,a,b,encode,vmaf,settings]=await Promise.all(
-            ['.rack','#show-tapes','.deck-a','.deck-b','#encoder-open','#vmaf-open','#options-open']
+        const [rack,tapes,signals,a,b,encode,vmaf,settings]=await Promise.all(
+            ['.rack','#show-tapes','#show-signals','.deck-a','.deck-b','#encoder-open','#vmaf-open','#options-open']
                 .map(selector=>page.locator(selector).boundingBox()));
-        assert(tapes.width>=rack.width*.89 && tapes.y+tapes.height<=a.y+1);
+        assert(tapes.width+signals.width>=rack.width*.89 && tapes.y+tapes.height<=a.y+1);
+        assert(tapes.x+tapes.width<=signals.x && Math.abs(tapes.y-signals.y)<1 && Math.abs(tapes.width-signals.width)<1);
+        await q('show-signals').click();
+        await page.waitForFunction(()=>document.querySelectorAll('#signal-grid canvas[data-ready]').length===7);
+        assert(await q('signal-grid').evaluate(grid=>{
+            const frames=[...grid.querySelectorAll('canvas')].map(c=>c.toDataURL());
+            return new Set(frames).size===7 && grid.scrollWidth<=grid.clientWidth+1;
+        }));
+        await page.locator('#signal-grid button[value=mpts]').click();
+        assert.equal(await q('demo-kind').inputValue(),'mpts');
+        assert(await q('demo-mpts').isVisible());
+        await q('demo-kind').selectOption('card');
+        assert.equal(await page.locator('#signal-grid [aria-pressed=true]').getAttribute('value'),'card');
+        await q('close-tapes').click();
+        await q('show-tapes').click();
+        assert(await q('my-library').isVisible() && await q('demo-kind').isHidden());
+        await q('close-tapes').click();
+        await check('Add reference','Add encode','Choose reference');
         assert(encode.y>=b.y+b.height-1 && Math.abs(encode.y-vmaf.y)<1 && Math.abs(encode.y-settings.y)<1);
         assert.equal(await page.locator('#options-open svg').count(),1);
         assert.equal(await page.locator('.instrument-label button').count(),0);

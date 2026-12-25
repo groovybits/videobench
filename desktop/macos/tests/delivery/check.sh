@@ -1,0 +1,22 @@
+#!/bin/sh
+# Run from desktop/macos with Homebrew FFmpeg and the macOS command line tools.
+set -eu
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+python3 -IB scripts/stage-assets.py "$tmp/Resources"
+ffmpeg -nostdin -n -v error -f lavfi -i testsrc2=size=480x270:rate=24 -frames:v 72 \
+    -an -c:v libx264 -threads 2 -pix_fmt yuv420p "$tmp/Selected deck A's master.mp4"
+xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
+    Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/DeliveryEncode.swift \
+    tests/delivery/main.swift -o "$tmp/check"
+"$tmp/check" "$tmp"
+for extension in mp4 ts m3u8 mov; do
+    set -- "$tmp"/VideoBench\ Delivery*/output."$extension"
+    test "$#" -eq 1 && test -s "$1" || exit 1
+    output=$1
+    info=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height \
+        -of csv=p=0 "$output")
+    case "$extension" in mov) codec=prores ;; *) codec=h264 ;; esac
+    test "$(printf '%s\n' "$info" | head -1)" = "$codec,320,180"
+    echo "PASS FFprobe ${output##*/} $codec at 320x180"
+done

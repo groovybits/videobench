@@ -9,7 +9,9 @@ localPlayer(async (page,file)=>{
     await page.addInitScript(()=>{
         const state=window.visionTest={calls:[],availability:'available'};
         Object.defineProperty(globalThis,'LanguageModel',{configurable:true,value:{
-            async availability() {
+            async availability({expectedInputs}) {
+                // The optional gap model is separate from startup text readiness.
+                if (expectedInputs.length===1 && expectedInputs[0].type==='text') return 'unavailable';
                 state.calls.push('availability');
                 return state.availability;
             },

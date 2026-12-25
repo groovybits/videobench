@@ -186,9 +186,9 @@ async function test(url,type) {
         assert.match(one[0],/136 packets/);
         assert.match(await q('gi-advice').innerText(),/PCR spacing/);
         await q('gi-model').selectOption('standard');
-        assert(await q('gi-answer').isHidden());
-        assert.equal(await q('gi-history').textContent(),'');
-        assert.equal(await q('gi-notes').textContent(),'');
+        assert(await q('gi-answer').isVisible());
+        assert.match(await q('gi-advice').innerText(),/PCR spacing/);
+        assert.equal(await q('gi-notes').locator('li').count(),1);
         await q('gi-model').selectOption('tinybert');
         await options();
         await q('gsi-remove').click();

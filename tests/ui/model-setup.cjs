@@ -5,16 +5,23 @@ require('./local-player.cjs')(async page=>{
     const q=id=>page.locator('#'+id);
     const status=pattern=>q('model-status').filter({hasText:pattern}).waitFor();
     const calls=()=>page.evaluate(()=>window.setupTest.calls);
+    const text={type:'text',languages:['en']};
+    const note={expectedInputs:[text],expectedOutputs:[text]};
+    const vision={expectedInputs:[text,{type:'image'}],expectedOutputs:[text]};
+    const probes=[{check:note},{check:vision}];
     const install=q('model-install'), check=q('model-check'), progress=q('model-progress');
     const reload=async()=>{
         await page.reload();
         await page.locator('#show-tapes:enabled').waitFor({state:'attached'});
     };
     await page.addInitScript(()=>{
-        const state=window.setupTest={calls:[],modes:['downloadable','downloadable']};
+        if (window.name==='writer-pending') Object.defineProperty(navigator,'platform',{value:'MacIntel'});
+        const state=window.setupTest={calls:[],modes:window.name==='writer-ready'?
+            ['available','unavailable']:['downloadable','downloadable']};
         Object.defineProperty(globalThis,'LanguageModel',{configurable:true,value:{
             async availability(options) {
                 state.calls.push({check:options});
+                if (window.name==='writer-pending') return new Promise(resolve=>{state.ready=resolve;});
                 const value=state.modes[options.expectedInputs.length-1];
                 if (value==='denied') throw Error('unsupported modality');
                 return value;
@@ -31,33 +38,49 @@ require('./local-player.cjs')(async page=>{
             }
         }});
     });
+    await page.evaluate(()=>{window.name='writer-ready';});
+    await reload();
+    assert.equal(await q('gi-model').inputValue(),'local','An installed browser writer takes priority');
+    assert.deepEqual(await calls(),[{check:note}],'No image probe, download or session at startup');
+    assert(!await q('gi-auto-write').isChecked());
+    // A browser model can finish checking while the operator drafts a question.
+    await page.evaluate(()=>{window.name='writer-pending';});
+    await reload();
+    await require('./test-card.cjs')(page);
+    await q('results').waitFor({timeout:30000});
+    await q('tab-gsi').click();
+    assert.equal(await q('gi-model').inputValue(),'standard');
+    await q('gsi-question').fill('Keep this question');
+    await page.evaluate(()=>setupTest.ready('available'));
+    await q('gi-model').locator('option[value="local"]').waitFor({state:'attached'});
+    assert.equal(await q('gi-model').inputValue(),'standard');
+    assert.equal(await q('gsi-question').inputValue(),'Keep this question');
+    assert.deepEqual(await calls(),[{check:note}]);
+    await page.evaluate(()=>{window.name='';});
     await reload();
     await q('options-open').click();
-    assert.deepEqual(await calls(),[]);
+    assert.deepEqual(await calls(),[{check:note}]);
+    assert.equal(await q('gi-model').locator('option[value="local"]').count(),0);
     await q('options-close').click();
     await require('./test-card.cjs')(page);
     await q('results').waitFor({timeout:30000});
     await q('tab-gsi').click();
     await page.locator('#gi-review[open] #gi-model').waitFor();
-    assert.deepEqual(await calls(),[]);
+    assert.deepEqual(await calls(),[{check:note}]);
     await q('model-open').click();
     await install.waitFor();
     assert(await page.locator('#model-setup[open] > summary').evaluate(el=>document.activeElement===el));
     assert.match(await q('model-help').innerText(),/several GB/);
-    const text={type:'text',languages:['en']};
-    const note={expectedInputs:[text],expectedOutputs:[text]};
-    const vision={expectedInputs:[text,{type:'image'}],expectedOutputs:[text]};
-    const probes=[{check:note},{check:vision}];
     await install.evaluate(button=>button.click());
-    assert.deepEqual(await calls(),probes,'only a trusted user action may install');
+    assert.deepEqual(await calls(),[{check:note},...probes],'only a trusted user action may install');
     await install.click();
     await progress.waitFor();
     assert.equal(await progress.evaluate(el=>el.value),47);
     assert(await check.isDisabled() && await install.isDisabled());
-    assert.deepEqual(await calls(),[...probes,{create:vision}]);
+    assert.deepEqual(await calls(),[{check:note},...probes,{create:vision}]);
     await page.evaluate(()=>window.setupTest.finish());
     await status(/Text · ready.*Images · ready/);
-    assert.deepEqual(await calls(),[...probes,{create:vision},'destroy',...probes]);
+    assert.deepEqual(await calls(),[{check:note},...probes,{create:vision},'destroy',...probes]);
     assert(await progress.isHidden() && await install.isHidden());
 
     await page.evaluate(()=>{window.setupTest.modes=['downloadable','denied'];window.setupTest.fail=true;});
@@ -73,7 +96,7 @@ require('./local-player.cjs')(async page=>{
     assert(await install.isHidden());
     await page.evaluate(()=>{delete globalThis.LanguageModel;});
     await check.click();
-    await status(/This browser cannot answer directly.*Select for Writing Tools/);
+    await status(/This browser cannot answer directly.*Use Measurements/);
     const previous=await q('model-action').innerText();
     await check.click();
     assert.notEqual(await q('model-action').innerText(),previous);
@@ -116,7 +139,13 @@ require('./local-player.cjs')(async page=>{
     await status(/Text · ready/);
     assert.equal(await q('model-use').textContent(),'Use Apple Intelligence');
     assert.equal(await q('gi-model').locator('option[value="local"]').textContent(),'Apple Intelligence');
+    assert.equal(await q('gi-model').inputValue(),'local','Ready after a recheck on an untouched device');
+    await page.evaluate(()=>{
+        nativeTest.changes=0;
+        document.getElementById('gi-model').addEventListener('change',()=>++nativeTest.changes);
+    });
     await q('model-use').click();
+    assert.equal(await page.evaluate(()=>nativeTest.changes),0,'Reaffirming the current source must not clear the chat');
     assert.equal(await q('gi-model').inputValue(),'local');
     assert(await install.isHidden());
     const indices=await page.evaluate(async()=>{
@@ -142,7 +171,10 @@ require('./local-player.cjs')(async page=>{
     });
     // No real weights. Complete a cached search restore after Apple readiness.
     await page.addInitScript(()=>{
-        Object.defineProperty(indexedDB,'databases',{value:async()=>[{name:'ensomnia-gsi-tinybert-v1'}]});
+        // WebKit may return a fresh factory wrapper after the init script.
+        Object.defineProperty(IDBFactory.prototype,'databases',{
+            configurable:true,value:async()=>[{name:'ensomnia-gsi-tinybert-v1'}]
+        });
         const Original=window.Worker;
         window.Worker=class {
             constructor(url,settings) {
@@ -178,6 +210,20 @@ require('./local-player.cjs')(async page=>{
     assert.equal(await q('gsi-question').inputValue(),'Keep my question');
     assert.equal(await q('gi-model').inputValue(),'standard');
     assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
+    // Summarize has no input event. Its answer must survive a late readiness reply.
+    await reload();
+    await require('./test-card.cjs')(page);
+    await q('results').waitFor({timeout:30000});
+    await q('tab-gsi').click();
+    await q('gi-read').click();
+    await q('gi-advice').waitFor();
+    const measured=await q('gi-advice').innerText();
+    await page.evaluate(()=>nativeTest.finish('available'));
+    await page.waitForFunction(()=>!document.getElementById('model-check').disabled);
+    assert.equal(await q('gi-model').inputValue(),'standard');
+    assert(await q('gi-advice').isVisible());
+    assert.equal(await q('gi-advice').innerText(),measured);
+    assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
     // Reverse the order. Explicit use of TinyBERT must survive Apple readiness.
     await reload();
     await page.evaluate(()=>window.finishRestore());
@@ -189,5 +235,5 @@ require('./local-player.cjs')(async page=>{
     await page.waitForFunction(()=>!document.getElementById('model-check').disabled);
     assert.equal(await q('gi-model').inputValue(),'tinybert');
     assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
-    console.log('PASS opt-in browser setup, native readiness, cached search, late reply and native text answers');
+    console.log('PASS text-only startup, browser and Apple defaults, explicit setup, cached search, draft and reply races');
 });

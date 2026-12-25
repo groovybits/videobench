@@ -4,9 +4,29 @@ Pick a source, choose an output and see what will change before pressing **Encod
 
 This is a plan. The baseline is [VideoBench 0.6.0](https://github.com/groovybits/videobench/tree/25c58f69dce6e4c51f18303f63c61703f0ff0997). Paths below start at the VideoBench repository root. The milestones follow [the suite roadmap](https://ensomnia.net/lab/roadmap/#road-to-1-0).
 
-## Find the controls in VideoBench 0.6.5
+## Delivery editor
 
-In **Source decks**, open **Encode** below the tapes and choose **Plan an FFmpeg recipe**. Adjust up to six renditions in the same panel. Review the destination and output summary. A browser recipe can be exported for a worker. Choose a browser copy for a supported quick encode on this device.
+VideoBench 0.6.9 puts **Quick copy** and **Broadcast & streaming** at the top of **Encode**. Start with any of 13 delivery presets. Open the sections below the picture format to adjust tracks, timing and output. The fields follow the selected container and codec.
+
+| Choose | Adjust |
+| --- | --- |
+| MP4, MOV, MPEG-TS, MXF, WebM or HLS | AVC, HEVC, MPEG-2, AV1, VP9 or ProRes where the container and encoder support them |
+| Picture | Fit and pad to the selected size, custom dimensions, crop, scaler, frame rate, deinterlacing, top or bottom field first, input pixel format and output range |
+| Coding | Profile, quality or bitrate, GOP, B-frames, references, lookahead, scene cuts, tuning, speed, peak bitrate and VBV buffer where applicable |
+| Audio | Select track, AAC, AC-3, MP2, PCM, Opus or mute. Choose sample rate and channels. The first audio track is optional by default. |
+| MPEG-TS or HLS | Set the service ID, video and audio PIDs and TS mux rate. For HLS, choose segment duration. AVC creates TS segments and HEVC creates fragmented MP4. |
+
+**Mac.** Install a recent Homebrew FFmpeg with the requested encoders. Select a local MP4 or MOV on A, or a lossless MP4 copy of a selected program. Choose **Encode to folder…** and select the destination. VideoBench writes into a fresh directory and publishes it after encoding. Converted preview files and a raw multiplex are ineligible. Delivery creates a file or playlist on disk. Use Quick copy for a comparison loaded into B.
+
+**Web.** Choose **Copy command** or **Save command**. Run it in a new empty directory with a recent FFmpeg build that supports the chosen encoders and the scale filter’s `reset_sar` option. Replace `input.mov` with the quoted path to your source. Use a separate directory for every HLS run so a new segment cannot overwrite an earlier one. The player never uploads your tape. **Expert → Edit FFmpeg command** allows terminal-only changes. The Mac renderer uses validated form settings and never executes edited text.
+
+**Limits.** HLS creates a single on-demand rendition. MPEG-TS creates one service. These settings do not preserve a complete multiplex, captions, cue messages or secondary audio tracks. Color tags describe the signal. They do not perform HDR tone mapping or a gamut conversion. ProRes 4444 can report 12-bit output from a 10-bit input. Confirm the delivery specification and inspect the actual output before broadcasting.
+
+Run `node tests/ui/delivery-args.cjs` to check generated encodes with FFprobe and decode HLS playlists. Test the Mac runner from `desktop/macos` with `sh tests/delivery/check.sh`.
+
+## H.264 and HEVC experiment recipes
+
+In **Source decks**, open **Encode → Quick copy** below the tapes and choose **Plan an FFmpeg recipe** in a browser. Adjust up to six renditions in the same panel. Review the destination and output summary. A browser recipe can be exported for a worker. Choose a browser copy for a supported quick encode on this device.
 
 On a worker, run `python3 -IB tools/variant-queue.py capabilities` to see the local encoder and pixel format choices. Verify each worker on its own machine. An advertised format still needs an actual encode and readback with your delivery settings.
 

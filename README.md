@@ -2,7 +2,7 @@
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[VideoBench 0.6.8](CHANGELOG.md#videobench-068--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
+**[VideoBench 0.6.9](CHANGELOG.md#videobench-069--perception-studio-060)** · [Suite 0.6.0](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0) · [Native TapeDeck](https://github.com/groovybits/tapedeck) · [Network timing](transport/README.md#network-timing) · [Trace a finding](ANALYZERS.md#follow-a-finding) · [Pair a private model](tools/PAIRED-NOTES.md) · [Run two encoders](tools/VARIANT-QUEUE.md) · [Reopen their results](tools/QUEUE-TAPE.md)
 
 Perception Studio is a free toolkit for checking video and audio quality. Use a master and a copy to find where an encode lost detail. Check a broadcast or streaming recording for packet errors near the same moment. Keep the clips and cues in TapeDeck so you can return to the test.
 
@@ -11,6 +11,12 @@ Perception Studio is a free toolkit for checking video and audio quality. Use a 
 **[Try a complete experiment](INSTALL.md#test-a-recorded-program-on-two-workers)** · [Install or upgrade the suite](INSTALL.md) · [Read the native frame matching results](RELEASE.md#verification-scope) and check the limits of the browser preview. Check both encodes and their measurements with the [recovery guide](INSTALL.md#upgrade-the-player-and-reopen-an-experiment).
 
 **[What changed in 0.4](CHANGELOG.md#perception-studio-040)** · On [210 evaluation cases](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md), the Rust CLI and the FFmpeg `framealign` filter found 1,029 more correct picture pairs. Coverage rose from 58.16% to 63.77%. Browser previews use thumbnails and can give different counts. [Check the 0.6.0 field workflows](ROADMAP.md#06--field-testing-and-everyday-reliability).
+
+## Make a broadcast or streaming copy
+
+Open **Encode → Broadcast & streaming** above the quick presets. Choose MP4, a single HLS rendition, MPEG-TS, MOV, MXF or WebM. Set the video and audio tracks, codec, frame size, cadence, field order, bitrate, prediction and transport parameters. For a production master, try **MOV · ProRes 422 HQ · PCM**.
+
+On Mac, select a local MP4 or MOV and choose **Encode to folder**. The web player builds the corresponding FFmpeg command for your computer. **Quick copy** makes H.264 locally in a supported browser. [Delivery controls and limits](ENCODER-PLAN.md#delivery-editor).
 
 ## [Explore features by topic](https://ensomnia.net/lab/features/)
 
@@ -44,7 +50,7 @@ Select audio A or B separately. Sliders keep their usual keys. A gap stays unsco
 
 [Choose your checks](https://ensomnia.net/lab/videobench/#analyzers), compare two clips and open **Report**. **Results at a glance** shows how much of each preview matched and, when available, how many pairs contributed to VMAF. The measured results stay visible even without a model.
 
-Open **LLM AI 🧠**, the second tab, to ask about this comparison. Native Mac and iOS builds select Apple Intelligence when it is ready. Use **Models** to switch sources. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**. For a written summary in **Report** after each comparison, turn on **Auto-summary** with a local writer.
+Open **LLM AI 🧠**, the second tab, to ask about this comparison. Native Mac and development iOS builds select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**. For a written summary in **Report** after each comparison, turn on **Advanced settings → Auto-summary** with a local writer.
 
 * **Write an answer.** Choose an [installed browser model](ANALYZERS.md#other-model-options), Apple Intelligence in an eligible native app or [local Ollama](ANALYZERS.md#use-ollama). The writing styles are Plain English, Scientific, Literary, Playful and Broadcast briefing. To install Ollama weights on the Mac or localhost, start the service with `./tools/start-local-model.sh --serve`, then open **Models** and choose a preset or custom tag → **Download and use**.
 * **Find a note.** [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) searches existing findings. [Private HTTPS pairing](tools/PAIRED-NOTES.md) shares only finding categories by default. The computer owner can enable written answers with `--allow-answers`. Choose **Write with** to send a question and measured evidence to that computer.
@@ -137,7 +143,7 @@ When playback misses pictures, the browser can recheck both compatible local MP4
 
 ## Try a broadcast recording
 
-Open **TapeDeck → Test tapes**, select SPTS or MPTS and load it into deck A. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
+Choose **TapeDeck** to browse recordings with local thumbnails. For an example, open **Test Signals** above the tapes, select SPTS or MPTS and load it into deck A. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
 
 | Tape | Programs | Video and audio PIDs |
 | --- | --- | --- |
@@ -148,9 +154,9 @@ These are local recordings. A transport clock can show PCR spacing. Measuring pa
 
 ## Run a demo without bringing a clip
 
-Open **TapeDeck → Test tapes → Heavy compression → Run reel**. Deck A loads a 720p MP4 master with sound. B uses heavy compression. Drag the wipe to compare detail, then open **Audio** and **VMAF**. Both checks run on the actual files after picture matching. Turn either off in **Analyzers** to skip it. The demo files load on demand.
+Open **Test Signals → Heavy compression → Run reel**. Deck A loads a 720p MP4 master with sound. B uses heavy compression. Drag the wipe to compare detail, then open **Audio** and **VMAF**. Both checks run on the actual files after picture matching. Turn either off in **Analyzers** to skip it. The demo files load on demand.
 
-In **TapeDeck → Test tapes**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
+In **Test Signals**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
 
 Use **Encode master** or **Encode copy** in TapeDeck to load either source into A without first comparing. You can also start on an empty bench with **Encode → Load demo master**. Set a bitrate, create a new B and compare it. For a reusable FFmpeg plan, open the recipe settings and export the configuration.
 

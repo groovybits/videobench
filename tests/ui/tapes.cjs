@@ -20,12 +20,16 @@ localPlayer(async(page,file)=>{
     await q('tape-title').fill('Reference at half a second');
     await q('save-tape').click();
     await card.waitFor();
+    await card.locator('canvas[data-ready]').waitFor();
+    await q('shelf-a').locator('canvas[data-ready]').waitFor();
     assert.match(await card.innerText(),/a\.mp4/);
 
     await page.setViewportSize({width:390,height:844});
     await page.reload();
     assert.notEqual(await q('name-a').textContent(),'a.mp4');
     await openShelf();
+    await card.scrollIntoViewIfNeeded();
+    await card.locator('canvas[data-ready]').waitFor();
     await card.getByRole('button',{name:'Load',exact:true}).click();
     await shelf.waitFor({state:'hidden'});
     assert.equal(await q('name-a').textContent(),'a.mp4');

@@ -38,9 +38,9 @@ require('./local-player.cjs')(async p=>{
   await q('gi-read').click(); await waiting(3); await busy(true);
   assert.equal(await anim(),'none');
   await p.evaluate(()=>calls[2].resolve('Inspect a gap to see both neighboring pictures.'));await busy(false);
+  await p.locator('#prompt-settings > summary').click();
   await q('gi-auto-write').check();await waiting(4);await busy(true);
   await q('gi-auto-write').uncheck();await busy(false);
-  await p.locator('#prompt-settings > summary').click();
   await q('prompt-task').selectOption({label:'Draft a post'});
   const instructions=await q('prompt-instructions').inputValue();
   assert(instructions.length<=await q('prompt-instructions').evaluate(el=>el.maxLength));

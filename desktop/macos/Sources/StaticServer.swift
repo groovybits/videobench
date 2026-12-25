@@ -51,6 +51,9 @@ final class StaticServer {
         return files["lab/videobench/demo-\(id).js"]
     }
 
+    // The native delivery validator comes only from this immutable bundle.
+    var deliveryPlayer: Data? { files["lab/videobench/bench.js"] }
+
     func start() throws {
         let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw posixError("Create local server") }

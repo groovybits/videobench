@@ -507,22 +507,47 @@ export function mountModelSetup($) {
         ['downloading','downloading'],['unavailable','unavailable']]);
     const native=!!modelBridge(), chooser=$('gi-model');
     const local=chooser.querySelector('option[value="local"]');
-    let preferApple=native && chooser.value==='standard';
+    const question=$('gsi-question');
+    let untouched=chooser.value==='standard', selecting=false;
+    function keepChoice() { if (!selecting) untouched=false; }
+    function selectSource(value) {
+        if (chooser.value===value) return;
+        chooser.value=value;
+        selecting=true;
+        try {chooser.dispatchEvent(new Event('change'));}
+        finally {selecting=false;}
+    }
+    // Only choose a default until the operator has used this conversation.
+    // Summarize can send a request without any input event.
+    chooser.addEventListener('change',keepChoice);
+    question.addEventListener('input',keepChoice,{once:true});
+    question.addEventListener('keydown',event=>{
+        if (event.key==='Enter' && !event.shiftKey && !event.isComposing) keepChoice();
+    });
+    $('gi-read').addEventListener('click',keepChoice,{once:true});
+    function updateSource(available) {
+        const selected=chooser.value==='local';
+        local.hidden=local.disabled=!available;
+        if (available) {
+            if (!local.isConnected) chooser.add(local,0);
+            if (untouched && chooser.value==='standard' && !question.value && !question.readOnly &&
+                $('gi-answer').hidden) selectSource('local');
+        } else {
+            if (selected) {
+                const draft=question.value;
+                selectSource('standard');
+                question.value=draft;
+            }
+            local.remove();
+        }
+    }
     if (native) {
         local.textContent='Apple Intelligence';
-        local.hidden=local.disabled=true;
-        // A late readiness reply must never replace a choice or erase a draft.
-        const keepChoice=()=>{preferApple=false;};
-        chooser.addEventListener('change',keepChoice,{once:true});
-        $('gsi-question').addEventListener('input',keepChoice,{once:true});
         panel.querySelector('summary').textContent=nativeNotes?'Apple Intelligence · Check this device':'Apple Intelligence and Ollama';
     }
     $('model-help').textContent=native ?
         'Measured notes work without a model. Apple Intelligence can answer questions using measured facts on this device.' :
         'Measured notes work on this device. A supported built-in text model can answer questions about the report. Optional downloads may use several GB.';
-    if (chooser.querySelector('option[value="writing-tools"]')) {
-        $('model-help').textContent='Measured notes work offline. For Apple Intelligence, open LLM AI 🧠 → Source → Apple Intelligence → Select for Writing Tools. Check this device tests browser models. Optional downloads can take several GB.';
-    }
     const result=$('model-result'), action=$('model-action'), use=$('model-use');
     let request=null, attempts=0, ready=false;
     async function refresh(message='',manual=false) {
@@ -554,7 +579,7 @@ export function mountModelSetup($) {
             }
             const model=globalThis.LanguageModel;
             if (typeof model?.availability!=='function' || typeof model.create!=='function') {
-                status.textContent='This browser cannot answer directly. On iPhone, open LLM AI 🧠 → Source → Apple Intelligence → Select for Writing Tools. Tap the selection and choose Writing Tools → Summarize. The native Mac app can use Apple Intelligence directly.';
+                status.textContent='This browser cannot answer directly. Use Measurements for the recorded facts. The native app can use Apple Intelligence on supported devices.';
                 return;
             }
             const options=[modelOptions(),modelOptions(true)];
@@ -591,18 +616,7 @@ export function mountModelSetup($) {
             clearTimeout(timeout);
             action.textContent='Device check '+number+' · '+(ready?(native?'Apple Intelligence ready':'Built-in text model ready'):request?'Download available':'Measured notes ready');
             result.setAttribute('aria-busy','false');
-            local.hidden=local.disabled=!ready;
-            if (ready && !local.isConnected) chooser.add(local);
-            if (preferApple && ready && chooser.value==='standard' && !$('gsi-question').value) {
-                chooser.value='local';
-                chooser.dispatchEvent(new Event('change'));
-            } else if (local.disabled && local.selected) {
-                const draft=$('gsi-question').value;
-                chooser.value='standard';
-                chooser.dispatchEvent(new Event('change'));
-                $('gsi-question').value=draft;
-            }
-            if (!ready) local.remove();
+            updateSource(ready);
             use.hidden=false;
             use.textContent=ready?(native?'Use Apple Intelligence':'Use built-in model'):'Use measured notes';
             check.textContent='Check again';
@@ -611,17 +625,24 @@ export function mountModelSetup($) {
         }
     }
     use.onclick=()=>{
-        const mode=$('gi-model');
-        mode.value=ready?'local':'standard';
-        mode.dispatchEvent(new Event('change'));
+        keepChoice();
+        selectSource(ready?'local':'standard');
         action.textContent=ready?(native?'Apple Intelligence selected':'Built-in model selected'):'Measured notes selected';
         status.textContent='Choose Done, then LLM AI 🧠.';
         result.scrollIntoView({block:'nearest'});
     };
-    // Native startup sends only {op: 'modelAvailability'}. It never asks for
-    // an answer, shares a report, starts a model session or installs a model.
-    if (local.disabled) local.remove();
+    // Startup checks text availability only. Manual setup takes precedence
+    // over a delayed result and is the only place to check image downloads.
+    async function checkBrowserText() {
+        const model=globalThis.LanguageModel;
+        if (typeof model?.availability!=='function' || typeof model.create!=='function') return;
+        let state;
+        try {state=await model.availability(modelOptions());} catch {return;}
+        if (!attempts && state==='available') updateSource(true);
+    }
+    local.remove();
     if (native) void refresh();
+    else void checkBrowserText();
     panel.addEventListener('toggle',()=>{if (panel.open && dialog.open) refresh();});
     check.onclick=()=>refresh('',true);
     $('model-open').onclick=()=>{

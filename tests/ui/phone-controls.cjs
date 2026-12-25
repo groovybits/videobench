@@ -25,7 +25,7 @@ const assert=require('node:assert/strict');
             });
             page.setDefaultTimeout(5000);
             await page.goto(url);
-            const button=key=>page.locator('#'+key+(narrow?'-quick':'-open'));
+            const button=key=>page.locator('#'+key+'-open');
             const layout=async id=>{
                 const view=page.locator(id);
                 assert(await view.isVisible(),id);
@@ -40,7 +40,7 @@ const assert=require('node:assert/strict');
             await layout('html');
             for(const name of ['encoder','vmaf']){
                 const b=await button(name).boundingBox();
-                assert(b && b.y<180 && b.x>=0 && b.x+b.width<=width+1 && (!narrow || b.height>=40));
+                assert(b && b.y>=(await page.locator('.deck-b').boundingBox()).y && b.x>=0 && b.x+b.width<=width+1 && (!narrow || b.height>=40));
             }
             await photo('main');
             await button('encoder').click();

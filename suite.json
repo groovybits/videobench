@@ -41,7 +41,7 @@
     "source": "groovybits/framealign",
     "revision": "e2616d6fd42527119a53bef236e75f24857e61eb",
     "version": "0.6.0",
-    "player_maintenance": "0.6.8"
+    "player_maintenance": "0.6.9"
   },
   "test_support": {
     "ph": {

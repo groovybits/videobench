@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import WebKit
 
 // Only the private serial queue touches the reader. Ask for one small batch
@@ -91,6 +91,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var transport: VMAFJob?
     private var progress: EncodeProgress?
     private var polling = false
+    private var deliveryPanel: NSOpenPanel?
     private var encoding: VMAFJob? {
         didSet { progress = nil }
     }
@@ -145,6 +146,59 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func cancelEncode() {
         encoding?.cancel()
         encoding = nil
+        deliveryPanel?.cancel(nil)
+        deliveryPanel = nil
+    }
+
+    private func encodeDelivery(_ settings: Any?, owner: BenchWindow, reply: @escaping (Any?, String?) -> Void) {
+        guard canSwitchToLive, loadingReel == nil, let window = owner.window, owner.web.window === window,
+              window.attachedSheet == nil, let page = owner.web.url,
+              owner.server.localPath(page) == "lab/videobench/index.html"
+        else { reply(nil, "Finish the current job or close the dialog first."); return }
+        guard let master = decks["a"], DeliveryEncode.supported(master)
+        else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.master)); return }
+        guard let player = owner.server.deliveryPlayer,
+              let recipe = try? DeliveryEncode(settings: settings, player: player)
+        else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.settings)); return }
+
+        let task = VMAFJob(), panel = NSOpenPanel()
+        encoding = task
+        deliveryPanel = panel
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Encode Delivery"
+        panel.message = "Encode deck A (\(master.label)) as \(recipe.file) in a new VideoBench Delivery folder. Choose a private destination."
+        panel.beginSheetModal(for: window) { response in
+            if self.deliveryPanel === panel { self.deliveryPanel = nil }
+            guard self.encoding === task else { reply(nil, "Delivery cancelled."); return }
+            guard response == .OK, let parent = panel.url, owner.web.url == page, !owner.isLive else {
+                self.encoding = nil
+                reply(nil, "Delivery cancelled.")
+                return
+            }
+            let started = task.start {
+                let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
+                    reason: "Encode delivery from VideoBench deck A")
+                defer { ProcessInfo.processInfo.endActivity(activity) }
+                let result = Result { try recipe.run(master: master, parent: parent, task: task) }
+                DispatchQueue.main.async {
+                    guard self.encoding === task else { reply(nil, "Delivery cancelled."); return }
+                    self.encoding = nil
+                    do {
+                        let staged = try result.get()
+                        guard owner.web.url == page, !owner.isLive, self.decks["a"]?.identity == master.identity,
+                              master.current else { throw DeliveryEncode.Failure.master }
+                        reply(try staged.publish(), nil)
+                    } catch { reply(nil, DeliveryEncode.Failure.message(error)) }
+                }
+            }
+            if !started {
+                self.encoding = nil
+                reply(nil, "Another local job is running. Try again after it finishes.")
+            }
+        }
     }
 
     private func encodeProgress(_ id: Any?, reply: @escaping (Any?, String?) -> Void) {
@@ -653,6 +707,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     reply(loaded.map { $0.1 }, nil)
                 }
             }
+            return
+        case "encodeDelivery":
+            guard data.count == 2, let settings = data["settings"] else { reply(nil, "Unavailable"); return }
+            encodeDelivery(settings, owner: owner, reply: reply)
             return
         case "encode":
             let id = EncodeProgress.integer(data["requestId"])
