@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Prepare a separate Developer ID release from a reviewed VideoBench universal ZIP.
+
+The default is an offline dry run. Only --sign-and-submit can sign or send
+the app to Apple. No installation, publishing, Keychain edits or password input.
+Use the SHA-256 reviewed after verifying the local package, and the full merge commit.
+"""
+import argparse
+from hashlib import sha256
+import io
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import uuid
+import zipfile
+
+HERE = Path.cwd().resolve()
+BUNDLE = 'VideoBench.app'
+IDENTIFIER = 'net.ensomnia.videobench.desktop'
+NESTED = {'Contents/Frameworks/libgvbavformat.dylib': IDENTIFIER + '.libgvbavformat',
+          'Contents/Helpers/transport-iat': IDENTIFIER + '.transport-iat'}
+EXECUTABLES = set(NESTED) | {'Contents/MacOS/VideoBench'}
+ARCHES = ('arm64', 'x86_64')
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def read(*command):
+    return subprocess.check_output(command, text=True, stderr=subprocess.STDOUT,
+                                   stdin=subprocess.DEVNULL)
+
+
+def run(*command):
+    subprocess.run(command, check=True, stdin=subprocess.DEVNULL)
+
+
+def detect():
+    for name in ('codesign', 'security', 'lipo', 'ditto', 'xcrun', 'syspolicy_check'):
+        require(os.access('/usr/bin/' + name, os.X_OK), 'Missing ' + name)
+    for name in ('notarytool', 'stapler'):
+        read('/usr/bin/xcrun', '--find', name)
+    identities = read('/usr/bin/security', 'find-identity', '-v', '-p', 'codesigning')
+    valid = {digest.upper(): team for digest, team in re.findall(
+        r'([a-fA-F0-9]{40})\s+"Developer ID Application: [^"\n]*\(([A-Z0-9]{10})\)"', identities)}
+    print('Apple tools present. Valid Developer ID Application identities found', len(valid))
+    print('Notary profile contents are never read by this script.')
+    return valid
+
+
+def stage(args, directory):
+    # Read the verified bytes once. Reject paths outside the bundle, aliases,
+    # links and unexpected executables. Never modify the source ZIP or app.
+    require(args.zip.is_file() and not args.zip.is_symlink(), 'Expected the verified ZIP.')
+    raw = args.zip.read_bytes()
+    require(sha256(raw).hexdigest() == args.sha256, 'Reviewed SHA-256 mismatch.')
+    for receipt, expected in (('source-pin', [args.commit]), ('smoke-pass', [args.commit, args.sha256])):
+        path = args.zip.parent / receipt
+        if os.path.lexists(path):
+            require(path.is_file() and not path.is_symlink() and path.read_text().splitlines() == expected,
+                    'Mismatched ' + receipt)
+    app = directory / BUNDLE
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        for item in z.infolist():
+            name = item.orig_filename
+            mode = item.external_attr >> 16
+            require(name == item.filename and name.startswith(BUNDLE + '/Contents/') and
+                    not {'', '.', '..'}.intersection(name.split('/')) and '\\' not in name and
+                    stat.S_ISREG(mode) and not mode & 0o7000, 'Unexpected source ZIP entry.')
+            target = directory / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open('xb') as f:
+                f.write(z.read(item))
+            # Local input may have been built with a private umask. Make
+            # only the disposable app copy readable by other Mac accounts.
+            target.chmod(0o755 if mode & 0o111 else 0o644)
+    for directory in [app, *app.rglob('*')]:
+        if directory.is_dir():
+            directory.chmod(0o755)
+    resources = app / 'Contents/Resources'
+    info = plistlib.loads((app/'Contents/Info.plist').read_bytes())
+    version, build = info['CFBundleShortVersionString'], info['CFBundleVersion']
+    require(info['CFBundleIdentifier'] == IDENTIFIER and info['CFBundleExecutable'] == 'VideoBench'
+            and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version) and re.fullmatch(r'[0-9]+(\.[0-9]+){0,2}', build),
+            'Unexpected application identity or version.')
+    manifest = json.loads((resources/'release-manifest.json').read_bytes())
+    stamp = f'data-player-build="{version}+{args.commit[:8]}"'
+    require(stamp in (resources/'Web/lab/videobench/index.html').read_text() and
+            version == manifest['upstreamUIVersion'], 'Wrong player stamp.')
+    web = resources/'Web'
+    records = [dict(path=p.relative_to(web).as_posix(), size=p.stat().st_size,
+                    sha256=sha256(p.read_bytes()).hexdigest()) for p in sorted(web.rglob('*')) if p.is_file()]
+    records.sort(key=lambda record:record['path'])
+    require(records == manifest['files'] and manifest['upstreamRevision'] == 'sha256:' +
+            sha256(json.dumps(records,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
+            'Packaged assets differ from the manifest.')
+    print('Reviewed source', version, 'Mac build', build, 'player files', len(records),
+          'minimum macOS', info['LSMinimumSystemVersion'])
+    return app, 'VideoBench-macOS'
+
+
+def verify(app, team=None):
+    entries = list(app.rglob('*'))
+    require(not app.is_symlink() and all(not p.is_symlink() and (p.is_dir() or p.is_file()) for p in entries),
+            'Unexpected bundle object.')
+    require({p.relative_to(app).as_posix() for p in entries if p.is_file() and p.stat().st_mode & 0o111}
+            == EXECUTABLES, 'Review new executable code before signing.')
+    for item in EXECUTABLES:
+        run('/usr/bin/lipo', app/item, '-verify_arch', *ARCHES)
+    for name, identifier in [*NESTED.items(), ('', IDENTIFIER)]:
+        target = app/name
+        run('/usr/bin/codesign', '--verify', '--strict', '--all-architectures', *([] if name else ['--deep']), target)
+        for arch in ARCHES:
+            claims = subprocess.check_output(['/usr/bin/codesign', '-d', '--arch', arch, '--entitlements', '-', target],
+                                              stderr=subprocess.DEVNULL)
+            require(not claims or not plistlib.loads(claims), 'Review changed entitlements before release.')
+            details = read('/usr/bin/codesign', '-d', '--arch', arch, '-vvv', target)
+            if team is None:
+                require('Signature=adhoc' in details, 'Expected original local build as input.')
+            else:
+                lines = details.splitlines()
+                require('Identifier=' + identifier in lines and 'TeamIdentifier=' + team in lines and
+                        'Authority=Developer ID Application:' in details and re.search(r'(?m)^Timestamp=.+', details)
+                        and re.search(r'flags=0x[0-9a-f]+\([^)]*\bruntime\b', details)
+                        and 'Signature=adhoc' not in lines, f'Invalid distribution signature on {name or BUNDLE} {arch}.')
+    return {p.relative_to(app).as_posix():sha256(p.read_bytes()).hexdigest() for p in entries if p.is_file()}
+
+
+def pack(app, destination):
+    run('/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', app, destination)
+
+
+def sign_and_submit(args, app, name, original, team):
+    root = app.parent
+    require(not (HERE / '.git').exists() and not any((p/'.git').exists() for p in HERE.parents),
+            'Use a private working directory outside source control for submission receipts.')
+    work = Path(tempfile.mkdtemp(prefix='notary-',dir=HERE))
+    print('Private submission receipts', work, flush=True)
+    # root and work remain private (0700). New signature files in the
+    # distributable bundle must be readable when another account opens it.
+    os.umask(0o022)
+    sign = ['/usr/bin/codesign', '--force', '--sign', args.identity_sha1,
+            '--timestamp', '--options', 'runtime']
+    for nested, identifier in NESTED.items():
+        run(*sign, '--identifier', identifier, app/nested)
+    run(*sign, app)
+    signed = verify(app, team)
+    def unchanged(files):
+        return {k:v for k,v in files.items() if k not in EXECUTABLES
+                and not k.startswith('Contents/_CodeSignature/')}
+    require(unchanged(original) == unchanged(signed), 'Resources changed while signing.')
+    submission = root/'submit-only.zip'
+    pack(app, submission)
+    profile = ['--keychain-profile', args.notary_profile]
+    with (work/'response.json').open('xb') as f:
+        result = subprocess.run(['/usr/bin/xcrun','notarytool','submit',submission,*profile,
+                                 '--wait','--no-progress','--output-format','json'],
+                                stdin=subprocess.DEVNULL, stdout=f)
+    reply = json.loads((work/'response.json').read_bytes())
+    job = str(uuid.UUID(reply['id']))
+    log = work/'notary-log.json'
+    run('/usr/bin/xcrun','notarytool','log',job,*profile,log)
+    report = json.loads(log.read_bytes())
+    require(result.returncode == 0 and reply.get('status') == report.get('status') == 'Accepted'
+            and str(uuid.UUID(report['jobId'])) == job, 'Notary submission was not accepted. Inspect the private log.')
+    if report.get('issues'):
+        print('Review Apple warnings in', log, 'before distribution.')
+    run('/usr/bin/xcrun','stapler','staple',app)
+    run('/usr/bin/xcrun','stapler','validate',app)
+    stapled = verify(app, team)
+    for path, digest in signed.items():
+        require(stapled.get(path) == digest, 'Unexpected content change after stapling.')
+    # A ZIP itself cannot be stapled. Repack the ticket-bearing app and
+    # verify the exact round-trip before making any release output visible.
+    archive = root/(name + '.zip')
+    pack(app, archive)
+    unpack = root/'roundtrip'
+    run('/usr/bin/ditto','-x','-k',archive,unpack)
+    require(list(unpack.iterdir()) == [unpack/BUNDLE], 'Unexpected final archive layout.')
+    require(verify(unpack/BUNDLE, team) == stapled, 'Different content after ZIP extraction.')
+    for path in [unpack/BUNDLE, *(unpack/BUNDLE).rglob('*')]:
+        permissions = stat.S_IMODE(path.stat().st_mode)
+        needed = 0o555 if path.is_dir() or permissions & 0o111 else 0o444
+        require(permissions & needed == needed and not permissions & 0o7022, 'Review permissions on ' + str(path))
+    run('/usr/bin/xcrun','stapler','validate',unpack/BUNDLE)
+    run('/usr/bin/syspolicy_check','distribution',unpack/BUNDLE)
+    deliver = root/'checked'
+    deliver.mkdir(mode=0o700)
+    archive = archive.rename(deliver/archive.name)
+    digest = sha256(archive.read_bytes()).hexdigest()
+    (deliver/'VideoBench-macOS.zip.sha256').write_text(f'{digest}  {archive.name}\n')
+    info = plistlib.loads((unpack/BUNDLE/'Contents/Info.plist').read_bytes())
+    (work/'receipt.json').write_text(json.dumps(dict(commit=args.commit, source_sha256=args.sha256,
+        submission=job, archive=archive.name, size=archive.stat().st_size, sha256=digest,
+        version=info['CFBundleShortVersionString'], build=info['CFBundleVersion'],
+        minimum_macos=info['LSMinimumSystemVersion'], architectures=ARCHES),indent=2)+'\n')
+    output = deliver.rename(work/'checked')
+    print('Validated release', output/archive.name, 'SHA-256', digest)
+    print('Check Gatekeeper and the checksum again on the downloaded release.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--detect',action='store_true',help='Check only local tools and identity availability.')
+    mode.add_argument('--dry-run',action='store_true',help='Default. Verify the local archive without signing or uploading.')
+    mode.add_argument('--sign-and-submit',action='store_true',help='Sign a private copy and submit to Apple for notarization.')
+    parser.add_argument('zip',nargs='?',type=Path)
+    parser.add_argument('--sha256',help='Reviewed SHA-256 of the original local ZIP.')
+    parser.add_argument('--commit',help='Full reviewed player commit.')
+    parser.add_argument('--identity-sha1',help='Public fingerprint of an existing Developer ID Application identity.')
+    parser.add_argument('--notary-profile',help='Existing notarytool Keychain profile name only.')
+    args = parser.parse_args()
+    require(sys.platform == 'darwin', 'Requires macOS.')
+    os.umask(0o077)
+    os.environ['TMPDIR'] = str(HERE)
+    os.environ['PATH'] = '/usr/bin:/bin:/usr/sbin:/sbin'
+    if args.detect:
+        detect()
+        return
+    require(args.sign_and_submit or not (args.notary_profile or args.identity_sha1),
+            'Signing options require --sign-and-submit.')
+    require(args.zip and re.fullmatch('[0-9a-f]{64}',args.sha256 or '') and
+            re.fullmatch('[0-9a-f]{40}',args.commit or ''), 'Supply the reviewed ZIP, --sha256 and --commit.')
+    if args.sign_and_submit:
+        identities = detect()
+        require(os.geteuid() != 0, 'Run in the signing account without sudo.')
+        args.identity_sha1 = (args.identity_sha1 or '').upper()
+        require(args.identity_sha1 in identities, 'Select an existing valid Developer ID Application certificate fingerprint.')
+        require(args.notary_profile and not args.notary_profile.startswith('-') and args.notary_profile.isprintable(),
+                'Supply an existing --notary-profile label.')
+    with tempfile.TemporaryDirectory(prefix='private-sign-', dir=HERE) as tmp:
+        app, name = stage(args, Path(tmp))
+        original = verify(app)
+        print('Verified local bundle and both architectures. Ad hoc input is private only.')
+        if not args.sign_and_submit:
+            print('Dry run complete. No signing, upload, Keychain edits or release archive.')
+            return
+        sign_and_submit(args, app, name, original, identities[args.identity_sha1])
+
+
+if __name__ == '__main__':
+    main()

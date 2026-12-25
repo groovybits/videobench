@@ -2,6 +2,7 @@
 """Read-only post-release check. Use an approved VideoBench checkout and exact commit."""
 import argparse
 from hashlib import sha256
+from html.parser import HTMLParser
 import io
 import json
 import os
@@ -128,6 +129,62 @@ def check_tag(repo, tag, expected, get):
     return expected
 
 
+class DownloadLinks(HTMLParser):
+    """Collect only navigation and links in the actual homepage download section."""
+    def __init__(self):
+        super().__init__()
+        self.depth = self.count = 0
+        self.nav = False
+        self.links = set()
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "section":
+            if values.get("id") == "downloads":
+                self.count += 1
+                self.depth += 1
+            elif self.depth:
+                self.depth += 1
+        if tag == "a":
+            href = values.get("href", "")
+            if self.depth:
+                self.links.add(href)
+            elif href == "#downloads":
+                self.nav = True
+
+    def handle_endtag(self, tag):
+        if tag == "section" and self.depth:
+            self.depth -= 1
+
+
+def check_downloads(spec, get, public_mac=False):
+    html = DownloadLinks()
+    html.feed(get(WEB + "lab/").decode("utf-8"))
+    html.close()
+    require(html.count == 1 and html.nav and html.depth == 0, "missing or ambiguous homepage Downloads section")
+    repo = "https://github.com/groovybits/"
+    tag = spec["tag"]
+    source = repo + "videobench/blob/" + tag + "/"
+    release = repo + "videobench/releases/download/" + tag + "/"
+    required = {"/lab/videobench/", "/lab/videobench/#shelf", repo + "homebrew-ensomnia",
+                source + "compose.registry.yaml", source + "INSTALL.md",
+                release + "VideoBench-" + spec["version"] + ".zip"}
+    required.update(repo + name + "/releases/tag/" + tag for name in repositories(spec["version"]).values())
+    required.update("https://crates.io/crates/" + spec["components"][key]["crate"] for key in ("core", "filter"))
+    required.update(source + "INSTALL.md#" + fragment for fragment in (
+        "run-the-player-in-a-container", "add-command-line-analysis", "optional-offline-tapedeck-storage"))
+    if public_mac:
+        required.add(release + "VideoBench-macOS.zip")
+    else:
+        required.add(source + "INSTALL.md#build-the-mac-app")
+    binary = {link for link in html.links if link.split("?")[0].endswith("VideoBench-macOS.zip")}
+    require(binary == ({release + "VideoBench-macOS.zip"} if public_mac else set()),
+            "Mac download does not match verified distribution mode")
+    missing = required - html.links
+    require(not missing, "missing Downloads links " + ", ".join(sorted(missing)))
+    return f"{len(required)} current destinations"
+
+
 def check_release(spec, raw, get, release_files=None):
     release = json.loads(get(API + "videobench/releases/tags/" + spec["tag"]))
     require(release["draft"] is False and release["prerelease"] is (spec["stage"] != "stable")
@@ -137,12 +194,15 @@ def check_release(spec, raw, get, release_files=None):
     names = {"suite.json", "compose.registry.yaml", "VideoBench-" + spec["version"] + ".zip", "SHA256SUMS"}
     require(len(assets) == len(release["assets"]) and names <= assets.keys(), "missing or duplicate release assets")
     require(assets["suite.json"]["digest"] == "sha256:" + digest(raw), "release manifest digest differs")
+    require(("VideoBench-macOS.zip" in assets) == bool(release_files),
+            "Mac release asset requires the downloaded archive, checksum and Developer ID verification")
     if release_files:
-        for filename in ("SHA256SUMS", "VideoBench-macOS.zip"):
+        checksum = "VideoBench-macOS.zip.sha256" if "VideoBench-macOS.zip.sha256" in assets else "SHA256SUMS"
+        for filename in (checksum, "VideoBench-macOS.zip"):
             local = (release_files / filename).read_bytes()
             require(assets[filename]["digest"] == "sha256:" + digest(local),
                     "public digest differs for " + filename)
-        sums = (release_files / "SHA256SUMS").read_text().splitlines()
+        sums = (release_files / checksum).read_text().splitlines()
         lines = [line.split()[0] for line in sums if len(line.split()) == 2
                  and line.split()[1] == "VideoBench-macOS.zip"]
         require(lines == [assets["VideoBench-macOS.zip"]["digest"].removeprefix("sha256:")],
@@ -319,9 +379,10 @@ def audit(args, get=read_public):
         if args.team_id:
             check("signed Mac app", check_signature, args.app, args.team_id)
         else:
-            print("Source tap scope. Public cask signing and ZIP not checked.")
+            print("Source distribution only. No public signed Mac package verified.")
         for key in ("core", "filter"):
             check("Cargo " + repositories(spec["version"])[key], check_crate, components[key], get)
+        check("homepage Downloads", check_downloads, spec, get, bool(args.team_id))
         check("public player", check_host, files, get)
     if failures:
         print("INCOMPLETE", ", ".join(failures))
@@ -338,7 +399,7 @@ def main():
     parser.add_argument("--site-manifest", required=True, type=Path, help="reviewed lab path-to-SHA256 JSON")
     parser.add_argument("--stage", required=True, type=Path, help="reviewed Labs stage/lab with original assets")
     parser.add_argument("--team-id", help="also require this Developer ID team and a notarized installed app")
-    parser.add_argument("--release-files", type=Path, help="downloaded VideoBench-macOS.zip and SHA256SUMS")
+    parser.add_argument("--release-files", type=Path, help="downloaded VideoBench-macOS.zip and its published checksum file")
     parser.add_argument("--desktop-build", required=True, help="expected CFBundleVersion")
     parser.add_argument("--app", type=Path, default=Path("/Applications/VideoBench.app"))
     parser.add_argument("--brew-prefix", type=Path, required=True)
@@ -348,7 +409,7 @@ def main():
     try:
         args = parser.parse_args()
         if bool(args.team_id) != bool(args.release_files) or (args.team_id and args.local_only):
-            parser.error("a cask check requires --team-id and --release-files on a full run")
+            parser.error("public Mac distribution requires --team-id and --release-files on a full run")
         return audit(args)
     except Exception as exc:
         print("INCOMPLETE release input", type(exc).__name__, str(exc)[:500], file=sys.stderr)

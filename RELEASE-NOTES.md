@@ -1,6 +1,6 @@
 # Ensomnia Labs Perception Studio 0.7.0
 
-**Available now** · [Open VideoBench](https://ensomnia.net/lab/videobench/) or install Mac build 23.0. The player, FrameAlign, FFmpeg PHAlign and TapeDeck share version 0.7.0.
+**Available now** · [Open VideoBench](https://ensomnia.net/lab/videobench/) or visit [Downloads](https://ensomnia.net/lab/#downloads) for the suite, tools and Mac build instructions. The player, FrameAlign, FFmpeg PHAlign and TapeDeck share version 0.7.0.
 
 The [Homebrew tap](https://github.com/groovybits/homebrew-ensomnia) and both Rust packages are updated. The versioned container supports Linux on ARM64 and AMD64. Use the attached checksums to verify the source archive, Compose file and version manifest.
 

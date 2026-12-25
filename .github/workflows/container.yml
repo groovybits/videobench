@@ -19,6 +19,7 @@ on:
       - 'tools/worker-panel/**'
       - 'tools/*deploy_zip.py'
       - 'tools/*suite*.py'
+      - 'tools/*release_sync.py'
       - 'tests/queue/**'
       - 'tests/ui/presentation-race.cjs'
       - '.github/workflows/container.yml'

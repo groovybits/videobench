@@ -203,6 +203,8 @@ Beta 1 included file recovery and optional audio evidence. Beta 2 added [percept
 
 ### Check the installed and published versions
 
+Keep [Downloads](https://ensomnia.net/lab/#downloads) current on every player and suite update. Link it from release notes. Label each install channel with its actual version. Follow [Developer ID packaging](tools/DEVELOPER-ID.md) before listing the Mac binary.
+
 Apply the [release checklist](tools/RELEASE-SYNC.md) at every milestone. Generate the [Homebrew recipes](https://github.com/groovybits/homebrew-ensomnia/blob/main/RELEASING.md) from the approved suite manifest. Test both commands and the [recorded handoff](examples/README.md). Keep the stock FFmpeg command available. Verify the matching crates.io archives, four tags, website and installed app before reporting that the set is synchronized. A missing signed desktop package must be called out separately.
 
 ### Beta 3 to stable
