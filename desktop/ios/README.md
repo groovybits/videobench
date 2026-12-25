@@ -26,7 +26,7 @@ node desktop/ios/tests/library.cjs
 
 The first command validates the project syntax, stages the player, checks the shared manifest and type-checks the Swift sources. It reports a Mac Catalyst fallback when the iPhoneOS SDK is missing. The second uses Playwright with WebKit installed and a loopback server. It tests the phone-only message interface with simulated replies, including free-form questions, optional automatic summaries, cancellation and rejection of unsupported numbers in a synthetic MPEG-TS scan. These checks do not establish a signed iOS build or on-device Apple inference.
 
-The library check uses the Swift listener on macOS, Playwright WebKit and an FFmpeg-generated MP4. It saves a tape, closes the browser and server, restarts both and checks the recording and cue. It also checks a separate profile, a busy port, invalid settings and expired URLs. Repeat the save, quit and reopen steps on a physical device before relying on this pilot.
+The library check uses the Swift listener on macOS, Playwright WebKit and an FFmpeg-generated MP4. It saves a tape, closes the browser and server, restarts both and checks the recording and cue. It also checks a separate profile, a busy port, invalid settings and expired URLs. The simulator check also opens the native share sheet.
 
 ## Simulator smoke test
 
@@ -36,7 +36,7 @@ Pull requests that change `desktop/ios/` or [the simulator workflow](../../.gith
 /usr/bin/python3 -IB desktop/ios/tests/simulator.py
 ```
 
-The script builds the unsigned Debug app once and creates a fresh simulator for each device family. It loads the bundled synthetic Pulse MP4 into deck A, saves a tape through the player controls, terminates the app and relaunches it. Each device must load the saved tape, restore its filename and 0.5-second cue, and return every original byte. The test then imports the second Pulse clip into deck B, analyzes a 1.5-second excerpt and taps **Save CSV**. It checks that the system share sheet appears and that the file contains the reported number of matched pairs with consistent timestamp differences. The script removes its own simulators after each run.
+By default the script builds the unsigned Debug app once and creates a fresh simulator for each device family. CI runs the same script in parallel with `--family iPhone` and `--family iPad` so a startup delay on one runner cannot block the other. It loads the bundled synthetic Pulse MP4 into deck A, saves a tape through the player controls, terminates the app and relaunches it. Each device must load the saved tape, restore its filename and 0.5-second cue, and return every original byte. The test then imports the second Pulse clip into deck B, analyzes a 1.5-second excerpt and taps **Save CSV**. It checks that the system share sheet appears and that the file contains the reported number of matched pairs with consistent timestamp differences. The script removes its own simulators after each run.
 
 Only a Debug simulator build with `STUDIO_SIMULATOR_SMOKE` includes the two fixed test actions. The test supplies local files to the player’s file inputs and stops at the share sheet. It does not exercise the system file picker, a destination app, physical hardware, Apple Intelligence, signing or distribution.
 
