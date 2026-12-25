@@ -19,6 +19,9 @@ run(async ({p, click, text}) => {
     assert.equal(await panel.getAttribute('aria-labelledby'),'tab-'+tab);
     if (tab==='gsi' && await panel.locator('#gi-idle').isVisible()) {
       assert(await panel.locator('#gi-idle-models').isEnabled());
+    } else if (tab==='gsi' && await panel.locator('#gi-model').inputValue()==='writing-tools') {
+      assert(await panel.locator('#apple-select').isVisible());
+      assert(await panel.locator('#apple-chat').isEnabled());
     } else if (tab==='gsi') {
       assert(await panel.locator('#gsi-question').isVisible());
       assert(await panel.locator('#gi-read').isEnabled());

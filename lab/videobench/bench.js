@@ -1,14 +1,14 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio069';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio0613';
 import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
-import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio069';
+import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0611';
 import { mountPreview, prepareActivity } from './preview.js?v=studio0612';
-import { mountRatings, mountBlindReview, mountDelivery, savedPreview, ratingExchange } from './ratings.js?v=studio0612';
+import { mountRatings, mountBlindReview, mountDelivery, savedPreview, ratingExchange } from './ratings.js?v=studio0613';
 import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio0612';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0612';
@@ -1862,10 +1862,19 @@ $('model-routes').hidden=!!(pairedService || localService);
 const nativeWriter=!!(desktop || nativeNotes);
 // A browser cannot probe the system Writing Tools menu. Show its text
 // handoff on Apple platforms, independently of native model availability.
-const appleWeb=!nativeWriter && (/iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.platform));
-$('apple-idle').hidden=!appleWeb;
 const browserWriter=typeof globalThis.LanguageModel?.availability==='function' &&
     typeof globalThis.LanguageModel?.create==='function';
+const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Mac/.test(navigator.platform) && navigator.maxTouchPoints>1);
+const appleWeb=!nativeWriter && (appleMobile || /Mac/.test(navigator.platform));
+if (appleWeb) {
+    const menu=$('gi-model');
+    const tools=new Option('Apple Intelligence · Writing Tools','writing-tools');
+    tools.label='Apple Intelligence';
+    menu.add(tools,1);
+    if (appleMobile && !browserWriter && menu.value==='standard') menu.value='writing-tools';
+}
+$('apple-idle').hidden=!appleWeb;
 const writerOption=$('gi-model').querySelector('option[value="local"]');
 if(!nativeWriter && !browserWriter) {
     writerOption.hidden=writerOption.disabled=true;
@@ -2284,7 +2293,7 @@ function mountWritingTools() {
         editor.hidden=true;
         text.value=message.textContent='';
         select.setAttribute('aria-expanded','false');
-        select.textContent='Select for Writing Tools';
+        select.textContent='Select report text';
     }
     function highlight() {
         text.focus();
@@ -2317,14 +2326,23 @@ function mountWritingTools() {
     };
     text.oninput=()=>{++revision;message.textContent='Only this copy has changed. Done closes it without saving.';};
     $('apple-done').onclick=()=>{reset();select.focus();};
+    $('apple-chat').onclick=()=>{
+        const menu=$('gi-model');
+        menu.value='standard';
+        menu.dispatchEvent(new Event('change'));
+        $('gsi-question').focus();
+    };
     return (newReport=false)=>{
-        if (newReport) { reset(); panel.open=false; }
+        const primary=$('gi-model').value==='writing-tools';
+        if (newReport) reset();
+        if (primary || newReport) panel.open=primary;
+        $('apple-chat').hidden=!primary;
         panel.hidden=!appleWeb || $('gi-review').hidden;
         if (!panel.hidden) {
             const missing=!reportFacts(readings());
             select.disabled=missing;
             $('apple-how').textContent=missing?'No measured text yet. Inspect a tape to create a report.':
-                'Tap the selected report, then choose Writing Tools → Summarize in the system menu.';
+                'Tap the selected text and choose Writing Tools → Summarize. The system menu appears on supported devices with Apple Intelligence enabled.';
         }
     };
 }
@@ -2690,7 +2708,7 @@ function updateComposer() {
     const field=$('gsi-question'), button=$('gi-read');
     const mode=$('gi-model').value, search=mode==='tinybert' || mode==='paired';
     const typed=!!field.value.trim() && mode!=='paired';
-    const canAsk=!search && !$('gi-review').hidden && !guideJob;
+    const canAsk=!search && mode!=='writing-tools' && !$('gi-review').hidden && !guideJob;
     $('gi-start').hidden=!canAsk || typed;
     questionContext(canAsk?field.value.trim():'');
     button.textContent=guideJob?'Working…':search?'Find notes':typed?'Send':'Summarize';
@@ -2698,7 +2716,7 @@ function updateComposer() {
 }
 async function askReport(event) {
     const button=$('gi-read'), field=$('gsi-question');
-    if (!event.isTrusted || guideJob || button.disabled) return;
+    if (!event.isTrusted || guideJob || button.disabled || $('gi-model').value==='writing-tools') return;
     if(writerMode($('gi-model').value) && !promptPreferences()) {
         $('prompt-settings').open=true;
         updatePromptPreview();
@@ -2757,13 +2775,24 @@ let previousMode;
 function guideMode() {
     const mode=$('gi-model').value, writing=writerMode(mode), pairedText=mode==='paired-text';
     const route=$('answer-route');
+    const previousModeWasTools=previousMode==='writing-tools';
     previousMode=mode;
+    const systemTools=mode==='writing-tools';
+    // Put the handoff above past answers. Never present system selection
+    // as a chat response, send a question or discard a draft on a switch.
+    const panel=$('apple-tools');
+    if (systemTools) $('gi-turns').before(panel);
+    else if (previousModeWasTools) {
+        panel.open=false;
+        $('external-review').before(panel);
+    }
+    $('gi-chat').hidden=systemTools;
     refreshWritingTools();
-    route.hidden=writing || mode==='paired';
+    route.hidden=systemTools || writing || mode==='paired';
     if(!route.hidden) {
         route.textContent=mode==='tinybert'?'TinyBERT searches notes only. Choose Measurements for a summary or Models to connect a writer.':
             nativeWriter?'Measured answers only. Check Models for Apple Intelligence or Ollama.':
-            appleWeb?'Answers use measurements. Choose Models for a writer or open Apple Writing Tools below.':
+            appleWeb?'For a summary with Apple Intelligence, choose Writing Tools in the Model menu.':
             'Measured answers only. Open Models for a writer.';
     }
     $('gi-local-controls').hidden=$('prompt-settings').hidden=!writing;
@@ -4547,7 +4576,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         $('gaps').append(item);
     }
     show('results', true);
-    $('download').disabled = !pairs.length;
+    $('download').disabled = $('share-report').hidden = !pairs.length;
     const afterGap = demo ? pairs.findIndex(p => p.reference >= 10) : 0;
     signals.show(result, i => { player.stop(); visit(i); });
     visit(afterGap);

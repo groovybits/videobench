@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 0.6.13 · Perception Studio 0.6.0
+
+* On iPhone, **Apple Intelligence · Writing Tools** is back in the **Model** menu. Tap **Select report text**, then use **Writing Tools → Summarize** on the selected text. A ready in-app writer still takes priority. Switching keeps your question.
+* Choose **Report → Save CSV** and [create a post](https://ensomnia.net/lab/share/). Save a PNG of the matched picture clocks or copy a link to the readings. The chart works without uploading footage.
+
 ## VideoBench 0.6.12 · Perception Studio 0.6.0
 
 * Open Graphs to inspect one or two measurements. Zoom in on a dip and step through its neighbors. A timed VMAF report follows the preview only when both picture times agree. Gaps stay unscored.

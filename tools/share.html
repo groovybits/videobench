@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-Ej4+mPVzoNdQMuE0BBZHOmn2FUO3VC95ICn4YagtXQU='; style-src 'sha256-9u7EedO4ehUk9xyEnMlm33iFmAOgdRhk+BosEKLvUtY='">
+<title>Share a comparison · VideoBench · Ensomnia Labs</title>
+<meta name="description" content="Turn a VideoBench CSV into a picture timing chart, a PNG and a post you can share. Try the built-in example. Your video stays on your device.">
+<link rel="canonical" href="https://ensomnia.net/lab/share/">
+<meta name="theme-color" content="#081316">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ensomnia Labs">
+<meta property="og:title" content="VideoBench · Compare picture timing">
+<meta property="og:description" content="See how two picture clocks line up. Make a chart from your own matched pairs or try the Quick test card.">
+<meta property="og:url" content="https://ensomnia.net/lab/share/">
+<meta property="og:image" content="https://ensomnia.net/lab/videobench-preview-v4.jpg">
+<meta property="og:image:alt" content="VideoBench by Ensomnia Labs">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="VideoBench · Compare picture timing">
+<meta name="twitter:description" content="Chart a comparison on your device and share the results.">
+<meta name="twitter:image" content="https://ensomnia.net/lab/videobench-preview-v4.jpg">
+<style>
+:root{color-scheme:dark;--line:#2b4145;--muted:#a4bbbe;--mint:#77f2c4;--ink:#081316;--paper:#edf8f6;--amber:#ffd18c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(ellipse at 20% 0%,#10292b,transparent 62%),var(--ink);min-height:100vh;color:var(--paper);font:16px/1.5 system-ui,sans-serif}
+main{width:min(1170px,92%);margin:auto;padding:28px 0 44px}
+header,.row,.brand,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{padding-bottom:20px;border-bottom:1px solid var(--line)}
+.brand{font-weight:700;letter-spacing:-.02em;color:var(--mint)}
+.brand span{color:#799399}
+.kicker{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--mint)}
+h1{font-size:clamp(32px,4.4vw,54px);letter-spacing:-.055em;line-height:1.12;margin:32px 0 10px}
+h2{font-size:20px;letter-spacing:-.025em;margin:0}
+p{margin:0 0 12px;color:var(--muted)}
+b,strong{color:var(--paper)}
+button,.button,input,textarea{border-radius:9px;border:1px solid #3f595b;background:#17292c;color:inherit;font:inherit}
+button,.button{text-decoration:none;cursor:pointer;font-weight:650;font-size:15px;padding:10px 17px;display:inline-flex;justify-content:center;align-items:center;gap:9px;min-height:45px;text-decoration:none}
+.primary{color:#05221e;background:var(--mint);border-color:var(--mint)}
+button:hover,.button:hover{border-color:var(--mint);filter:brightness(1.1)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible,.file:focus-within{outline:3px solid #86d4ff;outline-offset:4px}
+#source{margin:22px 0 26px}
+.file{position:relative}
+#csv{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+#result{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);gap:clamp(22px,3vw,44px);align-items:start}
+#result.shared{display:block;max-width:850px;margin:24px auto}
+canvas{width:100%;height:auto;display:block;border-radius:14px;border:1px solid #335558;margin:12px 0 18px}
+#preview{min-width:0}
+#editor{padding:21px;background:#0f2024;border:1px solid var(--line);border-radius:14px;min-width:0}
+input[type=url],textarea{padding:12px;width:100%;background:#071418;line-height:1.45;display:block;margin:8px 0}
+textarea{resize:vertical;min-height:120px;overflow-wrap:anywhere}
+input[type=checkbox]{accent-color:var(--mint);width:18px;height:18px;flex:none;margin:0}
+.check{display:flex;align-items:center;gap:9px;margin:12px 0}
+small,.fine{font-size:14px;color:var(--muted);display:block;line-height:1.5}
+#options{padding:14px 0 4px;border-top:1px solid var(--line);margin:18px 0 14px}
+#copyPost{width:100%;margin-bottom:9px}
+#status,#feedback{color:var(--mint);font-weight:600;margin-top:10px}
+#status:empty,#feedback:empty{margin:0}
+#error,#warnings,#mediaError{color:var(--amber);font-weight:600}
+#error{padding:16px;border-left:3px solid var(--amber);background:#2b251d}
+#summary{color:#cee0e3}
+#fallback{max-width:760px}
+#readonly{margin:15px 0}
+footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
+@media(max-width:810px){
+  #result{display:block}
+  #editor{margin-top:24px}
+  main{padding-top:18px}
+  h1{margin-top:22px}
+}
+@media(max-width:480px){
+  header .kicker{display:none}
+  #editor{padding:15px}
+  button,.button{padding:10px 12px;font-size:14px}
+  .actions{gap:8px}
+  .actions>*{flex:1}
+  #source .fine{flex-basis:100%}
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 34 30" width="34" height="30" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M1 9h7l5 17L21 4l5 17h7M1 16h6m20-3h6"/></svg>
+      <a class="brand" href="https://ensomnia.net/lab/">Ensomnia Labs</a> <span>/</span> <a class="brand" href="https://ensomnia.net/lab/videobench/">VideoBench</a>
+    </div>
+    <span class="kicker">On this device</span>
+  </header>
+  <h1>Share a comparison</h1>
+  <noscript>Enable JavaScript to build the card on this device.</noscript>
+  <div id="source" hidden>
+    <p>Choose a file from <b>VideoBench → Report → Save CSV</b>. Your file stays on this device.</p>
+    <div class="actions">
+      <label class="file button primary">Choose CSV<input id="csv" type="file" accept=".csv,text/csv" aria-label="Choose CSV"></label>
+      <button id="example">Try example</button>
+      <span class="fine">Up to 8 MiB · 16,000 pairs</span>
+    </div>
+  </div>
+  <div id="readonly" hidden>
+    <p><b>Read-only result.</b> Anyone can edit these figures in a link. Check the original report before relying on them.</p>
+    <button id="start">Make your own card</button>
+  </div>
+  <p role="alert" id="error" hidden></p>
+  <div id="result" hidden>
+    <section id="preview" aria-label="Result card">
+      <div class="row"><h2 id="name"></h2><span class="kicker">PNG · 1200 × 675</span></div>
+      <canvas id="card" width="1200" height="675" role="img" aria-label="Clock differences by matched preview pair" aria-describedby="summary warnings"></canvas>
+      <p id="summary"></p>
+      <p id="warnings" hidden></p>
+      <div class="actions">
+        <a id="download" class="button primary" download="videobench-comparison.png">Download PNG</a>
+        <button id="copyLink">Copy result link</button>
+      </div>
+      <p id="status" role="status"></p>
+      <p class="fine">The link contains the pair count, clock range, chart values and flags. Anyone with it can view or change the numbers. The image and link omit your caption, media and filenames.</p>
+    </section>
+    <section id="editor" hidden aria-label="Compose a post">
+      <h2><label for="post">Edit your post</label></h2>
+      <textarea id="post" rows="6" maxlength="5000" autocomplete="off" spellcheck="false"></textarea>
+      <div id="options">
+        <label class="check"><input type="checkbox" id="includeResult"> Include the result link</label>
+        <label class="check"><input type="checkbox" id="recreate"> Add steps to repeat in VideoBench</label>
+      </div>
+      <label for="media"><b>Media link</b> · optional</label>
+      <input type="url" id="media" autocomplete="off" spellcheck="false" placeholder="https://…" aria-describedby="mediaHint mediaError">
+      <p id="mediaError" role="alert" hidden></p>
+      <p class="fine" id="mediaHint">Use a restricted HTTPS view link from Google Drive, S3, MinIO or your own service. This adds text to the post only. Forwarding a link may grant access. Keep signed URLs and keys private.</p>
+      <button class="primary" id="copyPost">Copy post</button>
+      <p id="feedback" role="status"></p>
+      <small>Review the text, paste it into your social app and attach the PNG if you like. You decide when to publish.</small>
+    </section>
+  </div>
+  <div id="fallback" hidden><label for="manual">Select and copy this text manually.</label><textarea id="manual" readonly rows="4"></textarea></div>
+  <footer class="fine">No account, upload or payment needed. Matched rows exclude unpaired pictures. The clocks include the chosen start times. A change alone cannot establish a dropped frame. If an app shortens a link, attach the PNG.</footer>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const maxBytes = 8 * 1024 * 1024;
+const maxPairs = 16000;
+const maxClock = 7 * 86400 * 1000000;
+const share = 'https://ensomnia.net/lab/share/';
+const player = 'https://ensomnia.net/lab/videobench/';
+// Quick test card, Report → Save CSV. First nine matched clocks agree.
+const example = {count:23, lo:-125000, hi:0, flags:0,
+    means:[...Array(9).fill(0), ...Array(14).fill(-125000)]};
+const header = 'a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db,a_capture_warning,b_capture_warning,a_truncated,b_truncated,seek_preview,identical_files,a_partial,b_partial';
+const scan = ',a_scan,a_source_index,a_source_pts,a_time_base,a_field,b_scan,b_source_index,b_source_pts,b_time_base,b_field';
+const picture = ',a_picture,b_picture';
+
+function check(ok) {
+    if (!ok) throw new Error('Invalid comparison');
+}
+function integer(s, min, max) {
+    check(/^(0|-?[1-9]\d{0,15})$/.test(s));
+    const n = Number(s);
+    check(Number.isSafeInteger(n) && n >= min && n <= max);
+    return n;
+}
+function validateScan([mode, index, pts, timeBase, field]) {
+    check(/^(off|(?:tff|bff)-(?:frame|field))$/.test(mode));
+    if (mode === 'off' && !index && !pts && !timeBase && !field) return;
+    integer(index, 0, Number.MAX_SAFE_INTEGER);
+    integer(pts, Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+    check(/^[1-9]\d{0,9}\/[1-9]\d{0,9}$/.test(timeBase) && /^(top|bottom)?$/.test(field));
+}
+// Parse only the unquoted export emitted by VideoBench's download().
+// Each bucket covers a contiguous run of pairs, independent of source time.
+function parseCSV(text) {
+    check(text.length <= maxBytes && !/[\0"\uFFFD]/.test(text));
+    const rows = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+    if (rows.at(-1) === '') rows.pop();
+    const first = rows.shift();
+    check([header, header+scan, header+picture, header+scan+picture].includes(first));
+    const hasScan = first.includes(scan);
+    const width = first.split(',').length;
+    const count = rows.length;
+    check(count > 0 && count <= maxPairs);
+    const groups = Math.min(count, 24);
+    let previous = [0,0,-1,-1], lo = Infinity, hi = -Infinity, flags = 0;
+    const sums = Array(groups).fill(0), sizes = Array(groups).fill(0);
+    rows.forEach((row, i) => {
+        check(row.length <= 2048 && !/[\x00-\x1f\x7f]/.test(row));
+        const cells = row.split(',');
+        check(cells.length === width);
+        const values = cells.slice(0,4).map((s, j) =>
+            integer(s, previous[j] + 1, j < 2 ? 1000000 : maxClock));
+        previous = values;
+        const delta = integer(cells[4], -maxClock, maxClock);
+        check(values[3]-values[2] === delta);
+        integer(cells[5], 0, 64);
+        check(/^(0|[1-9]\d{0,4})(\.\d{1,6})?$/.test(cells[6]) && Number(cells[6]) <= 65025);
+        check(Number(cells[6]) === 0 ? cells[7] === 'Inf' :
+            /^(0|[1-9]\d{0,2})(\.\d{1,4})?$/.test(cells[7]) && Number(cells[7]) <= 150);
+        for (let j=8; j<16; j++) flags |= integer(cells[j], 0, 1) << (j-8);
+        if (hasScan) {
+            validateScan(cells.slice(16,21));
+            validateScan(cells.slice(21,26));
+        }
+        lo = Math.min(lo, delta);
+        hi = Math.max(hi, delta);
+        const group = Math.floor(i * groups / count);
+        sums[group] += delta;
+        sizes[group]++;
+    });
+    return {count, lo, hi, flags, means:sums.map((sum,i) => Math.round(sum/sizes[i]))};
+}
+function resultLink({count, lo, hi, flags, means}) {
+    return share + '#v1.' + [count,lo,hi,flags,...means].join('.');
+}
+function readLink(fragment) {
+    check(fragment.length <= 420 && fragment.startsWith('#v1.'));
+    const [n,min,max,f,...bins] = fragment.slice(4).split('.');
+    const count = integer(n, 1, maxPairs);
+    const lo = integer(min, -maxClock, maxClock), hi = integer(max, lo, maxClock);
+    const flags = integer(f, 0, 255);
+    check(bins.length === Math.min(count,24));
+    const means = bins.map(s => integer(s, lo, hi));
+    if (count <= 24) check(Math.min(...means) === lo && Math.max(...means) === hi);
+    return {count, lo, hi, flags, means};
+}
+function warningLines(f) {
+    function decks(bit, label) {
+        return (f & (3 << bit)) ? label + ' ' + ['','A','B','A + B'][(f >> bit) & 3] : '';
+    }
+    return [
+        [decks(0,'Capture warning on'), decks(6,'Partial preview on'), f & 16 ? 'Seek preview' : ''],
+        [decks(2,'Truncated on'), f & 32 ? 'Identical files' : '']
+    ].map(parts => parts.filter(Boolean).join('  ·  ')).filter(Boolean);
+}
+const ms = us => (us > 0 ? '+' : '') + us/1000;
+const range = d => (d.lo === d.hi ? ms(d.lo) : ms(d.lo) + ' to ' + ms(d.hi)) + ' ms';
+const pairs = d => d.count + ' matched preview pair' + (d.count === 1 ? '' : 's');
+
+function paint(d) {
+    const c = $('card').getContext('2d');
+    const mint = '#7ff7c9', pale = '#e9f8f4', muted = '#acc3c7';
+    function label(text,x,y,size,color,maxWidth=1090,weight=600) {
+        c.fillStyle = color;
+        c.font = weight + ' ' + size + 'px system-ui, sans-serif';
+        c.fillText(text,x,y,maxWidth);
+    }
+    const bg = c.createLinearGradient(0,0,1200,675);
+    bg.addColorStop(0,'#143639');
+    bg.addColorStop(1,'#061216');
+    c.fillStyle = bg;
+    c.fillRect(0,0,1200,675);
+    c.fillStyle = mint;
+    for (let i=0;i<5;i++) c.fillRect(54+i*10,53-[13,25,38,25,13][i]/2,5,[13,25,38,25,13][i]);
+    label('Ensomnia Labs   /   VideoBench',119,64,30,mint);
+    label('PREVIEW   /   A + B',868,62,25,muted,280);
+    c.fillStyle = '#34565a';
+    c.fillRect(54,95,1090,2);
+    c.fillRect(447,129,2,105);
+    label(String(d.count),52,190,86,pale,355,700);
+    label('Matched preview pairs',55,233,29,muted,368);
+    label(range(d),495,187,64,pale,651,700);
+    label('Clock difference  ·  B minus A',497,233,29,muted);
+    const {lo,hi,means} = d;
+    const left = 60, right = 1138, top = 294, bottom = 454;
+    const x = i => means.length === 1 ? 600 : left+i*(right-left)/(means.length-1);
+    const y = v => lo === hi ? (top+bottom)/2 : top+(hi-v)*(bottom-top)/(hi-lo);
+    c.fillStyle = '#2a494d';
+    for (let i=0;i<=12;i++) c.fillRect(left+i*(right-left)/12,top,1.5,bottom-top);
+    for (let i=0;i<=4;i++) c.fillRect(left,top+i*(bottom-top)/4,right-left,1.5);
+    c.beginPath();
+    means.forEach((v,i) => c.lineTo(x(i),y(v)));
+    c.strokeStyle = mint;
+    c.lineJoin = 'round';
+    c.lineWidth = 6;
+    c.stroke();
+    const fill = c.createLinearGradient(0,top,0,bottom+16);
+    fill.addColorStop(0,'#6af6c343');
+    fill.addColorStop(1,'#6af6c303');
+    c.lineTo(x(means.length-1),bottom+12);
+    c.lineTo(x(0),bottom+12);
+    c.fillStyle = fill;
+    c.fill();
+    c.fillStyle = mint;
+    means.forEach((v,i) => {
+        c.beginPath();
+        c.arc(x(i),y(v),7,0,2*Math.PI);
+        c.fill();
+    });
+    label('First',55,505,25,muted);
+    c.textAlign = 'center';
+    label(d.count<=24 ? 'B minus A by matched pair' : 'Mean B minus A by group  ·  24 groups',600,505,26,pale,780);
+    c.textAlign = 'right';
+    label('Last',1145,505,25,muted);
+    c.textAlign = 'left';
+    c.fillStyle = '#34565a';
+    c.fillRect(54,534,1090,2);
+    const lines = warningLines(d.flags);
+    label('Unpaired pictures are excluded. Start times affect the clock difference.',54,lines.length ? 573 : 610,28,muted,1090,500);
+    lines.forEach((line,i) => label(line,54,612+i*38,30,'#ffd18c'));
+}
+
+let active = null, generation = 0, previousLinks = [];
+function clearFeedback() {
+    $('feedback').textContent = $('status').textContent = $('manual').value = '';
+    $('fallback').hidden = true;
+}
+function reset(readOnly) {
+    generation++;
+    active = null;
+    $('download').removeAttribute('href');
+    clearFeedback();
+    previousLinks = [];
+    $('post').value = $('media').value = $('csv').value = '';
+    $('includeResult').checked = $('recreate').checked = false;
+    $('source').hidden = readOnly;
+    $('readonly').hidden = !readOnly;
+    $('editor').hidden = readOnly;
+    $('result').classList.toggle('shared',readOnly);
+    $('result').hidden = $('error').hidden = $('mediaError').hidden = true;
+    $('copyPost').disabled = false;
+    return generation;
+}
+function fail(message) {
+    $('error').textContent = message;
+    $('error').hidden = false;
+    $('result').hidden = true;
+}
+function display(d, readOnly=false) {
+    active = d;
+    const demo = d === example;
+    $('name').textContent = readOnly ? 'Shared result' : demo ? 'Example · Quick test card' : 'Your comparison';
+    const summary = pairs(d) + '. B minus A clock range ' + range(d) + '.';
+    const warning = warningLines(d.flags).join(' · ');
+    $('summary').textContent = summary + (demo ? ' After pair 9, B shifts from 0 to -125 ms.' :
+        d.count <= 24 ? ' Each dot represents one pair.' : ' Each dot averages one of 24 consecutive groups.');
+    $('warnings').hidden = !warning;
+    $('warnings').textContent = warning;
+    if (!readOnly) {
+        $('post').value = (demo ? 'VideoBench Quick test card' : 'VideoBench comparison') + '\n' +
+            summary + ' Unpaired pictures excluded.' + (warning ? '\n'+warning : '');
+        $('recreate').checked = demo;
+        updatePost();
+    }
+    paint(d);
+    // Keep the download on a real, user-tapped link, including on mobile.
+    $('download').href = $('card').toDataURL('image/png');
+    $('result').hidden = false;
+}
+
+function route() {
+    const fragment = location.hash;
+    reset(Boolean(fragment));
+    if (!fragment) return display(example);
+    try {
+        display(readLink(fragment), true);
+    } catch {
+        $('readonly').hidden = true;
+        $('source').hidden = false;
+        fail('Invalid result link. Ask for a complete link or start with your own CSV.');
+    }
+}
+function clearHash() {
+    if (location.hash) history.replaceState(null, '', location.href.split('#')[0]);
+}
+function useExample() {
+    clearHash();
+    reset(false);
+    display(example);
+}
+$('example').onclick = $('start').onclick = useExample;
+$('csv').onchange = async () => {
+    const file = $('csv').files[0];
+    if (!file) return;
+    clearHash();
+    const version = reset(false);
+    if (file.size > maxBytes) return fail('File too large. Choose a paired CSV of 8 MiB or less.');
+    try {
+        const text = await file.text();
+        if (generation === version) display(parseCSV(text));
+    } catch {
+        if (generation === version) fail('Could not read this paired CSV. Export it again from Report → Save CSV with 1 to 16,000 matched pairs.');
+    }
+};
+
+// Treat the optional link as plain caption text. Never load or follow it.
+function viewLink(text) {
+    if (!text) return '';
+    check(text.length <= 2048 && /^https:\/\/[^/\\?#\s]+/i.test(text) &&
+        !/[\s\\<>"\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(text));
+    const url = new URL(text);
+    check(url.protocol === 'https:' && !url.username && !url.password && url.hostname);
+    for (const name of url.searchParams.keys()) {
+        check(!/^(x-amz-|x-goog-|awsaccesskeyid|googleaccessid)|signature|token|credential|password|secret|^(sig|key|api_key)$/i.test(name));
+    }
+    return text;
+}
+function updatePost() {
+    if (!active || $('editor').hidden) return;
+    clearFeedback();
+    const body = $('post').value.split('\n').filter(line=>!previousLinks.includes(line)).join('\n').trimEnd();
+    const links = [];
+    if ($('includeResult').checked) links.push('View the result ' + resultLink(active));
+    if ($('recreate').checked) links.push(active === example ?
+        'Try it in Test Signals → Quick test card → Run reel at ' + player + '#signals' :
+        'Load the same clips in A and B with the same starts, length and settings at ' + player);
+    try {
+        const link = viewLink($('media').value.trim());
+        if (link) links.push('View media ' + link);
+        $('mediaError').hidden = true;
+    } catch {
+        $('mediaError').textContent = 'Use an HTTPS view link without a login, token or signature.';
+        $('mediaError').hidden = false;
+    }
+    $('media').setAttribute('aria-invalid', String(!$('mediaError').hidden));
+    previousLinks = links;
+    $('post').value = [body,...links].filter(Boolean).join('\n');
+    $('copyPost').disabled = !$('mediaError').hidden || !$('post').value.trim();
+}
+$('media').oninput = $('includeResult').onchange = $('recreate').onchange = updatePost;
+$('post').oninput = () => {
+    clearFeedback();
+    $('copyPost').disabled = !$('mediaError').hidden || !$('post').value.trim();
+};
+async function copy(text, id, message) {
+    const version = generation;
+    clearFeedback();
+    try {
+        await navigator.clipboard.writeText(text);
+        if (generation === version) $(id).textContent = message;
+    } catch {
+        if (generation !== version) return;
+        $('manual').value = text;
+        $('fallback').hidden = false;
+        $('manual').focus();
+        $('manual').select();
+    }
+}
+$('copyLink').onclick = () => copy(resultLink(active), 'status', 'Result link copied.');
+$('copyPost').onclick = () => copy($('post').value, 'feedback', 'Post copied. Paste it into your social app.');
+window.addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>

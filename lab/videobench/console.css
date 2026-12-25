@@ -2283,3 +2283,10 @@ header nav a{white-space:nowrap}
  #graphs-view figcaption {gap:4px;font-size:.81rem}
  #graphs-view .gx-stats {font-size:.76rem}
 }
+
+#gi-review:has(#gi-model option[value="writing-tools"]:checked) #apple-tools>summary {display:none}
+#gi-review #apple-tools #apple-chat {background:transparent;color:var(--aqua);border:0;padding:4px 0;text-decoration:underline}
+#gi-review #apple-select {width:100%}
+#share-report {font:500 .85rem/1.5 system-ui;color:#274a43;margin:.5rem 0}
+#share-report a {color:#075545;text-decoration:underline}
+@media print {#share-report {display:none}}

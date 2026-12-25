@@ -508,7 +508,9 @@ export function mountModelSetup($) {
     const native=!!modelBridge(), chooser=$('gi-model');
     const local=chooser.querySelector('option[value="local"]');
     const question=$('gsi-question');
-    let untouched=chooser.value==='standard', selecting=false;
+    const handoff=chooser.querySelector('option[value="writing-tools"]');
+    const fallback=chooser.value==='writing-tools'?'writing-tools':'standard';
+    let untouched=chooser.value===fallback, selecting=false;
     function keepChoice() { if (!selecting) untouched=false; }
     function selectSource(value) {
         if (chooser.value===value) return;
@@ -530,12 +532,12 @@ export function mountModelSetup($) {
         local.hidden=local.disabled=!available;
         if (available) {
             if (!local.isConnected) chooser.add(local,0);
-            if (untouched && chooser.value==='standard' && !question.value && !question.readOnly &&
+            if (untouched && chooser.value===fallback && !question.value && !question.readOnly &&
                 $('gi-answer').hidden) selectSource('local');
         } else {
             if (selected) {
                 const draft=question.value;
-                selectSource('standard');
+                selectSource(fallback);
                 question.value=draft;
             }
             local.remove();
@@ -545,6 +547,7 @@ export function mountModelSetup($) {
         local.textContent='Apple Intelligence';
         panel.querySelector('summary').textContent=nativeNotes?'Apple Intelligence · Check this device':'Apple Intelligence and Ollama';
     }
+    if (handoff) $('apple-select').addEventListener('click',keepChoice,{once:true});
     $('model-help').textContent=native ?
         'Measured notes work without a model. Apple Intelligence can answer questions using measured facts on this device.' :
         'Measured notes work on this device. A supported built-in text model can answer questions about the report. Optional downloads may use several GB.';
@@ -579,7 +582,9 @@ export function mountModelSetup($) {
             }
             const model=globalThis.LanguageModel;
             if (typeof model?.availability!=='function' || typeof model.create!=='function') {
-                status.textContent='This browser cannot answer directly. Use Measurements for the recorded facts. The native app can use Apple Intelligence on supported devices.';
+                status.textContent=handoff?
+                    'This browser cannot answer directly. Use Measurements for a question or Apple Intelligence · Writing Tools to summarize selected text in the system menu.':
+                    'This browser cannot answer directly. Use Measurements for the recorded facts. The native app can use Apple Intelligence on supported devices.';
                 return;
             }
             const options=[modelOptions(),modelOptions(true)];
@@ -618,7 +623,8 @@ export function mountModelSetup($) {
             result.setAttribute('aria-busy','false');
             updateSource(ready);
             use.hidden=false;
-            use.textContent=ready?(native?'Use Apple Intelligence':'Use built-in model'):'Use measured notes';
+            use.textContent=ready?(native?'Use Apple Intelligence':'Use built-in model'):
+                fallback==='writing-tools'?'Use Apple Writing Tools':'Use measured notes';
             check.textContent='Check again';
             check.disabled=false;
             if (manual && panel.open && dialog.open) result.scrollIntoView({block:'nearest'});
@@ -626,8 +632,9 @@ export function mountModelSetup($) {
     }
     use.onclick=()=>{
         keepChoice();
-        selectSource(ready?'local':'standard');
-        action.textContent=ready?(native?'Apple Intelligence selected':'Built-in model selected'):'Measured notes selected';
+        selectSource(ready?'local':fallback);
+        action.textContent=ready?(native?'Apple Intelligence selected':'Built-in model selected'):
+            fallback==='writing-tools'?'Writing Tools selected':'Measured notes selected';
         status.textContent='Choose Done, then LLM AI 🧠.';
         result.scrollIntoView({block:'nearest'});
     };

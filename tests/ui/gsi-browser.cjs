@@ -81,17 +81,19 @@ async function test(url,type) {
             assert.equal(await page.evaluate(async()=>(await indexedDB.databases()).some(d=>d.name==='ensomnia-gsi-tinybert-v1')),false);
             requests.length=0;
         }
+        const initialSource=await q('gi-model').inputValue();
+        assert(['standard','writing-tools'].includes(initialSource));
         await install.click();
         await wait(/Saved in this browser/);
         console.log(type.name(),await q('gsi-download').textContent());
         assert.equal(requests.length,2);
-        assert.equal(await q('gi-model').inputValue(),'standard','Installing note search must not switch sources');
+        assert.equal(await q('gi-model').inputValue(),initialSource,'Installing note search must not switch sources');
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
         if(out) await page.screenshot({path:join(out,type.name()+'-setup.png')});
         loseGPU=type===chromium;
         await page.reload();
         await wait(/Saved in this browser/);
-        assert.equal(await q('gi-model').inputValue(),'standard','A cached search model is not a writer preference');
+        assert.equal(await q('gi-model').inputValue(),initialSource,'A cached search model is not a writer preference');
         if (!await q('options-view').isVisible()) await options();
         await install.click();
         assert.equal(await q('gi-model').inputValue(),'tinybert');

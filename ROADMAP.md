@@ -4,7 +4,7 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.6.12](CHANGELOG.md#videobench-0612--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+**[VideoBench 0.6.13](CHANGELOG.md#videobench-0613--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
 
 ## Road to 1.0.0
 
@@ -14,7 +14,7 @@ Start from each of the four GitHub project pages. A new reader should be able to
 
 ### Now to 0.7.0
 
-**Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.12 and the corresponding Mac source builds 22.12. The next suite milestone is 0.7.0.
+**Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.13 and the corresponding Mac source builds 22.13. The next suite milestone is 0.7.0.
 
 **What ships in 0.7.0** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
 
@@ -29,6 +29,8 @@ Start from each of the four GitHub project pages. A new reader should be able to
 **After this release** · Check frame correspondence on fixed maps, then work on adaptive delivery in 0.8.0. The full [encoding plan](ENCODER-PLAN.md) covers options by topic.
 
 ### Available now
+
+**0.6.13** restores Apple Intelligence in the iPhone web menu through Writing Tools. [Create a post](https://ensomnia.net/lab/share/) from a matched-pairs CSV and share the clock chart as a PNG or link.
 
 **0.6.12** links timed VMAF results to the preview, adds a zoomable two-graph view and keeps audio readings with a saved revision. Mac users can run a two-receiver test and play supported AV1 MP4s through a temporary copy.
 
@@ -55,7 +57,7 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 | [0.6.0 · Field testing](#06--field-testing-and-everyday-reliability) | Compare recordings, inspect gaps, keep the selected program and sound, and recover interrupted capture and encoding jobs. |
 | [0.7.0 · Encoder controls and TapeDeck history](https://ensomnia.net/lab/roadmap/#tapedeck-history) | Compare saved revisions, check the source, program, timing, models and settings, replay a recipe locally or on workers and restore the experiment in a fresh library. |
 | [Frame alignment · after 0.7.0, before 0.8.0](https://ensomnia.net/lab/roadmap/#alignment-parity) | Target 100% of the expected frame pairs on a fixed set of mapped comparisons, with zero incorrect pairs and no loss of verified pairs. Preserve real gaps and report uncertainty separately. |
-| [0.8.0 · Broadcast and social exports](https://ensomnia.net/lab/roadmap/#ts-hls) | Convert a selected service to HLS and back. Compare clocks, pictures, audio, captions, SCTE-35 cues and metadata. Report anything lost or unsupported. |
+| [0.8.0 · Broadcast and social exports](https://ensomnia.net/lab/roadmap/#ts-hls) | Convert a selected service to HLS and back. Compare clocks, pictures, audio, captions, SCTE-35 cues and metadata. Report anything lost or unsupported. Render a short A/B wipe and restore settings from a shared recipe. |
 | [0.9.0 · Station rehearsal](https://ensomnia.net/lab/roadmap/#station) | Schedule and record a program, preroll, break, spot, slate and live return in isolation. Test standby switching and recovery. Compare the recording and as-run log with the schedule. |
 | [1.0.0 · Installation and recovery](https://ensomnia.net/lab/roadmap/#release-1-0) | Repeat key tasks after a clean install, upgrade, rollback and restore. Check accessibility, privacy, operator guides and the four projects across GitHub, web, Mac, containers, Homebrew and crates.io. |
 
@@ -72,9 +74,15 @@ Check both the standalone matcher and the FFmpeg filter against known picture ID
 In VideoBench open **Encode** below the tapes in **Source decks** and select **Broadcast & streaming**. For an H.264 or HEVC variant sweep, choose **Quick copy → Plan an FFmpeg recipe** in the browser. Check the destination before you start. A recipe describes settings. A compatible FFmpeg installation makes the file. The Mac app can start delivery encodes from the form. [Find current controls and planned options](ENCODER-PLAN.md).
 
 1. **0.7.0** brings the encoder, its worker settings and experiment history together. Keep every revision and variant tied to its media, cue points, selected service, settings and measured results. Restore full charts and individual offline scores in a new library. Let people skip uncertain pictures during playback and return to the same evidence for review.
-2. **0.8.0** adds delivery profiles for social video and broadcast. Preview crop, sound, captions and size. Prepare an A/B wipe for Facebook, LinkedIn, YouTube, Instagram or X with an optional AI draft and a read-only link to the same comparison and metrics. Review and approve before sharing. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.
+2. **0.8.0 goals** · Add delivery profiles for social video and broadcast. Preview crop, sound, captions and size. Prepare an A/B wipe for Facebook, LinkedIn, YouTube, Instagram or X with an optional AI draft. Review and approve before sharing. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.
 3. **0.9.0** rehearses the full trip from a recording to a private draft, including account choice, audience, confirmation, cancellation and retry. Rehearse timed playout, recording and standby switching separately on isolated endpoints.
 4. **1.0.0** requires a newcomer to finish and reopen an export and an operator to sustain playout through realistic faults. Verify the as-run log, drift, dropped service, alarms, access control, independent backup, restore and rollback. Document the tested capacity of each configuration.
+
+### Sharing a comparison in 0.8.0
+
+**Available today** · [Export a report or ratings file](SHARING.md), share it directly or copy a link from your own storage. A post can link to the player with instructions for repeating the comparison.
+
+**Planned for 0.8.0** · Restore the comparison settings and prompt for missing media. Let a reader open the same A/B pair after access checks. Verify the actual recipient view with Google Drive, another file service, S3 or MinIO. Keep ratings separate from measurements. Test the complete local workflow without a paid account.
 
 ### One program for broadcast, streaming and on-demand viewing
 

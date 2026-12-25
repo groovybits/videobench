@@ -2,7 +2,7 @@
 
 Compare a video with an encode or another recording. Find the same scene after a cut, see where quality changes and check whether the sound still lines up.
 
-**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [See the instruments](https://ensomnia.net/lab/features/) · [Ask a question](https://github.com/groovybits/videobench/discussions/categories/q-a)
+**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [See the instruments](https://ensomnia.net/lab/features/) · [Ask a question](https://github.com/groovybits/videobench/discussions/categories/q-a) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 [![The Quick test card in VideoBench. The first pair after the gap shows 1.250 seconds on A and 1.125 on B, with waveform and vectorscope on the right.](docs/quick-card.png)](https://ensomnia.net/lab/videobench/)
 
@@ -16,7 +16,7 @@ For your own test, load the original in A and the copy in B. Or use **Encode →
 
 ## Choose a way to run it
 
-The [hosted player](https://ensomnia.net/lab/videobench/) needs no installation. For a private local copy on macOS or Linux, use Git and Python 3.11 or newer. No Python packages required.
+For a private local copy on macOS or Linux, use Git and Python 3.11 or newer. No Python packages required.
 
 ```sh
 git clone --depth 1 https://github.com/groovybits/videobench.git && ./videobench/start
@@ -24,7 +24,16 @@ git clone --depth 1 https://github.com/groovybits/videobench.git && ./videobench
 
 The [launcher](start) opens [the local bench](http://127.0.0.1:8080/videobench/). Press Ctrl+C to stop. Run `./videobench/start` again to return. On Windows, download and extract the [source ZIP](https://github.com/groovybits/videobench/archive/refs/heads/main.zip) and run `py -3 tools/serve.py --open` inside the folder.
 
-[Open in GitHub Codespaces](https://codespaces.new/groovybits/videobench?quickstart=1) to edit the source and preview the browser player. Create or rebuild the codespace, then use **Ports → VideoBench (8080) → Open in Browser** if needed. Keep the port private. [GitHub usage limits and costs](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces) apply.
+The [hosted player](https://ensomnia.net/lab/videobench/) needs no installation.
+
+<details>
+<summary>Optional development in GitHub Codespaces · charges may apply</summary>
+
+Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concepts/product-billing/github-codespaces) before starting. You can run the player and share results locally for free.
+
+[Open in GitHub Codespaces](https://codespaces.new/groovybits/videobench?quickstart=1) to edit the source and preview the browser player. Create or rebuild the codespace, then use **Ports → VideoBench (8080) → Open in Browser** if needed. Keep the port private.
+
+</details>
 
 ## What do you want to check?
 
@@ -35,6 +44,7 @@ The [launcher](start) opens [the local bench](http://127.0.0.1:8080/videobench/)
 | Did the sound shift? | Try **Test Signals → Audio 200 ms late**. Inspect the waveforms and [A/V sync](SIGNALS.md). |
 | What is in a broadcast feed? | [Choose a program and inspect PIDs](PLAYER.md#try-a-broadcast-recording). To measure packet arrivals, use a [Mac tuner](desktop/macos/README.md#compare-two-captures) or [local container](HOME.md#capture-a-feed). |
 | Which version should I keep? | [Rate two encodes blind](EXPERIMENTS.md#compare-blind), inspect the report and save the experiment in [TapeDeck](https://github.com/groovybits/tapedeck). |
+| How can I share a comparison? | [Create a post](https://ensomnia.net/lab/share/) or [send a report and collect ratings](SHARING.md) using local files or a link from your own storage. |
 | Can I automate this? | Use [FrameAlign](https://github.com/groovybits/framealign) for a frame map or [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign) to feed a metric. [Install both with Homebrew](https://github.com/groovybits/homebrew-ensomnia). |
 
 ## Work with us
@@ -43,7 +53,7 @@ The [launcher](start) opens [the local bench](http://127.0.0.1:8080/videobench/)
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-**Ensomnia Labs · Perception Studio** · [Player 0.6.12](CHANGELOG.md#videobench-0612--perception-studio-060) · [Suite 0.6.0](INSTALL.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
+**Ensomnia Labs · Perception Studio** · [Player 0.6.13](CHANGELOG.md#videobench-0613--perception-studio-060) · [Suite 0.6.0](INSTALL.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
 
 <details>
 <summary>Player guide and technical references</summary>

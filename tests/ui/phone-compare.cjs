@@ -41,6 +41,7 @@ run(async (p,fixture)=>{
     assert.match(await q('gi-facts').innerText(),/average file bitrate.*1185 pairs/);
     await q('tab-gsi').click();
     if(!await q('gi-review').evaluate(el=>el.open)) await p.locator('#gi-review summary').click();
+    if (await q('apple-chat').isVisible()) await q('apple-chat').click();
     await q('gsi-question').fill('summarize the compression efficiency');
     await q('gsi-question').press('Enter');
     await q('gi-advice').filter({hasText:/kb.s and B .*kb.s/}).waitFor({timeout:5000});

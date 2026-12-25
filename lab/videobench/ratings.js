@@ -1,4 +1,4 @@
-import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio069';
+import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio0613';
 import { ratingStorage, readRatingFile } from './result-store.js?v=studio0612';
 
 // Personal observations are local to a measured comparison. They never
