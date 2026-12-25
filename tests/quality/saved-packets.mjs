@@ -107,6 +107,11 @@ const mac=mountPacketMonitor({postMessage:async({op,side,offset})=>{
         data:sourceBytes.subarray(offset,offset+524288).toString('base64')};
 }});
 await mac.scan('a',remux,true);
+const textSource=mac.textSource('a');
+assert.equal(textSource.file,null);
+assert.equal(textSource.head,7);
+assert.equal(textSource.original,true);
+assert.deepEqual(textSource.choices.map(({program,pid})=>[program,pid]),[[202,512]]);
 const g=mac.snapshot('a',{file:remux});
 assert.deepEqual(g,{...result.a,sourceBytes:sourceBytes.length,leadingBytes:7});
 const {validRemuxPackets,verifyTapeFolder}=await import(base+'result-store.js');

@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// One reader per tape. The graph inspector can change its PID independently.
+// Keep text in this view only, out of snapshots, scores and the model context.
+const sides=['a','b'];
+const el=id=>document.getElementById('text-'+id);
+const seconds=t=>(t/90000).toFixed(3)+' s';
+const delta=n=>(n>0?'+':'')+Number((n/90).toFixed(2))+' ms';
+function after(rows,t) {
+    let lo=0,hi=rows.length;
+    while (lo<hi) {
+        const mid=(lo+hi)>>>1;
+        if (rows[mid].pts<=t) lo=mid+1;
+        else hi=mid;
+    }
+    return lo;
+}
+
+function draw(canvas,track,cue,overlay) {
+    canvas.hidden=!cue?.text;
+    if (canvas.hidden) return;
+    const ctx=canvas.getContext('2d');
+    const ttx=track.kind==='teletext', analog=track.kind==='608';
+    const w=canvas.width,h=canvas.height, cols=ttx?40:analog?32:42;
+    const dx=w*.92/cols,dy=h*.90/(ttx?24:15);
+    const rgb=['#000','#f44','#0f0','#ff0','#55f','#f0f','#0ff','#fff'];
+    ctx.clearRect(0,0,w,h);
+    ctx.textBaseline='top';
+    for (const {row,col,style,text} of cue.rows) {
+        const x=.04*w+col*dx,y=.05*h+(row-1)*dy;
+        const width=ttx && style&128?2*dx:dx, height=ttx && style&64?2*dy:dy;
+        const italic=!ttx && (analog?(style&7)===7:style&64);
+        ctx.font=(italic?'italic ':'')+'bold '+Math.min(height*.96,width*1.65)+'px monospace';
+        ctx.fillStyle=ttx?rgb[(style>>3)&7]:overlay?'#000e':'#000';
+        ctx.fillRect(x-1,y,text.length*width+2,height);
+        ctx.fillStyle=ttx?rgb[style&7]:analog?['white','lime','#55f','cyan','red','yellow','magenta','white'][style&7]:
+            'rgb('+[4,2,0].map(b=>85*((style>>b)&3)).join(',')+')';
+        for(let i=0;i<text.length;i++)ctx.fillText(text[i],x+i*width,y,width);
+        if (!ttx && (style&(analog?8:128))) ctx.fillRect(x,y+height-3,width*text.length,2);
+    }
+}
+
+// Compare only unique visible phrases. A repeated line or a damaged screen
+// is not a timing anchor. A clear is measurable only at an actual clear.
+export function compareChanges(a,b) {
+    const unique=track=>{
+        const m=new Map();
+        for (const cue of track.cues) if (cue.text && !cue.issue)
+            m.set(cue.text,m.has(cue.text)?null:cue);
+        return m;
+    };
+    const left=unique(a),right=unique(b), readings=new Map();
+    for (const cue of [...a.cues,...b.cues]) {
+        if (!cue.issue && (left.get(cue.text)===null || right.get(cue.text)===null))
+            readings.set(cue,'Repeated wording · check the times in the transcript.');
+    }
+    function clear(track,cue) {
+        const end=track.cues[after(track.cues,cue.pts)];
+        return end && !end.text && !end.issue?end:null;
+    }
+    for (const [text,x] of left) {
+        const y=right.get(text);
+        if (!x || !y) continue;
+        const start='B − A · Start '+delta(y.pts-x.pts);
+        const u=clear(a,x),v=clear(b,y);
+        const line=[start,u&&v?'clear '+delta(v.pts-u.pts):'clear unverified'];
+        if (a.kind===b.kind) {
+            const changes=[];
+            if (x.rows.length!==y.rows.length || x.rows.some((r,i)=>
+                r.row!==y.rows[i].row || r.col!==y.rows[i].col)) changes.push('placement or runs');
+            if (x.rows.length!==y.rows.length || x.rows.some((r,i)=>r.style!==y.rows[i].style))
+                changes.push('style');
+            line.push(changes.length?'Check '+changes.join(' and '):'Same placement and style');
+        }
+        for (const cue of [x,y,u,v]) if (cue) readings.set(cue,line.join(' · '));
+    }
+    return readings;
+}
+
+export function mountTapeText({native,seek,selectProgram,stop}) {
+    const root=document.getElementById('tape-text'),jobs={},times=[null,null];
+    const show=el('show'), screen=el('overlay');
+    let rows=[], readings=new Map(), pos=-1, page=0, painted=null, manual=false, linkedPicture=false;
+    const service=k=>el('service-'+k);
+    const program=k=>el('program-'+k);
+    const track=k=>jobs[k]?.tracks?.find(t=>t.id===service(k).value);
+    const error=(k,msg)=>{el('issues-'+k).textContent=msg;};
+    function at(i,t) {
+        const k=sides[i], cues=track(k)?.cues;
+        if (!cues || t==null || t>jobs[k].end) return null;
+        return cues[after(cues,t)-1];
+    }
+    const write=(k,s)=>{el('status-'+k).textContent=s;};
+    const pageSize=10;
+    function transcript() {
+        if (!el('transcript').open) return;
+        const lines=el('lines');
+        lines.replaceChildren();
+        rows.slice(page,page+pageSize).forEach(({k,cue,pts},i)=>{
+            const button=document.createElement('button'),stamp=document.createElement('b');
+            button.type='button';
+            button.dataset.side=k;
+            button.setAttribute('aria-current',String(page+i===pos));
+            stamp.textContent=k.toUpperCase()+' '+seconds(pts);
+            button.append(stamp,document.createTextNode(cue.issue||cue.text||'Clear'));
+            const target=page+i;
+            button.onclick=()=>jump(target);
+            lines.append(button);
+        });
+        el('earlier').disabled=page===0;
+        el('later').disabled=page+pageSize>=rows.length;
+        el('range').textContent=rows.length?(page+1)+'–'+Math.min(rows.length,page+pageSize)+' of '+rows.length:'';
+    }
+    function paint() {
+        if (!rows.length) {
+            screen.hidden=true;
+            screen.getContext('2d').clearRect(0,0,screen.width,screen.height);
+            el('diff').textContent='';
+            return;
+        }
+        const active=times.map((t,i)=>at(i,t));
+        const current=rows[pos];
+        if (!manual || !current) {
+            const match=active.map(cue=>cue?rowsByCue.get(cue):-1);
+            pos=Math.max(...match);
+        }
+        const k=show.value, overlay=k && linkedPicture?active[sides.indexOf(k)]:null;
+        if (painted!==overlay) {
+            draw(screen,track(k),overlay,true);
+            painted=overlay;
+        }
+        if (!root.open || (rendered===pos && sides.every((k,i)=>
+            !track(k) || (jobs[k].shown===active[i] && jobs[k].hasClock===(times[i]!=null))))) return;
+        sides.forEach((side,i)=>{
+            const job=jobs[side], t=track(side), cue=active[i];
+            if (!t || (job.shown===cue && (cue || job.hasClock===(times[i]!=null)))) return;
+            job.hasClock=times[i]!=null;
+            job.shown=cue;
+            const label=el('cue-'+side),canvas=el('page-'+side);
+            label.textContent=cue?.issue||cue?.text||(cue?'Clear':times[i]===null?'No picture here':'Before first change');
+            const layout=el('layout-'+side);
+            layout.hidden=!cue?.text;
+            if (layout.open) draw(canvas,t,cue,false);
+        });
+        el('prev').disabled=pos<=0;
+        el('next').disabled=pos+1>=rows.length;
+        el('clock').textContent=pos<0?'Start':rows[pos].k.toUpperCase()+' · '+seconds(rows[pos].pts);
+        const [a,b]=active;
+        const detail=readings.get(rows[pos]?.cue);
+        el('diff').textContent=detail || (a?.issue||b?.issue?'Timing uncertain · check the interruption.':
+            a?.text && b?.text ? a.text===b.text?'Same words · timing ambiguous':'Different words on screen':
+            'Step through text changes or choose a transcript line.');
+        if (rendered!==pos) {
+            rendered=pos;
+            page=Math.floor(Math.max(pos,0)/pageSize)*pageSize;
+            transcript();
+        }
+    }
+    const rowsByCue=new Map();
+    let rendered;
+    function jump(index) {
+        const entry=rows[index];
+        if (!entry) return;
+        stop();
+        const {pts,k}=entry;
+        const linked=jobs[k].linked && pts>=0 && seek(sides.indexOf(k),Math.round(pts*100/9));
+        linkedPicture=linked;
+        // A cue can fall between two pictures. Step at the exact PTS even
+        // when the picture monitor seeks to its nearest retained picture.
+        manual=true;
+        pos=index;
+        if (!linked) times.fill(pts);
+        else times[sides.indexOf(k)]=pts;
+        el('link').textContent=linked?'Nearest picture · exact text time':'Text only · no linked picture at this time';
+        paint();
+
+    }
+    el('prev').onclick=()=>jump(pos-1);
+    el('next').onclick=()=>jump(pos+1);
+    el('earlier').onclick=()=>{page=Math.max(0,page-pageSize);transcript();};
+    el('later').onclick=()=>{page+=pageSize;transcript();};
+    el('transcript').ontoggle=transcript;
+    root.ontoggle=()=>{rendered=null;paint();};
+    show.onchange=()=>{painted=false;paint();};
+    function rebuild() {
+        const selected=show.value;
+        show.replaceChildren(new Option('Off',''));
+        root.hidden=!jobs.a && !jobs.b;
+        rows=[];
+        rowsByCue.clear();
+        const totals=[];
+        for (const k of sides) {
+            const job=jobs[k],t=track(k);
+            if (!job) continue;
+            job.shown=false;
+            const total=job.tracks?.length;
+            totals.push(k.toUpperCase()+' '+(total??'…'));
+            if (!t) continue;
+            const issues=[...new Set([...job.warnings,...t.issues])];
+            error(k,issues.join(' · '));
+            write(k,t.cues.length?t.cues.length+' changes · '+t.label:'Advertised · no readable text');
+            if (job.linked && t.cues.length) show.add(new Option('Tape '+k.toUpperCase(),k));
+            for (const cue of t.cues) rows.push({pts:cue.pts,cue,k});
+        }
+        if ([...show.options].some(o=>o.value===selected)) show.value=selected;
+        show.disabled=show.length<2;
+        el('count').textContent=totals.join(' · ');
+        rows.sort((x,y)=>x.pts-y.pts);
+        rows.forEach(({cue},i)=>rowsByCue.set(cue,i));
+        readings=track('a') && track('b')?compareChanges(track('a'),track('b')):new Map();
+        el('controls').hidden=!rows.length;
+        el('link').textContent=show.disabled?'Text review only':linkedPicture?
+            'Following the picture monitor':'Analyze the tapes to follow playback.';
+        el('lines').replaceChildren();
+        manual=false;
+        painted=false;
+        rendered=null;
+        pos=-1;
+        paint();
+    }
+    function scan(k,choice,skip=0,linked=false) {
+        const job=jobs[k];
+        if (!job) return;
+        job.worker?.terminate();
+        job.worker=null;
+        job.tracks=null;
+        job.linked=linked && (!job.source.original || job.source.shift!=null);
+        el('page-'+k).hidden=true;
+        el('layout-'+k).hidden=true;
+        el('cue-'+k).textContent='';
+        error(k,'');
+        service(k).replaceChildren();
+        service(k).hidden=true;
+        rebuild();
+        if (!choice) { write(k,'Choose the video program on tape '+k.toUpperCase()+'.');return; }
+        const {file,head,size,shift}=job.source;
+        const option=choice.program+':'+choice.pid;
+        program(k).value=option;
+        write(k,'Reading text…');
+        let worker,offset=0,grant;
+        const current=()=>jobs[k]===job && job.worker===worker;
+        function done(msg) {
+            worker?.terminate();
+            job.worker=null;
+            job.tracks=[];
+            write(k,msg);
+            rebuild();
+        }
+        try {
+            worker=job.worker=new Worker(new URL('./text-worker.js?v=studio074',import.meta.url),{type:'module'});
+            worker.onerror=()=>{if(current())done('Text reader unavailable. Reload this recording.');};
+            worker.onmessage=async({data})=>{
+                if (!current()) return;
+                if (data.next) {
+                    try {
+                        const part=await native.postMessage({op:'transportChunk',side:k,offset,...(grant?{grant}:{})});
+                        if (!current()) return;
+                        if (!part || part.program!==choice.program || part.pid!==choice.pid ||
+                            part.size!==size || (offset && part.grant!==grant) ||
+                            (!offset && (part.leadingBytes??0)!==head)) throw Error();
+                        grant=part.grant;
+                        const bytes=Uint8Array.from(atob(part.data),c=>c.charCodeAt(0));
+                        offset+=bytes.length;
+                        worker.postMessage(bytes.buffer,[bytes.buffer]);
+                    } catch { if(current())done('Reload this recording to read the original packets.'); }
+                    return;
+                }
+                if (data.progress!=null) {write(k,'Reading text · '+data.progress+'%');return;}
+                if (data.error) return done(data.error);
+                worker.terminate();
+                job.worker=null;
+                const {tracks,warnings}=data.result;
+                job.end=data.result.end;
+                job.tracks=tracks;
+                job.warnings=warnings;
+                if (tracks.length) {
+                    for (const t of tracks) service(k).add(new Option(t.kind==='teletext'?
+                        'Page '+t.page+' · '+t.language+' · PID '+t.pid:t.label,t.id));
+                    service(k).hidden=false;
+                    const preferred=tracks.find(t=>job.demo && t.page===888)||tracks.find(t=>t.cues.length);
+                    if (preferred) service(k).value=preferred.id;
+                    if (job.demo) root.open=true;
+                } else {
+                    write(k,'No readable captions or teletext found.');
+                    error(k,warnings.join(' · '));
+                }
+                rebuild();
+            };
+            worker.postMessage({file,head,size,track:{...choice,skip,shift}});
+        } catch {done('Could not start the local text reader.');}
+    }
+    function load(k,source,{follow=false,demo=false}={}) {
+        jobs[k]?.worker?.terminate();
+        delete jobs[k];
+        el('deck-'+k).hidden=!source;
+        if (!source) {
+            program(k).onchange=null;
+            program(k).replaceChildren();
+            service(k).replaceChildren();
+            el('cue-'+k).textContent='';
+            write(k,'');
+            error(k,'');
+            const canvas=el('page-'+k);
+            canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+            el('layout-'+k).open=false;
+        }
+        if (!source) return rebuild();
+        const {choices}=source;
+        jobs[k]={source,demo};
+        const picker=program(k);
+        picker.replaceChildren();
+        if (choices.length!==1) picker.add(new Option(choices.length?'Choose program…':'No program found',''));
+        for (const c of choices) picker.add(new Option('P'+c.program+(c.pid?' · Video '+c.pid:''),c.program+':'+c.pid));
+        picker.disabled=choices.length<2;
+        picker.onchange=()=>follow?selectProgram(k,picker.value):select(k,picker.value,0,false);
+        service(k).onchange=rebuild;
+        el('layout-'+k).ontoggle=()=>{
+            if (jobs[k]?.shown) draw(el('page-'+k),track(k),jobs[k].shown,false);
+        };
+        scan(k,!follow && choices.length===1?choices[0]:null,0,source.original);
+        if (!choices.length)write(k,'No usable program map.');
+    }
+    function select(k,value,skip=0,linked=true) {
+        const job=jobs[k];
+        if (!job) return;
+        program(k).value=value;
+        scan(k,job.source.choices.find(c=>c.program+':'+c.pid===value),skip,linked);
+    }
+    function trackClock(a,b) {
+        times[0]=a==null?null:Math.round(a*9/100);
+        times[1]=b==null?null:Math.round(b*9/100);
+        manual=false;
+        linkedPicture=a!=null || b!=null;
+        if (rows.length) {
+            const label=linkedPicture?'Following the picture monitor':'Text review only';
+            if (el('link').textContent!==label) el('link').textContent=label;
+            paint();
+        }
+    }
+    return {load,select,track:trackClock};
+}

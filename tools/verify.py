@@ -17,7 +17,7 @@ ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobenc
 APP = [
     'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'lab-card.webp', 'scopes.js', 'feed.js', 'quality.js',
     'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js',
-    'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp',
+    'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp', 'caption-core.wasm', 'caption-reader.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'tape-text.js', 'demo-teletext.js',
     'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'engine/NOTICE.txt', 'engine/source.zip', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip',
     'engine/capture-worker.js', 'engine/avc-clock.js', 'engine/avc-bounded.js',
     'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
@@ -103,6 +103,9 @@ def verify():
     stamp_player(index, '0' * 40)
     for page in (index, (SITE / 'videobench/tools.html').read_bytes()):
         require(f'"softwareVersion":"{version}"'.encode() in page, 'Stale player metadata')
+    captions = sha256((SITE / 'videobench/caption-core.wasm').read_bytes()).hexdigest()
+    require(f"captionHash='{captions}'" in (SITE / 'videobench/caption-reader.js').read_text(),
+            'Closed-caption decoder checksum differs')
     model_worker = (ENGINE / 'gsi-worker.js').read_text()
     for name in ('gsi-v1.bin', 'gsi.wasm'):
         asset = (ENGINE / name).read_bytes()

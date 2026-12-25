@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.7.4 · Perception Studio 0.7.0
+
+- Read closed captions and DVB teletext on A and B directly from local transport recordings. Select independent programs and services, inspect page layout and step through timed changes on the picture monitor.
+- Compare start and clear times for unique matching phrases. Repeated lines and missing data carry separate warnings. The new Teletext test puts B half a second late and interrupts both pages on B at five seconds.
+- The Mac app reads text from the original packets, including when playback uses a remux. The shared player uses the same [Rust caption decoder](tools/caption-core/README.md) as the transport tools.
+
 ## VideoBench 0.7.3 · Perception Studio 0.7.0
 
 - Read picture size, frame rate, codec and bitrate on each loaded deck where the source provides them. Select either strip to open stream details. Rates from decoded pictures are marked with ≈.

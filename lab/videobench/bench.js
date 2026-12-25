@@ -6,14 +6,15 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
-import { transport, deckSignals, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio073';
+import { transport, deckSignals, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio074';
 import { mountPreview, prepareActivity } from './preview.js?v=studio070';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio073';
-import { createPacketMeter } from './transport-picture.js?v=studio056';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio074';
+import { mountTapeText } from './tape-text.js?v=studio074';
+import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio070';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio073';
-import { mountVmaf } from './quality.js?v=studio073';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio074';
+import { mountVmaf } from './quality.js?v=studio074';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -252,7 +253,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio073');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio074');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -458,6 +459,7 @@ function reset(message, help = '') {
     cancelPreviewStart();
     extraRun=null;
     viewer.clear();
+    tapeText.track(null,null);
     vmaf.resetInline();
     dismissQuality();
     reportLine('report-rates',null);
@@ -2977,6 +2979,11 @@ function reportTransport(side,d) {
     const replaced=!!muxReadings[side]?.packets && muxReadings[side]!==d;
     muxReadings[side]=d;
     renderMuxLine(side,d,replaced);
+    const r=recordings[side], source=d?.packets?meter.textSource(side):null;
+    const follow=!!(source && !desktop && !r?.reviewOnly && d.videos.length);
+    tapeText.load(side,source,{follow,demo:pageDemos.has(r?.file)});
+    if (follow && r?.options && r.selection)
+        tapeText.select(side,r.selection.program+':'+r.selection.pid,r.video?.transportTrim?.skippedPackets);
     if (d?.packets) programOptions(side,d);
     else if (d?.failed && !desktop && packetOnly[side] && !files[side])
         status('Deck '+side.toUpperCase()+' · Cannot read the program map. Check MPEG-TS for details.',true);
@@ -3152,6 +3159,20 @@ async function afterMeasurement(data,inspect,previous=null) {
         }
     }
 }
+const pageDemos=new WeakSet();
+const tapeText=mountTapeText({
+    native:desktop,stop:()=>player.stop(),
+    seek:(side,timeUs)=>!task && seekTime(side,timeUs),
+    selectProgram:(side,value)=>{
+        const deck=$('ts-video-'+side);
+        if (deck.disabled) {
+            $('text-program-'+side).value=deck.value;
+            return status('Finish analysis before switching programs.',true);
+        }
+        deck.value=value;
+        loadProgram(side,'0',true);
+    }
+});
 const meter = mountPacketMonitor(desktop, {
     onReading:reportTransport,
     onTiming:()=>{
@@ -3302,6 +3323,7 @@ async function loadProgram(side,cue='0',explicit=false) {
     r.controller?.abort();
     const controller=r.controller=new AbortController(), {signal}=controller;
     const active=()=>!signal.aborted && recordings[side]===r;
+    tapeText.select(side,'');
     r.video=r.selection=null;
     files[side]=null;
     scoredScan=null;
@@ -3330,6 +3352,7 @@ async function loadProgram(side,cue='0',explicit=false) {
         $('name-'+side).title=title;
         meter.follow(side,track);
         const trim=file.transportTrim;
+        tapeText.select(side,control.value,trim?.skippedPackets);
         const limits=trim ? [
             'Video-only preview',
             trim.skippedPackets ? trim.skippedPackets+' leading video packets before first access point skipped' : '',
@@ -3346,6 +3369,8 @@ async function loadProgram(side,cue='0',explicit=false) {
         status('Deck '+side.toUpperCase()+' · '+title+'. Choose Play or Analyze.');
     } catch(error) {
         if (!active()) return;
+        // Text can still be reviewed when the selected video can't be remuxed.
+        tapeText.select(side,control.value,0,false);
         if (r.options.length===1 && control.options.length===1) control.add(new Option('Retry selection…',''),0);
         control.value='';
         const message=error?.message || 'Could not open this program.';
@@ -3700,7 +3725,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio073');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio074');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -3762,7 +3787,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         }
         return image;
     }
-    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio073',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio074',import.meta.url),{type:'module'});
     async function pull(request) {
         let stop,timer;
         try {
@@ -4488,6 +4513,7 @@ function visitSolo(index) {
     player.drawSolo(side,sample,pos);
     vmaf.track(side?null:sample.timeUs,side?sample.timeUs:null,false);
     viewer.track(side?null:sample.timeUs,side?sample.timeUs:null,false);
+    tapeText.track(side?null:sample.timeUs,side?sample.timeUs:null);
     updateInstruments(pos);
 }
 function setReview(on) {
@@ -4555,6 +4581,7 @@ function reviewVisit(index,focus,recalling=false) {
     desk.gap(side,step.indices[side],recalling,step.indices);
     vmaf.track(frames[0]?.timeUs??null,frames[1]?.timeUs??null,false);
     viewer.track(frames[0]?.timeUs??null,frames[1]?.timeUs??null,false);
+    tapeText.track(frames[0]?.timeUs??null,frames[1]?.timeUs??null);
     player.draw(...frames,null,pos,true);
     refreshStats();
     wipe();
@@ -4586,6 +4613,7 @@ function visit(index) {
     player.draw(left,right,p,cursor);
     vmaf.track(left.timeUs,right.timeUs);
     viewer.track(left.timeUs,right.timeUs);
+    tapeText.track(left.timeUs,right.timeUs);
     updateInstruments(pos);
     wipe();
 }
@@ -5357,7 +5385,7 @@ function mountReviewCopy() {
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value));
-            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio073');
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio074');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
@@ -5577,6 +5605,7 @@ function demoHint() {
     show('demo-run',!ts);
     show('ts-choices',ts || captions);
     show('demo-damaged',captions);
+    show('demo-teletext',captions);
     show('feed-test',ts);
     if (ts) describeFeed();
     for (const k of ['spts','mpts']) {
@@ -7543,7 +7572,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (bytes.length!==f.size) throw Error('Incomplete output. B is unchanged.');
                     movie=new File([bytes],f.name,{type:f.mime,lastModified:f.modified});
                 } else if (!file) {
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio073');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio074');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
@@ -8016,7 +8045,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio073');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio074');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;
@@ -8223,7 +8252,7 @@ function mountTapes() {
         }
     });
 
-    async function captionReel(damaged) {
+    async function captionReel(damaged,teletext=false) {
         const external=sides.some(k=>{
             const file=recordings[k]?.file || localFiles[k] || files[k];
             return file && !broadcastReels.has(file) && !reelFiles.has(file);
@@ -8234,8 +8263,9 @@ function mountTapes() {
         display('broadcast-status','Checking both caption recordings…');
         let pair, openReport;
         try {
-            const sample=damaged ? await import('./demo-damaged.js') : await import('./demo-flash.js');
-            const data=parseTransport(sample.report);
+            const sample=teletext ? await import('./demo-teletext.js') :
+                damaged ? await import('./demo-damaged.js') : await import('./demo-flash.js');
+            const data=teletext?{decks:sample.sizes.map(bytes=>({bytes}))}:parseTransport(sample.report);
             // Undo build-caption-reels.py's paired blocks without remuxing.
             // Both complete original files must pass the normal digest check.
             const bytes=Uint8Array.from(atob(sample.default),c=>c.charCodeAt(0));
@@ -8247,12 +8277,18 @@ function mountTapes() {
                     blocks.push(raw.slice(start,start+8192));
                 return new File([new Blob(blocks).slice(0,deck.bytes)],sample.names[i],{type:'video/mp2t',lastModified:0});
             });
-            openReport=await tsReport.prepareCaptionSample(data,pair,damaged);
+            if (teletext) {
+                for (const [i,file] of pair.entries()) {
+                    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+                    if (Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==sample.sha256[i]) throw Error();
+                    pageDemos.add(file);
+                }
+            } else openReport=await tsReport.prepareCaptionSample(data,pair,damaged);
         } catch {
             display('broadcast-status','Could not verify the caption test. Use HTTPS or localhost and reload. Your tapes are unchanged.');
             return;
         }
-        if (!dialog.open || task || !openReport) return;
+        if (!dialog.open || task || !(teletext || openReport)) return;
         display('broadcast-status','');
         dialog.close();
         showSetup(true);
@@ -8263,12 +8299,17 @@ function mountTapes() {
             // The 192×112 damaged stream is below the preview decoder limit.
             scanRecording(side,pair[i],{manual:true,reviewOnly:damaged});
         }
+        if (teletext) {
+            status('Open MPEG-TS → Closed captions & teletext. Compare pages 888 and 889 with Next. Watch B recover after 5 seconds.');
+            return;
+        }
         openReport();
         showTransportSummary();
         if (damaged || desktop) status('Caption and packet review only. Reopen the transport report to inspect the captions.');
     }
     $('demo-run').onclick=()=>!busy && ($('demo-kind').value==='captions' ?
         work(()=>captionReel(false)) : startDemo($('demo-kind').value));
+    $('demo-teletext').onclick=()=>work(()=>captionReel(false,true));
     $('demo-damaged').onclick=()=>work(()=>captionReel(true));
     $('demo-encode').onclick=()=>!busy && startDemo('master',true);
     $('demo-copy').onclick=()=>!busy && startDemo($('demo-kind').value,true);

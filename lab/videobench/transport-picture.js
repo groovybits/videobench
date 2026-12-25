@@ -252,12 +252,12 @@ const streamTypes=new Map([
     [0x87,['audio','E-AC-3']], [0x15,['data','Metadata']]
 ]);
 
-function readPMT(a,end) {
+function readPMT(a,end,carriers) {
     // Both descriptor loops must be well formed before publishing any tracks.
     if (end<12 || a[6] || a[7]) return null;
     const streams=[], seen=new Set(), clock=word(a,8)&8191;
     let i=10, registered=false;
-    function descriptors(type) {
+    function descriptors(type,pid) {
         if (i+2>end) return null;
         const stop=i+2+(word(a,i)&4095);
         if (stop>end) return null;
@@ -272,7 +272,18 @@ function readPMT(a,end) {
                 if (a[i]===0x6a) description=['audio','AC-3'];
                 if (a[i]===0x7a) description=['audio','E-AC-3'];
                 if (a[i]===0x59) description=['data','DVB subtitles'];
-                if (a[i]===0x56) description=['data','Teletext'];
+                if (a[i]===0x56 || a[i]===0x46) {
+                    description=['data','Teletext'];
+                    if (carriers) {
+                        const pages=[];
+                        for (let j=i+2;j+5<=i+2+a[i+1];j+=5) {
+                            const magazine=(a[j+3]&7)||8, tens=a[j+4]>>4, units=a[j+4]&15;
+                            if (tens<10 && units<10) pages.push({page:100*magazine+10*tens+units,
+                                language:String.fromCharCode(a[j],a[j+1],a[j+2]),type:a[j+3]>>3});
+                        }
+                        carriers.teletext.push({pid,pages});
+                    }
+                }
             }
             i+=2+a[i+1];
         }
@@ -290,8 +301,9 @@ function readPMT(a,end) {
         if (pid<16 || pid===8191 || seen.has(pid)) return null;
         seen.add(pid);
         i+=3;
-        const desc=descriptors(type);
+        const desc=descriptors(type,pid);
         if (!desc) return null;
+        if (carriers && desc[0]==='video') carriers.videos.push({pid,type});
         streams.push({pid,kind:desc[0],codec:desc[1]});
     }
     return {pcr:clock===8191 ? null : clock,streams};
@@ -338,7 +350,7 @@ function feedTable(state,a,start,pusi,accept,invalid) {
     while (start<packet && a[start]!==255) read(packet);
 }
 
-export function createPacketMeter(size) {
+export function createPacketMeter(size,textMaps=null) {
     check(Number.isSafeInteger(size) && size>=packet && size<=256*mib,
         'Choose a local MPEG-TS recording up to 256 MiB.');
     const packets=Math.floor(size/packet), tail_bytes=size%packet;
@@ -374,8 +386,17 @@ export function createPacketMeter(size) {
         if (pid!==0) {
             const service=services.get(id);
             if (!service || service.pmt!==pid) return;
-            const info=readPMT(a,end);
+            const carriers=textMaps && {teletext:[],videos:[]};
+            const info=readPMT(a,end,carriers);
             if (!info) return fault();
+            // The transient view of caption carriers never enters a saved
+            // packet snapshot. Do not merge different uses of the same PID.
+            if (textMaps) {
+                const previous=textMaps.get(id);
+                if (!previous) textMaps.set(id,{service,carriers});
+                else if (!previous.changed && (previous.service!==service ||
+                    JSON.stringify(previous.carriers)!==JSON.stringify(carriers))) previous.changed=true;
+            }
             tracks+=info.streams.length-service.streams.length;
             check(tracks<=16384,'Too many elementary streams for the packet overview.');
             if (versions.get(service)!==a[5] || service.pcr!==info.pcr) barrier=index-1;

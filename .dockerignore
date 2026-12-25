@@ -26,6 +26,8 @@ tools/worker-panel/*
 !lab/videobench/index.html
 !lab/videobench/tools.html
 !lab/videobench/lab-card.webp
+!lab/videobench/caption-core.wasm
+!lab/videobench/caption-flash.webp
 !lab/videobench/*.css
 !lab/videobench/*.js
 !lab/videobench/engine/

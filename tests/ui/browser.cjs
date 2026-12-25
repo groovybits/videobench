@@ -11,7 +11,7 @@ const media = 'https://clips.example.org/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
   'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js',
-  'demo.js', 'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js', 'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp', 'lab-card.webp', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
+  'demo.js', 'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js', 'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp', 'caption-core.wasm', 'caption-reader.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'tape-text.js', 'demo-teletext.js', 'lab-card.webp', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
   'engine/decoder.wasm', 'engine/DECODER-NOTICE.txt', 'engine/decoder-source.zip', 'engine/framealign.wasm',
   'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
   'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
@@ -71,7 +71,7 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
-          .replace(/^((?:bench|quality|scopes|transport|console|audio-meter|engine\/quality-worker|quick-score|quick-encode|tools)\.js|console\.css)\?v=studio073$/, '$1')
+          .replace(/^((?:bench|quality|scopes|transport|transport-picture|console|audio-meter|engine\/quality-worker|quick-score|quick-encode|tools|caption-reader|text-worker|text-packets|teletext|tape-text)\.js|console\.css)\?v=studio074$/, '$1')
           .replace(/^((?:bench|preview|console|ratings|sync|transport|result-store|tools)\.js|console\.css)\?v=studio070$/, '$1')
           .replace(/^((?:bench|experiment|ratings|report-model)\.js|console\.css)\?v=studio0613$/, '$1')
           .replace(/^((?:bench|quality|transport|console|audio-meter|ratings|result-store|engine\/quality-worker|quick-score|preview|tools|sync|quick-encode)\.js|console\.css)\?v=studio0612$/, '$1')
@@ -93,6 +93,7 @@ async function run(test, options = {}) {
           .replace(/^((?:demo|experiment|gsi-browser|transport|transport-ai|packet-finding|report-model)\.js)\?v=studio023$/, '$1')
           .replace(/^((?:bench|experiment|console|transport|transport-picture|packet-finding|report-model)\.js|console\.css)\?v=evidence030$/, '$1')
           .replace(/^((?:bench|experiment|scopes|gsi-browser|engine\/gsi-(?:worker|inference|gpu))\.js|console\.css)\?v=gsi030$/, '$1')
+          .replace(/^caption-core\.wasm\?v=[a-f0-9]{12}$/, 'caption-core.wasm')
           .replace(/^(engine\/(?:decoder|vmaf)\.wasm)\?v=phone132$/, '$1').replace(/^tools\.css\?v=vision13$/, 'tools.css').replace(/^((?:bench|experiment|report-model)\.js|console\.css)\?v=(?:audio020|ts133|share144|edit143|blind142|pair141)$/, '$1').replace(/^((?:bench|transport|transport-ai|transport-picture|quick-encode|quick-score|engine\/quality-worker|engine\/vmaf-wasm|engine\/avc-clock|tools|quality|queue|preview|demo|scopes|audio-meter|cadence|console|ratings|result-store|filters|sync|engine\/framealign|engine\/worker|example-reports)\.(?:js|css))\?v=(?:audio020|handoff153|share144|edit143|blind142|pair141|ts133|gap133|encode132|phone132|pid13|review13|markers132|recorded131|inputs12|signals125|scale123|mpts11|meter11|ts11tracks1|ts111|direct1|beta10-controls1|tape93|sound92|quality91|patch81|stable020|rc1|beta16|beta15|beta14|beta13|beta12|beta11|beta10|beta9|beta8|beta7|beta6|desk1|shelf1|counts1|tones1|console1|beta2(?:-vmaf321)?)$/, '$1') || 'index.html');
         const asset = url.startsWith(base) && url.slice(base.length);
         const clip = url.startsWith(media) && url.slice(media.length);
