@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.7.16 · Perception Studio 0.7.0
+
+- Switching encodes restores the saved VMAF reading and graph position. Opening VMAF during comparison keeps the comparison running. You can also turn on scoring after analysis. Repeating analysis on the same tapes keeps your question. Changing the tapes clears answers from the previous comparison.
+
 ## VideoBench 0.7.15 · Perception Studio 0.7.0
 
 - Use a stopped camera take on A and record a copy on B. The Mac encoder accepts full-range 4:2:0 camera pictures. Supported fragmented H.264 camera takes in the web player keep their frame times and produce a video-only copy. Keep the original take for sound.

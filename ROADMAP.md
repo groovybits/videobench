@@ -4,14 +4,14 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.15](CHANGELOG.md#videobench-0715--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Use a stopped camera take on A and record a copy on B. The Mac encoder accepts full-range 4:2:0 camera pictures. Supported fragmented H.264 camera takes in the web player keep their frame times and produce a video-only copy. Keep the original take for sound.
+**[VideoBench 0.7.16](CHANGELOG.md#videobench-0716--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Switching encodes restores the saved VMAF reading and graph position. Opening VMAF during comparison keeps the comparison running. You can also turn on scoring after analysis. Repeating analysis on the same tapes keeps your question. Changing the tapes clears answers from the previous comparison.
 
 ## Steps to 0.8.0
 
 | VideoBench | Focus | Status |
 | --- | --- | --- |
 | 0.7.15 | Camera recordings | [Changes](CHANGELOG.md#videobench-0715--perception-studio-070) |
-| 0.7.16 | Review and scoring | In progress |
+| 0.7.16 | Review and scoring | [Changes](CHANGELOG.md#videobench-0716--perception-studio-070) |
 | 0.7.17 | Four diagnostic tapes | In progress |
 | 0.7.18 | Frame matching | In progress |
 
