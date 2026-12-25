@@ -94,6 +94,11 @@ In **Encode**, start with **Smaller file**, **Balanced** or **Fine detail**. Ope
 
 **Planned for 0.8.0** · Restore the comparison settings and prompt for missing media. Let a reader open the same A/B pair after access checks. Verify the actual recipient view with Google Drive, another file service, S3 or MinIO. Keep ratings separate from measurements. Test the complete local workflow without a paid account.
 
+### Security reviews before 0.8.0 and 1.0.0
+
+- **Before expanding sharing in 0.8.0**, trace the data in the result link, PNG, draft, AI-assisted text, clipboard, saved exports and logs. Check that each contains only the selected information. Keep private paths, names and credentials out of generated text. Verify the recipient, signed-out and revoked views with generated exports in isolated storage, including disposable MinIO. Cover expiration, changed permissions and restored drafts. A chart link is editable and carries no proof of authenticity.
+- **Before 1.0.0**, repeat these checks across the website, packaged apps, APIs, containers and workers. Review user and object permissions, storage isolation, private model settings, log redaction, dependencies, build artifacts, backups, restore and rollback. Use local fixtures and authorized test accounts. Record scope, findings, owners and fixes, rerun the affected checks and document remaining risks before release.
+
 ### One program for broadcast, streaming and on-demand viewing
 
 Imagine a show premiering at 8 pm. The station sends the same approved version to a transmitter and to a live streaming channel. At 9 pm the episode appears in the catalog for viewers who have access. If an online license excludes one segment, the broadcast continues while online viewers get an approved replacement. Each output has its own history.
