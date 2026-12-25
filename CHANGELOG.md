@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.9.2 · Perception Studio 0.9.0
+
+- Check a shared review against both original files, including a same-size replacement. Use a new storage path for each revision and check when a signed link expires.
+
 ## VideoBench 0.9.1 · Perception Studio 0.9.0
 
 - Move among Test Signals with the arrow keys, select a signal with Enter, and start it from the focused action. Follow the illustrated guide to inspect a gap and save a CSV.

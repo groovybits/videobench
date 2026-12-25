@@ -180,8 +180,23 @@ run(async (author, fixture) => {
     await control(page, 'timeline').fill('4');
     await save(page);
 
+    // A grant and a filename can outlive a revision. The report belongs
+    // to the original bytes, even when the replacement has the same length.
+    const revision = Buffer.from(b);
+    revision[revision.length - 2] ^= 1;
+    clips.set(folder + 'b.mp4', revision);
+    const replacement = await download('b.mp4', 200);
+    assert(!replacement.equals(b));
+    await page.reload();
+    await manual(page);
+    await select(page, 'a', 'reference.mov', a);
+    await select(page, 'b', 'copy.mp4', replacement);
+    await setCues(page);
+    await miss(page);
+
     // Revocation blocks new reads but cannot recall a downloaded copy.
     grants.clear();
+    await download('a.mov', 403);
     await download('b.mp4', 403);
     await page.reload();
     await manual(page);
@@ -202,5 +217,5 @@ run(async (author, fixture) => {
     assert((await csv(page)).equals(original), 'Reopened report differs');
     await reviewer.close();
     assert.deepEqual(issues, []);
-    console.log('PASS generated Share chart, simulated media grants, manually repeated comparison, separate ratings and local reopening');
+    console.log('PASS generated Share chart, simulated grants and withdrawal, separate ratings, changed revision rejected and original reopened');
 }, 'video');
