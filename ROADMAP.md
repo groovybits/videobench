@@ -16,7 +16,7 @@ The next suite release focuses on recording, playback and export. The numbered s
 | 0.8.2 | Compare known changes in motion, frame rate and detail using built-in test signals. | [Changes](CHANGELOG.md#videobench-082--perception-studio-080) |
 | 0.8.3 | Check the recorded file against the requested size, rate, audio and caption timing. Identify anything that could not be verified. | [Changes](CHANGELOG.md#videobench-083--perception-studio-080) |
 | 0.8.4 | Review interlaced and heavily compressed pictures. Count wrong, missing and lost pairs separately and preserve real gaps. | [Changes](CHANGELOG.md#videobench-084--perception-studio-080) |
-| 0.8.5 | Cancel and retry a recording. Switch encodes, reopen the right audio, captions, ratings and VMAF, and check receiver recovery. | Planned |
+| 0.8.5 | Cancel and retry a recording. Switch encodes, reopen the right audio, captions, ratings and VMAF, and check receiver recovery. | [Changes](CHANGELOG.md#videobench-085--perception-studio-080) |
 
 **0.9.0** · Repeat the recording and playback checks on the web, Mac, command line and containers where supported. Verify report explanations against measured results. Check downloads, packages and the hosted player against one release manifest.
 

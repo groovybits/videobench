@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.8.5 · Perception Studio 0.8.0
+
+- Stop a two-copy recording and retry with the same settings. Check both original decks, the comparison and its rating before the retry.
+
 ## VideoBench 0.8.4 · Perception Studio 0.8.0
 
 - Use agreement across nearby moving pictures to check compressed footage beside a verified run. Uncertain pictures remain unscored.
