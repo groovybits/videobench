@@ -25,9 +25,20 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await review.check();
     assert.match(await q('delivery-b-help').innerText(),/Load finished file into B.*review\.mp4/);
     await q('delivery-sound').locator('summary').click();
-    for (const audio of ['aac','none']) {
+    for (const [codec,pixel,audio,scan] of [
+        ['h264','yuv420p','aac','progressive'],
+        ['h264','yuv420p','none','progressive'],
+        ['hevc','yuv420p10le','aac','progressive'],
+        ['hevc','yuv420p','none','deinterlace']
+    ]) {
+        await preset.selectOption(codec==='hevc'?'10':'15');
+        await q('out-size').selectOption('640x360');
+        await q('out-pixel').selectOption(pixel);
+        await q('out-scan').selectOption(scan);
         await q('out-audio').selectOption(audio);
-        const cwd=fixture(audio);
+        assert(await toB.isDisabled() && await review.isVisible());
+        await review.check();
+        const cwd=fixture(codec+'-'+audio);
         mkdirSync(cwd);
         copyFileSync(fixture('sound-a.mp4'),join(cwd,'input.mov'));
         // Split the displayed POSIX command without evaluating a shell.
@@ -38,27 +49,56 @@ require('./local-player.cjs')(async(p,fixture)=>{
                 'import json,shlex,sys; print(json.dumps(shlex.split(sys.argv[1])))',text]));
             assert.equal(args.shift(),'ffmpeg');
             assert(args.includes('-n') && !args.includes('-y'));
+            assert.equal(args[args.indexOf('-protocol_whitelist')+1],'file');
             assert.equal(args.at(-1),index?'review.mp4':'output.ts');
             assert.equal(args[args.indexOf('-i')+1],index?'output.ts':'input.mov');
-            if (index) assert.equal(args[args.indexOf('-c')+1],'copy');
+            if (index) {
+                assert.equal(args[args.indexOf('-c')+1],'copy');
+                assert.equal(args.includes('aac_adtstoasc'),audio==='aac');
+                assert.equal(args.includes('hvc1'),codec==='hevc');
+            }
             execFileSync('ffmpeg',args,{cwd,stdio:'pipe',timeout:30000});
         }
         const hash=file=>execFileSync('ffmpeg',['-v','error','-xerror','-i',file,'-map','0:v:0',
             '-fps_mode','passthrough','-f','hash','-'],{cwd,encoding:'utf8'});
         assert.equal(hash('output.ts'),hash('review.mp4'));
-        const streams=execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name',
-            '-of','csv=p=0','review.mp4'],{cwd,encoding:'utf8'}).trim();
-        assert.equal(streams,audio==='aac'?'h264\naac':'h264');
+        const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries',
+            'stream=codec_name,codec_tag_string,pix_fmt','-of','json','review.mp4'],{cwd}));
+        assert.deepEqual(streams.map(s=>s.codec_name),audio==='aac'?[codec,'aac']:[codec]);
+        assert.equal(streams[0].codec_tag_string,codec==='hevc'?'hvc1':'avc1');
+        assert.equal(streams[0].pix_fmt,pixel);
     }
-    await q('delivery-output-file').setInputFiles(fixture('aac/review.mp4'));
+    // Force an unsupported video sample entry even on browsers with HEVC.
+    // The AAC track alone must never count as a playable picture.
+    const unsupported=readFileSync(fixture('hevc-aac/review.mp4'));
+    const tag=unsupported.indexOf('hvc1',unsupported.indexOf('stsd'));
+    assert(tag>0);
+    unsupported.write('zzzz',tag);
+    await q('delivery-output-file').setInputFiles({name:'review.mp4',mimeType:'video/mp4',buffer:unsupported});
+    await feedback.filter({hasText:/could not decode.*B is unchanged/}).waitFor();
+    assert.equal(await q('name-b').innerText(),'b.mp4');
+    await q('out-pixel').selectOption('yuv422p10le');
+    assert(await review.isHidden() && !/review\.mp4/.test(await command.inputValue()));
+    await q('out-pixel').selectOption('yuv420p10le');
+    await q('out-audio').selectOption('ac3');
+    assert(await review.isHidden() && !/review\.mp4/.test(await command.inputValue()));
+    // Real HEVC playback depends on the browser and its platform decoder.
+    await preset.selectOption('10');
+    await q('delivery-output-file').setInputFiles(fixture('hevc-aac/review.mp4'));
+    await feedback.filter({hasText:/Ready in B.*review\.mp4|could not decode.*B is unchanged/}).waitFor();
+    const played=(await feedback.innerText()).includes('Ready in B');
+    assert.equal(await q('name-b').innerText(),played?'review.mp4':'b.mp4');
+    console.log('HEVC Main 10 playback · '+(played?'loaded on B':'browser rejected, B preserved'));
+    await preset.selectOption('15');
+    await q('delivery-output-file').setInputFiles(fixture('h264-aac/review.mp4'));
     await feedback.filter({hasText:/Ready in B.*review.mp4/}).waitFor();
     assert.equal(await q('name-b').innerText(),'review.mp4');
-    for (const index of ['9','10','11','12']) {
+    for (const index of ['9','11','12']) {
         await preset.selectOption(index);
         assert(await review.isHidden());
         assert(!/review\.mp4/.test(await command.inputValue()));
     }
-    console.log('PASS terminal TS and stream-copy commands, AAC or silent, decoded frames, playable B import and unsupported profiles');
+    console.log('PASS AVC and HEVC TS stream copies, AAC or silent, decoded frames, B import and unsupported playback');
 
     const name='VideoBench-TS-Review-4E085A95-7D9E-4ADF-BEAC-4D537F5DF2B3.mp4';
     await p.addInitScript(({name,base64})=>{
@@ -67,7 +107,8 @@ require('./local-player.cjs')(async(p,fixture)=>{
         const movie={name,mime:'video/mp4',modified:Date.now(),size:atob(base64).length,base64};
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(msg) {
             if (msg.op==='modelAvailability') return 'unsupported';
-            if (msg.op==='deliveryCapabilities') return {encoders:['libx264','aac'],pixelFormats:{libx264:['yuv420p']}};
+            if (msg.op==='deliveryCapabilities') return {encoders:['libx264','libx265','aac'],
+                pixelFormats:{libx264:['yuv420p'],libx265:['yuv420p','yuv420p10le']}};
             if (msg.op==='encodeDeliveryToB') {
                 window.calls.push(msg.op);
                 if (window.mode==='unavailable') return {ts,reviewUnavailable:true};
@@ -83,11 +124,16 @@ require('./local-player.cjs')(async(p,fixture)=>{
             if (msg.op==='cancelEncode') window.calls.push(msg.op);
             return true;
         }}}};
-    },{name,base64:readFileSync(fixture('aac/review.mp4')).toString('base64')});
+    },{name,base64:readFileSync(fixture('h264-aac/review.mp4')).toString('base64')});
     await p.reload();
     await open();
     assert.equal(await toB.innerText(),'Save MPEG-TS + review on B');
     assert(await review.isHidden());
+    await preset.selectOption('10');
+    assert(await toB.isEnabled() && await review.isHidden());
+    await q('out-pixel').selectOption('yuv420p');
+    assert(await toB.isEnabled());
+    await preset.selectOption('15');
     await q('delivery-sound').locator('summary').click();
     await q('out-audio').selectOption('ac3');
     assert(await toB.isDisabled());

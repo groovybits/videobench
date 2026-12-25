@@ -149,7 +149,8 @@ print("PASS folder-only profiles and interlace rejected before a deck encode")
 
 for options in [["container":"mp4"], ["container":"ts","scan":"tff","fps":"25"],
                 ["container":"ts","audio":"ac3"], ["container":"ts","audio":"mp2"],
-                ["container":"ts","codec":"hevc"], ["container":"ts","codec":"mpeg2"],
+                ["container":"ts","codec":"hevc","audio":"ac3"], ["container":"ts","codec":"hevc","audio":"mp2"],
+                ["container":"ts","codec":"hevc","pixel":"yuv422p10le"], ["container":"ts","codec":"mpeg2"],
                 ["container":"ts","pixel":"yuv420p10le"], ["container":"hls","scan":"tff","fps":"25"],
                 ["container":"hls","pixel":"yuv420p10le"], ["container":"hls","codec":"hevc","pixel":"yuv422p"]] {
     let unsupported = try recipe(options)
@@ -160,10 +161,10 @@ for options in [["container":"mp4"], ["container":"ts","scan":"tff","fps":"25"],
     } catch DeliveryEncode.Failure.deckFormat {}
 }
 
-func checkReview(kind: String, codec: String, audio: String) throws -> URL {
-    let plan = try recipe(["container":kind,"codec":codec,"audio":audio])
+func checkReview(kind: String, codec: String, pixel: String, audio: String) throws -> URL {
+    let plan = try recipe(["container":kind,"codec":codec,"pixel":pixel,"audio":audio])
     precondition(plan.reviewKind == kind && !plan.supportsDeckB)
-    let label = "\(kind)-\(codec)-\(audio)"
+    let label = "\(kind)-\(codec)-\(pixel)-\(audio)"
     let parent = temp.appendingPathComponent(label, isDirectory:true)
     try FileManager.default.createDirectory(at:parent, withIntermediateDirectories:false)
     var selected: Pick?
@@ -176,6 +177,14 @@ func checkReview(kind: String, codec: String, audio: String) throws -> URL {
             let folder = parent.appendingPathComponent(delivered["folder"] as! String)
             let files = try FileManager.default.contentsOfDirectory(atPath:folder.path)
             precondition(files == ["output.ts"] && delivered["file"] as? String == "output.ts" && delivered["files"] as? Int == 1)
+            // Both codecs use the same demuxer. A recipe mismatch must still fail.
+            let wrong = grant.file.url.deletingLastPathComponent().appendingPathComponent("wrong.mp4")
+            do {
+                try DeliveryEncode.remuxReview(parts:[folder.appendingPathComponent("output.ts")],
+                    codec:codec == "hevc" ? .h264 : .hevc, fragmented:false, destination:wrong, task:VMAFJob())
+                fatalError("Unexpected codec accepted for \(label)")
+            } catch DeliveryEncode.Failure.deckFormat {}
+            precondition(!FileManager.default.fileExists(atPath:wrong.path))
         } else {
             try checkVOD(delivered, parent:parent, hevc:codec == "hevc")
         }
@@ -216,11 +225,13 @@ func checkReview(kind: String, codec: String, audio: String) throws -> URL {
     return movie
 }
 
-for (kind,codec) in [("ts","h264"),("hls","h264"),("hls","hevc")] where codec == "h264" || report.encoders.contains("libx265") {
+for (kind,codec,pixel) in [("ts","h264","yuv420p"), ("hls","h264","yuv420p"), ("hls","hevc","yuv420p"),
+                           ("ts","hevc","yuv420p"), ("ts","hevc","yuv420p10le")] {
+    if codec == "hevc" && report.pixelFormats["libx265"]?.contains(pixel) != true { continue }
     for audio in ["aac","none"] {
-        let movie = try checkReview(kind:kind, codec:codec, audio:audio)
+        let movie = try checkReview(kind:kind, codec:codec, pixel:pixel, audio:audio)
         precondition(!FileManager.default.fileExists(atPath:movie.path))
-        print("PASS delivery folder, B grant, 72 frames and private cleanup",kind,codec,audio)
+        print("PASS delivery folder, B grant, 72 frames and private cleanup",kind,codec,pixel,audio)
     }
 }
 
