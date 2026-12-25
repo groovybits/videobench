@@ -83,7 +83,7 @@ for format in ["mp4", "ts", "hls", "mov"] {
 for options in [["container":"ts"], ["container":"hls"], ["scan":"tff", "fps":"25"],
                 ["container":"webm", "codec":"vp9", "audio":"opus"],
                 ["container":"mxf", "codec":"mpeg2", "audio":"pcm"],
-                ["pixel":"yuv420p10le"], ["codec":"av1"], ["audio":"ac3"]] {
+                ["pixel":"yuv420p10le"], ["codec":"av1","pixel":"yuv420p10le"], ["audio":"ac3"]] {
     let folderOnly = try recipe(options)
     precondition(!folderOnly.supportsDeckB)
     do {
@@ -98,6 +98,7 @@ print("PASS folder-only profiles and interlace rejected before a deck encode")
 func checkDeck(_ options: [String:String], ext: String, copy: Bool = false) throws -> URL {
     let plan = try recipe(options.merging(["trimStart":"0.500","trimLength":"1.000"]) { _,v in v })
     precondition(plan.supportsDeckB)
+    let av1 = options["codec"] == "av1"
     var selected: Pick?
     let fileURL: URL
     do {
@@ -106,7 +107,8 @@ func checkDeck(_ options: [String:String], ext: String, copy: Bool = false) thro
         let name = payload["name"] as! String
         let bytes = Data(base64Encoded:payload["base64"] as! String)!
         let stored = try Data(contentsOf:fileURL)
-        precondition(Set(payload.keys) == ["name","modified","size","mime","base64"])
+        let fields: Set<String> = ["name","modified","size","mime","base64"]
+        precondition(Set(payload.keys) == (grant.file.original == nil ? fields : fields.union(["original"])))
         precondition(name.hasPrefix("VideoBench-B-") && name.hasSuffix("." + ext))
         precondition(name == fileURL.lastPathComponent && fileURL != url && bytes == stored)
         precondition(payload["mime"] as? String == (ext == "mp4" ? "video/mp4" : "video/quicktime"))
@@ -125,10 +127,30 @@ func checkDeck(_ options: [String:String], ext: String, copy: Bool = false) thro
         precondition(grant.selected(request, source:nil) == nil)
         precondition(grant.selected(request, source:grant.file) == nil)
         selected = grant.selected(request, source:master)
-        precondition(selected?.identity == grant.file.identity && selected?.original == nil)
+        precondition(selected?.identity == grant.file.identity)
         precondition(selected?.source.identity != master.identity && selected?.recording == nil)
-        if copy {
-            try bytes.write(to: temp.appendingPathComponent("trimmed." + ext), options:.withoutOverwriting)
+        if av1 {
+            let delivery = grant.file.source
+            if let original = grant.file.original {
+                precondition(name == original.url.deletingPathExtension().lastPathComponent + " (AV1 playback).mp4")
+                precondition(original.identity == selected?.source.identity && original.identity != grant.file.identity)
+                precondition(original.size + bytes.count <= QuickEncodes.limit)
+                var wrong = request
+                wrong["name"] = original.label
+                precondition(grant.selected(wrong, source:master) == nil)
+            }
+            let save = payload["original"] as? [String:Any] ?? payload
+            let download = Data(base64Encoded:save["base64"] as! String)!
+            let originalBytes = try Data(contentsOf:delivery.url)
+            precondition(Set(save.keys) == fields && save["mime"] as? String == "video/mp4")
+            precondition(save["name"] as? String == delivery.label && download == originalBytes)
+            try download.write(to:temp.appendingPathComponent("saved-av1.mp4"), options:.withoutOverwriting)
+            print("PASS AV1 MP4 delivery, exact download bytes, B uses", grant.file.original == nil ? "native AV1" : "H.264 playback")
+        } else {
+            precondition(grant.file.original == nil)
+            if copy {
+                try bytes.write(to: temp.appendingPathComponent("trimmed." + ext), options:.withoutOverwriting)
+            }
         }
     }
     // A retained Pick, including one held by an analysis or save operation,
@@ -139,7 +161,9 @@ func checkDeck(_ options: [String:String], ext: String, copy: Bool = false) thro
     while let frame = try reader.next() { times.append(frame.timeUs) }
     reader.cancel()
     precondition(times == (0..<24).map { Int((Double($0) * 1_000_000 / 24).rounded()) })
+    let sourceURL = selected!.source.url
     selected = nil
+    precondition(!FileManager.default.fileExists(atPath:sourceURL.path))
     return fileURL
 }
 
@@ -147,6 +171,10 @@ let h264 = try checkDeck(["audio":"aac"],ext:"mp4",copy:true)
 let mov = try checkDeck(["container":"mov","codec":"prores","profile":"hq",
                          "pixel":"yuv422p10le","audio":"pcm"],ext:"mov",copy:true)
 precondition(!FileManager.default.fileExists(atPath:h264.path) && !FileManager.default.fileExists(atPath:mov.path))
+if report.encoders.contains("libsvtav1") {
+    let av1 = try checkDeck(["codec":"av1","audio":"aac","avSpeed":"8"], ext:"mp4")
+    precondition(!FileManager.default.fileExists(atPath:av1.path))
+}
 if report.encoders.contains("libx265") {
     let hevc = try checkDeck(["codec":"hevc","audio":"none"],ext:"mp4")
     precondition(!FileManager.default.fileExists(atPath:hevc.path))

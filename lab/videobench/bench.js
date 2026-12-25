@@ -6883,11 +6883,35 @@ function deliveryToBReason(s) {
     if (!['progressive','deinterlace'].includes(s.scan)) return 'For B, choose progressive or deinterlace. Save interlaced output to a folder.';
     if (!(s.audio==='none' || s.audio==='aac' || (mov && s.audio==='pcm')))
         return 'Choose AAC, MOV with PCM or no audio to play this copy in B.';
+    if (s.codec==='av1') return s.container==='mp4' && s.pixel==='yuv420p'?'':
+        'For AV1 in B choose 8-bit 4:2:0 MP4. Use Encode to folder for 10-bit AV1.';
     if (!(s.codec==='h264' && s.pixel==='yuv420p' ||
         s.codec==='hevc' && ['yuv420p','yuv420p10le'].includes(s.pixel) ||
         mov && s.codec==='prores' && ['yuv422p10le','yuv444p10le'].includes(s.pixel)))
-        return 'For B use H.264 8-bit 4:2:0, HEVC 4:2:0 or ProRes MOV. Other formats can go to a folder.';
+        return 'For B use H.264 8-bit 4:2:0, HEVC 4:2:0, AV1 8-bit MP4 or ProRes MOV. Other formats can go to a folder.';
     return '';
+}
+// The selected file may be a timing-verified playback copy. Bind it to
+// the actual AV1 delivery and keep the combined bridge payload bounded.
+function nativeDeliveryMovies(f,settings) {
+    let remaining=48*1024*1024;
+    function read(movie) {
+        if (!Number.isSafeInteger(movie?.size) || movie.size<=0 || movie.size>remaining ||
+            movie.mime!==(settings.container==='mov'?'video/quicktime':'video/mp4') || !Number.isSafeInteger(movie.modified) ||
+            typeof movie.name!=='string' || !movie.name.endsWith('.'+settings.container) ||
+            typeof movie.base64!=='string' || movie.base64.length!==4*Math.ceil(movie.size/3))
+            throw Error('The Mac returned an incomplete movie. B is unchanged.');
+        remaining-=movie.size;
+        const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(movie.base64):unpack(movie.base64);
+        if (bytes.length!==movie.size) throw Error('Incomplete output. B is unchanged.');
+        return new File([bytes],movie.name,{type:movie.mime,lastModified:movie.modified});
+    }
+    const movie=read(f), suffix=' (AV1 playback).mp4';
+    if (!movie.name.endsWith(suffix) && f.original===undefined) return {movie};
+    if (settings.codec!=='av1' || !movie.name.endsWith(suffix) ||
+        f.original?.name!==movie.name.slice(0,-suffix.length)+'.mp4')
+        throw Error('Missing or mismatched AV1 delivery. B is unchanged.');
+    return {movie,original:read(f.original)};
 }
 async function verifyDeliveryPicture(file,signal) {
     if (!(file instanceof File) || !file.size) throw Error('Choose a nonempty output movie.');
@@ -7336,7 +7360,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         toB.disabled=!!reason;
         toB.textContent=files.b?'Replace B':'Record A → B';
         why.dataset.state=reason?'blocked':'ready';
-        why.textContent=reason || (desktop?'This Mac · Up to 48 MiB. B changes once the new movie plays.':quick.message);
+        why.textContent=reason || (!desktop?quick.message:active.codec==='av1'?
+            'AV1 MP4 · 48 MiB total including any H.264 playback copy. Save and VMAF use the AV1 original. B changes once playback is verified.':
+            'This Mac · Up to 48 MiB. B changes once the new movie plays.');
         loadB.disabled=!localFiles.a || !!fromURL.a;
         copy.disabled=save.disabled=!command.value.trim();
         command.disabled=!active;
@@ -7721,7 +7747,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     meter.show('encoding','Saving to a new folder');
                     return await desktop.postMessage({op:'encodeDelivery',settings});
                 }
-                let movie=file, audio='', checkRow;
+                let movie=file, original, note='', checkRow;
                 if (desktop) {
                     const reason=deliveryToBReason(settings);
                     if (reason) throw Error(reason);
@@ -7729,13 +7755,9 @@ function mountEncoderEditor(selectDeckFiles) {
                     const f=await desktop.postMessage({op:'encodeDeliveryToB',settings});
                     pendingNative=true;
                     guard();
-                    if (!Number.isSafeInteger(f?.size) || f.size<=0 || f.size>48*1024*1024 ||
-                        !['video/mp4','video/quicktime'].includes(f.mime) || !Number.isSafeInteger(f.modified) ||
-                        typeof f.name!=='string' || typeof f.base64!=='string' || f.base64.length!==4*Math.ceil(f.size/3))
-                        throw Error('The Mac returned an incomplete movie. B is unchanged.');
-                    const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(f.base64):unpack(f.base64);
-                    if (bytes.length!==f.size) throw Error('Incomplete output. B is unchanged.');
-                    movie=new File([bytes],f.name,{type:f.mime,lastModified:f.modified});
+                    ({movie,original}=nativeDeliveryMovies(f,settings));
+                    if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
+                        (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {
                     const {encodeBrowser}=await import('./quick-encode.js?v=studio074');
                     guard();
@@ -7751,7 +7773,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (spec.copyAudio && !['copied','absent'].includes(sound?.status))
                         throw Error('Could not keep the original AAC. Choose No audio or use FFmpeg. B is unchanged.');
                     track.copiedAudio=sound?.status==='copied';
-                    audio=sound?.message || '';
+                    note=sound?.message || '';
                     checkRow=outputCheck(browserReadback(track,spec,spec.copyAudio),'B · Browser');
                 }
                 guard();
@@ -7778,15 +7800,15 @@ function mountEncoderEditor(selectDeckFiles) {
                 sync();
                 done.replaceChildren(handoff,back,compare,quality);
                 if (!file) {
-                    const save=button('Save '+(movie.type==='video/quicktime'?'MOV':'MP4'));
-                    save.onclick=()=>saveCopy(movie);
+                    const save=button(settings.codec==='av1'?'Save AV1 MP4':'Save '+(movie.type==='video/quicktime'?'MOV':'MP4'));
+                    save.onclick=()=>saveCopy(original || movie);
                     done.append(save);
                 }
                 if (checkRow) done.append(checkRow);
                 done.hidden=false;
                 ready=true;
                 if (!file) meter.finish('Ready in B · '+(movie.size/1048576).toFixed(2)+' MiB');
-                return 'Ready in B · '+movie.name+' · '+(movie.size/1048576).toFixed(2)+' MiB. '+(file?'Check the trim and cue before comparing.':audio);
+                return 'Ready in B · '+movie.name+' · '+(movie.size/1048576).toFixed(2)+' MiB. '+(file?'Check the trim and cue before comparing.':note);
             } catch (error) {
                 if (pendingNative) desktop.postMessage({op:'cancelEncode'}).catch(()=>{});
                 if (control.signal.aborted) throw Error('Encoding cancelled.');

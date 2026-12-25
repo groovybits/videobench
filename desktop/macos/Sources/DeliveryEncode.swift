@@ -15,7 +15,8 @@ struct DeliveryEncode {
             case VMAFJob.Failure.timeout: return "Delivery timed out. Try a shorter interval."
             case VMAFJob.Failure.missing: return "Install Homebrew FFmpeg on this Mac to encode a delivery."
             case Failure.deckFormat: return "For B, choose a progressive MP4 or MOV with compatible video and audio. Use Encode to folder for other delivery formats."
-            case Failure.deckLimit: return "The copy for B exceeds 48 MiB. Shorten the trim, lower the bitrate or use Encode to folder."
+            case Failure.deckLimit: return "The delivery and any playback copy for B exceed 48 MiB total. Shorten the trim, lower the bitrate or use Encode to folder."
+            case is PlaybackCopy.Failure: return "Could not prepare a verified AV1 playback copy. Check FFprobe and libx264, or use Encode to folder."
             case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
             case Failure.probe: return "Could not check FFmpeg on this Mac. Try the check again."
             case Failure.encoder: return "This FFmpeg does not support the selected video encoder, pixel format or audio encoder."
@@ -75,6 +76,7 @@ struct DeliveryEncode {
         switch option("-c:v") {
         case "libx264": return pixel == "yuv420p"
         case "libx265": return pixel == "yuv420p" || pixel == "yuv420p10le"
+        case "libsvtav1": return file == "output.mp4" && pixel == "yuv420p"
         case "prores_ks": return mov && (pixel == "yuv422p10le" || pixel == "yuv444p10le")
         default: return false
         }
@@ -313,12 +315,26 @@ struct DeliveryEncode {
         let name = "VideoBench-B-" + UUID().uuidString + "." + ext
         let stage = try encode(master: master, parent: FileManager.default.temporaryDirectory,
                                task: task, deckName: name)
-        // The Pick retains the private directory through playback, scoring
-        // and tape saves. No extra compatibility copy or original A binding.
-        let url = stage.path.appendingPathComponent(name)
-        guard let pick = Pick(url, retaining: stage) else { throw Failure.output }
-        guard pick.size <= QuickEncodes.limit else { throw Failure.deckLimit }
-        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        // Retain the actual delivery for scoring, tape saves and download.
+        // Only AV1 may need a separate, timing-verified playback grant.
+        guard let output = Pick(stage.path.appendingPathComponent(name), retaining: stage) else { throw Failure.output }
+        guard output.size <= QuickEncodes.limit else { throw Failure.deckLimit }
+        let pick = arguments.contains("libsvtav1") ? try PlaybackCopy.prepare(output, task: task) : output
+        guard pick.size <= QuickEncodes.limit - (pick.original?.size ?? 0) else { throw Failure.deckLimit }
+        do {
+            let reader = try MovieReader(url: pick.url, startUs: 0, endUs: 7 * 24 * 3600 * 1_000_000,
+                                         width: 64, height: 36)
+            defer { reader.cancel() }
+            guard try reader.next() != nil else { throw Failure.deckPlayback }
+        } catch { throw Failure.deckPlayback }
+        var payload = try deckPayload(pick)
+        if let original = pick.original { payload["original"] = try deckPayload(original) }
+        guard master.current, pick.current else { throw Failure.output }
+        return (Replacement(master: master, file: pick), payload)
+    }
+
+    private func deckPayload(_ pick: Pick) throws -> [String:Any] {
+        let fd = open(pick.url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { throw Failure.output }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
@@ -326,18 +342,11 @@ struct DeliveryEncode {
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
               info.st_nlink == 1, info.st_dev == pick.device, info.st_ino == pick.inode,
               info.st_size == pick.size else { throw Failure.output }
-        do {
-            let reader = try MovieReader(url: pick.url, startUs: 0, endUs: 7 * 24 * 3600 * 1_000_000,
-                                         width: 64, height: 36)
-            defer { reader.cancel() }
-            guard try reader.next() != nil else { throw Failure.deckPlayback }
-        } catch { throw Failure.deckPlayback }
         guard let bytes = try handle.read(upToCount: pick.size + 1), bytes.count == pick.size,
-              master.current, pick.current else { throw Failure.output }
-        let payload: [String:Any] = ["name":name, "size":pick.size,
-            "mime":ext == "mov" ? "video/quicktime" : "video/mp4",
-            "modified":Int(pick.modified.timeIntervalSince1970 * 1000), "base64":bytes.base64EncodedString()]
-        return (Replacement(master: master, file: pick), payload)
+              pick.current else { throw Failure.output }
+        return ["name":pick.url.lastPathComponent, "size":pick.size,
+                "mime":pick.url.pathExtension == "mov" ? "video/quicktime" : "video/mp4",
+                "modified":Int(pick.modified.timeIntervalSince1970 * 1000), "base64":bytes.base64EncodedString()]
     }
 
     func run(master: Pick, parent: URL, task: VMAFJob) throws -> Staged {
