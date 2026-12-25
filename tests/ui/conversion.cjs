@@ -12,9 +12,22 @@ require('./browser.cjs')(async ({p,click,done,fixture,text})=>{
             return send.call(this,request,...args);
         };
     });
-    const b=fixture('30fps.mp4');
-    execFileSync('ffmpeg',['-v','error','-nostdin','-n','-i',fixture('a.mp4'),'-vf','fps=30',
-        '-c:v','libx264','-threads','1','-crf','16',b]);
+    function convert(name,filter) {
+        const output=fixture(name);
+        execFileSync('ffmpeg',['-v','error','-nostdin','-n','-i',fixture('a.mp4'),'-vf',filter,
+            '-c:v','libx264','-threads','1','-crf','16',output]);
+        return output;
+    }
+    async function compare(files) {
+        for (const [i,side] of ['a','b'].entries()) await p.locator('#'+side).setInputFiles(files[i]);
+        await click('compare');
+        await done();
+    }
+    async function csv(selector) {
+        const [file]=await Promise.all([p.waitForEvent('download'),p.locator(selector).click()]);
+        return readFileSync(await file.path(),'utf8');
+    }
+    const b=convert('30fps.mp4','fps=30');
     await click('clear');
     await click('tab-cadence');
     // Hash the actual decoded pictures on each side of the fps filter,
@@ -30,9 +43,7 @@ require('./browser.cjs')(async ({p,click,done,fixture,text})=>{
     for (const reverse of [false,true]) {
         const files=[fixture('a.mp4'),b];
         if (reverse) files.reverse();
-        for (const [i,side] of ['a','b'].entries()) await p.locator('#'+side).setInputFiles(files[i]);
-        await click('compare');
-        await done();
+        await compare(files);
         const n=Number(await text('count'));
         const verdict=await p.locator('.cd-verdict').innerText();
         const clocks=await p.locator('.cd-clocks').innerText();
@@ -59,8 +70,7 @@ require('./browser.cjs')(async ({p,click,done,fixture,text})=>{
         assert.match(summary,/12 extra uses/);
         assert.equal(Number(await text('count')),n);
         assert.equal(await text('rate-change'),detail);
-        const [download]=await Promise.all([p.waitForEvent('download'),p.locator('.cd-save').click()]);
-        const rows=readFileSync(await download.path(),'utf8').trim().split(/\r?\n/);
+        const rows=(await csv('.cd-save')).trim().split(/\r?\n/);
         const parsed=rows.slice(1).map(r=>r.split(','));
         const paired=parsed.filter(r=>r[1]==='pair');
         assert.equal(paired.length,n);
@@ -78,4 +88,42 @@ require('./browser.cjs')(async ({p,click,done,fixture,text})=>{
             c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(x=>x>0)));
         if (process.env.BENCH_SHOTS) await p.locator('#bay-cadence').screenshot({path:process.env.BENCH_SHOTS+'/conversion-'+Number(reverse)+'.png'});
     }
+
+    // Replace a single non-repeated picture with black, preserving both clocks.
+    // Reviewing the other repeats must leave this hole and every score intact.
+    const hole=20;
+    const filter=`fps=30,drawbox=c=black:t=fill:enable='eq(n,${hole})'`;
+    const damaged=hashes(filter);
+    const lost=a24.indexOf(b30[hole]);
+    assert(lost>=0 && !damaged.includes(a24[lost]));
+    const expected=damaged.flatMap((hash,i)=>i===hole ? [] : [[a24.indexOf(hash),i]]);
+    await compare([fixture('a.mp4'),convert('black-frame.mp4',filter)]);
+    async function evidence() {
+        const cadence=await csv('.cd-save');
+        await click('tab-report');
+        const pairs=await csv('#download'), quality=await text('quality');
+        await click('tab-cadence');
+        return {cadence,pairs,quality};
+    }
+    const before=await evidence();
+    await p.locator('.cd-review-rate').click();
+    const review=await p.locator('.cd-rate-review').innerText();
+    assert.match(review,/59 links · Unscored/);
+    assert.match(review,/12 extra uses · 1 unmapped/);
+    const links=await p.evaluate(()=>window.rateMaps.at(-1));
+    assert.deepEqual(links.map(l=>[l.reference,l.candidate]),expected);
+    const after=await evidence();
+    assert.deepEqual(after,before);
+    const scores=after.pairs.trim().split(/\r?\n/).slice(1).map(s=>s.split(',').map(Number));
+    const cadence=after.cadence.trim().split(/\r?\n/).slice(1).map(s=>s.split(','));
+    // Only the unique, unambiguous decoded matches are scored in this fixture.
+    const unique=expected.filter(([a])=>damaged.indexOf(a24[a])===damaged.lastIndexOf(a24[a]))
+        .map(([a,b])=>[a+1,b+1]);
+    assert.deepEqual(scores.map(r=>r.slice(0,2)),unique);
+    assert.deepEqual(cadence.filter(r=>r[1]==='pair').map(r=>[+r[5],+r[8]]),unique);
+    assert(cadence.some(r=>+r[5]===lost+1 && r[8]===''));
+    assert(cadence.some(r=>r[5]==='' && +r[8]===hole+1));
+    const mean=scores.reduce((sum,row)=>sum+row[6],0)/scores.length;
+    assert.equal(after.quality,(10*Math.log10(255**2/mean)).toFixed(2)+' dB');
+    console.log('Gap preserved, both CSVs unchanged,',scores.length,'scored pairs,',after.quality);
 });

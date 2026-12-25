@@ -1156,12 +1156,16 @@
     </select></label>
   </div>
   <label id="copy-balance"><span>A</span><input type="range" id="copy-split" min="0" max="100" value="50" aria-label="Percent of A in exported wipe"><span>B</span><output for="copy-split" id="copy-percent"></output></label>
+  <label>Sound<select id="copy-sound" autocomplete="off">
+    <option value="">Silent</option><option value="a">Tape A · AAC</option><option value="b">Tape B · AAC</option>
+  </select></label>
   <label hidden>Burn&nbsp;in&nbsp;text<select id="copy-captions" autocomplete="off"><option value="">Off</option></select></label>
   <label><input type="checkbox" id="copy-cursor"> Start at the current picture</label>
   <label><input type="checkbox" id="copy-scores" checked> Include available scores</label>
   <label hidden><input type="checkbox" id="copy-remember"> Keep these settings when I save this A/B tape</label>
-  <p>Silent MP4 · No caption track. Review before sharing.</p>
+  <p id="copy-contents">Silent MP4 · No caption track. Review before sharing.</p>
   <details><summary>What appears in the video?</summary>
+    <p>Sound starts off each time. Choose one local MOV, MP4 or selected TS program with a single compatible AAC track. Sound follows that tape’s picture clock, even on unpaired pictures. If the clock changes or a picture is missing, try a shorter excerpt. Only whole audio packets are included, so the edges can be briefly silent.</p>
     <p>Burn in text permanently adds the selected captions or teletext to the picture. Choose the service in MPEG-TS first. Text follows its own tape and stays off when you reopen this dialog.</p>
     <p>Fit keeps the whole picture. Center crop cuts the edges to fill the frame. A only and B only show a slate when that picture is missing. Wipe and difference show the available pictures at a gap.</p>
     <p>Deck clocks and picture numbers stay visible. The letter p marks a preview sample. Only matched pairs can show scores. File scores require an exact link to both pictures.</p>

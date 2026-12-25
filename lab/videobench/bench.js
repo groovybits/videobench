@@ -5576,7 +5576,26 @@ function mountReviewCopy() {
     const shape=$('copy-shape'), view=$('copy-view'), length=$('copy-length');
     const split=$('copy-split'), scores=$('copy-scores'), fit=$('copy-fit');
     const remember=$('copy-remember'), captions=$('copy-captions');
-    const controls=[start,shape,view,length,split,scores,fit,remember,captions];
+    const sound=$('copy-sound');
+    const controls=[start,shape,view,length,split,scores,fit,remember,captions,sound];
+    function soundSource(k,events) {
+        if (!k) return null;
+        const i=sides.indexOf(k), info=result.metadata?.[i], local=localFiles[k];
+        if (!local || !info || fromURL[k] || info.remote || info.scan?.active || info.overview) return null;
+        const selection=info.ts && recordings[k]?.selection;
+        if (info.ts && (!selection || !Number.isSafeInteger(info.originUs))) return null;
+        const file=selection?.file || local;
+        if (!(file instanceof File) || file.size>256*1024*1024) return null;
+        const time=event=>result.sequences[i][event.step.indices[i]]?.timeUs;
+        const startUs=time(events[0]);
+        // An unscored picture can still have a clock. A missing picture or
+        // an edit that changes the clock must never borrow another tape's audio.
+        if (!Number.isSafeInteger(startUs) || startUs<0 || events.some(e=>{
+            const us=time(e);
+            return !Number.isSafeInteger(us) || Math.abs(us-startUs-(e.timeUs-events[0].timeUs))>2000;
+        })) return null;
+        return {file,selection,originUs:info.originUs,startUs};
+    }
     const overlays=new Map();
     let job, prepared, draft;
     // Explicit consent is for this dialog and service only. The monitor
@@ -5621,6 +5640,7 @@ function mountReviewCopy() {
         job?.abort();
         job=null;
         prepared=null;
+        sound.value='';
         overlays.clear();
         captions.replaceChildren(new Option('Off',''));
         clearFile();
@@ -5644,13 +5664,25 @@ function mountReviewCopy() {
             overlay:overlays.get(captions.value)
         });
         paint(first);
-        prepared={data:result,events,endUs,paint,includeScores:scores.checked};
+        const choice=sound.value;
+        for (const k of sides) {
+            const option=sound.querySelector('option[value="'+k+'"]');
+            option.disabled=!soundSource(k,events);
+        }
+        const selected=soundSource(choice,events);
+        display('copy-contents',(choice?'Tape '+choice.toUpperCase()+' sound requested':'Silent MP4')+
+            (captions.value?' · Text burned into picture.':' · No caption track.')+' Review before sharing.');
+        prepared={data:result,events,endUs,paint,includeScores:scores.checked,selected,choice};
         const side=first.frames[1] && (view.value==='b' || !first.frames[0])?1:0;
         display('copy-info',events.length+' pictures · '+((endUs-events[0].timeUs)/1e6).toFixed(3)+' s · '+
             canvas.width+' × '+canvas.height+' · From '+'AB'[side]+' '+counter(first.frames[side])+
             (more?' · Excerpt only':'')+(estimated?' · Final hold estimated':''));
         build.disabled=!globalThis.VideoEncoder || !globalThis.VideoFrame || !isSecureContext;
-        display('copy-status',build.disabled?'This browser needs secure WebCodecs video encoding. Open this comparison in a compatible browser.':'');
+        if (choice && !selected) {
+            build.disabled=true;
+            display('copy-status','This tape needs a continuous local picture clock. Choose Silent, the other tape or a shorter excerpt.');
+        } else display('copy-status',build.disabled?'This browser needs secure WebCodecs video encoding. Open this comparison in a compatible browser.':
+            [...sound.options].slice(1).every(o=>o.disabled)?'Sound needs a continuous local picture clock. Try a shorter excerpt.':'');
     }
     $('copy-open').onclick=()=>{
         if (task || !result?.pairs.length || movie) return feedback('Finish the comparison before creating a review copy.');
@@ -5665,6 +5697,7 @@ function mountReviewCopy() {
         fit.value=draft?.fit ?? 'fit';
         length.value=draft?.length ?? '120';
         split.value=draft?.split ?? $('split').value;
+        sound.value='';
         textOptions();
         prepare();
         dialog.showModal();
@@ -5679,19 +5712,20 @@ function mountReviewCopy() {
     window.addEventListener('pagehide',resetCopy);
     build.onclick=async()=>{
         if (!prepared || job || result!==prepared.data) return;
-        const {data,events,endUs,paint,includeScores}=prepared;
+        const {data,events,endUs,paint,includeScores,selected,choice}=prepared;
+        if (choice && (!selected || soundSource(choice,events)?.file!==selected.file)) return resetCopy();
         const controller=job=new AbortController(), {signal}=controller;
         for (const control of controls) control.disabled=true;
         build.disabled=true;
         close.textContent='Cancel';
         progress.hidden=false;progress.max=events.length;progress.value=0;
-        display('copy-status','Preparing review pictures…');
+        display('copy-status',choice?'Checking tape '+choice.toUpperCase()+' sound…':'Preparing review pictures…');
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value,includeScores));
             const {encodeReviewCopy}=await import('./quick-encode.js?v=studio074');
             signal.throwIfAborted();
-            const file=await encodeReviewCopy({canvas,events,endUs,signal,draw:i=>paint(pictures[i]),
+            const file=await encodeReviewCopy({canvas,events,endUs,signal,sound:selected,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
                     if (signal.aborted) return;
                     progress.value=done;
@@ -5702,7 +5736,8 @@ function mountReviewCopy() {
             save.download=file.name;
             save.hidden=false;
             build.hidden=true;
-            display('copy-status','Review copy ready · '+(file.size/1048576).toFixed(2)+' MiB');
+            display('copy-status','Review copy ready · '+(file.size/1048576).toFixed(2)+' MiB'+
+                (choice?' · Tape '+choice.toUpperCase()+' sound':''));
         } catch (e) {
             if (!signal.aborted) display('copy-status','Review copy stopped. '+e.message);
         } finally {

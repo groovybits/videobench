@@ -573,7 +573,7 @@ function checkVideoOrigin(track,table,movieHz,duration,hz,maximum=3600) {
     return display;
 }
 
-async function audioTrack(file,signal,clock) {
+async function audioTrack(file,signal,clock,excerpt=false) {
     const {moov,ranges}=await movieIndex(file,signal,false,true);
     const tracks=boxes(moov,'trak');
     check(!boxes(moov,'mvex').length && tracks.length<=16,badClock);
@@ -594,7 +594,8 @@ async function audioTrack(file,signal,clock) {
             // to microseconds. MOV movie clocks can run above 40 MHz.
             const {duration,hz}=sampleClock(single(media,'mdhd'),table,3600);
             const display=checkVideoOrigin(track,table,movieHz,duration,hz);
-            check(!videoSpan && Math.abs(display/hz-clock.ticks/clock.hz)<=0.000000501,badClock);
+            // A review excerpt uses the validated original picture span below.
+            check(!videoSpan && (excerpt || Math.abs(display/hz-clock.ticks/clock.hz)<=0.000000501),badClock);
             videoSpan=Math.round(display/hz*movieHz);
             check(videoSpan>0 && videoSpan<0xffffffff,badClock);
         }
@@ -848,9 +849,57 @@ export async function encodeBrowser(file, settings, signal, onProgress = () => {
     }
 }
 
+// Only complete AAC packets inside the chosen interval can leave the deck.
+// An edit alone would leave pre-roll and out-of-range bytes in the file.
+// Retain the first included packet's position with a short empty edit.
+async function reviewSound({file,selection,originUs,startUs},clock,signal) {
+    const hint='Choose Silent or a continuous excerpt with one compatible AAC track.';
+    check(file instanceof File && file.size>0 && file.size<=256*MiB &&
+        Number.isSafeInteger(startUs) && startUs>=0 && startUs<=Number.MAX_SAFE_INTEGER-clock.ticks,hint);
+    let audio, firstSample, limit;
+    if (selection) {
+        check(selection.file===file && Number.isSafeInteger(originUs),hint);
+        const {readTransportAAC}=await import('./transport-picture.js?v=studio074');
+        audio=await readTransportAAC(file,selection.program,selection.pid,signal);
+        const wrap=2**33;
+        const delta=((Math.round(originUs*.09)-audio.pts)%wrap+wrap*1.5)%wrap-wrap/2;
+        firstSample=(delta/90000+startUs/1e6)*audio.hz;
+        limit=audio.sizes.length*1024;
+    } else {
+        try { audio=await audioTrack(file,signal,clock,true); }
+        catch (error) {
+            signal.throwIfAborted();
+            if (error instanceof RangeError) throw Error(hint);
+            throw error;
+        }
+        check(audio,'No AAC track on this tape. Choose the other tape or Silent.');
+        const {movieHz,hz,videoSpan,span,edit,duration}=audio;
+        const skip=edit?.start??0, delay=edit?.delay??0;
+        firstSample=skip+(startUs/1e6-delay/movieHz)*hz;
+        limit=Math.min(duration,skip+(Math.min(videoSpan,span)-delay)/movieHz*hz);
+    }
+    const {hz,bytes,sizes}=audio;
+    const length=clock.ticks*hz/1e6;
+    const lastSample=Math.min(firstSample+length,limit);
+    // Tolerate floating-point roundoff at an exact packet boundary only.
+    const first=Math.max(0,Math.ceil((firstSample-1e-6)/1024));
+    const stop=Math.min(sizes.length,Math.floor((lastSample+1e-6)/1024));
+    const delay=Math.round((first*1024-firstSample)*1e6/hz);
+    const duration=(stop-first)*1024;
+    const span=Math.min(clock.ticks-delay,Math.round(duration*1e6/hz));
+    check(hz<=65535 && first<stop && delay>=0 && delay<=Math.round(1024*1e6/hz) &&
+        firstSample+length-stop*1024<=1024+1 && Math.round(span*hz/1e6)===duration,hint);
+    const sum=(a,b)=>a+b;
+    const begin=sizes.slice(0,first).reduce(sum,0), count=sizes.slice(first,stop);
+    const end=begin+count.reduce(sum,0);
+    check(end<=bytes.length,hint);
+    return {...audio,bytes:bytes.subarray(begin,end),sizes:count,runs:[count.length,1024],duration,
+        movieHz:1000000,videoSpan:clock.ticks,span:delay+span,edit:delay?{start:0,delay,span}:null};
+}
+
 // Draw one annotated picture or gap slate at a time. The caller supplies the
 // exclusive end on the same clock, so even the last hold has a known length.
-export async function encodeReviewCopy({canvas,events,endUs,draw,signal,onProgress=()=>{}}) {
+export async function encodeReviewCopy({canvas,events,endUs,draw,signal,sound,onProgress=()=>{}}) {
     signal?.throwIfAborted();
     const {width,height}=canvas;
     const start=events[0]?.timeUs;
@@ -866,7 +915,7 @@ export async function encodeReviewCopy({canvas,events,endUs,draw,signal,onProgre
     check(deltas.every(delta=>delta>0),timing);
     const clock={hz,ticks,order,deltas,range709:null};
     const output=await encodeAttempt(null,{width,height,kbps:3000,copyAudio:false},
-        signal,onProgress,()=>{},false,{canvas,draw,clock});
+        signal,onProgress,()=>{},false,{canvas,draw,clock,sound});
     signal?.throwIfAborted();
     return new File([output],'VideoBench-review.mp4',{type:output.type});
 }
@@ -916,7 +965,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
 
     heartbeat();
     try {
-        let track, clock, picture, w, h;
+        let track, clock, picture, w, h, audio;
         onStage('timing');
         const auto=!sourceSize && width==null && height==null;
         // The AVC fast path understands only AVC in MP4. MOV and phones
@@ -940,7 +989,13 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 if (!(error instanceof TypeError) && error?.name!=='NotSupportedError') throw error;
             }
         }
-        if (review) clock=review.clock;
+        if (review) {
+            clock=review.clock;
+            if (review.sound) {
+                heartbeat(true);
+                audio=await wait(()=>reviewSound(review.sound,clock,job));
+            }
+        }
         else if (!nativeDecode) {
             const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio074',import.meta.url),{type:'module'});
             if (transport) {
@@ -1119,7 +1174,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         check(samples.length === count, 'The encoder missed a frame.');
         onStage('checking');
         if (worker) description=pictureHeaders(description,clock);
-        let audio, status='disabled', detail;
+        let status=audio?'copied':'disabled', detail;
         if(copyAudio) {
             try {
                 if (transport) {
@@ -1143,6 +1198,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         const format={...settings,container};
         let output=mux(format,clock,description,samples,keys,size,audio);
         if(!output) {
+            check(!review?.sound,'The review with sound exceeds 64 MiB. Choose a shorter excerpt or Silent.');
             status='size';
             detail=undefined;
             output=mux(format,clock,description,samples,keys,size);
