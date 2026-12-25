@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.9.3 · Perception Studio 0.9.0
+
+- Check the right saved records after a restore. The recovery test now verifies that its download link and example use the same release as the rollback check.
+
 ## VideoBench 0.9.2 · Perception Studio 0.9.0
 
 - Check a shared review against both original files, including a same-size replacement. Use a new storage path for each revision and check when a signed link expires.

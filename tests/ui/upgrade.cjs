@@ -10,7 +10,11 @@ const {createHash}=require('node:crypto');
 const {chromium}=require('playwright');
 const baseline='0.8.0', candidate=readFileSync(join(__dirname,'../../lab/videobench/index.html'),'utf8')
     .match(/data-player-build="([^"]+)"/)[1];
-if (!process.argv[2]) throw new Error('Supply the VideoBench-0.8.0.zip release archive.');
+const zipName=`VideoBench-${baseline}.zip`;
+const install=readFileSync(join(__dirname,'../../INSTALL.md'),'utf8');
+assert.ok(install.includes(`/releases/download/suite-v${baseline}/${zipName}`) &&
+    install.includes(`node tests/ui/upgrade.cjs /path/to/${zipName}`),'Update the recovery instructions with the tested baseline');
+if (!process.argv[2]) throw new Error(`Supply the ${zipName} release archive.`);
 const release=resolve(process.argv[2]);
 const incoming=resolve(__dirname,'../..');
 const dir=mkdtempSync(join(require('node:os').tmpdir(),'bench-upgrade-')), previous=join(dir,'videobench');
