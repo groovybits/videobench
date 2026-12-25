@@ -42,6 +42,9 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert.equal(streams[0].nb_read_frames,String(frames));
         assert(Number(streams[1].nb_read_frames)>0);
         assert((await q('encoder-status').innerText()).includes('Program '+program+' · AAC PID '+(pid+1)));
+        // The download may finish while automatic A/B analysis is still
+        // decoding. The deck controls intentionally stay locked until then.
+        await q('record-handoff').filter({hasText:/Comparison ready/}).waitFor({timeout:30000});
         await q('encoder-close').click();
         assert.equal(await q('name-b').textContent(),download.suggestedFilename());
         assert.equal(await q('name-a').textContent(),'TS · '+name);

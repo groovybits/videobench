@@ -15,7 +15,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     };
     await open();
     assert(await q('delivery-render').isHidden());
-    const formats=['mp4','m3u8','m3u8','mp4','mp4','webm','mov','mov','mxf','ts','ts','ts','ts'];
+    const formats=['mp4','m3u8','m3u8','mp4','mp4','webm','mov','mov','mxf','ts','ts','ts','ts','mov','mp4'];
     const preset=q('delivery-preset');
     const settings=q('delivery-command');
     const search=q('delivery-search'),hits=q('delivery-hits');
@@ -50,6 +50,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
         }
         if (process.env.DELIVERY_SHOTS) await p.screenshot({path:process.env.DELIVERY_SHOTS+'-'+width+'.png'});
     }
+    await preset.selectOption('12');
     await q('out-audioPid').fill('256');
     assert(await q('delivery-save-command').isDisabled());
     assert.match(await q('delivery-check').innerText(),/different.*PIDs/);
@@ -146,5 +147,5 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.equal(await preset.inputValue(),'');
     assert.doesNotMatch(await settings.inputValue(),/shell|prores_ks/);
     console.log('PASS Mac draft, opt out, stale form rejection and no automatic render');
-    console.log('PASS 13 presets on 3 layouts, TS conflict, HLS segments, ProRes and typed Mac settings');
+    console.log('PASS',formats.length,'presets on 3 layouts, TS conflict, HLS segments, ProRes and typed Mac settings');
 });

@@ -37,17 +37,22 @@ async function movieIndex(file, signal, generated = false, scanAudio = false) {
         signal?.throwIfAborted();
         return new DataView(bytes);
     };
-    let moov, payload;
+    let moov, payload, brand;
     const ranges=[];
     for (let i = 0, n = 0; i < file.size; n++) {
         check(n < 96, badClock);
-        const box = header(await read(i, i + 16), 0, file.size - i);
+        const prefix=await read(i,i+16);
+        const box = header(prefix, 0, file.size - i);
         if (scanAudio) {
             check(box.type!=='moof','Use a complete, non-fragmented MOV or MP4.');
             if (box.type==='mdat') ranges.push({start:i+box.start,end:i+box.end});
         }
         if (generated) {
             check(n ? ['moov','free','mdat'].includes(box.type) : box.type==='ftyp',badClock);
+            if (!n) {
+                check(box.start===8 && box.end>=16,badClock);
+                brand=String.fromCharCode(...new Uint8Array(prefix.buffer,8,4));
+            }
             if (box.type==='mdat') {
                 check(!payload && box.end>box.start,badClock);
                 payload={start:i+box.start,end:i+box.end};
@@ -61,7 +66,7 @@ async function movieIndex(file, signal, generated = false, scanAudio = false) {
         i += box.end;
     }
     check(moov && (!generated || payload),badClock);
-    return {moov,payload,ranges};
+    return {moov,payload,ranges,brand};
 }
 // Decode only formats compiled into the phone worker. It still verifies
 // progressive pictures, color, orientation and timestamps on every frame.
@@ -357,13 +362,16 @@ function collectChunks(table,count,chunks,source=false) {
 
 // Completed Bench outputs only. Track presence says nothing about audibility,
 // subtitle contents, burned-in text or captions inside the video bitstream.
-export async function renditionMetadata(file,signal) {
+export async function renditionMetadata(file,signal,container) {
     check(file instanceof Blob && file.size>0 && file.size<=cap,badClock);
-    const {moov,payload}=await movieIndex(file,signal,true);
+    const {moov,payload,brand}=await movieIndex(file,signal,true);
+    if (container!==undefined) check((container==='mov' && brand==='qt  ') || (container==='mp4' && brand==='isom'),
+        'The movie container did not match the recording settings.');
     const tracks=boxes(moov,'trak'), chunks=[], movie=single(moov,'mvhd');
     const movieHz=movie.getUint32(movie.getUint8(0)===1?20:12);
     check(tracks.length<=8 && !boxes(moov,'mvex').length && movie.byteLength>=100 && movieHz,badClock);
     let width,height,hasAudio=false,hasCaptions=false;
+    const recording={};
     for(const track of tracks) {
         const media=single(track,'mdia'), info=single(media,'minf'), table=single(info,'stbl');
         const handler=single(media,'hdlr');
@@ -400,7 +408,14 @@ export async function renditionMetadata(file,signal) {
         }
         const mdhd=single(media,'mdhd'), wide=mdhd.getUint8(0);
         const {count,hz,duration}=sampleClock(mdhd,table,100000,subtitle);
-        if(type==='soun') sourceEdit(track,hz,movieHz);
+        if(type==='soun') {
+            sourceEdit(track,hz,movieHz);
+            if (container) {
+                recording.audioHz=hz;
+                recording.channels=aacConfig(table,hz).channels;
+            }
+        }
+        if(type==='vide' && container) recording.videoSeconds=duration/hz;
         check(wide<=1 && duration===(wide?Number(mdhd.getBigUint64(24)):mdhd.getUint32(16)),badClock);
         if(type==='vide' && span!==undefined) check(Math.abs(span-duration/hz*movieHz)<=1,badClock);
         collectChunks(table,count,chunks);
@@ -411,7 +426,7 @@ export async function renditionMetadata(file,signal) {
         next=chunk.end;
     }
     check(width && next===payload.end,badClock);
-    return {width,height,hasAudio,hasCaptions};
+    return {width,height,hasAudio,hasCaptions,...recording};
 }
 
 // TS has no final sample duration table. Estimate only the last picture's
@@ -662,7 +677,8 @@ export function programAudioTrack(audio,clock) {
 
 // One chunk per track. Video is in presentation order. Keep the movie
 // timescale for AAC edits and the original video timebase for every picture.
-function mux({width,height,bitrate}, {hz,ticks,deltas,range709,hlg}, description, samples, keys, size, audio) {
+function mux({width,height,bitrate,container}, {hz,ticks,deltas,range709,hlg}, description, samples, keys, size, audio) {
+    const mov=container==='mov';
     const zero = n => new Uint8Array(n);
     const text = s => new TextEncoder().encode(s);
     function join(...parts) {
@@ -679,14 +695,22 @@ function mux({width,height,bitrate}, {hz,ticks,deltas,range709,hlg}, description
     };
     const box = (type,...parts) => join(words(8 + parts.reduce((n,p) => n + p.length, 0)), text(type), ...parts);
     const full = (type,flags,...parts) => box(type, words(flags), ...parts);
-    const ftyp = box('ftyp', text('isom'), words(512), text('isomiso2avc1mp41'));
+    const ftyp = mov ? box('ftyp',text('qt  '),words(512),text('qt  ')) :
+        box('ftyp', text('isom'), words(512), text('isomiso2avc1mp41'));
     const identity = words(65536,0,0,0,65536,0,0,0,0x40000000);
     const videoSpan=audio?.videoSpan??ticks;
     const mvhd = full('mvhd', 0, words(0,0,audio?.movieHz??hz,Math.max(videoSpan,audio?.span??0),65536),
         u16(256), zero(10), identity, zero(24), words(audio?3:2));
     const tkhd = full('tkhd', 7, words(0,0,1,0,videoSpan), zero(16), identity, words(width << 16,height << 16));
-    const mdhd = full('mdhd', 0, words(0,0,hz,ticks), u16(0x55c4), zero(2));
-    const handler = full('hdlr', 0, zero(4), text('vide'), zero(12), text('Video'), zero(1));
+    // QuickTime has separate media and data handlers with Pascal strings.
+    // Both formats reference only the data in this file.
+    const mediaHeader=(rate,duration)=>full('mdhd',0,words(0,0,rate,duration),u16(mov?0x7fff:0x55c4),zero(2));
+    function handler(kind,name) {
+        if (!mov) return full('hdlr',0,zero(4),text(kind),zero(12),text(name),zero(1));
+        const label=text(name+'Handler');
+        return full('hdlr',0,text(kind==='url '?'dhlr':'mhlr'),text(kind),zero(12),Uint8Array.of(label.length),label);
+    }
+    const dataHandler=mov?handler('url ','Data'):zero(0);
     const dinf = box('dinf', full('dref', 0, words(1), full('url ',1)));
     const colr = range709 === null ? zero(0) :
         box('colr', text('nclx'), u16(hlg ? 9 : 1), u16(hlg ? 18 : 1), u16(hlg ? 9 : 1), Uint8Array.of(range709 ? 128 : 0));
@@ -700,39 +724,47 @@ function mux({width,height,bitrate}, {hz,ticks,deltas,range709,hlg}, description
     const stbl = box('stbl', full('stsd',0,words(1),avc), full('stts',0,words(runs.length / 2,...runs)),
         full('stss',0,words(keys.length,...keys)), full('stsc',0,words(1,1,samples.length,1)),
         full('stsz',0,words(0,samples.length,...samples.map(x => x.length))), full('stco',0,words(1,ftyp.length + 8)));
-    const minf = box('minf', full('vmhd',1,zero(8)), dinf, stbl);
+    const minf = box('minf', full('vmhd',1,zero(8)), dataHandler, dinf, stbl);
     function sound({hz,duration,edit,span,channels,config,sizes,runs,bytes}) {
         const descriptor=(tag,...parts)=>join(Uint8Array.of(tag,parts.reduce((n,p)=>n+p.length,0)),...parts);
         const rate=Math.round(bytes.length*8*hz/duration);
         const decoder=descriptor(4,Uint8Array.of(0x40,0x15),zero(3),words(0,rate),descriptor(5,config));
         const esds=full('esds',0,descriptor(3,u16(2),zero(1),decoder,descriptor(6,Uint8Array.of(2))));
-        const mp4a=box('mp4a',zero(6),u16(1),zero(8),u16(channels),u16(16),zero(4),words(hz*65536),esds);
+        // QuickTime version-1 compressed sound description. The wave
+        // extension holds AAC's decoder configuration and a terminator.
+        const mp4a=mov?box('mp4a',zero(6),u16(1),u16(1),zero(6),u16(channels),u16(16),u16(0xfffe),zero(2),
+            words(hz*65536,1024,0,0,2),box('wave',box('frma',text('mp4a')),box('mp4a',zero(4)),esds,words(8,0))):
+            box('mp4a',zero(6),u16(1),zero(8),u16(channels),u16(16),zero(4),words(hz*65536),esds);
         const table=box('stbl',full('stsd',0,words(1),mp4a),full('stts',0,words(runs.length/2,...runs)),
             full('stsc',0,words(1,1,sizes.length,1)),full('stsz',0,words(0,sizes.length,...sizes)),
             full('stco',0,words(1,ftyp.length+8+size)));
-        const media=box('mdia',full('mdhd',0,words(0,0,hz,duration),u16(0x55c4),zero(2)),
-            full('hdlr',0,zero(4),text('soun'),zero(12),text('Audio'),zero(1)),
-            box('minf',full('smhd',0,zero(4)),dinf,table));
+        const media=box('mdia',mediaHeader(hz,duration),handler('soun',mov?'Sound':'Audio'),
+            box('minf',full('smhd',0,zero(4)),dataHandler,dinf,table));
         const track=full('tkhd',7,words(0,0,2,0,span),zero(12),u16(256),zero(2),identity,zero(8));
         const edits=edit?box('edts',full('elst',0,edit.delay?
             words(2,edit.delay,0xffffffff,65536,edit.span,0,65536):words(1,span,edit.start,65536))):zero(0);
         return box('trak',track,edits,media);
     }
-    const moov = box('moov', mvhd, box('trak', tkhd, box('mdia', mdhd, handler, minf)),audio?sound(audio):zero(0));
+    const video=box('trak',tkhd,box('mdia',mediaHeader(hz,ticks),handler('vide','Video'),minf));
+    const moov=box('moov',mvhd,video,audio?sound(audio):zero(0));
     const bytes=audio?.bytes??zero(0), payload=size+bytes.length;
     if(audio && ftyp.length+8+payload+moov.length>cap) return null;
     check(ftyp.length + 8 + payload + moov.length <= cap, 'Output exceeds 64 MiB. Try a lower bitrate or shorter clip.');
     return new File([ftyp, words(8 + payload), text('mdat'), ...samples, bytes, moov],
-        'VideoBench-' + width + 'x' + height + '-' + bitrate / 1000 + 'k.mp4', {type:'video/mp4'});
+        'VideoBench-' + width + 'x' + height + '-' + bitrate / 1000 + 'k.'+container,
+        {type:mov?'video/quicktime':'video/mp4'});
 }
 
 function dimensions(w,h) {
     return [w,h].every(n => Number.isInteger(n) && n >= 16 && n <= 1920 && !(n % 2)) && w * h <= 2073600;
 }
 
-// Keep explicit sizes. Only Auto may use a smaller picture after all
-// full-size candidates fail. Level bounds use H.264 Table A-1 (Baseline).
-async function encoderSettings(width,height,bitrate,framerate,auto,wait) {
+const avcProfiles=new Map([['baseline',66],['main',77],['high',100]]);
+
+// Keep explicit sizes and profiles. Only Auto size may use a smaller
+// picture. Use conservative Baseline level bounds for all profiles.
+async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile) {
+    const id=avcProfiles.get(profile)??66;
     const sizes=[[width,height]];
     if (auto && (Math.max(width,height)>1280 || Math.min(width,height)>720))
         sizes.push(fitHD(width,height,1280,720));
@@ -741,10 +773,11 @@ async function encoderSettings(width,height,bitrate,framerate,auto,wait) {
         const blocks=Math.ceil(w/16)*Math.ceil(h/16);
         const levels=[[31,3600,108000,14000000],[32,5120,216000,20000000],
             [40,8192,245760,20000000],[41,8192,245760,50000000],[42,8704,522240,50000000]];
-        const candidates=['avc1.42002a'];
+        const prefix='avc1.'+id.toString(16);
+        const candidates=[prefix+'002a'];
         for (const [level,frame,rate,bps] of levels) {
             if (blocks<=frame && blocks*framerate<=rate && bitrate<=bps)
-                candidates.push('avc1.42e0'+level.toString(16));
+                candidates.push(prefix+(id===66?'e0':'00')+level.toString(16));
         }
         for (const latencyMode of ['quality','realtime']) for (const codec of candidates) {
             const settings={codec,width:w,height:h,bitrate,framerate,avc:{format:'avc'},latencyMode};
@@ -760,7 +793,7 @@ async function encoderSettings(width,height,bitrate,framerate,auto,wait) {
         }
     }
     throw Error('No H.264 encoder accepted '+width+' × '+height+' at '+framerate.toFixed(1)+
-        ' fps. Try a smaller size or a lower bitrate.');
+        ' fps.'+(profile==='auto'?' Try a smaller size or a lower bitrate.':' Try Automatic profile or use FFmpeg.'));
 }
 
 class ColorMismatch extends RangeError {}
@@ -815,7 +848,8 @@ export async function encodeReviewCopy({canvas,events,endUs,draw,signal,onProgre
     return new File([output],'VideoBench-review.mp4',{type:output.type});
 }
 
-async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,onVerified,copyAudio=true,onAudio,transport=false}, signal, onProgress, onStage, originalPlanes, review) {
+async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,container='mp4',profile='auto',
+    onVerified,copyAudio=true,onAudio,transport=false}, signal, onProgress, onStage, originalPlanes, review) {
     signal?.throwIfAborted();
     check(globalThis.isSecureContext && globalThis.VideoEncoder && globalThis.VideoFrame,
         'H.264 encoding requires a secure browser with VideoEncoder and VideoFrame support.');
@@ -824,6 +858,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,onVer
         check(file.size <= 256 * MiB, 'This file is '+Math.ceil(file.size/MiB)+' MiB. Choose a recording up to 256 MiB or use the Mac app.');
     }
     check(Number.isInteger(kbps) && kbps >= 1 && kbps <= 20000, 'Choose a whole bitrate from 1 to 20,000 kb/s.');
+    check(container==='mp4' || container==='mov','Choose MP4 or QuickTime MOV for browser recording.');
+    check(profile==='auto' || avcProfiles.has(profile),'Choose Automatic, Baseline, Main or High for H.264.');
     check(typeof sourceSize==='boolean' && (!sourceSize || (width==null && height==null)),
         'Choose either Source size or explicit dimensions.');
     check(gop===undefined || (Number.isInteger(gop) && gop>=1 && gop<=600),
@@ -930,15 +966,15 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,onVer
         const count=worker ? clock.count : order.length;
         const nominal=worker ? clock.ticks/count : [...deltas].sort((a,b)=>a-b)[Math.floor(count/2)];
         // This is only a compressor hint. The muxer uses every original interval.
-        const profile=picture?.hlg ? '8-bit HLG base layer' :
+        const colorProfile=picture?.hlg ? '8-bit HLG base layer' :
             picture?.assumed ? 'Assumed limited BT.709' : 'BT.709';
-        onStage('preparing',picture ? width+' × '+height+' · '+profile : '');
-        const settings=await encoderSettings(width,height,kbps*1000,Math.max(1,Math.min(60,hz/nominal)),auto,wait);
+        onStage('preparing',picture ? width+' × '+height+' · '+colorProfile : '');
+        const settings=await encoderSettings(width,height,kbps*1000,Math.max(1,Math.min(60,hz/nominal)),auto,wait,profile);
         const smaller=width!==settings.width || height!==settings.height;
         const realtime=settings.latencyMode==='realtime';
         ({width,height}=settings);
         if (smaller || realtime) onStage('preparing',width+' × '+height+(smaller?' · Auto fit':'')+
-            (realtime?' · Low latency':'')+(picture?' · '+profile:''));
+            (realtime?' · Low latency':'')+(picture?' · '+colorProfile:''));
         const samples = [], keys = [];
         let description, size = 0, decoded = 0, lastKey = -Infinity, color;
         onProgress(0, count);
@@ -1081,16 +1117,34 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,onVer
                 status='unsupported';
             }
         }
-        let output=mux(settings,clock,description,samples,keys,size,audio);
+        const format={...settings,container};
+        let output=mux(format,clock,description,samples,keys,size,audio);
         if(!output) {
             status='size';
             detail=undefined;
-            output=mux(settings,clock,description,samples,keys,size);
+            output=mux(format,clock,description,samples,keys,size);
         }
         const verify = await wait(()=>readTrack(output, job));
-        if(status==='copied') check((await wait(()=>renditionMetadata(output,job))).hasAudio,'AAC track verification failed.');
+        const info=await wait(()=>renditionMetadata(output,job,container));
+        check(info.hasAudio===(status==='copied') && (!info.hasAudio ||
+            (info.audioHz===audio.hz && info.channels===audio.channels)),'AAC track verification failed.');
         check(verify.rows.length === order.length && verify.rows.every((r,i) => r.us === order[i].us) &&
-            verify.config.codedWidth === width && verify.config.codedHeight === height, 'MP4 verification failed.');
+            info.videoSeconds===clock.ticks/clock.hz && verify.config.codedWidth === width &&
+            verify.config.codedHeight === height, 'Movie verification failed.');
+        // Some encoders report a requested codec string even when the AVC
+        // payload uses another profile. Read every SPS from the saved file.
+        const avcc=verify.config.description, id=avcc[1], countSPS=avcc[5]&31;
+        const actualProfile=[...avcProfiles].find(([,value])=>value===id)?.[0];
+        check(actualProfile && countSPS && (profile==='auto' || profile===actualProfile),
+            'The browser did not honor the H.264 profile. Try Automatic or use FFmpeg.');
+        let pos=6;
+        for (let i=0;i<countSPS;i++) {
+            const length=avcc[pos]*256+avcc[pos+1];
+            pos+=2;
+            check(length>1 && pos+length<=avcc.length && avcc[pos+1]===id,'Inconsistent AVC profile headers.');
+            avcSignal(avcc.subarray(pos,pos+length));
+            pos+=length;
+        }
         let maxGop;
         if (gop!==undefined) {
             // Measure the sync samples actually written, including the last
@@ -1107,7 +1161,9 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,onVer
         job.throwIfAborted();
         // Save the actual browser settings and verified track, separately from
         // the x264 recipe that can be exported for the Mac or command line.
-        onVerified?.({codec:verify.config.codec,width,height,targetKbps:settings.bitrate/1000,
+        onVerified?.({codec:verify.config.codec,container,profile:actualProfile,width,height,targetKbps:settings.bitrate/1000,
+            videoKbps:Math.round(verify.rows.reduce((bytes,r)=>bytes+r.size,0)*8/info.videoSeconds/1000),
+            ...(info.hasAudio?{audioHz:info.audioHz,channels:info.channels}:{}),
             frames:verify.rows.length,bytes:output.size,...(gop===undefined?{}:{maxGop})});
         onAudio?.({status,message:detail??audioNotes[status]});
         return output;
