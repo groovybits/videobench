@@ -7168,30 +7168,31 @@ function reviewDeliveryReceipt(f,kind) {
 }
 function deliveryToBReason(s) {
     const mov=s.container==='mov', hls=s.container==='hls';
-    if (s.container==='ts') return s.codec==='h264' && s.pixel==='yuv420p' &&
+    const reviewVideo=s.codec==='h264' && s.pixel==='yuv420p' ||
+        s.codec==='hevc' && ['yuv420p','yuv420p10le'].includes(s.pixel);
+    if (s.container==='ts') return reviewVideo &&
         ['progressive','deinterlace'].includes(s.scan) && ['aac','none'].includes(s.audio)?'':
-        'For MPEG-TS review, choose progressive or deinterlaced H.264 8-bit 4:2:0 with AAC or no audio. Other formats can go to a folder.';
+        'For MPEG-TS review, choose progressive or deinterlaced 4:2:0 video (H.264 8-bit or HEVC 8/10-bit) with AAC or no audio. Other formats can go to a folder.';
     if (!(mov || hls || s.container==='mp4')) return 'Use Encode to folder for this format. Choose MP4 or MOV to load B directly.';
-    if (hls && !(s.codec==='h264' && s.pixel==='yuv420p' || s.codec==='hevc' && ['yuv420p','yuv420p10le'].includes(s.pixel)))
+    if (hls && !reviewVideo)
         return 'For HLS review, choose H.264 8-bit or HEVC 8/10-bit with 4:2:0. Other formats can go to a folder.';
     if (!['progressive','deinterlace'].includes(s.scan)) return 'For B, choose progressive or deinterlace. Save interlaced output to a folder.';
     if (!(s.audio==='none' || s.audio==='aac' || (mov && s.audio==='pcm')))
         return 'Choose AAC, MOV with PCM or no audio to play this copy in B.';
     if (s.codec==='av1') return s.container==='mp4' && s.pixel==='yuv420p'?'':
         'For AV1 in B choose 8-bit 4:2:0 MP4. Use Encode to folder for 10-bit AV1.';
-    if (!(s.codec==='h264' && s.pixel==='yuv420p' ||
-        s.codec==='hevc' && ['yuv420p','yuv420p10le'].includes(s.pixel) ||
-        mov && s.codec==='prores' && ['yuv422p10le','yuv444p10le'].includes(s.pixel)))
+    if (!(reviewVideo || mov && s.codec==='prores' && ['yuv422p10le','yuv444p10le'].includes(s.pixel)))
         return 'For B use H.264 8-bit 4:2:0, HEVC 4:2:0, AV1 8-bit MP4 or ProRes MOV. Other formats can go to a folder.';
     return '';
 }
 // Separate terminal step, after a successful encode in a new folder.
 // Never append user-edited text or change the native delivery recipe.
-function tsReviewArgs(audio) {
+function tsReviewArgs(codec,audio) {
     return ['ffmpeg','-nostdin','-n','-xerror','-copyts','-start_at_zero','-v','error',
         '-protocol_whitelist','file','-err_detect','explode','-threads','2','-f','mpegts','-i','output.ts',
         '-map','0:v:0',...(audio==='aac'?['-map','0:a:0?','-bsf:a','aac_adtstoasc']:['-an']),
-        '-map_metadata','-1','-map_chapters','-1','-c','copy','-movie_timescale','90000',
+        '-map_metadata','-1','-map_chapters','-1','-c','copy',...(codec==='hevc'?['-tag:v','hvc1']:[]),
+        '-movie_timescale','90000',
         '-video_track_timescale','90000','-avoid_negative_ts','disabled','-movflags','+faststart','-f','mp4','review.mp4'];
 }
 function unpack(text) {
@@ -7609,7 +7610,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             const quote=v=>/^[\w.:/+=,%@-]+$/.test(v)?v:"'"+v.replaceAll("'","'\\''")+"'";
             command.value=args.map(quote).join(' ');
             if (!desktop && data.container==='ts' && !deliveryToBReason(data) && reviewTS.checked)
-                command.value+=' && '+tsReviewArgs(data.audio).map(quote).join(' ');
+                command.value+=' && '+tsReviewArgs(data.codec,data.audio).map(quote).join(' ');
             active=data;
             requirements=needs(args);
             message.dataset.state='ready';
@@ -7690,7 +7691,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             'Subtitle and teletext tracks are omitted. Check embedded captions separately.';
         if (ts && !reason) why.textContent='Choose a private folder for output.ts. B uses a playable MP4 stream copy up to 48 MiB from that TS (up to 64 MiB). Keep the TS for transport checks.';
         if (!reviewOption.hidden && !edited) why.textContent=(reviewTS.checked?'':'Select the review.mp4 option above. ')+
-            'Copy the command, replace input.mov and run it in a new folder. Choose Load finished file into B… and select review.mp4. Keep output.ts for transport checks.';
+            'Copy the command, replace input.mov and run it in a new folder. Choose Load finished file into B… and select review.mp4. Keep output.ts for transport checks.'+
+            (active.codec==='hevc'?' If this browser cannot play HEVC, B stays unchanged.':'');
         loadB.disabled=!localFiles.a || !!fromURL.a;
         copy.disabled=save.disabled=!command.value.trim();
         command.disabled=!active;

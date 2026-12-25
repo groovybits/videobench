@@ -14,7 +14,7 @@ struct DeliveryEncode {
             case VMAFJob.Failure.cancelled: return "Delivery cancelled."
             case VMAFJob.Failure.timeout: return "Delivery timed out. Try a shorter interval."
             case VMAFJob.Failure.missing: return "Install Homebrew FFmpeg on this Mac to encode a delivery."
-            case Failure.deckFormat: return "Choose a progressive MP4, MOV, supported HLS package or H.264 MPEG-TS to review on B. Other formats can go to a folder."
+            case Failure.deckFormat: return "For B, choose progressive MP4, MOV, supported HLS or MPEG-TS (H.264 or HEVC). Other formats can go to a folder."
             case Failure.deckLimit: return "The delivery and any playback copy for B exceed 48 MiB total. Shorten the trim, lower the bitrate or use Encode to folder."
             case is PlaybackCopy.Failure: return "Could not prepare a verified AV1 playback copy. Check FFprobe and libx264, or use Encode to folder."
             case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
@@ -73,11 +73,16 @@ struct DeliveryEncode {
 
     // Save the delivery in its own folder. Only a stream copy of the
     // newly written media can cross the bridge to B.
-    var reviewKind: String? {
+    enum ReviewCodec: String { case h264, hevc }
+    var reviewKind: String? { reviewFormat?.kind }
+
+    private var reviewFormat: (kind: String, codec: ReviewCodec, fragmented: Bool)? {
         guard playableRecipe else { return nil }
         switch (file, option("-c:v"), option("-hls_segment_type")) {
-        case ("output.m3u8", "libx264", "mpegts"), ("output.m3u8", "libx265", "fmp4"): return "hls"
-        case ("output.ts", "libx264", nil): return "ts"
+        case ("output.m3u8", "libx264", "mpegts"): return ("hls", .h264, false)
+        case ("output.m3u8", "libx265", "fmp4"): return ("hls", .hevc, true)
+        case ("output.ts", "libx264", nil): return ("ts", .h264, false)
+        case ("output.ts", "libx265", nil): return ("ts", .hevc, false)
         default: return nil
         }
     }
@@ -401,16 +406,15 @@ struct DeliveryEncode {
     // Publish only after the owner has checked the active job and deck A.
     // A successful export survives a local playback or size limitation.
     func prepareReview(master: Pick, parent: URL, task: VMAFJob) throws -> (Staged, Replacement?, [String:Any]?) {
-        guard let kind = reviewKind else { throw Failure.deckFormat }
+        guard let (kind, codec, fragmented) = reviewFormat else { throw Failure.deckFormat }
         let package = try run(master: master, parent: parent, task: task)
-        let fragmented = option("-hls_segment_type") == "fmp4"
         let first = kind == "ts" ? "output.ts" : (fragmented ? "output-init.mp4" : "output-00000.ts")
         guard package.parts.first?.lastPathComponent == first
         else { throw Failure.output }
         do {
             let name = "VideoBench-" + kind.uppercased() + "-Review-" + UUID().uuidString + ".mp4"
             let stage = try Staged(parent: FileManager.default.temporaryDirectory, file: name)
-            try Self.remuxReview(parts: package.parts, fragmented: fragmented,
+            try Self.remuxReview(parts: package.parts, codec: codec, fragmented: fragmented,
                                  destination: stage.path.appendingPathComponent(name), task: task)
             try stage.verify()
             let (pick, payload) = try preparedMovie(master: master, stage: stage, name: name, task: task)
@@ -492,7 +496,8 @@ struct DeliveryEncode {
 extension DeliveryEncode {
     // Only native, freshly staged HLS or TS output enters this path. Never hand a
     // playlist or a segment URI to FFmpeg, even with a file-only whitelist.
-    static func remuxReview(parts: [URL], fragmented: Bool, destination: URL, task: VMAFJob) throws {
+    static func remuxReview(parts: [URL], codec: ReviewCodec, fragmented: Bool,
+                            destination: URL, task: VMAFJob) throws {
         func privateFolder(_ url: URL) -> Bool {
             var info = stat()
             return url.isFileURL && lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR &&
@@ -565,14 +570,14 @@ extension DeliveryEncode {
 
         let before = try inspect(joined, mov: fragmented)
         guard (1...2).contains(before.streams.count),
-              before.streams.first?.codec_name == (fragmented ? "hevc" : "h264"),
+              before.streams.first?.codec_name == codec.rawValue,
               before.streams.count == 1 || before.streams.last?.codec_name == "aac"
         else { throw Failure.deckFormat }
         var args = [tool.path, "-nostdin", "-n", "-xerror", "-copyts", "-start_at_zero"]
         args += input(joined, mov: fragmented)
         args += ["-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
-        if fragmented { args += ["-tag:v", "hvc1"] }
-        else if before.streams.count == 2 { args += ["-bsf:a", "aac_adtstoasc"] }
+        if codec == .hevc { args += ["-tag:v", "hvc1"] }
+        if !fragmented && before.streams.count == 2 { args += ["-bsf:a", "aac_adtstoasc"] }
         args += ["-movie_timescale", "90000", "-video_track_timescale", "90000", "-avoid_negative_ts", "disabled",
                  "-movflags", "+faststart", "-fs", String(QuickEncodes.limit + 1), "-f", "mp4", output.path]
         try task.invoke(args, env, scratch, timeoutSeconds: 120)

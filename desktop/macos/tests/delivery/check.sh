@@ -42,30 +42,48 @@ video_hash() {
     ffmpeg -nostdin -v error -xerror -protocol_whitelist file -i "$1" \
         -map 0:v:0 -fps_mode passthrough -f hash -
 }
+hevc_packets() {
+    # Compare each compressed picture after normalizing NAL framing. Parameter
+    # sets may move to the MP4 header, so hash only the HEVC VCL units.
+    ffmpeg -nostdin -v error -xerror -n -protocol_whitelist file -i "$1" \
+        -map 0:v:0 -c:v copy -bsf:v hevc_mp4toannexb,filter_units=pass_types=0-31 -f framehash "$2"
+    # The packet hash is column six. TS side-data hashes can follow it.
+    awk -F, '!/^#/ && $6 ~ /[a-f0-9]/ {print $6; n++} END {if (n != 72) exit 1}' "$2"
+}
 for review in "$tmp"/hls-*.mp4 "$tmp"/ts-*.mp4; do
     parent=${review%.mp4}
     set -- "$parent"/VideoBench\ Delivery*
     test "$#" -eq 1
     case "${parent##*/}" in
         ts-h264-*) codec=h264; media="$1/output.ts" ;;
+        ts-hevc-*) codec=hevc; media="$1/output.ts" ;;
         hls-h264-*) codec=h264; media="$parent.ts"
             cat "$1"/output-*.ts > "$media" ;;
         hls-hevc-*) codec=hevc; media="$parent.fmp4"
             cat "$1"/output-init.mp4 "$1"/output-*.m4s > "$media" ;;
         *) exit 1 ;;
     esac
-    streams=$(ffprobe -v error -protocol_whitelist file -show_entries stream=codec_name,width,height,sample_rate,channels \
+    streams=$(ffprobe -v error -protocol_whitelist file -show_entries stream=codec_name,width,height,pix_fmt,sample_rate,channels \
         -of csv=p=0 "$review")
-    expected="$codec,320,180"
+    case "$parent" in *-yuv420p10le-*) pixel=yuv420p10le ;; *) pixel=yuv420p ;; esac
+    expected="$codec,320,180,$pixel"
+    if test "$codec" = hevc; then
+        tag=$(ffprobe -v error -protocol_whitelist file -select_streams v:0 \
+            -show_entries stream=codec_tag_string -of csv=p=0 "$review")
+        test "$tag" = hvc1
+        packets=$(hevc_packets "$media" "$parent.source.hash")
+        copied=$(hevc_packets "$review" "$parent.review.hash")
+        test "$packets" = "$copied"
+    fi
     case "$parent" in
         *-aac)
             expected="$expected
 aac,48000,2"
-            for input in "$media" "$review"; do
-                ffmpeg -nostdin -v error -xerror -n -protocol_whitelist file -i "$input" \
-                    -map 0:a:0 -c:a copy -f adts "$input.aac"
-            done
-            cmp "$media.aac" "$review.aac" ;;
+            ffmpeg -nostdin -v error -xerror -n -protocol_whitelist file -i "$media" \
+                -map 0:a:0 -c:a copy -f adts "$parent.source.aac"
+            ffmpeg -nostdin -v error -xerror -n -protocol_whitelist file -i "$review" \
+                -map 0:a:0 -c:a copy -f adts "$parent.review.aac"
+            cmp "$parent.source.aac" "$parent.review.aac" ;;
     esac
     test "$streams" = "$expected"
     original=$(video_hash "$media")
