@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-aBGhQYfTpgCAfpYFZavU6owP+xVkH/QNP5HIzFqVeWA='; style-src 'sha256-aLlD5NhxQhYBlYqR9TBNpygY2bN11+Q8zeg8Q0sbbhc='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-aBGhQYfTpgCAfpYFZavU6owP+xVkH/QNP5HIzFqVeWA='; style-src 'sha256-GuGuLzU3SAqYv0IwoMulrCeyjqrYugWYByhzYuz2gDY='">
 <title>Share a comparison · VideoBench · Ensomnia Labs</title>
 <meta name="description" content="Turn a VideoBench CSV into a picture timing chart, a PNG and a post you can share. Try the built-in example. Your video stays on your device.">
 <link rel="canonical" href="https://ensomnia.net/lab/share/">
@@ -43,6 +43,9 @@ button:hover,.button:hover{border-color:var(--mint);filter:brightness(1.1)}
 button:disabled{opacity:.5;cursor:default}
 :focus-visible,.file:focus-within{outline:3px solid #86d4ff;outline-offset:4px}
 #source{margin:22px 0 26px}
+#clip-help{margin-top:14px}
+#clip-help summary{cursor:pointer;color:var(--mint);font-weight:650}
+#clip-help p{margin:8px 0 0;max-width:72ch}
 .file{position:relative}
 #csv{opacity:0;position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
 #result{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);gap:clamp(22px,3vw,44px);align-items:start}
@@ -93,12 +96,15 @@ footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
   <h1>Share a comparison</h1>
   <noscript>Enable JavaScript to build the card on this device.</noscript>
   <div id="source" hidden>
-    <p>Choose a file from <b>VideoBench → Report → Save CSV</b>. Your file stays on this device.</p>
+    <p><b>Timing chart &amp; post</b> · Choose a file from <b>VideoBench → Report → Save CSV</b>. Your file stays on this device.</p>
     <div class="actions">
       <label class="file button primary">Choose CSV<input id="csv" type="file" accept=".csv,text/csv" aria-label="Choose CSV"></label>
       <button id="example">Try example</button>
       <span class="fine">Up to 8 MiB · 16,000 pairs</span>
     </div>
+    <details id="clip-help"><summary>Want to share a video instead?</summary>
+      <p>In the original VideoBench window, choose <b>Report → Annotated MP4</b>. Pick an A/B wipe, set the split and choose a format. Review the silent copy before attaching it to your post. The CSV contains numbers only.</p>
+    </details>
   </div>
   <div id="readonly" hidden>
     <p><b>Read-only result.</b> Anyone can edit these figures in a link. Check the original report before relying on them.</p>

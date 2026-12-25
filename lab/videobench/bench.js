@@ -4417,13 +4417,13 @@ const time = sample => (sample.timeUs / 1e6).toFixed(3) + ' s';
 const offset = (a,b) => (b.timeUs > a.timeUs ? '+' : '') + ((b.timeUs - a.timeUs)/1000).toFixed(1) + ' ms';
 // Only display measurements for the pictures being reviewed. Neither live
 // monitor labels nor exported labels touch the captured ImageData.
-function reviewInfo(data, step, model) {
+function reviewInfo(data, step, model, includeScores=true) {
     const pair=step.pair==null?null:data.pairs[step.pair];
     const frames=step.indices.map((n,i)=>n==null?null:data.sequences[i][n]);
     const [a,b]=frames;
     const likely=!pair && a && b && data.copyHints?.get(step.indices[0])?.candidate===step.indices[1];
     const state=pair?'Pair '+(step.pair+1):!data.pairs.length?'Solo':likely?'Likely pair':'Unpaired';
-    const scores=pair?vmaf.frameScores(a.timeUs,b.timeUs):null;
+    const scores=pair && includeScores?vmaf.frameScores(a.timeUs,b.timeUs):null;
     const clocks=frames.map((frame,i)=>{
         const side='AB'[i];
         if (!frame) return side+' —';
@@ -4435,7 +4435,7 @@ function reviewInfo(data, step, model) {
     const lines=[clocks.join('    ')];
     if (!pair) lines.push(state+(a && b && !likely?' · By order':'')+' · Unscored');
     else {
-        lines.push(state+' · Δ '+offset(a,b)+' · RGB '+psnr(pair.mse));
+        lines.push(state+' · Δ '+offset(a,b)+(includeScores?' · RGB '+psnr(pair.mse):''));
         if (scores) {
             const m=scores.metrics, primary=model==='v1'?'v1':'NEG';
             const value=key=>m[key]??'—';
@@ -4444,7 +4444,7 @@ function reviewInfo(data, step, model) {
             lines.push('Scored frames A '+(scores.reference+1)+' / B '+(scores.candidate+1));
             lines.push('NEG '+value('neg')+' · v1 '+value('v1')+' · Legacy '+value('legacy'));
             if (m.cambi!=null) lines.push('CAMBI A '+value('cambi_source')+' · B '+value('cambi')+' · Added '+value('cambi_full_reference'));
-        } else lines.push('No linked file score');
+        } else if (includeScores) lines.push('No linked file score');
     }
     return {lines,frames,paired:!!pair};
 }
@@ -5455,39 +5455,58 @@ function feedback(message) {
 }
 // Review exports always keep unresolved pictures. They use the same clock
 // as Show gaps regardless of the operator's playback speed or loop state.
-function reviewWindow(data,start) {
+function reviewWindow(data,start,seconds) {
     const {steps,matched}=review||reviewSteps(data);
     const from=start?(gapStep?steps.indexOf(gapStep):matched[picturePosition]):0;
-    const limit=steps[from].elapsed+120000000;
+    const limit=steps[from].elapsed+seconds*1000000;
     let end=from+1;
     while (end<steps.length && end-from<3600 && steps[end].elapsed<limit) end++;
     const last=steps[end-1].elapsed;
     const tail=end>1 ? last-steps[end-2].elapsed : 125000;
-    const endUs=Math.min(limit,steps[end]?.elapsed??(last+tail));
+    const next=steps[end]?.elapsed??(last+tail);
+    const endUs=Math.min(limit,next);
     const events=steps.slice(from,end).map(step=>({timeUs:step.elapsed,step}));
-    return {events,endUs,more:end<steps.length,estimated:end===steps.length};
+    return {events,endUs,more:from>0 || end<steps.length || next>limit,estimated:end===steps.length && next<=limit};
 }
 // Do not copy monitor pixels. Compose from the original preview pictures
 // into a separate canvas, leaving wipe, cursor, CSV and scoring untouched.
-function copyPainter(canvas,mode,split,first) {
+function copyPainter(canvas,first,{mode,split,shape,crop,includeScores}) {
     const sample=first.frames.find(Boolean).image;
-    const portrait=sample.height>sample.width;
-    canvas.width=portrait?720:1280;
-    canvas.height=portrait?1280:720;
+    const portrait=shape==='tall' || (shape==='auto' && sample.height>sample.width);
+    canvas.width=shape==='square'?960:portrait?720:1280;
+    canvas.height=shape==='square'?960:portrait?1280:720;
     const {width:w,height:h}=canvas, pen=canvas.getContext('2d',{alpha:false});
     const picture=document.createElement('canvas');
     picture.width=sample.width; picture.height=sample.height;
     const source=picture.getContext('2d',{alpha:false});
     const line=portrait?29:28;
-    const zone=h-line*7-18;
-    const scale=Math.min(w/sample.width,zone/sample.height);
+    const zone=h-line*(includeScores?7:3)-18;
+    const scale=(crop?Math.max:Math.min)(w/sample.width,zone/sample.height);
     const pw=Math.round(sample.width*scale), ph=Math.round(sample.height*scale);
     const x=Math.floor((w-pw)/2), y=Math.floor((zone-ph)/2);
+    // Position the split within the visible area even after center cropping.
+    const cut=Math.max(0,x)+Math.min(w,pw)*split/100;
+    const ratio=(cut-x)*100/pw;
     return ({frames:[a,b],lines,paired})=>{
         pen.fillStyle='#050b0f';pen.fillRect(0,0,w,h);
-        const view=paintPreview(source,a?.image,b?.image,mode,split,paired);
-        const label=view==='wipe'?'A / B WIPE':view==='delta'?'DIFFERENCE':view.toUpperCase();
-        pen.drawImage(picture,x,y,pw,ph);
+        // A single-deck export must never substitute the other deck's picture.
+        const missing=(mode==='a' && !a) || (mode==='b' && !b);
+        const view=missing?mode:paintPreview(source,a?.image,b?.image,mode,ratio,paired);
+        if (missing) {
+            pen.font='600 32px monospace';
+            pen.fillStyle='#ffc391';
+            pen.textAlign='center';
+            pen.textBaseline='middle';
+            pen.fillText('No '+mode.toUpperCase()+' picture',w/2,zone/2);
+            pen.textAlign='start';
+        } else {
+            pen.drawImage(picture,x,y,pw,ph);
+            if (view==='wipe' && split>0 && split<100) {
+                pen.fillStyle='#f4fafb';
+                pen.fillRect(Math.round(cut)-1,Math.max(0,y),2,Math.min(ph,zone));
+            }
+        }
+        const label=view==='wipe'?'A '+split+'% / B '+(100-split)+'%':view==='delta'?'DIFFERENCE ×8':view.toUpperCase();
         pen.fillStyle='#0b1b23';pen.fillRect(0,zone,w,h-zone);
         pen.fillStyle=paired?'#94ebce':'#ffc391';pen.fillRect(0,zone,w,3);
         pen.textBaseline='middle';
@@ -5502,6 +5521,9 @@ function copyPainter(canvas,mode,split,first) {
 function mountReviewCopy() {
     const dialog=$('copy-review'), start=$('copy-cursor'), save=$('copy-save'), build=$('copy-build');
     const canvas=$('copy-screen'), progress=$('copy-progress'), close=$('copy-close');
+    const shape=$('copy-shape'), view=$('copy-view'), length=$('copy-length');
+    const split=$('copy-split'), scores=$('copy-scores'), fit=$('copy-fit');
+    const controls=[start,shape,view,length,split,scores,fit];
     let job, prepared;
     function clearFile() {
         if (save.hasAttribute('href')) {
@@ -5523,15 +5545,22 @@ function mountReviewCopy() {
         clearFile();
         progress.hidden=true;
         build.hidden=false;
-        start.disabled=false;
+        for (const control of controls) control.disabled=false;
         close.textContent='Close';
         if (!result?.pairs.length || movie) return resetCopy();
-        const {events,endUs,more,estimated}=reviewWindow(result,start.checked);
-        const first=reviewInfo(result,events[0].step,qualityModel.value);
-        const paint=copyPainter(canvas,player.view(),Number($('split').value),first);
+        const {events,endUs,more,estimated}=reviewWindow(result,start.checked,Number(length.value));
+        const first=reviewInfo(result,events[0].step,qualityModel.value,scores.checked);
+        const ratio=Number(split.value);
+        $('copy-balance').hidden=view.value!=='wipe';
+        display('copy-percent',ratio+'% / '+(100-ratio)+'%');
+        const paint=copyPainter(canvas,first,{
+            mode:view.value,split:ratio,shape:shape.value,crop:fit.value==='crop',includeScores:scores.checked
+        });
         paint(first);
-        prepared={data:result,events,endUs,paint};
-        display('copy-info',events.length+' pictures · '+((endUs-events[0].timeUs)/1e6).toFixed(3)+' s'+
+        prepared={data:result,events,endUs,paint,includeScores:scores.checked};
+        const side=first.frames[1] && (view.value==='b' || !first.frames[0])?1:0;
+        display('copy-info',events.length+' pictures · '+((endUs-events[0].timeUs)/1e6).toFixed(3)+' s · '+
+            canvas.width+' × '+canvas.height+' · From '+'AB'[side]+' '+counter(first.frames[side])+
             (more?' · Excerpt only':'')+(estimated?' · Final hold estimated':''));
         build.disabled=!globalThis.VideoEncoder || !globalThis.VideoFrame || !isSecureContext;
         display('copy-status',build.disabled?'This browser needs secure WebCodecs video encoding. Open this comparison in a compatible browser.':'');
@@ -5540,24 +5569,31 @@ function mountReviewCopy() {
         if (task || !result?.pairs.length || movie) return feedback('Finish the comparison before creating a review copy.');
         player.stop();
         start.checked=false;
+        scores.checked=true;
+        view.value=player.view();
+        shape.value='auto';
+        fit.value='fit';
+        length.value='120';
+        split.value=$('split').value;
         prepare();
         dialog.showModal();
     };
-    start.onchange=prepare;
+    for (const control of controls) control.oninput=prepare;
     close.onclick=resetCopy;
     dialog.oncancel=resetCopy;
     window.addEventListener('pagehide',resetCopy);
     build.onclick=async()=>{
         if (!prepared || job || result!==prepared.data) return;
-        const {data,events,endUs,paint}=prepared;
+        const {data,events,endUs,paint,includeScores}=prepared;
         const controller=job=new AbortController(), {signal}=controller;
-        build.disabled=start.disabled=true;
+        for (const control of controls) control.disabled=true;
+        build.disabled=true;
         close.textContent='Cancel';
         progress.hidden=false;progress.max=events.length;progress.value=0;
         display('copy-status','Preparing review pictures…');
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
-            const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value));
+            const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value,includeScores));
             const {encodeReviewCopy}=await import('./quick-encode.js?v=studio074');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,draw:i=>paint(pictures[i]),
@@ -5579,7 +5615,8 @@ function mountReviewCopy() {
                 job=null;
                 progress.hidden=true;
                 close.textContent='Close';
-                start.disabled=build.disabled=false;
+                for (const control of controls) control.disabled=false;
+                build.disabled=false;
             }
         }
     };
