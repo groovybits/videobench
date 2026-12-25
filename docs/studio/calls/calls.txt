@@ -1,0 +1,398 @@
+Route index|Perceptual Studio   /   Calls from VideoBench and back|Choose a row by execution mode. Each block links to a source line in suite 0.7.0. Follow the arrowheads across each circuit.|FC-04 and FC-05 expand the shared matcher. FC-11 traces verification and display. Optional paths depend on settings, file properties and build flags.
+b4942|run()|Preview comparison • FC-02|-
+b5001|compareWindows()|Normalized windows of samples|~sequences
+a156|align()|Module worker • FC-03|~a, b, signal
+h40|match_frames()|Rust compiled to WebAssembly|~na, nb
+b4198|summarize()|Matched index pairs and gaps|*via worker
+q1054|evaluate()|Quality measurement|-
+z6|scoreBrowser()|Offline browser path • FC-06|~File[2]
+z36|match()|Host callback • FC-02 / 03|~samples
+y365|score()|Fresh decoded pictures • FC-07|*pair triples
+q537|nativeQuality()|Validate serialized report|*JSON
+q1117|desktop.postMessage()|WebKit request • FC-08|-
+s373|scoreSelected()|Hold selected sources|~op: vmaf
+v189|VMAFJob.score()|Run scaled_vmaf.py with settings|~URLs, settings
+p335|score()|Choose original or prepared inputs|~via Python
+p390|Profile test|Original files or prepared copies|~inspect
+p415|prepare()|Scaled route • FC-10|?prepare
+p266|match()|Launch the standalone CLI|~NUT files
+m648|compute()|Rust matcher on decoded inputs|~options
+p301|score_pairs()|Select, retime and score|*ordered pairs
+q1000|present()|Both profiles via Swift • FC-11|*verified report
+u31|libvmaf|[vc][vr] to report • FC-11|-
+c648|emit_pair()|Deliver original AVFrames|-
+r89|compare()|Regional ABI to Rust • FC-12|-
+c745|activate()|Patched FFmpeg • FC-09|-
+p400|media.run()|framealign --vmaf • FC-08|-
++C2>B1 ~compareWindows
++E2>A3 ?native branch
++E3>E5 ?direct graph
++E5>D5 ~via GRAPH
++D5>C5 ~regional ABI
++C5>B5 *Match[]
++B5>A5 pictures
++A5>A4 *via checkedReport
+@Preview|VideoBench   /   Preview windows and picture selection|Follow the rows in alternating directions. This sheet follows two distinct playable inputs that require matching. A shared source can bypass the matcher.|Offsets are restored before the merge. The reference window owns each match once. The candidate index must increase strictly across window boundaries.
+b4942|run()|Paired comparison request|-
+b5001|compareWindows()|sequences, starts, signal, flags|~await
+b4028|times|Subtract each side's start in us|sample.timeUs
+b4030|createSession()|Keep one worker across windows|~initialize
+b4043|lower()|Binary search for window offsets|pos[2]
+b4045|edge()|Cap time span and sample count|~left edge
+b4050|chunks|Slice both sample lists|end, stop
+b4000|packed()|Downsample images with weights()|?image input
+a10|thumbnail()|32 x 32 RGB to packed planes|~RGBA
+b4055|align()|Use relative timeUs • FC-03|~a, b, session
+b4060|reference, candidate|Add pos[0] and pos[1] to indices|*Pair[]
+b4062|Ownership test|Skip t outside [owned, stop)|timeUs
+b4063|Monotonicity test|Drop duplicate or earlier B|candidate
+b4064|pairs.push()|Keep metrics and global indices|accepted
+b4069|edge(MAX_FRAMES-64)|Advance with overlapping samples|?more windows
+b4072|session.close()|Release worker in finally|~on exit
+b5016|summarize()|Count usage and unmatched ranges|*pairs
+b4206|mse()|Compare the two selected images|~images
+b4222|Preview result|sequences, pairs, gaps, used, mean|*p.mse
+b5039|present()|visit() selects pair, wipe() draws|~staged result
++D2>A2 ?prepacked thumbnails
+@WASM interface|FrameAlign   /   Worker message and Wasm memory layout|The files stay with VideoBench. The message transfers two ArrayBuffers. Rust borrows slices of the worker's linear memory after the worker copies the batch.|Bad input returns -1 and an alignment error returns -2. A bad count or pair throws in worker.js. The worker posts null and closes. The host rejects the pending operation.
+a156|align()|Reference and candidate samples|-
+a168|pixels, clocks|Uint8Array and Uint32Array|na + nb
+a206|worker.postMessage()|Transfer both backing buffers|~na, nb, pixels, clocks
+w47|self.onmessage|One comparison per request|event.data
+w18|run()|Check 1 to 300 samples per side|~validate
+w6|loadEngine()|Instantiate framealign.wasm once|~first use
+h25|frame_buffer()|Session.frames as *mut u8|~exports
+h30|clock_buffer()|Session.clocks as *mut u32|~next export
+w29|TypedArray.set()|A then B, 3072 bytes per sample|*pointers
+w31|e.match_frames()|Invoke exported Rust function|~na, nb
+h40|match_frames()|Check lengths and 60,000,000 us cap|~Wasm ABI
+h10|Session|frames, clocks, pairs in thread-local storage|borrow_mut
+h50|split_at()|Widen u32 to i64, split clocks and bytes|na
+h53|align_file_frames()|Enhanced, relock disabled • FC-04|~a, ta, b, tb, options
+h64|s.pairs|Replace vector and return its length|*Vec<Pair>
+w32|Result count|Require 0 through min(na,nb)|*i32
+h35|pair_buffer()|Borrow pointer after possible growth|~export
+w34|Uint32Array|Six words per Pair, 24-byte stride|*ptr, count x 6
+w37|map.subarray()|reference, candidate, distance, steps, run|6 x u32
+w42|pairs.push()|Check bounds, order and distance|valid row
+w49|self.postMessage()|Send JS objects back to host|*pairs
+a200|worker.onmessage|Reject non-array payload|*data
+a202|finish(resolve, data)|Clear timeout and abort listener|~settle
+b4055|await align()|Resume compareWindows()|*aligned
+b4064|pairs.push()|Merge global indices • FC-02|*accepted rows
+@Rust bridge|FrameAlign   /   From image slices to a six-word Pair|The web adapter enters through api.rs. The FFmpeg regional wrapper enters compare() directly at E2. The standalone CLI joins at engine::compare_prepared().|Pair uses C layout. Byte offsets 0, 4 and 8 hold reference, candidate and distance. Offsets 12, 16 and 20 hold left_step, right_step and run. All six fields are u32.
+i92|align_file_frames()|Two &[u8] and two &[i64] slices|-
+i99|Options.relock|Reject relock with file recovery|!must be false
+i107|Options.flags()|Set file recovery bit 6|flags OR 64
+i132|run()|Check bytes = timestamps x FRAME_BYTES|~flags: u32
+i144|Vec<Pair>|Allocate min(na, nb) output records|capacity
+r89|compare()|Also accepts optional native outputs|~&mut [Pair]
+r113|prepare_batch()|Run independently for A and B|~config, limit
+f83|prepare_with_hash()|Read fixed planes from input|~impl Read
+f125|hash()|Optional u64 per eligible image|luma
+f155|sadd::reduce()|Build reduced color samples|?color or guard
+f10|Prepared|Clip, signatures, colors, track, bytes|*per deck
+r116|engine::Tuning|distance 8, margin 4, radius 4, search 96|settings
+r133|compare_prepared()|Match and retry • FC-05|~left, right, clocks
+e22|Outcome|map and associated evidence|*result
+t29|Alignment|pairs, resolved_left, left, right|map
+r136|trace::review()|Regional processing only • FC-12|?regional pass
+r235|cadence::observe()|Use both clocks and final pairs|~after recovery
+r237|Pair construction|Zip (i, j, distance) with cadence|*steps
+r246|Ok(n)|Return populated record count|*out[0..n]
+i155|out.truncate(count)|Web caller returns Vec<Pair>|*count
++E3>D4 ~without regional pass
+@Matcher|Rust engine   /   Tracking, evidence and file recovery|The bindings profile uses local tracking. The global option in compare_inner() selects align::align() instead. Orange steps depend on tuning and available evidence.|The first pass can return immediately. When retrying, preserves() protects existing locks. The optional confirm_order() pass also uses the source clocks.
+e221|compare_prepared()|Prepared A and B, Tuning, clocks|-
+e245|compare_tracked()|Require compatible chroma tracks|~file_recovery
+e464|compare()|Choose initial recovery mode|~clips, colors
+e480|compare_inner()|Dispatch by opts.global|~mode
+o272|track_with_relock()|Bounded search on both clips|~local
+o282|repeats()|Characterize repetition on each side|~Clip A, B
+o284|paired_centers()|Hint positions outside Local mode|?recovery
+o288|scan(a, b, ...)|Forward proposals and left reasons|~hints A
+o289|scan(b, a, ...)|Reverse proposals and right reasons|~hints B
+o348|temporal::phase_veto()|Test closely competing proposals|?weak lead
+o357|pairs.push()|Append (i, j, image.bits)|accepted
+o373|Alignment|Keep only Reason::Matched rows|*pairs + reasons
+e512|temporal::resolve()|Resolve temporal ambiguity|?temporal
+e517|sadd::recover()|Compare color evidence|?sadd
+e549|overlay::recover()|Review overlay differences|?overlays
+e551|texture::recover()|Compare texture evidence|?texture
+e556|mixture::filter()|Screen blended pictures|?blend guard
+e566|context::recover()|Use neighboring sequence evidence|?context
+e587|replay::screen()|Screen repeated content|?replays
+e590|chroma::screen()|Test compatible color tracks|?guard
+e267|needs_index()|Check gaps and search range|?file recovery
+e306|compare_inner()|Retry with Sequence or Exact mode|?index needed
+e349|preserves()|Accept retry or retain local map|*candidate map
+e231|confirm_order()|Check ordering if tuning permits|?clocks
+e242|Outcome + label|Return map and recovery status|*to caller
++A5>D5 ?local sufficient
+@Browser analysis|VideoBench   /   Offline sample extraction and pair exchange|The quality worker sends small signatures back to the host. The host supplies compareWindows() as the match callback and returns triples to the waiting worker.|The two decode routes converge at the samples message. Native file handles and original files never cross into the FrameAlign Wasm matcher.
+b3154|mountVmaf()|Inject match callback at bench.js:3159|-
+q1054|evaluate()|Select browser quality path|~run
+q1084|scoreBrowser()|Pass files, signal, notice and options|~await
+z16|new Worker()|Start quality-worker.js as a module|~create
+z45|worker.postMessage()|Send files and assume709|~request
+y473|self.onmessage|Prepare inputs, retain decks locally|files
+y496|read()|Try supported browser decode|?eligible
+y191|signature()|Create sampler for display size|~width, height
+y193|deck.samples.push()|Store thumbnail and timeUs|buffer
+y507|self.postMessage()|Send both sample arrays|*samples
+z29|worker.onmessage|Receive data.samples|*message
+z36|match()|Use injected callback when present|~samples, signal
+b3159|compareWindows()|A and B origins zero, signatures true|~FC-02 / 03
+z38|rows.map()|Keep reference, candidate, distance|*Pair[]
+y510|score()|Second message resumes worker • FC-07|~pairs: int[][3]
+y499|decodeLocal()|FFmpeg Wasm fallback when no deck|-
+y39|openLocal()|Open local byte stream in decoder|~file
+y103|video_next()|Read next decoded picture|~decoder export
+y128|planeData()|Pass plane data into signature sampler|position
+y128|samples.push()|Store relative timeUs and thumbnail|sample
++E2>E4 ?no usable deck
++A4>A2 *same reply
+@Browser scores|Browser quality   /   Second decode and libvmaf WebAssembly|Only the three-column pair list returns to the quality worker. It selects source pictures from the original decks and fits each one to the scoring grid.|The report preserves full input times in alignment.times_us. Metric frameNum follows the dense pair order. Shared decode requires the same deck object and identical indices.
+y365|score(decks, pairs)|Use retained inputs and triples|-
+y367|check()|Validate bounds, order and distances|!pair list
+y374|scoringGrid()|Set target from A and decode budget|sizes
+y380|fit()|Prepare transforms and padding|~active decks
+y381|loadScorer()|Get compiled scoring module|~width, height
+l4|createScorer()|Instantiate vmaf.wasm|~bytes
+l13|e.start()|Reserve paired YUV buffers|~dimensions
+y382|streams|One iterator per active input|*scorer ready
+y301|pictures()|Browser decoder selects requested IDs|?browser
+y386|Promise.all()|Advance iterators for one pair|*next()
+y137|replayLocal()|Alternative FFmpeg Wasm replay|-
+y143|video_next()|Read original presentation order|~decode
+y147|yield frame|Keep only requested frame IDs|selected
+y382|Iterator result|Same interface as pictures()|*frame
+y387|check()|Reject a stream that ends early|!done flag
+y388|apply()|Fit reference and candidate to grid|*YUV planes
+l18|scorer.add()|Write A then B to linear memory|~a, b
+l24|e.add()|Submit one pair, reject nonzero status|~Wasm call
+l27|scorer.finish()|Flush when all pairs are complete|~after loop
+l35|e.score()|Read each metric by frame and index|~frameNum, i
+l42|e.close()|Release scoring state|~cleanup
+y394|frames|Require one result per matched pair|*rows
+y405|alignment|Counts, pair triples and times_us|report fields
+y510|self.postMessage()|Send completed report|*report
+z41|resolve()|JSON.stringify(data.report) • FC-11|*string
++C2>A2 ?replayLocal()
++A2>A3 ?FFmpeg deck
++A2>E3 *browser frame
+@Mac dispatch|macOS   /   WebKit dispatch and the original-file fast path|The selected-pair handler always serializes settings. The Python helper can keep a qualifying original pair on the CLI profile. See FC-10 for the prepared-file route.|The separate nil-settings branch in VMAFJob.score() calls the CLI with -o directly. The WebKit request shown here passes settings, including an empty options object.
+q1117|desktop.postMessage()|op: vmaf, optional assume709 and picture|-
+s678|userContentController()|Receive WKScriptMessage and reply closure|~WebKit
+s889|scoreSelected()|Route the vmaf operation|~data, reply
+s397|JSONSerialization.data()|Validate plans, cap options at 2048 bytes|settings
+s401|VMAFJob.start()|Run task on selected sources|~closure
+s408|task.score()|Validate current A and B, resolve tools|~URLs, tools, settings
+v221|settings.write()|Write settings.json to private directory|Data
+v225|invoke()|Python -IB scaled_vmaf.py A B|~argv + env
+v350|posix_spawn()|Launch child process group|~command
+p479|score()|Read settings and resolve media commands|~files, options
+p353|snapshot()|Work on private copies with digests|~A, B
+p361|inspect()|Collect per-side media recipes|~sources
+p390|Original-file gate|No picture override, 1080p profile and limits|?eligible
+p400|media.run()|framealign --vmaf A B, stdout|~CLI
+m1098|run()|Detect --vmaf in Rust executable|~argv
+m1103|include_str!|Launch Python with embedded vmaf_cli.py|~python3 -I -B -c
+u225|main()|Parse arguments, create temporary folder|~entry
+u193|score()|Probe copies and select GRAPH|~alignment on
+u208|subprocess.run()|ffmpeg-phalign and libvmaf • FC-09|~filter_complex
+u220|validate()|Check process logs and metrics • FC-11|*files + pipes
+u260|sys.stdout.write()|Publish validated JSON to caller|*text
+p401|report['alignment']|Check counts, hashes, models and target|*JSON
+p406|mapping['times_us']|Attach the presentation clocks|times_us
+p481|quality.json|Persist final result in job directory|*report
+v244|checkedReport()|Swift decodes and validates • FC-11|*bytes
+@FFmpeg filter|FFmpeg   /   Filter activation, buffering and output pads|The original-file graph requests regional recovery. The FFmpeg scheduler can call activate() many times. Preparation waits for both video inputs to end.|The filter looks up original AVFrame pointers by match index. It writes dense output PTS for scoring. libvmaf receives candidate first and reference second.
+u39|GRAPH|[0:v:0][1:v:0]framealign ... [vr][vc]|-
+c745|activate()|Normal matched video path|~scheduler
+c701|read_video()|Poll inputs while unprepared|~ctx
+c714|ff_inlink_consume_frame()|Fetch the next available frame|~link, &f
+c222|collect()|Check capacity and picture budget|~ctx, k, f
+c257|Input.features|Plane stride 1024, record stride 3072|dst
+c262|sws_scale()|Write scaled chroma planes|~color
+c265|gray_plane()|Build luma thumbnail|~f, dst
+c268|Input.pts_us|Rescale PTS or keep AV_NOPTS_VALUE|int64_t
+c270|Input.frames|Retain AVFrame pointer and increment count|f
+c732|EOF barrier|Return for more input until both sides end|~repeat
+c416|prepare()|Assemble options and select ABI|~both EOF
+c294|regional()|Prepare two RegionalDeck records|~regional enabled
+c338|REGIONAL_MATCH()|Call Rust and fill s->matches • FC-12|~decks, flags
+c349|FrameAlignContext.count|Check returned count against capacity|*int32_t
+c521|av_log()|Emit plan counts to stderr|*summary
+c648|emit_pair()|Select next Match after preparation|~activate resumes
+c652|AVFrame **slot[2]|Fetch A[reference] and B[candidate]|indices
+c666|Frame metadata|Preserve reference_pts and candidate_pts|original PTS
+c691|av_log()|Emit index, distance and time evidence|*pair log
+c538|send_pair()|Pass addresses of retained slots|~slot, next
+c543|*slot[k] = NULL|Release ownership, free closed output|AVFrame *
+c548|f->pts = index|duration = 1, output time base|dense clock
+c551|ff_filter_frame()|Push to output pad k|~[vr] and [vc]
+u31|[vc][vr]libvmaf|Score and write quality.json • FC-11|candidate, ref
+@Scaled route|Prepared files   /   FrameAlign CLI and FFmpeg selection|The prepared path runs a Rust CLI comparison before starting the scoring graph. A verified replay can supply the saved map instead of running match() again.|The matching copy uses yuv420p. A second preparation can retain greater depth or chroma for scoring. Original times_us travel in JSON, separate from setpts=N.
+p335|score()|Begin with inspected files • FC-08|-
+p372|times_us|Extract both presentation clocks|recipes
+p388|matching_format|Separate matching and scoring formats|yuv420p
+p415|prepare(fmt)|Build per-side working recipes|~matching format
+p427|scan.prepare()|Write A-prepared.nut and B-prepared.nut|~source, plan
+p266|match()|Start an independent comparison|~paths, counts
+p254|match_options()|Build CLI options for this job|~counts, target
+p268|subprocess.run()|Set FRAMEALIGN_FFMPEG for decode|~argv
+m1167|compute()|Run standard CLI comparison|~Action::Run
+d45|decode::both()|Decode each input, retain timing|~opts
+d84|Command::new()|Run FFmpeg for picture extraction|~ffmpeg_path()
+d217|prepare_with_hash()|Build Prepared from decoded data|bytes
+m720|compare_prepared()|Shared Rust engine • FC-05|~clips, tuning
+m924|report::json()|Serialize alignment and timing|*Outcome
+m1064|write_report()|Write framealign/1 JSON to stdout|*bytes
+p273|json.loads()|Check matched_count and both counts|*proc.stdout
+p277|scan.verify_clock()|Verify prepared timing by side|~recipe, timing
+p279|ordered()|Require matches in range and order|*pairs
+p445|prepare(scoring_format)|Rebuild for score precision if required|?format differs
+p301|score_pairs()|Use matched indices and target size|~paths, pairs
+p282|select()|Generate per-side selects and setpts|~side 0 and 1
+p304|[v1][v0]libvmaf|Build graph, candidate before reference|graph
+p310|subprocess.run()|Patched executable scores NUT inputs|~filter_complex
+p321|json.loads()|Check metrics.json against progress|*metrics
+p450|alignment|Restore pairs, counts and times • FC-11|*report
++C4>A4 ~same format
+@Verification|Results   /   From FFmpeg logs to the VideoBench viewer|Rows 1 and 2 trace the CLI report. Row 3 is the Swift reply. The browser scorer joins at E4 through nativeQuality(). Plot rows use the map in the same order as frames.|A candidate-first metric input does not reverse the stored source order. The report is bound to A then B. A compatibility playback copy needs a verified pair of digests.
+u208|subprocess.run()|Capture output from patched FFmpeg|-
+u219|json.loads()|Read bounded quality.json|*metric file
+u220|validate()|Check frames, counts and progress|~stderr, stdout
+u90|mapping()|Parse the framealign summary and pair log|~counts, log
+u134|pairs.append()|Each row is [a, b, distance]|ordered IDs
+u136|Alignment plan|reference_count, candidate_count, pairs|*dict
+u141|scored|Number of positions or matched rows|len
+u169|data.update()|Add models, vmaf_alias and alignment|validated
+u221|source_sha256|Attach two ordered source digests|digests
+p481|quality.json|Helper adds time and working data • FC-08|*via stdout
+v244|checkedReport()|Decode Map and Frame records|~Data
+s411|playbackChecks()|Bind original and compatibility copies|*JSON string
+s416|DispatchQueue.main.async|Verify task identity before replying|~result
+s420|reply()|Return json and playbackChecks|*success
+q1118|reply?.json|Resume evaluate() in WebKit|*text
+q1124|nativeQuality()|Browser joins with serialized report|~text
+q538|parseQualityReport()|Read the quality series and frame count|~JSON
+q539|JSON.parse()|Extract map, hashes, working and models|fields
+q555|Map validation|Bound counts and match rows to frames|!shape
+q573|Pair validation|Validate triples against both inputs|!indices
+q585|Return report|map, hashes, working, engine, version|*data
+q1130|crypto.subtle.digest()|When files are available, verify A then B|?SHA-256
+q1139|entry|Keep data, text, key and origin|verified
+q1000|present()|Bind the current report|~entry
+q1013|drawQuality()|Render readings with linked cursor|~readings, entry
+@Regional ABI|FrameAlign   /   Regional C-to-Rust ABI and write-back|This sheet expands FC-09. The v2 wrapper accepts native buffers by pointer. The marked recovery steps refine the shared map before it returns to the filter.|The filter owns the output array. The Rust wrapper borrows mutable slices for the duration of the call. The C side checks the count before consuming any result.
+c294|regional()|Check compatible geometry and budget|-
+c311|av_malloc_array()|Allocate packed pictures per input|~count, frame_size
+c327|RegionalDeck[2]|pictures, thumbnails, times and count|pointers
+c338|REGIONAL_MATCH()|Pass width, height, flags and output|~C ABI
+g609|framealign_regional_v2()|Receive *const Deck and *mut Pair|~extern C
+g623|Argument checks|Reject invalid inputs or flag combination|!return -1 if bad
+g633|catch_unwind()|Contain Rust panic at ABI boundary|~closure
+g647|from_raw_parts()|Borrow pictures, thumbnails and i64 times|~per deck
+g654|input(0), input(1)|Build source descriptors for A and B|*sources
+g665|from_raw_parts_mut()|Optional hints use capacity slots|?hints
+g666|Pass|Sources, dimensions and mutable statistics|decks
+g673|crate::compare()|Borrow output slice from C • FC-04|~Some(pass)
+r133|compare_prepared()|Produce first-pass map • FC-05|~Tuning
+r136|trace::review()|Identify gaps around established pairs|*Outcome
+r142|regional::recover()|Evaluate additional evidence|~fixed, gaps
+r153|merge_regional()|Merge accepted additions into map|*review.added
+r188|seed::recover()|Attempt further supported additions|?eligible
+r217|trace::review()|Use recovered seed or rebuild gap review|?hints requested
+r235|cadence::observe()|Derive left and right steps and runs|~pairs, clocks
+r237|Pair|Write six u32 fields per output slot|*steps
+r246|Ok(n)|Return number of accepted pairs|*usize
+g684|Regional ABI result|Convert result to signed return code|*count
+c341|Count guard|Require 0 through capacity|!int32_t
+c351|av_free()|Release both temporary image arrays|~cleanup
+c651|Match m|Read s->matches[s->next] • FC-09|*stored rows
+@Record layouts|Data contracts   /   What crosses each boundary|Each row follows a representation change. Only the fields relevant to the next consumer are shown. Offsets for the C-compatible Pair below are byte offsets.|A dense scoring index addresses one pair, never a source frame directly. Use alignment.pairs[k] to recover both source indices. Optional times_us arrays are indexed by source.
+a10|RGBA sample|32 x 32 x 4 bytes|-
+a20|thumbnail()|Gray at 0, Cb at 1024, Cr at 2048|3 x 1024 bytes
+a206|Worker request|na, nb, pixels: u8[], clocks: u32[]|A then B
+h10|Session|Vec<u8>, Vec<u32>, Vec<Pair>|Wasm copy
+h51|Clock slices|&[i64] per deck, microseconds|split at na
+c77|FrameAlignContext|Input in[2], Match matches[LIMIT]|-
+c67|Input|frames[], pts_us[], features, count, eof|in[k]
+c277|RegionalDeck|pixels, thumbnails, times, count, PCM fields|borrow
+g529|Deck|u8 pointers, i64 clock pointer, usize count|C layout
+g539|Pass|Two sources, dimensions and stats|checked slices
+r89|compare()|Clocks and optional regional pass|~input
+f10|Prepared|Clip, signatures, thumbnails, colors, track|per side
+e22|Outcome|Alignment plus recovery evidence|*engine
+t29|Alignment|Vec<(usize,usize,u32)> and reasons|map
+r235|cadence::observe()|Enrich each pair with step values|~pairs, clocks
+r54|Pair • repr(C)|6 x u32, 24 bytes, no pointers|*row
+r55|Identity words|+0 reference, +4 candidate, +8 distance|first 12 bytes
+r58|Cadence words|+12 left_step, +16 right_step, +20 run|last 12 bytes
+c34|Match|Identical C field order and widths|native ABI
+u134|alignment.pairs[k]|[reference, candidate, distance]|*via log
+v246|Report.Map|Two Int counts, pairs: [[Int]]|*JSON
+v247|Report.Frame|frameNum: Int, metrics: [String:Double]|join by k
+v264|JSONDecoder.decode()|Decode Report with Map and [Frame]|~Data
+q539|JSON.parse()|Map, models, hashes, frames, working|*reply.json
+q585|nativeQuality() result|Series, map, hashes and engine|*validated
++E1>E2 ~native equivalent
++E4>E5 *same report schema
+@Filter options|FFmpeg   /   Batch ABI selection and optional filter outputs|These are alternatives to the regional call on FC-12. Compile-time support determines which entry points are available. The wrappers converge on batch_v3.|A failed batch returns a negative status. The filter validates counts, indices, ordering and distance before callbacks or frame delivery. It can cap emission independently of the map.
+c416|prepare()|Read feature buffers and flags|-
+c429|framealign_batch_v1()|Legacy build, thumbnails and clocks|?legacy ABI
+r266|v1 wrapper|No scene mark arrays supplied|~extern C
+r279|framealign_batch_v2()|Forward with optional fields absent|~delegate
+r317|framealign_batch_v3()|Delegate with no hints requested|~delegate
+r341|v3 entry|Validate counts, capacity and pointers|~extern C
+r378|from_raw_parts_mut()|Expose caller's Pair output slice|~out, capacity
+r379|from_raw_parts()|Borrow signed clocks for both decks|apos, bpos
+r381|SceneMark slices|Borrow paired scene annotation arrays|?marks
+r392|GapHint slice|Allow output for gap evidence|?hints
+r393|compare()|Regional pass is None • FC-04|~Rust
+r396|ABI status|Return count or negative failure code|*i32
+c496|Count guard|0 to min(A.count, B.count)|!count
+c500|Match guard|Distance at most 64, ordered in bounds|!each pair
+c506|framealign_events_v1()|Pass the accepted map and log_event|?events
+c511|report_cadence()|Provide scan flags and presentation clocks|?cadence report
+c410|framealign_clock_runs_v1()|Use log_clock_run as callback|~optional call
+c515|report_gap_spans()|Describe unmatched ranges|?gap spans
+c517|emit_count|Respect max_pairs when set|output cap
+c775|emit_pair()|Resume frame delivery • FC-09|~scheduler
+c492|framealign_batch_v2()|Default nonlegacy batch call|-
+r302|v2 entry|Optionally accepts scene buffers|~C ABI
+r317|v2 delegates to v3|Keep supplied scene arrays|~marks
+r341|v3 common entry|Also used for trace or cadence|~ABI
+c468|framealign_batch_v3()|Direct call on nonregional trace path|-
++A1>A5 ?default
++E5>D5 ~with hints
++E5>E2 ~v3 ABI
+@Worked trace|Worked trace   /   One missing picture, two matching paths|Synthetic 1920 x 1080 SDR at 24 fps. A has 12 frames. B is re-encoded with zero-based A[5] removed. The two runs below both return 11 rows.|Measured with the tagged worker under Node and local FrameAlign 0.7.0. FFmpeg supplied RGBA to thumbnail(). This test excludes browser playback, Swift UI and scaled scoring.
+a10|thumbnail()|FFmpeg area resize to 32 x 32 RGBA|-
+a206|Worker request shape|na = 12, nb = 11, 23 timestamps|70656 bytes
+w18|run()|Use the tagged matcher worker|~message
+h40|match_frames(12,11)|Result count = 11|~Wasm
+w37|Pair at index 5|[6, 5, 1, 0, 0, 0]|*word 30
+w42|JS object|reference 6, candidate 5, distance 1|*six fields
+z38|Triple projection|First three fields match the native row|[6, 5, 1]
+w37|Source coordinates|Single window, both offsets zero|indices
+w42|Previous pair|A[4] with B[4], distance 1|row 4
+w42|Following pair|A[6] with B[5], distance 1|row 5
+m1100|framealign --vmaf|Use the same pair of tagged MP4 files|-
+u208|subprocess.run()|Launch patched FFmpeg|~GRAPH
+c294|regional()|Picture recovery with file clocks|~graph options
+r89|compare()|Rust produces accepted matches|~regional ABI
+c652|AVFrame slots|A[6] and B[5] for output row 5|*Match
+c548|send_pair()|Dense PTS 5 on both outputs|output index
+u31|libvmaf|Candidate B[5] against A[6]|two pictures
+u134|mapping()|Native row 5 is [6, 5, 1]|*pair log
+u169|quality report|frames[5].metrics.psnr_y = 56.153758|*metrics
+q537|nativeQuality()|Tagged JS parser accepted all 11 rows|*JSON
+q573|Check row order|A[5] never appears in a matched row|map
+q585|Reference indices|0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11|A
+q585|Candidate indices|0 through 10 inclusive|B
+w42|Compare triples|All 11 worker and native triples agree|*test result
+q1013|Viewer interpretation|Row 5 refers to A[6] and B[5]|lookup
++A2>A3 ~same fixture
