@@ -979,7 +979,8 @@ function screenAt(deck,track,id) {
     const [start,,content]=lastAt(rows,id) || [null,null,[]];
     const error=errors && lastAt(errors,id);
     if (content===null || (error && (start===null || error[0]>start))) {
-        const note=error?.[1]==='unsupported'?'Unsupported service command':'Digital screen unavailable';
+        const note=error?.[1]==='unsupported'?'Unsupported service command':
+            error?.[1]==='sequence'?'Digital screen unavailable · Sequence gap':'Digital screen unavailable';
         return {note:note+' · Picture '+(error?.[0]??start),screen:null};
     }
     const frame=deck.frames[id], change=deck.frames[start];
@@ -1153,7 +1154,7 @@ function captionPicture(screen,label,file,deck,enabled) {
     };
 }
 
-function mountCaptions(panel,data,jump,files) {
+function mountCaptions(panel,data,jump,files,initialService) {
     panel.replaceChildren();
     const hasDigital=data.decks.some(d=>d.digital &&
         (d.digital.packets.length || d.digital.errors.length || d.digital.unresolved));
@@ -1185,7 +1186,7 @@ function mountCaptions(panel,data,jump,files) {
             if (!d) return 'AB'[s]+' unmeasured';
             for (const packet of d.packets) for (const [n] of packet[3]) services.add(n);
             return 'AB'[s]+' '+(d.unresolved?d.unresolved+' unresolved words':
-                d.packets.length+' packets · '+d.errors.length+' errors');
+                d.packets.length+' packets · '+d.errors.length+(d.errors.length===1?' error':' errors'));
         });
         add(panel,'p','CEA-708 · '+totals.join(' / ')+(services.size?'':' · No service decoded'),'ts-digital-summary');
         for (const n of [...services].sort((a,b)=>a-b)) {
@@ -1198,7 +1199,7 @@ function mountCaptions(panel,data,jump,files) {
         nav.remove();
         return null;
     }
-    service.value=String(first||1);
+    service.value=String(initialService??first??1);
     const prev=add(nav,'button','Previous change','console-key'), next=add(nav,'button','Next change','console-key');
     prev.type=next.type='button';
     prev.id='ts-cc-prev';
@@ -1414,7 +1415,7 @@ export function mountTransport(pause) {
     const cues=document.createElement('details');
     cues.id='ts-cues';
     el('counters').before(cues,sei,captions);
-    let data=null, ticket=0, range=null, verified=false, counters=[];
+    let data=null, ticket=0, range=null, verified=false, sample=false, counters=[];
     const note=text=>state.textContent=text;
     function draw() {
         const index=slider.valueAsNumber;
@@ -1451,7 +1452,7 @@ export function mountTransport(pause) {
         slider.disabled=slider.max==='0';
         draw();
     }
-    function show(files=null) {
+    function show(files=null,service,index=0) {
         showCaptions?.dispose();
         mode.replaceChildren();
         if (data.pairs.length) mode.add(new Option('Matched pictures','pairs'));
@@ -1472,16 +1473,18 @@ export function mountTransport(pause) {
         el('carriage-note').hidden=!data.decks.some(d=>d.transport?.carriage?.length);
         mountCues(cues,data);
         showSei=mountSei(sei,data,jump);
-        showCaptions=mountCaptions(captions,data,jump,files);
+        showCaptions=mountCaptions(captions,data,jump,files,service);
         counters=available?data.decks.map((deck,s)=>mountCounters(el('stats-'+s),data,s,jump)):[];
         showAudio=mountAudio(data,el('audio'),el('audio-note'));
         knobs.hidden=false;
         el('help').open=false;
-        select();
+        select(index);
     }
     function clear() {
         ++ticket;
         data=null;
+        if (sample) el('counters').before(captions);
+        sample=false;
         showAudio=null;
         el('audio').replaceChildren();
         el('audio-note').textContent='';
@@ -1533,6 +1536,30 @@ export function mountTransport(pause) {
             show();
         } catch (e) { if (id===ticket) note(e.message); }
     }
+    // Verify before the shelf replaces either deck. Start on the first
+    // delayed cue or missing digital screen, using the native picture map.
+    async function prepareCaptionSample(report,files,damaged) {
+        const id=ticket;
+        if (!await verifyTransport(report,files,()=>id===ticket)) return;
+        const b=report.decks[1];
+        const change=damaged ? b.digital.errors.find(row=>row[1]==='sequence') :
+            b.captions.changes.find(row=>row[1]===1 && row[2].length);
+        const index=report.pairs.findIndex(pair=>pair[1]===change?.[0]);
+        check(index>=0,'Missing caption example.');
+        return ()=>{
+            clear();
+            data=report;
+            verified=sample=true;
+            note('Both recordings match the report digests.');
+            // Keep the title, Close and verification visible above the cues.
+            knobs.prepend(captions);
+            show(files,damaged?'d1':'1',index);
+            captions.open=true;
+            el('open').click();
+            el('cc-service').focus({preventScroll:true});
+            if (!damaged) el('cc-overlay').click();
+        };
+    }
     el('open').onclick=()=>{ pause();view.showModal();view.scrollTop=0; };
     el('close').onclick=()=>view.close();
     el('clear').onclick=clear;
@@ -1566,8 +1593,8 @@ export function mountTransport(pause) {
     el('prev').onclick=()=>{slider.stepDown();draw();};
     el('next').onclick=()=>{slider.stepUp();draw();};
     clear();
-    return {clear,summary:()=>data && !knobs.hidden ? {
-        verified, count:data.pairs.length, decks:data.decks.map(d=>({
+    return {clear,prepareCaptionSample,summary:()=>data && !knobs.hidden ? {
+        verified, sample, count:data.pairs.length, decks:data.decks.map(d=>({
             program:d.program,pid:d.pid,pictures:d.frames.length,cues:d.transport?.cues?.length,
             tail_bytes:d.tail_bytes
         }))

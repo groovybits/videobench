@@ -1180,6 +1180,7 @@
         <optgroup label="MPEG-TS">
           <option value="spts">SPTS · One program</option>
           <option value="mpts">MPTS · Two programs</option>
+          <option value="captions">Captions 500 ms late</option>
         </optgroup>
       </select>
       <button type="button" id="demo-run" class="console-key">Run reel</button>
@@ -1194,6 +1195,7 @@
         <button type="button" id="demo-mpts" hidden>Load MPTS in A</button>
         <button type="button" id="save-spts" hidden>Save .ts</button>
         <button type="button" id="save-mpts" hidden>Save .ts</button>
+        <button type="button" id="demo-damaged" hidden>Damaged 708 · Captions and packets only</button>
       </div>
       <details id="feed-test" hidden>
         <summary>Send a test stream · UDP / RTP</summary>
