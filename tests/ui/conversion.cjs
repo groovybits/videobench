@@ -30,6 +30,11 @@ require('./browser.cjs')(async ({p,click,done,fixture,text})=>{
         console.log(n,'matched pairs.',verdict,clocks.replaceAll('\n',' '));
 
         assert.match(verdict,/Possible rate conversion/);
+        const detail=await text('rate-change');
+        console.log(detail);
+        assert.match(detail,reverse?/A 30 fps .*B 24 fps .*B -6 fps/:/A 24 fps .*B 30 fps .*B \+6 fps/);
+        assert.match(detail,reverse?/12 unpaired A pictures/:/12 unpaired B pictures/);
+        assert.ok(detail.includes("Unexplained unpaired pictures · A 12 / B 12"));
         const [download]=await Promise.all([p.waitForEvent('download'),p.locator('.cd-save').click()]);
         const rows=readFileSync(await download.path(),'utf8').trim().split(/\r?\n/);
         const parsed=rows.slice(1).map(r=>r.split(','));

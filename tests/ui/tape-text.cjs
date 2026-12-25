@@ -14,6 +14,7 @@ require('./local-player.cjs')(async(p,file)=>{
     await p.locator('#signal-grid button[value=captions]').click();
     await click('demo-teletext');
     await q('tape-text').waitFor();
+    assert.equal(await q('ts-tab-captions').getAttribute('aria-selected'),'true');
     await ready('a','TTX-258-888');
     await ready('b','TTX-258-888');
     await expect('text-issues-b',/interruption/);
@@ -42,6 +43,7 @@ require('./local-player.cjs')(async(p,file)=>{
     await p.waitForFunction(()=>!document.querySelector('#show-tapes').disabled,null,{timeout:45000});
     assert.equal(await text('count'),'240',await text('status'));
     await click('tab-ts');
+    await click('ts-tab-captions');
     await q('text-show').selectOption('a');
     await line(/1\.000 s/).click();
     await q('text-overlay').waitFor();
@@ -64,8 +66,10 @@ require('./local-player.cjs')(async(p,file)=>{
         writeFileSync(file(name),Buffer.concat(blocks).subarray(0,source.sizes[i]));
     });
     execFileSync('python3',['-IB','tests/ui/text-multiplex.py',dirname(file('multiplex.ts'))]);
+    await click('ts-tab-overview');
     await q('ts-scan-a').setInputFiles(file('multiplex.ts'));
     await p.waitForFunction(()=>document.querySelector('#text-program-a').options.length===3);
+    await click('ts-tab-captions');
     await q('text-program-a').selectOption('202:512');
     await ready('a','CC1');
     assert.equal(await q('ts-video-a').inputValue(),'202:512');
@@ -110,6 +114,7 @@ require('./local-player.cjs')(async(p,file)=>{
         }
         document.querySelector('#tab-ts').click();
     });
+    await click('ts-tab-captions');
     for(const k of 'ab') await ready(k,'TTX-258-888');
     await click('text-next');
     await expect('text-diff',/Start \+500 ms/);

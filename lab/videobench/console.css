@@ -1634,6 +1634,7 @@ header nav a{white-space:nowrap}
  #preview-panel>:is(.pv-filmstrip,.pv-review):not([open]) summary{padding:3px 0;font-size:.72rem;line-height:1.25}
 }
 @media screen and (min-width:1180px) and (max-height:780px){
+ #bay-picture .pa{margin-bottom:3px;padding-bottom:3px}
  #bay-picture .pv-chart canvas{height:27px}
  #bay-picture .pa-chart canvas{height:32px}
 }
@@ -2607,3 +2608,31 @@ header nav a{white-space:nowrap}
 #tape-text .text-deck>pre:not(:empty){color:white;background:#02090c;padding:7px 8px;border-radius:3px;min-height:2.35rem}
 #tape-text .text-tuning select:first-of-type:disabled{flex:0 1 auto}
 #tape-text .text-tuning select:last-child{flex:2 1 130px}
+
+/* The main selector chooses an instrument. These switches change its view. */
+.analysis-sections{display:flex;flex-wrap:wrap;gap:4px;padding:4px;background:#08151c;border:1px solid #3b515d;border-radius:6px;margin:6px 0 8px;min-width:0}
+.analysis-sections button,#ts-tabs button{flex:1 1 4.5rem;min-width:0;min-height:34px;background:linear-gradient(#384b56,#1e2d36);border:1px solid #475c66;border-radius:4px;box-shadow:inset 0 1px #fff2;color:#e0eaed;padding:5px 3px;font:650 .77rem/1.22 system-ui,sans-serif;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.analysis-sections button:hover,#ts-tabs button:hover{border-color:#92ead3}
+.analysis-sections button[aria-pressed=true],#ts-tabs button[aria-selected=true]{color:#082822;background:linear-gradient(#aeefdc,#6fc9b7);border-color:#9be1cf;box-shadow:inset 0 -2px #295e54}
+.analysis-sections button:focus-visible{outline:2px solid white;outline-offset:1px}
+.analysis-details{margin:7px 0;min-width:0}
+.analysis-details>summary,#ts-top-pids>summary{color:var(--aqua);font:600 .81rem/1.35 system-ui,sans-serif;cursor:pointer;padding:6px 0}
+#ts-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));position:sticky;top:0;z-index:3}
+#ts-meter [role=tabpanel]{min-width:0;margin-top:7px;scroll-margin-top:6rem}
+#ts-meter:is([data-pane=captions],[data-pane=iat]) :is(.ts-deck-switch,#ts-readings),
+#ts-meter[data-pane=rates] #ts-readings,#ts-meter[data-pane=rates]:not(:has(#ts-top-pids[open])) .ts-deck-switch,
+#ts-meter:not([data-pane=overview]) .ts-kpis,
+#ts-meter:not([data-pane=pids],[data-pane=iat]) #ts-finding,
+#ts-readings[hidden]~[role=tabpanel] .ts-data,#ts-readings[hidden]~#ts-panel-rates #ts-top-pids,
+#ts-readings:not([hidden])~:is(#ts-panel-pids,#ts-panel-timing) .ts-empty,
+#tape-text:not([hidden])+.ts-empty,#ts-rates:not([hidden])+.ts-empty{display:none!important}
+#ts-panel-pids .ts-data,#ts-panel-timing .ts-data{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+#ts-panel-pids .ts-service{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font:600 .75rem/1.25 var(--mono);color:#c2d4d9}
+#ts-stream{flex:1 1 9rem;min-width:0;max-width:100%;min-height:32px;padding:4px 6px;border:1px solid #536b75;border-radius:4px;color:white;background:#14232d}
+#ts-meter .ts-empty{padding:12px 8px;font-size:.88rem;line-height:1.45;border-left:2px solid var(--aqua)}
+#ts-meter .ts-empty button{display:block;margin-top:9px}
+#ts-meter .ts-chart canvas{display:block}
+#ts-meter #ts-top-pids{margin-top:7px}
+#ts-meter [role=tabpanel]:focus-visible{outline:1px solid var(--aqua);outline-offset:2px}
+#rate-change{font:550 .82rem/1.4 system-ui,sans-serif;padding:7px 8px;margin:9px 0;background:#daf1e6;border-left:3px solid #317563;color:#12382f}
+@media(pointer:coarse){.analysis-sections button,#ts-tabs button,#ts-stream{min-height:44px}#ts-stream{font-size:1rem}}
