@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.7.6 · Perception Studio 0.7.0
+
+- Step through captions on A and B without moving the timeline as cues appear, clear or wait for the picture to decode. The overlay includes a readable transcript for CEA-608 and CEA-708.
+- Run VMAF on the caption flash pair in the browser. The generated test recordings now declare limited-range BT.709 SDR. The intentional half-second delay on B remains intact. The Mac app’s bundled caption test provides packet review.
+- In Mac build 23.6, choose **Camera** beside **Tuner** on either deck to preview a camera with an optional microphone. Review the recording before replacing a tape. Screen capture remains available in supported browsers.
+- The suite and alignment engine remain at 0.7.0.
+
 ## VideoBench 0.7.5 · Perception Studio 0.7.0
 
 - Open **Tuner** on A or B in a supported browser. Preview a camera, screen, window or tab with optional audio. Record a clip, then save it locally or load it on the selected deck.
