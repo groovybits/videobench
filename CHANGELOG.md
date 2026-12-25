@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.7.2 · Perception Studio 0.7.0
+
+- Open **Record** and choose **Record A → B** or **Replace B** to make a copy. Watch **REC** and the progress meter. With **Analyze on load** enabled, the comparison starts as soon as B is ready. Choose **Back to bench** to see the results.
+- **Advanced settings · Broadcast & streaming** keeps the recording action in reach. In a browser, change the H.264 target bitrate at **Source** size and set the maximum GOP in frames. **Output details** shows the longest group in the finished MP4. Controls marked **FFmpeg only** apply to the command.
+- After a successful comparison, **Play** stays on the main row and **Analyze again** moves to **More**.
+- **Report** compares the average bitrates of the loaded inputs. **Streams** breaks down supported MP4 and MOV files by track. **MPEG-TS → Mux bitrate** compares the full multiplex on each deck, with a separate reading for every PID when the clock allows.
+
 ## VideoBench 0.7.1 · Perception Studio 0.7.0
 
 - **Play** uses both loaded tapes or the only one available. Each deck can play, inspect or eject its own tape. **More** contains **Inspect separately** and **Clear both decks**.

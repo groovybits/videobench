@@ -14,7 +14,9 @@ In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the quest
 2. Each switch takes effect immediately. For a preset, open **Change several checks at once**. Choose **Everything** to include automatic offline VMAF or type “Check everything except VMAF”. Review the preview and apply the changes. Close with **Done**.
 3. Load related clips. If **Analyze on load** is off, choose **Analyze**. Unless you already chose a VMAF setting, eligible pairs offer **Add VMAF** or **Later**. You can add it during comparison or from the finished report. A one-time choice leaves your defaults unchanged. Use **Inspect** for a single clip.
 
-The browser previews a selected multiplex program without sound. **Encode** can still copy its AAC into an MP4. Audio needs a playable track. On Mac use the deck pickers for playback, audio and quality. **Scan A** and **Scan B** read packets only. Choose **VMAF after program selection** before a second compatible TS recording in the browser, or **VMAF after Compare** on Mac. HLS samples skip offline audio and VMAF. A completed direct file download in the browser can use both checks. Native scoring needs the original files.
+When you make B with **Record A → B** or **Replace B**, **Analyze on load** starts the comparison as soon as the copy is ready. Keep the browser tab visible. Choose **Back to bench** to inspect **Report**. With automatic analysis off, choose **Analyze** in the recording window. Offline VMAF follows your analyzer settings.
+
+The browser previews a selected multiplex program without sound. **Record** can still copy its AAC into an MP4. Audio needs a playable track. On Mac use the deck pickers for playback, audio and quality. **Scan A** and **Scan B** read packets only. Choose **VMAF after program selection** before a second compatible TS recording in the browser, or **VMAF after analysis** on Mac. HLS samples skip offline audio and VMAF. A completed direct file download in the browser can use both checks. Native scoring needs the original files.
 
 | Switch | What it reads | When it works |
 | --- | --- | --- |
@@ -33,9 +35,26 @@ Type a question and choose **Send** or press Enter. Use Shift+Enter for a line b
 
 Choose **Advanced settings → Instructions for each answer** to guide the writer. Try “Start with the biggest change. Tell me which readings support it and what I should inspect next.” Review **Preview instructions and evidence** before asking. Leave the field blank for the usual explanation. Keep private details out of both fields. A request to a [paired computer](tools/PAIRED-NOTES.md) includes these instructions when you ask it to write an answer.
 
-For compression, the overview compares whole-file average bitrates for complete local clips with matched pictures and durations within 1%. Partial selections and transport streams are excluded. Those rates include sound and container overhead. A lower rate tells you how much data you saved per second. Inspect the same scene on both decks to see whether you also lost detail.
+For compression, the AI overview compares whole-file average bitrates for complete local clips with matched pictures and durations within 1%. It excludes partial selections and transport streams. Inspect the same scene on both decks to see whether a lower rate also cost picture detail.
 
 An [installed browser text model](#other-model-options) or [local Ollama](#use-ollama) can write an explanation. TinyBERT searches existing findings. A model download starts only when you choose it. [Compare local selectors](tools/transport-ai/explain/README.md) on generated questions.
+
+## Compare bitrates
+
+Select the bitrate line in **Report** to open **Streams**. **B vs A** shows the percentage change from A. For example, 6 Mb/s in A and 4.5 Mb/s in B gives −25%. Check that both clips cover the same material before interpreting the difference.
+
+| Reading | What it measures |
+| --- | --- |
+| **File bitrate** | All file bytes, including audio and container overhead, multiplied by eight and divided by the file duration in seconds. Changing the preview span leaves this average unchanged. For downloaded excerpts, **Input bitrate** covers the loaded data only. |
+| **Streams** bars | Both decks share one scale. Each colored section shows a track’s share of the file bytes. Gray covers remaining bytes. |
+| **Streams** track table | For supported MP4 and MOV files, each row divides encoded sample bits by that track’s own media duration, including any priming samples. Different track lengths can make the sum differ from the file rate. Match tracks by type and order, then check the codec and track ID. |
+| **MPEG-TS → Mux bitrate** | Full 188-byte packets for the entire multiplex over the displayed program clock reference (PCR) interval on each deck. **B − A** is the difference in bits per second. |
+
+The player reads local sample tables for track rates. Fragmented files, incomplete tables and indexes beyond the reader’s limits can still show a file average without a track breakdown. Compare the video row with the requested encoder target. A file average also includes any copied audio.
+
+For a multiplex, expand the PID list to check video, audio, data, system overhead and null packets. A PID shared by two programs counts once. Changing the selected program can change the PCR interval. Check the displayed packet range and duration on each deck. A usable interval needs at least three consecutive PCR samples no more than 100 ms apart. If the clock is unusable, the list shows packet counts and the rate stays unavailable.
+
+Run `node tests/ui/track-bitrates.cjs` to check generated MP4 and MOV tracks against FFprobe. Run `node tests/ui/ts-bitrate.cjs` to check multiplex totals, shared PIDs and missing clocks.
 
 ## Choose a transport program
 
@@ -49,7 +68,7 @@ Browser previews support compatible progressive SDR video, up to 256 MiB per inp
 
 The browser retains the complete recording for analysis. For a multiplex or a partial packet boundary it builds a local video-only decoder copy with a one-program map. The deck shows skipped leading video packets, excluded boundary bytes and substitutions of isolated empty AVC bar-data messages with equal-length filler. Never use this copy as a preserved transport recording. The source remains unchanged. An incomplete selected packet, damaged video continuity, unstable tables, scrambling or an unsupported decoder can stop the picture pass. Video-only previews have no soundtrack or A/V drift measurement. Digests and saved scores use the selected file, so reopen the same program on both decks. Keep the original capture separately.
 
-**Save with audio.** On deck A, choose a program and select **Encode**. Under **Advanced settings**, **Keep original audio when compatible (AAC)** is on by default. The browser reads that program from the original file, copies its AAC packets without re-encoding and aligns them to the first retained picture. Check the program and audio PID in the completion message. This requires complete 188-byte TS packets, a stable program map and one continuous mono or stereo AAC-LC track in ADTS at 44.1 or 48 kHz. If timing, format or size prevents a safe copy, the message explains why B has video only.
+**Save with audio.** On deck A, choose a program and select **Record**. Under **Size, audio and two bitrates**, **Keep original audio when compatible (AAC)** is on by default. The browser reads that program from the original file, copies its AAC packets without re-encoding and aligns them to the first retained picture. Check the program and audio PID in the completion message. This requires complete 188-byte TS packets, a stable program map and one continuous mono or stereo AAC-LC track in ADTS at 44.1 or 48 kHz. If timing, format or size prevents a safe copy, the message explains why B has video only.
 
 Run the [AAC selection check](tests/ts-aac.mjs) with `node tests/ts-aac.mjs`. Run the generated [selector and clock check](tests/ts-video.mjs) with `node tests/ts-video.mjs` and the [browser comparison](tests/ui/ts-video.cjs) with `node tests/ui/ts-video.cjs` and the UI test prerequisites.
 
@@ -63,7 +82,7 @@ When the report locates a peak in relative audio drift, follow it to **A/V sync*
 
 1. Choose **LLM AI 🧠 → Summarize → Plan an experiment**. The first finding follows the report order. Choose a different one to see the measurement, the question to test and what to compare. The plan works with **Measurements** alone.
 2. Choose **Edit in Analyzers**. For example, a continuity error suggests checking the same program and PID in another capture. Change the suggested checks, read the switch preview and apply the changes only if the proposal fits. Applying may start a transport scan. To discard unapplied edits, choose **Done**.
-3. A verified picture comparison can also offer **Edit two bitrates**. Inspect the cited preview pair and edit both targets. The largest RGB difference and the worst VMAF score can occur at different pictures. A packet error on its own cannot justify a bitrate test. Use **Review in Encode** before starting either copy. For [queue workers](tools/VARIANT-QUEUE.md), export the settings there and use the original master.
+3. A verified picture comparison can also offer **Edit two bitrates**. Inspect the cited preview pair and edit both targets. The largest RGB difference and the worst VMAF score can occur at different pictures. A packet error on its own cannot justify a bitrate test. Use **Review in Record** before starting either copy. For [queue workers](tools/VARIANT-QUEUE.md), export the settings there and use the original master.
 
 **Stop** returns to the measured order. Drafting a question keeps the last answer visible. Changing the answer source or the measurements clears the chat and its experiment plan. A missing or unavailable model leaves the measured notes usable. A remote model request may finish on the paired computer after cancellation. Its late answer is discarded. No plan automatically runs an encode, updates a tape or sends measurements to a paired model.
 

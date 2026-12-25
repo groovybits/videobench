@@ -4,18 +4,18 @@
 
 ## Start at the decks
 
-* Load a master in A, then choose **Encode → Balanced → Encode to B** for an H.264 MP4. The size and audio controls sit below the presets.
+* Load a master in A, open **Record** and choose **Balanced**. Choose **Record A → B** for an H.264 MP4. If B already holds a clip, save any comparison you want to keep before choosing **Replace B**. A stays unchanged.
 * In the Mac app choose **Tuner** beside A or B to watch two network feeds. The live meters keep running when you return to the decks. Stop and keep a sample to compare pictures. Timed captures also support datagram timing export.
 * In a browser choose a reference program on A from a local multiplex, then **Compare another program on B**. For supported public HLS masters, use **Load a URL** and pick the two renditions. The highest advertised bitrate is a suggestion. VideoBench checks for overlapping fragments before replacing the decks.
 * **Ratings** saves scores on this device for matching local clips and settings. [Share and collect scores with a tape](EXPERIMENTS.md#share-and-collect-ratings).
 
 ## Make a broadcast or streaming copy
 
-Open **Encode** and expand **Advanced settings · Broadcast & streaming** below the presets. Choose a preset or edit a field. Collapsing the section keeps your settings. Choose MP4, a single HLS rendition, MPEG-TS, MOV, MXF or WebM. Set the video and audio tracks, codec, frame size, cadence, field order, bitrate, prediction and transport parameters. For a production master, try **MOV · ProRes 422 HQ · PCM**.
+Open **Record → Advanced settings · Broadcast & streaming**. Choose a preset or edit a field. Collapsing the section keeps your changes. The recording button stays in reach while you adjust the settings. If a format cannot go directly into B, check the message beside the button. **Use H.264 defaults for B**, when offered, changes the form. Review the settings before recording.
 
-On Mac, **Encode to B** or **Replace B** uses the selected settings for supported playable MP4 and MOV copies up to 48 MiB. Use **Encode to folder** for other outputs, including HLS. B changes only after the new movie passes a playback check.
+In a supported browser, leave **Frame size** at **Source** and change **Video kb/s** to try a different rate at the original display size. Under **GOP, prediction & buffer**, set the maximum number of frames between keyframes. The browser keeps source timing and can copy compatible AAC. Check the size and longest GOP under **Output details**. For settings marked **FFmpeg only**, run the generated command and choose **Load finished file into B…** for a playable movie.
 
-In a supported browser, **Quick copy** uses the size and target bitrate for H.264 MP4 with source timing and optional compatible AAC. For the full recipe, run the generated FFmpeg command and use **Load finished file into B** for a playable movie. [Delivery controls and limits](ENCODER-PLAN.md#delivery-editor).
+On Mac, **Record A → B** or **Replace B** uses FFmpeg for supported MP4 and MOV copies up to 48 MiB. B changes after the movie passes a playback check. Choose **Encode to folder…** for other outputs, including HLS. [Delivery controls and limits](ENCODER-PLAN.md#delivery-editor).
 
 ## Run a demo without bringing a clip
 
@@ -23,7 +23,7 @@ Open **Test Signals → Heavy compression → Run reel**. Deck A loads a 720p MP
 
 In **Test Signals**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
 
-Use **Encode master** or **Encode copy** in Test Signals to load either source into A without first comparing. You can also start on an empty bench with **Encode → Load demo master**. Set a bitrate, create a new B and compare it. For a reusable FFmpeg plan, open the recipe settings and export the configuration.
+Use **Encode master** or **Encode copy** in Test Signals to load either source into A without first comparing. You can also start on an empty bench with **Record → Load demo master**. Set a bitrate, create a new B and compare it. For a reusable FFmpeg plan, open the recipe settings and export the configuration.
 
 ## Try a missing frame
 
@@ -33,11 +33,13 @@ In **Cadence**, select **Gap ›** to inspect the missing picture with its neigh
 
 ## Try your first comparison
 
-Open **TapeDeck** above the tapes. Use **Encode**, **VMAF** and the **Analyzers** gear below them.
+Open **TapeDeck** above the tapes. Use **Record**, **VMAF** and the **Analyzers** gear below them.
 
-Load a local recording in A. VideoBench starts inspecting it. Add an encode in B to compare them. Choose **Play both** at any time. Replacing either recording clears the old report. Use **Analyze** after changing settings. To work manually, turn off **Analyzers → Analyze on load**.
+Load a local recording in A. VideoBench starts inspecting it. Add an encode in B to compare them. Choose **Play** to watch both. Replacing either recording clears the old report. After a successful comparison, choose **More → Analyze again** to repeat it. Changing the analysis window brings **Analyze** back beside **Play**. To work manually, turn off **Analyzers → Analyze on load**.
 
-To make a copy, choose **Encode → Balanced → Encode to B**. Close the encoder to start the comparison. **Save MP4** keeps the copy. **VMAF** scores supported full files separately. Save the pair in TapeDeck after scoring to reopen the graphs later.
+To make your own B, open **Record**, choose **Balanced** and start recording. Watch **REC** and the elapsed time. **Stop recording** cancels the job. Keep the tab visible. With **Analyze on load** enabled, VideoBench starts comparing the local pair as soon as B is ready, even with the recording window open. Choose **Back to bench** for **Report**. With automatic analysis off, choose **Analyze** when ready.
+
+**Save MP4** keeps the copy. **VMAF** scores supported full files separately and follows the comparison if enabled. Save the pair in TapeDeck after scoring to reopen the graphs later.
 
 **Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264, HEVC and ProRes 422. If B already holds a clip, choose **Replace B**. The result tells you whether compatible AAC audio was copied. **Analyze** reads supported local MOV and browser-encoded pairs directly from the files. If either side cannot use the decoder, both switch to playback. Check the capture note before drawing conclusions about missing pictures.
 
@@ -113,7 +115,7 @@ With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **An
 
 The bench opens with empty decks. On wide screens the decks, monitor and report sit side by side. The selected instrument expands to show its readings. Longer reports scroll with the page. On phones, both decks sit above the monitor. Tap **Edit decks** to restore the start times and analysis length during playback or after matching. The report and graphs follow the controls. Switching instruments preserves playback position. Click **Report** to export or print the alignment map. The report describes captured samples. For decoded frame counts, use the native commands with the matching release.
 
-* **Streams** shows display size, file duration, size and average data rate, browser presentation statistics and sample intervals for each input.
+* **Streams** shows display size, file duration, browser presentation statistics and sample intervals. [Compare bitrates](ANALYZERS.md#compare-bitrates) for the loaded files and individual MP4 or MOV tracks. For packet rates, use **MPEG-TS → Mux bitrate**.
 * **Picture** switches between overview and level graphs. The [activity traces](SIGNALS.md#perceptual-activity) retain each deck’s clock, including when clips share no pairs.
 * **Cadence** shows the rate ratio and gaps per deck. Select an unpaired picture to see it between its actual neighbors. Export the map as CSV.
 * **Audio** measures the selected interval on each deck. Choose **Measure A**, then **Measure B**. Open **A/V sync** for video offset and, where there is sufficient evidence, relative drift.
@@ -177,7 +179,7 @@ These are local recordings. A transport clock can show PCR spacing. Measuring pa
 
 [Compare recorded MPEG-TS files](transport/COMPARE.md) with the optional local tools. Open the report in **Streams** to trace a picture to its packet, inspect clocks and splices, or compare supported captions.
 
-**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Analyze** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. The browser preview is silent. To save a copy of A with sound, choose **Encode**. The browser copies compatible AAC from the selected program and reports its PID or explains why the copy is silent. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
+**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Analyze** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. The browser preview is silent. To save a copy of A with sound, choose **Record**. The browser copies compatible AAC from the selected program and reports its PID or explains why the copy is silent. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
 
 ## Rehearse a handoff
 

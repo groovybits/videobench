@@ -815,7 +815,7 @@ export async function encodeReviewCopy({canvas,events,endUs,draw,signal,onProgre
     return new File([output],'VideoBench-review.mp4',{type:output.type});
 }
 
-async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,onAudio,transport=false}, signal, onProgress, onStage, originalPlanes, review) {
+async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,onVerified,copyAudio=true,onAudio,transport=false}, signal, onProgress, onStage, originalPlanes, review) {
     signal?.throwIfAborted();
     check(globalThis.isSecureContext && globalThis.VideoEncoder && globalThis.VideoFrame,
         'H.264 encoding requires a secure browser with VideoEncoder and VideoFrame support.');
@@ -824,6 +824,10 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         check(file.size <= 256 * MiB, 'This file is '+Math.ceil(file.size/MiB)+' MiB. Choose a recording up to 256 MiB or use the Mac app.');
     }
     check(Number.isInteger(kbps) && kbps >= 1 && kbps <= 20000, 'Choose a whole bitrate from 1 to 20,000 kb/s.');
+    check(typeof sourceSize==='boolean' && (!sourceSize || (width==null && height==null)),
+        'Choose either Source size or explicit dimensions.');
+    check(gop===undefined || (Number.isInteger(gop) && gop>=1 && gop<=600),
+        'Choose a whole GOP length from 1 to 600 frames.');
     const controller = new AbortController();
     const stop = error => controller.abort(error);
     const aborted = () => stop(signal.reason);
@@ -855,7 +859,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
     try {
         let track, clock, picture, w, h;
         onStage('timing');
-        const auto=width==null && height==null;
+        const auto=!sourceSize && width==null && height==null;
         // The AVC fast path understands only AVC in MP4. MOV and phones
         // without a native decoder use the bounded local decoder directly.
         const local=review || transport || originalPlanes || /[.]mov$/i.test(file.name) || file.type==='video/quicktime' ||
@@ -879,7 +883,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         }
         if (review) clock=review.clock;
         else if (!nativeDecode) {
-            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio071',import.meta.url),{type:'module'});
+            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio072',import.meta.url),{type:'module'});
             if (transport) {
                 onStage('timing','Reading the selected TS video');
                 heartbeat(true);
@@ -908,15 +912,19 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
             clock.hlg=picture.hlg;
             w=picture.width;
             h=picture.height;
-            if(width==null && height==null) [width,height]=fitHD(w,h);
         } else {
             w=config.codedWidth;
             h=config.codedHeight;
             check(dimensions(w,h) && [66,77,88,100].includes(config.description[1]),
                 'Choose an 8-bit H.264 video with even dimensions up to 1080p.');
-            if (width==null && height==null) { width=w; height=h; }
             clock=await wait(()=>videoClock(file,rows,job));
         }
+        // The worker returns upright pictures. Source keeps the displayed raster
+        // exactly, even when Auto would shrink it to fit this device.
+        if (sourceSize) {
+            check(dimensions(w,h),'Source size '+w+' × '+h+' exceeds browser limits. Choose even dimensions up to 1920 per side and 2,073,600 pixels, or use FFmpeg.');
+            [width,height]=[w,h];
+        } else if (auto) [width,height]=worker?fitHD(w,h):[w,h];
         check(dimensions(width,height), 'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
         const {order, deltas, hz, range709} = clock;
         const count=worker ? clock.count : order.length;
@@ -968,7 +976,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         encoder.ondequeue = () => wake?.();
         encoder.configure(settings);
         function submit(frame) {
-            const keyFrame = frame.timestamp - lastKey >= 2000000;
+            const keyFrame = gop===undefined ? frame.timestamp - lastKey >= 2000000 : decoded%gop===0;
             if (keyFrame) lastKey = frame.timestamp;
             encoder.encode(frame, {keyFrame});
             decoded++;
@@ -1083,12 +1091,24 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         if(status==='copied') check((await wait(()=>renditionMetadata(output,job))).hasAudio,'AAC track verification failed.');
         check(verify.rows.length === order.length && verify.rows.every((r,i) => r.us === order[i].us) &&
             verify.config.codedWidth === width && verify.config.codedHeight === height, 'MP4 verification failed.');
+        let maxGop;
+        if (gop!==undefined) {
+            // Measure the sync samples actually written, including the last
+            // group, because a codec can insert keys or ignore a request.
+            let length=0;
+            maxGop=0;
+            for (const row of verify.rows) {
+                length=row.key?1:length+1;
+                maxGop=Math.max(maxGop,length);
+            }
+            check(maxGop<=gop,'The browser encoder exceeded the requested GOP of '+gop+' frames. Try a longer GOP or use FFmpeg.');
+        }
         onProgress(count, count);
         job.throwIfAborted();
         // Save the actual browser settings and verified track, separately from
         // the x264 recipe that can be exported for the Mac or command line.
         onVerified?.({codec:verify.config.codec,width,height,targetKbps:settings.bitrate/1000,
-            frames:verify.rows.length,bytes:output.size});
+            frames:verify.rows.length,bytes:output.size,...(gop===undefined?{}:{maxGop})});
         onAudio?.({status,message:detail??audioNotes[status]});
         return output;
     } finally {

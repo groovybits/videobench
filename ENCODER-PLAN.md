@@ -1,12 +1,18 @@
 # Perception Studio · Encoding controls through 1.0.0
 
-Load the original in A. Choose a preset in **Encode**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
+Load the original in A. Choose a preset in **Record**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
-The **0.7.0 release candidate** combines presets and delivery settings in one editor. See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
+**VideoBench 0.7.2** updates the recording controls in [Perception Studio 0.7.0](suite.json). See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
 
 ## Delivery editor
 
-Start with **Smaller file**, **Balanced** or **Fine detail**. For a different output, open **Advanced settings · Broadcast & streaming**. Choose one of 13 delivery presets or change a field. Collapsing the panel keeps the selected settings. Pick a simple preset to switch back.
+Start with **Smaller file**, **Balanced** or **Fine detail**. For a different output, open **Advanced settings · Broadcast & streaming**. Choose one of 13 delivery presets or change a field. Collapsing the panel keeps your changes. Pick a simple preset to switch back.
+
+Choose **Record A → B** or **Replace B** if B already holds a clip. Read the settings beside the button before recording. If a format cannot go directly to B, **Use H.264 defaults for B** can prepare a compatible recipe. Review the new size, bitrate and audio choice, then start recording. Changing the recipe alone leaves B unchanged.
+
+**Analyze on load** starts the comparison when the new B is ready. Choose **Back to bench** and open the bitrate line in **Report** to [compare the finished files and tracks](ANALYZERS.md#compare-bitrates). With automatic analysis off, choose **Analyze** when ready.
+
+The full FFmpeg recipe supports these controls.
 
 | Choose | Adjust |
 | --- | --- |
@@ -18,28 +24,33 @@ Start with **Smaller file**, **Balanced** or **Fine detail**. For a different ou
 
 **Mac** · Use a recent Homebrew FFmpeg with the requested encoders. Select a local MP4 or MOV on A, including a lossless program copy. Converted transport previews and raw multiplexes are ineligible.
 
-- **Encode to B** becomes **Replace B** when B already has a clip. Choose progressive or deinterlaced MP4 or MOV with H.264 (8-bit 4:2:0), HEVC (8- or 10-bit 4:2:0) or ProRes in MOV. Use AAC, no audio or PCM in MOV. The Mac and player check the first picture before replacing B. A trim cues A at the chosen trim start and B at zero.
+- For **Record A → B** or **Replace B**, choose progressive or deinterlaced MP4 or MOV with H.264 (8-bit 4:2:0), HEVC (8- or 10-bit 4:2:0) or ProRes in MOV. Use AAC, no audio or PCM in MOV. The Mac and player check the first picture before replacing B. A trim cues A at the chosen trim start and B at zero.
 - **Encode to folder…** writes a fresh directory and leaves B alone. Use it for copies over 48 MiB, incompatible playback formats, interlaced output or playlists.
 
-**Browser** · **Encode to B · Quick copy** uses the entire clip. Choose progressive H.264 MP4, 8-bit 4:2:0, an explicit size and a target of 100–20,000 kb/s. The browser uses that size and rate, keeps source timing and can copy compatible AAC. FFmpeg frame rate, GOP, profile, buffer and scaling options do not carry over.
+**Browser** · Record the whole clip as progressive H.264 MP4, 8-bit 4:2:0. Leave trim, crop and track numbers at zero. Keep source color and range. Choose **AAC** to copy compatible audio or **No audio**. If AAC cannot be copied, the result explains why B has video only.
+
+- Select **Target bitrate** and enter 100–20,000 kb/s in **Video kb/s**. The target applies to video. The measured file rate includes audio and container bytes.
+- **Source** keeps the displayed dimensions after rotation. For an explicit size, choose even dimensions from 64 to 1,920 per side, up to 2,073,600 pixels. If the browser cannot encode the requested size, choose a smaller size or use FFmpeg. Only the simple **Auto** setting can step down automatically.
+- **GOP (frames)** sets a maximum of 1–600 frames per group. Keep **B-frames** below that number for a valid FFmpeg recipe. The browser requests keyframes at the selected interval and checks the finished MP4. **Output details** shows the longest group, which may be shorter. Simple browser presets request a keyframe every two seconds.
+- The browser keeps source timestamps. Settings marked **FFmpeg only** include frame rate, profile, B-frames, buffer, scaling filter and audio conversion. Use the command to apply them.
 
 **Full FFmpeg command** · Choose **Copy command** or **Save command**. Run it in a new empty directory with a recent FFmpeg build that supports the selected encoders and the scale filter’s `reset_sar` option. Replace `input.mov` with the quoted source path. In the browser, choose **Load finished file into B…** for a compatible movie and check its cues. Manual command edits apply only in a terminal. Restore the command before encoding from the controls.
 
 **Limits.** HLS creates a single on-demand rendition. MPEG-TS creates one service. These settings do not preserve a complete multiplex, captions, cue messages or secondary audio tracks. Color tags describe the signal. They do not perform HDR tone mapping or a gamut conversion. ProRes 4444 can report 12-bit output from a 10-bit input. Confirm the delivery specification and inspect the actual output before broadcasting.
 
-Run `node tests/ui/delivery-args.cjs` to check generated encodes with FFprobe and decode HLS playlists. Test the Mac runner from `desktop/macos` with `sh tests/delivery/check.sh`.
+Run `node tests/ui/record-to-b.cjs` for recording through automatic comparison and `node tests/ui/source-gop.cjs` for source size, rotation and keyframe spacing. Run `node tests/ui/delivery-args.cjs` to check generated encodes with FFprobe and decode HLS playlists. Test the Mac runner from `desktop/macos` with `sh tests/delivery/check.sh`.
 
 ## H.264 and HEVC experiment recipes
 
-In a browser, open **Encode** and check **Export an FFmpeg recipe instead of encoding here**. Adjust up to six variants. Choose **Export settings** to save a recipe for the Mac, command line or worker. This action keeps the source on your device.
+In a browser, open **Record** and check **Export an FFmpeg recipe instead of encoding here**. Adjust up to six variants. Choose **Export settings** to save a recipe for the Mac, command line or worker. This action keeps the source on your device.
 
 On a worker, run `python3 -IB tools/variant-queue.py capabilities` to see the local encoder and pixel format choices. Verify each worker on its own machine. An advertised format still needs an actual encode and readback with your delivery settings.
 
-## Available in 0.6.0
+## Available recording options
 
 | Where | What works | Boundary |
 | --- | --- | --- |
-| **Encode** on the web | Local H.264 MP4 copy. Smaller, Balanced and Fine detail target 1.5, 4 and 8 Mb/s. Adjust bitrate and size. Rotate supported phone recordings. Keep compatible AAC when available. | The browser uses WebCodecs. Device support varies. Quick copies have input limits of 120 s, 3,600 pictures and 256 MiB, with 64 MiB per output. See `lab/videobench/quick-encode.js` and `EXPERIMENTS.md`. |
+| **Record** on the web | Local H.264 MP4 copy. Smaller file, Balanced and Fine detail target 1.5, 4 and 8 Mb/s. Adjust bitrate, size and maximum GOP in Advanced settings. Keep compatible AAC when available. | The browser uses WebCodecs. Device support varies. Browser copies have input limits of 120 s, 3,600 pictures and 256 MiB, with 64 MiB per output. See `lab/videobench/quick-encode.js` and `EXPERIMENTS.md`. |
 | **MPEG-TS** | Select a service and video PID. A supported progressive H.264 selection can produce an MP4 copy with one compatible AAC-LC track when its timing agrees. Inspect the original transport separately. | The selected playback track alone cannot reproduce the multiplex. Remuxing for a worker as shown in `INSTALL.md` copies only the selected video. |
 | **Mac and CLI experiments** | Compare one to six variants from a local SDR MP4 or MOV. Set the start and length, reuse a recipe and save results. | The native sweep uses FFmpeg. Its choices differ from browser quick copies. See `desktop/macos/Sources/Experiment.swift`, `desktop/macos/Sources/QuickEncodes.swift`, `tools/framealign-lab` and `tools/encode-variants.py`. |
 | **Workers and archive** | Queue a separate job for each variant on one host. Check finished files with FFprobe and archive completed runs in TapeDeck. | SQLite needs a local filesystem with locking and atomic rename. Use object storage for the archive, never for the active queue. See `tools/VARIANT-QUEUE.md` and `tools/QUEUE-TAPE.md`. |
@@ -59,7 +70,7 @@ For a complete comparison, repeat the first command without `--dry-run`. Replay 
 
 ## 0.7.0 · Recipes, FFmpeg options and TapeDeck history
 
-**In the candidate** · [Compare saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) and [check a replay](tools/QUEUE-TAPE.md#check-a-replay). Keep the original transport recording for other programs and packet evidence. Native TapeDeck can verify each rendition against a reviewed program copy after a restore.
+**In the suite** · [Compare saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) and [check a replay](tools/QUEUE-TAPE.md#check-a-replay). Keep the original transport recording for other programs and packet evidence. Native TapeDeck can verify each rendition against a reviewed program copy after a restore.
 
 **Further work** · Extend recipe support across the browser, Mac, CLI and queue. Explain which settings need an external encoder and show the destination before any transfer.
 
