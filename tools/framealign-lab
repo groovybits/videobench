@@ -10,6 +10,8 @@ Compare existing files without making a new delivery encode. With --picture, rep
 Use --timing exact to review common timestamps. Use --timing nearest --tolerance 1/60
 to review nearby timestamps within 1/60 s. Both leave accepted pairs and metrics unchanged.
 Pair indices address scan.a.pictures and scan.b.pictures in results.json.
+With --compare --rate-map, a second file pass lists reused picture IDs and remaining gaps.
+The rate map requires a supporting FrameAlign build and never changes the scored pairs.
 Field preparation needs FFmpeg with BWDIF and FFV1.
 Use --dry-run to check the inputs and plan without encoding or writing a folder.
 In settings, start_seconds defaults to zero. Use "seconds": "end" for the remainder.
@@ -191,6 +193,52 @@ def check_pairs(report, exit_code, left=None, right=None):
             warnings.append('ENCODE_TIMING_CHANGED')
     return dict(status=status, matched_count=n, left_count=a, right_count=b,
                 left_coverage=n/a, right_coverage=n/b, warnings='|'.join(warnings))
+
+
+def rate_review(report, code, baseline):
+    """Account for reuse on each deck without relaxing check_pairs or scoring."""
+    if (report['format'] != 'framealign/1' or not isinstance(report.get('settings'), dict)
+            or report['settings'].get('rate_map') is not True
+            or report.get('file_recovery') != 'local' or 'pair_output' in report):
+        raise Problem('Expected a complete local FrameAlign rate map.')
+    pairs = report['pairs']
+    counts = baseline['left_count'], baseline['right_count']
+    if (not isinstance(pairs, list) or type(report['matched_count']) is not int
+            or report['matched_count'] != len(pairs) or code != (0 if pairs else 2)):
+        raise Problem('Inconsistent rate map length or exit status.')
+    if counts != (report['left_count'], report['right_count']) or any(
+            type(n) is not int or not 0 < n <= avc.MAX_PICTURES for n in counts):
+        raise Problem('Rate review used different picture counts.')
+    hits = [[0] * n for n in counts]
+    previous = [-1, -1]
+    for row in pairs:
+        if (not isinstance(row, list) or len(row) != 3 or any(type(i) is not int for i in row)
+                or not 0 <= row[2] <= 64 or row[:2] == previous
+                or any(not max(previous[k], 0) <= row[k] < counts[k] for k in range(2))):
+            raise Problem('Invalid or out-of-order rate map.')
+        for k in range(2):
+            hits[k][row[k]] += 1
+        previous = row[:2]
+    coverage = {}
+    for side, n, uses in zip(('left', 'right'), counts, hits):
+        if (type(report[side+'_count']) is not int
+                or report[side+'_timing'] != baseline[side+'_timing']):
+            raise Problem('Rate review must use the same decoded pictures and clocks.')
+        missing = [i for i, count in enumerate(uses) if count == 0]
+        gaps = report[side+'_gaps']
+        if (not isinstance(gaps, list) or any(
+                not isinstance(g, list) or len(g) != 2 or type(g[0]) is not int
+                or not isinstance(g[1], str) for g in gaps) or [g[0] for g in gaps] != missing):
+            raise Problem('Rate map does not account for every gap.')
+        unique = n - len(missing)
+        coverage[side] = dict(pictures=n, covered=unique, gaps=gaps, extra_uses=len(pairs)-unique,
+                              reused=[[i, count] for i, count in enumerate(uses) if count > 1])
+    status = 'unresolved' if not pairs else ('partial' if any(v['gaps'] for v in coverage.values())
+                                            else 'complete')
+    if report['status'] != status:
+        raise Problem('Inconsistent rate coverage status.')
+    return dict(status=status, settings=report['settings'], links=len(pairs), pairs=pairs,
+                scoring='excluded', **coverage)
 
 
 def signal_means(report):
@@ -439,6 +487,9 @@ def compare(args):
         target = [] if args.picture == 'reference' else list(map(int, args.picture.split('x')))
     decks, sources, signatures = {}, [], []
     plan = alignment_plan(0, 'end')
+    if args.rate_map:
+        review_plan = None, ['framealign', '--sadd', '--file-recovery', '--rate-map',
+                             '--', '{master}', '{variant}']
     if args.match_profile == 'scaled-vmaf':
         plan = None, ['framealign', *scan.SCALED_VMAF_MATCH, '--', '{master}', '{variant}']
     workspace = nullcontext() if args.dry_run else tempfile.TemporaryDirectory(dir=root.parent)
@@ -481,6 +532,8 @@ def compare(args):
             except ValueError as exc:
                 raise Problem(f'Deck {side.upper()} · {exc}') from None
         if args.dry_run:
+            if args.rate_map:
+                print('Additional local rate map for review only. Scores use the one-to-one pass.')
             if args.timing:
                 print('Timing review only', options['mode'], 'tolerance (s)', options['tolerance'],
                       'subtract from B (s)', options['b_offset'])
@@ -498,6 +551,14 @@ def compare(args):
                 scan.verify_clock(decks[key], report[side+'_timing'], report[side+'_count'])
             except scan.ScanError as exc:
                 raise Problem(f'Deck {key.upper()} · {exc}') from None
+        if args.rate_map:
+            mapped = align(review_plan, binary, ffmpeg, *sources)
+            if mapped.returncode not in (0, 2) or not mapped.stdout.strip():
+                raise Problem('Rate review failed. Use a FrameAlign build with --file-recovery and --rate-map.')
+            if signatures != [avc.signature(p) for p in args.sources]:
+                raise Problem('Inputs changed during rate review.')
+            extra = rate_review(json.loads(mapped.stdout), mapped.returncode, report)
+            extra['align_argv'] = review_plan[1]
         if args.picture:
             try:
                 metrics = evidence.replay(sources, [scan.inputs(p, avc) for p in sources],
@@ -507,6 +568,8 @@ def compare(args):
     scoring = 'unsupported' if any(d['filter'] for d in decks.values()) else 'not_requested'
     result = dict(schema='videobench.compare.v1', framealign=version, align_argv=plan[1],
                   scan=decks, alignment=report, coverage=counts, scoring=scoring, note=NOTICE)
+    if args.rate_map:
+        result['rate_review'] = extra
     if args.picture:
         result['picture_metrics'] = metrics
         result['scoring'] = 'psnr' if metrics['pair_count'] else 'no_pairs'
@@ -527,6 +590,11 @@ def compare(args):
     save(pending, result)
     pending.replace(root/'results.json')
     print(counts['matched_count'], 'accepted', counts['warnings'])
+    if args.rate_map:
+        print('Rate review only ·', extra['links'], 'links · excluded from scores')
+        for name, deck in [('A', extra['left']), ('B', extra['right'])]:
+            print(name, f"{deck['covered']}/{deck['pictures']} distinct pictures covered,",
+                  deck['extra_uses'], 'extra uses,', len(deck['gaps']), 'unmapped')
     if args.timing:
         review = result['timeline_review']
         print('Timing review only', review['mode'], 'B selections reused', review['reuse_count'])
@@ -649,6 +717,8 @@ if __name__ == '__main__':
     parser.add_argument('--compare', action='store_true', help='Match two existing files directly')
     parser.add_argument('--match-profile', choices=('default', 'scaled-vmaf'),
                         help='With --compare, reuse native scaled VMAF matching options without running VMAF.')
+    parser.add_argument('--rate-map', action='store_true',
+                        help='With --compare, add a separate file rate map. Reuse never weights scores.')
     parser.add_argument('--timing', choices=('exact', 'nearest'), help='Review timestamps with --compare')
     parser.add_argument('--tolerance', metavar='SECONDS', help='Required for nearest only, e.g. 1/60 or 0.02')
     parser.add_argument('--b-offset', metavar='SECONDS', help='Subtract from B for review, e.g. --b-offset=-1/25')
@@ -667,6 +737,8 @@ if __name__ == '__main__':
     parser.add_argument('sources', nargs='+', type=avc.local_path)
     try:
         args = parser.parse_args()
+        if args.rate_map and not args.compare:
+            raise Problem('Use --rate-map with --compare.')
         if args.match_profile and not args.compare:
             raise Problem('Use --match-profile with --compare.')
         if args.timing and not args.compare:
