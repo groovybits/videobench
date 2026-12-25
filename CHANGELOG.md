@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.9.7 · Perception Studio 0.9.0
+
+- Check the downloaded source, checksums, Compose file and release manifest against the same commit before promoting a container.
+
 ## VideoBench 0.9.6 · Perception Studio 0.9.0
 
 - Compare the timing and motion of nearby pictures at the edge of a matched sequence. Competing matches and breaks in timing keep uncertain pictures out of the score.
