@@ -73,6 +73,9 @@ async function run() {
             return q('gi-notes').locator('li').allTextContents();
         };
         assert(!await q('gi-auto-write').isChecked());
+        const advanced=page.locator('#prompt-settings > summary');
+        assert(await q('gi-style').isHidden());
+        await advanced.click();
         assert(await q('gi-style').isVisible());
         assert.equal(await q('gi-style').inputValue(),'plain');
         const question='How many packets were recorded?';
@@ -85,7 +88,7 @@ async function run() {
         assert.equal(await q('gsi-question').inputValue(),question,'cancel keeps the draft');
         assert.match(await q('gi-notes').locator('li').first().textContent(),/137 packets/);
         const measured=await notes();
-        assert.match(await q('gi-status').innerText(),/Written by Apple Intelligence/);
+        assert.match(await q('gi-status').innerText(),/Apple Intelligence · Verify in Report/);
         await page.evaluate(()=>testPhone.finishLate('Late answer.'));
         assert.equal(await q('gi-advice').innerText(),'The recording contains 137 packets.');
         assert.match(measured[0],/137 packets/);
@@ -104,6 +107,7 @@ async function run() {
         const answer={op:'answerReport',question,evidence};
         assert.deepEqual(messages,[availability,availability,availability,answer,{op:'cancelRank'},answer,answer]);
         await page.evaluate(()=>{testPhone.answer='Inspect the packet map to see how the stream is organized.';});
+        if (!await q('gi-auto-write').isVisible()) await advanced.click();
         await q('gi-auto-write').check();
         await q('tab-report').click();
         await q('gi-written').filter({hasText:/Interpretation by Apple Intelligence.*Inspect the packet map/}).waitFor();
@@ -113,6 +117,7 @@ async function run() {
             question:'Suggest one specific check and explain why. Use no numbers. Do not predict playback, assume a fault or claim you viewed the recordings.'
         });
         await q('tab-gsi').click();
+        if (!await q('gi-auto-write').isVisible()) await advanced.click();
         await q('gi-auto-write').uncheck();
         await q('tab-report').click();
         assert(await q('gi-written').isHidden());
