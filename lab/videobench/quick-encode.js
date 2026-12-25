@@ -1,5 +1,5 @@
-// Local H.264 export from completed AVC and phone recordings. No URL,
-// canvas or server. Keep the source clock even when frames vary.
+// Local H.264 export from recordings or rendered review pictures. No URL
+// or server. Keep the presentation clock even when frames vary.
 import {readTrack} from './engine/avc-clock.js?v=beta10';
 
 const MiB = 1024 * 1024;
@@ -792,12 +792,37 @@ export async function encodeBrowser(file, settings, signal, onProgress = () => {
     }
 }
 
-async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,onAudio,transport=false}, signal, onProgress, onStage, originalPlanes) {
+// Draw one annotated picture or gap slate at a time. The caller supplies the
+// exclusive end on the same clock, so even the last hold has a known length.
+export async function encodeReviewCopy({canvas,events,endUs,draw,signal,onProgress=()=>{}}) {
+    signal?.throwIfAborted();
+    const {width,height}=canvas;
+    const start=events[0]?.timeUs;
+    const timing='Use increasing review times with a positive final interval.';
+    check(Number.isSafeInteger(start) && Number.isSafeInteger(endUs) && endUs>start,timing);
+    const hz=1000000, ticks=endUs-start;
+    checkLength(events.length,ticks/hz);
+    const order=Array.from(events,event=>{
+        check(Number.isSafeInteger(event?.timeUs),timing);
+        return {us:event.timeUs-start};
+    });
+    const deltas=order.map(({us},i)=>(order[i+1]?.us??ticks)-us);
+    check(deltas.every(delta=>delta>0),timing);
+    const clock={hz,ticks,order,deltas,range709:null};
+    const output=await encodeAttempt(null,{width,height,kbps:3000,copyAudio:false},
+        signal,onProgress,()=>{},false,{canvas,draw,clock});
+    signal?.throwIfAborted();
+    return new File([output],'VideoBench-review.mp4',{type:output.type});
+}
+
+async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,onAudio,transport=false}, signal, onProgress, onStage, originalPlanes, review) {
     signal?.throwIfAborted();
     check(globalThis.isSecureContext && globalThis.VideoEncoder && globalThis.VideoFrame,
         'H.264 encoding requires a secure browser with VideoEncoder and VideoFrame support.');
-    check(file instanceof File && file.size > 0, 'Choose a local MOV or MP4 file.');
-    check(file.size <= 256 * MiB, 'This file is '+Math.ceil(file.size/MiB)+' MiB. Choose a recording up to 256 MiB or use the Mac app.');
+    if (!review) {
+        check(file instanceof File && file.size > 0, 'Choose a local MOV or MP4 file.');
+        check(file.size <= 256 * MiB, 'This file is '+Math.ceil(file.size/MiB)+' MiB. Choose a recording up to 256 MiB or use the Mac app.');
+    }
     check(Number.isInteger(kbps) && kbps >= 1 && kbps <= 20000, 'Choose a whole bitrate from 1 to 20,000 kb/s.');
     const controller = new AbortController();
     const stop = error => controller.abort(error);
@@ -833,7 +858,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         const auto=width==null && height==null;
         // The AVC fast path understands only AVC in MP4. MOV and phones
         // without a native decoder use the bounded local decoder directly.
-        const local=transport || originalPlanes || /[.]mov$/i.test(file.name) || file.type==='video/quicktime' ||
+        const local=review || transport || originalPlanes || /[.]mov$/i.test(file.name) || file.type==='video/quicktime' ||
             !globalThis.VideoDecoder || !globalThis.EncodedVideoChunk;
         if (!local) try { track = await wait(() => readTrack(file, job)); }
         catch (error) {
@@ -852,7 +877,8 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
                 if (!(error instanceof TypeError) && error?.name!=='NotSupportedError') throw error;
             }
         }
-        if (!nativeDecode) {
+        if (review) clock=review.clock;
+        else if (!nativeDecode) {
             const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio0612',import.meta.url),{type:'module'});
             if (transport) {
                 onStage('timing','Reading the selected TS video');
@@ -893,7 +919,7 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
         }
         check(dimensions(width,height), 'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
         const {order, deltas, hz, range709} = clock;
-        const count=worker ? clock.count : rows.length;
+        const count=worker ? clock.count : order.length;
         const nominal=worker ? clock.ticks/count : [...deltas].sort((a,b)=>a-b)[Math.floor(count/2)];
         // This is only a compressor hint. The muxer uses every original interval.
         const profile=picture?.hlg ? '8-bit HLG base layer' :
@@ -914,8 +940,8 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
             output(chunk, metadata) {
                 if (job.aborted) return;
                 try {
-                    const index = samples.length;
-                    check(chunk.timestamp === order[index]?.us && (index || chunk.type === 'key'),
+                    const index = samples.length, expected = order[index];
+                    check(chunk.timestamp === (review ? expected?.encoderUs : expected?.us) && (index || chunk.type === 'key'),
                         'The browser encoder dropped or reordered a frame. No file was saved.');
                     const cfg = metadata?.decoderConfig;
                     if (cfg) {
@@ -948,15 +974,33 @@ async function encodeAttempt(file, {kbps,width,height,onVerified,copyAudio=true,
             decoded++;
             heartbeat();
         }
-        if (worker) {
+        async function encoderReady() {
+            while (encoder.encodeQueueSize>=(realtime?1:4) || decoded-samples.length>=48) {
+                try { await wait(()=>new Promise(resolve=>{wake=resolve;})); }
+                finally { wake=undefined; }
+            }
+        }
+        if (review) {
+            for (let i=0;i<count;i++) {
+                await encoderReady();
+                await wait(()=>review.draw(i));
+                check(review.canvas.width===width && review.canvas.height===height,'Review picture size changed.');
+                const frame=new VideoFrame(review.canvas,{timestamp:order[i].us,duration:deltas[i]});
+                try {
+                    // WebKit can round a canvas timestamp by one microsecond.
+                    // Match the encoder to the actual frame, keeping exact MP4 times.
+                    check(Math.abs(frame.timestamp-order[i].us)<=1 && (!i || frame.timestamp>order[i-1].encoderUs),
+                        'The browser changed the order or timing of review pictures.');
+                    order[i].encoderUs=frame.timestamp;
+                    submit(frame);
+                } finally { frame.close(); }
+            }
+        } else if (worker) {
             const colorSpace=clock.hlg ?
                 {primaries:'bt2020',transfer:'hlg',matrix:'bt2020-ncl',fullRange:false} :
                 {primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false};
             while (!picture.end) {
-                while(encoder.encodeQueueSize>=(realtime?1:4) || decoded-samples.length>=48) {
-                    try { await wait(()=>new Promise(resolve=>{wake=resolve;})); }
-                    finally { wake=undefined; }
-                }
+                await encoderReady();
                 const {us,bytes}=picture;
                 if (transport) check(us===clock.times[decoded],'The TS picture times changed between reads. Reopen the program.');
                 check(decoded<count && picture.width===w && picture.height===h && picture.hlg===clock.hlg &&

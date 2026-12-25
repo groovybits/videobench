@@ -36,7 +36,18 @@ require('./local-player.cjs')(async(page,file)=>{
     assert(+await text('count')<frames.length);
     assert.equal(await text('quality-coverage'),'A '+frames.length+'/'+alignment.reference_count+' · B '+frames.length+'/'+alignment.candidate_count);
     assert.match(await text('quality-context'),/BT.709 assumed for A and B.*640×360.*yuv420p/);
+    if (await q('rewind').isEnabled()) await q('rewind').click();
+    await q('show-stats').click();
+    const metrics=frames[0].metrics;
+    const overlay=()=>q('frame-stats').innerText();
+    assert((await overlay()).includes('VMAF NEG '+metrics.neg.toFixed(2)),await overlay());
+    assert((await overlay()).includes('SSIM '+metrics.float_ssim.toFixed(5)));
+    assert((await overlay()).includes('PSNR Y/Cb/Cr dB '+['psnr_y','psnr_cb','psnr_cr'].map(k=>metrics[k].toFixed(2)).join('/')));
     await q('quality-model').selectOption('v1');
+    assert((await overlay()).includes('VMAF v1 '+metrics.v1.toFixed(2)));
+    await q('enlarge').click();
+    if (page.viewportSize().width>=800) assert((await overlay()).includes('CAMBI A '+metrics.cambi_source.toFixed(3)));
+    await page.locator('.monitor-close').click();
     assert.equal(await text('quality-lead'),'Perceptual');
     assert.equal(await text('quality-mean'),mean('v1'));
     assert.equal(await text('quality-alt'),mean('neg'));
