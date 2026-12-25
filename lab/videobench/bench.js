@@ -260,7 +260,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio0715');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio0720');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -3865,7 +3865,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio0715');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio0720');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -5771,7 +5771,7 @@ function mountReviewCopy() {
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value,includeScores));
-            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio0715');
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio0720');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,sound:selected,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
@@ -7188,7 +7188,7 @@ function deliveryArgs(v) {
 
 // Pass the delivery editor's validated active values, never its command text.
 // Source means the displayed dimensions, including phone rotation. Only simple Auto may step down.
-function deliveryQuickCopy(active) {
+function deliveryQuickCopy(active,recordedAudio) {
     if (!active || typeof active!=='object' || Object.getPrototypeOf(active)!==Object.prototype ||
         Object.getOwnPropertySymbols(active).length) throw Error('Review the delivery settings first.');
     const v=Object.create(null);
@@ -7221,7 +7221,9 @@ function deliveryQuickCopy(active) {
     const message='H.264 '+v.container.toUpperCase()+(v.profile==='auto'?'':' · '+v.profile+' profile')+
         ' · '+(sourceSize?'Source size up to HD':width+' × '+height)+
         ' · '+bitrate_kbps+' kb/s · GOP up to '+gop+' frames · Source timing. '+
-        (v.audio==='none'?'Video only.':'Copies source AAC if present. Incompatible audio stops recording.');
+        (v.audio==='none'?'Video only.':recordedAudio==='compatible'?'The recorded AAC is compatible and will be copied.':
+            recordedAudio==='absent'?'No audio track in A. This copy will be video only.':
+            'Copies source AAC if present. Incompatible audio stops recording.');
     return {container:v.container,profile:v.profile,width,height,sourceSize,gop,bitrate_kbps,copyAudio:v.audio==='aac',message};
 }
 
@@ -7714,7 +7716,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         toB.focus();
     };
     function browserCopy(data) {
-        const quick=deliveryQuickCopy(data);
+        const quick=deliveryQuickCopy(data,soundCheck?.status);
         // A recipe can specify settings WebCodecs cannot enforce. Never
         // drop a changed value when recording, even after restoring a tape.
         const changed=Object.keys(data).filter(k=>ffmpegOnly.has(k) &&
@@ -7722,8 +7724,26 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (changed.length) throw Error('Requires FFmpeg · '+changed.join(', ')+'. Use the command or apply browser defaults.');
         return quick;
     }
+    // Keep only the result for the current immutable take. A late read
+    // cannot enable Replace B for a different source or audio choice.
+    let soundCheck;
+    function checkTake(file) {
+        if (soundCheck?.file===file) return;
+        soundCheck?.control.abort();
+        soundCheck=null;
+        if (!file) return;
+        const control=new AbortController();
+        const state=soundCheck={file,control,status:'checking'};
+        import('./quick-encode.js?v=studio0720').then(({recordingAudioStatus})=>
+            recordingAudioStatus(file,control.signal)).catch(()=>'unverified').then(status=>{
+            if (state!==soundCheck || file!==localFiles.a) return;
+            state.status=status;
+            sync();
+        });
+    }
     function sync() {
         dock.hidden=output.hidden;
+        checkTake(!desktop && deviceTakes.has(localFiles.a) && localFiles.a.type==='video/mp4'?localFiles.a:null);
         reviewOption.hidden=!!desktop || active?.container!=='ts' || !!deliveryToBReason(active);
         reviewTS.disabled=edited;
         if (reviewOption.hidden) reviewTS.checked=false;
@@ -7748,6 +7768,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!reason && !getSource()) reason=localFiles.a?
             'Use a local MP4, MOV or a supported program from a transport stream in A.':'Load a local master in A first.';
         if (!desktop && !reason && !globalThis.VideoEncoder) reason='This browser cannot record H.264 here. Use the FFmpeg command, then load the finished file.';
+        if (!reason && quick?.copyAudio && soundCheck) {
+            if (soundCheck.status==='checking') reason='Checking recorded audio…';
+            if (soundCheck.status==='unsupported') reason='Cannot copy this recording’s audio safely. Choose No audio under Audio & track selection or use FFmpeg. The original stays on A.';
+            if (soundCheck.status==='unverified') reason='Could not verify this take. Save the original and try another recording.';
+        }
         toB.disabled=!!reason;
         const hls=desktop && wrapper.value==='hls', ts=desktop && wrapper.value==='ts';
         toB.textContent=hls?'Save HLS + review on B':ts?'Save MPEG-TS + review on B':files.b?'Replace B':'Record A → B';
@@ -8182,7 +8207,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
                         (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio0715');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio0720');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
@@ -8445,7 +8470,7 @@ function mountEncoderEditor(selectDeckFiles) {
             plan.checked?'Export settings for Mac or CLI. This saves a recipe without encoding or sending your video.':
             web() && deviceTakes.has(localFiles.a)?(localFiles.a.type==='video/webm'?
                 'WebM takes support playback and analysis here. Choose an H.264 MP4 take to encode to B.':
-                'Camera and screen takes · H.264 MP4 up to 2 min and 3,600 frames. Fragmented recordings make video-only copies. The original stays on A.'):
+                'Camera and screen takes · H.264 MP4 up to 2 min and 3,600 frames. Compatible AAC is copied when enabled. Otherwise the quick copy is video only. The original stays on A.'):
             web() && selectedTS()?(pro?'Selected program → H.264 MP4 or MOV. ':'Selected program → H.264 MP4. ')+
                 'Audio copy requires one continuous AAC-LC track in sync with this video. '+(pro?'':'Otherwise you get a video-only copy. ')+
                 'Progressive video up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
@@ -8657,7 +8682,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio0715');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio0720');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;

@@ -246,11 +246,122 @@ export async function checkScoringFile(file, track, assume709=false) {
     return untagged;
 }
 
-// WebKit and Chromium MediaRecorder write baseline AVC into movie fragments.
-// Index only reviewed local takes. Leave the general movie reader, VMAF and
-// arbitrary uploaded fragments on their existing, stricter input profiles.
-async function recordedAVC(file,signal) {
-    const bad='Cannot verify this camera or screen recording. Save the original and try another take.';
+// Each reviewed MediaRecorder take has a separate decode clock per track.
+// Never guess the base offset or copy anything outside the adjoining mdat.
+const badTake='Cannot verify this camera or screen recording. Save the original and try another take.';
+function recordedTrack(moov,id,hz) {
+    const entries=boxes(single(moov,'mvex'),'trex').filter(t=>t.getUint32(4)===id);
+    const [trex]=entries;
+    check(entries.length===1 && trex.byteLength===24 && trex.getUint32(8)===1,badTake);
+    return {id,hz,trex,rows:[],deltas:[],ticks:0,last:0};
+}
+
+function recordedFragment(track,trafs,base,start,end) {
+    const {id,hz,trex,rows,deltas,channels}=track;
+    const matches=trafs.filter(t=>single(t,'tfhd').getUint32(4)===id);
+    if (!matches.length) return; // Some tail fragments contain only one track.
+    check(matches.length===1,badTake);
+    const traf=matches[0], tfhd=single(traf,'tfhd'), flags=tfhd.getUint32(0);
+    // WebKit explicitly selects audio description 1. No alternate
+    // descriptions, composition offsets, external payloads or encryption.
+    check((flags & ~(channels?0x3a:0x38))===0x20000 && (!(flags&2) || tfhd.getUint32(8)===1) &&
+        !['senc','saiz','saio'].some(name=>boxes(traf,name).length),badTake);
+    const durationOffset=flags&2?12:8;
+    const sizeOffset=durationOffset+(flags&8?4:0);
+    const flagOffset=sizeOffset+(flags&16?4:0);
+    check(flagOffset+(flags&32?4:0)===tfhd.byteLength,badTake);
+    const duration=flags&8?tfhd.getUint32(durationOffset):trex.getUint32(12);
+    const size=flags&16?tfhd.getUint32(sizeOffset):trex.getUint32(16);
+    const defaults=flags&32?tfhd.getUint32(flagOffset):trex.getUint32(20);
+    const tfdt=single(traf,'tfdt'), wide=tfdt.getUint8(0);
+    check(wide<=1 && tfdt.byteLength===(wide?12:8) && tfdt.getUint32(0)===wide*0x1000000,badTake);
+    const time=wide?Number(tfdt.getBigUint64(4)):tfdt.getUint32(4);
+    track.origin??=time;
+    check(Number.isSafeInteger(time) && time-track.origin<0xffffffff,badTake);
+    if (rows.length) {
+        // Chromium estimates the final hold of each fragment. Preserve
+        // the next fragment's actual start on both clocks.
+        const previous=track.ticks-deltas.at(-1);
+        track.ticks=time-track.origin;
+        check(track.ticks>previous,badTake);
+        deltas[deltas.length-1]=track.ticks-previous;
+    }
+    const runs=boxes(traf,'trun');
+    check(runs.length,badTake);
+    for (const run of runs) {
+        const mask=run.getUint32(0), n=run.getUint32(4);
+        check((mask & ~0x1000704)===1 && (!(mask&4) || !(mask&1024)) && n,badTake);
+        if (channels) check(rows.length+n<=6000,badTake);
+        else check(rows.length+n<=3600,'This take exceeds the browser limit of 3,600 pictures. Try a shorter recording.');
+        let offset=base+run.getInt32(8), pos=12;
+        const word=()=>{const value=run.getUint32(pos);pos+=4;return value;};
+        const first=mask&4?word():defaults;
+        check(offset>=start && offset>=track.last,badTake);
+        for (let i=0;i<n;i++) {
+            const delta=mask&256?word():duration, bytes=mask&512?word():size;
+            const sampleFlags=mask&1024?word():i?defaults:first;
+            const key=!(sampleFlags&0x10000), us=Math.round(track.ticks*1e6/hz);
+            check(delta && bytes && bytes<=4*MiB && offset+bytes<=end &&
+                (rows.length?us>rows.at(-1).us:key) && track.ticks+delta<0xffffffff,badTake);
+            if (channels) check(key && bytes>=2 && bytes<=768*channels,badTake);
+            rows.push({us,key,offset,size:bytes});
+            deltas.push(delta);
+            track.ticks+=delta;
+            offset+=bytes;
+        }
+        check(pos===run.byteLength,badTake);
+        track.last=offset;
+    }
+}
+
+function recordedAudioTrack(moov,track,videoID) {
+    const tkhd=single(track,'tkhd'), wide=tkhd.getUint8(0), id=tkhd.getUint32(wide?20:12);
+    const media=single(track,'mdia'), info=single(media,'minf'), table=single(info,'stbl');
+    const mdhd=single(media,'mdhd'), hz=mdhd.getUint32(mdhd.getUint8(0)===1?20:12);
+    const dref=single(single(info,'dinf'),'dref'), url=single(dref,'url ',8);
+    // Chromium appends a single NUL to an otherwise empty local URL.
+    check(wide<=1 && id && id!==videoID && mdhd.getUint8(0)<=1 && !boxes(track,'edts').length &&
+        dref.getUint32(4)===1 && url.getUint32(0)===1 && dref.byteLength===16+url.byteLength &&
+        (url.byteLength===4 || (url.byteLength===5 && !url.getUint8(4))) &&
+        single(table,'stsz').getUint32(8)===0 &&
+        !['ctts','senc','saiz','saio'].some(name=>boxes(table,name).length),badTake);
+    return {...recordedTrack(moov,id,hz),...aacConfig(table,hz,true)};
+}
+
+async function recordedAudio(file,signal,video,audio) {
+    const {hz,rows,deltas,channels,config,ticks:duration}=audio;
+    check(rows.length && duration<=hz*120+4096,badTake);
+    let end=0;
+    for (const row of [...rows,...video.rows].sort((a,b)=>a.offset-b.offset)) {
+        check(row.offset>=end,badTake);
+        end=row.offset+row.size;
+    }
+    // Chrome timestamps real-time AAC packets with a little jitter. Keep
+    // those PTS exactly. Reject discontinuities or cumulative drift over
+    // one frame rather than inferring a constant 1024-sample spacing.
+    let elapsed=0;
+    const runs=[];
+    for (const delta of deltas) {
+        elapsed+=delta-1024;
+        check(Math.abs(delta-1024)<=256 && Math.abs(elapsed)<=1024,badTake);
+        if (runs.at(-1)===delta) runs[runs.length-2]++;
+        else runs.push(1,delta);
+    }
+    // Video starts at zero on B. Preserve WebKit's AAC pre-roll in a
+    // sample-accurate edit instead of shifting the sound later by a frame.
+    const start=Math.round(video.origin/video.hz*hz)-audio.origin;
+    const videoSpan=Math.round(video.ticks/video.hz*hz), span=duration-start;
+    check(Number.isSafeInteger(start) && start>=0 && start<=4096 && span>0 &&
+        Math.abs(span-videoSpan)<=Math.round(hz/4),badTake);
+    const sizes=rows.map(row=>row.size), parts=rows.map(({offset,size})=>({start:offset,end:offset+size}));
+    return loadAAC(file,signal,{hz,movieHz:hz,duration,span,edit:start?{start,span}:null,
+        channels,config,sizes,runs,parts},videoSpan);
+}
+
+// Leave arbitrary uploaded fragments, VMAF and the general movie reader on
+// their existing input profiles. Only reviewed local takes use this reader.
+async function recordedAVC(file,signal,copyAudio=true) {
+    const bad=badTake;
     const {moov,track,mdhd,table,entry,range709}=await videoInfo(file,signal);
     const tkhd=single(track,'tkhd'), wide=tkhd.getUint8(0), id=tkhd.getUint32(wide?20:12);
     const matrix=[65536,0,0,0,65536,0,0,0,1073741824];
@@ -265,67 +376,14 @@ async function recordedAVC(file,signal) {
     check(avcc.byteLength>=7 && avcc.byteLength<=65536 && avcc.getUint8(0)===1,bad);
     const description=new Uint8Array(avcc.buffer,avcc.byteOffset,avcc.byteLength).slice();
     const codec='avc1.'+Array.from(description.slice(1,4),x=>x.toString(16).padStart(2,'0')).join('');
-    const descriptions=boxes(single(moov,'mvex'),'trex').filter(t=>t.getUint32(4)===id);
-    const [trex]=descriptions;
-    check(descriptions.length===1 && trex.byteLength===24 && trex.getUint32(8)===1,bad);
-    const rows=[], deltas=[];
-    let origin, ticks=0, last=0, sequence=0, metadata=0;
-    function fragment(moof,base,start,end) {
-        check(single(moof,'mfhd').getUint32(4)===++sequence,bad);
-        const video=boxes(moof,'traf').filter(t=>single(t,'tfhd').getUint32(4)===id);
-        if (!video.length) return; // audio-only tail
-        check(video.length===1,bad);
-        const traf=video[0], tfhd=single(traf,'tfhd'), flags=tfhd.getUint32(0);
-        // Require moof-relative offsets. No composition offsets, encryption
-        // or alternate sample descriptions. WebKit's final fragment can
-        // contain a single sync sample with flags inherited from trex.
-        check((flags & ~0x38)===0x20000 &&
-            !['senc','saiz','saio'].some(name=>boxes(traf,name).length),bad);
-        const sizeOffset=flags&8?12:8;
-        const flagOffset=flags&16?sizeOffset+4:sizeOffset;
-        check(flagOffset+(flags&32?4:0)===tfhd.byteLength,bad);
-        const duration=flags&8?tfhd.getUint32(8):trex.getUint32(12);
-        const size=flags&16?tfhd.getUint32(sizeOffset):trex.getUint32(16);
-        const defaults=flags&32?tfhd.getUint32(flagOffset):trex.getUint32(20);
-        const tfdt=single(traf,'tfdt');
-        const time=tfdt.getUint8(0)===1?Number(tfdt.getBigUint64(4)):tfdt.getUint32(4);
-        origin??=time;
-        check(tfdt.getUint8(0)<=1 && Number.isSafeInteger(time) && time-origin<0xffffffff,bad);
-        if (rows.length) {
-            // Chromium estimates the final hold of each fragment. Use the
-            // next fragment's actual start to retain the recorded cadence.
-            const previous=ticks-deltas.at(-1);
-            ticks=time-origin;
-            check(ticks>previous,bad);
-            deltas[deltas.length-1]=ticks-previous;
-        }
-        const runs=boxes(traf,'trun');
-        check(runs.length,bad);
-        for (const run of runs) {
-            const mask=run.getUint32(0), n=run.getUint32(4);
-            // Version 0 or 1. A data offset is mandatory. Duration, size
-            // and either first-sample or per-sample flags can override tfhd.
-            check((mask & ~0x1000704)===1 && (!(mask&4) || !(mask&1024)) && n,bad);
-            check(rows.length+n<=3600,'This take exceeds the browser limit of 3,600 pictures. Try a shorter recording.');
-            let offset=base+run.getInt32(8), pos=12;
-            const word=()=>{const value=run.getUint32(pos);pos+=4;return value;};
-            const first=mask&4?word():defaults;
-            check(offset>=start && offset>=last,bad);
-            for (let i=0;i<n;i++) {
-                const delta=mask&256?word():duration, bytes=mask&512?word():size;
-                const sampleFlags=mask&1024?word():i?defaults:first;
-                const key=!(sampleFlags&0x10000);
-                const us=Math.round(ticks*1e6/hz);
-                check(delta && bytes && bytes<=4*MiB && offset+bytes<=end &&
-                    (rows.length?us>rows.at(-1).us:key) && ticks+delta<0xffffffff,bad);
-                rows.push({us,key,offset,size:bytes});
-                deltas.push(delta);
-                ticks+=delta;
-                offset+=bytes;
-            }
-            check(pos===run.byteLength,bad);
-            last=offset;
-        }
+    const video=recordedTrack(moov,id,hz);
+    const tracks=boxes(moov,'trak');
+    const sound=tracks.filter(t=>single(single(t,'mdia'),'hdlr').getUint32(8)===0x736f756e);
+    let audio, sequence=0, metadata=0;
+    // Unsupported sound never prevents an explicit video-only copy.
+    if (copyAudio && sound.length===1 && tracks.length===2) {
+        try { audio=recordedAudioTrack(moov,sound[0],id); }
+        catch (error) { if (!(error instanceof RangeError)) throw error; }
     }
     async function read(from,to) {
         signal.throwIfAborted();
@@ -342,18 +400,42 @@ async function recordedAVC(file,signal) {
             const moof=await read(p+top.start,p+top.end), m=p+top.end;
             const data=header(await read(m,m+16),0,file.size-m);
             check(data.type==='mdat',bad);
-            fragment(moof,p,m+data.start,m+data.end);
+            check(single(moof,'mfhd').getUint32(4)===++sequence,bad);
+            const trafs=boxes(moof,'traf');
+            recordedFragment(video,trafs,p,m+data.start,m+data.end);
+            if (audio) try {
+                check(trafs.every(t=>[id,audio.id].includes(single(t,'tfhd').getUint32(4))),bad);
+                recordedFragment(audio,trafs,p,m+data.start,m+data.end);
+            } catch (error) {
+                if (!(error instanceof RangeError)) throw error;
+                audio=null;
+            }
             p=m+data.end;
         } else {
             check(n===0?top.type==='ftyp':n===1?top.type==='moov':top.type==='mfra' && p+top.end===file.size,bad);
             p+=top.end;
         }
     }
+    const {rows,ticks,deltas}=video;
     check(rows.length,bad);
     checkLength(rows.length,ticks/hz);
-    const hasAudio=boxes(moov,'trak').some(t=>single(single(t,'mdia'),'hdlr').getUint32(8)===0x736f756e);
-    return {rows,config:{codec,description,codedWidth,codedHeight},
-        recording:{hz,ticks,order:rows,deltas,range709,hasAudio}};
+    const recording={hz,ticks,order:rows,deltas,range709,hasAudio:!!sound.length};
+    if (audio) try { recording.audio=await recordedAudio(file,signal,video,audio); }
+    catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof RangeError)) throw error;
+    }
+    return {rows,config:{codec,description,codedWidth,codedHeight},recording};
+}
+
+// Advanced recording promises to keep AAC. Check the take before enabling
+// that choice, using the same validation as the actual copy.
+export async function recordingAudioStatus(file,signal=new AbortController().signal) {
+    check(file.type==='video/mp4' && file.size>0 && file.size<=256*MiB,badTake);
+    const {moov}=await movieIndex(file,signal);
+    if (!boxes(moov,'mvex').length) return 'movie';
+    const {recording}=await recordedAVC(file,signal);
+    return !recording.hasAudio?'absent':recording.audio?'compatible':'unsupported';
 }
 
 async function videoClock(file, rows, signal) {
@@ -578,7 +660,7 @@ const audioNotes={
     unsupported:'Video only. Could not copy this audio safely. Use one continuous mono or stereo AAC-LC track.',
     size:'Video only. Including audio would exceed 64 MiB.'
 };
-function aacConfig(table,hz) {
+function aacConfig(table,hz,recording=false) {
     const stsd=single(table,'stsd'), entry=single(stsd,'mp4a',8);
     check(stsd.getUint32(4)===1 && header(stsd,8,stsd.byteLength).end===stsd.byteLength &&
         entry.getUint16(6)===1 && entry.getUint16(8)<=1 && entry.getUint32(24)===hz*65536,badClock);
@@ -604,7 +686,9 @@ function aacConfig(table,hz) {
     const es=descriptor(esds,4,3);
     check(esds.getUint32(0)===0 && !(es.getUint8(2)&224),badClock);
     const decoder=descriptor(es,3,4);
-    check(decoder.getUint8(0)===0x40 && decoder.getUint8(1)===0x15,badClock);
+    // WebKit's recorder clears the reserved low bit of the audio stream type.
+    const stream=decoder.getUint8(1);
+    check(decoder.getUint8(0)===0x40 && (stream===0x15 || (recording && stream===0x14)),badClock);
     const config=descriptor(decoder,13,5);
     const flags=config.getUint16(0), channels=(flags>>3)&15;
     const rate=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350][(flags>>7)&15];
@@ -742,6 +826,10 @@ async function audioTrack(file,signal,clock,excerpt=false) {
         check(chunk.start>=last && ranges.some(r=>chunk.start>=r.start && chunk.end<=r.end),badClock);
         last=chunk.end;
     }
+    return loadAAC(file,signal,audio,videoSpan);
+}
+
+async function loadAAC(file,signal,audio,videoSpan) {
     const packets=new Blob(audio.parts.map(({start,end})=>file.slice(start,end)));
     const bytes=new Uint8Array(await packets.arrayBuffer());
     signal.throwIfAborted();
@@ -1089,7 +1177,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             job.throwIfAborted();
             if (error.message==='fragment' || error.message==='fragmented') {
                 if (!deviceTake) throw Error('Use a non-fragmented MOV or MP4.');
-                track=await wait(()=>recordedAVC(file,job));
+                track=await wait(()=>recordedAVC(file,job,copyAudio));
             } else if (!['display transform','dimensions','avc1','multiple payloads','sample bytes','edit list',
                 'nonzero start','trim or delay','presentation range'].includes(error.message))
                 throw Error('Choose a complete MOV or MP4 with one video track ('+error.message+').');
@@ -1290,8 +1378,9 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         if (worker) description=pictureHeaders(description,clock);
         let status=audio?'copied':'disabled', detail;
         if(copyAudio && track?.recording) {
-            status=clock.hasAudio?'unsupported':'absent';
-            if (clock.hasAudio) detail='Video only. The original microphone or shared audio stays on A.';
+            audio=clock.audio;
+            status=audio?'copied':clock.hasAudio?'unsupported':'absent';
+            if (status==='unsupported') detail='Video only. The original microphone or shared audio stays on A.';
         } else if(copyAudio) {
             try {
                 if (transport) {

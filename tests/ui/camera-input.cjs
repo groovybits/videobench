@@ -355,6 +355,97 @@ async function run() {
         assert.equal(await text('name-a'),name);
         assert.equal(await text('name-b'),mov.suggestedFilename());
         console.log('PASS Advanced camera → Replace B · MOV verified at source size and times.');
+        // Compare every AAC payload and its time relative to picture zero.
+        // WebKit starts sound before video. Chrome has variable packet deltas.
+        const soundClock=async download=>{
+            const path=await download.path();
+            const {streams,packets}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries',
+                'stream=index,codec_name,time_base,start_pts,sample_rate,channels:packet=stream_index,pts,data_hash',
+                '-show_data_hash','sha256','-of','json',path],{timeout:15000}));
+            if (streams.length===1) return null;
+            assert.equal(streams.length,2);
+            const video=streams.find(s=>s.codec_name==='h264'), audio=streams.find(s=>s.codec_name==='aac');
+            assert(audio && video);
+            const hz=Number(audio.sample_rate), [num,den]=video.time_base.split('/').map(Number);
+            assert.equal(audio.time_base,'1/'+hz);
+            const origin=Math.round(video.start_pts*num*hz/den);
+            const frames=packets.filter(p=>p.stream_index===audio.index).map(p=>[p.pts-origin,p.data_hash]);
+            assert(frames.length>10 && frames.every(([pts,hash])=>Number.isInteger(pts) && hash.startsWith('SHA256:')));
+            const pcm=execFileSync('ffmpeg',['-v','error','-xerror','-i',path,'-map','0:a:0',
+                '-ac','1','-ar','8000','-f','u8','-'],{timeout:15000});
+            assert(pcm.some(v=>Math.abs(v-128)>8),'Missing test tone');
+            return {hz,channels:audio.channels,frames};
+        };
+        assert.equal(await soundClock(output),null);
+        assert.equal(await soundClock(mov),null);
+        async function microphoneTake(corrupt) {
+            await page.goto(origin+'/videobench/index.html?microphone='+corrupt);
+            await page.evaluate(()=>{fixture.webm=false;fixture.deny=false;fixture.portrait=true;});
+            await q('tuner-a').tap();
+            await q('camera-audio').check();
+            await q('camera-preview').tap();
+            await q('camera-record').tap();
+            await page.waitForTimeout(corrupt?1800:5500);
+            await q('camera-stop').tap();
+            await page.waitForFunction(()=>!document.getElementById('camera-load').disabled);
+            if (corrupt) await page.evaluate(async()=>{
+                // Keep the playable preview intact, but present an unsupported
+                // sound description to the encoder when it reads this take.
+                const clip=fixture.clips.at(-1), bytes=new Uint8Array(await clip.arrayBuffer());
+                const entry=bytes.findIndex((b,i)=>b===109 && bytes[i+1]===112 && bytes[i+2]===52 && bytes[i+3]===97);
+                if (entry<0) throw Error('AAC entry missing');
+                bytes[entry]=120;
+                const changed=new Blob([bytes]);
+                clip.slice=changed.slice.bind(changed);
+            });
+            const [original]=await Promise.all([page.waitForEvent('download'),q('camera-save').tap()]);
+            await q('camera-load').tap();
+            await allReleased();
+            await click('options-open');
+            await q('auto-preview').uncheck();
+            await click('options-close');
+            await click('encoder-open');
+            return original;
+        }
+        const withSound=await microphoneTake(false);
+        const pictures=await clock(withSound), sound=await soundClock(withSound);
+        assert(sound);
+        await click('encoder-run');
+        await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
+        assert.match(await text('encoder-status'),/Copy ready in B/);
+        const saveCopy=async format=>{
+            const [copy]=await Promise.all([page.waitForEvent('download'),q('encoder-editor').getByRole(
+                'button',{name:'Save '+format,exact:true}).tap()]);
+            assert.deepEqual(await clock(copy),pictures);
+            assert.deepEqual(await soundClock(copy),sound);
+            assert.equal(await text('name-a'),withSound.suggestedFilename());
+            assert.equal(await text('name-b'),copy.suggestedFilename());
+        };
+        await saveCopy('MP4');
+        await click('encoder-close');
+        await click('encoder-open');
+        await click('delivery-mode');
+        await q('delivery-preset').selectOption({label:'QuickTime MOV · H.264 · Source'});
+        await q('delivery-b-help').filter({hasText:'recorded AAC is compatible'}).waitFor();
+        await click('delivery-to-b');
+        await q('delivery-feedback').filter({hasText:'Ready in B'}).waitFor({timeout:30000});
+        await saveCopy('MOV');
+        console.log('PASS MP4 and MOV · '+pictures.length+' picture times and '+sound.frames.length+
+            ' AAC payloads and times match, decoded tone present.');
+        await microphoneTake(true);
+        await click('delivery-mode');
+        await q('delivery-preset').selectOption({label:'QuickTime MOV · H.264 · Source'});
+        await q('delivery-b-help').filter({hasText:'Choose No audio'}).waitFor();
+        assert(await q('delivery-to-b').isDisabled());
+        if (!await q('out-audio').isVisible()) await page.locator('#delivery-sound summary').click();
+        await q('out-audio').selectOption('none');
+        assert(await q('delivery-to-b').isEnabled(),await text('delivery-b-help'));
+        await click('delivery-to-b');
+        await q('delivery-feedback').filter({hasText:'Ready in B'}).waitFor({timeout:30000});
+        const [silent]=await Promise.all([page.waitForEvent('download'),q('encoder-editor').getByRole(
+            'button',{name:'Save MOV',exact:true}).tap()]);
+        assert.equal(await soundClock(silent),null);
+        console.log('PASS incompatible AAC blocked before encoding, explicit No audio works.');
         await page.setViewportSize({width:1280,height:920});
         // Bundled Apple shells use the same HTML. Network remains one click
         // away, even when the recorder is absent. The phone grants notes only.
