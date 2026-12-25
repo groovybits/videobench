@@ -16,14 +16,16 @@ function after(rows,t) {
 }
 
 function draw(canvas,track,cue,overlay) {
-    canvas.hidden=!cue?.text;
-    if (canvas.hidden) return;
+    // The picture overlay disappears on a clear. An open page monitor
+    // stays in place and displays an empty page until the next cue.
+    canvas.hidden=overlay && !cue?.text;
     const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    if (!cue?.text) return;
     const ttx=track.kind==='teletext', analog=track.kind==='608';
     const w=canvas.width,h=canvas.height, cols=ttx?40:analog?32:42;
     const dx=w*.92/cols,dy=h*.90/(ttx?24:15);
     const rgb=['#000','#f44','#0f0','#ff0','#55f','#f0f','#0ff','#fff'];
-    ctx.clearRect(0,0,w,h);
     ctx.textBaseline='top';
     for (const {row,col,style,text} of cue.rows) {
         const x=.04*w+col*dx,y=.05*h+(row-1)*dy;
@@ -94,7 +96,17 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
     function transcript() {
         if (!el('transcript').open) return;
         const lines=el('lines');
+        // Keep the selected button and keyboard focus through a cue change.
+        if (lines.firstChild && lines.dataset.start===String(page)) {
+            for (const [i,button] of [...lines.children].entries())
+                button.setAttribute('aria-current',String(page+i===pos));
+            revealLine(lines);
+            return;
+        }
+        lines.dataset.start=String(page);
+        lines.toggleAttribute('data-paged',rows.length>pageSize);
         lines.replaceChildren();
+        lines.scrollTop=0;
         rows.slice(page,page+pageSize).forEach(({k,cue,pts},i)=>{
             const button=document.createElement('button'),stamp=document.createElement('b');
             button.type='button';
@@ -106,9 +118,18 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             button.onclick=()=>jump(target);
             lines.append(button);
         });
+        revealLine(lines);
         el('earlier').disabled=page===0;
         el('later').disabled=page+pageSize>=rows.length;
         el('range').textContent=rows.length?(page+1)+'–'+Math.min(rows.length,page+pageSize)+' of '+rows.length:'';
+    }
+    function revealLine(lines) {
+        // Scroll only the transcript, never the bench or the browser window.
+        const current=lines.children[pos-page];
+        if (!current || lines.scrollHeight<=lines.clientHeight) return;
+        const row=current.getBoundingClientRect(), box=lines.getBoundingClientRect();
+        if (row.top<box.top) lines.scrollTop+=row.top-box.top;
+        else if (row.bottom>box.bottom) lines.scrollTop+=Math.min(row.top-box.top,row.bottom-box.bottom);
     }
     function paint() {
         if (!rows.length) {
@@ -137,9 +158,8 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             job.shown=cue;
             const label=el('cue-'+side),canvas=el('page-'+side);
             label.textContent=cue?.issue||cue?.text||(cue?'Clear':times[i]===null?'No picture here':'Before first change');
-            const layout=el('layout-'+side);
-            layout.hidden=!cue?.text;
-            if (layout.open) draw(canvas,t,cue,false);
+            label.scrollTop=0;
+            if (el('layout-'+side).open) draw(canvas,t,cue,false);
         });
         el('prev').disabled=pos<=0;
         el('next').disabled=pos+1>=rows.length;
@@ -194,6 +214,11 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             job.shown=false;
             const total=job.tracks?.length;
             totals.push(k.toUpperCase()+' '+(total??'…'));
+            el('layout-'+k).hidden=!t?.cues.length;
+            if (!t?.cues.length) {
+                el('cue-'+k).textContent='';
+                el('page-'+k).hidden=true;
+            }
             if (!t) continue;
             const issues=[...new Set([...job.warnings,...t.issues])];
             error(k,issues.join(' · '));
@@ -224,6 +249,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
         job.worker=null;
         job.tracks=null;
         job.linked=linked && (!job.source.original || job.source.shift!=null);
+        el('deck-'+k).removeAttribute('data-issues');
         el('page-'+k).hidden=true;
         el('layout-'+k).hidden=true;
         el('cue-'+k).textContent='';
@@ -272,6 +298,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
                 job.end=data.result.end;
                 job.tracks=tracks;
                 job.warnings=warnings;
+                el('deck-'+k).toggleAttribute('data-issues',!!warnings.length || tracks.some(t=>t.issues.length));
                 if (tracks.length) {
                     for (const t of tracks) service(k).add(new Option(t.kind==='teletext'?
                         'Page '+t.page+' · '+t.language+' · PID '+t.pid:t.label,t.id));
@@ -314,7 +341,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
         picker.onchange=()=>follow?selectProgram(k,picker.value):select(k,picker.value,0,false);
         service(k).onchange=rebuild;
         el('layout-'+k).ontoggle=()=>{
-            if (jobs[k]?.shown) draw(el('page-'+k),track(k),jobs[k].shown,false);
+            if (el('layout-'+k).open && track(k)) draw(el('page-'+k),track(k),jobs[k].shown,false);
         };
         scan(k,!follow && choices.length===1?choices[0]:null,0,source.original);
         if (!choices.length)write(k,'No usable program map.');

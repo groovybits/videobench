@@ -2600,7 +2600,7 @@ header nav a{white-space:nowrap}
 #tape-text small{display:block;color:#b9cdd4;font-size:.75rem;overflow-wrap:anywhere}
 #tape-text>small{padding:8px}
 .text-display{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:0 6px}
-.text-deck{min-width:0;--tint:#9cebd6;background:#061318;border:1px solid #364c56;border-top:2px solid var(--tint);border-radius:4px;padding:7px}
+.text-deck{min-width:0;container-type:inline-size;--tint:#9cebd6;background:#061318;border:1px solid #364c56;border-top:2px solid var(--tint);border-radius:4px;padding:7px}
 #text-deck-b{--tint:#ffbe93}
 .text-tuning,.text-nav,#tape-text label{display:flex;gap:6px;align-items:center;margin-bottom:5px;font:600 .75rem/1.2 var(--mono)}
 .text-tuning{flex-wrap:wrap}
@@ -2608,15 +2608,31 @@ header nav a{white-space:nowrap}
 #tape-text select{background:#1d3039;color:white;min-width:0;max-width:100%;flex:1 1 116px;text-overflow:ellipsis;border:1px solid #57737f;border-radius:4px;font:600 .78rem/1.2 system-ui,sans-serif;min-height:34px;padding:4px}
 #tape-text select:disabled{opacity:1;appearance:none;padding:0;background:none;border:0;color:var(--tint)}
 #tape-text .text-alert{color:#ffcb91}
+/* Use the card width, including two-up layouts, to allow wrapped labels. */
+.text-deck[data-issues] .text-alert{min-height:1lh}
+@container (max-width:380px){
+ .text-deck>small[role=status]{min-height:2lh}
+}
+@container (max-width:300px){
+ .text-deck[data-issues] .text-alert{min-height:2lh}
+}
 #tape-text pre{font:600 .87rem/1.35 var(--mono);margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:8em;overflow:auto}
 #tape-text canvas{display:block;width:100%;height:auto;margin:5px 0;background:#030708}
 #text-controls{padding:8px 7px 0}
 #text-controls button{min-width:0;min-height:34px;padding:5px 8px;font:600 .76rem/1.25 var(--mono)}
-#text-diff{color:#b1f1df;overflow-wrap:anywhere;font-weight:600;margin:7px 0}
+#text-diff{color:#b1f1df;overflow-wrap:anywhere;font-weight:600;margin:7px 0;height:2lh;overflow:auto}
 .text-nav{justify-content:space-between;text-align:center;flex-wrap:wrap}
-#text-clock{color:white;font-variant-numeric:tabular-nums}
+#text-clock{color:white;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#text-controls>.text-nav{display:grid;grid-template-columns:auto minmax(0,1fr) auto}
+/* Reserve space across cue starts, clears and loss reports on both tapes. */
+#text-link{min-height:1lh}
+@container (max-width:360px){
+ #text-diff{height:3lh}
+ #text-link{min-height:2lh}
+}
 #text-transcript{margin-top:7px;border-top:1px solid #37505a}
 #text-lines{display:grid;gap:3px;margin-bottom:6px}
+#text-lines[data-paged]{height:clamp(9rem,30dvh,14rem);grid-auto-rows:max-content;overflow:auto;scrollbar-gutter:stable;overflow-anchor:none}
 #text-lines button{display:flex;align-items:baseline;text-align:left;gap:9px;white-space:pre-wrap;overflow-wrap:anywhere;color:white;background:#21343e;border:1px solid transparent;border-radius:4px;cursor:pointer}
 #text-lines button[aria-current=true]{border-color:#9eecda;background:#153f40}
 #text-lines b{white-space:nowrap;color:var(--signal)}
@@ -2624,7 +2640,7 @@ header nav a{white-space:nowrap}
 #text-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;background:transparent;border:0}
 @container (min-width:560px){.text-display:has(.text-deck:not([hidden])+.text-deck:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr))}}
 #tape-text .text-deck summary{padding:4px 0;font-size:.73rem}
-#tape-text .text-deck>pre:not(:empty){color:white;background:#02090c;padding:7px 8px;border-radius:3px;min-height:2.35rem}
+#tape-text .text-deck>pre:not(:empty){color:white;background:#02090c;padding:7px 8px;border-radius:3px;box-sizing:border-box;height:calc(2lh + 14px)}
 #tape-text .text-tuning select:first-of-type:disabled{flex:0 1 auto}
 #tape-text .text-tuning select:last-child{flex:2 1 130px}
 
