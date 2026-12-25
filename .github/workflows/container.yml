@@ -4,6 +4,10 @@ on:
     branches: [main, 'release/*']
     paths: &container_paths
       - 'suite.json'
+      # Keep the coordinated image revision current for packaging-only releases.
+      - 'desktop/macos/build.py'
+      - 'desktop/macos/scripts/build-srt.py'
+      - 'desktop/macos/scripts/package-app.py'
       - 'Dockerfile'
       - '.dockerignore'
       - 'compose*.yaml'

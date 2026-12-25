@@ -113,8 +113,8 @@ def build(root, arch, jobs):
 
 
 def verify(library, arches):
-    sp.run(["lipo", library, "-verify_arch", *arches], check=True)
     for arch in arches:
+        sp.run(["lipo", library, "-verify_arch", arch], check=True)
         output = sp.check_output(["otool", "-arch", arch, "-L", library], text=True)
         print(output, end="")
         dependencies = {line.strip().split()[0] for line in output.splitlines()[1:]}

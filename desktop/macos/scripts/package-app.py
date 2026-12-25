@@ -56,10 +56,12 @@ def verify(app):
             raise SystemExit("Missing SRT notice or rebuild script")
     if (notices / "build-srt.py").read_bytes() != (ROOT / "scripts/build-srt.py").read_bytes():
         raise SystemExit("Stale SRT rebuild instructions")
-    subprocess.run(["lipo", library, "-verify_arch", *architectures], check=True)
-    subprocess.run(["codesign", "--verify", "--strict", library], check=True)
-    subprocess.run(["lipo", helper, "-verify_arch", *architectures], check=True)
-    subprocess.run(["codesign", "--verify", "--strict", helper], check=True)
+    if not architectures:
+        raise SystemExit("Missing application architectures")
+    for binary in (library, helper):
+        for arch in architectures:
+            subprocess.run(["lipo", binary, "-verify_arch", arch], check=True)
+        subprocess.run(["codesign", "--verify", "--strict", binary], check=True)
     subprocess.run([sys.executable, ROOT / "scripts/stage-assets.py", "--check",
                     app / "Contents/Resources"], check=True)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
