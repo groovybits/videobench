@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.7.23 · Perception Studio 0.7.0
+
+- Check a saved two-encode experiment from 0.7.0 in the current player, including the active tape, start times, run length, reports and original file contents.
+
 ## VideoBench 0.7.22 · Perception Studio 0.7.0
 
 - Look for consistent motion at two scales beside an established match. Competing sequences and suspected replays can still leave a picture unpaired. Those pictures stay visible and unscored.
