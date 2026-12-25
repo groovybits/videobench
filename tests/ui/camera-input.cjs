@@ -46,13 +46,14 @@ async function run() {
                 const timer=setInterval(()=>{
                     ctx.fillStyle='#00354a';
                     ctx.fillRect(0,0,320,180);
-                    if (apple) {
-                        // The two takes share a moving chart with distinct frames.
-                        for(let j=0;j<54;j++){
-                            const k=(j*17+(x>>1)*29)%101;
-                            ctx.fillStyle='hsl('+((j*13)%360)+',60%,'+(13+k*0.67)+'%)';
-                            ctx.fillRect((j%9)*36, Math.floor(j/9)*30,35,29);
-                        }
+                    // The bar alone repeats every 28 ticks, before either
+                    // take ends. Use the same changing chart in both engines
+                    // so independently started WebM and MP4 takes have
+                    // distinct pictures even when the bar wraps around.
+                    for(let j=0;j<54;j++){
+                        const k=(j*17+(x>>1)*29)%101;
+                        ctx.fillStyle='hsl('+((j*13)%360)+',60%,'+(13+k*0.67)+'%)';
+                        ctx.fillRect((j%9)*36, Math.floor(j/9)*30,35,29);
                     }
                     ctx.fillStyle='#ffac3b';
                     ctx.fillRect(x++%28*10,20,40,120);
