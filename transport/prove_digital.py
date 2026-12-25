@@ -118,9 +118,8 @@ def generate(folder, name):
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         master = Path(tmp) / 'master.ts'
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-n', '-f', 'lavfi', '-i',
-                        'testsrc2=size=192x112:rate=30:duration=1', '-vf', 'scale=in_color_matrix=bt601:out_color_matrix=bt709',
-                        '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-                        '-color_range', 'tv', '-c:v', *params, '-threads', '1', '-g', '30', '-bf', '2',
+                        'testsrc2=size=192x112:rate=30:duration=1', '-vf', CC['SDR_FILTER'],
+                        '-c:v', *params, '-threads', '1', '-g', '30', '-bf', '2',
                         '-mpegts_service_id', '7', '-mpegts_start_pid', '256', '-f', 'mpegts', master],
                        check=True, timeout=30)
         pictures = CC['FRAMES'](master)

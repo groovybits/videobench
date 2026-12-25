@@ -1,8 +1,9 @@
-"""Pack the published, generated caption tests for the offline Test Signals shelf.
+"""Build the offline Test Signals caption reels from synthetic recordings.
 
-Run python3 tests/ui/build-caption-reels.py caption-tests-98ef5070.zip NEW_DIR
-with FFmpeg and cwebp installed. Compare the three outputs with lab/videobench/.
-Each JS module carries one unchanged native report and the two original TS files.
+Build the native reader per transport/BUILD.md. With FrameAlign, FFmpeg, FFprobe
+and cwebp on PATH, run python3 -IB tests/ui/build-caption-reels.py NEW_DIR.
+Compare the four outputs with lab/videobench/. To reproduce the historical
+untagged flash and damaged reels only, pass caption-tests-98ef5070.zip before NEW_DIR.
 """
 import argparse
 from base64 import b64encode
@@ -11,14 +12,22 @@ from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+import runpy
 import subprocess
+import sys
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+ROOT = Path(__file__).resolve().parents[2]
 
-def pack(archive, out, kind, names):
-    report = archive.read(kind + ".json")
-    recordings = [archive.read(name) for name in names]
-    for deck, source in zip(json.loads(report)["decks"], recordings):
+
+def pack(read, out, kind, names):
+    report = read(kind + ".json")
+    recordings = [read(name) for name in names]
+    decks = json.loads(report)["decks"]
+    if len(decks) != len(recordings):
+        raise ValueError("Expected two recordings for " + kind)
+    for deck, source in zip(decks, recordings):
         if deck["bytes"] != len(source) or deck["sha256"] != sha256(source).hexdigest():
             raise ValueError("Recording does not match " + kind)
     # Alternate 8 KiB of A and B so gzip can reuse the same picture data.
@@ -36,29 +45,52 @@ def pack(archive, out, kind, names):
         module.write(f"export default '{payload}';\n")
 
 
-def generate(source, out):
-    data = source.read_bytes()
-    if sha256(data).hexdigest() != "f6073b29b3305dd1850325d53b29188174e2c3ec029bee109e43a1e414655b1e":
-        raise ValueError("Expected the published caption-tests-98ef5070.zip")
+def package(read, out):
     out.mkdir(parents=True)
-    with ZipFile(BytesIO(data)) as archive:
-        pack(archive, out, "flash", ["flash-a.ts", "flash-b.ts"])
-        pack(archive, out, "damaged", ["avc-a.ts", "avc-damaged.ts"])
-        # First white strip of the flash recording, before any caption overlay.
-        png = subprocess.check_output([
-            "ffmpeg", "-nostdin", "-v", "error", "-cpuflags", "0", "-threads", "1",
-            "-filter_threads", "1", "-fflags", "+bitexact", "-i", "pipe:0", "-an",
-            "-vf", r"select=eq(n\,30),scale=224:126:flags=lanczos+accurate_rnd+bitexact",
-            "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1"
-        ], input=archive.read("flash-a.ts"))
+    pack(read, out, "flash", ["flash-a.ts", "flash-b.ts"])
+    pack(read, out, "damaged", ["avc-a.ts", "avc-damaged.ts"])
+    # First white strip of the flash recording, before any caption overlay.
+    png = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-v", "error", "-cpuflags", "0", "-threads", "1",
+        "-filter_threads", "1", "-fflags", "+bitexact", "-i", "pipe:0", "-an",
+        "-vf", r"select=eq(n\,30),scale=224:126:flags=lanczos+accurate_rnd+bitexact",
+        "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1"
+    ], input=read("flash-a.ts"))
     subprocess.run(["cwebp", "-quiet", "-noasm", "-m", "6", "-sharp_yuv", "-q", "85",
                     "-metadata", "none", "-o", out / "caption-flash.webp", "--", "-"],
                    input=png, check=True)
 
 
+def generate(source, out):
+    if source is not None:
+        data = source.read_bytes()
+        if sha256(data).hexdigest() != "f6073b29b3305dd1850325d53b29188174e2c3ec029bee109e43a1e414655b1e":
+            raise ValueError("Expected the published caption-tests-98ef5070.zip")
+        with ZipFile(BytesIO(data)) as archive:
+            package(archive.read, out)
+        return
+
+    samples = runpy.run_path(str(ROOT / "transport/caption_samples.py"))
+    digital = samples["DIGITAL"]
+    teletext = runpy.run_path(str(Path(__file__).with_name("build-teletext-reels.py")))
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "recordings"
+        samples["generate"](folder)
+        report = subprocess.check_output([
+            sys.executable, "-IB", ROOT / "transport/examples/compare.py", "--json", "--captions",
+            folder / "flash-a.ts", folder / "flash-b.ts"], timeout=60)
+        (folder / "flash.json").write_bytes(report)
+        times = digital["generate"](folder, "avc")
+        digital["check"](folder, "avc", times, damaged=True)
+        package(lambda name: (folder / name).read_bytes(), out)
+        # Derive teletext from this build, even if the checked-in flash module is stale.
+        teletext["generate"](folder / "pages", out / "demo-flash.js")
+        (out / "demo-teletext.js").write_bytes((folder / "pages/demo-teletext.js").read_bytes())
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path)
+    parser.add_argument("source", type=Path, nargs="?")
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
     generate(args.source, args.out)

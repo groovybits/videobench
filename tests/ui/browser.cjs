@@ -74,6 +74,7 @@ async function run(test, options = {}) {
           .replace(/^((?:bench|scopes|transport|console|sync|preview)\.js|console\.css)\?v=studio075$/, '$1')
           .replace(/^((?:quality|transport-picture|audio-meter|engine\/quality-worker|quick-score|quick-encode|tools|caption-reader|text-worker|text-packets|teletext|tape-text)\.js)\?v=studio074$/, '$1')
           .replace(/^((?:bench|preview|console|ratings|sync|transport|result-store|tools)\.js|console\.css)\?v=studio070$/, '$1')
+          .replace(/^((?:bench|transport|demo-flash|demo-damaged|demo-teletext)\.js|console\.css)\?v=studio076$/, '$1')
           .replace(/^((?:bench|experiment|ratings|report-model)\.js|console\.css)\?v=studio0613$/, '$1')
           .replace(/^((?:bench|quality|transport|console|audio-meter|ratings|result-store|engine\/quality-worker|quick-score|preview|tools|sync|quick-encode)\.js|console\.css)\?v=studio0612$/, '$1')
           .replace(/^((?:bench|quality|tools|quick-encode|quick-score|engine\/quality-worker|report-model|experiment|ratings|gsi-browser)\.js|console\.css)\?v=studio069$/, '$1')

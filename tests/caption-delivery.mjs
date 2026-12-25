@@ -3,10 +3,12 @@
 // All recordings and playlists are generated in a temporary directory.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {gunzipSync} from 'node:zlib';
 
 const player=pathToFileURL(resolve('lab/videobench')+'/');
 const {createPacketMeter}=await import(new URL('transport-picture.js',player));
@@ -14,7 +16,7 @@ const {createTextScan}=await import(new URL('text-packets.js',player));
 const generator=resolve('tests/ui/build-teletext-reels.py');
 const cwd=mkdtempSync(join(tmpdir(),'vb-caption-delivery-'));
 const local=file=>readFileSync(join(cwd,file));
-const run=(command,args)=>execFileSync(command,args,{cwd,timeout:30000,encoding:'utf8'});
+const run=(command,args,input)=>execFileSync(command,args,{cwd,timeout:30000,encoding:'utf8',input});
 const fetchBefore=globalThis.fetch;
 globalThis.fetch=async url=>{
     const path=new URL(url);
@@ -25,6 +27,37 @@ globalThis.fetch=async url=>{
 
 const all=['-map','0'], av=['-map','0:v','-map','0:a'];
 const strip=['-bsf:v','filter_units=remove_types=6']; // All AVC SEI on this generated fixture.
+
+// Probe the actual shelf payloads. The encoder can accept output color options
+// and still leave transfer and primaries unspecified in the AVC stream.
+async function checkReels(kind,count) {
+    const sample=await import(new URL('demo-'+kind+'.js',player));
+    const raw=gunzipSync(Buffer.from(sample.default,'base64'));
+    const decks=kind==='teletext'?sample.sizes.map((bytes,i)=>({bytes,sha256:sample.sha256[i]})):
+        JSON.parse(sample.report).decks;
+    const sdr={pix_fmt:'yuv420p',color_range:'tv',color_space:'bt709',color_primaries:'bt709',color_transfer:'bt709'};
+    const fields=Object.keys(sdr).join(',');
+    assert.equal(decks.length,2);
+    for (const [i,deck] of decks.entries()) {
+        const blocks=[];
+        for (let j=i*8192;j<raw.length;j+=16384) blocks.push(raw.subarray(j,j+8192));
+        const bytes=Buffer.concat(blocks).subarray(0,deck.bytes);
+        const name=sample.names[i];
+        assert.equal(bytes.length,deck.bytes,name);
+        assert.equal(createHash('sha256').update(bytes).digest('hex'),deck.sha256,name);
+        if (kind==='teletext') assert.deepEqual(bytes,local('source/'+name),name);
+        const {streams,frames}=JSON.parse(run('ffprobe',['-v','error','-protocol_whitelist','pipe',
+            '-f','mpegts','-select_streams','v:0','-show_entries','stream='+fields+':frame='+fields,
+            '-of','json','pipe:0'],bytes));
+        assert.equal(streams.length,1,name);
+        assert.equal(frames.length,count,name);
+        for (const row of [...streams,...frames]) {
+            for (const [key,value] of Object.entries(sdr)) assert.equal(row[key],value,name+' '+key);
+        }
+    }
+    console.log('PASS',kind,'both digests and',count,'limited-range BT.709 8-bit pictures per deck');
+}
+
 function copy(source,streams,...options) {
     const timing=source.endsWith('.m3u8')?['-seg_format_options','fix_teletext_pts=0']:['-fix_teletext_pts','0'];
     run('ffmpeg',['-nostdin','-v','error','-n','-protocol_whitelist','file',...timing,'-i',source,
@@ -103,6 +136,9 @@ function exact(label,output,truth) {
 try {
     console.log(run('ffmpeg',['-version']).split('\n')[0]);
     run('python3',['-IB',generator,'source']);
+    await checkReels('flash',240);
+    await checkReels('damaged',30);
+    await checkReels('teletext',240);
     const a='source/teletext-a.ts', b='source/teletext-b.ts';
     const reference=await read(a);
     exact('Source A, 3 starts and 3 clears on each of CC1, S1, 888, 889',reference,expected());
