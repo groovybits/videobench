@@ -42,7 +42,7 @@ The library check uses the Swift listener on macOS, Playwright WebKit and an FFm
 
 ## Simulator smoke test
 
-Pull requests that change `desktop/ios/` or [the simulator workflow](../../.github/workflows/ios-simulator.yml) run this check on a standard GitHub-hosted macOS runner. To run it locally, select Xcode 26 with an installed iOS simulator runtime that supports iPhone and iPad. From the repository root, run
+Pull requests that change `desktop/ios/` or [the simulator workflow](../../.github/workflows/ios-simulator.yml) run this check on a standard GitHub-hosted macOS runner. To run it locally, select Xcode 26 or later with an installed iOS simulator runtime that supports iPhone and iPad. From the repository root, run
 
 ```sh
 /usr/bin/python3 -IB desktop/ios/tests/simulator.py
@@ -64,11 +64,14 @@ The app stores a loopback port and a WebKit profile identifier in its Applicatio
 
 If the address is busy, close any other local server using it or wait a minute, then tap the retry message. VideoBench leaves the library alone and will only open its own listener. If the saved settings cannot be read, keep the app installed and restart the device. Deleting the app can remove the library.
 
-## 0.5 iOS feasibility
+## What you can use today
 
-* **Use the browser today.** Tap **Analyzers → LLM AI 🧠 → Install model** for TinyBERT, compare clips, then open **LLM AI 🧠 → Find notes → Plan an experiment**. The browser can rank measured findings and prepare an editable trial. You decide whether to run it. Automated tests exercised the real model in phone-sized WebKit and Chromium, including cancellation, retry, and WebAssembly fallback after simulated GPU loss.
-* **Build the native app with Xcode 26** for Apple Intelligence integration. Install the iOS SDK and a simulator, run the unsigned build above and check that the app opens the bundled demo. The available build environment passed Swift type-checking through Mac Catalyst. WebKit tests used simulated Apple replies. An iOS build, native Apple inference and signed installation remain unverified.
+Open [VideoBench in your browser](https://ensomnia.net/lab/videobench/) to compare clips without installing an app. TinyBERT can find relevant notes when available. For a written explanation, open **LLM AI 🧠 → Models** and check which writing options your device offers.
+
+The native 1.0.0 pilot passed the [unsigned archive, iPhone and iPad checks](https://github.com/groovybits/videobench/actions/runs/51859132350). Both simulators reopened a saved tape, restored the cue and reached the CSV share sheet. Apple Intelligence responses in the separate WebKit checks were simulated. On-device writing still needs verification.
+
+To try your own build on a device, sign in to **Xcode → Settings → Apple Accounts** and select your development team under **Signing & Capabilities**. Use a bundle ID registered to your team. Follow [Apple’s device setup guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices) to provision and run it. The unsigned archive cannot be installed directly.
 
 ## Current boundary
 
-The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path. It has no Mac file grants, native FFmpeg jobs, receiver or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. Physical-device persistence, delivery to a share destination, signing and App Store distribution remain unverified.
+The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path. Import an existing recording. The native share sheet accepts CSV reports only. It has no Mac file grants, native FFmpeg jobs, receiver or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. Physical-device persistence, delivery to a share destination, signing and App Store distribution remain unverified.
