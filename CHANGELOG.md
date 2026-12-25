@@ -1,8 +1,15 @@
 # Perception Studio changes
 
+## VideoBench 0.7.1 · Perception Studio 0.7.0
+
+- **Play** uses both loaded tapes or the only one available. Each deck can play, inspect or eject its own tape. **More** contains **Inspect separately** and **Clear both decks**.
+- **Report** and print show offline VMAF and coverage beside preview quality. Similarity uses VMAF NEG. Choose Perceptual to lead with v1. Look for SSIM, PSNR by plane, banding and color details where available.
+- Use **Stats** on the monitor for clocks, frame numbers and synchronized readings. An unconfirmed picture never receives a score. Choose **Annotated MP4** in Report to save a separate silent review with visible gaps and readings. It uses preview resolution and supports up to two minutes, 3,600 pictures and 64 MiB.
+- The phone deck keeps **Clip limits** next to **Saved results**.
+
 ## Perception Studio 0.7.0
 
-**Release candidate** · VideoBench and the Mac app (build 23.0) share the same player. FrameAlign, FFmpeg PHAlign and TapeDeck are pinned in [suite.json](suite.json).
+**Released** · VideoBench and the Mac app (build 23.0) share the same player. FrameAlign, FFmpeg PHAlign and TapeDeck are pinned in [suite.json](suite.json).
 
 - Start **Encode** with a preset. Open **Advanced settings · Broadcast & streaming** for [delivery options](ENCODER-PLAN.md#delivery-editor). Choose **Encode to B** or **Replace B** for a compatible copy. The browser explains which settings carry over. Mac can also write a new folder.
 - Use **Ratings** for personal scores and blind comparisons. **Report** keeps the measurements and links to the review.
