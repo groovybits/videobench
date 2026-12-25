@@ -30,7 +30,7 @@ for (const [page, entry] of [['index.html', 'bench.js?v=studio083'], ['tools.htm
     for (const network of ['twitter','og'])
       assert(html.includes('"'+network+':'+property+'" content="'+expected+'"'));
   }
-  if (page === 'index.html') assert(html.includes('./console.css?v=studio0712'));
+  if (page === 'index.html') assert(html.includes('./console.css?v=studio083'));
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
     assert.match(html, /href="\.\/tools\.css\?v=vision13"/);
