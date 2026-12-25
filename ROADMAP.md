@@ -4,7 +4,7 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.18](CHANGELOG.md#videobench-0718--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Check a change in shadow levels in the Lanterns test. Frame matching can recover consistent picture sequences when the exposure changes. Check the unpaired counts alongside the score.
+**[VideoBench 0.7.19](CHANGELOG.md#videobench-0719--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). A timed SRT retry in the local receiver can finish its last read after the sender restarts. The capture window stays the same. A hard timeout still prevents an incomplete recording from replacing the selected tape.
 
 ## Steps to 0.8.0
 
@@ -14,6 +14,7 @@
 | 0.7.16 | Review and scoring | [Changes](CHANGELOG.md#videobench-0716--perception-studio-070) |
 | 0.7.17 | Four diagnostic tapes | [Changes](CHANGELOG.md#videobench-0717--perception-studio-070) |
 | 0.7.18 | Frame matching | [Changes](CHANGELOG.md#videobench-0718--perception-studio-070) |
+| 0.7.19 | SRT reconnection | [Changes](CHANGELOG.md#videobench-0719--perception-studio-070) |
 
 **0.8.0** brings the fixes together across the four projects. Check camera recordings, playback, stored results, captions, sound and quality scoring on the same test tapes. Track correct frame pairs, incorrect pairs, lost matches and real gaps separately. Check sharing permissions and expiration with generated material in isolated storage.
 
