@@ -28,11 +28,18 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 | --- | --- |
 | [0.6.0 · Field testing](#06--field-testing-and-everyday-reliability) | Compare recordings, inspect gaps, keep the selected program and sound, and recover interrupted capture and encoding jobs. |
 | [0.7.0 · Encoder controls and TapeDeck history](https://ensomnia.net/lab/roadmap/#tapedeck-history) | Compare saved revisions, check the source, program, timing, models and settings, replay a recipe locally or on workers and restore the experiment in a fresh library. |
+| [Frame alignment · after 0.7.0, before 0.8.0](https://ensomnia.net/lab/roadmap/#alignment-parity) | Target 100% of the expected frame pairs on a fixed set of mapped comparisons, with zero incorrect pairs and no loss of verified pairs. Preserve real gaps and report uncertainty separately. |
 | [0.8.0 · Broadcast and social exports](https://ensomnia.net/lab/roadmap/#ts-hls) | Convert a selected service to HLS and back. Compare clocks, pictures, audio, captions, SCTE-35 cues and metadata. Report anything lost or unsupported. |
 | [0.9.0 · Station rehearsal](https://ensomnia.net/lab/roadmap/#station) | Schedule and record a program, preroll, break, spot, slate and live return in isolation. Test standby switching and recovery. Compare the recording and as-run log with the schedule. |
 | [1.0.0 · Installation and recovery](https://ensomnia.net/lab/roadmap/#release-1-0) | Repeat key tasks after a clean install, upgrade, rollback and restore. Check accessibility, privacy, operator guides and the four projects across GitHub, web, Mac, containers, Homebrew and crates.io. |
 
 **11 of 12 field workflows checked.** The conversation test still needs documented dialogue with a known missing frame. SRT restart and quiet-sample retention passed separately in the published images. One combined restart with a quiet input timed out under AMD64 emulation. See the [field results](https://ensomnia.net/lab/roadmap/#field-tests).
+
+### Frame alignment after 0.7.0
+
+When two recordings drift apart, find the first picture where their timing changes. Compare shifts in both directions and look ahead across a sequence. If a still picture repeats, use the pictures on either side to decide whether the timing held, an edit moved the next scene or a frame-rate conversion used a picture twice. Keep genuine gaps visible. A plausible pair stays separate from the verified score.
+
+Check both the standalone matcher and the FFmpeg filter against known picture IDs. Report missed, incorrect and lost pairs separately. The 100% goal applies to these mapped comparisons. It does not promise that every repeated picture in an arbitrary recording has a uniquely identifiable partner.
 
 ### Start with the next export
 
