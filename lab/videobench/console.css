@@ -493,6 +493,9 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
 #hls-picker select{display:block;width:100%;min-width:0;max-width:100%;padding:9px 5px;margin:5px 0 14px;font:500 .86rem system-ui;color:#fff;background:#0a151b;border:1px solid #67808d;border-radius:4px;text-overflow:ellipsis}
 #hls-picker .key{padding:8px 12px;min-height:42px}
 #camera-picker{width:min(94vw,32rem);margin:auto;padding:1rem;box-sizing:border-box;color:#edf8fa;border-radius:10px;border:1px solid #688293;background:linear-gradient(#293a45,#111e25);line-height:1.5}
+#camera-picker[open]{display:flex;flex-direction:column;max-height:calc(100dvh - 2rem);overflow:hidden}
+#camera-picker .capture-body{overflow:auto;min-height:0;overscroll-behavior:contain}
+#camera-picker h2,#camera-picker .capture-actions{flex:none}
 #camera-picker::backdrop{background:#030a10ce}
 #camera-picker h2{margin:0 0 .7rem}
 #camera-source{display:block;width:100%;padding:.65rem;margin:.25rem 0 .75rem;font:500 .9rem system-ui;color:#fff;background:#0a151b;border:1px solid #67808d;border-radius:4px}
@@ -500,10 +503,17 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
 #camera-note{margin:.7rem 0}
 #camera-elapsed{color:var(--warm);font:bold 1rem var(--mono)}
 #camera-elapsed:empty{display:none}
-#camera-picker .capture-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin-bottom:.6rem}
+#camera-picker .capture-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding-top:.6rem;border-top:1px solid #58707e;margin-top:.5rem}
 #camera-picker .key{padding:8px 12px;min-height:44px}
 #camera-stop{background:#812d22;color:#fff}
-#camera-save{color:var(--aqua)}
+#camera-load,#camera-retry{flex:1 0 100%}
+#camera-save{color:var(--aqua);line-height:44px;margin-right:auto;padding:0 .5rem}
+@media(max-height:480px){
+    #camera-picker{padding:.5rem .8rem}
+    #camera-picker h2{margin:0;font-size:1rem}
+    #camera-picker .capture-actions{margin-top:.25rem;padding-top:.25rem}
+    #camera-load,#camera-retry{flex:1 1 auto}
+}
 #camera-picker small{color:#bbced4}
 .rack:has(#deck-setup[aria-expanded=false]) .deck .deck-tuner:not([hidden]):not([aria-haspopup=dialog]){display:none}
 @container (max-width:305px){.deck .select-file span{display:none}.deck .deck-tuner:not([hidden]){padding:1px 4px;justify-self:normal;width:max-content;margin-left:44%}}
