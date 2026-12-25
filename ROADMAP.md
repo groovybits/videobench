@@ -8,7 +8,23 @@
 
 ## Road to 1.0.0
 
-### Your tapes first
+### Now to 0.7.0
+
+**Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.11 and the corresponding Mac source builds 22.11. The next suite milestone is 0.7.0.
+
+**What ships in 0.7.0** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
+
+**Today** · Local tapes can reopen selected preview and VMAF positions. Worker trials recovered two revisions from MinIO. The single combined workflow below still needs verification. One WebKit run timed out while measuring audio automatically. The 0.6 field count stays at 11 of 12. It measures a different set of workflows.
+
+1. **Restore the full comparison.** Reopen the right program, video and audio tracks, time range and graphs for each revision. Keep audio levels, sync, picture, packet timing, ratings and offline VMAF together. Fix the WebKit audio timeout and refresh the report after a manual measurement.
+2. **Compare two saved revisions.** Show both recipes and their results side by side. Return to the selected excerpt, picture and metric. Label uncertain pairs and capture gaps separately. Keep unpaired pictures visible and unscored.
+3. **Make the recipe repeatable.** Start with H.264 or a delivery preset. Show where the job will run and which options that encoder supports. Rerun one saved recipe from the player, command line or worker queue. Compare the requested settings with the actual file.
+4. **Restore the library somewhere new.** Make local and MinIO setup clear. Run two variants on two workers, interrupt one and resume it. Restore both reviews in an empty library. Check media identity, selected programs, ratings and separate broadcast, live and on-demand rights.
+5. **Verify and publish 0.7.0.** Repeat that workflow on the web, Mac and command line. Check the container builds, downloads, Homebrew packages and Rust crates against one release manifest. Publish the four projects together and verify the live pages.
+
+**After this release** · Check frame correspondence on fixed maps, then work on adaptive delivery in 0.8.0. The full [encoding plan](ENCODER-PLAN.md) covers options by topic.
+
+### Available now
 
 **0.6.11** adds on-device ratings, file-based replies and group averages. The Mac tuners can monitor A and B together, and the command-line receivers support continuous monitoring. Compare completed samples, two programs from a local multiplex, or overlapping excerpts from a supported HLS master. The next steps for 0.7 are to retain the remaining audio and packet readings, program selection and recipes across revisions and workers. Continuous picture matching and hosted review links remain future work.
 
@@ -18,15 +34,13 @@
 
 **0.6.9** adds **Test Signals** beside **TapeDeck**, with seven picture previews, local tape thumbnails and illustrated analyzer tabs. A ready built-in writer is the default. Switching writers keeps the conversation. Find optional writing controls under **Advanced settings**. Use **Encode → Broadcast & streaming** to set up a delivery in the browser or render it on a Mac with FFmpeg.
 
-**0.6.8** groups the controls around the tapes. Open **TapeDeck** above the tapes. Use **Encode**, **VMAF** and the **Analyzers** gear below them. In the current iPhone browser interface, open **Use Apple Writing Tools** below the conversation. A writer can draft a post about measured results for review.
+**0.6.8** groups the controls around the tapes. Open **TapeDeck** above the tapes. Use **Encode**, **VMAF** and the **Analyzers** gear below them. In that iPhone browser interface, open **Use Apple Writing Tools** below the conversation. A writer can draft a post about measured results for review.
 
 **0.6.7** puts Apple Writing Tools at the top of the AI tab on iPhone. Measurements remain available without a writer. TinyBERT searches notes on request. A short AAC delay now carries through from a selected MPEG-TS program to its MP4 copy.
 
 **0.6.6** starts preview analysis on local file selection. Play takes priority. Replacing a clip clears the previous report. Saved full-file VMAF graphs reopen with eligible pairs. The updated matcher checks picture order on quiet footage and follows each side of an edit independently.
 
 **0.6.5** opens TapeDeck on **My tapes**. Load your own A and B recordings, reopen a comparison or resume a saved experiment. **Test tapes** keeps seven optional examples together, including single-program and multi-program MPEG-TS.
-
-**Next in 0.7.0** keep the selected service and full measurement history with each tape revision. Extend saved VMAF graphs to the other analyzers, cues and experiment settings. Verify restoration across storage backends.
 
 Each milestone has a demonstration. The workflow count tracks completed checks, separately from frame matching accuracy.
 
@@ -49,7 +63,7 @@ Check both the standalone matcher and the FFmpeg filter against known picture ID
 
 ### Start with the next export
 
-In VideoBench 0.6.9 open **Encode** below the tapes in **Source decks** and select **Broadcast & streaming**. For an H.264 or HEVC variant sweep, choose **Quick copy → Plan an FFmpeg recipe** in the browser. Check the destination before you start. A recipe describes settings. A compatible FFmpeg installation makes the file. The Mac app can start delivery encodes from the form. [Find current controls and planned options](ENCODER-PLAN.md).
+In VideoBench open **Encode** below the tapes in **Source decks** and select **Broadcast & streaming**. For an H.264 or HEVC variant sweep, choose **Quick copy → Plan an FFmpeg recipe** in the browser. Check the destination before you start. A recipe describes settings. A compatible FFmpeg installation makes the file. The Mac app can start delivery encodes from the form. [Find current controls and planned options](ENCODER-PLAN.md).
 
 1. **0.7.0** brings the encoder, its worker settings and experiment history together. Keep every revision and variant tied to its media, cue points, selected service, settings and measured results. Restore full charts and individual offline scores in a new library. Let people skip uncertain pictures during playback and return to the same evidence for review.
 2. **0.8.0** adds delivery profiles for social video and broadcast. Preview crop, sound, captions and size. Prepare an A/B wipe for Facebook, LinkedIn, YouTube, Instagram or X with an optional AI draft and a read-only link to the same comparison and metrics. Review and approve before sharing. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.
