@@ -11,7 +11,7 @@ const media = 'https://clips.example.org/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
   'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js',
-  'demo.js', 'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js', 'lab-card.webp', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
+  'demo.js', 'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js', 'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp', 'lab-card.webp', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
   'engine/decoder.wasm', 'engine/DECODER-NOTICE.txt', 'engine/decoder-source.zip', 'engine/framealign.wasm',
   'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
   'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
@@ -71,7 +71,7 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
-          .replace(/^((?:bench|quality|scopes|transport|console|audio-meter|engine\/quality-worker|quick-score|quick-encode|tools)\.js|console\.css)\?v=studio072$/, '$1')
+          .replace(/^((?:bench|quality|scopes|transport|console|audio-meter|engine\/quality-worker|quick-score|quick-encode|tools)\.js|console\.css)\?v=studio073$/, '$1')
           .replace(/^((?:bench|preview|console|ratings|sync|transport|result-store|tools)\.js|console\.css)\?v=studio070$/, '$1')
           .replace(/^((?:bench|experiment|ratings|report-model)\.js|console\.css)\?v=studio0613$/, '$1')
           .replace(/^((?:bench|quality|transport|console|audio-meter|ratings|result-store|engine\/quality-worker|quick-score|preview|tools|sync|quick-encode)\.js|console\.css)\?v=studio0612$/, '$1')

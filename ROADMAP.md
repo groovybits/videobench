@@ -4,13 +4,23 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.2](CHANGELOG.md#videobench-072--perception-studio-070)** · Record a copy from A to B and compare bitrates in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
+**[VideoBench 0.7.3](CHANGELOG.md#videobench-073--perception-studio-070)** · Record a copy from A to B and compare bitrates in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
 
 ## Road to 1.0.0
 
 ### First use and community at 1.0.0
 
 Start from each of the four GitHub project pages. A new reader should be able to identify the tool, recognize the inputs and output in a current illustration, try one example and verify the result. [Follow the first-use checks](RELEASE.md#first-use-and-community) before publishing 1.0.0. Keep troubleshooting, contributor instructions and release history in their own guides.
+
+### Downloads on the Labs homepage
+
+Put **Downloads** on the [Labs homepage](https://ensomnia.net/lab/) with a one-click browser launch, clearly labeled source archives and installation steps. Make the Mac app easy to get from a second computer. Publish a signed, notarized universal app with its version, minimum macOS, file size and SHA-256. Check the download and first launch on a clean install. Keep the current browser option visible while the iPhone and iPad app is in development.
+
+### VideoBench 0.7.3 · Read both tapes at a glance
+
+Check resolution, frame rate, codec and bitrate on A and B. Select the strip under either tape for track details. Changing the program or encode updates that tape. The browser can [record H.264 in MOV or MP4](ENCODER-PLAN.md#delivery-editor) and check the copy before replacing B. Open **Test Signals** for a caption delay or a damaged caption sequence.
+
+**Next in 0.8.0** · Extend those readouts to more recording formats. Keep nominal, average and decoded frame rates distinct. Give packaged exports a playable rendition for B. Continue with direct caption and teletext review on recordings, camera and screen capture, and the sharing review.
 
 ### VideoBench 0.7.2 · Player update
 

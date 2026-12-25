@@ -18,7 +18,7 @@ require('./local-player.cjs')(async p=>{
     assert(await el('demo-kind').isHidden(),'TapeDeck must open on the library');
     await shelf('compressed');
     assert.deepEqual(await el('demo-kind').evaluate(s=>[...s.options].map(o=>o.value).sort()),
-        ['card','compressed','gap','mpts','scale','spts','sync']);
+        ['captions','card','compressed','gap','mpts','scale','spts','sync']);
     assert(await el('demo-mpts').isHidden() && await el('demo-spts').isHidden());
     await click('demo-run');
     await done();

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {File} from 'node:buffer';
 import {readTransportAAC} from '../lab/videobench/transport-picture.js';
-import {programAudioTrack} from '../lab/videobench/quick-encode.js';
+import {programAudioTrack,transportAudioPreview} from '../lab/videobench/quick-encode.js';
 
 const wrap=2**33;
 const first={program:7,pmt:0x1000,video:256,audio:257,pts:wrap-1000,hz:48000,channels:2};
@@ -91,6 +91,21 @@ assert.deepEqual(cut.edit,{start:1216,span:16000});
 assert.deepEqual(cut.runs,[2,1024]);
 assert.equal(cut.duration,2048);
 assert.equal(cut.videoSpan,16000);
+// The meter borrows an audio-only copy. Keep the source packets intact,
+// including preroll, and use the same edit list as a selected-program export.
+const source={file:new File(recording(),'source.ts'),program:first.program,pid:first.video};
+const info={originUs:clock.originUs,duration:clock.ticks/clock.hz};
+const preview=await transportAudioPreview(source,info);
+assert.equal(preview.type,'audio/mp4');
+const bytes=Buffer.from(await preview.arrayBuffer());
+const mdat=bytes.indexOf('mdat'), edit=bytes.indexOf('elst');
+assert(mdat>0 && edit>0 && bytes.includes('mp4a') && !bytes.includes('avc1',mdat));
+assert(bytes.subarray(mdat+4,mdat+bytes.readUInt32BE(mdat-4)-4).equals(cut.bytes));
+assert.equal(bytes.readUInt32BE(edit+12),cut.edit.span);
+assert.equal(bytes.readUInt32BE(edit+16),cut.edit.start);
+assert.equal(await transportAudioPreview({...source,pid:second.video},info),source.file);
+assert.equal(await transportAudioPreview(source,{...info,duration:1}),source.file);
+await assert.rejects(transportAudioPreview(source,info,AbortSignal.abort()),{name:'AbortError'});
 assert.throws(()=>programAudioTrack(audio,{...clock,originUs:-20000}),RangeError);
 assert.throws(()=>programAudioTrack(audio,{...clock,ticks:50000}),RangeError);
 assert.throws(()=>programAudioTrack(audio,{...clock,originUs:undefined}),RangeError);

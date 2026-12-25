@@ -42,6 +42,11 @@ require('./local-player.cjs')(async(p,fixture)=>{
     for(const track of ['202:512','101:256']) {
         await video.selectOption(track);
         await ready(track.split(':')[1]);
+        await q('format-a').click();
+        const info=await q('format-fields').textContent();
+        assert(info.includes('P'+track.replace(':',' · PID ')), info);
+        assert.match(info,/H\.264/);
+        await q('format-close').click();
         assert.match(await q('name-b').textContent(),/spts\.ts/);
         assert(await q('compare').isEnabled());
     }
@@ -49,6 +54,10 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await p.waitForFunction(()=>!document.querySelector('#show-tapes').disabled,null,{timeout:30000});
     await q('tab-report').click();
     assert.equal(await q('count').textContent(),'120',await q('status').textContent());
+    for(const side of ['a','b']) {
+        const details=await q('format-'+side).textContent();
+        assert.match(details,/\d+×\d+.*fps.*H\.264/,details);
+    }
     console.log('PASS all 120 pictures from program 101 match the single-program download');
     // A user's own copy, even with identical bytes, must not be overwritten.
     await q('a').setInputFiles(fixture('spts.ts'));

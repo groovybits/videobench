@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.7.3 · Perception Studio 0.7.0
+
+- Read picture size, frame rate, codec and bitrate on each loaded deck where the source provides them. Select either strip to open stream details. Rates from decoded pictures are marked with ≈.
+- Record progressive H.264 to B in MP4 or MOV on supported browsers. Choose a 720p preset or source dimensions and check the actual profile. B stays in place when the requested copy cannot be verified.
+- Open a delayed caption pair or a damaged caption sequence from Test Signals. The browser can measure compatible transport audio from a local copy of the selected AAC stream, avoiding a WebKit stall.
+- Mac build 23.3 includes the same player. The suite and alignment engine pins remain at 0.7.0.
+
 ## VideoBench 0.7.2 · Perception Studio 0.7.0
 
 - Open **Record** and choose **Record A → B** or **Replace B** to make a copy. Watch **REC** and the progress meter. With **Analyze on load** enabled, the comparison starts as soon as B is ready. Choose **Back to bench** to see the results.

@@ -20,10 +20,10 @@ require('./local-player.cjs')(async(page, fixture) => {
         assert(tapes.width+signals.width>=rack.width*.89 && tapes.y+tapes.height<=a.y+1);
         assert(tapes.x+tapes.width<=signals.x && Math.abs(tapes.y-signals.y)<1 && Math.abs(tapes.width-signals.width)<1);
         await q('show-signals').click();
-        await page.waitForFunction(()=>document.querySelectorAll('#signal-grid canvas[data-ready]').length===7);
+        await page.waitForFunction(()=>document.querySelectorAll('#signal-grid canvas[data-ready]').length===8);
         assert(await q('signal-grid').evaluate(grid=>{
             const frames=[...grid.querySelectorAll('canvas')].map(c=>c.toDataURL());
-            return new Set(frames).size===7 && grid.scrollWidth<=grid.clientWidth+1;
+            return new Set(frames).size===8 && grid.scrollWidth<=grid.clientWidth+1;
         }));
         await page.locator('#signal-grid button[value=mpts]').click();
         assert.equal(await q('demo-kind').inputValue(),'mpts');
