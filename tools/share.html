@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-Ej4+mPVzoNdQMuE0BBZHOmn2FUO3VC95ICn4YagtXQU='; style-src 'sha256-9u7EedO4ehUk9xyEnMlm33iFmAOgdRhk+BosEKLvUtY='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-aBGhQYfTpgCAfpYFZavU6owP+xVkH/QNP5HIzFqVeWA='; style-src 'sha256-aLlD5NhxQhYBlYqR9TBNpygY2bN11+Q8zeg8Q0sbbhc='">
 <title>Share a comparison · VideoBench · Ensomnia Labs</title>
 <meta name="description" content="Turn a VideoBench CSV into a picture timing chart, a PNG and a post you can share. Try the built-in example. Your video stays on your device.">
 <link rel="canonical" href="https://ensomnia.net/lab/share/">
@@ -59,7 +59,7 @@ small,.fine{font-size:14px;color:var(--muted);display:block;line-height:1.5}
 #copyPost{width:100%;margin-bottom:9px}
 #status,#feedback{color:var(--mint);font-weight:600;margin-top:10px}
 #status:empty,#feedback:empty{margin:0}
-#error,#warnings,#mediaError{color:var(--amber);font-weight:600}
+#error,#warnings,#mediaError,#postError{color:var(--amber);font-weight:600}
 #error{padding:16px;border-left:3px solid var(--amber);background:#2b251d}
 #summary{color:#cee0e3}
 #fallback{max-width:760px}
@@ -120,7 +120,8 @@ footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
     </section>
     <section id="editor" hidden aria-label="Compose a post">
       <h2><label for="post">Edit your post</label></h2>
-      <textarea id="post" rows="6" maxlength="5000" autocomplete="off" spellcheck="false"></textarea>
+      <textarea id="post" aria-describedby="postError" rows="6" maxlength="5000" autocomplete="off" spellcheck="false"></textarea>
+      <p id="postError" role="alert" hidden>Use the Media link field for a viewing URL. Keep the generated link lines intact or remove them with the controls below.</p>
       <div id="options">
         <label class="check"><input type="checkbox" id="includeResult"> Include the result link</label>
         <label class="check"><input type="checkbox" id="recreate"> Add steps to repeat in VideoBench</label>
@@ -128,7 +129,7 @@ footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
       <label for="media"><b>Media link</b> · optional</label>
       <input type="url" id="media" autocomplete="off" spellcheck="false" placeholder="https://…" aria-describedby="mediaHint mediaError">
       <p id="mediaError" role="alert" hidden></p>
-      <p class="fine" id="mediaHint">Use a restricted HTTPS view link from Google Drive, S3, MinIO or your own service. This adds text to the post only. Forwarding a link may grant access. Keep signed URLs and keys private.</p>
+      <p class="fine" id="mediaHint">Use an HTTPS viewing link from Drive, S3, MinIO or your own service. Check who can open it before posting. This page only copies text and cannot check permissions. Keep private paths, keys and temporary links out of posts.</p>
       <button class="primary" id="copyPost">Copy post</button>
       <p id="feedback" role="status"></p>
       <small>Review the text, paste it into your social app and attach the PNG if you like. You decide when to publish.</small>
@@ -300,7 +301,9 @@ function paint(d) {
 }
 
 let active = null, generation = 0, previousLinks = [];
+let draftRevision = 0;
 function clearFeedback() {
+    draftRevision++;
     $('feedback').textContent = $('status').textContent = $('manual').value = '';
     $('fallback').hidden = true;
 }
@@ -316,7 +319,9 @@ function reset(readOnly) {
     $('readonly').hidden = !readOnly;
     $('editor').hidden = readOnly;
     $('result').classList.toggle('shared',readOnly);
-    $('result').hidden = $('error').hidden = $('mediaError').hidden = true;
+    $('result').hidden = $('error').hidden = $('mediaError').hidden = $('postError').hidden = true;
+    $('post').removeAttribute('aria-invalid');
+    $('media').removeAttribute('aria-invalid');
     $('copyPost').disabled = false;
     return generation;
 }
@@ -382,22 +387,22 @@ $('csv').onchange = async () => {
     }
 };
 
-// Treat the optional link as plain caption text. Never load or follow it.
+// Media stays in the draft. Never request or resolve a user-provided link.
 function viewLink(text) {
     if (!text) return '';
-    check(text.length <= 2048 && /^https:\/\/[^/\\?#\s]+/i.test(text) &&
-        !/[\s\\<>"\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(text));
+    check(text.length <= 2048 && /^https:\/\/[^/\\?#\s@]+(?:\/|$)/i.test(text) &&
+        !/[\s\\<>"\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(text));
     const url = new URL(text);
     check(url.protocol === 'https:' && !url.username && !url.password && url.hostname);
-    for (const name of url.searchParams.keys()) {
-        check(!/^(x-amz-|x-goog-|awsaccesskeyid|googleaccessid)|signature|token|credential|password|secret|^(sig|key|api_key)$/i.test(name));
-    }
+    // Permit only ordinary view paths, plus Drive's sharing-source hint.
+    // A provider can introduce new signature names without warning.
+    const drive = url.origin === 'https://drive.google.com' &&
+        /^\/(file\/d\/[\w-]+\/view|drive\/folders\/[\w-]+)$/.test(url.pathname);
+    check(!text.includes('#') && (!text.includes('?') ||
+        (drive && /^\?usp=(sharing|drive_link)$/.test(url.search))));
     return text;
 }
-function updatePost() {
-    if (!active || $('editor').hidden) return;
-    clearFeedback();
-    const body = $('post').value.split('\n').filter(line=>!previousLinks.includes(line)).join('\n').trimEnd();
+function draftLinks() {
     const links = [];
     if ($('includeResult').checked) links.push('View the result ' + resultLink(active));
     if ($('recreate').checked) links.push(active === example ?
@@ -408,27 +413,44 @@ function updatePost() {
         if (link) links.push('View media ' + link);
         $('mediaError').hidden = true;
     } catch {
-        $('mediaError').textContent = 'Use an HTTPS view link without a login, token or signature.';
+        $('mediaError').textContent = 'Choose an HTTPS view link without a login, access parameters or a fragment. Keep signed links private.';
         $('mediaError').hidden = false;
     }
     $('media').setAttribute('aria-invalid', String(!$('mediaError').hidden));
-    previousLinks = links;
-    $('post').value = [body,...links].filter(Boolean).join('\n');
-    $('copyPost').disabled = !$('mediaError').hidden || !$('post').value.trim();
+    return links;
+}
+// Only the exact generated lines may carry links. Check the actual draft
+// again on Copy, including when the browser restored form values silently.
+function validatePost(links = draftLinks()) {
+    const text = $('post').value;
+    const valid = text.split('\n').every(line => links.includes(line) ||
+        !/(?:[a-z][\w+.-]*:\/\/|https?:|www\.|[?&#][^\s=]+?=|\b[\w-]+\.[a-z]{2,}\/|[\u202a-\u202e\u2066-\u2069])/i.test(line));
+    $('postError').hidden = valid;
+    $('post').setAttribute('aria-invalid', String(!valid));
+    $('copyPost').disabled = !valid || !$('mediaError').hidden || !text.trim();
+    return !$('copyPost').disabled;
+}
+function updatePost() {
+    if (!active || $('editor').hidden) return;
+    clearFeedback();
+    const body = $('post').value.split('\n').filter(line=>!previousLinks.includes(line)).join('\n').trimEnd();
+    previousLinks = draftLinks();
+    $('post').value = [body,...previousLinks].filter(Boolean).join('\n');
+    validatePost(previousLinks);
 }
 $('media').oninput = $('includeResult').onchange = $('recreate').onchange = updatePost;
 $('post').oninput = () => {
     clearFeedback();
-    $('copyPost').disabled = !$('mediaError').hidden || !$('post').value.trim();
+    validatePost();
 };
 async function copy(text, id, message) {
-    const version = generation;
     clearFeedback();
+    const version = generation, revision = draftRevision;
     try {
         await navigator.clipboard.writeText(text);
-        if (generation === version) $(id).textContent = message;
+        if (generation === version && draftRevision === revision) $(id).textContent = message;
     } catch {
-        if (generation !== version) return;
+        if (generation !== version || draftRevision !== revision) return;
         $('manual').value = text;
         $('fallback').hidden = false;
         $('manual').focus();
@@ -436,7 +458,12 @@ async function copy(text, id, message) {
     }
 }
 $('copyLink').onclick = () => copy(resultLink(active), 'status', 'Result link copied.');
-$('copyPost').onclick = () => copy($('post').value, 'feedback', 'Post copied. Paste it into your social app.');
+$('copyPost').onclick = () => {
+    clearFeedback();
+    if (active && !$('editor').hidden && validatePost()) {
+        copy($('post').value, 'feedback', 'Post copied. Paste it into your social app.');
+    }
+};
 window.addEventListener('hashchange', route);
 route();
 </script>

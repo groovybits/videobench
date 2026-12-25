@@ -51,6 +51,52 @@ require('./local-player.cjs')(async player=>{
     assert(post.includes(media) && post.includes(link) && post.includes('What changed?') && !post.includes('private-project'));
     await q('media').fill('https://example.org/tape?X-Amz-Signature=example');
     assert(await q('copyPost').isDisabled() && !(await q('post').inputValue()).includes(media));
+    // A link must pass the same review at input and at clipboard time.
+    const storage='https://files.example.org/review/tape.mp4';
+    for(const bad of ['http://files.example.org/tape', 'https://viewer@files.example.org/tape',
+        storage+'?temporary=example',storage+'#private',media+'?usp=sharing&extra=yes']){
+        await q('media').fill(bad);
+        assert(await q('copyPost').isDisabled() && await q('mediaError').isVisible());
+        assert(!(await q('post').inputValue()).includes(bad));
+    }
+    for(const good of [storage,media+'?usp=sharing',media+'?usp=drive_link']){
+        await q('media').fill(good);
+        assert(await q('copyPost').isEnabled());
+        await q('copyPost').click();
+        assert((await p.evaluate(()=>window.saved)).includes('View media '+good));
+        assert.equal(await readLink(),link);
+    }
+    const clean=await q('post').inputValue();
+    const changed=clean+'?temporary=example';
+    await q('post').fill(changed);
+    assert(await q('copyPost').isDisabled() && await q('postError').isVisible());
+    await q('recreate').uncheck();
+    assert(await q('copyPost').isDisabled());
+    await q('post').fill('Compare the timing at 1.25 s.');
+    await q('media').fill(storage);
+    assert(await q('copyPost').isEnabled() && await q('postError').isHidden());
+    await q('post').evaluate((e,value)=>{e.value=value;},changed);
+    await q('copyPost').click();
+    assert(await q('copyPost').isDisabled() && await q('fallback').isHidden());
+    assert.equal(await p.evaluate(()=>window.saved),link);
+    await q('post').fill('Second take');
+    await q('media').fill(media);
+    const expected=await q('post').inputValue();
+    await p.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('unavailable');};});
+    await q('copyPost').click();
+    await q('manual').waitFor();
+    assert.equal(await q('manual').inputValue(),expected);
+    await q('post').fill('New caption '+storage+'?temporary=example');
+    assert(await q('copyPost').isDisabled() && await q('fallback').isHidden());
+    assert.equal(await q('manual').inputValue(),'');
+    await q('post').fill('A draft under review');
+    await p.evaluate(()=>{navigator.clipboard.writeText=()=>new Promise((_,deny)=>{window.denyCopy=deny;});});
+    await q('copyPost').click();
+    await q('post').fill('Replacement caption');
+    await p.evaluate(()=>window.denyCopy(Error('unavailable')));
+    assert(await q('fallback').isHidden());
+    assert.equal(await q('manual').inputValue(),'');
+    await p.evaluate(()=>{navigator.clipboard.writeText=async t=>{window.saved=t;};});
     const d=p.waitForEvent('download');await q('download').click();
     const bytes=fs.readFileSync(await (await d).path());
     assert.equal(bytes.readUInt32BE(16),1200);
