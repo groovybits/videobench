@@ -107,7 +107,7 @@ class Element {
     style={setProperty(){}};
     constructor(tag) { this.tag=tag; }
     append(n) { this.children.push(n); }
-    replaceChildren() { this.children=[]; }
+    replaceChildren(...children) { this.children=children; }
     setAttribute(k,v) { this[k]=v; }
     getContext() { return null; }
     querySelectorAll(key) {
@@ -123,6 +123,7 @@ try {
     const panel = mountCadence(root,{seek:i=>{seeks.push(i);panel.update(i);},
         stop:()=>stops++,saveRows:rows=>{saved=rows;}});
     panel.show(cut);
+    assert.equal(find('review-rate'),undefined);
     panel.update(0);
     find('next').onclick();
     assert.equal(find('slider').value,'9');
@@ -148,8 +149,109 @@ try {
     panel.clear();
     panel.update(2);
     assert.equal(root.children.length,0);
+
+    // Review is optional. An independent deck never asks for a plan.
+    let plan=null, asked, runs=0;
+    const review = mountCadence(root,{seek:i=>seeks.push(i),saveRows:rows=>{saved=rows;},
+        reviewRate:result=>{asked=result;return plan;}});
+    review.show(independent);
+    assert.equal(asked,undefined);
+    review.show(up);
+    assert.equal(asked,up);
+    assert.equal(find('review-rate'),undefined);
+    assert.equal(find('rate-review'),undefined);
+    plan={reason:'Choose a shorter excerpt.'};
+    review.show(cut);
+    assert.equal(find('review-rate'),undefined);
+    assert.equal(find('rate-review').querySelectorAll('cd-warning')[0].textContent,plan.reason);
+    assert.equal(find('rate-deck'),undefined);
+
+    // Reversing 24→30 flips the reused IDs. None of these extra links enter
+    // the original gap navigation, accepted pairs or exported sample rows.
+    const links=b.map((_,i)=>pair(Math.floor(i*4/5),i));
+    const flip=p=>pair(p.candidate,p.reference);
+    for (const reverse of [false,true]) {
+        const result=reverse ? {sequences:[b,a],pairs:anchors.map(flip)} : up;
+        const originalRows=cadenceRows(cadenceReport(result),result);
+        const originalPairs=result.pairs.map(p=>({...p}));
+        plan={run:async()=>{runs++;return {links:reverse ? links.map(flip) : links};}};
+        review.show(result);
+        assert.equal(runs,Number(reverse));
+        assert.equal(find('rate-review'),undefined);
+        const button=find('review-rate');
+        assert.equal(button.textContent,'Review repeats');
+        await button.onclick();
+        assert.equal(find('review-rate'),undefined);
+        const section=find('rate-review');
+        assert.equal(section['aria-label'],'Rate map');
+        assert.match(section.querySelectorAll('h3')[0].textContent,/31 links · Unscored/);
+        const decks=section.querySelectorAll('cd-rate-deck').map(e=>e.textContent);
+        const side=reverse?'B':'A';
+        assert.equal(decks[Number(reverse)],side+' · 25 of 25 distinct samples mapped (100%) · 6 extra uses · 0 unmapped');
+        assert.match(decks[1-Number(reverse)],/31 of 31 distinct samples mapped \(100%\) · 0 extra uses · 0 unmapped/);
+        assert.equal(section.querySelectorAll('summary')[0].textContent,'Reused samples (6)');
+        assert.equal(find('rate-ids').textContent,[1,5,9,13,17,21].map(i=>side+' #'+i+' × 2').join(', '));
+        assert.match(find('rate-note').textContent,/gaps and measurements unchanged.*cannot prove frame loss or interpolation/);
+        find('next').onclick();
+        assert.match(find('index').textContent,/Gap 1\/6/);
+        find('save').onclick();
+        assert.deepEqual(saved,originalRows);
+        assert.deepEqual(result.pairs,originalPairs);
+        assert(!('rateReview' in result));
+    }
+
+    // A failed attempt leaves a retry button. A sample used three times
+    // contributes two extra uses and counts only once towards coverage.
+    let fail=true;
+    plan={run:async()=>{
+        if (fail) { fail=false; throw Error('worker failed'); }
+        return {links:[pair(0,0),pair(0,1),pair(0,2)]};
+    }};
+    review.show(up);
+    await find('review-rate').onclick();
+    assert.equal(find('review-rate').disabled,false);
+    assert.match(find('rate-status').textContent,/Try again/);
+    await find('review-rate').onclick();
+    assert.equal(find('rate-ids').textContent,'A #1 × 3');
+    assert.match(find('rate-deck').textContent,/1 of 25 .*\(4%\) · 2 extra uses · 24 unmapped/);
+    plan={run:async()=>({links:[pair(0,b.length)]})};
+    review.show(up);
+    await find('review-rate').onclick();
+    assert.equal(find('rate-review'),undefined);
+    assert.equal(find('review-rate').disabled,false);
+    plan={run:async()=>({links:[]})};
+    review.show(cut);
+    await find('review-rate').onclick();
+    assert.match(find('rate-deck').textContent,/0 of 24 .*0 extra uses · 24 unmapped/);
+    assert.equal(find('rate-review').querySelectorAll('details').length,0);
+    plan={run:async()=>({reason:'No rate map in this build.'})};
+    review.show(cut);
+    await find('review-rate').onclick();
+    assert.equal(find('rate-review').querySelectorAll('cd-warning')[0].textContent,'No rate map in this build.');
+
+    // Simulate workers that finish after switching comparisons and clearing.
+    const pending=[];
+    plan={run:signal=>new Promise(resolve=>pending.push({resolve,signal}))};
+    review.show(up);
+    const first=find('review-rate').onclick();
+    assert.equal(find('review-rate').disabled,true);
+    assert.match(find('rate-status').textContent,/Checking/);
+    await find('review-rate').onclick();
+    assert.equal(pending.length,1);
+    review.show(cut);
+    assert(pending[0].signal.aborted);
+    const second=find('review-rate').onclick();
+    pending[0].resolve({links});
+    await first;
+    assert.equal(find('rate-review'),undefined);
+    assert.equal(find('review-rate').disabled,true);
+    review.clear();
+    assert(pending[1].signal.aborted);
+    pending[1].resolve({links:[]});
+    await second;
+    assert.equal(root.children.length,0);
 } finally {
     if (original===undefined) delete globalThis.document;
     else globalThis.document=original;
 }
-console.log('Cadence checks passed conversions, repeated and missing samples, edge runs, timing limits, native clocks, independent decks, CSV and gap jumps.');
+console.log('Cadence checks passed conversions, repeated and missing samples, edge runs, timing limits, native clocks, independent decks, CSV, gap jumps, rate review and cancellation.');

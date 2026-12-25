@@ -3,18 +3,18 @@ import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, m
 import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
-import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
+import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio079';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio078';
-import { mountPreview, prepareActivity } from './preview.js?v=studio075';
+import { mountPreview, prepareActivity } from './preview.js?v=studio079';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio077';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio079';
 import { mountTapeText } from './tape-text.js?v=studio077';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio070';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio076';
-import { mountVmaf } from './quality.js?v=studio074';
+import { mountVmaf } from './quality.js?v=studio079';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -342,7 +342,7 @@ function mountTransportTabs() {
 }
 mountTransportTabs();
 
-const desk = mountConsole({seekTime, files, saveRows, stop: () => player.stop(),
+const desk = mountConsole({seekTime, reviewRate, files, saveRows, stop: () => player.stop(),
     transportProgram:side=>recordings[side]?.selection,
     ratesChanged:text=>reportLine('report-rates',text,'streams'),
     audioChanged:automatic=>{
@@ -4730,6 +4730,47 @@ function captureNotes(metadata, skipped, identical) {
         return details.length ? deck + m.retained + ' samples retained, ' + details.join(', ') + '.' : '';
     }).filter(Boolean).join(' ');
     return {warning,counts};
+}
+
+// Only Cadence requests this view. Rebuild the small inputs from the retained
+// previews, including after a saved comparison reopens. Never change result.pairs,
+// navigation, exports or quality scoring. Keep both clocks in a single window.
+function reviewRate(result) {
+    const {sequences,metadata}=result;
+    if (!result.pairs.length || result.identical || result.reason || result.tones ||
+        !metadata || sequences.some(seq=>seq.length<4)) return null;
+    const spans=sequences.map(seq=>seq.at(-1).timeUs-seq[0].timeUs);
+    const periods=spans.map((span,i)=>Math.round(span/(sequences[i].length-1)));
+    const fast=Math.min(...periods), slow=Math.max(...periods);
+    if (fast<1000 || slow*100<fast*104) return null;
+    if (slow*100>fast*401) return {reason:'The faster clock exceeds the 4× review limit.'};
+    if (sequences.some((seq,i)=>seq.length>MAX_FRAMES || spans[i]>60_000_000)) {
+        return {reason:'Select a shorter excerpt and compare again. Review up to '+MAX_FRAMES+' samples and 60 seconds per deck.'};
+    }
+    for (const [i,seq] of sequences.entries()) {
+        const m=metadata[i], deck=i?'B':'A';
+        if (!m || result.seek || m.seek || m.overview || m.scan?.active ||
+            result.partial?.[i] || result.skipped?.[i] || m.callbackMisses || m.dropped ||
+            m.countMismatch || m.uncertainTail || m.clockCorrections || m.clockRestart ||
+            // File decoders also count pictures read before the chosen start.
+            m.disputedPairs || (m.retained!=null && m.retained!==seq.length) ||
+            (!result.truncated?.[i] && m.decoded!=null && m.decoded!==seq.length) ||
+            seq.some(s=>s.interrupted)) {
+            return {reason:'Repeat review needs an uninterrupted sample for every picture on '+deck+'.'};
+        }
+        // Match the Rust clock check, allowing a millisecond of container rounding.
+        const last=seq.length-1;
+        if (seq.some(({timeUs:t},j)=>!Number.isSafeInteger(t) || (j && t<=seq[j-1].timeUs) ||
+            Math.abs((t-seq[0].timeUs)*last-spans[i]*j)>1000*last)) {
+            return {reason:'Repeat review needs a steady frame rate on '+deck+'.'};
+        }
+    }
+    return {run:async signal=>{
+        check(signal);
+        const [a,b]=sequences.map(seq=>packed(seq,seq[0].timeUs));
+        const links=await align(a,b,{signal,rateMap:true});
+        return {links};
+    }};
 }
 
 // Compare the file clocks separately from the alignment. A presentation

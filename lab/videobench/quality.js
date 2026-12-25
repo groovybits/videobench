@@ -1,4 +1,4 @@
-import {nativeCadence} from './cadence.js?v=quality91';
+import {nativeCadence} from './cadence.js?v=studio079';
 // Keep the command independent of filenames, URLs and imported reports.
 const controls = [
   ['VMAF', 'NEG · v1 · legacy'],
@@ -1113,7 +1113,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
         const assume709=assume.checked || await demoPair(pair);
         if (!current()) return;
         if(!desktop) {
-          const {scoreBrowser}=await import('./quick-score.js?v=studio074');
+          const {scoreBrowser}=await import('./quick-score.js?v=studio079');
           if (!current()) return;
           text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);},{assume709,match});
         } else {

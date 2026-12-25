@@ -3,6 +3,15 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {readFileSync} = require('node:fs');
 require('./browser.cjs')(async ({p,click,done,fixture,text})=>{
+    // Observe the actual returned sample IDs without changing any match.
+    await p.evaluate(()=>{
+        const send=Worker.prototype.postMessage;
+        window.rateMaps=[];
+        Worker.prototype.postMessage=function(request,...args) {
+            if (request?.rateMap===true) this.addEventListener('message',({data})=>window.rateMaps.push(data),{once:true});
+            return send.call(this,request,...args);
+        };
+    });
     const b=fixture('30fps.mp4');
     execFileSync('ffmpeg',['-v','error','-nostdin','-n','-i',fixture('a.mp4'),'-vf','fps=30',
         '-c:v','libx264','-threads','1','-crf','16',b]);
@@ -35,12 +44,26 @@ require('./browser.cjs')(async ({p,click,done,fixture,text})=>{
         assert.match(detail,reverse?/A 30 fps .*B 24 fps .*B -6 fps/:/A 24 fps .*B 30 fps .*B \+6 fps/);
         assert.match(detail,reverse?/12 unpaired A pictures/:/12 unpaired B pictures/);
         assert.ok(detail.includes("Unexplained unpaired pictures · A 12 / B 12"));
+        const [aMap,bMap]=reverse?[b30,a24]:[a24,b30];
+        assert.equal(await p.locator('.cd-rate-review').count(),0);
+        assert.equal(await p.evaluate(()=>window.rateMaps.length),Number(reverse));
+        await p.locator('.cd-review-rate').click();
+        const summary=await p.locator('.cd-rate-review').innerText();
+        console.log('Review',summary.split('\n')[0]);
+        const links=await p.evaluate(()=>window.rateMaps.at(-1));
+        assert.equal(links.length,60);
+        assert.equal(new Set(links.map(v=>v.reference)).size,aMap.length);
+        assert.equal(new Set(links.map(v=>v.candidate)).size,bMap.length);
+        for (const {reference,candidate} of links) assert.equal(aMap[reference],bMap[candidate]);
+        assert.match(summary,/60 links · Unscored/);
+        assert.match(summary,/12 extra uses/);
+        assert.equal(Number(await text('count')),n);
+        assert.equal(await text('rate-change'),detail);
         const [download]=await Promise.all([p.waitForEvent('download'),p.locator('.cd-save').click()]);
         const rows=readFileSync(await download.path(),'utf8').trim().split(/\r?\n/);
         const parsed=rows.slice(1).map(r=>r.split(','));
         const paired=parsed.filter(r=>r[1]==='pair');
         assert.equal(paired.length,n);
-        const [aMap,bMap]=reverse?[b30,a24]:[a24,b30];
         const wrong=paired.filter(r=>aMap[Number(r[5])-1]!==bMap[Number(r[8])-1]);
         console.log(n,'pairs,',wrong.length,'incorrect,',parsed.length-n,'unpaired samples');
         assert.deepEqual(wrong,[]);

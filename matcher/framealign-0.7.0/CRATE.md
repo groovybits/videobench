@@ -204,7 +204,25 @@ For weaker steps the matcher follows 16×16 patches from the program area into t
 
 This pass needs at least 128×96 pixels, 16–128 frames per input, steady cadence and one internal gap of at most a quarter of the shorter length, with at least six frames on each side. It can leave low-motion shots unanswered. The CLI lists these additions in `regional.ticker_added`, a subset of `regional.added`. Distances still cover the entire picture. FFmpeg sends both original decoded frames, including different graphics, to downstream quality filters.
 
+## Comparing recordings at different frame rates
+
+Build the current source with `cargo build --release --locked`. For completed local recordings, opt in to frame reuse with
+
+```sh
+framealign --sadd --file-recovery --rate-map --gap-spans source.mov delivery.mp4
+```
+
+One picture from the slower recording can match consecutive pictures on the faster clock. An index can therefore repeat on one side of `pairs`. Use `left_gaps` and `right_gaps` to count unmatched pictures. A gap can reflect normal downsampling. The number of rows alone cannot tell you how many different source pictures were matched.
+
+The matcher checks both clocks, compares luma and chroma thumbnails around the predicted time, and looks ahead across up to 32 slower pictures. It preserves earlier matches and checks for surplus copies across adjacent runs. A long freeze can leave the whole disputed run unscored. `rate_added` lists the extra zero-based coordinates in the full map before `--max-pairs` limits the output. A metric computed over every emitted pair will weight repeated pictures more than once.
+
+This pass is for steady rates roughly 4% apart through 4×, up to 4,096 pictures per input in the CLI. It needs usable presentation times and distinguishable picture evidence. With missing or irregular clocks, equal rates or unsupported ratios, it leaves the original map intact. Omit `--rate-map` for one-to-one tracking. Regional and cadence recovery are separate modes. For the Rust library use `align_rate_frames` on up to 2,048 pictures per side.
+
 ## Conditional file recovery
+
+With `--sadd --file-recovery`, the CLI can report `matching_holds` for completed clips with up to 4,096 pictures per side. Consecutive copies of one Y/Cb/Cr thumbnail form a run. Both inputs must contain the same ordered sequence of distinct runs and at least one transition. Each record gives zero-based, end-exclusive `left` and `right` ranges, a `shared` picture count and `extra` counts in left, right order. These are picture counts. Different frame rates can also change them.
+
+When every run length and relative timestamp agrees, the matcher can pair ambiguous textured copies by position. The CLI records these additions in `resolved_left`. If a hold lasts longer on one tape, the range tells you how many extra copies it contains. Identical pictures cannot establish which copy was inserted. A single unchanging slate cannot establish an alignment. Existing matches and warnings are preserved.
 
 Build this checkout with `cargo build --release --locked`. The registry command below installs the earlier bridge.12 profile. For two completed local files run
 
