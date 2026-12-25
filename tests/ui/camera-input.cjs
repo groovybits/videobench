@@ -1,7 +1,9 @@
 // Synthetic, device-free browser recording through the real A and B tuners.
 // All URL requests are intercepted locally. No server or capture grants.
+// FFprobe verifies the source and encoded camera clocks independently.
 // CAMERA_LONG=1 adds a real-time recording across the one-minute boundary.
 const assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process');
 const {join,resolve,sep}=require('node:path');
 const {chromium,webkit}=require('playwright');
 // CAMERA_WEBKIT=1 uses WebKit's MP4 recorder for both tapes.
@@ -277,6 +279,82 @@ async function run() {
             await allReleased();
             console.log('PASS phone '+format+' take · metadata only, visible actions, retry same clip and analyze on B.');
         }
+        // Mobile MediaRecorder produces fragmented AVC even when the user
+        // stops the recording normally. Verify the original and encoded files
+        // with an independent decoder, including each variable frame interval.
+        await page.setViewportSize({width:390,height:844});
+        await page.goto(origin+'/videobench/index.html?mobile=encode');
+        await page.evaluate(()=>{fixture.webm=false;fixture.deny=false;fixture.portrait=true;});
+        await q('tuner-a').tap();
+        await q('camera-preview').tap();
+        await q('camera-record').tap();
+        await page.waitForTimeout(5500); // Include a second Chromium fragment.
+        await q('camera-stop').tap();
+        await page.waitForFunction(()=>!document.getElementById('camera-load').disabled);
+        const [take]=await Promise.all([page.waitForEvent('download'),q('camera-save').tap()]);
+        await q('camera-load').tap();
+        await allReleased();
+        const name=await text('name-a');
+        assert.match(name,/^camera-\d+\.mp4$/);
+        const clock=async download=>{
+            const {streams,frames}=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','v:0',
+                '-show_entries','stream=codec_name,width,height,time_base:frame=pts','-of','json',await download.path()],
+                {timeout:15000}));
+            const [{codec_name,width,height,time_base}]=streams;
+            assert.deepEqual([codec_name,width,height],['h264',180,320]);
+            assert(frames.length>5);
+            const [num,den]=time_base.split('/').map(Number);
+            return frames.map(f=>Math.round((f.pts-frames[0].pts)*num*1e6/den));
+        };
+        const sourceClock=await clock(take);
+        // Only a take the user actually put on A can enter the recorder
+        // path. Reject other fragments and an out-of-payload sample offset.
+        const rejected=await page.evaluate(async()=>{
+            const {encodeBrowser}=await import('./quick-encode.js');
+            const clip=fixture.clips.at(-1), bytes=new Uint8Array(await clip.arrayBuffer());
+            const run=bytes.findIndex((v,i)=>v===116 && bytes[i+1]===114 && bytes[i+2]===117 && bytes[i+3]===110);
+            if (run<0) return [];
+            new DataView(bytes.buffer).setUint32(run+12,1);
+            const changed=new File([bytes],clip.name,{type:clip.type});
+            const attempt=async(file,deviceTake)=>{
+                try { await encodeBrowser(file,{kbps:800,deviceTake}); return 'unexpected success'; }
+                catch (e) { return e.message; }
+            };
+            return [await attempt(clip,false),await attempt(changed,true)];
+        });
+        assert.match(rejected[0],/non-fragmented/);
+        assert.match(rejected[1],/Cannot verify/);
+        await q('encoder-open').tap();
+        await q('encoder-run').tap();
+        await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
+        assert.match(await text('encoder-status'),/Copy ready in B/);
+        const [output]=await Promise.all([page.waitForEvent('download'),q('encoder-editor').getByRole(
+            'button',{name:'Save MP4',exact:true}).tap()]);
+        assert.deepEqual(await clock(output),sourceClock);
+        await q('record-handoff').filter({hasText:/Comparison ready/}).waitFor({timeout:35000}).catch(async err=>{
+            throw Error(await text('record-handoff')+' '+await text('status'),{cause:err});
+        });
+        await click('encoder-close');
+        assert.equal(await text('name-a'),name);
+        assert.equal(await text('name-b'),output.suggestedFilename());
+        console.log('PASS phone camera A → B · '+sourceClock.length+' picture times match, original retained, comparison ready.');
+        await click('options-open');
+        await q('auto-preview').uncheck();
+        await click('options-close');
+        await click('encoder-open');
+        await click('delivery-mode');
+        await q('delivery-preset').selectOption({label:'QuickTime MOV · H.264 · Source'});
+        assert(await q('delivery-to-b').isEnabled(),await text('delivery-b-help'));
+        await click('delivery-to-b');
+        await q('delivery-feedback').filter({hasText:'Ready in B'}).waitFor({timeout:30000}).catch(async err=>{
+            throw Error(await text('delivery-feedback'),{cause:err});
+        });
+        const [mov]=await Promise.all([page.waitForEvent('download'),q('encoder-editor').getByRole(
+            'button',{name:'Save MOV',exact:true}).tap()]);
+        assert.deepEqual(await clock(mov),sourceClock);
+        assert.equal(await text('name-a'),name);
+        assert.equal(await text('name-b'),mov.suggestedFilename());
+        console.log('PASS Advanced camera → Replace B · MOV verified at source size and times.');
         await page.setViewportSize({width:1280,height:920});
         // Bundled Apple shells use the same HTML. Network remains one click
         // away, even when the recorder is absent. The phone grants notes only.

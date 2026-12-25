@@ -1672,6 +1672,7 @@ if (desktop) {
 }
 // The phone shell has a notes-only bridge. Mac keeps one-tap network
 // access alongside local MP4 takes. No device is requested on open.
+const deviceTakes=new WeakSet();
 const deviceInput=!!(window.isSecureContext && window.MediaRecorder?.isTypeSupported &&
     (navigator.mediaDevices?.getUserMedia || navigator.mediaDevices?.getDisplayMedia) &&
     (desktop ? MediaRecorder.isTypeSupported('video/mp4') : !nativeNotes));
@@ -1693,6 +1694,7 @@ for (const side of sides) {
             const available=()=>!task && !key.hidden && !key.disabled && current===deckId[side];
             openCamera(side,validSize,file=>{
                 if (desktop) acceptedTakes.add(file);
+                else deviceTakes.add(file);
                 select(side,[file]);
                 queueMicrotask(previewOnLoad);
             },desktop,available);
@@ -8121,7 +8123,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
                         sourceSize:spec.sourceSize,gop:spec.gop,container:spec.container,profile:spec.profile,
-                        transport:selectedTS() && recordings.a.selection,copyAudio:spec.copyAudio,
+                        deviceTake:deviceTakes.has(master),copyAudio:spec.copyAudio,
+                        transport:selectedTS() && recordings.a.selection,
                         onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
                         (n,total)=>meter.show('encoding','Frame '+n+' of '+total,n/total),
                         (stage,details)=>meter.show(stage,details));
@@ -8376,6 +8379,9 @@ function mountEncoderEditor(selectDeckFiles) {
         direct.textContent=(files.b?'Replace B':'Record A → B')+(count>1?' · '+count+' copies':'');
         hint.textContent=isTransportPreview(localFiles.a)?'This is a converted TS preview. Choose a source movie to encode.':
             plan.checked?'Export settings for Mac or CLI. This saves a recipe without encoding or sending your video.':
+            web() && deviceTakes.has(localFiles.a)?(localFiles.a.type==='video/webm'?
+                'WebM takes support playback and analysis here. Choose an H.264 MP4 take to encode to B.':
+                'Camera and screen takes · H.264 MP4 up to 2 min and 3,600 frames. Fragmented recordings make video-only copies. The original stays on A.'):
             web() && selectedTS()?(pro?'Selected program → H.264 MP4 or MOV. ':'Selected program → H.264 MP4. ')+
                 'Audio copy requires one continuous AAC-LC track in sync with this video. '+(pro?'':'Otherwise you get a video-only copy. ')+
                 'Progressive video up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
@@ -8595,7 +8601,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (!currentRun()) return;
                     const started=performance.now();
                     const copy=await encodeBrowser(ref,{
-                        kbps,width,height,transport,copyAudio:keepAAC,
+                        kbps,width,height,transport,deviceTake:deviceTakes.has(ref),copyAudio:keepAAC,
                         onVerified:track=>verified.push(track),onAudio:info=>{sound[i]=info;}
                     },signal,(n,total)=>{
                         if(currentRun()) meter.show(n===total?'loading':'encoding','Frame '+n+' of '+total,n/total,i+1,count);
