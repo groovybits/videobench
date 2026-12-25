@@ -60,6 +60,7 @@ async function main() {
     assert.equal(await page.textContent('#gaps'), 'A 10');
     console.log('PASS: bundled demo in WebKit, 23 pairs with the gap at A 10');
 
+    await page.click('#deck-more summary');
     await page.click('#clear');
     await page.setInputFiles('#a', a);
     await page.setInputFiles('#b', b);
