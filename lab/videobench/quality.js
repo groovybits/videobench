@@ -887,7 +887,22 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       (scaled?' · Reduced to '+target.join('×'):'')+
       ' · Scored-pair means · NEG '+means.neg.toFixed(2)+' · v1 '+means.v1.toFixed(2)+
       ' · Legacy '+means.legacy.toFixed(2);
-    return {count,referenceCount,candidateCount,hlg,target,scaled,means,text};
+    // Use the same scored pairs as the graphs, including both CAMBI inputs.
+    const metrics=series.filter(r=>!r.diagnostic && !Object.hasOwn(nativeModels,r.key) && Number.isFinite(r.mean))
+      .map(({label,mean,precision})=>[label,mean.toFixed(precision)]);
+    const context=[];
+    if (hlg) context.push('HLG base layer only. No HDR viewing prediction.');
+    if (working) {
+      const assumed=working.assumed709.map((v,i)=>v?'AB'[i]:'').filter(Boolean);
+      if (assumed.length) context.push('Limited BT.709 assumed for '+assumed.join(' and '));
+      else if (!hlg && working.signal==='bt709') context.push('BT.709');
+      const format=working.scoring_format;
+      context.push((scaled?'Reduced to ':'Scored at ')+target.join('×'));
+      if (typeof format==='string' && /^yuv(420|422|444)p(10le|12le)?$/.test(format)) context.push(format);
+      if (working.sources.some(size=>size.some((n,i)=>n!==target[i])))
+        context.push('A '+working.sources[0].join('×')+' · B '+working.sources[1].join('×')+' · '+working.kernel);
+    }
+    return {count,referenceCount,candidateCount,hlg,target,scaled,means,text,metrics,context:context.join(' · ')};
   }
   const feedback=el('feedback'), meter=el('meter');
   const strip=el('strip'), phase=el('phase'), value=el('value'), level=el('level');

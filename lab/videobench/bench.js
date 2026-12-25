@@ -449,7 +449,7 @@ function reset(message, help = '') {
     vmaf.resetInline();
     dismissQuality();
     reportLine('report-sound',null);
-    reportLine('report-quality',null);
+    reportQuality(null);
     ratings.hide();
     completed = null;
     result = null;
@@ -2960,12 +2960,52 @@ function reportTransport(side,d) {
         status('Deck '+side.toUpperCase()+' · Cannot read the program map. Check MPEG-TS for details.',true);
     if (!desktop && recordings[side] && !task) sync();
 }
+// The choice changes presentation only. Keep it across comparisons in this
+// window, without persisting file identifiers or changing the scoring pass.
+const qualityModel=$('quality-model');
+function renderQualityMeans(data) {
+    const panel=$('file-quality'), metrics=$('quality-metrics');
+    panel.hidden=!data;
+    metrics.replaceChildren();
+    if (!data) {
+        for (const field of panel.querySelectorAll('.summary [id], #quality-context'))
+            field.textContent='';
+        $('quality-technical').open=false;
+        return;
+    }
+    const similarity=qualityModel.value==='neg';
+    const lead=similarity?'neg':'v1', other=similarity?'v1':'neg';
+    const label={neg:'VMAF NEG',v1:'VMAF v1'};
+    const model={neg:'0.6.1',v1:'1.0.16 · 3H'};
+    display('quality-lead',similarity?'Similarity':'Perceptual');
+    display('quality-mean',data.means[lead].toFixed(2));
+    display('quality-version',label[lead]+' · '+model[lead]);
+    display('quality-other',label[other]);
+    display('quality-alt',data.means[other].toFixed(2));
+    display('quality-alt-version',model[other]);
+    display('quality-legacy',data.means.legacy.toFixed(2));
+    display('quality-count',data.count);
+    display('quality-coverage','A '+data.count+'/'+data.referenceCount+' · B '+data.count+'/'+data.candidateCount);
+    display('quality-context',data.context);
+    for (const [name,value] of data.metrics) {
+        const term=document.createElement('dt'), reading=document.createElement('dd');
+        term.textContent=name;
+        reading.textContent=value;
+        metrics.append(term,reading);
+    }
+    $('quality-technical').hidden=!metrics.childElementCount;
+}
+qualityModel.onchange=()=>renderQualityMeans(vmaf.summary());
+$('quality-graphs').onclick=()=>openFinding({tab:'vmaf'});
 function reportQuality(data) {
+    renderQualityMeans(data);
     if (data) dismissQuality();
     // The VMAF tab redraws its graph and emits the same summary on every
     // visit. Following a source must not clear the chat or run the model again.
-    if ($('report-quality').textContent===(data?.text || '')) return;
-    reportLine('report-quality',data?.text,'vmaf');
+    const text=data && !$('results').hidden ?
+        'VMAF · A '+data.count+'/'+data.referenceCount+' · B '+data.count+'/'+data.candidateCount+' scored · View graphs →' : data?.text;
+    if ($('report-quality').textContent===(text || '')) return;
+    reportLine('report-quality',text,'vmaf');
 }
 function runMeter(side) {
     const r=recordings[side];
