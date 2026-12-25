@@ -6,7 +6,7 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
-import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio075';
+import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio076';
 import { mountPreview, prepareActivity } from './preview.js?v=studio075';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio075';
@@ -236,7 +236,7 @@ function pickHlsPair(address,options) {
     dialog.showModal();
 }
 for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b','inspect-a','inspect-b','inspect-both',
-    'encoder-open','load-a','load-b','tuner-a','tuner-b','compare-programs',
+    'encoder-open','load-a','load-b','tuner-a','tuner-b','take-a','take-b','compare-programs',
     'saved-results','vmaf-open','vmaf-inspect','show-tapes','show-signals']) {
     const key=$(id);
     key.addEventListener('click',event=>{
@@ -490,7 +490,7 @@ function sync() {
     for (const side of sides) {
         show('cue-'+side, !!files[side] && !fromURL[side]);
         $('inspect-'+side).disabled=locked || opening || !files[side];
-        $('tuner-'+side).disabled=locked||opening;
+        $('tuner-'+side).disabled=$('take-'+side).disabled=locked||opening;
         for (const key of ['start-', 'back-', 'ahead-', 'zero-']) $(key+side).disabled = !!task;
     }
     $('compare').disabled = !(files.a && files.b) || !!task || opening;
@@ -1658,6 +1658,7 @@ if (desktop) {
         const key=$('tuner-'+detail.side);
         const active=detail.running===true;
         key.classList.toggle('on-air',active);
+        $('take-'+detail.side).hidden=active || !deviceInput;
         key.lastChild.textContent=active?(detail.packets?'Live':'Waiting'):'Tuner';
         const label=active?'Live · '+(Number(detail.bitrate)/1e6).toFixed(2)+' Mb/s · '+
             Number(detail.packets)+' packets':'Live tuner';
@@ -1665,29 +1666,35 @@ if (desktop) {
         key.setAttribute('aria-label',key.title);
     });
 }
+// The phone shell has a notes-only bridge. Mac keeps one-tap network
+// access alongside local MP4 takes. No device is requested on open.
+const deviceInput=!!(window.isSecureContext && window.MediaRecorder?.isTypeSupported &&
+    (navigator.mediaDevices?.getUserMedia || navigator.mediaDevices?.getDisplayMedia) &&
+    (desktop ? MediaRecorder.isTypeSupported('video/mp4') : !nativeNotes));
 for (const side of sides) {
     const tuner=$('tuner-'+side);
-    if (!desktop) {
-        // The bundled phone shell exposes notes only. Keep browser capture
-        // out of both native bridges until they opt in to device access.
-        if (nativeNotes || !window.isSecureContext || !window.MediaRecorder?.isTypeSupported ||
-            !(navigator.mediaDevices?.getUserMedia || navigator.mediaDevices?.getDisplayMedia)) continue;
-        tuner.hidden=false;
-        tuner.title='Record a camera or screen on deck '+side.toUpperCase();
-        tuner.setAttribute('aria-label',tuner.title);
-        tuner.setAttribute('aria-haspopup','dialog');
-        tuner.setAttribute('aria-controls','camera-picker');
-        tuner.onclick=()=>{
-            if (task || tuner.disabled) return;
+    if (deviceInput) {
+        const key=desktop?$('take-'+side):tuner;
+        key.hidden=false;
+        key.title=(navigator.mediaDevices.getDisplayMedia ?
+            (navigator.mediaDevices.getUserMedia?'Record camera or screen':'Record screen') :
+            'Record camera')+' on deck '+side.toUpperCase();
+        key.setAttribute('aria-label',key.title);
+        key.setAttribute('aria-haspopup','dialog');
+        key.setAttribute('aria-controls','camera-picker');
+        key.onclick=()=>{
+            if (task || key.hidden || key.disabled) return;
             player.stop();
+            const current=deckId[side];
+            const available=()=>!task && !key.hidden && !key.disabled && current===deckId[side];
             openCamera(side,validSize,file=>{
-                if (task || tuner.disabled) return false;
+                if (desktop) acceptedTakes.add(file);
                 select(side,[file]);
-                return true;
-            });
+                if (desktop) queueMicrotask(previewOnLoad);
+            },desktop,available);
         };
-        continue;
     }
+    if (!desktop) continue;
     tuner.hidden=false;
     tuner.onclick=async()=>{
         if (task || tuner.disabled) return;
@@ -3516,7 +3523,7 @@ $('ts-view').addEventListener('close',()=>{showTransportSummary();sync();});
 $('vmaf-view').addEventListener('close',sync);
 // A delivery is selected natively before its File replaces B in the player.
 // Consume this once by object identity, never by filename or picker metadata.
-const acceptedDeliveries=new WeakSet();
+const acceptedDeliveries=new WeakSet(), acceptedTakes=new WeakSet();
 function selectLocal(side, file) {
     if (desktop) {
         $('scan-'+side).value = 'off';
@@ -3534,8 +3541,8 @@ function selectLocal(side, file) {
     }
     if (!desktop) return;
     if (side==='b' && droppedB) file = null;
-    if (side==='b' && acceptedDeliveries.delete(file)) {
-        selected.b=Promise.resolve(true);
+    if (acceptedTakes.delete(file) || (side==='b' && acceptedDeliveries.delete(file))) {
+        selected[side]=Promise.resolve(true);
         return;
     }
     const details = file ? {name:file.name, size:file.size, modified:file.lastModified} : {};

@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=studio075">
+<link rel="stylesheet" href="./console.css?v=studio076">
 <link rel="stylesheet" href="./cadence.css?v=console1">
-<script type="module" src="./bench.js?v=studio075"></script>
+<script type="module" src="./bench.js?v=studio076"></script>
 </head>
 <body data-playback-limit-seconds="0" data-player-build="0.7.5">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -198,7 +198,10 @@
               <input id="a" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Choose a reference clip" aria-describedby="limits name-a">
             </div>
             <div class="feed" id="feed-a"></div>
-            <button type="button" id="tuner-a" class="deck-tuner" aria-label="Live tuner for deck A" title="Tune a live feed into deck A" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M12 6v8m-4 2h8M8 3q-4 4 0 8m8-8q4 4 0 8M4 1q-6 6 0 12M20 1q6 6 0 12"/><circle cx="12" cy="6" r="1.5"/></svg>Tuner</button>
+            <div class="tuner-pair">
+              <button type="button" id="tuner-a" class="deck-tuner" aria-label="Live tuner for deck A" title="Tune a live feed into deck A" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M12 6v8m-4 2h8M8 3q-4 4 0 8m8-8q4 4 0 8M4 1q-6 6 0 12M20 1q6 6 0 12"/><circle cx="12" cy="6" r="1.5"/></svg><span>Tuner</span></button>
+              <button type="button" class="deck-tuner local-take" id="take-a" aria-label="Record camera or screen on deck A" title="Record camera or screen on deck A" aria-haspopup="dialog" aria-controls="camera-picker" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><rect x="2" y="3" width="13" height="12" rx="2"/><path d="m15 7 7-4v12l-7-4z"/></svg><span>Camera</span></button>
+            </div>
             <label class="select-file" for="a">Choose<span> file</span> ↑</label>
             <button type="button" class="eject key" id="eject-a" disabled aria-label="Eject Reference tape">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 12h14L10 4Z M3 15h14v2H3Z"/></svg>
@@ -250,7 +253,10 @@
               <input id="b" type="file" multiple accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Choose one to six local encodes" aria-describedby="limits name-b">
             </div>
             <div class="feed" id="feed-b"></div>
-            <button type="button" id="tuner-b" class="deck-tuner" aria-label="Live tuner for deck B" title="Tune a live feed into deck B" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M12 6v8m-4 2h8M8 3q-4 4 0 8m8-8q4 4 0 8M4 1q-6 6 0 12M20 1q6 6 0 12"/><circle cx="12" cy="6" r="1.5"/></svg>Tuner</button>
+            <div class="tuner-pair">
+              <button type="button" id="tuner-b" class="deck-tuner" aria-label="Live tuner for deck B" title="Tune a live feed into deck B" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M12 6v8m-4 2h8M8 3q-4 4 0 8m8-8q4 4 0 8M4 1q-6 6 0 12M20 1q6 6 0 12"/><circle cx="12" cy="6" r="1.5"/></svg><span>Tuner</span></button>
+              <button type="button" class="deck-tuner local-take" id="take-b" aria-label="Record camera or screen on deck B" title="Record camera or screen on deck B" aria-haspopup="dialog" aria-controls="camera-picker" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><rect x="2" y="3" width="13" height="12" rx="2"/><path d="m15 7 7-4v12l-7-4z"/></svg><span>Camera</span></button>
+            </div>
             <label class="select-file" for="b" title="Choose up to six encodes">Choose<span> files</span> ↑</label>
             <button type="button" class="eject key" id="eject-b" disabled aria-label="Eject Encode tape">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 12h14L10 4Z M3 15h14v2H3Z"/></svg>

@@ -180,16 +180,23 @@ struct ExperimentJob: Sendable {
     }
 }
 
+// Keep the source grant alive while an experiment runs, even if a new
+// recording replaces the reference on the bench.
+protocol ExperimentInput { var url: URL { get } }
+
 @MainActor
 final class ExperimentController {
     private var busy = false
 
-    func start(window: NSWindow, reference: URL? = nil, repeating: Bool = false) {
+    func start(window: NSWindow, reference: (any ExperimentInput)? = nil, repeating: Bool = false) {
         guard !busy, window.attachedSheet == nil else { NSSound.beep(); return }
         busy = true
         Task {
-            defer { busy = false }
-            do { try await configure(window, reference: reference, repeating: repeating) }
+            defer {
+                withExtendedLifetime(reference) {}
+                busy = false
+            }
+            do { try await configure(window, reference: reference?.url, repeating: repeating) }
             catch {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
