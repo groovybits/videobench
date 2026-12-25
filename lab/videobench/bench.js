@@ -9130,14 +9130,28 @@ function mountTapes() {
         if (desktop) desktop.postMessage({op:'forgetDelivery'}).catch(()=>{});
     }
     $('delivery-forget').onclick=forgetDelivery;
+    function deliveryRate(bps) {
+        if (bps>=1e6) return (bps/1e6).toFixed(3)+' Mb/s';
+        if (bps>=1000) return (bps/1000).toFixed(1)+' kb/s';
+        return Math.round(bps)+' bit/s';
+    }
+    function deliveryRecording(item) {
+        // The packager checks constant picture timing. Use the full video
+        // span and verified continuous file, independent of HLS segments.
+        const [n,d=1]=item.fps.split('/').map(Number);
+        const seconds=item.pictures*d/n;
+        return {fps:n/d,seconds,rate:deliveryRate(item.file.size*8/seconds)};
+    }
     function describeDelivery() {
         const item=deliveries[rendition.selectedIndex];
         if (!item) return;
-        const [n,d=1]=item.fps.split('/').map(Number);
-        const mbps=bps=>(bps/1e6).toFixed(2);
-        $('delivery-stats').textContent='Receipt · '+Number((n/d).toFixed(3))+' fps · '+item.pictures+
-            ' pictures · '+(item.audio?'AAC':'Video only')+' · HLS '+mbps(item.average_bandwidth)+
-            ' Mb/s average · '+mbps(item.bandwidth)+' Mb/s peak';
+        const {fps,seconds,rate}=deliveryRecording(item);
+        $('delivery-stats').replaceChildren(
+            Number(fps.toFixed(3))+' fps · '+item.pictures+' pictures · '+(item.audio?'AAC':'Video only'),
+            document.createElement('br'),
+            'TS file avg '+rate+' over '+Number(seconds.toFixed(3))+' s of video',
+            document.createElement('br'),
+            'HLS avg '+deliveryRate(item.average_bandwidth)+' · HLS peak '+deliveryRate(item.bandwidth));
     }
     rendition.onchange=describeDelivery;
     const deliveryFiles=$('delivery-files'), deliveryFolder=$('delivery-folder');
@@ -9164,7 +9178,7 @@ function mountTapes() {
                 deliveries=rows;
                 for (const row of rows) {
                     const size=row.width+'×'+row.height;
-                    rendition.add(new Option(row.id+' · '+size+' · '+(row.average_bandwidth/1e6).toFixed(2)+' Mb/s',row.id));
+                    rendition.add(new Option(row.id+' · '+size+' · TS avg '+deliveryRecording(row).rate,row.id));
                 }
                 describeDelivery();
                 $('delivery-badge').textContent=rows.length===1?'1 recording':rows.length+' recordings';

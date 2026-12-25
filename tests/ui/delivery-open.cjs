@@ -22,6 +22,7 @@ function delivery(fixture) {
 require('./browser.cjs')(async({p,fixture,click,done,requests})=>{
     const q=id=>p.locator('#'+id);
     const files=delivery(fixture), picker=q('delivery-files'), choice=q('delivery-select');
+    const receipt=JSON.parse(files[0].buffer);
     async function openShelf() {
         await done();
         await click('show-tapes');
@@ -31,6 +32,16 @@ require('./browser.cjs')(async({p,fixture,click,done,requests})=>{
     }
     async function load(side,id) {
         await choice.selectOption(id);
+        const row=receipt.variants.find(v=>v.id===id);
+        const bytes=files.find(f=>f.name===row.transport).buffer.length;
+        const kbps=bps=>(bps/1000).toFixed(1)+' kb/s';
+        const avg=kbps(bytes*8/3); // Known three-second recording, including TS overhead.
+        assert.equal(await choice.locator('option:checked').textContent(),id+' · 320×180 · TS avg '+avg);
+        const stats=await q('delivery-stats').textContent();
+        assert(await q('delivery-ready').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        assert.equal(await q('delivery-stats').getAttribute('aria-live'),'polite');
+        assert(stats.includes('TS file avg '+avg+' over 3 s of video'),stats);
+        assert(stats.includes('HLS avg '+kbps(row.average_bandwidth)+' · HLS peak '+kbps(row.bandwidth)),stats);
         await click('delivery-'+side);
         await q('tape-window').waitFor({state:'hidden'});
         await q('name-'+side).filter({hasText:id+'.ts'}).waitFor({state:'attached'});

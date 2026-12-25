@@ -4,14 +4,14 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.13](CHANGELOG.md#videobench-0713--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Review a camera recording after tapping Stop and load it on either deck. The packaged suite stays at 0.7.0.
+**[VideoBench 0.7.14](CHANGELOG.md#videobench-0714--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Compare the TS recording rate with the HLS average and peak in TapeDeck. The packaged suite stays at 0.7.0.
 
 ## What remains for 0.8.0
 
-1. Verify the sharing workflow end to end with a saved comparison and a separate recipient. Keep access to media and results distinct. The [offline access check](tests/sharing/check_minio_access.py) covers a generated chart in disposable storage.
+1. Finish the sharing checks for storage links and expiration. A [simulated recipient](tests/sharing/reopen-comparison.cjs) can reopen a comparison with separate access to the recordings. The [offline access check](tests/sharing/check_minio_access.py) covers a generated chart in disposable storage.
 2. Verify rate review alongside the delivery checks. Keep repeated pictures out of quality averages.
 3. Align encoder choices across the player, command line and workers. Check the selected program and review more outputs on B.
-4. Test adaptive playback through quality changes. The worker now packages H.264 and optional AAC as HLS and continuous MPEG-TS. Verify clock continuity, accessibility services, languages, captions, teletext and cues across the full program path.
+4. Extend [adaptive playback checks](tests/queue/adaptive_switch.py) to the full program path. The worker preserves AAC language and the [caption test](tests/queue/caption_roundtrip.py) checks timing on a matching frame clock. Check timing after rate changes and account for separate subtitles, teletext, splice cues and metadata.
 5. Add more test recordings, validate files and streaming packages, and verify the four projects together.
 
 [Follow the public plan](https://ensomnia.net/lab/roadmap/#now-070) · [Check the encoding controls](ENCODER-PLAN.md)
@@ -103,6 +103,10 @@ Choose one tape for sound and either tape for captions or teletext in [Annotated
 ### VideoBench 0.7.13 · Use a camera recording
 
 Tuner checks WebM timing even when the browser defers the first frame. Tap **Stop** and choose **Use recording** for the selected deck. If the preview fails, retry or save the clip locally.
+
+### VideoBench 0.7.14 · Recording and streaming rates
+
+Select **TapeDeck → Open delivery**. The list shows the TS file average. Below it, compare that rate with the HLS segment average and peak. Packaging overhead can make those rates differ even when the encoded pictures match.
 
 <a id="available-now"></a>
 
