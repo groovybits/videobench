@@ -675,6 +675,25 @@ export function programAudioTrack(audio,clock) {
         videoSpan:clock.ticks,runs:[sizes.length,1024]};
 }
 
+// A TS can play in a media element but stall Web Audio when connected to
+// a worklet. Give the same meter a local AAC copy on the selected picture
+// clock. Unsupported programs retain the browser's original playback path.
+export async function transportAudioPreview({file,program,pid},{originUs,duration},signal) {
+    const ticks=Math.round(duration*1e6);
+    if (!Number.isSafeInteger(originUs) || !Number.isSafeInteger(ticks) || ticks<1 || ticks>300000000) return file;
+    const clock={hz:1000000,ticks,originUs};
+    const {readTransportAAC}=await import('./transport-picture.js?v=studio056');
+    try {
+        const aac=await readTransportAAC(file,program,pid,signal);
+        const track=programAudioTrack(aac,clock);
+        return mux({},clock,null,null,null,0,track);
+    } catch (error) {
+        signal?.throwIfAborted();
+        if (error.name==='TransportAudioError' || error instanceof RangeError) return file;
+        throw error;
+    }
+}
+
 // One chunk per track. Video is in presentation order. Keep the movie
 // timescale for AAC edits and the original video timebase for every picture.
 function mux({width,height,bitrate,container}, {hz,ticks,deltas,range709,hlg}, description, samples, keys, size, audio) {
@@ -712,6 +731,10 @@ function mux({width,height,bitrate,container}, {hz,ticks,deltas,range709,hlg}, d
     }
     const dataHandler=mov?handler('url ','Data'):zero(0);
     const dinf = box('dinf', full('dref', 0, words(1), full('url ',1)));
+    if (samples===null) {
+        const moov=box('moov',mvhd,sound(audio));
+        return new Blob([ftyp,words(8+audio.bytes.length),text('mdat'),audio.bytes,moov],{type:'audio/mp4'});
+    }
     const colr = range709 === null ? zero(0) :
         box('colr', text('nclx'), u16(hlg ? 9 : 1), u16(hlg ? 18 : 1), u16(hlg ? 9 : 1), Uint8Array.of(range709 ? 128 : 0));
     const avc = box('avc1', zero(6), u16(1), zero(16), u16(width), u16(height), words(72 << 16,72 << 16,0),

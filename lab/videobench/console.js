@@ -530,7 +530,7 @@ function handoffCard(panel,result,points,sound,seek) {
     confirm.addEventListener('change',refresh);
 }
 
-export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audioChanged,ratesChanged}) {
+export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audioChanged,ratesChanged,transportProgram}) {
     const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap});
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
@@ -686,6 +686,10 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
             const out=add(card,'div');
             const start=result.starts[side]/1e6;
             const info=result.metadata[i];
+            // An isolated picture stream must never borrow a soundtrack from
+            // the original multiplex. Keep the exact selection with this run.
+            const program=info.ts && transportProgram?.(side);
+            const copyAAC=program?.file===file && document.createElement('audio').canPlayType('audio/mp4; codecs="mp4a.40.2"');
             const requested=!info.remote && Number.isFinite(info.analysisDuration) && info.analysisDuration>0
                 ? info.analysisDuration : 4;
             const duration=Math.min(requested,info.duration-start);
@@ -714,8 +718,15 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
                             hint.textContent='Measuring '+elapsed.toFixed(1)+' / '+total.toFixed(1)+' s…';
                         }
                     };
-                    const data=await analyzeAudio(file,{start,duration,signal:controller.signal,progress,
-                        context:automatic===true ? audioContext : null});
+                    let input=file;
+                    if (copyAAC) {
+                        // Activate in the manual gesture, before parsing the TS.
+                        if (automatic!==true) prepareAudio();
+                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio072');
+                        input=await transportAudioPreview(program,info,controller.signal);
+                    }
+                    const data=await analyzeAudio(input,{start,duration,signal:controller.signal,progress,
+                        context:automatic===true || copyAAC ? audioContext : null});
                     if (task!==controller) return;
                     tracks[i]=data;
                     driftByTracks.delete(tracks);
@@ -728,6 +739,7 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,audio
                         +(replacing?' Previous levels kept.':'');
                 } finally {
                     if (task===controller) {
+                        if (copyAAC && automatic!==true) releaseAudio();
                         task=null;
                         for (const b of buttons) b.disabled=false;
                         button.textContent='Measure '+letter(i);

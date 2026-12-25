@@ -286,6 +286,7 @@ function seekTime(side,timeUs) {
     return true;
 }
 const desk = mountConsole({seekTime, files, saveRows, stop: () => player.stop(),
+    transportProgram:side=>recordings[side]?.selection,
     ratesChanged:text=>reportLine('report-rates',text,'streams'),
     audioChanged:automatic=>{
         player.refreshLevels();

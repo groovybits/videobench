@@ -24,13 +24,7 @@ require('./local-player.cjs')(async page=>{
         assert(await q('ts-captions').evaluate(panel=>panel.open && panel.scrollWidth<=panel.clientWidth+1));
         assert(await q('ts-view').evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1));
     };
-    // Keep the optional, real-time audio scan out of the headless WebKit
-    // picture test. Its audio context can stall during a rapid deck change.
-    if (process.env.VIDEOBENCH_WEBKIT==='1') {
-        await click('options-open');
-        await q('auto-audio').uncheck();
-        await click('options-close');
-    }
+    assert(await q('auto-audio').isChecked());
     await shelf();
     assert.deepEqual(await modules(),[]);
     await click('demo-run');
@@ -53,6 +47,13 @@ require('./local-player.cjs')(async page=>{
     await q('compare').click();
     await page.waitForFunction(()=>!document.querySelector('#show-tapes').disabled,null,{timeout:45000});
     assert.equal(await text('count'),'240',await text('status'));
+    // Both eight-second tracks pass through the real-time silent worklet.
+    await q('report-sound').filter({hasText:'Audio measured · A + B'}).waitFor({state:'attached',timeout:35000});
+    for (const side of [0,1]) {
+        const values=await q('audio-panel').locator('.side-'+side+' .readings dd').allTextContents();
+        const peak=parseFloat(values[0]), seconds=parseFloat(values.at(-1));
+        assert(peak>-24 && peak<-20 && seconds>=7.88 && seconds<=8,values.join(' / '));
+    }
     await click('tab-ts');
     await click('ts-inspect');
     assert.match(await text('ts-cc-status'),/\+500 ms/);
@@ -95,5 +96,5 @@ require('./local-player.cjs')(async page=>{
     await click('ts-inspect');
     await verified(240);
     assert.deepEqual(downloaded,[]);
-    console.log('PASS verified caption tests, +500 ms on CC1 and 708 S1, 240 compared, sequence gap and recovery.');
+    console.log('PASS verified caption tests, +500 ms on CC1 and 708 S1, 240 compared, both tones measured, sequence gap and recovery.');
 },'empty');
