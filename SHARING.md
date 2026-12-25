@@ -8,7 +8,7 @@ For motion, choose **Report → Annotated MP4** while the comparison is open. Fo
 
 1. Choose **A/B wipe** and move the divider, or pick a single deck or the amplified difference. A missing picture in a single-deck copy displays a slate. Wipe and difference can show either deck at a gap.
 2. Select a wide, square or vertical video. **Fit** keeps the entire preview. **Center crop** fills the picture area and may cut off detail.
-3. To show one moment, pause there in the player, then enable **Start at the current picture** and set a time limit. Uncheck **Include quality scores** for timing and picture numbers alone. Check the first picture and the length.
+3. To show one moment, pause there in the player, then enable **Start at the current picture** and set a time limit. Uncheck **Include available scores** for timing and picture numbers alone. Check the first picture and the length.
 4. Choose **Make review copy → Save MP4**. Watch the local file before sharing it. The silent preview includes no caption track. Clocks for both tapes and unscored gaps remain visible. The export uses H.264 in supported browsers and is limited to 2 minutes, 3,600 pictures and 64 MiB.
 
 ## Make a post from a comparison
