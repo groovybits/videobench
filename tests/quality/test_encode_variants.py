@@ -43,10 +43,20 @@ class Variants(unittest.TestCase):
         duration = AVC['source_packet_duration']
         picture = dict(time_base='1/24000', r_frame_rate='24000/1001',
                        window_pts_us=[0, 41708, 83417], window_duration_us=125125)
+        resample = AVC['resample_filter']
+        picture.update(window_pictures=3, window_tick_step=1001)
+        self.assertEqual(resample('24000/1001', picture), '')
+        self.assertEqual(resample('24', picture), 'fps=fps=24:round=near')
+        self.assertEqual(resample('24', dict(picture, r_frame_rate='0/0')), 'fps=fps=24:round=near')
+        shifted = dict(time_base='1/1000000', r_frame_rate='25/1', window_pictures=3,
+                       window_pts_us=[0, 40001, 80000], window_duration_us=120000)
+        self.assertEqual(resample('25', shifted), 'fps=fps=25:round=near')
         self.assertEqual(duration(picture), ['-bsf:v', 'setts=pts=PTS:dts=DTS:duration=1001'])
         for change in [dict(time_base='1/600'), dict(window_duration_us=100000),
                        dict(window_pts_us=[0, 83417]), dict(window_pts_us=[0, 40000, 83417])]:
-            self.assertEqual(duration(dict(picture, **change)), [])
+            altered = dict(picture, window_pictures=len(change.get('window_pts_us', picture['window_pts_us'])), **change)
+            self.assertEqual(duration(altered), [])
+            self.assertEqual(resample('24000/1001', altered), 'fps=fps=24000/1001:round=near')
 
     def test_six_preserve_clocks_and_strip_metadata(self):
         out = self.root / 'suite'
