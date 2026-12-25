@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.7.13 · Perception Studio 0.7.0
+
+- In **Tuner**, tap **Stop**, then **Use recording on A** or **Use recording on B**. A WebM recording can now become available even when the browser waits for playback before showing the first frame. If the preview fails, retry or save the clip. Your current tape stays in place until you load the recording.
+
 ## VideoBench 0.7.12 · Perception Studio 0.7.0
 
 - In **TapeDeck → Open delivery**, choose a worker receipt and up to six transport streams. Check the sizes and bitrates, then load one rendition on either deck. A failed file check leaves the loaded pair intact.
