@@ -4,7 +4,19 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.4](CHANGELOG.md#videobench-074--perception-studio-070)** · Read captions and teletext from either recording in **MPEG-TS**. Record a copy from A to B and compare bitrates in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
+**[VideoBench 0.7.7](CHANGELOG.md#videobench-077--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Compare caption services and track rates or choose from 13 Test Signals. The packaged suite stays at 0.7.0.
+
+## What remains for 0.8.0
+
+1. Check exactly what a shared link, chart or draft contains. Verify access, expiration and revocation with disposable storage before adding guided social exports.
+2. Integrate optional frame rate mapping. Distinguish reused pictures from gaps and show how reuse affects scoring.
+3. Check device changes and stopped captures. Align encoder choices across the player, command line and workers. Review more output formats on B.
+4. Follow one program from MPEG-TS through adaptive HLS and back. Check timing, audio, captions, teletext and cues through quality changes.
+5. Add more test recordings, validate files and streaming packages, and verify the four projects together.
+
+[Follow the public plan](https://ensomnia.net/lab/roadmap/#now-070) · [Check the encoding controls](ENCODER-PLAN.md)
+
+**Try it now.** Record a copy from A to B and compare bitrates in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
 
 ## Road to 1.0.0
 
@@ -14,37 +26,19 @@ Start from each of the four GitHub project pages. A new reader should be able to
 
 ### Downloads on the Labs homepage
 
-Put **Downloads** on the [Labs homepage](https://ensomnia.net/lab/) with a one-click browser launch, clearly labeled source archives and installation steps. Make the Mac app easy to get from a second computer. Publish a signed, notarized universal app with its version, minimum macOS, file size and SHA-256. Check the download and first launch on a clean install. Keep the current browser option visible while the iPhone and iPad app is in development.
+The [Downloads section](https://ensomnia.net/lab/#downloads) provides the browser player, source archives and installation steps. Make the Mac app easy to get from a second computer. Publish a signed, notarized universal app with its version, minimum macOS, file size and SHA-256. Check the download and first launch on a clean install. Keep the current browser option visible while the iPhone and iPad app is in development.
 
 ### iPhone and iPad pilot at 1.0.0
 
 Build on the [existing iOS target](desktop/ios/README.md) and shared player. Start with a simulator build, local file import, comparison, a tape that survives relaunch and a shareable export. Check the on-device writer when available and keep measurements usable without it. Show the browser route on [Downloads](https://ensomnia.net/lab/#downloads) until a tested app is available. Decide TestFlight access, App Store publication and Android distribution separately.
 
-### VideoBench 0.7.4 · Captions on both tapes
-
-Load one or two local transport streams. Open **MPEG-TS → Closed captions & teletext** to compare the selected services. Follow the text on a picture or choose a transcript line to inspect the timing. Try **Test Signals → Captions → Teletext** to see the delay, interruption and recovery.
-
-**Next in 0.8.0** · Check what survives delivery, add camera and screen inputs, review exports and complete the first sharing security review.
-
-### VideoBench 0.7.3 · Read both tapes at a glance
-
-Check resolution, frame rate, codec and bitrate on A and B. Select the strip under either tape for track details. Changing the program or encode updates that tape. The browser can [record H.264 in MOV or MP4](ENCODER-PLAN.md#delivery-editor) and check the copy before replacing B. Open **Test Signals** for a caption delay or a damaged caption sequence.
-
-**Next in 0.8.0** · Extend those readouts to more recording formats. Keep nominal, average and decoded frame rates distinct. Give packaged exports a playable rendition for B. Continue with direct caption and teletext review on recordings, camera and screen capture, and the sharing review.
-
-### VideoBench 0.7.2 · Player update
-
-Choose **Record A → B** or **Replace B** from a preset or [Advanced settings](ENCODER-PLAN.md#delivery-editor). **Analyze on load** starts the comparison when the copy is ready. [Compare bitrates](ANALYZERS.md#compare-bitrates) by file, track or transport PID. This player update keeps the [0.7.0 suite versions](suite.json).
-
-### VideoBench 0.7.1 · Player update
-
-Play one or both tapes, inspect either deck and read offline quality in the same report. Turn on **Stats** to check each picture or create a separate annotated review. See the [player changes and limits](CHANGELOG.md#videobench-071--perception-studio-070).
+## Release history · 0.7
 
 ### Perception Studio 0.7.0 · Released
 
-[Install the suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.7.0) with Mac build 23.0 or use the browser player.
+[Install the suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.7.0) from the source archive, which includes Mac build 23.0 source, or use the current browser player.
 
-**Goal** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
+**Recovery workflow** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
 
 **Try the workflow** · [Reopen audio](tools/QUEUE-TAPE.md#reopen-saved-audio), [compare saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) and [check a replay](tools/QUEUE-TAPE.md#check-a-replay). Include a restored source tape, its reviewed program copy and both queue renditions.
 
@@ -54,9 +48,39 @@ Play one or both tapes, inspect either deck and read offline quality in the same
 4. **Restore the library somewhere new.** Run two variants on two workers, interrupt one and resume it. Restore both reviews in an empty library. Verify media identity, selected programs, ratings and separate broadcast, live, catch-up and on-demand decisions.
 5. **Verify and publish 0.7.0.** Repeat that workflow on the web, Mac and command line. Check the container builds, downloads, Homebrew packages and Rust crates against one release manifest. Publish the four projects together and verify the live pages.
 
-**Next** · Check frame correspondence on fixed maps, then work on adaptive delivery in 0.8.0. The full [encoding plan](ENCODER-PLAN.md) covers options by topic.
+### VideoBench 0.7.1 · Player update
 
-### Available now
+Play one or both tapes, inspect either deck and read offline quality in the same report. Turn on **Stats** to check each picture or create a separate annotated review. See the [player changes and limits](CHANGELOG.md#videobench-071--perception-studio-070).
+
+### VideoBench 0.7.2 · Player update
+
+Choose **Record A → B** or **Replace B** from a preset or [Advanced settings](ENCODER-PLAN.md#delivery-editor). **Analyze on load** starts the comparison when the copy is ready. [Compare bitrates](ANALYZERS.md#compare-bitrates) by file, track or transport PID. This player update keeps the [0.7.0 suite versions](suite.json).
+
+### VideoBench 0.7.3 · Read both tapes at a glance
+
+Check resolution, frame rate, codec and bitrate on A and B. Select the strip under either tape for track details. Changing the program or encode updates that tape. The browser can [record H.264 in MOV or MP4](ENCODER-PLAN.md#delivery-editor) and check the copy before replacing B. Open **Test Signals** for a caption delay or a damaged caption sequence.
+
+### VideoBench 0.7.4 · Captions on both tapes
+
+Load one or two local transport streams. Open **MPEG-TS → Closed captions & teletext** to compare the selected services. Follow the text on a picture or choose a transcript line to inspect the timing. Try **Test Signals → Captions → Teletext** to see the delay, interruption and recovery.
+
+### VideoBench 0.7.5 · Browser capture and frame rates
+
+Choose **Tuner** on either deck to record a camera or shared screen where supported. Compare frame rates in **Report**. Separate tabs in **MPEG-TS** group programs, PIDs, rates, timing, arrival intervals and captions.
+
+### VideoBench 0.7.6 · Mac camera and caption timing
+
+Mac build 23.6 adds camera capture with an optional microphone. The caption test signals carry explicit limited-range BT.709 SDR tags. Use the flash test to check a half-second delay on B.
+
+### VideoBench 0.7.7 · Track rates and delivery checks
+
+Open **Service check** below the transcript to compare wording, clears and missing services. The controls stay in place between cues. Check a [local TS export or a continuous HLS rendition](transport/CAPTION-DELIVERY.md). Compare measured Matroska and WebM track rates separately from tagged bitrates.
+
+Mac build 23.7 can review one supported HLS rendition on B or record an 8-bit AV1 MP4. When playback requires an H.264 copy, TapeDeck and VMAF keep the AV1 original.
+
+<a id="available-now"></a>
+
+### Earlier player updates
 
 **0.6.16** reopens unscored gaps and shows which H.264 settings can be checked against a finished file. Mac, CLI and worker runs of one generated test excerpt matched on all 24 decoded pictures and timestamps.
 
@@ -99,6 +123,8 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 
 ### Frame alignment after 0.7.0
 
+The optional file rate map has merged in [FrameAlign](https://github.com/groovybits/framealign/pull/7) and the [FFmpeg filter](https://github.com/groovybits/ffmpeg-phalign/pull/4). The released player still uses one-to-one matching.
+
 When two recordings drift apart, find the first picture where their timing changes. Compare shifts in both directions and look ahead across a sequence. If a still picture repeats, use the pictures on either side to decide whether the timing held, an edit moved the next scene or a frame-rate conversion used a picture twice. Keep genuine gaps visible. A plausible pair stays separate from the verified score.
 
 Check both the standalone matcher and the FFmpeg filter against known picture IDs. Report missed, incorrect and lost pairs separately. The 100% goal applies to these mapped comparisons. It does not promise that every repeated picture in an arbitrary recording has a uniquely identifiable partner.
@@ -114,25 +140,25 @@ In **Record**, start with **Smaller file**, **Balanced** or **Fine detail**. Ope
 
 ### Test Signals library in 0.8.0
 
-Choose a test tape and run an experiment without bringing a file. Each tape will have a thumbnail, a short description of what to watch or listen for, and a starting recipe. Load the master on A, make a copy on B, then compare the pictures and sound. Save the recipe, ratings and results in TapeDeck.
+Choose one of [13 Test Signals](https://ensomnia.net/lab/videobench/#signals) and try an experiment without bringing a file. Filter by Picture, Timing or MPEG-TS. Try Sails, Night, News, River or Avocets and open **Source and experiment** for viewing tips. Load the master on A, make a copy on B, then compare the pictures and sound. Save the recipe, ratings and results in TapeDeck.
 
 - **Real scenes** will cover fast sports and camera motion, faces, dialogue, water, foliage, dark scenes, grain and fine texture. Use only material with verified public-domain status for both picture and sound. Include the creator, source and rights record with every item.
 - **Generated tests** will include animation and line art, scrolling text, gradients, flashing sync marks, color bars, clocks, channel identification, quiet passages and deliberate audio offsets.
 - **Broadcast and streaming** examples will include progressive and interlaced pictures, multiple frame rates and bit depths, SPTS, MPTS and adaptive HLS. Include captions, cue points and documented timing faults so operators can compare their findings against known events.
 
-Keep a small starter set available immediately. Show size, duration, format and resolution before downloading larger examples on demand. Let users filter by problem or format. Keep this practice library separate from the fixed accuracy tests.
+Keep the starter set available immediately. Show size, duration, format and resolution before downloading larger examples on demand. Let users filter by problem or format. Keep this practice library separate from the fixed accuracy tests.
 
 ### Camera and screen inputs in 0.8.0
 
-**Browser preview on this branch** · Open **Tuner** on A or B. Pick a camera, window, tab or screen where the browser supports it. For sound, select the microphone or shared audio before **Start preview**. Give the browser permission, check the picture, then press **Record**. Press **Stop** to release the input and review the clip. **Save clip** keeps a local copy. **Load on A** or **Load on B** replaces that tape. Cancel keeps the previous tape.
+**Available in supported browsers since 0.7.5** · Open **Tuner** on A or B. Pick a camera, window, tab or screen where the browser supports it. For sound, select the microphone or shared audio before **Start preview**. Give the browser permission, check the picture, then press **Record**. Press **Stop** to release the input and review the clip. **Save clip** keeps a local copy. **Load on A** or **Load on B** replaces that tape. Cancel keeps the previous tape.
 
-Use a secure origin. The recorder uses memory and stops near 256 MiB. The browser chooses a supported recording format. Playback and comparison depend on local decoding. A playable recording may still require a conversion before VMAF. Native Mac and phone capture remain separate work.
+Use a secure origin. The recorder uses memory and stops near 256 MiB. The browser chooses a supported recording format. Playback and comparison depend on local decoding. A playable recording may still require a conversion before VMAF. On Mac, use **Camera** for a local recording. The native phone app remains planned.
 
 ### Captions and teletext in 0.8.0
 
 **Available in VideoBench 0.7.4** · Choose a program on each recording and select [CC1–CC4](transport/CAPTIONS.md), a [supported digital service](transport/DIGITAL.md) or a DVB teletext page. See [how to review text](ANALYZERS.md#closed-captions-and-teletext). The separate transport report remains available under **Streams**.
 
-**Next in 0.8.0** · Verify each selected service through TS and HLS conversions. Identify preserved, converted and lost text. Keep text out of shared reports and burned-in reviews unless deliberately included.
+**Next in 0.8.0** · Verify each selected service through adaptive HLS rendition changes and the return to TS. Identify preserved, converted and lost text. Keep text out of shared reports and burned-in reviews unless deliberately included.
 
 ### Sharing a comparison in 0.8.0
 
