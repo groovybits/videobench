@@ -6,14 +6,14 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=beta10';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
-import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0611';
+import { transport, deckSignals, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio071';
 import { mountPreview, prepareActivity } from './preview.js?v=studio070';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
-import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio070';
+import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio071';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio070';
 import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio070';
-import { mountVmaf } from './quality.js?v=studio0612';
+import { mountVmaf } from './quality.js?v=studio071';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -251,7 +251,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio0612');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio071');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -453,6 +453,9 @@ function reset(message, help = '') {
     ratings.hide();
     completed = null;
     result = null;
+    resetReviewCopy();
+    show('share-report',false);
+    refreshStats();
     clearGapEvidence();
     show('gi-gap',false);
     review=gapStep=hiddenGap=null;
@@ -2995,9 +2998,10 @@ function renderQualityMeans(data) {
     }
     $('quality-technical').hidden=!metrics.childElementCount;
 }
-qualityModel.onchange=()=>renderQualityMeans(vmaf.summary());
+qualityModel.onchange=()=>{ renderQualityMeans(vmaf.summary()); refreshStats(); };
 $('quality-graphs').onclick=()=>openFinding({tab:'vmaf'});
 function reportQuality(data) {
+    if (result) refreshStats();
     renderQualityMeans(data);
     if (data) dismissQuality();
     // The VMAF tab redraws its graph and emits the same summary on every
@@ -3677,7 +3681,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio0612');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio071');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -3739,7 +3743,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
         }
         return image;
     }
-    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio0612',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./engine/quality-worker.js?v=studio071',import.meta.url),{type:'module'});
     async function pull(request) {
         let stop,timer;
         try {
@@ -4274,6 +4278,65 @@ function summarize(sequences, pairs) {
 const psnr = score => score === null ? '—' : score === 0 ? '∞ dB' : (10*Math.log10(255*255 / score)).toFixed(2) + ' dB';
 const time = sample => (sample.timeUs / 1e6).toFixed(3) + ' s';
 const offset = (a,b) => (b.timeUs > a.timeUs ? '+' : '') + ((b.timeUs - a.timeUs)/1000).toFixed(1) + ' ms';
+// Only display measurements for the pictures being reviewed. Neither live
+// monitor labels nor exported labels touch the captured ImageData.
+function reviewInfo(data, step, model) {
+    const pair=step.pair==null?null:data.pairs[step.pair];
+    const frames=step.indices.map((n,i)=>n==null?null:data.sequences[i][n]);
+    const [a,b]=frames;
+    const likely=!pair && a && b && data.copyHints?.get(step.indices[0])?.candidate===step.indices[1];
+    const state=pair?'Pair '+(step.pair+1):!data.pairs.length?'Solo':likely?'Likely pair':'Unpaired';
+    const scores=pair?vmaf.frameScores(a.timeUs,b.timeUs):null;
+    const clocks=frames.map((frame,i)=>{
+        const side='AB'[i];
+        if (!frame) return side+' —';
+        const source=frame.origin?.sourceIndex;
+        const index=Number.isInteger(source)?'frame '+(source+1)+(frame.origin.field?' '+frame.origin.field:''):
+            'p'+(step.indices[i]+1);
+        return side+' '+index+'  '+counter(frame);
+    });
+    const lines=[clocks.join('    ')];
+    if (!pair) lines.push(state+(a && b && !likely?' · By order':'')+' · Unscored');
+    else {
+        lines.push(state+' · Δ '+offset(a,b)+' · RGB '+psnr(pair.mse));
+        if (scores) {
+            const m=scores.metrics, primary=model==='v1'?'v1':'NEG';
+            const value=key=>m[key]??'—';
+            lines.push('VMAF '+primary+' '+value(model)+' · SSIM '+value('float_ssim')+(scores.hlg?' · HLG signal':''));
+            lines.push('PSNR Y/Cb/Cr dB '+['psnr_y','psnr_cb','psnr_cr'].map(value).join('/'));
+            lines.push('Scored frames A '+(scores.reference+1)+' / B '+(scores.candidate+1));
+            lines.push('NEG '+value('neg')+' · v1 '+value('v1')+' · Legacy '+value('legacy'));
+            if (m.cambi!=null) lines.push('CAMBI A '+value('cambi_source')+' · B '+value('cambi')+' · Added '+value('cambi_full_reference'));
+        } else lines.push('No linked file score');
+    }
+    return {lines,frames,paired:!!pair};
+}
+function currentStep() {
+    if (gapStep) return gapStep;
+    if (!result.pairs.length) return result.positions && {indices:result.positions.map((n,i)=>i===result.side?n:null)};
+    const pair=result.pairs[picturePosition];
+    return pair && {indices:[pair.reference,pair.candidate],pair:picturePosition};
+}
+function refreshStats() {
+    const available=!!result && !movie;
+    show('show-stats',available);
+    const step=available && $('show-stats').getAttribute('aria-pressed')==='true' && currentStep();
+    show('frame-stats',!!step);
+    if (!step) return;
+    const {lines}=reviewInfo(result,step,qualityModel.value);
+    const panel=$('frame-stats');
+    panel.classList.toggle('unverified',step.pair==null);
+    for (const [i,el] of Array.from(panel.children).entries()) {
+        el.hidden=!lines[i];
+        el.textContent=lines[i]||'';
+    }
+    panel.setAttribute('aria-label',lines.join('. '));
+}
+$('show-stats').onclick=()=>{
+    const button=$('show-stats');
+    button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+    refreshStats();
+};
 function wipe() {
     if (movie) return movie.render(player.view(), Number($('split').value));
     if (!result?.pairs.length) return;
@@ -4283,16 +4346,8 @@ function wipe() {
     const pair = pairs[Number($('timeline').value) - 1];
     const [i,j]=gapStep?.indices ?? [pair.reference,pair.candidate];
     const left=a[i]?.image,right=b[j]?.image;
-    const selected=player.view();
-    const view=!left?'b':!right?'a':gapStep && selected==='delta'?'wipe':selected;
+    const view=paintPreview(panel,left,right,player.view(),ratio,!gapStep);
     show('wipe',view==='wipe');
-    if(view!=='wipe'){
-        panel.putImageData(view==='delta'?deltaImage(left,right):view==='a'?left:right,0,0);
-        return;
-    }
-    const x = Math.round(left.width * ratio / 100);
-    panel.putImageData(right, 0, 0);
-    if (x) panel.putImageData(left, 0, 0, 0, 0, x, left.height);
 }
 // Coverage changes only when a comparison finishes. Cache a separate
 // background per deck, then paint just the current cursor on each visit.
@@ -4352,6 +4407,7 @@ function updateFieldTrace() {
 $('bay-cadence').addEventListener('benchactive',updateFieldTrace);
 function updateInstruments(pos) {
     picturePosition=pos;
+    refreshStats();
     meter.update(pos);
     updateFieldTrace();
     if (!$('bay-picture').hidden) signals.update(pos);
@@ -4481,6 +4537,7 @@ function reviewVisit(index,focus,recalling=false) {
     vmaf.track(frames[0]?.timeUs??null,frames[1]?.timeUs??null,false);
     viewer.track(frames[0]?.timeUs??null,frames[1]?.timeUs??null,false);
     player.draw(...frames,null,pos,true);
+    refreshStats();
     wipe();
 }
 function visit(index) {
@@ -4537,6 +4594,7 @@ function captureNotes(metadata, skipped, identical) {
 
 function present(demo, skipped = [false, false], truncated = [false, false], seek = false, identical = false, partial = [false, false]) {
     const {sequences, pairs, gaps, mean} = result;
+    show('share-report',!!pairs.length);
     result.skipped = skipped;
     result.truncated = truncated;
     result.seek = seek;
@@ -4634,7 +4692,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         $('gaps').append(item);
     }
     show('results', true);
-    $('download').disabled = $('share-report').hidden = !pairs.length;
+    $('download').disabled = !pairs.length;
     const afterGap = demo ? pairs.findIndex(p => p.reference >= 10) : 0;
     signals.show(result, i => { player.stop(); visit(i); });
     visit(afterGap);
@@ -5175,6 +5233,139 @@ function feedback(message) {
     receipt.textContent=message;
     clearReceipt=setTimeout(()=>{receipt.hidden=true;},2800);
 }
+// Review exports always keep unresolved pictures. They use the same clock
+// as Show gaps regardless of the operator's playback speed or loop state.
+function reviewWindow(data,start) {
+    const {steps,matched}=review||reviewSteps(data);
+    const from=start?(gapStep?steps.indexOf(gapStep):matched[picturePosition]):0;
+    const limit=steps[from].elapsed+120000000;
+    let end=from+1;
+    while (end<steps.length && end-from<3600 && steps[end].elapsed<limit) end++;
+    const last=steps[end-1].elapsed;
+    const tail=end>1 ? last-steps[end-2].elapsed : 125000;
+    const endUs=Math.min(limit,steps[end]?.elapsed??(last+tail));
+    const events=steps.slice(from,end).map(step=>({timeUs:step.elapsed,step}));
+    return {events,endUs,more:end<steps.length,estimated:end===steps.length};
+}
+// Do not copy monitor pixels. Compose from the original preview pictures
+// into a separate canvas, leaving wipe, cursor, CSV and scoring untouched.
+function copyPainter(canvas,mode,split,first) {
+    const sample=first.frames.find(Boolean).image;
+    const portrait=sample.height>sample.width;
+    canvas.width=portrait?720:1280;
+    canvas.height=portrait?1280:720;
+    const {width:w,height:h}=canvas, pen=canvas.getContext('2d',{alpha:false});
+    const picture=document.createElement('canvas');
+    picture.width=sample.width; picture.height=sample.height;
+    const source=picture.getContext('2d',{alpha:false});
+    const line=portrait?29:28;
+    const zone=h-line*7-18;
+    const scale=Math.min(w/sample.width,zone/sample.height);
+    const pw=Math.round(sample.width*scale), ph=Math.round(sample.height*scale);
+    const x=Math.floor((w-pw)/2), y=Math.floor((zone-ph)/2);
+    return ({frames:[a,b],lines,paired})=>{
+        pen.fillStyle='#050b0f';pen.fillRect(0,0,w,h);
+        const view=paintPreview(source,a?.image,b?.image,mode,split,paired);
+        const label=view==='wipe'?'A / B WIPE':view==='delta'?'DIFFERENCE':view.toUpperCase();
+        pen.drawImage(picture,x,y,pw,ph);
+        pen.fillStyle='#0b1b23';pen.fillRect(0,zone,w,h-zone);
+        pen.fillStyle=paired?'#94ebce':'#ffc391';pen.fillRect(0,zone,w,3);
+        pen.textBaseline='middle';
+        pen.font='600 '+(portrait?21:24)+'px monospace';
+        const header='VideoBench   PREVIEW   '+label+(lines[4]?'   '+lines[4]:'');
+        [header,...lines.slice(0,4),...lines.slice(5)].forEach((text,i)=>{
+            pen.fillStyle=i===0?'#95ebcf':i===2&&!paired?'#ffbf86':'#f0f7fc';
+            pen.fillText(text,22,zone+line*(i+.5)+9,w-44);
+        });
+    };
+}
+function mountReviewCopy() {
+    const dialog=$('copy-review'), start=$('copy-cursor'), save=$('copy-save'), build=$('copy-build');
+    const canvas=$('copy-screen'), progress=$('copy-progress'), close=$('copy-close');
+    let job, prepared;
+    function clearFile() {
+        if (save.hasAttribute('href')) {
+            const url=save.href;
+            setTimeout(()=>URL.revokeObjectURL(url),30000);
+            save.removeAttribute('href');
+        }
+        save.hidden=true;
+    }
+    function resetCopy() {
+        job?.abort();
+        job=null;
+        prepared=null;
+        clearFile();
+        canvas.width=canvas.height=1;
+        if (dialog.open) dialog.close();
+    }
+    function prepare() {
+        clearFile();
+        progress.hidden=true;
+        build.hidden=false;
+        start.disabled=false;
+        close.textContent='Close';
+        if (!result?.pairs.length || movie) return resetCopy();
+        const {events,endUs,more,estimated}=reviewWindow(result,start.checked);
+        const first=reviewInfo(result,events[0].step,qualityModel.value);
+        const paint=copyPainter(canvas,player.view(),Number($('split').value),first);
+        paint(first);
+        prepared={data:result,events,endUs,paint};
+        display('copy-info',events.length+' pictures · '+((endUs-events[0].timeUs)/1e6).toFixed(3)+' s'+
+            (more?' · Excerpt only':'')+(estimated?' · Final hold estimated':''));
+        build.disabled=!globalThis.VideoEncoder || !globalThis.VideoFrame || !isSecureContext;
+        display('copy-status',build.disabled?'This browser needs secure WebCodecs video encoding. Open this comparison in a compatible browser.':'');
+    }
+    $('copy-open').onclick=()=>{
+        if (task || !result?.pairs.length || movie) return feedback('Finish the comparison before creating a review copy.');
+        player.stop();
+        start.checked=false;
+        prepare();
+        dialog.showModal();
+    };
+    start.onchange=prepare;
+    close.onclick=resetCopy;
+    dialog.oncancel=resetCopy;
+    window.addEventListener('pagehide',resetCopy);
+    build.onclick=async()=>{
+        if (!prepared || job || result!==prepared.data) return;
+        const {data,events,endUs,paint}=prepared;
+        const controller=job=new AbortController(), {signal}=controller;
+        build.disabled=start.disabled=true;
+        close.textContent='Cancel';
+        progress.hidden=false;progress.max=events.length;progress.value=0;
+        display('copy-status','Preparing review pictures…');
+        try {
+            // Freeze the measurement snapshot before scoring can finish in the background.
+            const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value));
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio071');
+            signal.throwIfAborted();
+            const file=await encodeReviewCopy({canvas,events,endUs,signal,draw:i=>paint(pictures[i]),
+                onProgress:(done,total)=>{
+                    if (signal.aborted) return;
+                    progress.value=done;
+                    display('copy-status','Encoding picture '+done+' of '+total);
+                }});
+            if (signal.aborted || result!==data) return;
+            save.href=URL.createObjectURL(file);
+            save.download=file.name;
+            save.hidden=false;
+            build.hidden=true;
+            display('copy-status','Review copy ready · '+(file.size/1048576).toFixed(2)+' MiB');
+        } catch (e) {
+            if (!signal.aborted) display('copy-status','Review copy stopped. '+e.message);
+        } finally {
+            if (job===controller) {
+                job=null;
+                progress.hidden=true;
+                close.textContent='Close';
+                start.disabled=build.disabled=false;
+            }
+        }
+    };
+    return resetCopy;
+}
+const resetReviewCopy=mountReviewCopy();
 function requestDownload(filename,content,type) {
     const link=document.createElement('a');
     try {
@@ -7199,7 +7390,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     movie=new File([bytes],f.name,{type:f.mime,lastModified:f.modified});
                 } else if (!file) {
                     const spec=deliveryQuickCopy(settings);
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio0612');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio071');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
@@ -7659,7 +7850,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     return new File([bytes],f.name,{type:'video/mp4',lastModified:f.modified});
                 });
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio0612');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio071');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;

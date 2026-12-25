@@ -1,0 +1,68 @@
+const assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process');
+const {readFileSync}=require('node:fs');
+require('./local-player.cjs')(async p=>{
+    const q=id=>p.locator('#'+id);
+    p.on('pageerror',e=>console.error(e.message));
+    const stats=()=>q('frame-stats').innerText();
+    const save=async id=>{
+        const [download]=await Promise.all([p.waitForEvent('download'),q(id).click()]);
+        return await download.path();
+    };
+    await require('./test-card.cjs')(p);
+    await q('download').waitFor();
+    const before=readFileSync(await save('download'));
+    await q('rewind').click();
+    assert(await q('frame-stats').isHidden());
+    const pixels=()=>q('image').evaluate(canvas=>canvas.toDataURL());
+    const original=await pixels();
+    await q('show-stats').click();
+    assert.equal(await pixels(),original);
+    assert.match(await stats(),/Pair 1 · Δ .*RGB.*dB/);
+    await q('next').click();
+    assert.match(await stats(),/A p2 .*00:00.125.*B p2 .*00:00.125/);
+    for(const width of [320,390,1280]){
+        await p.setViewportSize({width,height:850});
+        assert(await q('frame-stats').evaluate(n=>{
+            const r=n.getBoundingClientRect(),b=n.parentElement.getBoundingClientRect();
+            return r.left>=b.left && r.right<=b.right && r.bottom<=b.bottom && r.top>=b.top && n.scrollWidth<=n.clientWidth+1;
+        }),'stats bounds '+width);
+        if(process.env.STAT_SHOT) await q('screen').screenshot({path:process.env.STAT_SHOT+width+'.png'});
+    }
+    await q('enlarge').click();
+    await q('monitor-clean').click();
+    assert(await q('frame-stats').isVisible());
+    await p.locator('.review').click();
+    await q('show-gaps').check();
+    await q('gap-next').click();
+    await p.locator('.monitor-close').click();
+    assert.match(await stats(),/A p10 .*B —\nUnpaired · Unscored/);
+    assert.doesNotMatch(await stats(),/VMAF|SSIM|RGB|dB/);
+    await q('tab-report').click();
+    await q('copy-open').click();
+    assert.match(await q('copy-info').innerText(),/24 pictures · 3.000 s/);
+    await q('copy-cursor').check();
+    assert.match(await q('copy-info').innerText(),/15 pictures/);
+    await q('copy-cursor').uncheck();
+    await q('copy-build').click();
+    await p.waitForFunction(()=>!document.getElementById('copy-save').hidden || document.getElementById('copy-status').textContent.includes('stopped'),null,{timeout:40000});
+    assert(await q('copy-save').isVisible(),await q('copy-status').innerText());
+    const file=await save('copy-save');
+    const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams',file]));
+    assert.equal(streams.length,1);
+    assert.equal(streams[0].codec_name,'h264');
+    assert.equal(streams[0].nb_frames,'24');
+    assert.equal(Number(streams[0].duration),3);
+    if(process.env.STAT_SHOT)execFileSync('ffmpeg',['-loglevel','error','-y','-ss','1.125','-i',file,'-frames:v','1',process.env.STAT_SHOT+'gap.png']);
+    await q('copy-close').click();
+    assert.match(await stats(),/Unpaired/);
+    await q('next').click();
+    assert.match(await stats(),/Pair 10 · Δ −?-?125.0 ms/);
+    assert.deepEqual(readFileSync(await save('download')),before);
+    await q('eject-b').click();
+    assert.match(await stats(),/Solo · Unscored/);
+    assert(await q('copy-open').isHidden());
+    await q('eject-a').click();
+    assert(await q('frame-stats').isHidden());
+    console.log('PASS steps, clocks, gaps, expanded controls, unchanged measurements and 24-frame review MP4');
+},'empty');

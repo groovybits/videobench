@@ -616,6 +616,18 @@ function timedFrame(times,us) {
   return left===right ? -1 : left ? lo-1 : lo;
 }
 
+// Both the plots and the review picture require the same two clocks.
+function locateScore(map, rows, current) {
+  const [ta,tb,paired]=current;
+  const [left,right]=map.times_us;
+  const a=timedFrame(left,ta), b=timedFrame(right,tb);
+  const i=rows[a]??-1;
+  if (!paired || ta===null || tb===null || (a>=0 && i<0))
+    return [a,-1,'Preview gap · No score'];
+  if (i<0 || map.pairs[i][1]!==b) return [a,-1,'No matching score for this preview pair'];
+  return [a,i,ta===left[a] && tb===right[b]?'Preview':'Preview · Within 1 µs'];
+}
+
 // The two VMAF plots use reference-frame coordinates, including unpaired
 // pictures. Only an explicit user selection is allowed to drive the player.
 function scoreCursor(entry,plot,link,paint) {
@@ -630,14 +642,7 @@ function scoreCursor(entry,plot,link,paint) {
   function position() {
     const current=link.current(entry);
     if (!current) return null;
-    const [ta,tb,paired]=current;
-    const [left,right]=map.times_us;
-    const a=timedFrame(left,ta), b=timedFrame(right,tb);
-    const i=rows[a]??-1;
-    if (!paired || ta===null || tb===null || (a>=0 && i<0))
-      return [a,-1,'Preview gap · No score'];
-    if (i<0 || map.pairs[i][1]!==b) return [a,-1,'No matching score for this preview pair'];
-    return [a,i,ta===left[a] && tb===right[b]?'Preview':'Preview · Within 1 µs'];
+    return locateScore(map, rows, current);
   }
   function follow() {
     const point=position();
@@ -853,6 +858,20 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     preview=[a,b,paired];
     if (!bay.hidden) overviewCursor?.follow();
     if (view.open) detailCursor?.follow();
+  }
+  const byReference=new WeakMap();
+  function frameScores(a,b) {
+    const entry=cached(), starts=offsets(entry);
+    if (!starts || !Number.isSafeInteger(a) || !Number.isSafeInteger(b)) return null;
+    const {map,series,working}=entry.data;
+    if (!byReference.has(map)) byReference.set(map,scoreRows(map));
+    const [reference,row]=locateScore(map,byReference.get(map),[a-starts[0],b-starts[1],true]);
+    if (row<0) return null;
+    const metrics={};
+    for (const {key,values,precision} of series) {
+      if (Number.isFinite(values[row])) metrics[key]=values[row].toFixed(precision);
+    }
+    return {reference,candidate:map.pairs[row][1],metrics,hlg:working?.diagnostic==='hlg-code-values'};
   }
   function traces() {
     const entry=cached(), starts=offsets(entry);
@@ -1094,7 +1113,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
         const assume709=assume.checked || await demoPair(pair);
         if (!current()) return;
         if(!desktop) {
-          const {scoreBrowser}=await import('./quick-score.js?v=studio0612');
+          const {scoreBrowser}=await import('./quick-score.js?v=studio071');
           if (!current()) return;
           text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);},{assume709,match});
         } else {
@@ -1319,5 +1338,5 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     if(operation?.inline) cancel();
     hideStrip();
   }
-  return {changed,open,runAfterCompare,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline,track,traces};
+  return {changed,open,runAfterCompare,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline,track,traces,frameScores};
 }

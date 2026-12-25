@@ -71,6 +71,17 @@ export function deltaImage(a,b) {
     }
     return image;
 }
+// Keep the monitor and exported review on the same side of a gap.
+// A single available picture always fills the view. A difference requires a pair.
+export function paintPreview(ctx,left,right,mode,split,paired) {
+    const view=!left?'b':!right?'a':!paired && mode==='delta'?'wipe':mode;
+    if (view==='wipe') {
+        const cut=Math.round(left.width*split/100);
+        ctx.putImageData(right,0,0);
+        if (cut) ctx.putImageData(left,0,0,0,0,cut,left.height);
+    } else ctx.putImageData(view==='a'?left:view==='b'?right:deltaImage(left,right),0,0);
+    return view;
+}
 function difference(ctx,frames) {
     const d=deltaImage(frames[0].image,frames[1].image);
     const tmp=document.createElement('canvas');tmp.width=d.width;tmp.height=d.height;
