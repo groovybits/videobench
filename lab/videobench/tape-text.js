@@ -78,6 +78,71 @@ export function compareChanges(a,b) {
     return readings;
 }
 
+// Compare complete scans by service and screen order. Leave timing to
+// compareChanges and keep decoded wording and reader messages out of rows.
+export function compareServices(a,b) {
+    if (![a,b].every(s=>Array.isArray(s?.tracks) && Array.isArray(s.warnings))) return [];
+    function index(scan) {
+        const entries=new Map();
+        for (const t of scan.tracks) {
+            let service;
+            if (t.kind==='teletext' && Number.isInteger(t.page) && t.page>=100 && t.page<=899)
+                service='Page '+t.page;
+            else if (typeof t.id==='string' && t.kind==='608' && /^CC[1-4]$/.test(t.id))
+                service=t.id;
+            else if (typeof t.id==='string' && t.kind==='708' && /^S([1-9]|[1-5][0-9]|6[0-3])$/.test(t.id))
+                service='708 '+t.id;
+            else continue;
+            if (entries.has(service)) {
+                entries.get(service).duplicate=true;
+                continue;
+            }
+            let cues=0, clears=0, interrupted=false;
+            for (const cue of t.cues) {
+                if (cue.issue) interrupted=true;
+                else if (cue.text) cues++;
+                else clears++;
+            }
+            entries.set(service,{track:t,cues,clears,interrupted});
+        }
+        return entries;
+    }
+    function counts(x) {
+        if (!x || x.duplicate) return '—';
+        return x.cues+(x.cues===1?' cue':' cues')+' · '+x.clears+(x.clears===1?' clear':' clears');
+    }
+    function compare(x,y) {
+        const check=note=>['check',note];
+        if (x?.duplicate || y?.duplicate) return check('Multiple tracks share this number.');
+        if (x?.interrupted || y?.interrupted) return check('Text was interrupted.');
+        if (a.warnings.length || b.warnings.length || x?.track.issues.length || y?.track.issues.length)
+            return check('Reader warnings limit comparison.');
+        if (!x) return check(y.cues?'Only seen on B.':'No readable cues on B.');
+        if (!x.cues) return check('No readable cues on A.');
+        if (!y) return ['missing','No service found on B.'];
+        if (!y.cues) return check('No readable cues on B.');
+        if (x.track.language!==y.track.language) return check('Page language changed.');
+        const left=x.track.cues, right=y.track.cues;
+        if (left.length!==right.length) return check('Cue or clear count changed.');
+        for (let i=0;i<left.length;i++) {
+            const u=left[i], v=right[i];
+            if (!!u.text!==!!v.text) return check('Cue and clear order changed.');
+            if (u.text!==v.text) return check('Wording or cue order changed.');
+            if (u.rows.length!==v.rows.length || u.rows.some((r,j)=>{
+                const s=v.rows[j];
+                return r.row!==s.row || r.col!==s.col || r.text!==s.text || r.style!==s.style;
+            })) return check('Layout or style changed.');
+        }
+        return ['same','Same cues and clears.'];
+    }
+    const left=index(a), right=index(b);
+    return Array.from(new Set([...left.keys(),...right.keys()]),service=>{
+        const x=left.get(service), y=right.get(service);
+        const [state,note]=compare(x,y);
+        return {service,a:counts(x),b:counts(y),state,note};
+    });
+}
+
 export function mountTapeText({native,seek,selectProgram,stop}) {
     const root=document.getElementById('tape-text'),jobs={},times=[null,null];
     const show=el('show'), screen=el('overlay');
@@ -201,6 +266,31 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
     el('transcript').ontoggle=transcript;
     root.ontoggle=()=>{rendered=null;paint();};
     show.onchange=()=>{painted=false;paint();};
+    // Only a completed read of each selected program supplies evidence.
+    // Keep this view independent of the playhead and the service pickers.
+    function delivery() {
+        const panel=el('delivery'), body=el('delivery-rows'), status=el('delivery-status');
+        const checks=compareServices(jobs.a,jobs.b);
+        panel.hidden=!checks.length;
+        body.replaceChildren();
+        if (!checks.length) {
+            status.textContent='Service check';
+            panel.removeAttribute('data-check');
+            return;
+        }
+        const count=checks.filter(item=>item.state!=='same').length;
+        status.textContent='Service check · '+(count?count+' to check':checks.length+' consistent');
+        panel.toggleAttribute('data-check',count>0);
+        for (const item of checks) {
+            const row=body.insertRow();
+            row.dataset.state=item.state;
+            const label=document.createElement('th');
+            label.scope='row';
+            label.textContent=item.service;
+            row.append(label);
+            for (const value of [item.a,item.b,item.note]) row.insertCell().textContent=value;
+        }
+    }
     function rebuild() {
         const selected=show.value;
         show.replaceChildren(new Option('Off',''));
@@ -248,6 +338,8 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
         job.worker?.terminate();
         job.worker=null;
         job.tracks=null;
+        job.warnings=null;
+        delivery();
         job.linked=linked && (!job.source.original || job.source.shift!=null);
         el('deck-'+k).removeAttribute('data-issues');
         el('page-'+k).hidden=true;
@@ -298,6 +390,7 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
                 job.end=data.result.end;
                 job.tracks=tracks;
                 job.warnings=warnings;
+                delivery();
                 el('deck-'+k).toggleAttribute('data-issues',!!warnings.length || tracks.some(t=>t.issues.length));
                 if (tracks.length) {
                     for (const t of tracks) service(k).add(new Option(t.kind==='teletext'?
@@ -330,7 +423,11 @@ export function mountTapeText({native,seek,selectProgram,stop}) {
             canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
             el('layout-'+k).open=false;
         }
-        if (!source) return rebuild();
+        if (!source) {
+            delivery();
+            el('delivery').open=false;
+            return rebuild();
+        }
         const {choices}=source;
         jobs[k]={source,demo};
         const picker=program(k);
