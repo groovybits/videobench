@@ -48,6 +48,8 @@ final class StaticServer {
     // eligible as individual sources, but only the keys can select a pair.
     static let demoMasters = [
         "compressed": "master", "gap": "master", "sync": "master", "scale": "master",
+        "express": "express-master", "lanterns": "lanterns-master",
+        "orbit": "orbit-master", "pulse": "pulse-master",
         "lineart": "lineart-master", "shadows": "shadows-master", "crawl": "crawl-master",
         "avocets": "avocets-master", "river": "river-master"
     ]

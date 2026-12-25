@@ -5930,6 +5930,10 @@ $('compare').addEventListener('click', () => run(false));
 // Use literal, lazy imports. A standalone master and the reference for the
 // same pair must always use the same module, including on the Mac.
 const reelMasters = {
+    'express-master':()=>import('./demo-express-master.js'),
+    'lanterns-master':()=>import('./demo-lanterns-master.js'),
+    'orbit-master':()=>import('./demo-orbit-master.js'),
+    'pulse-master':()=>import('./demo-pulse-master.js'),
     master:()=>import('./demo-master.js'),
     'lineart-master':()=>import('./demo-lineart-master.js'),
     'shadows-master':()=>import('./demo-shadows-master.js'),
@@ -5955,6 +5959,23 @@ const reels = {
     card:{group:'timing',source:'Ensomnia Labs · Local test card and oscillator.',
         hint:'Three-second moving test card with a missing sample. Preview and tones only.',
         recipe:'Step through the missing sample with Gaps on, then play only the confirmed pairs.'},
+    express:{group:'timing',master:'express-master',load:()=>import('./demo-express.js'),
+        image:new URL('./signal-express.webp',import.meta.url),source:studioSource,size:'820 kB',rate:'24 → 30',
+        hint:'B repeats 24 pictures over four seconds. Watch the train windows as you step through the conversion.',
+        recipe:'Open Cadence and choose Review repeats. Compare the 96 source pictures with 120 on B. A reused picture is not a lost frame.'},
+    lanterns:{group:'picture',master:'lanterns-master',load:()=>import('./demo-lanterns.js'),
+        image:new URL('./signal-lanterns.webp',import.meta.url),source:studioSource,size:'481 kB',
+        hint:'B darkens the sky and clips the deepest shadows. The same 120 pictures appear in the same order.',
+        recipe:'Check the waveform floor in Scopes. Move the wipe over the rooftops. Check for lost detail even if the frames match.'},
+    orbit:{group:'timing',master:'orbit-master',load:()=>import('./demo-orbit.js'),
+        image:new URL('./signal-orbit.webp',import.meta.url),source:studioSource,size:'434 kB',
+        hint:'At 2 s, B holds one picture for 12 extra frames. Both audio tracks continue.',
+        recipe:'Step through 2.000–2.400 s. Watch the moons stop on B, then jump back into sync. Check the sound during the hold.'},
+    pulse:{group:'timing',master:'pulse-master',load:()=>import('./demo-pulse.js'),
+        image:new URL('./signal-pulse.webp',import.meta.url),size:'360 kB',
+        source:'Ensomnia Labs · Generated stereo tones and channel lights. The two video tracks are identical.',
+        hint:'A alternates left and right every second. B swaps the channels. Start at low volume.',
+        recipe:'In Audio, compare the channel traces at the first L light. The 440 Hz tone moves from left on A to right on B. The 880 Hz tone moves the opposite way.'},
     lineart:{group:'picture',master:'lineart-master',load:()=>import('./demo-lineart.js'),
         image:new URL('./signal-lineart.webp',import.meta.url),source:studioSource,size:'297 kB',
         hint:'Follow the diagonal stripes on the moving sail. Look for broken lines and flicker on B.',
@@ -6082,7 +6103,7 @@ function demoHint() {
     const movie=!ts && !captions && kind!=='card';
     show('demo-overview',movie);
     if (movie) display('demo-overview',reel.master ?
-        '4 s · 640×360 · 30 fps · H.264 '+(reel.silent?'video only':'+ AAC stereo')+' · '+reel.size+' MP4 pair' :
+        '4 s · 640×360 · '+(reel.rate || '30')+' fps · H.264 '+(reel.silent?'video only':'+ AAC stereo')+' · '+reel.size+' MP4 pair' :
         '10 s · 720p master · 24 fps · H.264 + AAC · '+reel.size+' MP4 pair');
     show('demo-encodes',movie);
     show('demo-run',!ts);
