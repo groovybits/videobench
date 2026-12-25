@@ -667,6 +667,33 @@ func testGapReviews(_ files: [String:Pick], _ scored: Tape.Settings) throws {
     print("PASS gap steps, unscored neighbor hints, independent quality, timing and malformed records")
 }
 
+func testReviewCopy(_ files: [String:Pick]) throws {
+    var pair = trial()
+    let draft = Tape.ReviewCopy(view:"wipe",shape:"tall",fit:"crop",length:1,split:31,cursor:true,scores:false)
+    pair.reviewCopy = draft
+    check(!pair.valid, "review copy requires a saved position")
+    pair.selection = .init(previewPair:1,quality:nil)
+    let folder = try Tape.save(pair,files:files,inside:library,progress:progress())
+    defer { try? fm.removeItem(at:folder) }
+    let reopened = try Tape.reopen(folder,progress:progress())
+    let transfer = try JSONEncoder().encode(reopened.transfer)
+    let sent = try JSONDecoder().decode(Tape.Manifest.self,from:transfer)
+    check(sent.settings.reviewCopy == draft, "review copy controls through Mac transfer")
+    var manifest = try JSONSerialization.jsonObject(with:transfer) as! [String:Any]
+    var snapshot = manifest["settings"] as! [String:Any]
+    let controls = snapshot["reviewCopy"] as! [String:Any]
+    for (key,value) in [("view","private"),("shape","other"),("fit","private"),("length",2),("split",101),
+                        ("split",-1),("split",1.5),("scores",1),("cursor","yes"),("url","blob:private")] as [(String,Any)] {
+        var changed = controls
+        changed[key] = value
+        snapshot["reviewCopy"] = changed
+        manifest["settings"] = snapshot
+        try JSONSerialization.data(withJSONObject:manifest).write(to:folder.appendingPathComponent("Tape.json"))
+        expectRefusal("invalid review copy controls") { _ = try Tape.reopen(folder,progress:progress()) }
+    }
+    print("PASS local review copy controls, position and malformed settings")
+}
+
 func testSelections(_ files: [String:Pick], _ scored: Tape.Settings) throws {
     let first = Tape.Selection.Quality(row:0,metric:"neg")
     let last = Tape.Selection.Quality(row:46,metric:"integer_motion3")
@@ -970,6 +997,7 @@ func reopen() throws {
           "legacy JSON unchanged")
     let picks = ["a":restored.picks[0], "b":restored.picks[1]]
     try testDelivery(restored.picks[0])
+    try testReviewCopy(picks)
     try testTrial(picks)
     try testPairEvidence(picks)
     try testAudio(picks)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Save a delivery plan with a tape without starting a delivery encode.
+// Save a delivery plan and review controls with local tapes.
 const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
 require('./local-player.cjs')(async(page,file)=>{
     const q=id=>page.locator('#'+id);
     const title='Transport settings';
@@ -46,6 +47,7 @@ require('./local-player.cjs')(async(page,file)=>{
     assert.equal(card.decks,'ab');
     assert.equal(card.run,undefined);
     assert.equal(card.report,null);
+    assert.equal(card.reviewCopy,undefined);
     assert.doesNotMatch(JSON.stringify(card),/expert-only-marker|ffmpeg -hide_banner/);
     assert.equal(card.delivery?.version,1);
     assert.equal(card.delivery.preset,index);
@@ -71,4 +73,90 @@ require('./local-player.cjs')(async(page,file)=>{
     assert.equal(await selected(),initial);
     assert.equal(await command.inputValue(),defaults);
     console.log('PASS saved A+B delivery settings, excluded expert text, preset recall and reset on replacing A');
+    await q('encoder-close').click();
+
+    const analyze=async()=>{
+        await q('compare').click();
+        await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled &&
+            Number(document.getElementById('count').textContent)>8,null,{timeout:30000});
+        await q('tab-report').click();
+    };
+    const openCopy=async()=>{
+        await q('copy-open').click();
+        assert.equal(await q('copy-save').getAttribute('href'),null);
+        assert(await q('copy-build').isVisible());
+    };
+    const review='Review excerpt';
+    const saved=q('local-tapes').locator('article').filter({hasText:review});
+    const reload=async()=>{
+        await page.reload();
+        await manual();
+        await q('show-tapes').click();
+        await saved.getByRole('button',{name:'Load',exact:true}).click();
+        await q('tape-window').waitFor({state:'hidden'});
+    };
+    const expected={view:'wipe',shape:'tall',fit:'crop',length:1,split:31,cursor:true,scores:false};
+    await q('a').setInputFiles(file('a.mp4'));
+    await analyze();
+    await q('jump').click();
+    assert.equal(await q('position').textContent(),'Unpaired A');
+    await openCopy();
+    assert(!await q('copy-remember').isChecked());
+    await q('copy-shape').selectOption('tall');
+    await q('copy-fit').selectOption('crop');
+    await q('copy-remember').check();
+    await q('copy-length').selectOption('1');
+    await q('copy-view').selectOption('wipe');
+    await q('copy-split').fill('31');
+    await q('copy-cursor').check();
+    await q('copy-scores').uncheck();
+    const preview=await q('copy-info').textContent();
+    assert.match(preview,/720 × 1280.*00:00\.625/);
+    if (await q('copy-build').isEnabled()) {
+        await q('copy-build').click();
+        await q('copy-save').waitFor({timeout:40000});
+    }
+    await q('copy-close').click();
+    await q('show-tapes').click();
+    await q('tape-title').fill(review);
+    await q('save-tape').click();
+    await saved.waitFor();
+    // The complete settings record must be seven scalar controls, even
+    // after encoding a clip. The report and portable measurements stay clean.
+    const controls=await page.evaluate(async title=>{
+        const {tapeTransaction}=await import('./result-store.js');
+        const cards=await tapeTransaction('readonly',store=>store.getAll());
+        return cards.find(c=>c.title===title).reviewCopy;
+    },review);
+    assert.deepEqual(controls,expected);
+    for (const name of [/Tape\.json/,/^Report ↓$/]) {
+        const [download]=await Promise.all([page.waitForEvent('download'),saved.getByRole('button',{name}).click()]);
+        const text=readFileSync(await download.path(),'utf8');
+        assert.doesNotMatch(text,/reviewCopy|blob:|data:video|expert-only-marker/);
+    }
+
+    await reload();
+    await analyze();
+    assert.equal(await q('position').textContent(),'Unpaired A');
+    await openCopy();
+    assert(await q('copy-remember').isChecked());
+    for (const key of ['view','shape','fit','length','split'])
+        assert.equal(await q('copy-'+key).inputValue(),String(expected[key]),key);
+    for (const key of ['cursor','scores']) assert.equal(await q('copy-'+key).isChecked(),expected[key],key);
+    assert.equal(await q('copy-info').textContent(),preview);
+    await q('copy-remember').uncheck();
+    await q('copy-close').click();
+    await openCopy();
+    assert(!await q('copy-remember').isChecked());
+    assert.equal(await q('copy-shape').inputValue(),'auto');
+    await q('copy-close').click();
+
+    await reload();
+    await q('span').fill('1');
+    await analyze();
+    await openCopy();
+    assert(!await q('copy-remember').isChecked());
+    assert.equal(await q('copy-shape').inputValue(),'auto');
+    assert(await q('copy-scores').isChecked());
+    console.log('PASS opt-in Annotated MP4 settings, gap recovery, private controls, unchanged exports and changed-window isolation');
 },'video');
