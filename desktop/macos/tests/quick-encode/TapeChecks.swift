@@ -26,6 +26,38 @@ func checkPair(master: Pick, outputs: [Pick], recipe: Data) throws {
         """.utf8)
     let selected = ["a":master, "b":outputs[1]]
     let (settings,files) = try grant.snapshot(data, decks:selected, variants:outputs)
+    // Bind numeric fixture rows to the worker's real source and output files.
+    let scored = """
+        {"slot":1,"ratings":[{"type":"detail","score":4,"pair":1}],
+        "vmaf":{"schema":"videobench.vmaf.v1","scope":"full-files","version":"3.1.0",
+        "engine":"videobench-mac-vmaf/2","player":"0.7.0",
+        "source_sha256":["\(grant.run.sourceSHA256)","\(grant.run.tracks[1].sha256)"],
+        "models":{"neg":"vmaf_v0.6.1neg","v1":"vmaf_v1.0.16_3d0h","legacy":"vmaf_v0.6.1"},
+        "mean_milli":{"neg":81000,"v1":82000,"legacy":83000},"counts":[1,1],"scored":1,
+        "target":[640,360],"signal":"bt709","assumed709":[false,false],"kernel":"bicubic","format":"yuv420p"},
+        "vmaf_graph":{"schema":"videobench.vmaf-graph.v1",
+        "columns":["neg","v1","legacy","psnr_y","psnr_cb","psnr_cr","float_ssim","cambi_full_reference","cambi_source","cambi"],
+        "rows":[[0,0,0,81,82,83,35,36,37,0.8,2,1,1]]},"cursor":{"row":0,"metric":"neg"}}
+        """
+    func measured(_ score: String) throws -> Tape.Settings {
+        let payload = String(decoding:data,as:UTF8.self).replacingOccurrences(
+            of:#""cueMs":250"#,with:#""cueMs":250,"measurement":"# + score)
+        return try grant.snapshot(Data(payload.utf8),decks:selected,variants:outputs).0
+    }
+    let withScore = try measured(scored)
+    for (from,to) in [(grant.run.tracks[1].sha256,grant.run.tracks[0].sha256),
+                      (#""slot":1"#,#""slot":0"#),(#""pair":1"#,#""pair":2"#),
+                      (#""row":0"#,#""row":1"#),("81000","82000")] {
+        precondition((try? measured(scored.replacingOccurrences(of:from,with:to))) == nil)
+    }
+    let first = try Tape.save(withScore,files:files,inside:library,progress:progress())
+    let reopened = try Tape.reopen(first,progress:progress())
+    let restored = reopened.manifest.settings.run!.tracks
+    precondition(restored[0].measurement == nil && restored[1].measurement?.ratings?.first?.score == 4)
+    precondition(restored[1].measurement?.vmaf_graph?.rows.first?[3] == 81)
+    precondition(restored[1].measurement?.vmaf?.source_sha256 == [grant.run.sourceSHA256,grant.run.tracks[1].sha256])
+    try fm.removeItem(at:first)
+    print("PASS B2 score, graph and rating, missing B1 score and stale hash rejection")
     precondition((try? grant.snapshot(data, decks:["a":master,"b":outputs[0]], variants:outputs)) == nil)
     precondition((try? grant.snapshot(data, decks:["a":outputs[0],"b":outputs[1]], variants:outputs)) == nil)
     precondition((try? grant.snapshot(data, decks:selected, variants:outputs.reversed())) == nil)

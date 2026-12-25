@@ -142,9 +142,24 @@ extension Tape {
                       integer($0[1], 16000) != nil && integer($0[2], safe) != nil })
             else { throw Failure.invalid }
             var strings = row.count + 2
-            for track in tracks {
-                guard track.count == 2, integer(track["cueMs"], ms) != nil else { throw Failure.invalid }
+            for (i,track) in tracks.enumerated() {
+                guard track.count == (track["measurement"] == nil ? 2 : 3), integer(track["cueMs"], ms) != nil
+                else { throw Failure.invalid }
                 strings += track.count
+                if let raw = track["measurement"] {
+                    guard let queue = opened.queue, JSONSerialization.isValidJSONObject(raw),
+                          let source = opened.manifest.decks.first else { throw Failure.invalid }
+                    let data = try JSONSerialization.data(withJSONObject:raw)
+                    let measurement = try JSONDecoder().decode(TrackMeasurement.self, from:data)
+                    let count = ((track["report"] as? [String:Any])?["pairs"] as? [Any])?.count ?? 0
+                    // Return the original JSON only when the typed fields
+                    // account for every key, rating and graph entry.
+                    let encoded = try JSONEncoder().encode(measurement)
+                    guard measurement.valid(slot:i, hashes:[source.sha256,queue.tracks[i].sha256], pairs:count),
+                          let checked = try JSONSerialization.jsonObject(with:encoded) as? NSDictionary,
+                          checked.isEqual(raw) else { throw Failure.invalid }
+                    strings += encoded.filter({ $0 == 34 }).count / 2
+                }
                 if track["report"] is NSNull { continue }
                 guard let report = track["report"] as? [String:Any],
                       report.count == (report["gapStep"] == nil ? 6 : 7),

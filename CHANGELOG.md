@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.7.21 · Perception Studio 0.7.0
+
+- Save VMAF scores, timeline position and ratings with the encode they describe. Reopen a two-encode experiment and switch B to check each result. A missing score stays empty.
+
 ## VideoBench 0.7.20 · Perception Studio 0.7.0
 
 - Record a browser camera take to B with its compatible mono or stereo AAC-LC track. Quick MP4 and Advanced MOV keep audio timing, including sound that starts before the first picture. If the track is incompatible, choose No audio to make a silent copy.

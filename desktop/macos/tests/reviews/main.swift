@@ -63,6 +63,14 @@ if args[1] == "save" {
     try run(.save(gap))
     try check(run(.load) == gap)
     reject { try run(.save(gap.replacingOccurrences(of: #""gapStep":2"#, with: #""gapStep":5"#))) }
+    let measurement = #""measurement":{"slot":2,"ratings":[{"type":"detail","score":4,"pair":2}]},"#
+    let rated = state.replacingOccurrences(of:#""cueMs":10"#,with:measurement + #""cueMs":10"#)
+    try run(.save(rated))
+    try check(run(.load) == rated)
+    for (from,to) in [(#""slot":2"#,#""slot":1"#),(#""pair":2"#,#""pair":3"#),
+                      (#""score":4"#,#""score":5,"score":4"#),(#""score":4"#,#""score":4,"extra":1"#)] {
+        reject { try run(.save(rated.replacingOccurrences(of:from,with:to))) }
+    }
     try run(.save(state))
     for (from, to) in [(key, "unverified"), ("0.125", "65026"), ("1,1,0,0", "0,1,0,0"),
                        ("1,1,0,0", "1,2,0,0"), ("1100000", "1000000"), ("10000,20000", "0,-1"),

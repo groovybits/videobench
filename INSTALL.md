@@ -138,7 +138,9 @@ Open [the local library](http://127.0.0.1:8787/) and press Control-C in the term
 
 ### Back up one tape to private MinIO or S3
 
-Local storage works without a cloud account. The player has no bucket sign-in or automatic upload. Use the Rust CLI for each transfer.
+Local storage works without a cloud account. The player has no bucket sign-in or automatic upload. The Rust CLI transfers one library revision at a time. Saving an encode on the browser shelf or in a Mac folder does not put it in that library.
+
+For a two-encode experiment, [save both encodes](tools/QUEUE-TAPE.md#keep-a-full-file-vmaf-measurement-with-a-pair), then switch B and check each saved score and rating in **Report**. Use **Save active only** to prepare a measured pair for each variant. Add the original files to the library in the same order and use `tapedeck record` for each pair. Keep the **new** tape ID printed after the last recording step. Earlier IDs still refer to their original revisions.
 
 1. For a new local test service, follow [the isolated MinIO setup](https://github.com/groovybits/tapedeck/blob/4938e6296a50f3bc34ef732b93323e2d72ceb91c/docs/native-storage.md#optional-development-minio) from the **TapeDeck** checkout. Its default S3 API is `http://127.0.0.1:19070`. Keep the new volume separate from any existing archive. Skip this step if you already have a private S3 endpoint.
 2. Create a private bucket and dedicated client account with your storage administrator’s tools. Follow [the destination settings](https://github.com/groovybits/tapedeck/blob/4938e6296a50f3bc34ef732b93323e2d72ceb91c/docs/native-storage.md#configure-the-destination) to supply the endpoint, bucket, region and client credentials to the CLI. Keep keys out of the player, tape folders and shell commands.
@@ -148,6 +150,15 @@ Local storage works without a cloud account. The player has no bucket sign-in or
 tapedeck save "$STUDIO/library" "$TAPE_ID" studio/experiments
 tapedeck restore "$STUDIO/restored" "$TAPE_ID" studio/experiments
 tapedeck verify "$STUDIO/restored" "$TAPE_ID"
+```
+
+Use `tapedeck open "$STUDIO/restored" "$TAPE_ID" VB01 "$STUDIO/check-01"` to inspect the restored pair in VideoBench. Repeat for VB02 in another new folder if you saved a second encode. Check the file labels, coverage, VMAF graph and ratings against the original review. Scores remain absent for encodes that were never measured.
+
+If `tapedeck --help` lists **check-store** and **backup**, you can check the prefix with a small marker first. The backup command then copies the chosen revision to storage, restores it into a new local directory and verifies the copy. Use a destination that does not exist.
+
+```sh
+tapedeck check-store studio/experiments
+tapedeck backup "$STUDIO/library" "$TAPE_ID" studio/experiments "$STUDIO/verified-copy"
 ```
 
 For a reviewed program and its encodes, save both the source and queue tapes. Export each outlet decision and keep the link folders and IDs separately. After restoring the tapes and importing the decisions, run `source-check` for each rendition. The [program recovery guide](https://github.com/groovybits/tapedeck/blob/4938e6296a50f3bc34ef732b93323e2d72ceb91c/docs/recover-program.md) covers the commands. Packet evidence stays with the original program.

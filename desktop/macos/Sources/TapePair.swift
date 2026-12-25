@@ -56,6 +56,7 @@ extension Tape {
             var cueMs = 0
             var preview: Preview?
             var readings: [[Double]]?
+            var measurement: TrackMeasurement?
 
             var valid: Bool {
                 guard (0...9007199254740).contains(cueMs), (1...100000).contains(frames),
@@ -82,7 +83,11 @@ extension Tape {
                 (0...2147483647).contains(recipe.start_seconds ?? 0),
                 recipe.variants.count == 2, tracks.count == 2, tracks.indices.contains(active)
             else { return false }
-            return zip(recipe.variants,tracks).allSatisfy { $1.valid && $0.valid(for:$1) }
+            return tracks.enumerated().allSatisfy { i, track in
+                track.valid && recipe.variants[i].valid(for:track) &&
+                    (track.measurement?.valid(slot:i, hashes:[sourceSHA256,track.sha256],
+                                              pairs:track.preview?.pairs.count ?? 0) ?? true)
+            }
         }
 
         func matches(_ decks: [Deck]) -> Bool {
@@ -144,6 +149,7 @@ extension Tape {
                         let cueMs: Int
                         let preview: Preview?
                         let readings: [[Double]]?
+                        let measurement: TrackMeasurement?
                     }
                     let active: Int
                     let tracks: [Track]
@@ -166,6 +172,7 @@ extension Tape {
                 bound.tracks[index].cueMs = track.cueMs
                 bound.tracks[index].preview = track.preview
                 bound.tracks[index].readings = track.readings
+                bound.tracks[index].measurement = track.measurement
             }
             let settings = Settings(sides:request.sides, startMs:request.startMs,
                                     lengthMs:request.lengthMs, preview:nil, run:bound)
