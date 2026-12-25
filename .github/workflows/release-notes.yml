@@ -1,0 +1,86 @@
+name: Publish verified release notes
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/published-suite']
+permissions:
+  contents: write
+concurrency:
+  group: notes-${{ github.repository }}
+  cancel-in-progress: false
+jobs:
+  notes:
+    if: >-
+      github.repository_owner == 'groovybits' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the published suite and its existing source tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          def run(*args):
+              return subprocess.check_output(args, text=True).strip()
+
+          def require(condition, reason):
+              if not condition:
+                  raise SystemExit(reason)
+
+          def read(path):
+              return json.loads(run('gh', 'api', 'repos/' + path))
+
+          suite = 'groovybits/videobench'
+          repo = os.environ['GITHUB_REPOSITORY']
+          tag = Path('.github/published-suite').read_text().strip()
+          match = re.fullmatch(r'suite-v(\d+\.\d+\.\d+)', tag)
+          require(match, 'Expected a stable suite tag')
+          version = match[1]
+          release = read(suite + '/releases/tags/' + tag)
+          require(release['tag_name'] == tag and not release['draft'] and not release['prerelease'],
+                  'Wait for the published suite release')
+          spec = json.loads(run('gh', 'api', '-H', 'Accept: application/vnd.github.raw+json',
+                                'repos/' + suite + '/contents/suite.json?ref=' + tag))
+          require(spec['tag'] == tag and spec['version'] == version and spec['stage'] == 'stable',
+                  'Suite metadata mismatch')
+          commit = run('git', 'rev-parse', '--verify', 'refs/tags/' + tag + '^{commit}')
+          require(commit == read(repo + '/commits/' + tag)['sha'], 'Tag changed during publication')
+          if repo == suite:
+              # Only replace the exact preflight copy or accept an idempotent rerun.
+              notes = Path('RELEASE-NOTES.md').read_text().strip()
+              original = run('git', 'show', tag + ':RELEASE-NOTES.md')
+              require(release['body'].strip() in (original, notes), 'Reconcile manual edits first')
+              require(notes.startswith('# ' + spec['suite'] + ' ' + version + '\n')
+                      and 'release candidate' not in notes.lower(), 'Check final release text')
+              if release['body'].strip() != notes:
+                  run('gh', 'release', 'edit', tag, '--repo', repo, '--notes-file', 'RELEASE-NOTES.md')
+          else:
+              component, = (c for c in spec['components'].values() if c.get('source') == repo)
+              require(component['revision'] == commit, 'Component differs from the published suite')
+              entries = Path('.github/RELEASES.md').read_text().split('\n## ')
+              entry, = (x for x in entries if x.startswith(tag + '\n'))
+              notes = entry.split('\n', 1)[1].strip()
+              require(len(notes) > 100 and release['html_url'] in notes, 'Missing release details')
+              existing = json.loads(run('gh', 'api', '--paginate', '--slurp', 'repos/' + repo + '/releases?per_page=100'))
+              rows = [row for page in existing for row in page]
+              if not any(row['tag_name'] == tag for row in rows):
+                  stable = [tuple(map(int, m.groups())) for row in rows if not row['prerelease'] and
+                            (m := re.fullmatch(r'(?:suite-)?v(\d+)\.(\d+)\.(\d+)', row['tag_name']))]
+                  latest = tuple(map(int, version.split('.'))) > max(stable, default=(-1,))
+                  run('gh', 'release', 'create', tag, '--repo', repo, '--verify-tag',
+                      '--title', spec['suite'] + ' ' + version + ' · ' + repo.split('/')[1],
+                      '--latest=' + str(latest).lower(), '--notes', notes)
+          final = read(repo + '/releases/tags/' + tag)
+          require(not final['draft'] and not final['prerelease'] and final['body'].strip() == notes,
+                  'Review existing publication without overwriting it')
+          print(final['html_url'])
