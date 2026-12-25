@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 0.6.15 · Perception Studio 0.6.0
+
+* [Compare two saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) in Report. See the recipe when saved, preview cues, pair counts, capture warnings, ratings and offline scores together. The comparison leaves both reviews unchanged.
+* Mac build 22.15 keeps the selected audio PID and packet share with new transport recordings saved as supported MP4 copies. Inspect audio, video and clock spacing with one cursor.
+* Full-length Mac reviews can return to their saved pair after a new analysis with identical timing and pair indices.
+
 ## VideoBench 0.6.14 · Perception Studio 0.6.0
 
 * Reopen a saved comparison in **Report** and inspect picture activity, luma, contrast, near-black pixels and still duration. The graph follows the saved pair. Unpaired samples stay visible and unscored.

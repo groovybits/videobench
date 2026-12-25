@@ -42,6 +42,23 @@ run(async(page,file)=>{
     }
     const previous=await open(earlier,'Review 1 of 2 · Earlier result');
     assert.match(previous,/skipped on A/);
+    const pin=q('tape-review').getByRole('button',{name:'Pin for comparison'});
+    const grid=q('tape-review').locator('.revision-table');
+    await pin.click();
+    await q('tape-review').getByText(/Pinned. Open a second/).waitFor();
+    page.once('dialog',d=>d.accept());
+    await open(latest,'Review 2 of 2 · Latest');
+    assert.equal(await grid.count(),1);
+    const cells=async key=>grid.locator('tr').filter({has:page.getByText(key,{exact:true})}).locator('td').allTextContents();
+    assert.deepEqual(await cells('Pairs'),['2','3']);
+    assert.deepEqual(await cells('Unpaired A / B'),['1 / 1','0 / 0']);
+    assert.deepEqual(await cells('Capture'),['Capture warning A','No flags']);
+    assert.match(await q('tape-review').innerText(),/Same A and B files/);
+    assert(await grid.evaluate(t=>t.scrollWidth<=t.clientWidth+1));
+    await q('tape-review').getByRole('button',{name:'Unpin review'}).click();
+    assert.equal(await grid.count(),0);
+    await page.reload();
+    await open(earlier,'Review 1 of 2 · Earlier result');
     await shelf();
     const receipt=read(earlier,'Review.json');
     receipt.selected_review_id=rows[1].review_id;
@@ -94,6 +111,7 @@ run(async(page,file)=>{
     await page.addInitScript(()=>{
         window.requests=[];
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(m) {
+            if (m.op==='compareTape') return window.otherTape;
             if (m.op==='encode') {window.requests.push(m.settings);throw Error('Synthetic test stop');}
             if (m.op!=='select') throw Error('Unexpected operation '+m.op);
             return true;
@@ -110,6 +128,28 @@ run(async(page,file)=>{
     await q('status').filter({hasText:/Review 1 of 2 · Earlier result/}).waitFor({state:'attached'});
     assert.match(await q('status').textContent(),/2 pairs.*Capture warning on A/);
     await q('tape-review').locator('summary').click({timeout:4000});
+    const other=read(latest,'Tape.json');
+    other.reviewSelection={number:2,count:2};
+    other.reviewRecipe=sample.recipe;
+    const compare=q('tape-review').getByRole('button',{name:'Compare with tape…'});
+    const use=async value=>{
+        await page.evaluate(data=>{window.otherTape=data;},value);
+        await compare.click();
+    };
+    await use(JSON.stringify(other));
+    await grid.waitFor();
+    assert.deepEqual(await cells('Pairs'),['2','3']);
+    assert.deepEqual(await cells('Target'),['CRF 28','1500 kb/s']);
+    assert.deepEqual(await cells('Capture'),['Capture warning A','No flags']);
+    await use(false);
+    await q('tape-review').getByText(/Cancelled/).waitFor();
+    other.settings.preview.pairs[0][1]=999;
+    await use(JSON.stringify(other));
+    await q('tape-review').getByText(/Could not compare/).waitFor();
+    assert.deepEqual(await cells('Pairs'),['2','3']);
+    await q('tape-review').getByRole('button',{name:'Close comparison'}).click();
+    assert.equal(await grid.count(),0);
+    console.log('PASS read-only side-by-side comparison, recipes, gaps, native chooser, cancel and stale-data rejection');
     await show();
     assert(await q('encoder-run').isVisible());
     assert.deepEqual(await page.evaluate(()=>window.requests),[]);

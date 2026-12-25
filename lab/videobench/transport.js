@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=studio056';
 import { packetFinding } from './packet-finding.js?v=studio023';
-import { validPacketSnapshot } from './result-store.js?v=studio0614';
+import { validPacketSnapshot } from './result-store.js?v=studio0615';
 export { selectTransportVideo, validPacketSnapshot };
 
 // Display the native pair map only. Browser preview samples use different clocks.
@@ -1893,10 +1893,12 @@ export function showPacketSnapshot(host,side,value) {
         panel.append(node);
         return node;
     };
-    const {program,pid,programs,packets,bins,video,errors,pcrPid,pcrMs}=value;
-    const letter=side.toUpperCase(), share=bins.map((n,i)=>n?100*video[i]/n:null);
+    const {program,pid,programs,packets,bins,video,audioPID,audio,errors,pcrPid,pcrMs}=value;
+    const percentages=counts=>bins.map((n,i)=>n?100*counts[i]/n:null);
+    const letter=side.toUpperCase(), share=percentages(video), audioShare=audio && percentages(audio);
     const peak=Math.max(1,...pcrMs);
-    add('strong',letter+' · Saved original TS · Program '+program+' · Video PID '+pid);
+    add('strong',letter+' · Saved original TS · Program '+program+' · Video PID '+pid+
+        (audio?' · Audio PID '+audioPID:''));
     add('small',packets.toLocaleString()+' packets · '+programs+(programs===1?' program':' programs')+
         ' · Red marks mux errors. Blank sections have no measurement.');
     const chart=label=>{
@@ -1909,6 +1911,8 @@ export function showPacketSnapshot(host,side,value) {
         return canvas;
     };
     const traffic=chart('Video share · 0–100% of mux');
+    const audioPeak=audio && Math.max(1,Math.ceil(Math.max(...audioShare)));
+    const sound=audio && chart('Audio share · 0–'+audioPeak+'% of mux · PID '+audioPID);
     const clock=chart(pcrPid===null?'No PCR PID signalled':'Peak PCR spacing · PID '+pcrPid+
         (pcrMs.some(n=>n!==null)?' · '+Math.max(...pcrMs).toFixed(2)+' ms max':''));
     const cursor=add('input'), detail=add('small');
@@ -1921,14 +1925,16 @@ export function showPacketSnapshot(host,side,value) {
     cursor.oninput=()=>{
         const i=cursor.valueAsNumber-1;
         drawPacketChart(traffic,side,share,100,errors,letter+' saved video share',i);
+        if (sound) drawPacketChart(sound,side,audioShare,audioPeak,errors,letter+' saved audio share',i);
         drawPacketChart(clock,side,pcrMs,peak,errors,letter+' saved PCR spacing',i);
         detail.textContent='Section '+(i+1)+' of 96 · '+
             (bins[i]?video[i]+'/'+bins[i]+' video packets ('+share[i].toFixed(1)+'%)':'No packets')+
+            (sound && bins[i]?' · '+audio[i]+'/'+bins[i]+' audio packets ('+audioShare[i].toFixed(1)+'%)':'')+
             ' · '+(pcrMs[i]===null?'No PCR interval':pcrMs[i].toFixed(2)+' ms peak PCR spacing')+
             ' · '+errors[i]+' mux errors';
         cursor.setAttribute('aria-valuetext',detail.textContent);
     };
-    for (const canvas of [traffic,clock]) canvas.onclick=event=>{
+    for (const canvas of [traffic,sound,clock].filter(Boolean)) canvas.onclick=event=>{
         cursor.value=String(1+Math.floor(event.offsetX/canvas.clientWidth*96));
         cursor.oninput();
     };
@@ -2388,6 +2394,14 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         const value={scope:'original',program,pid,pcrPid:service.pcr,programs:d.programs.length,
             sourceBytes:job.sourceBytes,leadingBytes:job.head??0,packets:d.packets,bins:d.bins.slice(),video:row.bins.slice(),
             errors:d.errors.slice(),pcrMs:job.byPID.get(service.pcr)?.pcr.slice()??Array(96).fill(null)};
+        // The native remux grant identifies the actual audio track. Neither
+        // the current graph selector nor the first PMT track is a substitute.
+        if (job.original && job.audioPID!=null) {
+            const track=job.byPID.get(job.audioPID);
+            if (!track || !service.streams.some(t=>t.kind==='audio' && t.pid===job.audioPID)) return null;
+            value.audioPID=job.audioPID;
+            value.audio=track.bins.slice();
+        }
         return validPacketSnapshot(value,value)?value:null;
     }
     async function scan(side,file,selection,selectedCopy=false) {

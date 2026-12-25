@@ -43,7 +43,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 | Did compression cost detail? | Run offline **VMAF** on compatible files. Open [Graphs](PLAYER.md#follow-a-picture-across-graphs) and compare the score with picture activity. |
 | Did the sound shift? | Try **Test Signals → Audio 200 ms late**. Inspect the waveforms and [A/V sync](SIGNALS.md). |
 | What is in a broadcast feed? | [Choose a program and inspect PIDs](PLAYER.md#try-a-broadcast-recording). To measure packet arrivals, use a [Mac tuner](desktop/macos/README.md#compare-two-captures) or [local container](HOME.md#capture-a-feed). |
-| Which version should I keep? | [Rate two encodes blind](EXPERIMENTS.md#compare-blind), inspect the report and save the experiment in [TapeDeck](https://github.com/groovybits/tapedeck). |
+| Which version should I keep? | [Compare two saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) or [rate two encodes blind](EXPERIMENTS.md#compare-blind), inspect the report and save the experiment in [TapeDeck](https://github.com/groovybits/tapedeck). |
 | How can I share a comparison? | [Create a post](https://ensomnia.net/lab/share/) or [send a report and collect ratings](SHARING.md) using local files or a link from your own storage. |
 | Can I automate this? | Use [FrameAlign](https://github.com/groovybits/framealign) for a frame map or [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign) to feed a metric. [Install both with Homebrew](https://github.com/groovybits/homebrew-ensomnia). |
 
@@ -53,7 +53,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-**Ensomnia Labs · Perception Studio** · [Player 0.6.14](CHANGELOG.md#videobench-0614--perception-studio-060) · [Suite 0.6.0](INSTALL.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
+**Ensomnia Labs · Perception Studio** · [Player 0.6.15](CHANGELOG.md#videobench-0615--perception-studio-060) · [Suite 0.6.0](INSTALL.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
 
 <details>
 <summary>Player guide and technical references</summary>

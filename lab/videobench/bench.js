@@ -7,12 +7,12 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, deltaImage, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0611';
-import { mountPreview, prepareActivity } from './preview.js?v=studio0614';
-import { mountRatings, mountBlindReview, mountDelivery, savedPreview, ratingExchange } from './ratings.js?v=studio0614';
-import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio0614';
+import { mountPreview, prepareActivity } from './preview.js?v=studio0615';
+import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio0615';
+import { mountConsole, mountGraphViewer, readout } from './console.js?v=studio0615';
 import { createPacketMeter } from './transport-picture.js?v=studio056';
-import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0614';
-import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio0614';
+import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0615';
+import { mountTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio0615';
 import { mountVmaf } from './quality.js?v=studio0612';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
@@ -5194,7 +5194,7 @@ $('jump').addEventListener('click', () => {
     visit(next.pos);
     display('details', $('details').textContent + ' · Adjacent gap ' + next.label);
 });
-$('clear').addEventListener('click', clear);
+$('clear').addEventListener('click', ()=>{pinnedReview=null;clear();});
 $('download').addEventListener('click', download);
 $('inspect').addEventListener('click', () => run(false,true));
 function saveSignals() {
@@ -5557,7 +5557,8 @@ function showSavedPair(container,settings) {
     const {preview,startMs,lengthMs}=settings;
     const note=document.createElement('small');
     note.setAttribute('role','status');
-    const bookmark={preview,startMs,lengthMs,note,resume};
+    // Swift omits an open-ended length while browser saves use null.
+    const bookmark={preview,startMs,lengthMs:lengthMs??null,note,resume};
     savedPair=bookmark;
     savedPreview(container,settings,index=>{
         if (task) note.textContent='Wait for the current analysis to finish.';
@@ -5617,6 +5618,80 @@ function offerRecipe(parent,config,label) {
         reviewEncoder(config,{a,b,label});
     };
     parent.append(action);
+}
+
+// Browser shelf loads replace both decks. The explicitly pinned column is
+// independent of those decks. On Mac each open normally creates a new window.
+let pinnedReview=null;
+function compareControl(host,settings,source) {
+    const column=reviewColumn(settings,source);
+    if (!column) return;
+    const area=document.createElement('section'), action=document.createElement('button');
+    area.className='revision-view';
+    action.className='console-key';
+    action.type='button';
+    const note=document.createElement('small'), view=document.createElement('div');
+    note.setAttribute('role','status');
+    area.append(action,note,view);
+    host.append(area);
+    if (!desktop) {
+        const render=()=>{
+            view.replaceChildren();
+            action.textContent=pinnedReview?'Unpin review':'Pin for comparison';
+            action.setAttribute('aria-pressed',String(!!pinnedReview));
+            if (!pinnedReview) note.textContent='Keep this summary while you open another saved review in this tab.';
+            else if (pinnedReview===column) note.textContent='Pinned. Open a second saved comparison in TapeDeck.';
+            else {
+                note.textContent='Pinned on the left · Open on the right';
+                compareReviews(view,pinnedReview,column);
+            }
+        };
+        action.onclick=()=>{
+            pinnedReview=pinnedReview?null:column;
+            render();
+        };
+        render();
+        return;
+    }
+    const dismiss=document.createElement('button');
+    dismiss.type='button';
+    dismiss.className='console-key';
+    dismiss.textContent='Close comparison';
+    dismiss.hidden=true;
+    dismiss.onclick=()=>{
+        view.replaceChildren();
+        dismiss.hidden=true;
+        note.textContent='Other review closed. Your decks are unchanged.';
+    };
+    area.append(dismiss);
+    action.textContent='Compare with tape…';
+    note.textContent='Choose another saved A/B folder. Your decks stay in place.';
+    action.onclick=async()=>{
+        if (action.disabled || !area.isConnected) return;
+        action.disabled=true;
+        note.textContent='Choose a folder to verify…';
+        try {
+            const raw=await desktop.postMessage({op:'compareTape'});
+            if (!area.isConnected) return;
+            if (!raw) { note.textContent='Cancelled. Both decks are unchanged.'; return; }
+            const other=JSON.parse(raw);
+            const {packets,delivery,...metrics}=other.settings;
+            const hashes=other.decks.map(d=>d.sha256);
+            if (other.format!=='groovy-tape/1' || other.queue || other.decks.map(d=>d.side).join(',')!=='a,b' ||
+                !hashes.every(h=>/^[0-9a-f]{64}$/.test(h)) ||
+                (packets!==undefined && !validRemuxPackets(other.settings,other.decks,!!other.reviewSelection)) ||
+                !measuredTapeSettings(metrics,hashes,!!packets)) throw Error();
+            const number=other.reviewSelection?.number;
+            const next=reviewColumn(other.settings,{name:number?'Review '+number:'Other tape',hashes,
+                recipe:tapeRecipe(other.reviewRecipe,1)?other.reviewRecipe.variants[0]:null});
+            if (!next) throw Error();
+            compareReviews(view,column,next);
+            dismiss.hidden=false;
+            note.textContent='Open on the left · Other tape on the right';
+        } catch {
+            note.textContent='Could not compare. Choose a verified A/B tape with saved results. The current view is unchanged.';
+        } finally {action.disabled=false;}
+    };
 }
 
 function mountMacTapes() {
@@ -5778,12 +5853,15 @@ function mountMacTapes() {
         }
         const recipe=tapeRecipe(tape.reviewRecipe,1);
         const measured=tapeVmaf(settings.vmaf,decks.map(d=>d.sha256));
-        if(recipe || measured || savedPreviewData || packets) {
+        if(recipe || measured || savedPreviewData || packets || old) {
             const box=$('tape-review');
             const details=document.createElement('details');
             const summary=document.createElement('summary');
             summary.textContent='TapeDeck · '+(position||'Saved result')+(old?' · '+coverageLine(old):'')+(measured?' · VMAF':'');
             details.append(summary);
+            if (settings.sides.join(',')==='a,b') compareControl(details,settings,{
+                name:position?'Review '+tape.reviewSelection.number:'Open tape',
+                hashes:decks.map(d=>d.sha256),recipe:recipe?tape.reviewRecipe.variants[0]:null});
             showSavedPair(details,settings);
             if (savedPreviewData || packets) {
                 details.open=true;
@@ -7441,6 +7519,9 @@ function mountTapes() {
         const chosen=trackReviews.findIndex(h=>h.review_id&&h.review_id===review.selected_review_id);
         const position=chosen<0?'':reviewPosition(chosen+1,trackReviews.length)+' · ';
         details.append(el('summary','TapeDeck · '+review.variant+' · '+position+line+(settings.vmaf?' · VMAF':'')));
+        if (!review.queue_sha256) compareControl(details,settings,{
+            name:review.variant+(chosen<0?'':' · Review '+(chosen+1)),hashes:review.verifiedFiles,
+            recipe:review.recipe?.variants[review.tracks.findIndex(t=>t.id===review.variant)]});
         showSavedPair(details,settings);
         if (settings.vmaf) showFileMeasurement(details,settings.vmaf,settings.vmaf_graph,settings.selection?.quality);
         if(review.recipe) {
@@ -7567,7 +7648,7 @@ function mountTapes() {
                 span:settings.lengthMs==null?'':String(settings.lengthMs/1000)};
             if(!await restore(media,card,outputs))return;
             $('library-pin').value='';
-            await bindReceipt(media.a,outputs,review,settings,prior);
+            await bindReceipt(media.a,outputs,{...review,verifiedFiles:tape.decks.map(d=>d.sha256)},settings,prior);
         });
     };
     // A shelf entry and its media are separate IndexedDB records. Check the
@@ -7656,7 +7737,7 @@ function mountTapes() {
         if ('packets' in card) {
             const entries=card.packets && Object.entries(card.packets);
             if (!entries?.length || !entries.every(([k,saved])=>sides.includes(k) && saved &&
-                saved.graph?.leadingBytes===0 && saved.sourceHash===card.transport?.[k]?.sourceHash && validPacketSnapshot(saved.graph,card.transport?.[k])))
+                saved.graph?.leadingBytes===0 && !Object.hasOwn(saved.graph,'audioPID') && saved.sourceHash===card.transport?.[k]?.sourceHash && validPacketSnapshot(saved.graph,card.transport?.[k])))
                 return message('The saved packet graph does not match this program. The current decks are unchanged.');
         }
         if ('transport' in card) {
@@ -7712,7 +7793,12 @@ function mountTapes() {
             details.open=true;
             details.append(el('summary','TapeDeck'+(card.vmaf?' · Saved VMAF':'')+
                 (card.report?' · '+card.report.pairs.length+' preview pairs':card.packets?' · Saved transport':' · Full files')));
-            if (measured) showSavedPair(details,measured);
+            if (measured) {
+                const packets=card.packets && Object.fromEntries(Object.entries(card.packets).map(([k,v])=>[k,v.graph]));
+                compareControl(details,{...measured,packets},{name:card.title || 'Saved tape',
+                    hashes:measured.vmaf?.source_sha256,key:card.previewKey});
+                showSavedPair(details,measured);
+            }
             for (const k of sides) if (card.packets?.[k]) showPacketSnapshot(details,k,card.packets[k].graph);
             if (card.vmaf) showFileMeasurement(details,card.vmaf,measured.vmaf_graph,measured.selection?.quality);
             for (const note of reportNotes(card.report)) details.append(el('p',note));

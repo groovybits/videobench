@@ -938,6 +938,15 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #tape-review:not([hidden]){margin:0 0 9px;padding:8px 11px;color:#cfe5eb;background:#0d242a;border-left:3px solid var(--aqua);font:500 .8rem/1.5 var(--mono);overflow-wrap:anywhere}
 #tape-review summary{color:#a4ecdc;cursor:pointer;font-weight:650}
 #tape-review p{margin:6px 0}
+.revision-view{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);margin-block:8px}
+.revision-view .console-key{justify-self:start;padding:6px 10px;font-size:inherit}
+.revision-table{width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums;line-height:1.4}
+.revision-table caption{font-weight:700;text-align:left;padding:4px 0}
+.revision-table th,.revision-table td{padding:5px 4px;text-align:left;border-bottom:1px solid #375459;vertical-align:top;overflow-wrap:anywhere}
+.revision-table tbody th{color:#d7e7e9;font-weight:500}
+.revision-table tr>:nth-child(2){color:#a1f4dd;background:#123035}
+.revision-table tr>:nth-child(3){color:#ffd3ae;background:#202c30}
+.revision-table thead th{position:sticky;top:0;background-color:#14333a}
 #tape-review .saved-preview,#tape-review .saved-packets{display:grid;gap:4px;margin-block:8px;font-variant-numeric:tabular-nums;grid-template-columns:minmax(0,1fr)}
 .saved-preview canvas{display:block;width:100%;height:56px;cursor:crosshair;border-radius:3px;background:linear-gradient(to right,#07171b calc(var(--cursor) - .6px),#f6fffb 0 calc(var(--cursor) + .6px),#07171b 0)}
 .saved-preview input{width:100%;margin:0;accent-color:var(--aqua)}

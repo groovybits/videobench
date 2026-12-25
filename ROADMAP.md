@@ -4,7 +4,7 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.6.14](CHANGELOG.md#videobench-0614--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
+**[VideoBench 0.6.15](CHANGELOG.md#videobench-0615--perception-studio-060)** · Compare an original and an encode. Open full screen from the transport. Review measurements in Report and ask about them in **LLM AI 🧠**. Use **Show gaps → Next gap** to inspect pictures that did not pair. [See the 0.4 native baseline by condition](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md) or [run the comparison](RELEASE.md#recover-pairs-in-completed-files).
 
 ## Road to 1.0.0
 
@@ -14,11 +14,11 @@ Start from each of the four GitHub project pages. A new reader should be able to
 
 ### Now to 0.7.0
 
-**Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.14 and the corresponding Mac source builds 22.14. The next suite milestone is 0.7.0.
+**Current builds** · The coordinated suite is 0.6.0. The web player is 0.6.15 and the corresponding Mac source builds 22.15. The next suite milestone is 0.7.0.
 
 **What ships in 0.7.0** · Save a master and two encodes, close the experiment and open it in a fresh library. Pick either version and see the same picture, measurements, ratings and recipe. Change one setting, rerun it and keep both results.
 
-**Today** · Local tapes can reopen selected preview and VMAF positions. Worker trials recovered two revisions from MinIO. The single combined workflow below still needs verification. The 0.7.0 development build passed manual and automatic audio checks in Chromium and WebKit. Both browsers reopened audio charts from a selected TapeDeck review. [Try that workflow](tools/QUEUE-TAPE.md#reopen-saved-audio-in-the-development-build). The 0.6 field count stays at 11 of 12. It measures a different set of workflows.
+**Today** · Step 2 of 5 covers comparing saved reviews. [Try the side-by-side view](tools/QUEUE-TAPE.md#compare-two-saved-reviews). Keeping evidence for likely matches separate from confirmed pairs is still in progress. Local tapes can reopen selected preview and VMAF positions. Worker trials recovered two revisions from MinIO. The single combined workflow below still needs verification. The 0.7.0 development build passed manual and automatic audio checks in Chromium and WebKit. Both browsers reopened audio charts from a selected TapeDeck review. [Try that workflow](tools/QUEUE-TAPE.md#reopen-saved-audio-in-the-development-build). The 0.6 field count stays at 11 of 12. It measures a different set of workflows.
 
 1. **Restore the full comparison.** Reopen the right program, video and audio tracks, time range and graphs for each revision. Keep audio levels, sync, picture, packet timing, ratings and offline VMAF together. Keep packet readings with the correct program and revision.
 2. **Compare two saved revisions.** Show both recipes and their results side by side. Return to the selected excerpt, picture and metric. Label uncertain pairs and capture gaps separately. Keep unpaired pictures visible and unscored.
@@ -29,6 +29,8 @@ Start from each of the four GitHub project pages. A new reader should be able to
 **After this release** · Check frame correspondence on fixed maps, then work on adaptive delivery in 0.8.0. The full [encoding plan](ENCODER-PLAN.md) covers options by topic.
 
 ### Available now
+
+**0.6.15** puts two saved reviews side by side. New Mac recordings with a supported audio track also keep the original audio PID and packet share.
 
 **0.6.14** remembers the selected Picture graph in a saved comparison. Load a saved transport tape to see the program, video PID and packet measurements from the original recording. [Reopen the graphs](tools/QUEUE-TAPE.md#reopen-picture-and-transport-graphs).
 

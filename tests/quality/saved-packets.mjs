@@ -121,6 +121,32 @@ assert(!validRemuxPackets(entry,[{...reference,label:'master.mp4'}]));
 assert(validRemuxPackets(entry,[{...reference,label:'master.mp4'}],true));
 console.log('PASS native remux reads original boundaries and binds graph to the selected program');
 
+// The track in the grant must belong to the remux program, even while
+// the user is inspecting a different PID in the analyzer.
+async function audioSnapshot(audioPID) {
+    const meter=mountPacketMonitor({postMessage:async({offset})=>({
+        size:sourceBytes.length,grant:'test',program:202,pid:512,leadingBytes:7,audioPID,
+        data:sourceBytes.subarray(offset,offset+524288).toString('base64')
+    })});
+    await meter.scan('a',remux,true);
+    return meter.snapshot('a',{file:remux});
+}
+assert.equal(await audioSnapshot(257),null);
+assert.equal(await audioSnapshot(512),null);
+const av=await audioSnapshot(513);
+assert.deepEqual(av,{...g,audioPID:513,audio:data.pids.find(row=>row.pid===513).bins});
+assert(!validRemuxPackets({packets:{a:av}},[reference]));
+assert(validRemuxPackets({packets:{a:av}},[{...reference,label:'Test (TS copy 1 · P202).mp4'}]));
+for(const change of [s=>delete s.audio,s=>delete s.audioPID,s=>s.audio=null,s=>s.audioPID=null,
+    s=>s.audioPID=15,s=>s.audioPID=8191,s=>s.audioPID=s.pid,s=>s.audioPID=128.5,
+    s=>s.audio.pop(),s=>s.audio.fill(0),s=>s.audio[0]=-1,s=>s.audio[0]=s.bins[0]-s.video[0]+1,
+    s=>{s.pcrPid=s.audioPID;s.audio[0]=0;s.pcrMs[0]=1;}]) {
+    const bad=structuredClone(av);
+    change(bad);
+    assert(!validPacketSnapshot(bad,bad),change.toString());
+}
+console.log('PASS selected service audio PID, section counts, cross-program, mismatched, missing and invalid audio');
+
 if (process.env.TAPEDECK) {
     const {execFileSync}=await import('node:child_process'),fs=await import('node:fs');
     const {join}=await import('node:path'),{tmpdir}=await import('node:os');

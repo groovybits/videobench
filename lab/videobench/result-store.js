@@ -416,27 +416,34 @@ const tsTrack=t=>t && tapeInteger(t.program,1,65535) && tapeInteger(t.pid,16,819
 const tsSame=(t,r)=>t.program===r.program && t.pid===r.pid;
 const packetFields=['scope','program','pid','pcrPid','programs','sourceBytes','leadingBytes','packets','bins','video','errors','pcrMs'];
 export function validPacketSnapshot(value,program) {
+    const sound=value && Object.hasOwn(value,'audioPID');
     if (!value || !program || value.scope!=='original' ||
-        Object.keys(value).length!==packetFields.length || !packetFields.every(k=>Object.hasOwn(value,k)) ||
+        sound!==Object.hasOwn(value,'audio') ||
+        (sound && (!tapeInteger(value.audioPID,16,8190) || value.audioPID===value.pid)) ||
+        Object.keys(value).length!==packetFields.length+(sound?2:0) || !packetFields.every(k=>Object.hasOwn(value,k)) ||
         !tapeInteger(value.program,1,65535) || value.program!==program.program ||
         !tapeInteger(value.pid,16,8190) || value.pid!==program.pid ||
         !(value.pcrPid===null || tapeInteger(value.pcrPid,16,8190)) ||
         !tapeInteger(value.programs,1,65535) || !tapeInteger(value.sourceBytes,188,MAX_SAVED_BYTES) ||
         value.sourceBytes!==program.sourceBytes || !tapeInteger(value.leadingBytes,0,187) ||
         value.packets!==Math.floor((value.sourceBytes-value.leadingBytes)/188)) return false;
-    const {packets,bins,video,errors,pcrMs}=value;
-    if (![bins,video,errors,pcrMs].every(a=>Array.isArray(a) && a.length===96 && Object.keys(a).length===96))
+    const {packets,bins,video,audio,errors,pcrMs}=value;
+    const traces=[bins,video,errors,pcrMs];
+    if (sound) traces.push(audio);
+    if (!traces.every(a=>Array.isArray(a) && a.length===96 && Object.keys(a).length===96))
         return false;
     // Bin assignment is floor(packetIndex * 96 / packets). A packet can
     // flag several errors, including failures in multiple PSI sections.
     for (let i=0;i<96;i++) {
         const n=Math.ceil((i+1)*packets/96)-Math.ceil(i*packets/96);
         if (bins[i]!==n || !tapeInteger(video[i],0,n) || !tapeInteger(errors[i],0,188*n)) return false;
+        if (sound && !tapeInteger(audio[i],0,n-video[i])) return false;
         const ms=pcrMs[i];
         if (ms!==null && (!n || value.pcrPid===null || (value.pcrPid===value.pid && !video[i]) ||
+            (sound && value.pcrPid===value.audioPID && !audio[i]) ||
             !Number.isFinite(ms) || ms<0 || ms>=(2**33)/90)) return false;
     }
-    return video.some(n=>n>0);
+    return video.some(n=>n>0) && (!sound || audio.some(n=>n>0));
 }
 
 // Mac archives the remux, not the original multiplex. TapeDeck receipts
@@ -447,8 +454,8 @@ export function validRemuxPackets(settings,decks,review=false) {
         Object.keys(packets).length>0 && Object.entries(packets).every(([side,g])=>{
             const deck=decks.find(d=>d?.side===side);
             if (deck?.ext!=='mp4' || !validPacketSnapshot(g,g)) return false;
-            const pick=/\(TS copy \d+ · P(\d+)(?: · video only)?\)\.mp4$/.exec(deck.label);
-            return pick ? Number(pick[1])===g.program : review &&
+            const pick=/\(TS copy \d+ · P(\d+)( · video only)?\)\.mp4$/.exec(deck.label);
+            return pick ? Number(pick[1])===g.program && !(pick[2] && g.audioPID) : review &&
                 (side==='a' ? deck.label==='master.mp4' : /^VB(?:0[1-9]|1[0-6])\.mp4$/.test(deck.label));
         });
 }

@@ -1,5 +1,5 @@
 import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio0613';
-import { ratingStorage, readRatingFile, pictureMetrics } from './result-store.js?v=studio0614';
+import { ratingStorage, readRatingFile, pictureMetrics } from './result-store.js?v=studio0615';
 
 // Personal observations are local to a measured comparison. They never
 // participate in matching, objective scores or the pair CSV.
@@ -36,6 +36,102 @@ function position({pairs,sequences}, number = document.getElementById('timeline'
     return integer(a) && integer(b)
         ? {pair_number:number,a_time_us:a,b_time_us:b}
         : {pair_number:'',a_time_us:'',b_time_us:''};
+}
+
+// Keep a small, read-only comparison in this window. Never retain a File,
+// a playback grant, a complete graph or a second active player bookmark.
+export function reviewColumn(s,{name,hashes,key,recipe}={}) {
+    const {preview:p,selection,picture,vmaf:v,packets,audio,ratings}=s;
+    if (!p && !v && !packets) return null;
+    const seconds=n=>(n/1000).toFixed(3)+' s';
+    const cues=s.startMs.map(seconds).join(' / '), length=s.lengthMs==null?'To end':seconds(s.lengthMs);
+    const rows=new Map();
+    const row=(k,text)=>rows.set(k,String(text));
+    if (recipe) {
+        row('Encoder',[recipe.codec,recipe.preset,recipe.pixel_format].filter(Boolean).join(' · '));
+        row('Target',recipe.crf!=null?'CRF '+recipe.crf:recipe.bitrate_kbps+' kb/s');
+        if (recipe.width) row('Size',recipe.width+' × '+recipe.height);
+        if (recipe.fps) row('Rate',recipe.fps+' fps');
+        if (recipe.max_gop!=null) row('GOP',recipe.max_gop);
+        if (recipe.max_b_frames!=null) row('B frames',recipe.max_b_frames);
+        if (recipe.audio_kbps!=null) row('Audio target',recipe.audio_kbps+' kb/s');
+    }
+    if (p) {
+        row('Start A / B',cues);
+        row('Length',length);
+        const count=p.pairs.length, i=selection?.previewPair;
+        row('Pairs',count);
+        row('Unpaired A / B',p.timesUs.map(t=>t.length-count).join(' / '));
+        const warnings=p.seek?['Approximate seek']:[];
+        for (const [flag,label] of [['skipped','Capture warning'],['partial','Partial'],['truncated','Excerpt']]) {
+            const sides=['A','B'].filter((_,k)=>p[flag][k]);
+            if (sides.length) warnings.push(label+' '+sides.join('/'));
+        }
+        row('Capture',warnings.join(' · ')||'No flags');
+        if (i!=null) {
+            row('Saved pair',i+1);
+            row('Time A / B',p.pairs[i].map((n,k)=>(p.timesUs[k][n]/1e6).toFixed(3)+' s').join(' / '));
+            const match=s.readings?.[i];
+            if (match) {
+                row('Hash distance',match[0]+'/64');
+                row('RGB MSE',match[1].toFixed(2));
+            }
+        }
+        if (picture) {
+            row('Picture','AB'[picture.side]+' · '+pictureMetrics.find(m=>m[1]===picture.metric)[0]);
+            for (const [code,label] of [[1,'Capture gaps'],[2,'Clock gaps']])
+                row(label+' A / B',picture.decks.map(deck=>deck.filter(r=>r[6]===code).length).join(' / '));
+        }
+    }
+    for (const side of ['a','b']) {
+        const graph=packets?.[side];
+        if (!graph) continue;
+        const k=side.toUpperCase();
+        row('Program '+k,graph.program);
+        row('Video PID '+k,graph.pid);
+        if (graph.audioPID!=null) row('Audio PID '+k,graph.audioPID);
+        row('Mux errors '+k,graph.errors.reduce((a,b)=>a+b,0));
+        if (graph.pcrMs.some(Number.isFinite)) row('Peak PCR '+k,Math.max(...graph.pcrMs).toFixed(2)+' ms');
+    }
+    if (audio) {
+        row('Sound A / B',audio.decks.map(d=>d?d.sampleRate/1000+' kHz':'—').join(' / '));
+        const drift=audio.driftUs.filter(Number.isFinite);
+        if (drift.length) row('Drift range',(Math.min(...drift)/1000).toFixed(1)+' to '+(Math.max(...drift)/1000).toFixed(1)+' ms');
+    }
+    if (v) {
+        row('VMAF input',v.target.join(' × ')+' · '+(v.signal==='bt709'?'BT.709':'HLG diagnostic'));
+        row('Scored / A / B',[v.scored,...v.counts].join(' / '));
+        for (const k of ['neg','v1','legacy']) row('VMAF '+(k==='neg'?'NEG':k),(v.mean_milli[k]/1000).toFixed(3));
+        const q=selection?.quality;
+        if (q) row('Saved score',q.metric+' · row '+(q.row+1));
+    }
+    if (ratings) for (const [type,label] of types) {
+        const votes=ratings.filter(v=>v.type===type);
+        if (votes.length) row(label+' rating',votes.map(v=>v.score+'/5').join(', '));
+    }
+    return {name,rows,hashes,key,window:p?[...s.startMs,s.lengthMs??null].join('/'):null};
+}
+
+export function compareReviews(host,first,second) {
+    host.replaceChildren();
+    const sameFiles=first.hashes?.[0] && second.hashes?.[0];
+    const sameKey=first.key && first.key===second.key;
+    const source=sameFiles ? (first.hashes[0]===second.hashes[0]?
+        (first.hashes[1]===second.hashes[1]?'Same A and B files.':'Same reference, different B files.'):
+        'Different reference files.') : sameKey?'Same files and cues.':'Shared reference unverified.';
+    const changed=first.window && second.window && first.window!==second.window;
+    add(host,'p','',source+(changed?' Different preview windows.':'')+' Each column uses its own saved measurements.');
+    const table=add(host,'table','revision-table');
+    add(table,'caption','','Saved reviews');
+    const header=add(add(table,'thead'),'tr');
+    for (const title of ['Measure',first.name,second.name]) add(header,'th','',title).scope='col';
+    const body=add(table,'tbody');
+    for (const key of new Set([...first.rows.keys(),...second.rows.keys()])) {
+        const tr=add(body,'tr');
+        add(tr,'th','',key).scope='row';
+        for (const column of [first,second]) add(tr,'td','',column.rows.get(key)??'—');
+    }
+    add(host,'small','','— means unavailable. Unpaired previews stay unscored. Capture warnings alone cannot establish a dropped frame. VMAF covers scored pairs from the full files.');
 }
 
 // Read-only evidence from one saved revision. Never import these observations

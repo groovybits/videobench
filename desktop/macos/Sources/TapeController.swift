@@ -9,6 +9,7 @@ final class TapeController {
     private var picker: (tape: Tape.Opened, playback: [Pick])?
     private var restoring: VMAFJob?
     private var transfer: Progress?
+    private var comparison: (panel: NSOpenPanel, reply: (String?, String?) -> Void)?
     private static let operations = DispatchGroup()
     private static let reviewQueue = DispatchQueue(label: "net.ensomnia.videobench.reviews", qos: .userInitiated)
 
@@ -54,8 +55,9 @@ final class TapeController {
     }
 
     private func perform<T>(in owner: BenchWindow, title: String, job: VMAFJob? = nil,
-                            operation: @escaping (Progress) throws -> T, done: @escaping (T,Progress) -> Void) {
-        guard let window = owner.window, transfer == nil else { return }
+                            operation: @escaping (Progress) throws -> T, failed: ((Error) -> Void)? = nil,
+                            done: @escaping (T,Progress) -> Void) {
+        guard let window = owner.window, transfer == nil else { failed?(Tape.Failure.invalid); return }
         let p = Progress(totalUnitCount: 0)
         transfer = p
         let alert = NSAlert()
@@ -82,7 +84,7 @@ final class TapeController {
             group.leave()
             DispatchQueue.main.async { [weak self, weak owner] in
                 if window.attachedSheet === alert.window { window.endSheet(alert.window, returnCode: .abort) }
-                guard let self, let owner, self.transfer === p else { return }
+                guard let self, let owner, self.transfer === p else { failed?(Tape.Failure.cancelled); return }
                 self.transfer = nil
                 if let job {
                     guard self.restoring === job else { return }
@@ -92,7 +94,8 @@ final class TapeController {
                 switch result {
                 case let .success(value): done(value,p)
                 case let .failure(error):
-                    if !p.isCancelled { owner.showError(error) }
+                    if let failed { failed(p.isCancelled ? Tape.Failure.cancelled : error) }
+                    else if !p.isCancelled { owner.showError(error) }
                 }
             }
         }
@@ -168,11 +171,63 @@ final class TapeController {
         }
     }
 
+    // Only the verified report returns to the requesting page. Never stage
+    // playback copies, expose URLs, or supply the deck picker for this read.
+    func compare(_ owner: BenchWindow, reply: @escaping (String?, String?) -> Void) {
+        guard let window = owner.window, window.attachedSheet == nil, comparison == nil,
+              incoming == nil, picker == nil, restoring == nil, transfer == nil
+        else { reply(nil, "Finish the current tape operation first."); return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Compare Tape"
+        panel.message = "Choose a saved A/B tape folder to verify and compare its report. Your current clips will stay open."
+        comparison = (panel, reply)
+        func finish(_ text: String? = nil, error: String? = nil) {
+            guard self.comparison?.panel === panel else { return }
+            self.comparison = nil
+            reply(text, error)
+        }
+        panel.beginSheetModal(for: window) { response in
+            guard self.comparison?.panel === panel else { return }
+            guard response == .OK, let source = panel.url else { finish(); return }
+            self.perform(in: owner, title: "Verifying comparison tape…", operation: { progress in
+                let tape = try Tape.reopen(source, progress: progress)
+                let manifest = tape.manifest
+                guard tape.queue == nil, manifest.format == "groovy-tape/1",
+                      manifest.settings.sides == ["a","b"], manifest.settings.run == nil
+                else { throw Tape.Failure.unsupported }
+                let data = try JSONEncoder().encode(tape.transfer)
+                guard tape.current else { throw Tape.Failure.changed }
+                return String(decoding: data, as: UTF8.self)
+            }, failed: { error in
+                // Filesystem errors may include the chosen directory.
+                switch error {
+                case Tape.Failure.cancelled: finish()
+                case Tape.Failure.unsupported: finish(error: "Choose one saved A/B tape without a queue or two-encode run.")
+                case Tape.Failure.changed: finish(error: Tape.Failure.changed.localizedDescription)
+                default: finish(error: Tape.Failure.invalid.localizedDescription)
+                }
+            }) { text, progress in
+                finish(progress.isCancelled ? nil : text)
+            }
+        }
+    }
+
     // Use WebKit's normal file input so the native reader, playback, and
     // quality paths receive the same files as an explicit deck selection.
     func openAfterLoad(_ tape: Tape.Opened) { incoming = tape }
 
     func navigating() {
+        // Invalidate even a reload of the same URL. A late completion must
+        // neither reply twice nor settle a new comparison on the next page.
+        if let request = comparison {
+            comparison = nil
+            if let transfer { transfer.cancel() } else { request.panel.cancel(nil) }
+            request.reply(nil, nil)
+        }
         restoring?.cancel()
         restoring = nil
         picker = nil

@@ -289,14 +289,16 @@ enum Tape {
     // A remux can retain the packet measurements of its original recording.
     // Packet positions exclude leading bytes and the final incomplete packet.
     struct PacketGraph: Codable, Equatable {
-        private enum CodingKeys: String, CodingKey, CaseIterable {
+        private enum CodingKeys: String, CodingKey {
             case scope, program, pid, pcrPid, programs, sourceBytes, leadingBytes, packets, bins, video, errors, pcrMs
+            case audioPID, audio
         }
         let scope: String
         let program, pid: Int
-        let pcrPid: Int?
+        let pcrPid, audioPID: Int?
         let programs, sourceBytes, leadingBytes, packets: Int
         let bins, video, errors: [Int]
+        let audio: [Int]?
         let pcrMs: [Double?]
 
         var valid: Bool {
@@ -306,14 +308,21 @@ enum Tape {
                   packets == (sourceBytes - leadingBytes) / 188,
                   bins.count == 96, video.count == 96, errors.count == 96, pcrMs.count == 96,
                   video.contains(where: { $0 > 0 }) else { return false }
+            if let audioPID {
+                guard (16...8190).contains(audioPID), audioPID != pid, let audio,
+                      audio.count == 96, audio.contains(where: { $0 > 0 }) else { return false }
+            } else if audio != nil { return false }
             // Invert the meter's floor(packetIndex * 96 / packets) assignment.
             func boundary(_ i: Int) -> Int { (i * packets + 95) / 96 }
             for i in bins.indices {
                 let count = boundary(i+1) - boundary(i)
+                let audioCount = audio?[i] ?? 0
                 guard bins[i] == count, (0...count).contains(video[i]),
+                      (0...(count - video[i])).contains(audioCount),
                       (0...188*count).contains(errors[i]) else { return false }
                 if let ms = pcrMs[i] {
                     guard count > 0, let pcrPid, pcrPid != pid || video[i] > 0,
+                          pcrPid != audioPID || audioCount > 0,
                           ms.isFinite, ms >= 0, ms < Double(1 << 33) / 90 else { return false }
                 }
             }
@@ -321,7 +330,8 @@ enum Tape {
         }
 
         fileprivate func matchesLabel(_ label: String) -> Bool {
-            label.range(
+            if audioPID != nil && label.hasSuffix(" · video only).mp4") { return false }
+            return label.range(
                 of:#"\(TS copy [0-9]+ · P0*\#(program)(?: · video only)?\)\.mp4\z"#,
                 options:.regularExpression) != nil
         }
@@ -656,7 +666,8 @@ enum Tape {
             guard let file = files[side], !file.isPreviewProxy, file.url.pathExtension.lowercased() == "mp4",
                   graph.matchesLabel(file.label),
                   let source = file.recording, source.program == graph.program, source.pid == graph.pid,
-                  source.size == graph.sourceBytes, source.leadingBytes == graph.leadingBytes
+                  source.audioPID == graph.audioPID, source.size == graph.sourceBytes,
+                  source.leadingBytes == graph.leadingBytes
             else { throw Failure.invalid }
             // The original grant is separate from the remux. Check that it
             // is still live without retaining or archiving any source bytes.
@@ -959,9 +970,9 @@ extension Tape.Settings {
 
 extension Tape.PacketGraph {
     init(from decoder: Decoder) throws {
-        guard try decoder.container(keyedBy:Tape.Field.self).allKeys.count == CodingKeys.allCases.count
-        else { throw Tape.Failure.invalid }
         let fields = try decoder.container(keyedBy:CodingKeys.self)
+        guard try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count
+        else { throw Tape.Failure.invalid }
         scope = try fields.decode(String.self, forKey:.scope)
         program = try fields.decode(Int.self, forKey:.program)
         pid = try fields.decode(Int.self, forKey:.pid)
@@ -972,6 +983,14 @@ extension Tape.PacketGraph {
         packets = try fields.decode(Int.self, forKey:.packets)
         bins = try fields.decode([Int].self, forKey:.bins)
         video = try fields.decode([Int].self, forKey:.video)
+        // Legacy and video-only graphs omit both fields. Neither accepts explicit null.
+        if fields.contains(.audioPID) || fields.contains(.audio) {
+            audioPID = try fields.decode(Int.self, forKey:.audioPID)
+            audio = try fields.decode([Int].self, forKey:.audio)
+        } else {
+            audioPID = nil
+            audio = nil
+        }
         errors = try fields.decode([Int].self, forKey:.errors)
         pcrMs = try fields.decode([Double?].self, forKey:.pcrMs)
     }
@@ -989,6 +1008,8 @@ extension Tape.PacketGraph {
         try fields.encode(packets, forKey:.packets)
         try fields.encode(bins, forKey:.bins)
         try fields.encode(video, forKey:.video)
+        try fields.encodeIfPresent(audioPID, forKey:.audioPID)
+        try fields.encodeIfPresent(audio, forKey:.audio)
         try fields.encode(errors, forKey:.errors)
         try fields.encode(pcrMs, forKey:.pcrMs)
     }

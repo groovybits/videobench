@@ -125,10 +125,21 @@ Relative drift starts at zero in the first reliable window. A blank interval mea
 
 Keep the JSON private. It contains the ordered file fingerprints, score summary, measured graph values and any preview measurements. It excludes the recordings and raw VMAF report. Browser storage is local to the site and may disappear when a private window closes. If the browser refuses to store file objects, the shelf can retry once with up to 64 MiB of combined recording bytes. Storage quotas still apply.
 
+## Compare two saved reviews
+
+Open the first saved A/B comparison. In **Report**, expand the TapeDeck heading.
+
+* **Browser** — Choose **Pin for comparison**, then use **TapeDeck** to load a second saved comparison or a verified TapeDeck review export. Expand its heading. The left column is the pinned summary. **Unpin review**, **Clear** or reloading the tab releases it. The pin keeps numbers and labels in memory, without holding the first video open.
+* **Mac** — Choose **Compare with tape…** and select a second saved A/B folder. VideoBench checks the files, then puts its summary on the right. The current pair and graphs stay open. **Close comparison** removes the second column.
+
+Check the reference and the time windows first. Different windows can change preview coverage. The two columns can have different selected pairs. Each hash distance refers to the selected pair in that column. Unpaired counts include unresolved previews. Capture and clock gaps describe sampling and timing problems. A missing score is blank or shown as a dash. VMAF uses only the scored pairs from a separate full-file pass.
+
+Recipe rows appear when a TapeDeck export includes the settings. Queue batches and two-encode runs use their own results views. On the Mac, use the original TS when you want to change programs.
+
 ## Reopen picture and transport graphs
 
 1. Compare two local files, open **Graphs** and choose **B · Contrast**. Move to a pair, open **TapeDeck** and save the tape. After reopening it, expand **Saved picture** in **Report**. Switch decks to inspect the original sample times. Gaps interrupt the curve.
-2. For a transport test, choose **Test Signals** and load the multiplex. Choose the playback program on each deck. Let the packet scan finish and save. The saved packet charts cover 96 sections of the original recording. Move through the sections to see video share, mux errors and peak PCR spacing. Empty sections have no reading.
+2. For a transport test, choose **Test Signals** and load the multiplex. Choose the playback program on each deck. Let the packet scan finish and save. The saved packet charts cover 96 sections of the original recording. Move through the sections to see video share, mux errors and peak PCR spacing. If the Mac kept the selected audio, a third plot shows its packet share on a separate scale. The scale measures traffic in the original stream. Use the Audio charts for loudness. Empty sections have no reading.
 3. Browser storage keeps the chosen video from a multiplex. Scanning that copy cannot recover the other programs. Keep the original to change services. On Mac, a saved TS remux carries the packet chart in its folder. A converted preview does not support this save. Keep the original for a fresh scan or a new save with packet measurements.
 
 The browser shelf keeps TS selections locally. Its TS copies do not transfer through **Tape.json**. For a Mac remux or a regular measured MP4 pair, use [TapeDeck review history](https://github.com/groovybits/tapedeck/blob/main/docs/reviews.md) to open a specific revision. The full manifest is limited to 4 MiB.

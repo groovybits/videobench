@@ -4,7 +4,7 @@ The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app*
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
-**VideoBench 0.6.14 · Mac build 22.14** · [Live tuner](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
+**VideoBench 0.6.15 · Mac build 22.15** · [Live tuner](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
 
 After comparing clips, choose **LLM AI 🧠 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 
@@ -13,6 +13,8 @@ Keep a master and two encodes together throughout an experiment. [Save both copi
 This build also includes **Show gaps** and [LLM AI 🧠 visual gap review](../../ANALYZERS.md#inspect-gap-pictures). The local picture and timing checks run inside the player. The optional multimodal suggestion needs a browser with the installed image model interface. This build has no bundled vision language model.
 
 The app selects Apple Intelligence when available. Open **LLM AI 🧠 → Models** to check readiness or switch sources. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can explain a measured report in **LLM AI 🧠**. It receives your question, optional instructions and a short set of measurements. Choose a writing style and use **Send** or **Summarize**. Enable automatic summaries to include a written interpretation in **Report**. With [local Ollama](../../ANALYZERS.md#use-ollama), use **Models → Download and use** to install a preset or custom model. No model or Apple account is required for measurement.
+
+To [compare two saved reviews](../../tools/QUEUE-TAPE.md#compare-two-saved-reviews), open a saved A/B folder and choose **Compare with tape…** in Report. The second folder is checked without replacing the active recordings. New transport reviews include the audio PID and packet share when the Mac remux retains audio.
 
 Use **Choose file** on each deck to select the desired transport program. The Mac makes a temporary playback copy, retaining compatible audio when possible. A re-encoded playback proxy cannot be used as an original in VMAF. **Scan A** and **Scan B** on Mac inspect raw packets only.
 

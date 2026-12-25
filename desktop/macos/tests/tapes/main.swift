@@ -399,18 +399,48 @@ func testPicture(_ files: [String:Pick]) throws {
     print("PASS picture-only graph, six metrics, unpaired samples, gaps, timing, malformed records and 32,000 samples (\(size) bytes)")
 }
 
-func packetGraph(_ program: Int, _ pid: Int, _ clock: Bool) -> Tape.PacketGraph {
+func packetGraph(_ program: Int, _ pid: Int, _ clock: Bool, audioPID: Int? = nil) -> Tape.PacketGraph {
     // Two complete packets, with a 187-byte prefix and a one-byte tail.
-    var bins = Array(repeating:0,count:96), video = bins, errors = bins
+    var bins = Array(repeating:0,count:96), video = bins, errors = bins, audio = bins
     var spacing = Array<Double?>(repeating:nil,count:96)
     bins[0] = 1
     bins[48] = 1
     video[0] = 1
+    audio[48] = 1
     errors[48] = 188
-    if clock { spacing[0] = 0.125 }
-    return .init(scope:"original",program:program,pid:pid,pcrPid:clock ? pid : nil,
+    if clock { spacing[audioPID == nil ? 0 : 48] = 0.125 }
+    return .init(scope:"original",program:program,pid:pid,pcrPid:clock ? (audioPID ?? pid) : nil,audioPID:audioPID,
                  programs:2,sourceBytes:564,leadingBytes:187,packets:2,
-                 bins:bins,video:video,errors:errors,pcrMs:spacing)
+                 bins:bins,video:video,errors:errors,audio:audioPID == nil ? nil : audio,pcrMs:spacing)
+}
+
+func testPacketAudio(_ source: Pick, _ first: URL, _ second: URL) throws {
+    // Same recording, program and video PID. Only the selected audio differs.
+    func copy(_ url: URL, _ audioPID: Int?, videoOnly: Bool = false) -> Pick {
+        let suffix = videoOnly ? " · video only" : ""
+        return Pick(url,label:"Original (TS copy 1 · P101\(suffix)).mp4",
+                    recording:.init(source,program:101,pid:257,audioPID:audioPID,leadingBytes:187))!
+    }
+    let left = packetGraph(101,257,true,audioPID:16)
+    let right = packetGraph(101,257,false,audioPID:8190)
+    let pair = Tape.Settings(sides:["a","b"],startMs:[0,0],lengthMs:nil,preview:nil,packets:["a":left,"b":right])
+    let a = copy(first,16), b = copy(second,8190)
+    for invalid in [copy(first,8190),copy(first,nil),copy(first,16,videoOnly:true)] {
+        expectRefusal("audio must match the selected recording and label") {
+            _ = try Tape.save(pair,files:["a":invalid,"b":b],inside:library,progress:progress())
+        }
+    }
+    var missing = pair
+    missing.packets?["a"] = packetGraph(101,257,true)
+    expectRefusal("cannot drop selected audio from the graph") {
+        _ = try Tape.save(missing,files:["a":a,"b":b],inside:library,progress:progress())
+    }
+    let folder = try Tape.save(pair,files:["a":a,"b":b],inside:library,progress:progress())
+    defer { try? fm.removeItem(at:folder) }
+    let opened = try Tape.reopen(folder,progress:progress())
+    let sent = try JSONDecoder().decode(Tape.Manifest.self,from:JSONEncoder().encode(opened.transfer))
+    check(sent.settings.packets == pair.packets, "distinct audio PIDs and audio PCR survive transfer")
+    print("PASS original TS audio PID grants, distinct selections and audio PCR round trip")
 }
 
 func testPackets(_ files: [String:Pick]) throws {
@@ -420,6 +450,7 @@ func testPackets(_ files: [String:Pick]) throws {
     try other.write(to:copy)
     defer { try? fm.removeItem(at:stream); try? fm.removeItem(at:copy) }
     let source = Pick(stream)!
+    try testPacketAudio(source,files["a"]!.url,copy)
     let left = packetGraph(101,257,true), right = packetGraph(202,513,false)
     let label = "Original (TS copy 1 · P101).mp4"
     func remux(_ origin: Pick, _ program: Int, _ pid: Int, _ head: Int, _ name: String = label) -> Pick {
@@ -483,6 +514,34 @@ func testPackets(_ files: [String:Pick]) throws {
         try reject(["a":changed])
     }
     let empty = Array(repeating:0,count:96)
+    check(original["audioPID"] == nil && original["audio"] == nil, "legacy graph omits both audio fields")
+    var audio = empty
+    audio[48] = 1
+    var withAudio = original
+    withAudio["audioPID"] = 258
+    withAudio["audio"] = audio
+    for key in ["audioPID","audio"] {
+        var changed = withAudio
+        changed.removeValue(forKey:key)
+        try reject(["a":changed])
+    }
+    for (key,value) in [("audioPID",NSNull()),("audioPID",15),("audioPID",8191),("audioPID",257),
+                        ("audioPID",258.5),("audio",NSNull()),("audio",empty),("audio",audio + [0]),
+                        ("audio",Array(audio.dropLast())),("pcrPid",258),("extra",0)] as [(String,Any)] {
+        var changed = withAudio
+        changed[key] = value
+        try reject(["a":changed])
+    }
+    for value in [-1,1,Int.max,0.5,true,NSNull()] as [Any] {
+        var changed = withAudio, row = audio as [Any]
+        row[0] = value
+        changed["audio"] = row
+        try reject(["a":changed])
+    }
+    var videoOnly = (fields["packets"] as! [String:[String:Any]])["b"]!
+    videoOnly["audioPID"] = 514
+    videoOnly["audio"] = audio
+    try reject(["b":videoOnly])
     for (key,value) in [("extra",0),("scope","copy"),("program",0),("program",65536),("pid",15),("pid",8191),
                         ("pcrPid",15),("pcrPid",8191),("pcrPid",NSNull()),("programs",0),("programs",65536),
                         ("sourceBytes",187),("sourceBytes",256*1024*1024+1),("leadingBytes",-1),("leadingBytes",188),

@@ -711,13 +711,32 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 }
             }
             return
-        case "openLocalTape", "saveLocalTape", "saveLocalPair":
+        case "openLocalTape", "saveLocalTape", "saveLocalPair", "compareTape":
             guard data.count == 1, let window = owner.window, owner.web.window === window,
                   let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
             else { reply(nil, "Unavailable"); return }
             guard !isActive, !busy, encoding == nil, quality == nil, transport == nil,
                   window.attachedSheet == nil
             else { reply(nil, "Finish the current task or close the dialog first."); return }
+            if op == "compareTape" {
+                let origin = message.frameInfo.securityOrigin
+                guard origin.protocol == "http", origin.host == "127.0.0.1", origin.port == Int(owner.server.port)
+                else { reply(nil, "Unavailable"); return }
+                guard preparation == nil, loadingReel == nil, deliveryCheck == nil, !reviewing
+                else { reply(nil, "Finish the current task first."); return }
+                let selection = decks.mapValues { $0.source.identity }
+                owner.tapes.compare(owner) { [weak self, weak owner] text, error in
+                    guard let self, let owner, !owner.isLive, owner.web.window === window, owner.web.url == page
+                    else { reply(false, nil); return }
+                    if let error { reply(nil, error); return }
+                    guard let text else { reply(false, nil); return }
+                    guard self.canSwitchToLive, self.loadingReel == nil,
+                          self.decks.mapValues({ $0.source.identity }) == selection
+                    else { reply(nil, "Selection changed. Choose the tape again."); return }
+                    reply(text, nil)
+                }
+                return
+            }
             // Use exactly the File menu path. Only the native panel can grant
             // a folder. Acknowledgment means requested, never saved or opened.
             if op == "openLocalTape" {

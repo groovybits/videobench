@@ -114,17 +114,25 @@ require('./local-player.cjs')(async(page,file)=>{
     assert(await q('tape-review').isHidden());
     // Simulate the one-shot native folder bridge. No scored graph is present.
     await page.addInitScript(()=>{
-        window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(m){return m.op==='select';}}}};
+        window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(m){
+            if (m.op==='inspect') throw Error('Use browser decoding for this fixture');
+            return ['select','begin','end','current'].includes(m.op);
+        }}}};
     });
     await page.reload();
     await q('native-tape-input').waitFor({state:'attached'});
     fs.mkdirSync(file('native'));
     for(const deck of ['A','B']) fs.copyFileSync(file('a.mp4'),file('native/'+deck+'.mp4'));
+    // Swift omits a nil length on full-length native folders.
+    delete tape.settings.lengthMs;
     assert(await page.evaluate(t=>window.groovyTape.prepare(JSON.stringify(t)),tape));
     await q('native-tape-input').setInputFiles([file('native/A.mp4'),file('native/B.mp4')]);
     await q('tape-review').locator('details[open]').waitFor();
     assert.match(await q('tape-review').innerText(),/Saved preview · Pair 8 of/);
     assert.equal(await chart.inputValue(),'8');
     assert.equal(await graph.locator('select').inputValue(),'1:contrast');
+    await q('compare').click();
+    await wait().catch(async e=>{console.error(await q('status').textContent());throw e;});
+    assert.equal(await q('timeline').inputValue(),'8');
     console.log('PASS picture graphs, preview graph, ratings isolation, paused two-deck seek, identical-map resume, changed cues, deck replacement and native folder bridge');
 },'video');

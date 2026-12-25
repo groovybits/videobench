@@ -2,7 +2,7 @@
 import {mountCadence,readout} from './cadence.js?v=gap133';
 export {readout};
 import {analyzeAudio,createMeter} from './audio-meter.js?v=studio0612';
-import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio0614';
+import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio0615';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
