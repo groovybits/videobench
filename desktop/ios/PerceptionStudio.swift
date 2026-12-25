@@ -17,8 +17,8 @@ private struct PhoneBench: UIViewControllerRepresentable {
     }
 }
 
-// Own one random loopback origin per window. The Mac capture handler also
-// switches on desktop-specific code paths, so the phone exposes only notes.
+// Only the bundled player can navigate inside the app's dedicated profile.
+// The phone exposes the notes bridge without the Mac capture handler.
 @MainActor
 final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private var server: StaticServer?
@@ -33,11 +33,11 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
 
     private func start() {
         do {
-            guard let folder = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
-            let server = try StaticServer(root: folder.appendingPathComponent("Web"))
-            try server.start()
+            let library = try PhoneLibrary.open()
+            let server = library.server
             self.server = server
             let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: library.profile)
             configuration.allowsInlineMediaPlayback = true
             configuration.allowsAirPlayForMediaPlayback = false
             configuration.mediaTypesRequiringUserActionForPlayback = []
@@ -62,8 +62,12 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
                 player.bottomAnchor.constraint(equalTo: area.bottomAnchor)
             ])
             player.load(URLRequest(url: server.mainURL))
+        } catch PhoneLibrary.Failure.inUse {
+            recover("TapeDeck’s local address is busy. Close other local servers or wait a minute. Your library is unchanged.")
+        } catch PhoneLibrary.Failure.address {
+            recover("Could not read TapeDeck’s local settings. Keep the app installed and restart your device.")
         } catch {
-            recover("The bundled VideoBench player could not start.")
+            recover("The bundled VideoBench player could not start. Check available storage.")
         }
     }
 
@@ -75,7 +79,6 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
         player?.stopLoading()
         player?.removeFromSuperview()
         player = nil
-        server?.stop()
         server = nil
     }
 
@@ -109,8 +112,9 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let server, let url = action.request.url else { decisionHandler(.cancel); return }
-        if action.targetFrame?.isMainFrame == true, server.localPath(url) == "lab/videobench/index.html" {
+        guard webView === player, let server, let url = action.request.url else { decisionHandler(.cancel); return }
+        if action.targetFrame?.isMainFrame == true, action.request.httpMethod == "GET",
+           server.localPath(url) == "lab/videobench/index.html" {
             decisionHandler(.allow)
             return
         }

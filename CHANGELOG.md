@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.9.4 · Perception Studio 0.9.0
+
+- Keep the TapeDeck library on the same local address across iOS app launches. If that address is busy, retry after it becomes available. The iOS build is a development preview.
+
 ## VideoBench 0.9.3 · Perception Studio 0.9.0
 
 - Check the right saved records after a restore. The recovery test now verifies that its download link and example use the same release as the rollback check.

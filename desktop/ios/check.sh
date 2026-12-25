@@ -8,7 +8,7 @@ plutil -lint PerceptionStudio.xcodeproj/project.pbxproj
 /usr/bin/python3 -IB stage.py "$tmp/PerceptionStudio.app"
 /usr/bin/python3 -IB ../macos/scripts/stage-assets.py --check "$tmp/PerceptionStudio.app"
 set -- -parse-as-library -typecheck -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
-    PerceptionStudio.swift ../macos/Sources/StaticServer.swift ../macos/Sources/NativeNoteModel.swift
+    PerceptionStudio.swift PhoneLibrary.swift ../macos/Sources/StaticServer.swift ../macos/Sources/NativeNoteModel.swift
 if sdk=$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null); then
     xcrun --sdk iphoneos swiftc -sdk "$sdk" -target arm64-apple-ios18.0 "$@"
     echo "PASS iOS type check"
