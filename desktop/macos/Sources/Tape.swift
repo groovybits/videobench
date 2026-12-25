@@ -437,6 +437,18 @@ enum Tape {
         }
     }
 
+    // Only the local Annotated MP4 controls travel with a measured pair.
+    struct ReviewCopy: Codable, Equatable {
+        let view, shape, fit: String
+        let length, split: Int
+        let cursor, scores: Bool
+
+        var valid: Bool {
+            ["wipe","a","b","delta"].contains(view) && ["auto","wide","square","tall"].contains(shape) &&
+                ["fit","crop"].contains(fit) && [1,15,30,120].contains(length) && (0...100).contains(split)
+        }
+    }
+
     struct Settings: Codable {
         let sides: [String]
         let startMs: [Int]
@@ -447,6 +459,7 @@ enum Tape {
         var vmaf: VMAF? = nil
         var vmaf_graph: VMAFGraph? = nil
         var delivery: Delivery? = nil
+        var reviewCopy: ReviewCopy? = nil
         var selection: Selection? = nil
         var likely: Likely? = nil
         var readings: [[Double]]? = nil
@@ -456,7 +469,7 @@ enum Tape {
         var packets: [String:PacketGraph]? = nil
 
         fileprivate var closedSchema: Bool {
-            delivery != nil || vmaf != nil || selection != nil || likely != nil || readings != nil || ratings != nil ||
+            delivery != nil || reviewCopy != nil || vmaf != nil || selection != nil || likely != nil || readings != nil || ratings != nil ||
                 audio != nil || picture != nil || packets != nil
         }
 
@@ -495,6 +508,10 @@ enum Tape {
             }
             if let delivery {
                 guard sides.contains("a"), run == nil, delivery.valid else { return false }
+            }
+            if let reviewCopy {
+                guard sides == ["a","b"], let preview, !preview.pairs.isEmpty, reviewCopy.valid,
+                      selection?.previewPair != nil || selection?.gapStep != nil else { return false }
             }
             if let vmaf {
                 guard sides == ["a","b"], run == nil, vmaf.valid,
@@ -922,13 +939,13 @@ enum Tape {
         let names = Set(try FileManager.default.contentsOfDirectory(atPath:root.path)).subtracting([".DS_Store"])
         if names.contains("Queue.json") || names.contains(where: { $0.hasPrefix("VB0") && $0.hasSuffix(".mp4") }) {
             guard manifest.review_id == nil, manifest.settings.vmaf == nil,
-                  manifest.settings.delivery == nil else { throw Failure.invalid }
+                  manifest.settings.delivery == nil, manifest.settings.reviewCopy == nil else { throw Failure.invalid }
             let (queue,metadata,decks) = try worker(root,manifest:manifest,names:names)
             review = queue
             checks += metadata
             members = decks
         } else if manifest.review_id != nil || names.contains("Review.json") {
-            guard manifest.settings.delivery == nil else { throw Failure.invalid }
+            guard manifest.settings.delivery == nil, manifest.settings.reviewCopy == nil else { throw Failure.invalid }
             let (receipt,raw) = try readManifest(root, name:"Review.json", limit:65536)
             (position,recipe) = try selection(raw, manifest:manifest, data:data)
             checks.append(receipt)
@@ -967,6 +984,11 @@ extension Tape.Settings {
             guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.delivery).allKeys.count == 3
             else { throw Tape.Failure.invalid }
             delivery = try fields.decode(Tape.Delivery.self, forKey:.delivery)
+        }
+        if fields.contains(.reviewCopy) {
+            guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.reviewCopy).allKeys.count == 7
+            else { throw Tape.Failure.invalid }
+            reviewCopy = try fields.decode(Tape.ReviewCopy.self, forKey:.reviewCopy)
         }
         if fields.contains(.vmaf) {
             guard try fields.nestedContainer(keyedBy:Tape.Field.self, forKey:.vmaf).allKeys.count == 15

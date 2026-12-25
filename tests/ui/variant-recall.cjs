@@ -28,6 +28,8 @@ async function compare(p,fixture) {
     const inspect = async (openTabs=true) => {
         // These instruments defer cursor updates until their tab opens.
         if (openTabs) for (const tab of ['picture','sync','cadence','report']) await click('tab-'+tab);
+        // Reading the sample tables continues after the preview is ready.
+        await p.locator('#file-rates .rate-table').waitFor({state:'attached'});
         return p.evaluate(() => {
         const get=id=>document.getElementById(id);
         return {
@@ -76,6 +78,10 @@ async function compare(p,fixture) {
             assert(await save.isVisible(),await text('audio-panel'));
             audio=await csv(save);
             await click('tab-report');
+            await click('copy-open');
+            await el('copy-shape').selectOption('square');
+            await el('copy-remember').check();
+            await click('copy-close');
         }
         const button = await el('download').isEnabled() ? 'download' : 'save-signals';
         records.push({button,report:await csv(el(button)),ui:await inspect()});
@@ -108,6 +114,12 @@ async function compare(p,fixture) {
         for (const key of Object.keys(ui)) assert.deepEqual(after[key],ui[key],'slot '+slot+' '+key);
         assert.equal(await csv(el(button)),report);
         assert.equal(await measured(),6);
+        if (slot===0 || slot===1) {
+            await click('copy-open');
+            assert.equal(await el('copy-remember').isChecked(),slot===0);
+            assert.equal(await el('copy-shape').inputValue(),slot===0?'square':'auto');
+            await click('copy-close');
+        }
     }
     for (const [tab,region] of [['picture','preview-panel'],['sync','sync-panel'],['cadence','cadence-panel']]) {
         await select(1);

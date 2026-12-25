@@ -145,6 +145,8 @@ require('./local-player.cjs')(async(page,file)=>{
     for(const deck of ['A','B']) fs.copyFileSync(file('a.mp4'),file('native/'+deck+'.mp4'));
     // Swift omits a nil length on full-length native folders.
     delete tape.settings.lengthMs;
+    // A local Mac folder can also carry the opt-in review copy settings.
+    tape.settings.reviewCopy={view:'b',shape:'square',fit:'fit',length:15,split:0,cursor:true,scores:false};
     assert(await page.evaluate(t=>window.groovyTape.prepare(JSON.stringify(t)),tape));
     await q('native-tape-input').setInputFiles([file('native/A.mp4'),file('native/B.mp4')]);
     await q('tape-review').locator('details[open]').waitFor();
@@ -154,5 +156,13 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('compare').click();
     await wait().catch(async e=>{console.error(await q('status').textContent());throw e;});
     assert.equal(await q('timeline').inputValue(),'8');
+    await q('tab-report').click();
+    await q('copy-open').click();
+    assert.equal(await q('copy-view').inputValue(),'b');
+    assert.equal(await q('copy-shape').inputValue(),'square');
+    assert(await q('copy-remember').isChecked());
+    await q('copy-close').click();
+    const snapshot=JSON.parse(await page.evaluate(()=>window.groovyTape.snapshot()));
+    assert.deepEqual(snapshot.reviewCopy,tape.settings.reviewCopy);
     console.log('PASS picture graphs, preview graph, ratings isolation, paused two-deck seek, identical-map resume, changed cues, deck replacement and native folder bridge');
 },'video');

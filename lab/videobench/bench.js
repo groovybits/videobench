@@ -524,7 +524,7 @@ function reset(message, help = '') {
     ratings.hide();
     completed = null;
     result = null;
-    resetReviewCopy();
+    reviewCopy.reset();
     show('share-report',false);
     refreshStats();
     clearGapEvidence();
@@ -831,7 +831,7 @@ function parkVariant() {
         });
         snapshot.result={...result,sequences:saved};
     }
-    item.saved={snapshot, pixels, files:completed.files, blob:files.b, gap:gapCursor()};
+    item.saved={snapshot, pixels, files:completed.files, blob:files.b, gap:gapCursor(), reviewCopy:reviewCopy.snapshot()};
 }
 async function unpackVariant({snapshot,pixels},signal) {
     const sequences=[];
@@ -899,6 +899,7 @@ async function switchVariant(index,automatic=false) {
             files.b=saved.blob;
             if (showComparison(snapshot,true)) {
                 resumeGap(saved.gap);
+                reviewCopy.restore(saved.reviewCopy);
                 item.saved=null;
                 return;
             }
@@ -5564,8 +5565,23 @@ function mountReviewCopy() {
     const canvas=$('copy-screen'), progress=$('copy-progress'), close=$('copy-close');
     const shape=$('copy-shape'), view=$('copy-view'), length=$('copy-length');
     const split=$('copy-split'), scores=$('copy-scores'), fit=$('copy-fit');
-    const controls=[start,shape,view,length,split,scores,fit];
-    let job, prepared;
+    const remember=$('copy-remember');
+    const controls=[start,shape,view,length,split,scores,fit,remember];
+    let job, prepared, draft;
+    // Keep only bounded controls. No rendered pictures, output URLs or text
+    // belong in the draft, even when a saved tape has been edited.
+    function valid(d) {
+        return d && Object.getPrototypeOf(d)===Object.prototype && Object.keys(d).length===7 &&
+            ['a','b','wipe','delta'].includes(d.view) &&
+            ['auto','wide','square','tall'].includes(d.shape) && ['fit','crop'].includes(d.fit) &&
+            [1,15,30,120].includes(d.length) && Number.isInteger(d.split) && d.split>=0 && d.split<=100 &&
+            typeof d.cursor==='boolean' && typeof d.scores==='boolean';
+    }
+    function updateDraft() {
+        const values={view:view.value,shape:shape.value,fit:fit.value,length:Number(length.value),
+            split:Number(split.value),cursor:start.checked,scores:scores.checked};
+        draft=remember.checked && valid(values)?values:undefined;
+    }
     function clearFile() {
         if (save.hasAttribute('href')) {
             const url=save.href;
@@ -5609,17 +5625,23 @@ function mountReviewCopy() {
     $('copy-open').onclick=()=>{
         if (task || !result?.pairs.length || movie) return feedback('Finish the comparison before creating a review copy.');
         player.stop();
-        start.checked=false;
-        scores.checked=true;
-        view.value=player.view();
-        shape.value='auto';
-        fit.value='fit';
-        length.value='120';
-        split.value=$('split').value;
+        remember.parentElement.hidden=!comparisonSnapshot() || sides.some(k=>fromURL[k]) ||
+            (desktop?sides.some(k=>isTransportPreview(localFiles[k])):!canSavePreview(localFiles));
+        remember.checked=!!draft;
+        start.checked=draft?.cursor ?? false;
+        scores.checked=draft?.scores ?? true;
+        view.value=draft?.view ?? player.view();
+        shape.value=draft?.shape ?? 'auto';
+        fit.value=draft?.fit ?? 'fit';
+        length.value=draft?.length ?? '120';
+        split.value=draft?.split ?? $('split').value;
         prepare();
         dialog.showModal();
     };
-    for (const control of controls) control.oninput=prepare;
+    for (const control of controls) control.oninput=()=>{
+        updateDraft();
+        if (control!==remember) prepare();
+    };
     close.onclick=resetCopy;
     dialog.oncancel=resetCopy;
     window.addEventListener('pagehide',resetCopy);
@@ -5661,9 +5683,13 @@ function mountReviewCopy() {
             }
         }
     };
-    return resetCopy;
+    return {
+        reset(){draft=undefined;resetCopy();},
+        snapshot:()=>draft,
+        restore(values){if (valid(values)) draft=values;}
+    };
 }
-const resetReviewCopy=mountReviewCopy();
+const reviewCopy=mountReviewCopy();
 function requestDownload(filename,content,type) {
     const link=document.createElement('a');
     try {
@@ -6188,6 +6214,10 @@ function fileMeasurement() {
     if (score && tapeVmaf(score,score.source_sha256)) return score;
 }
 
+function canSavePreview(media) {
+    return globalThis.crypto?.subtle && sides.every(k=>recordings[k] ?
+        !desktop && recordings[k].video===media[k] && media[k] instanceof File : fullFile(media[k]));
+}
 function tapeView(graph) {
     const view={};
     const selection={};
@@ -6199,6 +6229,8 @@ function tapeView(graph) {
         const cursor=gapCursor();
         if (cursor!=null) selection.gapStep=cursor;
         else if (snap.result.pairs[snap.position]) selection.previewPair=snap.position;
+        const copy=reviewCopy.snapshot();
+        if (copy) view.reviewCopy=copy;
         // Only retain complete visual hints from this comparison. Never derive
         // likelihood from a saved timeline or turn a gap into a scored pair.
         const hints=snap.result.copyHints;
@@ -6247,6 +6279,10 @@ function restorePair(bookmark,index,gap=null) {
         return;
     }
     player.stop();
+    // Apply a saved draft once, only after the original preview map matches.
+    // Revisiting the saved pair later must not overwrite subsequent edits.
+    reviewCopy.restore(bookmark.reviewCopy);
+    bookmark.reviewCopy=undefined;
     if (gap) {
         if (!review) setReview(true);
         note.textContent=resumeGap(gap.step)?'Showing the saved gap. No score.':'This gap is unavailable.';
@@ -6255,7 +6291,7 @@ function restorePair(bookmark,index,gap=null) {
     visit(index);
     note.textContent='Showing pair '+(index+1)+' on the matching preview.';
 }
-function showSavedPair(container,settings) {
+function showSavedPair(container,settings,draft) {
     for (const side of sides) if (settings.packets?.[side])
         showPacketSnapshot(container,side,settings.packets[side]);
     const index=settings.selection?.previewPair,gap=savedGap(settings);
@@ -6265,7 +6301,7 @@ function showSavedPair(container,settings) {
     const note=document.createElement('small');
     note.setAttribute('role','status');
     // Swift omits an open-ended length while browser saves use null.
-    const bookmark={preview,startMs,lengthMs:lengthMs??null,note,resume};
+    const bookmark={preview,startMs,lengthMs:lengthMs??null,note,resume,reviewCopy:draft};
     savedPair=bookmark;
     savedPreview(container,settings,(index,gap)=>{
         if (task) note.textContent='Wait for the current analysis to finish.';
@@ -6382,7 +6418,7 @@ function compareControl(host,settings,source) {
             if (!area.isConnected) return;
             if (!raw) { note.textContent='Cancelled. Both decks are unchanged.'; return; }
             const other=JSON.parse(raw);
-            const {packets,delivery,...metrics}=other.settings;
+            const {packets,delivery,reviewCopy,...metrics}=other.settings;
             const hashes=other.decks.map(d=>d.sha256);
             if (other.format!=='groovy-tape/1' || other.queue || other.decks.map(d=>d.side).join(',')!=='a,b' ||
                 !hashes.every(h=>/^[0-9a-f]{64}$/.test(h)) ||
@@ -6475,8 +6511,8 @@ function mountMacTapes() {
             status('Tape files changed. Open the original folder again.',true);
             return;
         }
-        // A local delivery draft is separate from the closed measurement schema.
-        const {delivery:draft,packets,...metrics}=settings;
+        // Local encoder and review copy controls stay outside measurement data.
+        const {delivery:draft,reviewCopy,packets,...metrics}=settings;
         if (packets!==undefined && (queue || !validRemuxPackets(settings,decks,!!tape.reviewSelection))) {
             status('The saved packet graph does not match this tape. Reopen the original folder.',true);
             return;
@@ -6569,7 +6605,7 @@ function mountMacTapes() {
             if (settings.sides.join(',')==='a,b') compareControl(details,settings,{
                 name:position?'Review '+tape.reviewSelection.number:'Open tape',
                 hashes:decks.map(d=>d.sha256),recipe:recipe?tape.reviewRecipe.variants[0]:null});
-            showSavedPair(details,settings);
+            showSavedPair(details,settings,reviewCopy);
             if (savedPreviewData || packets) {
                 details.open=true;
                 $('tab-report').click();
@@ -9177,7 +9213,7 @@ function mountTapes() {
                 const packets=card.packets && Object.fromEntries(Object.entries(card.packets).map(([k,v])=>[k,v.graph]));
                 compareControl(details,{...measured,packets},{name:card.title || 'Saved tape',
                     hashes:measured.vmaf?.source_sha256,key:card.previewKey});
-                showSavedPair(details,measured);
+                showSavedPair(details,measured,card.reviewCopy);
             }
             for (const k of sides) if (card.packets?.[k]) showPacketSnapshot(details,k,card.packets[k].graph);
             if (card.vmaf) showFileMeasurement(details,card.vmaf,measured.vmaf_graph,measured.selection?.quality);
@@ -9366,6 +9402,7 @@ function mountTapes() {
         row.append(tapeThumb(card),el('strong',card.title), el('small',card.summary));
         for (const line of programLines(card)) row.append(el('small',line));
         if (card.delivery) row.append(el('small','Saved delivery settings · Open Record to review'));
+        if (card.reviewCopy) row.append(el('small','Annotated MP4 settings · Analyze again to restore'));
         if (card.report) row.append(el('small',card.report.pairs.length+' pairs · '+card.report.samples.join(' / ')+' samples · saved preview'));
         if (card.ratings?.length) row.append(el('small',card.ratings.length+' personal ratings in this saved revision'));
         if (typeof card.ratingKey==='string' && /^[a-f0-9]{64}$/.test(card.ratingKey)) {
@@ -9495,10 +9532,9 @@ function mountTapes() {
             const graph=score && vmaf.tapeGraph();
             const view=tapeView(graph);
             if (view.readings && ratings.key()) card.ratingKey=ratings.key();
-            if (score || (view.readings && globalThis.crypto?.subtle && sides.every(k=>recordings[k] ?
-                !desktop && recordings[k].video===media[k] && media[k] instanceof File :
-                fullFile(media[k])))) {
+            if (score || (view.readings && canSavePreview(media))) {
                 if (view.selection) card.selection=view.selection;
+                if (view.reviewCopy) card.reviewCopy=view.reviewCopy;
                 if (view.audio) card.audio=view.audio;
                 if (view.picture) card.picture=view.picture;
                 if (view.likely) card.likely=view.likely;
@@ -9560,7 +9596,7 @@ function mountTapes() {
         await refresh();
         const saved=both?' Both encodes and their settings saved.':
             (report?' Preview saved.':'')+(card.vmaf?' Full-file VMAF saved.':'')+
-            (card.delivery?' Delivery settings saved.':'');
+            (card.delivery?' Delivery settings saved.':'')+(card.reviewCopy?' Annotated MP4 settings saved.':'');
         message(['Saved “'+label+'” in this browser.'+saved+
             (inline?' Private windows can lose this tape when closed. Keep the originals.':''),...reportNotes(report)].join(' '));
     });
@@ -9644,6 +9680,8 @@ function mountTapes() {
         }
         if (canSave() && deliveryEditor.snapshot()) message(info.textContent+(canSavePair()?
             ' Choose Save active only for the delivery settings.':' Includes your delivery settings.'));
+        if (reviewCopy.snapshot() && comparisonSnapshot()) message(info.textContent+(canSavePair()?
+            ' Choose Save active only for the Annotated MP4 settings.':' Includes your Annotated MP4 settings.'));
         shelfView(tests);
         dialog.showModal();
         controls();
