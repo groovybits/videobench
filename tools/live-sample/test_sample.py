@@ -341,6 +341,49 @@ class Tests(unittest.TestCase):
                 expected = 'TIMEOUT' if code == -errno.ETIMEDOUT else 'DISCONNECT'
                 self.assertEqual(error.exception.args[0], app[expected])
 
+    def test_srt_retry_can_finish_one_native_read_within_a_fixed_budget(self):
+        app = runpy.run_path(str(APP))
+        collect = app['collect']
+        # Four requested seconds. The first SRT attempt takes 3.5 s and
+        # the reconnect waits 250 ms. One blocking read can return after
+        # the new session's last packet and after the original 9 s budget.
+        def capture(kind, first_time, retry_time):
+            now = 0.0
+            clock = mock.Mock()
+            clock.monotonic.side_effect = lambda: now
+            def advance(dt):
+                nonlocal now
+                now += dt
+            clock.sleep.side_effect = advance
+            attempts, budgets = [], []
+            def dispatch(cmd, **kwargs):
+                budgets.append(kwargs['timeout'])
+                elapsed = first_time if len(budgets) == 1 else retry_time
+                if elapsed > kwargs['timeout']:
+                    raise sp.TimeoutExpired(cmd, kwargs['timeout'], output=b'partial')
+                advance(elapsed)
+                if len(budgets) == 1:
+                    return sp.CompletedProcess(cmd, app['TIMEOUT'], b'first')
+                return sp.CompletedProcess(cmd, 0, b'replacement')
+            with mock.patch.dict(collect.__globals__, time=clock), mock.patch.object(sp, 'run', side_effect=dispatch):
+                try:
+                    result = collect(kind, 'unused', 4, app['MIB'], {}, True, attempts)
+                except app['Stop'] as error:
+                    self.assertEqual(error.args[0], 8)
+                    result = None
+            return result, attempts, budgets
+
+        self.assertEqual(capture('srt', 3.5, 6),
+                         ((b'replacement', b'first'), ['timeout', 'received'], [9, 7.25]))
+        # Never promote a killed worker's stdout or the earlier prefix on
+        # a hard deadline. A slow initial attempt cannot buy another try.
+        self.assertEqual(capture('srt', 3.5, 7.5),
+                         (None, ['timeout', 'deadline'], [9, 7.25]))
+        self.assertEqual(capture('srt', 5, 0), ((None, b'first'), ['timeout'], [9]))
+        for kind in ('hls', 'rtsp'):
+            self.assertEqual(capture(kind, 3.5, 6),
+                             (None, ['timeout', 'deadline'], [9, 5.25]))
+
     def test_srt_timeout_preserves_only_verified_recordings(self):
         app = runpy.run_path(str(APP))
         first = sp.CompletedProcess([], app['TIMEOUT'], TS)

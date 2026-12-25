@@ -46,6 +46,7 @@ REASONS = {
 DISCONNECT, TIMEOUT, BUSY = 12, 13, 14
 REASONS.update({DISCONNECT: 'disconnected', TIMEOUT: 'timeout', BUSY: 'server-busy'})
 RETRY_DELAY = 0.25
+SRT_READ_SECONDS = 2
 NETWORK_FAILURES = {errno.ECONNREFUSED, errno.ECONNRESET, errno.ECONNABORTED,
                     errno.EPIPE, errno.EHOSTUNREACH, errno.ENETUNREACH}
 
@@ -339,7 +340,7 @@ def srt(u, seconds):
         require(result >= 0, 8)
 
     try:
-        url = u.geturl() + '?mode=caller&transtype=live&connect_timeout=2500&timeout=2000000'
+        url = u.geturl() + f'?mode=caller&transtype=live&connect_timeout=2500&timeout={SRT_READ_SECONDS * 1_000_000}'
         require(av.av_dict_set(c.byref(opts), b'protocol_whitelist', b'srt', 0) == 0, 3)
         check(av.avio_open2(c.byref(ctx), url.encode('ascii'), 1, None, c.byref(opts)))
         end = time.monotonic() + seconds
@@ -416,6 +417,12 @@ def collect(kind, text, seconds, cap, env, retry_once, attempts):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise Stop(8, 'deadline')
+        if index and kind == 'srt':
+            # Only an admitted retry gets room for one native read that
+            # straddles the end of the new session. The receive ceiling is
+            # still measured from the first attempt (seconds + 7), and the
+            # worker still rejects packets arriving past its capture window.
+            remaining += SRT_READ_SECONDS
         try:
             got = subprocess.run(worker(kind, seconds, cap), input=text.encode('ascii'), stdout=subprocess.PIPE,
                                  stderr=subprocess.DEVNULL, env=env, timeout=remaining)
