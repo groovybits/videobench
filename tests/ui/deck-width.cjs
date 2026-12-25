@@ -11,6 +11,11 @@ run(async ({p, fixture, click, done, text}) => {
   execFileSync('ffmpeg',['-nostdin','-loglevel','error','-n','-i',fixture('sound-a.mp4'),'-c','copy',master]);
   const file = (name,buffer,mimeType='video/mp4')=>({name,buffer,mimeType});
   await click('clear');
+  // Hold the loaded state across resizes. Otherwise Stop can replace Analyze
+  // mid-measurement when the automatic preview starts on a slower browser.
+  await click('options-open');
+  await p.locator('#auto-preview').uncheck();
+  await click('options-close');
   await p.locator('#a').setInputFiles(file(prefix+'.mov',readFileSync(master),'video/quicktime'));
   const data = readFileSync(fixture('sound-b.mp4'));
   await p.locator('#b').setInputFiles([1,2,3,4].map(i=>file(prefix+'-encode-'+i+'.mp4',data)));
