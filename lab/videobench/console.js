@@ -382,6 +382,8 @@ function streamRates(host, result, files, signal, report) {
         if (signal.aborted || !box.isConnected) return;
         panel.replaceChildren();
         const rows=new Map();
+        const segment=layers.some(group=>group[0]?.basis==='segment');
+        const mixed=segment && layers.some(group=>group.length && group[0].basis!=='segment');
         layers.forEach((tracks,i)=>{
             const deck=decks[i];
             if (!deck || !tracks.length) return;
@@ -394,7 +396,8 @@ function streamRates(host, result, files, signal, report) {
                 const n=numbers[t.kind]=(numbers[t.kind] || 0)+1;
                 const key=names[t.kind]+' '+n;
                 if (!rows.has(key)) rows.set(key,[null,null]);
-                rows.get(key)[i]=t;
+                // Use a common basis for mixed containers, including short audio tracks.
+                rows.get(key)[i]=mixed?{...t,bps:deck.bps*t.bytes/deck.bytes}:t;
                 const part=add(mix,'i','rate-layer');
                 part.dataset.layer=t.kind;
                 part.style.width=100*t.bytes/deck.bytes+'%';
@@ -419,12 +422,17 @@ function streamRates(host, result, files, signal, report) {
                 }
                 add(row,'td','',change(items[0]?.bps,items[1]?.bps));
             }
-            add(panel,'p','rate-note','Bars show file size per second by layer. Gray covers other bytes. Track averages use each track’s duration. Rows follow track order within each type.');
-        } else {
-            add(panel,'p','rate-note','Measured track rates need a complete MP4 or MOV sample table.');
+            const basis=mixed?'Track rates use each file’s full playback time.':
+                segment?'Packet bytes are averaged over each complete segment, including time with no audio.':
+                'Track averages use each track’s duration.';
+            add(panel,'p','rate-note','Bars show file size per second by layer. Gray covers other bytes. '+basis+' Rows follow track order within each type.');
         }
-        if (decks.some(d=>d?.file && isMatroska(d.file))) {
-            add(panel,'p','rate-note','For Matroska and WebM, open stream info on the tape to see any tagged track rates.');
+        const skipped=decks.map((d,i)=>d?.file && !d.transport && !layers[i].length &&
+            (/\.(webm|mkv)$/i.test(d.file.name || '') || /webm|matroska/i.test(d.file.type))?letter(i):'').filter(Boolean);
+        if (skipped.length) {
+            add(panel,'p','rate-note',skipped.join(' and ')+' · No measured tracks. Use a complete WebM or Matroska file up to 64 MiB with a duration and one packet per block.');
+        } else if (!rows.size) {
+            add(panel,'p','rate-note','Measured track rates need a complete MP4 or MOV sample table or a supported WebM or Matroska recording.');
         }
     }
     Promise.all(decks.map(d=>d?.file && !d.transport?
@@ -1162,6 +1170,133 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
 }
 
 // BEGIN TRACK BITRATES
+// A closed Matroska / WebM recording can have a complete segment clock but
+// no useful BPS tags. Count actual packet payloads, excluding EBML and Block
+// headers. Never scan inside compressed media to guess where a block starts.
+async function matroskaLayers(file,signal,read,check) {
+    check(file.size<=64*1024*1024);
+    let base=0, page, budget=150000;
+    // Keep one small page per tape. The largest value read from a field is
+    // the 64-byte codec ID. Larger payloads are skipped by their declared size.
+    async function* fields(start,end) {
+        while (start<end) {
+            signal?.throwIfAborted();
+            check(--budget>=0);
+            if (!page || start<base || start+Math.min(80,end-start)>base+page.byteLength) {
+                base=start;
+                page=await read(base,Math.min(256*1024,file.size-base));
+            }
+            let p=start-base;
+            function vint(id) {
+                const n=Math.clz32(page.getUint8(p))-23;
+                check(n<=(id?4:8) && p+n<=end-base);
+                let x=page.getUint8(p++) & (id?255:255>>n);
+                for (let i=1;i<n;i++) x=x*256+page.getUint8(p++);
+                check(id || (Number.isSafeInteger(x) && x!==2**(7*n)-1));
+                return x;
+            }
+            const id=vint(true), size=vint(false), at=base+p;
+            check(size<=end-at);
+            // Read scalar values before iterating into any children. The
+            // next page may replace their backing buffer.
+            const uint=()=>{
+                check(size>=1 && size<=8);
+                let x=0;
+                for (let i=0;i<size;i++) x=x*256+page.getUint8(p+i);
+                check(Number.isSafeInteger(x));
+                return x;
+            };
+            const text=()=>{
+                check(size>=1 && size<=64);
+                const s=String.fromCharCode(...new Uint8Array(page.buffer,p,size)).replace(/\0+$/,'');
+                check(/^[A-Za-z0-9_./+-]+$/.test(s));
+                return s;
+            };
+            const number=()=>size===8?page.getFloat64(p):size===4?page.getFloat32(p):NaN;
+            const block=()=>{
+                const first=p, track=vint(false);
+                // Track number, signed two-byte timecode and one flags byte.
+                // Leave laced packets out of scope rather than count lace headers as media.
+                check(p+3<first+size && !(page.getUint8(p+2)&6));
+                return {track,bytes:size-(p-first)-3};
+            };
+            start=at+size;
+            yield {id,children:()=>fields(at,at+size),uint,text,number,block};
+        }
+    }
+    const rows=new Map();
+    const names={V_MPEG4_ISO_AVC:'H.264',V_MPEGH_ISO_HEVC:'HEVC',A_AAC:'AAC',A_OPUS:'Opus',
+        V_VP8:'VP8',V_VP9:'VP9',V_AV1:'AV1',A_VORBIS:'Vorbis',S_TEXT_UTF8:'UTF-8'};
+    async function entry(e) {
+        let track,type,codec;
+        for await (const v of e.children()) {
+            if (v.id===0xd7) { check(track===undefined); track=v.uint(); }
+            if (v.id===0x83) { check(type===undefined); type=v.uint(); }
+            if (v.id===0x86) { check(!codec); codec=v.text(); }
+            check(v.id!==0x6d80); // Compression or encryption changes packet sizes.
+        }
+        check(track>0 && !rows.has(track) && rows.size<32 && type>0 && codec);
+        const kind=type===1?'video':type===2?'audio':type===17?'text':'other';
+        const key=codec.replaceAll('/','_');
+        rows.set(track,{track,kind,codec:Object.hasOwn(names,key)?names[key]:codec,bytes:0});
+    }
+    function addPacket(e) {
+        const {track,bytes}=e.block();
+        check(rows.has(track));
+        rows.get(track).bytes+=bytes;
+    }
+    let format, segment=false, info=false, tracks=false, clusters=0, scale, ticks;
+    for await (const top of fields(0,file.size)) {
+        if (top.id===0x1a45dfa3) {
+            check(!format && !segment);
+            for await (const e of top.children()) if (e.id===0x4282) {
+                check(!format);
+                format=e.text();
+            }
+            check(format==='webm' || format==='matroska');
+        } else if (top.id===0x18538067) {
+            check(format && !segment);
+            segment=true;
+            for await (const e of top.children()) {
+                if (e.id===0x1549a966) {
+                    check(!info);
+                    info=true;
+                    for await (const v of e.children()) {
+                        if (v.id===0x2ad7b1) { check(scale===undefined); scale=v.uint(); }
+                        if (v.id===0x4489) { check(ticks===undefined); ticks=v.number(); }
+                    }
+                } else if (e.id===0x1654ae6b) {
+                    check(!tracks);
+                    tracks=true;
+                    for await (const v of e.children()) if (v.id===0xae) await entry(v);
+                } else if (e.id===0x1f43b675) {
+                    check(tracks);
+                    clusters++;
+                    for await (const v of e.children()) {
+                        if (v.id===0xa3) addPacket(v);
+                        else if (v.id===0xa0) {
+                            let seen=false;
+                            for await (const item of v.children()) if (item.id===0xa1) {
+                                check(!seen);
+                                addPacket(item);
+                                seen=true;
+                            }
+                            check(seen);
+                        } else check(v.id!==0xaf); // EncryptedBlock
+                    }
+                }
+            }
+        } else check(top.id===0xec || top.id===0xbf);
+    }
+    const duration=ticks*(scale??1e6)/1e9;
+    check(info && clusters>0 && rows.size>0 && duration>0 && Number.isFinite(duration));
+    return [...rows.values()].map(row=>{
+        const bps=8*row.bytes/duration;
+        check(row.bytes>0 && Number.isFinite(bps));
+        return {...row,basis:'segment',duration,bps};
+    });
+}
+
 // Inspect only local box headers and a bounded movie index. A track's full
 // encoded sample payload includes priming, even when an edit hides it on play.
 // Decline the whole measurement if any track cannot be accounted for.
@@ -1210,6 +1345,7 @@ export async function trackBitrates(file,signal,details=false) {
         for (let i=0,n=0;i<file.size;n++) {
             check(n<96 && file.size-i>=8);
             const head=await read(i,8), size=head.getUint32(0), type=code(head,4);
+            if (!i && size===0x1a45dfa3 && !details) return await matroskaLayers(file,signal,read,check);
             const header=size===1?16:8, length=size===1?wide(await read(i+8,8),0):size;
             check(length>=header && length<=file.size-i && type!=='moof' && type!=='mfra');
             if (details && type==='ftyp' && length>=header+8) {

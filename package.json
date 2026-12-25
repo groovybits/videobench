@@ -6,6 +6,7 @@
   "description": "Browser workbench for comparing matched video samples with FrameAlign",
   "scripts": {
     "test": "python3 tools/verify.py && node tests/privacy.mjs && node tests/ui/presentation-race.cjs && sh tests/feed/test-feed.sh",
+    "test:tracks": "node tests/ui/track-bitrates.cjs && node tests/ui/matroska-rates.cjs && node tests/ui/ts-bitrate.cjs",
     "test:reels": "node tests/ui/demo-reels.cjs && node tests/ui/practice-reels.cjs && node tests/ui/reel-meters.cjs && node tests/ui/panel-height.cjs && node tests/ui/ai-activity.cjs",
     "test:repairs": "node tests/ui/stutter.cjs && node tests/ui/commit-comparison.cjs && node tests/quality/native-vmaf.mjs && node tests/ui/steady.cjs && node tests/ui/deck-width.cjs && node tests/ui/source-resume.cjs && node tests/ui/audio-activation.cjs && node tests/ui/tape-audio.cjs && node tests/quality/saved-audio.mjs && node tests/quality/saved-packets.mjs && node tests/quality/saved-picture.mjs && node tests/ui/tape-position.cjs && node tests/ui/tape-programs.cjs && node tests/ui/tape-mac-packets.cjs && node tests/ui/variant-recall.cjs && node tests/ui/saved-results.cjs && node tests/ui/result-store.cjs && node tests/ui/sound-clock.cjs",
     "test:text": "node tests/caption-reader.mjs && node tests/teletext.mjs && node tests/quality/saved-packets.mjs && node tests/service-check.mjs && node tests/ui/tape-services.cjs && node tests/ui/tape-text.cjs && node tests/ui/tape-text-layout.cjs && node tests/ui/caption-layout.cjs && node tests/ui/caption-reels.cjs",
