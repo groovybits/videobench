@@ -682,7 +682,7 @@ export async function transportAudioPreview({file,program,pid},{originUs,duratio
     const ticks=Math.round(duration*1e6);
     if (!Number.isSafeInteger(originUs) || !Number.isSafeInteger(ticks) || ticks<1 || ticks>300000000) return file;
     const clock={hz:1000000,ticks,originUs};
-    const {readTransportAAC}=await import('./transport-picture.js?v=studio056');
+    const {readTransportAAC}=await import('./transport-picture.js?v=studio074');
     try {
         const aac=await readTransportAAC(file,program,pid,signal);
         const track=programAudioTrack(aac,clock);
@@ -942,7 +942,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         }
         if (review) clock=review.clock;
         else if (!nativeDecode) {
-            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio073',import.meta.url),{type:'module'});
+            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio074',import.meta.url),{type:'module'});
             if (transport) {
                 onStage('timing','Reading the selected TS video');
                 heartbeat(true);
@@ -1125,7 +1125,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 if (transport) {
                     heartbeat(true);
                     onStage('checking','Checking AAC for the selected TS program');
-                    const {readTransportAAC}=await wait(()=>import('./transport-picture.js?v=studio056'));
+                    const {readTransportAAC}=await wait(()=>import('./transport-picture.js?v=studio074'));
                     const {file:original,program,pid}=transport;
                     const aac=await wait(()=>readTransportAAC(original,program,pid,job));
                     audio=programAudioTrack(aac,clock);

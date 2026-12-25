@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=studio056';
+import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=studio074';
 import { packetFinding } from './packet-finding.js?v=studio023';
 import { validPacketSnapshot } from './result-store.js?v=studio070';
 export { selectTransportVideo, validPacketSnapshot };
@@ -1620,7 +1620,7 @@ export function transportClock(chunk) {
         locations.add(byte);
         pts.set(movie,{pts:source,byte,packet:(byte-head)/188});
     }
-    return {program,pid,audioPID,head,locate(sample,metadata) {
+    return {program,pid,audioPID,head,shift,locate(sample,metadata) {
         if(!sample || !metadata?.decoded || metadata.seek) return null;
         // Both fields of an interlaced picture belong to one original PES.
         if(sample.origin) return metadata.scan?.timeBase==='1/90000'
@@ -2575,7 +2575,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     }
     async function scan(side,file,selection,selectedCopy=false) {
         unmark();
-        const job=jobs[side]={file,selectedCopy,note:'Reading transport packets…'};
+        const job=jobs[side]={file,selectedCopy,textMaps:new Map(),note:'Reading transport packets…'};
         arrivals.sync();
         active=side;display();
         onReading(side,{pending:true});
@@ -2606,7 +2606,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 if(jobs[side]!==job)return;
                 const head=job.head??0;
                 job.sourceBytes=size;
-                meter??=createPacketMeter(size-head);
+                meter??=createPacketMeter(size-head,job.textMaps);
                 if(!bytes.length)throw Error('Recording changed. Choose it again.');
                 // The receiver saves at most 32 MiB. Use the original packet
                 // bytes on both paths, never the remux for playback.
@@ -2662,6 +2662,22 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         else compareRates();
     }
     return {scan,snapshot,update,finding,inspect,timing:side=>jobs[side]?.arrival,
+    textSource(side) {
+        const job=jobs[side];
+        if (!job?.data) return null;
+        const {file,original,head=0,sourceBytes:size,service:program,videoPID:pid,clock}=job;
+        const choices=[];
+        for (const p of job.data.programs) {
+            const meta=job.textMaps.get(p.program);
+            if (!meta || p!==meta.service) continue;
+            const {videos,teletext}=meta.carriers;
+            for (const v of videos.length?videos:[{pid:null,type:null}]) {
+                if (original && (p.program!==program || v.pid!==pid)) continue;
+                choices.push({program:p.program,...v,teletext,changed:!!meta.changed});
+            }
+        }
+        return {file:original?null:file,head,size,choices,shift:clock?.shift,original:!!original};
+    },
     format(side,selection) {
         const job=jobs[side];
         if (!job?.data) return null;

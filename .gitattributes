@@ -3,6 +3,7 @@ lab/** -text
 matcher/** -text
 matcher/framealign-*/** linguist-vendored
 matcher/rust-notices/** linguist-vendored
+lab/videobench/caption-core.wasm binary
 lab/videobench/engine/source.zip binary
 lab/videobench/engine/framealign.wasm binary
 lab/videobench/engine/vmaf-source.zip binary

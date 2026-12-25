@@ -4,7 +4,7 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.3](CHANGELOG.md#videobench-073--perception-studio-070)** · Record a copy from A to B and compare bitrates in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
+**[VideoBench 0.7.4](CHANGELOG.md#videobench-074--perception-studio-070)** · Read captions and teletext from either recording in **MPEG-TS**. Record a copy from A to B and compare bitrates in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
 
 ## Road to 1.0.0
 
@@ -19,6 +19,12 @@ Put **Downloads** on the [Labs homepage](https://ensomnia.net/lab/) with a one-c
 ### iPhone and iPad pilot at 1.0.0
 
 Build on the [existing iOS target](desktop/ios/README.md) and shared player. Start with a simulator build, local file import, comparison, a tape that survives relaunch and a shareable export. Check the on-device writer when available and keep measurements usable without it. Show the browser route on [Downloads](https://ensomnia.net/lab/#downloads) until a tested app is available. Decide TestFlight access, App Store publication and Android distribution separately.
+
+### VideoBench 0.7.4 · Captions on both tapes
+
+Load one or two local transport streams. Open **MPEG-TS → Closed captions & teletext** to compare the selected services. Follow the text on a picture or choose a transcript line to inspect the timing. Try **Test Signals → Captions → Teletext** to see the delay, interruption and recovery.
+
+**Next in 0.8.0** · Check what survives delivery, add camera and screen inputs, review exports and complete the first sharing security review.
 
 ### VideoBench 0.7.3 · Read both tapes at a glance
 
@@ -122,13 +128,9 @@ Keep a small starter set available immediately. Show size, duration, format and 
 
 ### Captions and teletext in 0.8.0
 
-**Available today.** In **Streams → Open transport report**, open a report created with `--captions` and expand **Closed captions**. Step through [CC1–CC4](transport/CAPTIONS.md) and [supported CEA-708 services](transport/DIGITAL.md) from AVC or HEVC recordings. Compare text and timing, or use **Show pictures** with verified, compatible originals. A program map can advertise a teletext language and page even when the page never arrives. The current viewer shows those announcements only.
+**Available in VideoBench 0.7.4** · Choose a program on each recording and select [CC1–CC4](transport/CAPTIONS.md), a [supported digital service](transport/DIGITAL.md) or a DVB teletext page. See [how to review text](ANALYZERS.md#closed-captions-and-teletext). The separate transport report remains available under **Streams**.
 
-**Planned for recordings.** Choose a program on each tape and open captions directly in the MPEG-TS panel, without preparing a report. Pick a service or a DVB teletext PID, language and page on each deck. Show captions over the picture, or open a teletext page beside it. Provide a transcript and jump to the next change on the common timeline.
-
-- Compare wording, placement, appearance, start and clear times across A and B. Keep a missing or damaged service distinct from an empty screen or an unsupported command.
-- Test single-program and multiplexed recordings with generated cues, delayed text, page changes and interrupted data. Verify the selected service through transport stream and HLS conversions. Report what was preserved, converted or lost.
-- Keep text local by default. Include it in a shared report or burned-in review only when explicitly selected.
+**Next in 0.8.0** · Verify each selected service through TS and HLS conversions. Identify preserved, converted and lost text. Keep text out of shared reports and burned-in reviews unless deliberately included.
 
 ### Sharing a comparison in 0.8.0
 

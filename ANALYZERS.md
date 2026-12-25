@@ -245,3 +245,14 @@ node tests/ui/recorded-ts.cjs
 ```
 
 The browser uses WebGPU if available, with WebAssembly on the CPU as the fallback. The separate Candle tool supports CPU, optional Metal and an unverified CUDA build option. The tests use generated data. They check behavior and numerical agreement. They cannot establish real-world model accuracy or guarantee a particular device will accelerate inference.
+
+## Closed captions and teletext
+
+1. Load a local 188-byte MPEG-TS recording on A, B or both. For a multiplex, choose the program for each tape. Mac playback can use a converted picture while the text reader uses the original packets.
+2. Open **MPEG-TS → Closed captions & teletext**. Choose CC1–CC4, a digital service or a teletext page by number, language and PID. The PID graph can inspect other traffic without changing the selected video. **Page layout** shows approximate placement and color.
+3. Choose **Next** to step through changes. Open **Timed transcript** to jump to a line. After picture analysis, **On picture** overlays A or B. A jump uses the nearest retained picture where a timeline is available. A text-only scan can still review the original presentation times.
+4. Compare **B − A**. A positive number means the words arrived later on B relative to the respective picture starts. A clear requires an actual blank display after that line on both tapes. Repeated wording, interruptions and unsupported commands require inspection. Matching words alone cannot prove that two videos are aligned.
+
+For practice, choose **Test Signals → Captions → Teletext**. On page 888 the first words appear at 1.000 s on A and 1.500 s on B. Page 889 repeats a sound description. At 5.000 s the recording loses teletext on B. Both pages recover independently.
+
+The reader supports GA94 caption data in MPEG-2 video, AVC and HEVC, a subset of CEA-708 and Level 1 Latin teletext text from up to four declared PIDs. Graphics, extended character sets, precise fonts and effects are outside this view. The displayed text stays in the current view and is excluded from automatic sharing and AI prompts. A separately generated transport report made with `--captions` contains readable text.
