@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 0.7.19 · Perception Studio 0.7.0
+
+- A timed SRT retry in the local receiver can finish its last read after the sender restarts. The capture window stays the same. A hard timeout still prevents an incomplete recording from replacing the selected tape.
+
 ## VideoBench 0.7.18 · Perception Studio 0.7.0
 
 - Check a change in shadow levels in the Lanterns test. Frame matching can recover consistent picture sequences when the exposure changes. Check the unpaired counts alongside the score.

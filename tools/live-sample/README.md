@@ -21,7 +21,7 @@ The signed Mac app loads its own SRT library. The player image ships the Linux S
 
 Use trusted networks for these unauthenticated sources. RTSP and SRT here use no encryption. Plain TS packets are retained as received, including discontinuities in the media. There is no remux or re-encoding. The helper does no packet capture, VMAF or network interarrival measurement.
 
-The clip duration range is 1–30 seconds and the byte limit is 1–32 MiB. Defaults are 6 seconds and 16 MiB. A timed sample expires after the requested seconds plus five. Local FFprobe gets a separate four seconds. It reads only an already opened, seekable descriptor as MPEG-TS. Partial packets, missing streams and unavailable or excessive measured duration fail closed. A complete output is linked exclusively as a new private `.ts` file. Keep it on a filesystem that supports hard links.
+The clip duration range is 1–30 seconds and the byte limit is 1–32 MiB. Defaults are 6 seconds and 16 MiB. Timed capture has a receive budget of the requested duration plus five seconds. An SRT retry that fits this budget gets up to two extra seconds for a blocking read to return. The total receive limit then becomes the requested duration plus seven seconds, measured from the first attempt. The capture window stays the same. Local FFprobe gets a separate four seconds. It reads only an already opened, seekable descriptor as MPEG-TS. Partial packets, missing streams and unavailable or excessive measured duration fail closed. A complete output is linked exclusively as a new private `.ts` file. Keep it on a filesystem that supports hard links.
 
 ## Monitor continuously
 
