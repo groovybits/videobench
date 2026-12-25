@@ -421,7 +421,10 @@ function streamRates(host, result, files, signal, report) {
             }
             add(panel,'p','rate-note','Bars show file size per second by layer. Gray covers other bytes. Track averages use each track’s duration. Rows follow track order within each type.');
         } else {
-            add(panel,'p','rate-note','Separate track rates need a complete MP4 or MOV sample table.');
+            add(panel,'p','rate-note','Measured track rates need a complete MP4 or MOV sample table.');
+        }
+        if (decks.some(d=>d?.file && isMatroska(d.file))) {
+            add(panel,'p','rate-note','For Matroska and WebM, open stream info on the tape to see any tagged track rates.');
         }
     }
     Promise.all(decks.map(d=>d?.file && !d.transport?
@@ -1327,8 +1330,13 @@ export async function trackBitrates(file,signal,details=false) {
 }
 // END TRACK BITRATES
 
-// Read only the WebM header. Do not search for tag bytes inside media.
-async function webmDeckInfo(file, signal) {
+function isMatroska(file) {
+    return /^video\/(?:webm|(?:x-)?matroska)(?:;|$)/i.test(file.type) || /\.(?:webm|mkv)$/i.test(file.name || '');
+}
+
+// Read only Matroska / WebM headers before the first Cluster. Tagged rates
+// belong in stream info only. They cannot establish sample sizes or timing.
+async function matroskaDeckInfo(file, signal) {
   signal?.throwIfAborted();
   const bytes = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
   signal?.throwIfAborted();
@@ -1373,34 +1381,108 @@ async function webmDeckInfo(file, signal) {
     if (end - p > 32) return '';
     return String.fromCharCode(...bytes.subarray(p, end)).replace(/\0+$/, '');
   }
+  const view = new DataView(bytes.buffer);
+  function float([p, end] = [0, 0]) {
+    return end - p === 8 ? view.getFloat64(p) : end - p === 4 ? view.getFloat32(p) : 0;
+  }
+  // TrackUID and TagTrackUID are unsigned 64-bit values, not track numbers.
+  // Preserve every bit, including when two UIDs round to the same Number.
+  function uid([p, end] = [0, 0]) {
+    if (end - p > 8) return 0n;
+    let n = 0n;
+    while (p < end) n = (n << 8n) | BigInt(bytes[p++]);
+    return n;
+  }
+  function readTags(tags, rates) {
+    for (const [id, range] of fields(tags)) {
+      if (id !== 0x7373) continue; // Tag
+      const tag = [...fields(range)];
+      const targets = tag.filter(([id]) => id === 0x63c0);
+      if (targets.length !== 1) continue;
+      const refs = [...fields(targets[0][1])].filter(([id]) =>
+        [0x63c5, 0x63c9, 0x63c4, 0x63c6].includes(id)); // track, edition, chapter, attachment
+      if (refs.length !== 1 || refs[0][0] !== 0x63c5) continue;
+      const key = uid(refs[0][1]);
+      if (!key) continue;
+      for (const [id, range] of tag) {
+        if (id !== 0x67c8) continue; // SimpleTag
+        const parts = [...fields(range)];
+        const names = parts.filter(([id]) => id === 0x45a3);
+        if (names.length !== 1 || text(names[0][1]) !== 'BPS') continue;
+        const values = parts.filter(([id]) => id === 0x4487);
+        const value = values.length === 1 ? text(values[0][1]) : '';
+        const rate = /^[1-9]\d{0,15}$/.test(value) && Number.isSafeInteger(+value) ? +value : null;
+        rates.set(key, rates.has(key) && rates.get(key) !== rate ? null : rate);
+      }
+    }
+  }
   try {
     const root = new Map(fields([0, bytes.length], 'root'));
     const header = new Map(fields(root.get(0x1a45dfa3)));
-    if (text(header.get(0x4282)) !== 'webm') return null;
-    const segment = new Map(fields(root.get(0x18538067), 'segment'));
+    const docType = text(header.get(0x4282));
+    const format = docType === 'webm' ? 'WebM' : docType === 'matroska' ? 'Matroska' : '';
+    if (!format) return null;
+    const elements = [...fields(root.get(0x18538067), 'segment')];
+    const segment = new Map(elements);
     const info = new Map(fields(segment.get(0x1549a966)));
-    const [p, end] = info.get(0x4489) || [0, 0];
-    const view = new DataView(bytes.buffer);
-    const ticks = end - p === 8 ? view.getFloat64(p) : end - p === 4 ? view.getFloat32(p) : 0;
+    const ticks = float(info.get(0x4489));
     const scale = info.has(0x2ad7b1) ? uint(info.get(0x2ad7b1)) : 1e6;
     const duration = ticks * scale / 1e9;
     const seconds = Number.isFinite(duration) && duration > 0 ? duration : null;
-    let video = null, audio = '';
+    const codecs = new Map(Object.entries({
+      V_VP9:'VP9', V_VP8:'VP8', V_AV1:'AV1', 'V_MPEG4/ISO/AVC':'H.264',
+      'V_MPEGH/ISO/HEVC':'HEVC', V_MPEG2:'MPEG-2', V_PRORES:'ProRes', V_FFV1:'FFV1',
+      A_OPUS:'Opus', A_VORBIS:'Vorbis', A_AAC:'AAC', A_FLAC:'FLAC', A_AC3:'AC-3',
+      A_EAC3:'E-AC-3', 'A_MPEG/L3':'MP3', 'A_PCM/INT/LIT':'PCM', 'A_PCM/INT/BIG':'PCM'
+    }));
+    const tracks = [], numbers = new Set(), byUid = new Map();
     for (const [id, range] of fields(segment.get(0x1654ae6b))) {
       if (id !== 0xae) continue;
-      const track = new Map(fields(range));
-      const type = uint(track.get(0x83));
-      const name = text(track.get(0x86));
-      if (type === 2 && !audio) audio = name === 'A_OPUS' ? 'Opus' : name === 'A_VORBIS' ? 'Vorbis' : '';
-      if (type !== 1 || video) continue;
-      const codec = name === 'V_VP9' ? 'VP9' : name === 'V_VP8' ? 'VP8' : name === 'V_AV1' ? 'AV1' : '';
-      const picture = new Map(fields(track.get(0xe0)));
-      const width = uint(picture.get(0xb0)), height = uint(picture.get(0xba));
-      if (!codec || !width || !height) return null;
-      const ns = uint(track.get(0x23e383)); // DefaultDuration in nanoseconds
-      video = {codec, width, height, fps: ns ? 1e9 / ns : null};
+      const parts = [...fields(range)];
+      if (parts.filter(([id]) => id === 0x73c5).length > 1) return null;
+      const entry = new Map(parts);
+      const track = uint(entry.get(0xd7)), key = uid(entry.get(0x73c5));
+      if (!track || numbers.has(track) || numbers.size >= 32 || (key && byUid.has(key))) return null;
+      numbers.add(track);
+      if (key) byUid.set(key, null); // Reserve UIDs even for unsupported tracks.
+      const type = uint(entry.get(0x83)), name = text(entry.get(0x86));
+      if (type !== 1 && type !== 2) continue;
+      const codec = codecs.get(name);
+      if (!codec || !name.startsWith(type === 1 ? 'V_' : 'A_')) continue;
+      const row = {track, codec, kind: type === 1 ? 'video' : 'audio'};
+      if (type === 1) {
+        const picture = new Map(fields(entry.get(0xe0)));
+        const w = uint(picture.get(0xb0)), h = uint(picture.get(0xba));
+        if (!w || !h || w > 65535 || h > 65535) return null;
+        const pixels = !uint(picture.get(0x54b2)); // DisplayUnit
+        row.width = (pixels && uint(picture.get(0x54b0))) || w;
+        row.height = (pixels && uint(picture.get(0x54ba))) || h;
+        if (row.width > 65535 || row.height > 65535) return null;
+        if (row.width !== w || row.height !== h) row.coded = w + '×' + h;
+        const ns = uint(entry.get(0x23e383)); // DefaultDuration in nanoseconds
+        row.fps = ns ? 1e9 / ns : null;
+        row.timing = 'nominal';
+      } else {
+        const audio = new Map(fields(entry.get(0xe1)));
+        const hz = float(audio.get(0xb5)), channels = uint(audio.get(0x9f));
+        if (hz >= 1 && hz <= 768000) row.hz = hz;
+        if (channels && channels <= 256) row.channels = channels;
+      }
+      tracks.push(row);
+      if (key) byUid.set(key, row);
     }
-    return video && {...video, seconds, audio};
+    const video = tracks.find(t => t.kind === 'video');
+    if (!video) return null;
+    // Parse optional tag contents separately. Keep basic details if they fail.
+    const rates = new Map();
+    try {
+      for (const [id, range] of elements) if (id === 0x1254c367) readTags(range, rates);
+      for (const [key, rate] of rates) {
+        const row = byUid.get(key);
+        if (rate && row) row.taggedBps = rate;
+      }
+    } catch { /* Ignore an incomplete set of tags. */ }
+    return {format, video, tracks, seconds};
   } catch {
     return null;
   }
@@ -1456,14 +1538,18 @@ export function mountTapeFormats() {
             ['Video',kind],['Display size',size],['Coded size',video?.coded],['Frame rate',speed?[speed,timing].filter(Boolean).join(' · '):''],
             ['Video PID',rate(mux?.videoBps)],['Audio',header?.audio||mux?.audio]];
         for (const t of header?.tracks||[]) {
-            const details=[codec(t),t.width&&t.height?t.width+'×'+t.height:'',fps(t.fps),t.hz?t.hz/1000+' kHz':'',rate(t.bps)];
+            const timing=fps(t.fps);
+            const tagged=t.taggedBps && (t.taggedBps<1000?t.taggedBps+' b/s':rate(t.taggedBps));
+            const details=[codec(t),t.width&&t.height?t.width+'×'+t.height:'',
+                timing && t.timing==='nominal'?timing+' nominal':timing,
+                t.hz?t.hz/1000+' kHz':'',t.channels?t.channels+' ch':'',rate(t.bps),tagged && 'tagged '+tagged];
             rows.push([t.kind[0].toUpperCase()+t.kind.slice(1)+' #'+t.track,details.filter(Boolean).join(' · ')]);
         }
         if(!size || !speed || !kind) rows.push(['Details',s.pending?'Reading stream headers…':
             ts && !track?'Choose a program to see its video details.':'Some stream details are unavailable. Analyze the tape to check the decoded picture.']);
         s.rows=rows;
-        const desc=info.join(' · ');
-        button.title=desc+(amount?' · '+label+' bitrate':'')+' · Open stream info';
+        const desc=info.join(' · ')+(amount?' · '+label+' bitrate':'');
+        button.title=desc+' · Open stream info';
         button.setAttribute('aria-label','Tape '+side.toUpperCase()+' stream info · '+desc);
         for (const [i,value] of [[0,[size,speed&&(timing==='decoded average'?'≈':'')+speed].filter(Boolean).join(' · ')],
             [1,[kind||format,amount].filter(Boolean).join(' · ')]]) {
@@ -1474,11 +1560,9 @@ export function mountTapeFormats() {
     }
     async function probe(file,signal) {
         if (cache.has(file)) return cache.get(file);
-        const type=file.type, name=file.name||'';
         let parsed;
-        if (type==='video/webm'||/\.webm$/i.test(name)) {
-            const v=await webmDeckInfo(file,signal);
-            if(v) parsed={format:'WebM',video:{...v,timing:'nominal'},seconds:v.seconds,audio:v.audio};
+        if (isMatroska(file)) {
+            parsed=await matroskaDeckInfo(file,signal);
         } else {
             const tracks=await trackBitrates(file,signal,true);
             const video=tracks.find(t=>t.kind==='video');

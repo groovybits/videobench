@@ -20,7 +20,7 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   // B falls below the file decoder's minimum dimensions. The player must
   // discard the already decoded A and retry both decks in HTML playback.
   encode('-i', source, '-t', '2', '-an', '-vf', 'scale=144:256', '-c:v', 'libvpx-vp9',
-    '-threads', '2', '-deadline', 'realtime', fixture('small.webm'));
+    '-threads', '2', '-deadline', 'realtime', '-metadata:s:v:0', 'BPS=1234567', fixture('small.webm'));
   const choose = (side, name) => p.locator('#' + side).setInputFiles(fixture(name));
   const note = p.locator('#sampling-note');
   async function checkExcerpt(flags, seconds) {
@@ -106,7 +106,12 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   assert.doesNotMatch(await note.innerText(), /Local file decode/);
   assert(Number(await text('count')) >= 50, await text('status'));
   assert.deepEqual(requests, []);
-  console.log('Small WebM on B restarted both decks in browser playback.');
+  const rates = p.locator('#file-rates');
+  await rates.locator('.rate-note').filter({hasText:'tagged track rates'}).waitFor({state:'attached'});
+  assert.equal(await rates.locator('[data-side="a"] .rate-layer[data-layer="video"]').count(), 1);
+  assert.equal(await rates.locator('[data-side="b"] .rate-layer').count(), 0);
+  assert.equal(await rates.locator('tbody tr:first-child td:nth-child(3)').textContent(), '—');
+  console.log('Small WebM on B restarted both decks in browser playback. Only MOV tracks were measured.');
 
   // A large local file need not be buffered by the page. Add a valid MP4
   // padding box so a small, deterministic UHD test crosses the URL byte cap.
