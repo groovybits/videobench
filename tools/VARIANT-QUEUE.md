@@ -81,6 +81,14 @@ docker compose -f compose.workers.yaml run --rm control package --queue /jobs/ru
 
 Open `delivery/master.m3u8` in a local HLS player. For the container example look under `restored/delivery/`. Pick `VB01.ts` or `VB02.ts` to inspect one rendition in VideoBench. The master lists measured peak and average segment rates, including transport overhead. Keep `receipt.json` with the files to check presentation counts, file sizes and SHA-256 hashes. Everything stays on disk.
 
+### Compare two delivery copies
+
+1. Open **TapeDeck → My tapes → Open delivery**. Choose the delivery folder in a browser that supports folder selection, or select `receipt.json` and the continuous `VB01.ts`, `VB02.ts` or other transport files together. Each selected recording must fit within 256 MiB.
+2. Choose a rendition and press **Load A**. Open TapeDeck again to choose a different rendition and press **Load B**. If A already contains your master, just load B.
+3. With **Analyze on load** and transport analysis enabled, the bench compares the two recordings automatically. **Close set** releases the selection from the shelf. The loaded tapes stay in place.
+
+The player compares the selected TS hashes with the supplied receipt. Only open packages from a trusted source. The receipt lists HLS rates for each rendition. Opening the continuous recording does not play the HLS playlist or measure adaptive switches.
+
 To recover a particular rendition from its own segments, run this in the generated directory. Use only playlists you just created.
 
 ```sh

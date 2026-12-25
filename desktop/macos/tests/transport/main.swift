@@ -61,6 +61,42 @@ precondition(!FileManager.default.fileExists(atPath: folder.path))
 let after = try Data(contentsOf: source)
 precondition(after == original)
 print("PASS 24 TS pictures decoded from MP4, mixed B picks, original bytes preserved, cleanup, unsupported tracks, cancellation and URL rejection")
+
+// The player verifies the receipt. Native code grants only explicitly selected
+// filenames, and the same file identity must survive through the remux.
+func checkDeliverySelection() throws {
+    let receipt = dir.appendingPathComponent("receipt.json")
+    try Data("{}".utf8).write(to: receipt)
+    let streams = (1...6).map { dir.appendingPathComponent("VB0\($0).ts") }
+    for url in streams { try original.write(to: url) }
+    let selection = DeliverySelection(streams + [receipt])!
+    let a = selection.stream(for: "delivery-a-VB01", multiple: false)!
+    let b = selection.stream(for: "delivery-b-VB06", multiple: true)!
+    precondition(a.url == streams[0].resolvingSymlinksInPath() && b.url == streams[5].resolvingSymlinksInPath())
+    precondition(selection.stream(for: "delivery-a-VB01", multiple: true) == nil)
+    precondition(selection.stream(for: "delivery-b-VB06", multiple: false) == nil)
+    precondition(selection.stream(for: "delivery-a-../VB01", multiple: false) == nil)
+    let one = DeliverySelection([receipt, streams[0]])!
+    precondition(one.stream(for: "delivery-b-VB02", multiple: true) == nil)
+    for invalid in [[receipt], streams, [receipt, source], [receipt, streams[0], streams[0]], streams + [receipt, bad]] {
+        precondition(DeliverySelection(invalid) == nil)
+    }
+    let links = dir.appendingPathComponent("links", isDirectory: true)
+    try FileManager.default.createDirectory(at: links, withIntermediateDirectories: false)
+    let link = links.appendingPathComponent("VB01.ts")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: streams[0])
+    precondition(DeliverySelection([receipt, link]) == nil)
+    let playback = try TransportMovie.prepare([b.url], task: VMAFJob(), demo: b)
+    let read = try playback[0].recording!.read(at: 0)
+    precondition(read == original)
+    try original.write(to: streams[0], options: .atomic)
+    precondition(selection.stream(for: "delivery-a-VB01", multiple: false) == nil)
+    precondition((try? TransportMovie.prepare([a.url], task: VMAFJob(), demo: a)) == nil)
+    try Data("{}".utf8).write(to: receipt, options: .atomic)
+    precondition(selection.stream(for: "delivery-b-VB06", multiple: true) == nil)
+    print("PASS delivery grants, A/B routing, remux, invalid selections and stale replacements")
+}
+try checkDeliverySelection()
 let cut = dir.appendingPathComponent("cut.ts")
 let recorded = try Data(contentsOf: cut)
 precondition((try? TransportMovie.prepare([cut], task: VMAFJob())) == nil)

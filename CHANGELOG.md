@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 0.7.12 · Perception Studio 0.7.0
+
+- In **TapeDeck → Open delivery**, choose a worker receipt and up to six transport streams. Check the sizes and bitrates, then load one rendition on either deck. A failed file check leaves the loaded pair intact.
+- [Create adaptive HLS and continuous transport streams together](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) from a completed H.264 sweep or queue. The worker checks the actual video and audio cut points before producing a master playlist.
+- [Review a supported HEVC transport recording on B](ENCODER-PLAN.md#delivery-editor). The Mac app prepares a local playback copy. On the web, the FFmpeg command can create the review MP4 alongside the recording.
+- Preserve the final picture duration when FFmpeg omits it on a verified constant-rate timeline. This prevents a valid AAC track from appearing to run past the video.
+
 ## VideoBench 0.7.11 · Perception Studio 0.7.0
 
 - In [Report → Annotated MP4](SHARING.md#share-a-video-or-a-chart), choose sound from A or B and optionally burn in the selected captions or teletext. The two choices are independent and start off each time. Sound needs a continuous local excerpt with one compatible AAC-LC track. Only complete packets inside the excerpt are copied.

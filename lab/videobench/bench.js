@@ -7,13 +7,13 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0710';
-import { mountPreview, prepareActivity } from './preview.js?v=studio079';
-import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio070';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio079';
+import { mountPreview, prepareActivity } from './preview.js?v=studio0712';
+import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio0712';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './console.js?v=studio0712';
 import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
-import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio070';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio076';
+import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio0712';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio0712';
 import { mountVmaf } from './quality.js?v=studio079';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
@@ -3306,13 +3306,16 @@ if (desktop) {
     show('scan-controls',true);
 }
 for (const side of sides) $(side).accept+=',.m4v,.qt,.mkv,.mxf,.nut,.avi,.ts,video/mp2t';
+let pendingRendition = '';
 if (desktop) {
     // The native picker alone owns file grants. Raw recordings picked in the
     // transport inspector must never be replaced by playable MP4s.
     document.addEventListener('click',event=>{
         const input=event.target;
-        if (input instanceof HTMLInputElement && input.type==='file')
-            window.groovyDeckPicker=sides.includes(input.id)?input.id:'';
+        if (!(input instanceof HTMLInputElement) || input.type!=='file') return;
+        const deck=sides.includes(input.id) ? input.id : '';
+        window.groovyDeckPicker=input.id==='delivery-files' ? input.id :
+            deck && pendingRendition ? 'delivery-'+deck+'-'+pendingRendition : deck;
     },true);
     $('limits').querySelector('span').textContent='Choose file opens compatible TS programs. Set fields, size and range in Cadence.';
 }
@@ -8926,7 +8929,11 @@ function mountTapes() {
         $('mac-save-tape').textContent=$('mac-save-pair').hidden?'Save local tape…':'Save active only…';
         save.disabled = busy || !canSave();
         for (const button of dialog.querySelectorAll('button:not(#save-tape)')) button.disabled = busy;
-        for (const side of sides) $('shelf-'+side).disabled=busy || $(side).disabled;
+        for (const side of sides) {
+            $('shelf-'+side).disabled=busy || $(side).disabled;
+            $('delivery-'+side).disabled=busy || $(side).disabled;
+        }
+        $('delivery-select').disabled=busy;
         const b=currentBatch();
         $('queue-review').hidden=!b;
         $('queue-review-forget').disabled=busy || !b?.saved;
@@ -9102,6 +9109,90 @@ function mountTapes() {
         status(outputs.length>1?'Verified '+outputs.length+' encodes. Switch on deck B and compare each with the master.':
             'Reopened '+review.variant+' with verified files and saved cues. Open TapeDeck in Report for the recipe and previous measurements.');
     }
+    // The shelf remembers the checked transport streams for this window.
+    // Do not fetch playlists, persist file handles or change a deck on import.
+    const rendition=$('delivery-select'), deliveryStatus=$('delivery-status');
+    let deliveries=[];
+    function deliveryMessage(text,problem=false) {
+        deliveryStatus.textContent=text;
+        deliveryStatus.classList.toggle('problem',problem);
+    }
+    function closeDelivery() {
+        deliveries=[];
+        rendition.replaceChildren();
+        $('delivery-ready').hidden=true;
+        $('delivery-badge').textContent='HLS + MPEG-TS';
+        $('delivery-stats').textContent='';
+        deliveryMessage('Choose the receipt and recordings from one delivery.');
+    }
+    function forgetDelivery() {
+        closeDelivery();
+        if (desktop) desktop.postMessage({op:'forgetDelivery'}).catch(()=>{});
+    }
+    $('delivery-forget').onclick=forgetDelivery;
+    function describeDelivery() {
+        const item=deliveries[rendition.selectedIndex];
+        if (!item) return;
+        const [n,d=1]=item.fps.split('/').map(Number);
+        const mbps=bps=>(bps/1e6).toFixed(2);
+        $('delivery-stats').textContent='Receipt · '+Number((n/d).toFixed(3))+' fps · '+item.pictures+
+            ' pictures · '+(item.audio?'AAC':'Video only')+' · HLS '+mbps(item.average_bandwidth)+
+            ' Mb/s average · '+mbps(item.bandwidth)+' Mb/s peak';
+    }
+    rendition.onchange=describeDelivery;
+    const deliveryFiles=$('delivery-files'), deliveryFolder=$('delivery-folder');
+    $('delivery-pick').onclick=()=>{
+        if (desktop) closeDelivery();
+        deliveryFiles.click();
+    };
+    $('delivery-browse').hidden=!!desktop || !('webkitdirectory' in deliveryFolder);
+    $('delivery-browse').onclick=()=>deliveryFolder.click();
+    for (const input of [deliveryFiles,deliveryFolder]) input.onchange=()=>{
+        const chosen=Array.from(input.files);
+        input.value='';
+        if (!chosen.length || !dialog.open) return;
+        work(async()=>{
+            closeDelivery();
+            const ticket=++generation;
+            const cancelled=()=>ticket!==generation || !dialog.open || !!task;
+            deliveryMessage('Checking the receipt and local recordings…');
+            try {
+                const rows=await verifyDeliveryFiles(chosen,{cancelled,progress:(n,total)=>{
+                    deliveryMessage('Checked '+n+' of '+total+' recordings…');
+                }});
+                if (cancelled()) return;
+                deliveries=rows;
+                for (const row of rows) {
+                    const size=row.width+'×'+row.height;
+                    rendition.add(new Option(row.id+' · '+size+' · '+(row.average_bandwidth/1e6).toFixed(2)+' Mb/s',row.id));
+                }
+                describeDelivery();
+                $('delivery-badge').textContent=rows.length===1?'1 recording':rows.length+' recordings';
+                $('delivery-ready').hidden=false;
+                deliveryMessage('Recording hashes match the receipt. Choose a deck to load. The other tape stays in place.');
+            } catch(error) {
+                if (cancelled()) return;
+                forgetDelivery();
+                deliveryMessage('Could not verify this delivery. '+
+                    (error instanceof DOMException ? 'Select the original files again.' : error.message),true);
+            }
+        });
+    };
+    for (const side of sides) $('delivery-'+side).onclick=()=>{
+        const row=deliveries[rendition.selectedIndex];
+        if (!row || busy || task || $(side).disabled) return;
+        if ((files[side] || packetOnly[side]) && !confirm('Replace tape '+side.toUpperCase()+
+            ' and the current report with '+row.id+'.ts? Saved tapes stay in your archive.')) return;
+        dialog.close();
+        showSetup(true);
+        if (desktop) {
+            // Only the native panel can grant a file and prepare its playback copy.
+            pendingRendition=row.id;
+            try { $(side).click(); } finally { pendingRendition=''; }
+        } else {
+            select(side,[row.file],{automatic:true});
+        }
+    };
     const picker=$('library-files'), folder=$('library-folder');
     $('library-open').hidden=!!desktop;
     $('library-pick').onclick=()=>picker.click();
