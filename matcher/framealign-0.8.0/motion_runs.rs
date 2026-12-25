@@ -174,6 +174,7 @@ pub(crate) fn recover(
     [ta, tb]: [&[i64]; 2],
     map: &mut Alignment,
     cutoff: u32,
+    radius: usize,
 ) {
     for (c, t, side) in [(a, ta, &map.left), (b, tb, &map.right)] {
         if !(STEPS..=FILE_CHECK_LIMIT).contains(&t.len())
@@ -267,4 +268,5 @@ pub(crate) fn recover(
     let accepted = map.merge_program(&proposals);
     map.resolved_left.extend(accepted.into_iter().map(|p| p[0]));
     map.resolved_left.sort_unstable();
+    crate::scale_runs::recover([a, b], [ta, tb], map, cutoff, radius);
 }

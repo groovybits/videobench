@@ -32,6 +32,7 @@ mod repeat_runs;
 mod replay;
 mod report;
 mod sadd;
+mod scale_runs;
 mod scenes;
 mod timeline;
 use framealign::regional;

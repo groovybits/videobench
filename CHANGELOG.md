@@ -1,5 +1,25 @@
 # Perception Studio changes
 
+## Perception Studio 0.8.0
+
+- [Record a copy, compare it and reopen the experiment](INSTALL.md). This release brings the 0.7.1–0.7.23 player changes to the coordinated suite. See the [release notes](RELEASE-NOTES.md) for the browser, Mac, storage and file recovery changes.
+
+## VideoBench 0.7.23 · Perception Studio 0.7.0
+
+- Check a saved two-encode experiment from 0.7.0 in the current player, including the active tape, start times, run length, reports and original file contents.
+
+## VideoBench 0.7.22 · Perception Studio 0.7.0
+
+- Look for consistent motion at two scales beside an established match. Competing sequences and suspected replays can still leave a picture unpaired. Those pictures stay visible and unscored.
+
+## VideoBench 0.7.21 · Perception Studio 0.7.0
+
+- Save VMAF scores, timeline position and ratings with the encode they describe. Reopen a two-encode experiment and switch B to check each result. A missing score stays empty.
+
+## VideoBench 0.7.20 · Perception Studio 0.7.0
+
+- Record a browser camera take to B with its compatible mono or stereo AAC-LC track. Quick MP4 and Advanced MOV keep audio timing, including sound that starts before the first picture. If the track is incompatible, choose No audio to make a silent copy.
+
 ## VideoBench 0.7.19 · Perception Studio 0.7.0
 
 - A timed SRT retry in the local receiver can finish its last read after the sender restarts. The capture window stays the same. A hard timeout still prevents an incomplete recording from replacing the selected tape.

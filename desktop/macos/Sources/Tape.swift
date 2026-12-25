@@ -211,6 +211,33 @@ enum Tape {
         }
     }
 
+    // Per-track data is optional on older experiments. The caller owns the
+    // slot number, verified media hashes and preview pair map independently.
+    struct TrackMeasurement: Codable {
+        let slot: Int
+        let vmaf: VMAF?
+        let vmaf_graph: VMAFGraph?
+        let cursor: Selection.Quality?
+        let ratings: [Rating]?
+
+        func valid(slot index: Int, hashes: [String], pairs: Int) -> Bool {
+            guard slot == index, vmaf != nil || ratings != nil else { return false }
+            if let vmaf {
+                guard vmaf.valid, vmaf.source_sha256 == hashes, vmaf_graph?.valid(for:vmaf) ?? true
+                else { return false }
+            } else if vmaf_graph != nil { return false }
+            if let cursor {
+                guard let vmaf_graph, vmaf_graph.rows.indices.contains(cursor.row),
+                      vmaf_graph.columns.contains(cursor.metric) else { return false }
+            }
+            if let ratings {
+                guard pairs > 0, (1...128).contains(ratings.count),
+                      ratings.allSatisfy({ $0.valid(pairCount:pairs) }) else { return false }
+            }
+            return true
+        }
+    }
+
     // The sampled preview and the full-file graph have independent row
     // numbers. Resolve both against this revision's saved measurements.
     struct Selection: Codable, Equatable {
@@ -576,6 +603,8 @@ enum Tape {
                 return vmaf.source_sha256 == decks.map(\.sha256) &&
                     decks.allSatisfy { !Tape.transportLabel($0.label) }
             }
+            if settings.run?.tracks.contains(where: { $0.measurement?.vmaf != nil }) == true &&
+                decks.contains(where: { Tape.transportLabel($0.label) }) { return false }
             return settings.run?.matches(decks) ?? true
         }
     }
@@ -723,7 +752,8 @@ enum Tape {
     static func save(_ settings: Settings, files: [String:Pick], inside parent: URL,
                      progress: Progress, available: Int64? = nil) throws -> URL {
         guard settings.valid, parent.isFileURL, files.keys.sorted() == settings.members else { throw Failure.invalid }
-        if settings.vmaf != nil && files.values.contains(where: {
+        if (settings.vmaf != nil || settings.run?.tracks.contains(where: { $0.measurement?.vmaf != nil }) == true)
+            && files.values.contains(where: {
             $0.recording != nil || transportLabel($0.label) || transportLabel($0.url.lastPathComponent)
         }) { throw Failure.unsupported }
         for (side,graph) in settings.packets ?? [:] {

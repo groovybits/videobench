@@ -391,7 +391,7 @@ export async function loadTapeMedia(id) {
     let bytes=0;
     for (const [side,member] of Object.entries(raw.members)) {
         const {name,type,lastModified,data}=member;
-        if (!['a','b','other','quality'].includes(side) || !(data instanceof ArrayBuffer) || !data.byteLength ||
+        if (!['a','b','other','quality','quality1','quality2'].includes(side) || !(data instanceof ArrayBuffer) || !data.byteLength ||
             (bytes+=data.byteLength)>inlineLimit || typeof name!=='string' || typeof type!=='string' ||
             !Number.isSafeInteger(lastModified)) throw new Error('Incomplete tape.');
         media[side]=new File([data],name,{type,lastModified});
@@ -1084,21 +1084,33 @@ function validPairMap(report) {
             timesUs.every((times,j)=>tapeInteger(p[j],0,times.length-1)&&(!i||p[j]>pairs[i-1][j]))&&
             tapeInteger(p[2],0,64)&&Number.isFinite(p[3])&&p[3]>=0&&p[3]<=65025);
 }
-export function validQueueReview(v,sha256,count) {
+// One saved measurement belongs to one output slot. The caller supplies
+// hashes from checked media or a verified worker receipt, never file labels.
+export function validTrackMeasurement(m,slot,hashes,pairs) {
+    if (!tapeKeys(m,['slot','vmaf','vmaf_graph','cursor','ratings']) || m.slot!==slot ||
+        !('vmaf' in m || 'ratings' in m)) return false;
+    if ('vmaf' in m && !tapeVmaf(m.vmaf,hashes)) return false;
+    if ('vmaf_graph' in m && !tapeGraph(m.vmaf_graph,m.vmaf)) return false;
+    if ('cursor' in m && !tapeSelection({selection:{quality:m.cursor},vmaf_graph:m.vmaf_graph})) return false;
+    return !('ratings' in m) || tapeObservations({preview:{pairs},ratings:m.ratings});
+}
+export function validQueueReview(v,sha256,count,receipt) {
     return tapeHash(sha256)&&tapeInteger(count,1,6)&&
         tapeKeys(v,['schema','sha256','active','startMs','lengthMs','split','tracks','history'])&&
         v.schema==='videobench.queue-review.v1'&&v.sha256===sha256&&tapeInteger(v.active,0,count-1)&&
         tapeInteger(v.startMs,0,maxReviewMs)&&(v.lengthMs===null||tapeInteger(v.lengthMs,1,maxReviewMs))&&tapeInteger(v.split,0,100)&&
-        Array.isArray(v.tracks)&&v.tracks.length===count&&v.tracks.every(t=>
-            tapeKeys(t,['cueMs','report'])&&tapeInteger(t.cueMs,0,maxReviewMs)&&validPairMap(t.report))&&
+        Array.isArray(v.tracks)&&v.tracks.length===count&&tapeEvery(v.tracks,(t,i)=>
+            tapeKeys(t,['cueMs','report','measurement'])&&tapeInteger(t.cueMs,0,maxReviewMs)&&validPairMap(t.report)&&
+            (!('measurement' in t) || validTrackMeasurement(t.measurement,i,
+                [receipt?.source?.sha256,receipt?.tracks?.[i]?.sha256],t.report?.pairs)))&&
         Array.isArray(v.history)&&v.history.length<=24&&v.history.every(h=>Array.isArray(h)&&h.length===3&&
             tapeInteger(h[0],0,count-1)&&tapeInteger(h[1],0,16000)&&tapeInteger(h[2]));
 }
-export async function queueReviewStorage(mode,sha256,count,desktop,review) {
+export async function queueReviewStorage(mode,sha256,count,desktop,review,receipt) {
     if (!['load','save','clear'].includes(mode)||!tapeHash(sha256)||!tapeInteger(count,1,6)) throw Error('Invalid batch.');
     const request={op:mode+'QueueReview',sha256};
     if (mode==='save') {
-        if (!validQueueReview(review,sha256,count)) throw Error('Invalid review.');
+        if (!validQueueReview(review,sha256,count,receipt)) throw Error('Invalid review.');
         request.state=JSON.stringify(review);
         if (request.state.length>reviewLimit) throw Error('Review is too large.');
     }
@@ -1119,7 +1131,7 @@ export async function queueReviewStorage(mode,sha256,count,desktop,review) {
     if (value===null) return null;
     if (typeof value==='string'&&value.length<=reviewLimit) {
         const data=JSON.parse(value);
-        if (validQueueReview(data,sha256,count)) return data;
+        if (validQueueReview(data,sha256,count,receipt)) return data;
     }
     throw Error('Invalid saved batch review.');
 }

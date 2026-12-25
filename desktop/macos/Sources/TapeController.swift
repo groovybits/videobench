@@ -43,7 +43,7 @@ final class TapeController {
         panel.allowsMultipleSelection = false
         panel.prompt = save ? "Save Copies" : "Open Tape"
         if pair {
-            panel.message = "Save full copies of the original and both encodes with filenames, settings, cues and any preview measurements. Choose a private destination."
+            panel.message = "Save full copies of the original and both encodes with filenames, settings, cues, measured previews, VMAF and personal ratings when available. Choose a private destination."
         } else if save {
             panel.message = "Choose a destination for a new tape folder. It will contain full copies of the active clips, their filenames, cues and any preview data. Keep it private."
         } else {

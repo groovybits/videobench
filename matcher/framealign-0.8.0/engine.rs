@@ -404,7 +404,13 @@ pub(crate) fn compare_prepared(
             opts.search,
         ) {
             crate::level_runs::recover([left, right], clocks, &mut result.map, opts.distance);
-            crate::motion_runs::recover([left, right], clocks, &mut result.map, opts.distance);
+            crate::motion_runs::recover(
+                [left, right],
+                clocks,
+                &mut result.map,
+                opts.distance,
+                opts.radius,
+            );
         }
         result.holds = crate::repeat_runs::scan([left, right], clocks, &mut result.map);
         if result.map.pairs.len() > count {
@@ -992,7 +998,7 @@ mod file_tests {
                 )
             };
             let mut out = locks(t[0].len(), t[1].len(), &anchors);
-            crate::motion_runs::recover(clips, t, &mut out.map, 20);
+            crate::motion_runs::recover(clips, t, &mut out.map, 20, 8);
             assert_eq!(out.map.pairs.len(), ids.len());
             assert!(out.map.pairs.iter().all(|&(i, j, _)| if reversed {
                 i == j + 3
@@ -1001,11 +1007,11 @@ mod file_tests {
             }));
             let mut warned = locks(t[0].len(), t[1].len(), &anchors);
             warned.map.left[9] = align::Reason::PossibleReplay;
-            crate::motion_runs::recover(clips, t, &mut warned.map, 20);
+            crate::motion_runs::recover(clips, t, &mut warned.map, 20, 8);
             assert_eq!(warned.map.left[9], align::Reason::PossibleReplay);
             assert_eq!(warned.map.pairs.len(), anchors.len());
             let mut empty = locks(t[0].len(), t[1].len(), &[]);
-            crate::motion_runs::recover(clips, t, &mut empty.map, 20);
+            crate::motion_runs::recover(clips, t, &mut empty.map, 20, 8);
             assert!(empty.map.pairs.is_empty());
         }
     }
@@ -1022,8 +1028,53 @@ mod file_tests {
         let times: Vec<_> = (0..24).map(|i| i * 40000).collect();
         for clips in [[&cycle, &cycle], [&a, &b]] {
             let mut out = locks(24, 24, &[(20, 20), (21, 21), (22, 22), (23, 23)]);
-            crate::motion_runs::recover(clips, [&times, &times], &mut out.map, 20);
+            crate::motion_runs::recover(clips, [&times, &times], &mut out.map, 20, 8);
             assert_eq!(out.map.pairs.len(), 4);
+        }
+    }
+
+    #[test]
+    fn multiscale_lock_needs_every_picture_and_a_stable_clock() {
+        let ids: Vec<u8> = (0..44).map(|i| (1 + i * 17 % 47) as u8).collect();
+        let a = cards(&ids);
+        let b = color_cards(ids.iter().map(|&id| (id + 1, id - 1)));
+        let anchors = [(40, 40), (41, 41), (42, 42), (43, 43)];
+        let t: Vec<i64> = (0..44).map(|i| i * 40000).collect();
+        for clips in [[&a, &b], [&b, &a]] {
+            let mut out = locks(44, 44, &anchors);
+            crate::scale_runs::recover(clips, [&t, &t], &mut out.map, 20, 8);
+            assert_eq!(out.map.pairs.len(), 44);
+            assert_eq!(out.map.resolved_left, (0..40).collect::<Vec<_>>());
+            assert!(out.map.pairs.iter().all(|&(i, j, _)| i == j));
+            let mut veto = locks(44, 44, &anchors);
+            veto.map.left[17] = align::Reason::PossibleReplay;
+            crate::scale_runs::recover(clips, [&t, &t], &mut veto.map, 20, 8);
+            assert_eq!(veto.map.pairs.len(), anchors.len());
+            let mut late = t.clone();
+            late[40] += 15000;
+            let mut drift = locks(44, 44, &anchors);
+            crate::scale_runs::recover(clips, [&t, &late], &mut drift.map, 20, 8);
+            assert_eq!(drift.map.pairs.len(), anchors.len());
+        }
+    }
+
+    #[test]
+    fn multiscale_rejects_a_neighbor_swap_or_a_distant_duplicate() {
+        let ids: Vec<u8> = (0..44).map(|i| (i * 17 % 47) as u8).collect();
+        let a = cards(&ids);
+        let t: Vec<i64> = (0..44).map(|i| i * 40000).collect();
+        let mut swapped = ids.clone();
+        swapped.swap(11, 12);
+        let mut repeated = ids.clone();
+        repeated[43] = ids[3];
+        // Shifting eleven places lowers the level by one, so a luma-only
+        // offset ties a distant window despite winning locally.
+        let tied = color_cards(ids.iter().map(|&id| (id + 1, id)));
+        for b in [cards(&swapped), cards(&repeated), tied] {
+            let mut out = locks(44, 44, &[(40, 40), (41, 41), (42, 42), (43, 43)]);
+            crate::scale_runs::recover([&a, &b], [&t, &t], &mut out.map, 20, 8);
+            assert_eq!(out.map.pairs.len(), 4);
+            assert!(out.map.resolved_left.is_empty());
         }
     }
 

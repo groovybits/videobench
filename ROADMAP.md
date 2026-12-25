@@ -1,10 +1,14 @@
 # Perception Studio · Release roadmap
 
-**Perception Studio 0.7.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Perception Studio 0.8.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.19](CHANGELOG.md#videobench-0719--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). A timed SRT retry in the local receiver can finish its last read after the sender restarts. The capture window stays the same. A hard timeout still prevents an incomplete recording from replacing the selected tape.
+**[VideoBench 0.8.0](CHANGELOG.md#perception-studio-080)** · [Try the web player](https://ensomnia.net/lab/videobench/). Record a camera take, compare two encodes and reopen each copy with its own review. [Read the release notes](RELEASE-NOTES.md).
+
+**Next up · 0.9.0** · Check everyday inputs, decode and export choices, audio timing, permissions and recovery across browser, desktop and container builds. Use the same test tapes to track coverage and keep real gaps visible.
+
+**1.0.0** · Verify installation, upgrades, backup, rollback and secure sharing. Check documentation and downloads on a clean setup. Station scheduling, playout and the full two-way adaptive streaming and broadcast bridge follow 1.0.0.
 
 ## Steps to 0.8.0
 
@@ -15,10 +19,14 @@
 | 0.7.17 | Four diagnostic tapes | [Changes](CHANGELOG.md#videobench-0717--perception-studio-070) |
 | 0.7.18 | Frame matching | [Changes](CHANGELOG.md#videobench-0718--perception-studio-070) |
 | 0.7.19 | SRT reconnection | [Changes](CHANGELOG.md#videobench-0719--perception-studio-070) |
+| 0.7.20 | Camera sound | [Changes](CHANGELOG.md#videobench-0720--perception-studio-070) |
+| 0.7.21 | TapeDeck review | [Changes](CHANGELOG.md#videobench-0721--perception-studio-070) |
+| 0.7.22 | Compressed pictures | [Changes](CHANGELOG.md#videobench-0722--perception-studio-070) |
+| 0.7.23 | Upgrade and replay | [Changes](CHANGELOG.md#videobench-0723--perception-studio-070) |
 
 **0.8.0** brings the fixes together across the four projects. Check camera recordings, playback, stored results, captions, sound and quality scoring on the same test tapes. Track correct frame pairs, incorrect pairs, lost matches and real gaps separately. Check sharing permissions and expiration with generated material in isolated storage.
 
-[Follow the public plan](https://ensomnia.net/lab/roadmap/#now-070) · [Check the encoding controls](ENCODER-PLAN.md)
+[Follow the public plan](https://ensomnia.net/lab/roadmap/#road-to-1-0) · [Check the encoding controls](ENCODER-PLAN.md)
 
 **Try it now.** Record a copy from A to B and compare bitrates in **Report**. Use **Ratings** to score a copy or compare two encodes blind. Choose **Show gaps → Next gap** to inspect unpaired pictures.
 
@@ -153,9 +161,9 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 | 0.9.0 · Compatibility | Try everyday files and different devices. Check export settings, permissions, recovery and clear guidance for unsupported formats. |
 | [1.0.0 · Installation and recovery](https://ensomnia.net/lab/roadmap/#release-1-0) | Repeat key tasks after a clean install, upgrade, rollback and restore. Check accessibility, privacy, operator guides and the four projects across GitHub, web, Mac, containers, Homebrew and crates.io. |
 
-**11 of 12 field workflows checked.** The conversation test still needs documented dialogue with a known missing frame. SRT restart and quiet-sample retention passed separately in the published images. One combined restart with a quiet input timed out under AMD64 emulation. See the [field results](https://ensomnia.net/lab/roadmap/#field-tests).
+**Field checks.** Eleven field workflows have been checked. A generated dialogue track and one deliberately omitted picture provide a controlled timing check. A recorded conversation remains a separate field check. SRT restart and quiet-sample retention passed separately in the published images. One combined restart with a quiet input timed out under AMD64 emulation. See the [field results](https://ensomnia.net/lab/roadmap/#field-tests).
 
-### Frame alignment after 0.7.0
+### Frame alignment in 0.8.0
 
 The optional file rate map has merged in [FrameAlign](https://github.com/groovybits/framealign/pull/7) and the [FFmpeg filter](https://github.com/groovybits/ffmpeg-phalign/pull/4). The [comparison CLI](tools/framealign-lab) and the player offer a separate review. Only one-to-one pairs count toward scores.
 

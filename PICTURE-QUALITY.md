@@ -124,7 +124,7 @@ python3 -IB tests/broadcast/test_timeline_cli.py
 
 ### Count repeated pictures without changing scores
 
-With a local FrameAlign build that lists `--rate-map` in its help, add an optional second pass. The 0.7.0 package predates this option. The default comparison is unchanged.
+With a local FrameAlign build that lists `--rate-map` in its help, add an optional second pass. FrameAlign 0.8.0 includes this option. The default comparison is unchanged.
 
 ```sh
 tools/framealign-lab --compare --rate-map --out rate-run reference.mp4 encode.mp4
