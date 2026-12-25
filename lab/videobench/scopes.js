@@ -1034,8 +1034,9 @@ const captureSources=['camera','user','environment','display'];
 // Same per-file ceiling as the local encoder and VMAF workflow.
 const MiB=1024*1024, maxBytes=256*MiB;
 
-function releaseCaptureTracks(stream) {
-    for (const track of stream?.getTracks()??[]) track.stop();
+function releaseCaptureTracks(stream,original=[]) {
+    // A detached track can still own the camera or microphone.
+    for (const track of new Set([...original,...stream.getTracks()])) track.stop();
 }
 
 function captureError(error) {
@@ -1122,8 +1123,12 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
     let current;
     function clear(s) {
         clock.clearTimeout(s.timer);
-        for (const t of s.stream?.getTracks()??[]) t.removeEventListener('ended',s.ended);
-        releaseCaptureTracks(s.stream);
+        if (!s.stream) return;
+        devices.removeEventListener?.('devicechange',s.changed);
+        s.stream.removeEventListener?.('removetrack',s.changed);
+        s.stream.removeEventListener?.('inactive',s.ended);
+        for (const t of s.tracks) t.removeEventListener('ended',s.ended);
+        releaseCaptureTracks(s.stream,s.tracks);
         s.stream=null;
     }
     function cancel() {
@@ -1154,14 +1159,24 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
                 devices.getUserMedia({video,audio}));
             if (current!==s) return releaseCaptureTracks(stream);
             s.stream=stream;
+            s.tracks=stream.getTracks().filter(t=>t.readyState==='live');
             if (!stream.getVideoTracks().some(t=>t.readyState==='live'))
                 return fail(s,'No live picture. Choose another input.');
             s.ended=()=>{
-                if (s!==current) return;
-                if (s.recorder) stop('The source ended. Check the partial clip.');
-                else fail(s,'The source ended. Start a new preview.');
+                if (s!==current || !s.stream) return;
+                if (s.recorder) stop('Input interrupted. Check the partial clip.');
+                else fail(s,'Input interrupted. Check your source and start a new preview.');
             };
-            for (const t of stream.getTracks()) t.addEventListener('ended',s.ended);
+            // A devicechange can be unrelated. Check only the granted tracks,
+            // without querying device names or opening a replacement input.
+            s.changed=()=>{
+                const tracks=stream.getTracks();
+                if (s.tracks.some(t=>t.readyState==='ended' || !tracks.includes(t))) s.ended();
+            };
+            for (const t of s.tracks) t.addEventListener('ended',s.ended);
+            stream.addEventListener?.('inactive',s.ended);
+            stream.addEventListener?.('removetrack',s.changed);
+            devices.addEventListener?.('devicechange',s.changed);
             const sound=stream.getAudioTracks().some(t=>t.readyState==='live');
             s.mimeType=captureFormat(Recorder,sound);
             if (!s.mimeType) return fail(s,'This browser cannot record MP4 or WebM.');
@@ -1172,9 +1187,16 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
     function record() {
         const s=current;
         if (!s?.stream || s.recorder) return;
+        s.changed(); // A device may disappear just before Record.
+        if (s!==current) return;
         try {
             const r=s.recorder=new Recorder(s.stream,{mimeType:s.mimeType});
-            r.onerror=()=>fail(s,'Recording failed. Try another input or a shorter clip.');
+            r.onerror=event=>{
+                // A track change may signal an error before the final chunk
+                // and stop. Other errors (including loss of access) fail closed.
+                if (event?.error?.name==='InvalidModificationError') s.ended();
+                else fail(s,'Recording failed. Try another input or a shorter clip.');
+            };
             r.ondataavailable=({data})=>{
                 if (s!==current || !data?.size) return;
                 s.bytes+=data.size;
@@ -1192,7 +1214,7 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
                 const stamp=Date.now(), name=(s.source==='display'?'screen':'camera')+'-'+stamp+'.'+type.slice(6);
                 const file=new File(s.chunks,name,{type,lastModified:stamp});
                 cancel();
-                report({state:'ready',file,note:s.note||'Recording ended early. Check the clip.'});
+                report({state:'ready',file,note:s.note||'Recording ended early. Check the partial clip.'});
             };
             r.start(1000);
             report({state:'recording',stream:s.stream,note:'Recording locally…'});
@@ -1209,7 +1231,7 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
         try { if (s.recorder.state!=='inactive') s.recorder.stop(); }
         catch { fail(s,'Could not finish the recording. Try a shorter clip.'); }
     }
-    return {preview,record,stop,cancel,get bytes(){return current?.bytes??0;}};
+    return {preview,record,stop,cancel,interrupt:()=>current?.ended?.(),get bytes(){return current?.bytes??0;}};
 }
 
 // Stream only this reviewed recording to the Mac. No file paths or
@@ -1365,7 +1387,7 @@ export function openCamera(side,validSize,load,desktop,available) {
             video.srcObject=stream;
             record.disabled=true;
             video.onloadeddata=()=>{record.disabled=false;};
-            video.onerror=()=>{capture.cancel();show({state:'error',note:'Could not show this source.'});};
+            video.onerror=()=>{if (video.srcObject===stream) capture.interrupt();};
             video.play().catch(()=>{if(video.srcObject===stream)video.onerror?.();});
         } else if (state==='recording') {
             const began=performance.now();

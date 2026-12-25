@@ -71,7 +71,9 @@ async function run() {
                 test.streams.push(stream);
                 return stream;
             }
-            test.devices={getUserMedia:opts=>capture('camera',opts),getDisplayMedia:opts=>capture('display',opts)};
+            test.devices=Object.assign(new EventTarget(),{
+                getUserMedia:opts=>capture('camera',opts),getDisplayMedia:opts=>capture('display',opts)
+            });
             Object.defineProperty(navigator,'mediaDevices',{value:test.devices});
         },apple);
         await page.goto(origin+'/videobench/index.html');
@@ -80,8 +82,26 @@ async function run() {
         const q=id=>page.locator('#'+id);
         const click=id=>q(id).click();
         const text=id=>q(id).textContent();
+        const firstChunk=()=>page.waitForFunction(()=>/^00:00:0[1-9] · [1-9].*bytes \/ 256 MiB$/.test(
+            document.getElementById('camera-elapsed').textContent));
         const allReleased=async()=>assert(await page.evaluate(()=>
             fixture.streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))));
+        const endSharing=()=>page.evaluate(()=>{
+            const track=fixture.streams.at(-1).getVideoTracks()[0];
+            track.stop();
+            track.dispatchEvent(new Event('ended'));
+        });
+        const partialTake=async deck=>{
+            await q('camera-note').filter({hasText:'partial'}).waitFor().catch(async error=>{
+                throw Error('Deck '+deck+' · '+await text('camera-note'),{cause:error});
+            });
+            await allReleased();
+            assert(await q('camera-video').evaluate(v=>!v.srcObject && v.duration>0 && Number.isFinite(v.duration)));
+            assert.equal(await text('camera-load'),'Use recording on '+deck);
+            assert(await q('camera-load').isEnabled());
+            assert(await q('camera-save').isVisible());
+            assert.match(await q('camera-save').getAttribute('href'),/^blob:/);
+        };
         await click('tuner-a');
         await q('camera-picker').waitFor();
         await page.evaluate(()=>document.getElementById('camera-preview').click());
@@ -92,13 +112,20 @@ async function run() {
         await q('camera-source').selectOption('environment');
         await click('camera-preview');
         await q('camera-record').waitFor();
+        await page.evaluate(()=>{
+            fixture.streams.at(-1).getVideoTracks()[0].stop();
+            navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+        });
+        await q('camera-preview').waitFor();
+        await allReleased();
+        await click('camera-preview');
+        await q('camera-record').waitFor();
         await q('camera-source').selectOption('user');
         await allReleased();
         await q('camera-audio').check();
         await click('camera-preview');
         await click('camera-record');
-        await page.waitForFunction(()=>/^00:00:0[1-9] · [1-9].*bytes \/ 256 MiB$/.test(
-            document.getElementById('camera-elapsed').textContent));
+        await firstChunk();
         // Shift only the UI clock. The finalized clip must still have its
         // actual media duration, not the hour reported by this simulated timer.
         await page.evaluate(()=>{
@@ -139,13 +166,8 @@ async function run() {
         // stop. Zero delivered bytes is valid while that buffer is pending.
         await page.waitForFunction(()=>document.getElementById('camera-elapsed').textContent.startsWith('00:00:01'));
         await page.waitForTimeout(500);
-        await page.evaluate(()=>{
-            const track=fixture.streams.at(-1).getVideoTracks()[0];
-            track.stop();
-            track.dispatchEvent(new Event('ended'));
-        });
-        await q('camera-note').filter({hasText:'partial'}).waitFor();
-        await allReleased();
+        await endSharing();
+        await partialTake('B');
         assert(await q('camera-picker').evaluate(d=>d.scrollWidth<=d.clientWidth+1));
         await click('camera-load');
         assert.match(await text('name-b'),/^screen-\d+\.mp4$/);
@@ -295,10 +317,16 @@ async function run() {
             else await q('camera-audio').check();
             await click('camera-preview');
             await click('camera-record');
-            await page.waitForFunction(()=>document.getElementById('camera-elapsed').textContent.startsWith('00:00:01'));
-            await click('camera-stop');
-            await q('camera-load').waitFor();
-            await allReleased();
+            if (side==='a') {
+                // A live preview can fail before the input reports ended.
+                await firstChunk();
+                await q('camera-video').dispatchEvent('error');
+            } else {
+                // A video-only MP4 recorder can hold its first chunk until stop.
+                await page.waitForTimeout(1500);
+                await endSharing();
+            }
+            await partialTake(side.toUpperCase());
             if (side==='a') {
                 await click('camera-load');
                 await q('camera-note').filter({hasText:'unchanged'}).waitFor();
