@@ -99,12 +99,12 @@ function previewOnLoad() {
         sides.some(k=>packetOnly[k] && !files[k]) || (!files.a && !files.b)) return;
     // Editing the analyzer selection must not discard a pending comparison.
     // Keep it cancellable by a deck change or an explicit opt-out.
-    if (extraOptions.open) { previewDeferred=true; return; }
+    if (extraOptions.open || $('vmaf-view').open) { previewDeferred=true; return; }
     if (document.querySelector('dialog[open]')) return;
     const solo=!files.a || !files.b;
     previewTimer=setTimeout(()=>{
         previewTimer=undefined;
-        if (extraOptions.open) { previewDeferred=true; return; }
+        if (extraOptions.open || $('vmaf-view').open) { previewDeferred=true; return; }
         if (task || result || movie || (!desktop && document.hidden) ||
             document.querySelector('dialog[open]') || !$('auto-preview').checked) return;
         void run(false,solo,null,true);
@@ -243,6 +243,10 @@ for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b','inspect
     'saved-results','vmaf-open','vmaf-inspect','show-tapes','show-signals']) {
     const key=$(id);
     key.addEventListener('click',event=>{
+        // Checking the progress of a queued score must not cancel the
+        // picture comparison that the score is waiting for.
+        if ((id==='vmaf-open' || id==='vmaf-inspect') && (task?.comparing || previewTimer!==undefined) &&
+            (includeScore || queueVmaf.checked) && !queueVmaf.disabled) return;
         if (interruptPreview(()=>key.click())) event.stopImmediatePropagation();
     },true);
 }
@@ -1731,7 +1735,13 @@ for (const key of ['audio','ai','mux','vmaf']) {
         if (key==='vmaf') {
             tsQueue.checked=queueVmaf.checked;
             dismissQuality();
-            if (queueVmaf.checked) extraRun?.startScore();
+            if (task?.comparing) vmaf.queue(queueVmaf.checked && !queueVmaf.disabled);
+            else if (queueVmaf.checked && !queueVmaf.disabled && !task) {
+                if (extraRun) extraRun.startScore(true);
+                else if (result && !result.reason && scoreFile('a') && scoreFile('b') && !vmaf.summary())
+                    void scoreComparison(result);
+                else if (!result && previewTimer===undefined && !previewDeferred) queueScannedPair();
+            }
         }
     });
 }
@@ -1782,7 +1792,7 @@ function queueScannedPair() {
     if (desktop || !sides.some(side=>packetOnly[side]) || !queueVmaf.checked ||
         queueVmaf.disabled || task || fromURL.a || fromURL.b || !comparisonFiles() ||
         sides.some(side=>recordings[side] && !muxReadings[side]?.packets) ||
-        document.querySelector('dialog[open]')) return;
+        document.querySelector('dialog[open]:not(#options-view)')) return;
     const pair=localFiles;
     if (scoredScan && scoredScan.a===pair.a && scoredScan.b===pair.b) return;
     scoredScan={...pair};
@@ -3192,7 +3202,10 @@ function offerQuality() {
     show('offer-add',true);
     offer.hidden=false;
 }
-$('offer-later').onclick=dismissQuality;
+$('offer-later').onclick=()=>{
+    if (includeScore) vmaf.queue(false);
+    dismissQuality();
+};
 $('offer-add').onclick=()=>{
     if (queueVmaf.disabled || offer.hidden) return;
     if (!task && result) {
@@ -3202,6 +3215,7 @@ $('offer-add').onclick=()=>{
         return;
     }
     includeScore=true;
+    vmaf.queue(true);
     display('offer-label','VMAF after comparison');
     display('offer-later','Undo');
     show('offer-add',false);
@@ -3237,9 +3251,8 @@ async function afterMeasurement(data,inspect,previous=null) {
     const current=()=>extraRun===run && !task && result===data && !hasLiveInput();
     // The file scorer owns its worker, progress and cancellation. Start it
     // once, including when the user adds it while audio is already running.
-    run.startScore=()=>{
-        if (run.score || inspect || !current() || queueVmaf.disabled || vmaf.summary() ||
-            !$('vmaf-strip').hidden) return;
+    run.startScore=(explicit=false)=>{
+        if ((run.score && !explicit) || inspect || !current() || queueVmaf.disabled || vmaf.summary() || vmaf.busy()) return;
         dismissQuality();
         if (sides.some(side=>scanMode(side)!=='off' || isTransportPreview(files[side]))) {
             reportLine('report-quality','VMAF skipped · Use progressive originals without a converted TS preview','vmaf');
@@ -3251,8 +3264,12 @@ async function afterMeasurement(data,inspect,previous=null) {
         if (!current()) return;
         if (previous) desk.prepareAudio();
         else {
-            reportQuality(vmaf.summary());
-            if (queueVmaf.checked || includeScore) run.startScore();
+            vmaf.queue(false);
+            if (vmaf.summary()) vmaf.recall();
+            else {
+                reportQuality(null);
+                if (queueVmaf.checked || includeScore) run.startScore();
+            }
         }
         // The two silent field reels have no audio streams. Keep the operator's
         // analyzer choices intact when switching back to a reel with sound.
@@ -3362,6 +3379,7 @@ function clockOrigin(side,origin) {
     return null;
 }
 const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
+    onManual:cancelPreviewStart,
     localFiles:{get a(){return scoreFile('a');},get b(){return scoreFile('b');}},
     pendingVideo:()=>!desktop && sides.find(side=>packetOnly[side] && !localFiles[side]),
     hasScan: () => sides.some(side => scanMode(side)!=='off'),
@@ -3554,7 +3572,10 @@ for (const side of sides) {
 $('ts-inspect').onclick=()=>$('ts-open').click();
 $('bay-ts').addEventListener('benchactive',showTransportSummary);
 $('ts-view').addEventListener('close',()=>{showTransportSummary();sync();});
-$('vmaf-view').addEventListener('close',sync);
+$('vmaf-view').addEventListener('close',()=>{
+    sync();
+    if (previewDeferred) previewOnLoad();
+});
 // A delivery is selected natively before its File replaces B in the player.
 // Consume this once by object identity, never by filename or picker metadata.
 const acceptedDeliveries=new WeakSet(), acceptedTakes=new WeakSet();
@@ -5365,12 +5386,15 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
     }
     if(!demo)for(const side of sides){feedState[side].input.value='';feedState[side].box.open=false}
     const controller = new AbortController();
-    task = {demo, controller, automatic, background: !!desktop && !demo};
+    task = {demo, controller, automatic, comparing: !inspect && !demo, background: !!desktop && !demo};
     const {signal} = controller;
     reset(demo ? 'Preparing the moving test card…' : 'Checking clips…');
     status('Preparing local previews…');
     sync();
-    if (!inspect && !demo) offerQuality();
+    if (task.comparing) {
+        if (queueVmaf.checked && !queueVmaf.disabled) vmaf.queue(true);
+        else offerQuality();
+    }
     let measured=null;
     try {
         if (!demo && !automatic && !hasLiveInput() && $('auto-audio').checked) desk.prepareAudio();

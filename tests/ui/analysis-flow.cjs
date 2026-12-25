@@ -91,8 +91,9 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.match(initial,/VMAF after comparison/);
     await page.locator('#vmaf-strip:is([data-state="success"],[data-state="error"])').waitFor({timeout:55000});
     const steps=await page.evaluate(()=>window.scoreSteps);
-    assert.deepEqual(steps.map(s=>s.state),['busy','success'],JSON.stringify(steps));
-    assert.match(steps[0].phase,/Checking both files/);
+    assert.deepEqual(steps.map(s=>s.state),['queued','busy','success'],JSON.stringify(steps));
+    assert.match(steps[0].phase,/Queued/);
+    assert.match(steps[1].phase,/Checking both files/);
     assert.match(steps[0].report,/VMAF · /);
     assert.match(await q('report-sound').innerText(),/Audio scan cancelled/);
     assert(await q('quality-offer').isHidden() && await q('vmaf-report-stage').isHidden());
