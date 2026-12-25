@@ -504,7 +504,7 @@ func selfTest() throws {
     try expect(server.reply(method: "GET", target: base + "lab-card.webp", headers: headers).status == 200, "Demo test card")
     try expect(server.demoModule("../index") == nil, "Demo allowlist")
     try expect(server.demoModule("damaged") == nil, "Unlisted demo module")
-    let pairedSignals = ["lineart", "shadows", "crawl", "avocets", "river", "express", "lanterns", "orbit", "pulse"]
+    let pairedSignals = ["lineart", "shadows", "crawl", "avocets", "river", "express", "lanterns", "orbit", "pulse", "nightdrive", "estuary"]
     for kind in ["master", "compressed", "gap", "sync", "scale", "spts", "mpts"] + pairedSignals {
         let ts = DemoReel.isBroadcast(kind)
         let clips = try DemoReel.load(kind, from: server, single: ts)

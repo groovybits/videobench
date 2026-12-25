@@ -10,8 +10,8 @@ require('./local-player.cjs')(async page=>{
         .map(r=>new URL(r.name).pathname.split('/').pop()).filter(n=>/^demo-.*\.js$/.test(n)).sort());
     await done();
     await click('show-signals');
-    await page.waitForFunction(()=>document.querySelectorAll('#signal-grid canvas[data-ready]').length===17);
-    for (const [value,count] of [['ts',3],['timing',6],['picture',8],['all',17]]) {
+    await page.waitForFunction(()=>document.querySelectorAll('#signal-grid canvas[data-ready]').length===19);
+    for (const [value,count] of [['ts',3],['timing',7],['picture',9],['all',19]]) {
         await page.locator('#signal-filters [value='+value+']').click();
         assert.equal(await page.locator('#signal-grid button:visible').count(),count);
         assert.equal(await page.locator('#signal-grid button[aria-pressed=true]:visible').count(),1);
@@ -21,9 +21,9 @@ require('./local-player.cjs')(async page=>{
     assert.equal(await page.locator('#signal-filters [aria-pressed=true]').getAttribute('value'),'all');
     assert.deepEqual(await modules(),[]);
     const loaded=[];
-    for (const kind of ['lineart','shadows','crawl','river','avocets']) {
+    for (const kind of ['lineart','shadows','crawl','river','avocets','nightdrive','estuary']) {
         await selectReel(page,kind);
-        const silent=['river','avocets'].includes(kind);
+        const silent=['river','avocets','estuary'].includes(kind);
         assert.match(await text('demo-overview'),silent?/video only/:/AAC stereo/);
         await page.locator('#signal-notes summary').click();
         assert((await text('signal-recipe')).length>24);
@@ -66,5 +66,5 @@ require('./local-player.cjs')(async page=>{
     }
     await el('results').waitFor({timeout:50000});
     assert(+await text('count')>0,await text('status'));
-    console.log('PASS Test Signals groups, sources, five pairs, measured audio, VMAF and re-encode');
+    console.log('PASS Test Signals groups, sources, seven pairs, measured audio, VMAF and re-encode');
 },'empty');

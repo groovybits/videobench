@@ -1,5 +1,29 @@
 # Perception Studio changes
 
+## Perception Studio 0.9.0
+
+- Record a supported copy, check the result and reopen a two-encode experiment. Includes the five 0.8.1–0.8.5 player changes and a matching set of native tools. [See the release notes](RELEASE-NOTES.md).
+
+## VideoBench 0.8.5 · Perception Studio 0.8.0
+
+- Stop a two-copy recording and retry with the same settings. Check both original decks, the comparison and its rating before the retry.
+
+## VideoBench 0.8.4 · Perception Studio 0.8.0
+
+- Use agreement across nearby moving pictures to check compressed footage beside a verified run. Uncertain pictures remain unscored.
+
+## VideoBench 0.8.3 · Perception Studio 0.8.0
+
+- Check the output file before it replaces B. Compare video rate and geometry, verify AAC timing on browser copies and review supported timed text separately. Missing evidence stays visible.
+
+## VideoBench 0.8.2 · Perception Studio 0.8.0
+
+- Try Water cut and Night drive in Test Signals. Step through a 30 to 15 fps conversion and inspect the effect of heavy compression on fast-moving lights.
+
+## VideoBench 0.8.1 · Perception Studio 0.8.0
+
+- Open Record to check whether the source and chosen output work on this device. The panel distinguishes unsupported formats from checks that require decoding or a worker.
+
 ## Perception Studio 0.8.0
 
 - [Record a copy, compare it and reopen the experiment](INSTALL.md). This release brings the 0.7.1–0.7.23 player changes to the coordinated suite. See the [release notes](RELEASE-NOTES.md) for the browser, Mac, storage and file recovery changes.

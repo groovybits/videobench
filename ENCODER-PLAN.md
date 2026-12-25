@@ -2,7 +2,7 @@
 
 Load the original in A. Choose a preset in **Record**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
-**VideoBench 0.8.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
+**VideoBench 0.9.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
 
 ## Delivery editor
 
@@ -38,6 +38,18 @@ The full FFmpeg recipe supports these controls.
 - **Source** keeps the displayed dimensions after rotation. For an explicit size, choose even dimensions from 64 to 1,920 per side, up to 2,073,600 pixels. If the browser cannot encode the requested size, choose a smaller size or use FFmpeg. Only the simple **Auto** setting can step down automatically.
 - **GOP (frames)** sets a maximum of 1–600 frames per group. Keep **B-frames** below that number for a valid FFmpeg recipe. The browser requests keyframes at the selected interval and checks the finished movie. **Output details** shows the longest group, which may be shorter. Simple browser presets request a keyframe every two seconds.
 - The browser keeps source timestamps. Settings marked **FFmpeg only** include frame rate, B-frames, buffer, scaling filter and audio conversion. Use the command to apply them.
+
+### Check an output in B
+
+Open **Output details** after recording. Each copy has its own measurements. The video average uses video sample bytes and track duration. Its percentage shows how far the average landed above or below the target. A variable bitrate can differ from the target, especially on short clips.
+
+The browser reopens the finished MP4 or MOV before replacing B. It compares dimensions, picture timestamps, the final picture span and, when copying AAC, every packet interval and playback edit. A failed check keeps the previous B. A matching audio clock cannot establish that speech matches lip movement.
+
+For a Mac delivery or an imported movie, check the measured size, average frame rate and audio start and end times. A deliberate import can differ from the controls. The player flags differences and labels external settings unverified. AV1 measurements use the original. HLS and MPEG-TS review measurements cover the MP4 review copy.
+
+**Captions** flags a missing separate text track. For two untrimmed movies with one matching text format and a readable clock, the player compares the timestamps of up to 16,000 text samples, including clears. It does not compare wording, burned-in text or embedded caption services. Use [transport caption checks](transport/CAPTION-DELIVERY.md) for TS or HLS.
+
+Run `node tests/ui/output-check.cjs` to check these distinctions on generated movies.
 
 **Full FFmpeg command** · Choose **Copy command** or **Save command**. Run it in a new empty directory with a recent FFmpeg build that supports the selected encoders and the scale filter’s `reset_sar` option. Replace `input.mov` with the quoted source path. In the browser, choose **Load finished file into B…** for a compatible movie and check its cues. Manual command edits apply only in a terminal. Restore the command before encoding from the controls.
 
@@ -111,7 +123,7 @@ ffprobe -v error -show_format -show_programs -show_streams -of json master.mp4
 
 **Demonstration** — edit and save a recipe, produce two variants, compare a changed revision, replay on a second worker and restore in a clean library. Show one deliberately unsupported setting and one observed mismatch. Preserve the original recipe and explain both failures.
 
-## 0.8.0 · Broadcast and streaming delivery
+## 0.9.0 · Broadcast and streaming delivery
 
 **Available from source** · [Package a completed queue or sweep](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) as adaptive HLS VOD and a continuous MPEG-TS file per rendition. The CLI and worker image check H.264 and optional AAC packet times before writing the master. Keep the original MP4s for review.
 

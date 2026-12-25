@@ -126,6 +126,14 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.deepEqual(await calls(),['encodeDeliveryToB','cancelEncode']);
     assert(!(await feedback.textContent()).includes(folder));
     await mode('ordinary');
+    // The bridge returns the same 640 × 360 movie even for an explicit
+    // HD request. Reject that delivery before claiming the selection grant.
+    await q('out-size').selectOption('1280x720');
+    await toB.click();
+    await feedback.filter({hasText:'Expected 1280 × 720, received 640 × 360. B is unchanged.'}).waitFor();
+    assert.equal(await q('name-b').textContent(),name);
+    assert.deepEqual(await calls(),['encodeDeliveryToB','cancelEncode']);
+    await q('out-size').selectOption('640x360');
     await toB.click();
     await feedback.filter({hasText:'Ready in B · ordinary.mp4'}).waitFor();
     assert.equal(await q('name-b').textContent(),'ordinary.mp4');

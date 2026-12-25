@@ -46,13 +46,14 @@ async function run() {
                 const timer=setInterval(()=>{
                     ctx.fillStyle='#00354a';
                     ctx.fillRect(0,0,320,180);
-                    if (apple) {
-                        // The two takes share a moving chart with distinct frames.
-                        for(let j=0;j<54;j++){
-                            const k=(j*17+(x>>1)*29)%101;
-                            ctx.fillStyle='hsl('+((j*13)%360)+',60%,'+(13+k*0.67)+'%)';
-                            ctx.fillRect((j%9)*36, Math.floor(j/9)*30,35,29);
-                        }
+                    // The bar alone repeats every 28 ticks, before either
+                    // take ends. Use the same changing chart in both engines
+                    // so independently started WebM and MP4 takes have
+                    // distinct pictures even when the bar wraps around.
+                    for(let j=0;j<54;j++){
+                        const k=(j*17+(x>>1)*29)%101;
+                        ctx.fillStyle='hsl('+((j*13)%360)+',60%,'+(13+k*0.67)+'%)';
+                        ctx.fillRect((j%9)*36, Math.floor(j/9)*30,35,29);
                     }
                     ctx.fillStyle='#ffac3b';
                     ctx.fillRect(x++%28*10,20,40,120);
@@ -344,6 +345,7 @@ async function run() {
         await click('encoder-open');
         await click('delivery-mode');
         await q('delivery-preset').selectOption({label:'QuickTime MOV · H.264 · Source'});
+        await q('encoder-preflight[data-state=ready]').waitFor();
         assert(await q('delivery-to-b').isEnabled(),await text('delivery-b-help'));
         await click('delivery-to-b');
         await q('delivery-feedback').filter({hasText:'Ready in B'}).waitFor({timeout:30000}).catch(async err=>{
@@ -439,6 +441,7 @@ async function run() {
         assert(await q('delivery-to-b').isDisabled());
         if (!await q('out-audio').isVisible()) await page.locator('#delivery-sound summary').click();
         await q('out-audio').selectOption('none');
+        await q('encoder-preflight[data-state=ready]').waitFor();
         assert(await q('delivery-to-b').isEnabled(),await text('delivery-b-help'));
         await click('delivery-to-b');
         await q('delivery-feedback').filter({hasText:'Ready in B'}).waitFor({timeout:30000});

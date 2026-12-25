@@ -1,14 +1,34 @@
 # Perception Studio · Release roadmap
 
-**Perception Studio 0.8.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**Perception Studio 0.9.0** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.8.0](CHANGELOG.md#perception-studio-080)** · [Try the web player](https://ensomnia.net/lab/videobench/). Record a camera take, compare two encodes and reopen each copy with its own review. [Read the release notes](RELEASE-NOTES.md).
+**[VideoBench 0.9.0](CHANGELOG.md#perception-studio-090)** · [Try the web player](https://ensomnia.net/lab/videobench/). Check a recording before starting, verify the output and retry without losing the existing comparison. [Read the release notes](RELEASE-NOTES.md).
 
-**Next up · 0.9.0** · Check everyday inputs, decode and export choices, audio timing, permissions and recovery across browser, desktop and container builds. Use the same test tapes to track coverage and keep real gaps visible.
+## Steps to 0.9.0
 
-**1.0.0** · Verify installation, upgrades, backup, rollback and secure sharing. Check documentation and downloads on a clean setup. Station scheduling, playout and the full two-way adaptive streaming and broadcast bridge follow 1.0.0.
+The [0.9.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0) combines these five player updates.
+
+| VideoBench | What to try | Progress |
+| --- | --- | --- |
+| 0.8.1 | See whether this device can read the source and record the selected format before starting. | [Changes](CHANGELOG.md#videobench-081--perception-studio-080) |
+| 0.8.2 | Compare known changes in motion, frame rate and detail using built-in test signals. | [Changes](CHANGELOG.md#videobench-082--perception-studio-080) |
+| 0.8.3 | Check the recorded file against the requested size, rate, audio and caption timing. Identify anything that could not be verified. | [Changes](CHANGELOG.md#videobench-083--perception-studio-080) |
+| 0.8.4 | Review interlaced and heavily compressed pictures. Count wrong, missing and lost pairs separately and preserve real gaps. | [Changes](CHANGELOG.md#videobench-084--perception-studio-080) |
+| 0.8.5 | Cancel and retry a recording. Switch encodes, reopen the right audio, captions, ratings and VMAF, and check receiver recovery. | [Changes](CHANGELOG.md#videobench-085--perception-studio-080) |
+
+**Next up** · Follow the checklist below for setup, sharing and recovery. [Check the release manifest](suite.json) to see which versions belong together.
+
+## Steps to 1.0.0
+
+- **0.9.1** · Try a clean install, a first comparison, an export and the illustrated guides. Check keyboard navigation, contributor instructions and issue reporting.
+- **0.9.2** · Review sharing and storage permissions. Verify report and media access, link expiry, revocation and revision identity using isolated test storage.
+- **0.9.3** · Back up a populated library, upgrade, restore into a clean library and roll back. Compare media, reports, recipes and ratings.
+- **0.9.4** · Check the Mac distribution path and the shared iPhone and iPad player in a simulator. Publish platform limits with the install instructions.
+- **1.0.0** · Verify the release across downloads, web, native tools, packages and containers. Publish the tested versions and recovery steps together.
+
+Station scheduling, playout and the full two-way adaptive streaming and broadcast bridge follow 1.0.0.
 
 ## Steps to 0.8.0
 
@@ -510,7 +530,7 @@ See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable ex
 
 ## After stable
 
-The [road to 1.0.0](#road-to-100) covers saved experiments, transport conversion, station rehearsal and recovery. The [store checklist](STORE-READINESS.md) records the earlier iOS assessment. No store submission is scheduled.
+The [road to 1.0.0](#road-to-100) covers the video lab, saved experiments and recovery. Station rehearsal follows 1.0.0. The [store checklist](STORE-READINESS.md) records the earlier iOS assessment. No store submission is scheduled.
 
 ### Optional local model research
 

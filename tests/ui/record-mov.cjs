@@ -23,6 +23,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert.equal(await q('out-container').inputValue(),'mov');
         assert.equal(await q('out-size').inputValue(),'source');
         assert.match(await q('delivery-command').inputValue(),/output\.mov$/);
+        await q('encoder-preflight[data-state=ready]').waitFor();
         assert(await replace.isEnabled(),await help.textContent());
     }
     async function record(expected) {
@@ -42,6 +43,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
 
     await open(source);
     await preset.selectOption({label:'MP4 · H.264 · 720p'});
+    await q('encoder-preflight[data-state=ready]').waitFor();
     assert(await replace.isEnabled(),await help.textContent());
     assert.equal(await q('out-size').inputValue(),'1280x720');
     await q('out-container').selectOption('mov');
@@ -65,6 +67,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('delivery-coding').locator('summary').click();
     await q('out-gop').fill('6');
     await q('out-gop').blur();
+    await q('encoder-preflight[data-state=ready]').waitFor();
     assert(await replace.isEnabled(),await help.textContent());
 
     // Simulate a device silently substituting Baseline for High. The

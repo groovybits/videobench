@@ -4,7 +4,7 @@
 let engine;
 
 async function loadEngine() {
-    const response = await fetch(new URL("./framealign.wasm?v=studio080", import.meta.url), {
+    const response = await fetch(new URL("./framealign.wasm?v=studio090", import.meta.url), {
         mode: "same-origin", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", cache: "no-cache"
     });
     if (!response.ok) throw new Error("Unable to load FrameAlign.");

@@ -2,7 +2,7 @@
 import {mountCadence,readout} from './cadence.js?v=studio079';
 export {readout};
 import {analyzeAudio,createMeter} from './audio-meter.js?v=studio074';
-import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio080';
+import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio090';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -1337,6 +1337,49 @@ export async function trackBitrates(file,signal,details=false) {
         check(!v.getUint32(0) && n && n<=limit && v.byteLength===8+n*stride);
         return n;
     }
+    // Export checks use the movie timeline. A track's raw media duration
+    // includes priming and can hide a leading gap. Only follow one normal
+    // speed edit, optionally preceded by one empty edit. Keep the underlying
+    // bitrate available even when the presentation clock is more complex.
+    function presentation(trak,table,movieHz,hz,ticks,kind,times,count) {
+        if (table.some(b=>b.type==='ctts')) return;
+        let start=0, span=ticks/hz;
+        if (trak.some(b=>b.type==='edts')) {
+            const list=one(boxes(one(trak,'edts')),'elst');
+            const v=list.getUint8(0), n=list.getUint32(4), stride=v?20:12;
+            if (v>1 || ![1,2].includes(n) || list.byteLength!==8+n*stride) return;
+            for (let i=0;i<n;i++) {
+                const p=8+i*stride, duration=v?wide(list,p):list.getUint32(p);
+                const media=v?Number(list.getBigInt64(p+8)):list.getInt32(p+4);
+                if (!duration || list.getUint32(p+stride-4)!==65536) return;
+                if (i<n-1) {
+                    if (media!==-1) return;
+                    start=duration/movieHz;
+                } else {
+                    if (media<0 || media>=ticks || duration-1>(ticks-media)/hz*movieHz) return;
+                    if (kind==='text' && (media || Math.abs(duration-ticks/hz*movieHz)>1)) return;
+                    span=duration/movieHz;
+                }
+            }
+        }
+        const us=t=>Math.round(t*1e6);
+        if (!Number.isSafeInteger(us(start+span))) return;
+        const clock={start:us(start),end:us(start+span)};
+        // Time samples including clears. Never read the text itself.
+        if (kind==='text' && count<=16000) {
+            const samples=[];
+            let tick=0;
+            for (let i=8;i<times.byteLength;i+=8) {
+                const delta=times.getUint32(i+4);
+                for (let n=times.getUint32(i);n;n--) {
+                    samples.push(us(start+tick/hz));
+                    tick+=delta;
+                }
+            }
+            clock.samples=samples;
+        }
+        return clock;
+    }
     try {
         signal?.throwIfAborted();
         check(file instanceof Blob && Number.isSafeInteger(file.size));
@@ -1449,6 +1492,12 @@ export async function trackBitrates(file,signal,details=false) {
             if (details && kind==='audio') {
                 const entry=formats[0].data;
                 row.hz=entry.getUint32(24)>>>16;
+            }
+            if (details==='export' && (kind==='audio' || kind==='text')) {
+                try {
+                    row.presentation=presentation(trak,table,mvhd.getUint32(mvhd.getUint8(0)?20:12),
+                        hz,ticks,kind,times,count);
+                } catch { /* Unreadable edit list. Leave timing unverified. */ }
             }
             results.push(row);
         }

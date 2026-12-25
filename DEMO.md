@@ -4,6 +4,17 @@ Select **Test Signals** and choose **Run reel**. To try your own bitrate or fram
 
 Use **Picture**, **Timing** or **MPEG-TS** to narrow the shelf. Open **Source and experiment** for a suggested check and the source of the selected signal. For captions, use **MPEG-TS** and the caption reel. Check CC1 and 708 service 1 against the flashes, then compare the 500 ms delay and the separate interrupted signal.
 
+## Motion and rate conversion
+
+Both tests use 640 × 360 H.264 MP4 with limited-range BT.709 color. Each lasts four seconds. Sizes below describe the two media files together, before packaging for the browser.
+
+| Test | Source and sound | What to check |
+| --- | --- | --- |
+| Water cut · 944 kB | Two seconds each of the public-domain [River and Avocets excerpts](#four-second-picture-tests), without sound | A runs at 30 fps. B keeps pictures 0, 2, …, 118 at 15 fps. Both cut at exactly two seconds. |
+| Night drive · 655 kB | Generated night road with stereo 440 Hz and 880 Hz test tones | A and B have 120 pictures at 30 fps. B uses CRF 39 and the original AAC packets. Look for lost detail near the lights. |
+
+Rebuild offline with `python3 -IB tests/ui/build-motion-reels.py NEW_DIRECTORY`. Check the bundled pairs with `python3 -IB tests/ui/check-diagnostic-reels.py`.
+
 ## Four diagnostic tapes
 
 Each pair lasts four seconds. Open **Test Signals**, choose a tape and press **Run reel**. Use **Encode master** for a clean starting point.

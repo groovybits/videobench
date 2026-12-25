@@ -11,6 +11,8 @@
 
 ## Make a broadcast or streaming copy
 
+Open **Record** to check the source in A and the selected encoder before recording. The browser reads movie metadata and asks WebCodecs about the H.264 settings when it knows the picture size and timing. For a selected TS program or a phone video that needs the local decoder, it may need to read pictures during recording to finish the check. On Mac, use **Advanced settings → Check again** to refresh the list of FFmpeg encoders. These checks leave B unchanged.
+
 Open **Record → Advanced settings · Broadcast & streaming**. Choose a preset or edit a field. Collapsing the section keeps your changes. The recording button stays in reach while you adjust the settings. If a format cannot go directly into B, check the message beside the button. **Use H.264 defaults for B**, when offered, changes the form. Review the settings before recording.
 
 In a supported browser, leave **Frame size** at **Source** and change **Video kb/s** to try a different rate at the original display size. Under **GOP, prediction & buffer**, set the maximum number of frames between keyframes. The browser keeps source timing and can copy compatible AAC. Check the size and longest GOP under **Output details**. For settings marked **FFmpeg only**, run the generated command and choose **Load finished file into B…** for a playable movie.
@@ -160,7 +162,7 @@ The AWS Media Blog shows one way to answer that question in [Automatically compa
 
 When playback misses pictures, the browser can recheck both compatible local MP4s. It withholds disputed pairs. On compatible HLG files it can compare decoded picture values before display conversion. Check the [capture notes](tests/ui/PREVIEW.md) and verify a suspected omission against the original recording.
 
-[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.8.0 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
+[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 0.9.0 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
 
 ## Try a broadcast recording
 

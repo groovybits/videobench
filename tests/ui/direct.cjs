@@ -67,6 +67,7 @@ const assert=require('node:assert/strict');
             assert(await q('encoder-run').isDisabled());
             await pick('encoder-source','reference');
             await photo('encode');
+            await q('encoder-preflight[data-state=ready]').waitFor();
             assert(await q('encoder-run').isEnabled());
             async function encode(cancel=false) {
                 // The 16-frame fixture can finish between two Playwright calls.
@@ -100,6 +101,7 @@ const assert=require('node:assert/strict');
                     assert(!samples.some(s=>s.value===100));
                     assert(await q('encode-meter').isHidden());
                     assert.match(await q('encoder-status').textContent(),/cancelled/i);
+                    await q('encoder-preflight[data-state=ready]').waitFor();
                     assert(await q('encoder-run').isEnabled());
                     return;
                 }

@@ -2,9 +2,9 @@
 
 Christi Kennedy · [Ensomnia Labs](https://ensomnia.net/lab/)
 
-**0.8.0 · Check motion and cadence across edits**
+**0.9.0 · Check motion in compressed sequences**
 
-Use the optional file rate map to follow frame rate changes and review repeats. File recovery now checks whether matching color detail supports a change in brightness and whether motion agrees in both directions. Review unresolved frames separately from verified scores.
+Compare short runs of moving pictures at two scales on completed files. Recovery requires agreement in both directions beside verified matches. Ambiguous pictures remain separate from measured pairs.
 
 Rust library and command-line tool for locating corresponding pictures across video edits. The matcher can withhold ambiguous pictures. A skipped picture alone cannot establish a deletion or a blend. Check coverage before comparing quality scores.
 
@@ -16,7 +16,7 @@ When a tracking prediction fails briefly, the tracker can wait up to two picture
 
 ## Tracking and regional recovery
 
-For short, equal-length recordings with different moving graphics, `--sadd --file-recovery --regional-recovery` can use independent picture detail above the graphics when the ordinary searches yield no matches. Repeats and ambiguous pictures can remain unpaired. To compare default tracking with FFmpeg, build [ffmpeg-phalign 0.8.0](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.8.0) against this core and use `framealign=cli_defaults=1` on identical 8-bit working pictures.
+For short, equal-length recordings with different moving graphics, `--sadd --file-recovery --regional-recovery` can use independent picture detail above the graphics when the ordinary searches yield no matches. Repeats and ambiguous pictures can remain unpaired. To compare default tracking with FFmpeg, build [ffmpeg-phalign 0.9.0](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.9.0) against this core and use `framealign=cli_defaults=1` on identical 8-bit working pictures.
 
 ## Compare trusted input positions
 
@@ -61,7 +61,7 @@ Optional pair limits, gap spans, timeline events and clock runs report what happ
 
 ## Regional recovery
 
-Use the same suite version for both tools. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.8.0) links the selected Rust implementation at build time. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
+Use the same suite version for both tools. This option is disabled by default. It is intended for short, completed files. The [FFmpeg adapter](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v0.9.0) links the selected Rust implementation at build time. See the [generated comparisons and their limitations](https://github.com/groovybits/ffmpeg-phalign/blob/research/regional-checks/crate-test/MULTI.md).
 
 ### Same-clock picture changes
 
@@ -251,7 +251,7 @@ For the separate index retry, a gap needs four unmatched pictures on each side, 
 Install FFmpeg and ffprobe on PATH for file decoding. The library operates on decoded data without an FFmpeg runtime dependency.
 
 ```sh
-cargo install framealign --version '=0.8.0' --locked
+cargo install framealign --version '=0.9.0' --locked
 framealign --phash mean64 --temporal --sadd --check-mixes --recover-overlays \
   --relock --texture --blend-guard --context --guard-replays --guard-chroma \
   reference.mkv candidate.mp4 -o matches.json
@@ -272,7 +272,7 @@ Audio is optional. These commands use the first audio stream in local files and 
 
 ```toml
 [dependencies]
-framealign = "=0.8.0"
+framealign = "=0.9.0"
 ```
 
 Call `framealign::align_frames` with each input’s packed thumbnails and presentation timestamps in microseconds. Each thumbnail contains 32 × 32 bytes of full-range gray followed by separate 32 × 32 Cb and Cr planes. Provide one timestamp per thumbnail. The limit is 2,048 pictures per side. This is a bounded batch API. The optional enhanced settings correspond to the command above.

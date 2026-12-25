@@ -62,6 +62,12 @@ impl View {
     }
 }
 
+// RMS of the block means must stay within three levels on the fine
+// grid and two on the coarse grid for every admitted picture.
+fn close(error: [u64; 2]) -> bool {
+    error[0] <= (9 * 4 * SIZE) as u64 && error[1] <= (4 * 16 * SIZE) as u64
+}
+
 // Rank all possible windows of the other recording, including previously
 // claimed positions. Reuse individual picture errors across overlaps.
 fn distinct(a: &Prepared, b: &Prepared, l: usize, r: usize, len: usize) -> bool {
@@ -125,6 +131,72 @@ fn unique(c: &Prepared) -> Vec<bool> {
     c.signatures.iter().map(|s| !repeated.contains(s)).collect()
 }
 
+// A short interval cannot supply a full sequence of WINDOW pictures.
+// Compare the center of each smaller window relative to its own local
+// mean. A persistent encoding difference cancels in this view. Also
+// compare the original windows, so similar motion alone cannot win.
+const SPAN: usize = 2 * RUN + 1;
+
+fn residual(c: &Prepared, start: usize) -> Vec<i16> {
+    // Keep sums. Each signed value is bounded by (SPAN - 1) * 255.
+    let mut out: Vec<_> = frame(c, start + RUN)
+        .iter()
+        .map(|&p| i16::from(p) * SPAN as i16)
+        .collect();
+    for i in start..start + SPAN {
+        for (value, &p) in out.iter_mut().zip(frame(c, i)) {
+            *value -= i16::from(p);
+        }
+    }
+    out
+}
+
+fn centered_winner(a: &Prepared, b: &Prepared, i: usize, j: usize, radius: usize) -> bool {
+    let spatial = View::new(frame(a, i)).error(&View::new(frame(b, j)));
+    if !close(spatial) {
+        return false;
+    }
+    // The surrounding motion must not conceal an exchanged or held center.
+    // Check the original pixels before subtracting the local means.
+    let raw_cost = |p, q| cost(frame(a, p), frame(b, q));
+    for (p, q) in [(i - 1, j - 1), (i + 1, j + 1)] {
+        if raw_cost(i, q) + raw_cost(p, j) <= raw_cost(i, j) + raw_cost(p, q) {
+            return false;
+        }
+    }
+    let (l, r) = (i - RUN, j - RUN);
+    let (x, y) = (residual(a, l), residual(b, r));
+    let energy = |v: &[i16]| v.iter().map(|&p| i64::from(p).pow(2)).sum::<i64>();
+    let diff = |x: &[i16], y: &[i16]| {
+        x.iter()
+            .zip(y)
+            .map(|(&p, &q)| i64::from(p - q).pow(2))
+            .sum::<i64>()
+    };
+    let (ex, ey, best) = (energy(&x), energy(&y), diff(&x, &y));
+    // Require motion on both sides, close agreement on its direction
+    // and amplitude, and an RMS residual error of at most two levels.
+    let limit = (4 * SIZE * SPAN * SPAN) as i64;
+    if ex.min(ey) < limit || best > limit || 10 * best > ex + ey {
+        return false;
+    }
+    let window_cost = |p, q| {
+        (0..SPAN)
+            .map(|k| u64::from(cost(frame(a, p + k), frame(b, q + k))))
+            .sum::<u64>()
+    };
+    let raw = window_cost(l, r);
+    let rival_limit = raw + raw / SPAN as u64;
+    let starts = |c: &Prepared, s: usize| {
+        s.saturating_sub(radius)..=(s + radius).min(c.clip.hashes.len() - SPAN)
+    };
+    starts(a, l)
+        .all(|p| p == l || (diff(&residual(a, p), &y) > best && window_cost(p, r) > rival_limit))
+        && starts(b, r).all(|q| {
+            q == r || (diff(&x, &residual(b, q)) > best && window_cost(l, q) > rival_limit)
+        })
+}
+
 // Called only for validated, bounded file thumbnails and increasing clocks.
 pub(super) fn recover(
     [a, b]: [&Prepared; 2],
@@ -148,6 +220,8 @@ pub(super) fn recover(
         })
     };
     let mut budget = MAX_COMPARISONS / SIZE;
+    // Keep short intervals from consuming the long-window budget.
+    let mut short_budget = MAX_COMPARISONS / SIZE;
     let mut uniqueness = None;
     let mut proposals = vec![];
     let radius = radius.max(RUN).min(ta.len().max(tb.len()));
@@ -160,14 +234,27 @@ pub(super) fn recover(
         // A lock supplies the interval to inspect, never the decision.
         let before = pos.checked_sub(RUN).is_some_and(locked);
         let after = locked(pos);
-        if len < WINDOW || len != v.saturating_sub(r) || !(before || after) {
+        if len < RUN || len != v.saturating_sub(r) || !(before || after) {
             continue;
         }
-        let work = len * (ta.len() + tb.len() + 2 * radius);
-        if work > budget {
+        let short = len < WINDOW;
+        let (remaining, work) = if short {
+            // Use only complete windows within the interval and its
+            // verified flanks. Never extrapolate beyond the file edges.
+            let support = len + RUN * (usize::from(before) + usize::from(after));
+            if support < SPAN + RUN - 1 {
+                continue;
+            }
+            // Bound comparisons of the original and centered samples in
+            // both directions. Include the center and its adjacent swaps.
+            (&mut short_budget, len * (4 * radius + 2) * (2 * SPAN + 4))
+        } else {
+            (&mut budget, len * (ta.len() + tb.len() + 2 * radius))
+        };
+        if work > *remaining {
             continue;
         }
-        budget -= work;
+        *remaining -= work;
         let (ua, ub) = uniqueness.get_or_insert_with(|| (unique(a), unique(b)));
         let mut run = Vec::with_capacity(len);
         let open = |r| matches!(r, Reason::Distant | Reason::Ambiguous);
@@ -191,24 +278,37 @@ pub(super) fn recover(
             if k > 0 {
                 let step = (i128::from(ta[i]) - i128::from(ta[i - 1]))
                     .min(i128::from(tb[j]) - i128::from(tb[j - 1]));
-                if 4 * (offset(i, j) - offset(l, r)).abs() >= step
-                    || cost(frame(a, i), frame(a, i - 1)).min(cost(frame(b, j), frame(b, j - 1)))
-                        < (4 * SIZE) as u32
-                {
+                if 4 * (offset(i, j) - offset(l, r)).abs() >= step {
                     continue 'gap;
                 }
             }
             run.push((i, j, bits));
+        }
+        if short {
+            let first = if before { 0 } else { RUN };
+            let end = if after { len } else { len - RUN };
+            let supported = &run[first..end];
+            if supported
+                .iter()
+                .all(|&(i, j, _)| centered_winner(a, b, i, j, radius))
+            {
+                proposals.extend_from_slice(supported);
+            }
+            continue;
+        }
+        // Long windows require continuous motion between adjacent frames.
+        if run.iter().skip(1).any(|&(i, j, _)| {
+            cost(frame(a, i), frame(a, i - 1)).min(cost(frame(b, j), frame(b, j - 1)))
+                < (4 * SIZE) as u32
+        }) {
+            continue;
         }
         let (p, x) = nearby(a, l, len, radius);
         let (q, y) = nearby(b, r, len, radius);
         for k in 0..len {
             let (first, second) = (&x[p + k], &y[q + k]);
             let best = first.error(second);
-            // RMS of the block means must stay within three levels on
-            // the fine grid and two on the coarse grid for every picture.
-            if best[0] > (9 * 4 * SIZE) as u64
-                || best[1] > (4 * 16 * SIZE) as u64
+            if !close(best)
                 || !beats_neighbors(first, &y, q + k, radius, best)
                 || !beats_neighbors(second, &x, p + k, radius, best)
             {

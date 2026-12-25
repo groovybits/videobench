@@ -99,7 +99,8 @@ run(async(page,file)=>{
         assert.match(await q('encoder-status').innerText(),/Copy ready in B/);
         const browser=q('encoder-view').locator('.encoder-check');
         await browser.locator('summary').click();
-        assert.equal(await browser.locator('dt').count(),5);
+        assert.equal(await browser.locator('dt').count(),6);
+        assert.match(await browser.innerText(),/No text track · Embedded timing unverified/);
         assert.match(await browser.innerText(),/48 frames · Timestamps match/);
         assert.doesNotMatch(await browser.innerText(),/FFmpeg|CRF/);
         const download=page.waitForEvent('download');

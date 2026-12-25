@@ -24,6 +24,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     const replace=q('delivery-to-b');
     assert.match(await replace.textContent(),/Replace B/);
     if(!await p.evaluate(()=>typeof VideoEncoder==='function')) return;
+    await q('encoder-preflight[data-state=ready]').waitFor();
     assert(await replace.isEnabled(),await q('delivery-b-help').textContent());
     await p.evaluate(()=>{
         window.comparisons=0;

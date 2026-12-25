@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 build=$(mktemp -d .test.XXXXXXXX)
 trap 'rm -rf "$build"' EXIT
-src=framealign-0.8.0
+src=framealign-0.9.0
 rustc --edition=2021 --crate-name framealign --crate-type rlib -C opt-level=2 \
    "$src/bridge.rs" -o "$build/libframealign.rlib"
 rustc --edition=2021 --crate-name native -C opt-level=2 --extern "framealign=$build/libframealign.rlib" \

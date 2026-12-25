@@ -2524,6 +2524,9 @@ header nav a{white-space:nowrap}
 #encoder-view .record-dock .delivery-b{margin:4px 0;gap:7px}
 #encoder-view .record-targets{display:flex;flex:1 1 170px;flex-wrap:wrap;gap:6px}
 #encoder-view #delivery-fit-b{flex:1 1 130px;min-height:42px;color:#acf5dc}
+#encoder-view #encoder-preflight{font:550 .84rem/1.45 system-ui;color:#a8f6e4}
+#encoder-view #encoder-preflight[data-state=checking]{color:#c7d6df}
+#encoder-view #encoder-preflight:is([data-state=blocked],[data-state=unknown]),
 #encoder-view #delivery-b-help[data-state=blocked]{color:#ffd2a2}
 #encoder-view .ffmpeg-only::after{content:"FFmpeg only";color:#f8c593;font:500 .72rem/1.2 var(--mono)}
 #encoder-view #record-handoff{flex:1 0 100%;font:600 .91rem/1.3 system-ui;color:#abf6dc;margin:.25rem 0}

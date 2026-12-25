@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Generated files, the real player and controlled device capabilities.
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+require('./local-player.cjs')(async(p,fixture)=>{
+    const q=id=>p.locator('#'+id);
+    const run=q('encoder-run'),toB=q('delivery-to-b'),status=q('encoder-preflight');
+    async function expect(state,message,button=run) {
+        await q('encoder-preflight[data-state='+state+']').filter({hasText:message}).waitFor().catch(error=>{
+            throw Error('Expected '+state+' '+message,{cause:error});
+        });
+        assert.equal(await button.isDisabled(),['blocked','checking'].includes(state));
+        assert.equal(await q('name-b').textContent(),'b.mp4');
+        assert(await q('encoder-stop').isHidden());
+    }
+    async function start() {
+        await q('options-open').click();
+        await q('auto-preview').uncheck();
+        await q('options-close').click();
+        for (const side of ['a','b']) await q(side).setInputFiles(fixture(side+'.mp4'));
+        await q('encoder-open').click();
+    }
+    const original=readFileSync(fixture('a.mp4'));
+    const mp4=buffer=>({name:'a.mp4',mimeType:'video/mp4',buffer});
+    await start();
+    await expect('ready',/WebCodecs decoder.*640 × 360/);
+    await p.setViewportSize({width:320,height:750});
+    assert(await q('encoder-view').evaluate(view=>view.scrollWidth<=view.clientWidth+1));
+    await p.setViewportSize({width:1400,height:980});
+    const changed=Buffer.from(original);
+    const at=changed.indexOf('avc1',changed.indexOf('stsd'));
+    assert(at>0);
+    changed.write('av01',at);
+    await q('a').setInputFiles(mp4(changed));
+    await expect('blocked',/av01.*Choose a compatible/);
+    await q('delivery-mode').click();
+    await expect('blocked',/av01/,toB);
+    assert(await q('delivery-copy-command').isEnabled());
+    assert(await q('delivery-import').isEnabled());
+    await q('delivery-mode').click();
+    await q('a').setInputFiles(fixture('portrait.webm'));
+    await expect('blocked',/WebM or Matroska.*H.264 MP4/);
+    await q('a').setInputFiles(mp4(original));
+    await expect('ready',/WebCodecs decoder/);
+    await p.evaluate(()=>{
+        window.codec=VideoEncoder.isConfigSupported.bind(VideoEncoder);
+        VideoEncoder.isConfigSupported=async c=>{
+            if (c.bitrate===1500000) return new Promise(resolve=>window.answer=()=>resolve({supported:false}));
+            if (c.bitrate===8000000 || c.codec.startsWith('avc1.64')) return {supported:false};
+            return window.codec(c);
+        };
+    });
+    const preset=name=>q('quick-panel').getByRole('button',{name}).click();
+    await preset(/Smaller file/);
+    await expect('checking',/Checking A/);
+    await p.waitForFunction(()=>!!window.answer);
+    await q('a').setInputFiles(mp4(changed));
+    await expect('blocked',/av01/);
+    await p.evaluate(()=>window.answer());
+    await expect('blocked',/av01/);
+    await q('a').setInputFiles(mp4(original));
+    await expect('ready',/640 × 360/);
+    await preset(/Fine detail/);
+    await expect('blocked',/No H.264 encoder.*lower bitrate/);
+    await preset(/Balanced/);
+    await expect('ready',/640 × 360/);
+    await q('delivery-mode').click();
+    await q('out-profile').selectOption('high');
+    await expect('blocked',/Automatic profile/,toB);
+    await q('out-profile').selectOption('auto');
+    await expect('ready',/640 × 360/,toB);
+    await q('encoder-close').click();
+
+    // The worker path remains available even when native decoding is absent.
+    await p.evaluate(()=>{window.VideoDecoder=undefined;});
+    await q('encoder-open').click();
+    await expect('ready',/Local decoder.*during recording/);
+    await q('encoder-close').click();
+    await p.evaluate(()=>{window.Worker=undefined;});
+    await q('encoder-open').click();
+    await expect('blocked',/Web Workers.*FFmpeg/);
+    await q('encoder-close').click();
+    await p.evaluate(()=>{window.VideoEncoder=undefined;});
+    await q('encoder-open').click();
+    await expect('blocked',/WebCodecs.*HTTPS.*FFmpeg/);
+    await q('encoder-plan').check();
+    assert(await status.isHidden());
+    assert(await q('encoder-editor').getByText('Export settings',{exact:true}).isEnabled());
+    console.log('PASS browser input, decoder fallback, real H.264 probe, rejected profiles, stale probes, FFmpeg alternatives');
+
+    await p.addInitScript(()=>{
+        window.encoders=['libx265'];
+        window.access=true;
+        window.jobs=[];
+        window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(msg){
+            if (msg.op==='modelAvailability') return 'unsupported';
+            if (msg.op==='select') return window.access;
+            if (msg.op==='deliveryCapabilities') {
+                if (!window.encoders) throw Error('busy');
+                return {encoders:window.encoders,pixelFormats:{libx264:['yuv420p'],libx265:['yuv420p']}};
+            }
+            if (msg.op.startsWith('encode')) window.jobs.push(msg.op);
+        }}}};
+    });
+    await p.reload();
+    await start();
+    await expect('blocked',/FFmpeg needs libx264/);
+    await q('encoder-help').locator('summary').click();
+    await q('encoder-help').getByLabel('Codec').selectOption('libx265');
+    await expect('ready',/FFmpeg reports libx265/);
+    await q('encoder-help').getByLabel('Pixel format').selectOption('yuv422p');
+    await expect('blocked',/cannot use yuv422p/);
+    await q('encoder-close').click();
+    await p.evaluate(()=>{window.encoders=null;});
+    await q('encoder-open').click();
+    await expect('unknown',/unverified/);
+    await p.evaluate(()=>{window.access=false;});
+    await q('a').setInputFiles(mp4(original));
+    await expect('blocked',/grant access/);
+    await p.evaluate(()=>{window.access=true;window.encoders=['libx264'];});
+    await q('delivery-mode').click();
+    await q('delivery-recheck').click();
+    await expect('blocked',/grant access/,toB);
+    assert(await q('delivery-render').isDisabled());
+    assert.deepEqual(await p.evaluate(()=>window.jobs),[]);
+    console.log('PASS simulated Mac codec, pixel format, unavailable FFmpeg probe, denied selection and unchanged B');
+});
