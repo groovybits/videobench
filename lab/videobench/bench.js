@@ -46,7 +46,10 @@ const deckFormat=mountTapeFormats();
 // Only the original in-memory File identities qualify for demo defaults.
 // A user's own clip, even with the same filename, is always an ordinary input.
 const reelFiles = new WeakMap();
-const reelKind = () => reelFiles.get(localFiles.a)==='master' && reelFiles.get(localFiles.b);
+function reelKind() {
+    const b=reelFiles.get(localFiles.b);
+    return b && reels[b]?.load && reelFiles.get(localFiles.a)===masterFor(b) ? b : undefined;
+}
 const packetOnly = {a:false, b:false};
 let task = null, result = null, movie = null;
 const panel = $('image').getContext('2d', {alpha:false});
@@ -3229,7 +3232,12 @@ async function afterMeasurement(data,inspect,previous=null) {
             reportQuality(vmaf.summary());
             if (queueVmaf.checked || includeScore) run.startScore();
         }
-        if (previous || $('auto-audio').checked) {
+        // The two silent field reels have no audio streams. Keep the operator's
+        // analyzer choices intact when switching back to a reel with sound.
+        const kind=reelKind();
+        if (kind && reels[kind].silent && $('auto-audio').checked) {
+            reportLine('report-sound','Video only · No audio tracks on this test pair','audio');
+        } else if (previous || $('auto-audio').checked) {
             const finished=await desk.measureAll(current,deck=>
                 reportLine('report-sound','Measuring audio · '+deck+' · Open Audio to cancel','audio'));
             if (current()) reportAudioScan(data,finished,()=>afterMeasurement(data,inspect,run));
@@ -5695,13 +5703,76 @@ $('save-signals').addEventListener('click', saveSignals);
 $('compare').addEventListener('click', () => run(false));
 // The local MP4 reels follow the same comparison, audio, VMAF, encoder and
 // recipe paths as chosen files. Only the quick card uses generated samples.
-// Keep imports literal and lazy. No request can include a file name or URL.
+// Use literal, lazy imports. A standalone master and the reference for the
+// same pair must always use the same module, including on the Mac.
+const reelMasters = {
+    master:()=>import('./demo-master.js'),
+    'lineart-master':()=>import('./demo-lineart-master.js'),
+    'shadows-master':()=>import('./demo-shadows-master.js'),
+    'crawl-master':()=>import('./demo-crawl-master.js'),
+    'river-master':()=>import('./demo-river-master.js'),
+    'avocets-master':()=>import('./demo-avocets-master.js')
+};
+const studioSource='Ensomnia Labs · Generated pictures and 48 kHz stereo test tones. Left 440 Hz, right 880 Hz. B keeps A’s audio.';
+const reelSource='Ensomnia Labs · Original test card and animation with two NASA orbital time lapses. Soundtrack generated with Sound.';
 const reels = {
-    compressed:{load:()=>import('./demo-compressed.js'),hint:'B uses heavy compression. Inspect the wipe or try another bitrate in Record.'},
-    gap:{load:()=>import('./demo-gap.js'),hint:'B omits six pictures at 4 seconds. Use Gaps to inspect the edit.'},
-    sync:{load:()=>import('./demo-sync.js'),hint:'B delays the audio by 200 ms. Open A/V sync after audio measurement.'},
-    scale:{load:()=>import('./demo-scale.js'),hint:'B is a 360p copy. Compare fine detail after scaling.'},
-    card:{hint:'Three-second moving test card with a missing sample. Preview and tones only.'}
+    compressed:{group:'picture',load:()=>import('./demo-compressed.js'),size:'8.0 MB',
+        hint:'B uses heavy compression. Inspect the wipe or try another bitrate in Record.',
+        recipe:'Compare fine lines on the train. Encode the master twice at different bitrates and check the same frame.'},
+    gap:{group:'timing',load:()=>import('./demo-gap.js'),size:'9.4 MB',
+        hint:'B omits six pictures at 4 seconds. Use Gaps to inspect the edit.',
+        recipe:'Step past 00:00:03:23. Look for the jump to 00:00:04:06 on B and check where the decks align again.'},
+    sync:{group:'timing',load:()=>import('./demo-sync.js'),size:'9.4 MB',
+        hint:'B delays the audio by 200 ms. Open A/V sync after audio measurement.',
+        recipe:'Listen for the first click on each tape and compare the sound offset with the picture offset.'},
+    scale:{group:'picture',load:()=>import('./demo-scale.js'),size:'8.3 MB',
+        hint:'B is a 360p copy. Compare fine detail after scaling.',
+        recipe:'Drag the wipe across the resolution targets. Look for the point where lines merge on B.'},
+    card:{group:'timing',source:'Ensomnia Labs · Local test card and oscillator.',
+        hint:'Three-second moving test card with a missing sample. Preview and tones only.',
+        recipe:'Step through the missing sample with Gaps on, then play only the confirmed pairs.'},
+    lineart:{group:'picture',master:'lineart-master',load:()=>import('./demo-lineart.js'),
+        image:new URL('./signal-lineart.webp',import.meta.url),source:studioSource,size:'297 kB',
+        hint:'Follow the diagonal stripes on the moving sail. Look for broken lines and flicker on B.',
+        recipe:'Encode master at two bitrates, then pause and step through the sail crossing the waves.'},
+    shadows:{group:'picture',master:'shadows-master',load:()=>import('./demo-shadows.js'),
+        image:new URL('./signal-shadows.webp',import.meta.url),source:studioSource,size:'288 kB',
+        hint:'Compare the dark sky and water. Watch for bands and disappearing stars on B.',
+        recipe:'Record a smaller copy and a higher bitrate copy. Use Scopes to see where the shadow tones bunch together.'},
+    crawl:{group:'picture',master:'crawl-master',load:()=>import('./demo-crawl.js'),
+        image:new URL('./signal-crawl.webp',import.meta.url),source:studioSource,size:'290 kB',
+        hint:'Read the smallest moving letters. Check thin strokes and the edges of the bright ticker.',
+        recipe:'Encode the master at a lower bitrate. Play at half speed and use the wipe to check whether letter edges stay sharp.'},
+    river:{group:'picture',master:'river-master',load:()=>import('./demo-river.js'),
+        image:new URL('./signal-river.webp',import.meta.url),size:'687 kB',silent:true,
+        source:'U.S. Geological Survey · Fort Collins Science Center. Green River, Ouray National Wildlife Refuge. U.S. public domain excerpt.',
+        hint:'Compare the moving riverbank and fine vegetation. Check whether texture holds together as the camera advances.',
+        recipe:'Record two bitrates and compare the shoreline. Both tapes contain the same 120 pictures in order. Check how many the matcher can verify as the river changes slowly.'},
+    avocets:{group:'picture',master:'avocets-master',load:()=>import('./demo-avocets.js'),
+        image:new URL('./signal-avocets.webp',import.meta.url),size:'1.05 MB',silent:true,
+        source:'Peter Pearsal, U.S. Geological Survey · American avocets at Ash Meadows. Cropped U.S. public domain excerpt.',
+        hint:'Watch the water around the birds. Look for lost feather detail and blocks in the ripples on B.',
+        recipe:'Compare the water and the edges of the birds in the wipe. Try a higher bitrate at the same frame size.'},
+    captions:{group:'ts',source:'Ensomnia Labs · Generated caption and teletext tests with known offsets and interruptions.',
+        recipe:'Start with the flash reel. Compare the 500 ms delay on CC1 and 708 service 1. Try damaged 708 or teletext to check recovery.'},
+    spts:{group:'ts',source:reelSource,recipe:'Open MPEG-TS and compare the clock spacing with the audio and video PID rates for program 101.'},
+    mpts:{group:'ts',source:reelSource,recipe:'Try both programs on A. Check how the selected video changes while the multiplex rates cover the whole stream.'}
+};
+const masterFor=kind=>reels[kind].master || 'master';
+const signalFilters=$('signal-filters');
+function filterSignals(group) {
+    for (const button of signalFilters.children)
+        button.setAttribute('aria-pressed',String(button.value===group));
+    for (const tile of $('signal-grid').children)
+        tile.hidden=group!=='all' && reels[tile.value].group!==group;
+}
+for (const button of signalFilters.children) button.onclick=()=>{
+    const select=$('demo-kind'), group=button.value;
+    filterSignals(group);
+    if (group!=='all' && reels[select.value].group!==group) {
+        select.value=[...select.options].find(o=>reels[o.value].group===group).value;
+        demoHint();
+    }
 };
 // A single contact sheet avoids loading six video files just to browse the tapes.
 function showSignalGrid() {
@@ -5720,9 +5791,25 @@ function showSignalGrid() {
         tile.onclick=()=>{
             select.value=tile.value;
             select.dispatchEvent(new Event('change'));
+            // On a small display the actions can be above the visible shelf.
+            const dialog=$('tape-window');
+            if (dialog.scrollTop>0) {
+                select.focus({preventScroll:true});
+                dialog.scrollTop=0;
+            }
         };
         grid.append(tile);
         screens.set(tile.value,screen);
+        const image=reels[option.value].image;
+        if (image) {
+            const still=new Image();
+            still.onload=()=>{
+                screen.getContext('2d').drawImage(still,0,0,screen.width,screen.height);
+                screen.dataset.ready='true';
+            };
+            still.onerror=()=>{screen.hidden=true;};
+            still.src=image.href;
+        }
     }
     const card=new Image();
     card.onload=()=>{
@@ -5760,12 +5847,19 @@ function showSignalGrid() {
 }
 
 function demoHint() {
-    const kind=$('demo-kind').value;
+    const kind=$('demo-kind').value, reel=reels[kind];
+    const group=signalFilters.querySelector('[aria-pressed=true]').value;
+    if (group!=='all' && group!==reel.group) filterSignals('all');
+    display('signal-recipe',reel.recipe);
+    display('signal-origin',reel.source || reelSource);
     for (const tile of $('signal-grid').children)
         tile.setAttribute('aria-pressed',String(tile.value===kind));
     const ts=kind==='spts' || kind==='mpts', captions=kind==='captions';
     const movie=!ts && !captions && kind!=='card';
     show('demo-overview',movie);
+    if (movie) display('demo-overview',reel.master ?
+        '4 s · 640×360 · 30 fps · H.264 '+(reel.silent?'video only':'+ AAC stereo')+' · '+reel.size+' MP4 pair' :
+        '10 s · 720p master · 24 fps · H.264 + AAC · '+reel.size+' MP4 pair');
     show('demo-encodes',movie);
     show('demo-run',!ts);
     show('ts-choices',ts || captions);
@@ -5780,9 +5874,9 @@ function demoHint() {
     display('broadcast-status','');
     display('demo-hint',captions ? '840 kB · 8 s · 640×360 · 30 fps · H.264 + AAC. Compare CC1 and 708 S1 against three flashes and tones. '+
         (desktop?'Caption and packet review only.':'Close the report to analyze both recordings.') :
-        ts ? '5 s · 640×360 · 24 fps · H.264 + AAC. '+
+        ts ? (kind==='spts'?'425 kB':'800 kB')+' · 5 s · 640×360 · 24 fps · H.264 + AAC. '+
         (kind==='spts'?'Program 101 loads automatically.':'Choose program 101 or 202 after loading.') :
-        reels[kind].hint+(movie?' Audio and VMAF follow automatically unless switched off.':''));
+        reel.hint+(movie?(reel.silent?' VMAF runs':' Audio and VMAF run')+' unless switched off.':''));
     $('demo-copy').title='Load '+$('demo-kind').selectedOptions[0].text+' in A for a new encode';
 }
 // Only the loopback player with a receiver may open a test socket. Static
@@ -5886,9 +5980,9 @@ async function broadcastFile(kind,download) {
 async function loadReel(kind,signal,single=false) {
     // A Mac grant must come from the built-in reel, never an arbitrary path
     // supplied by the page. The native window owns the temporary files.
-    const keys=single?[kind]:['master',kind];
+    const keys=single?[kind]:[masterFor(kind),kind];
     const modules=desktop ? await nativeRequest(signal,{op:single?'demoSource':'demoReel',kind}) :
-        await Promise.all(keys.map(key=>key==='master'?import('./demo-master.js'):reels[key].load()));
+        await Promise.all(keys.map(key=>reelMasters[key]?.() ?? reels[key].load()));
     check(signal);
     return keys.map((key,i)=>{
         const payload=modules[i], text=desktop?payload.base64:payload.default;
@@ -8499,7 +8593,7 @@ function mountTapes() {
         work(()=>captionReel(false)) : startDemo($('demo-kind').value));
     $('demo-teletext').onclick=()=>work(()=>captionReel(false,true));
     $('demo-damaged').onclick=()=>work(()=>captionReel(true));
-    $('demo-encode').onclick=()=>!busy && startDemo('master',true);
+    $('demo-encode').onclick=()=>!busy && startDemo(masterFor($('demo-kind').value),true);
     $('demo-copy').onclick=()=>!busy && startDemo($('demo-kind').value,true);
     for (const kind of ['spts','mpts']) {
         const label=kind.toUpperCase();

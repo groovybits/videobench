@@ -52,9 +52,15 @@ final class DemoReel {
     static func load(_ kind: String, from server: StaticServer, single: Bool = false) throws -> [(Pick, [String: Any])] {
         let invalid = CocoaError(.fileReadCorruptFile)
         let broadcast = isBroadcast(kind)
-        guard !broadcast || single else { throw invalid }
+        let ids: [String]
+        if single || kind == "master" {
+            ids = [kind]
+        } else {
+            guard let master = StaticServer.demoMasters[kind] else { throw invalid }
+            ids = [master, kind]
+        }
         let storage = try DemoReel()
-        return try (single || kind == "master" ? [kind] : ["master", kind]).map { id in
+        return try ids.map { id in
             // Treat the module as bounded data. Never evaluate script text.
             guard let data = server.demoModule(id), data.count <= 64 * 1024 * 1024,
                   let source = String(data: data, encoding: .ascii) else { throw invalid }

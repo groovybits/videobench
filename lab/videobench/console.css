@@ -2223,6 +2223,14 @@ header nav a{white-space:nowrap}
  .rack .deck-tools button{white-space:nowrap}
  .rack .deck-tools #show-signals{color:#eff5fa;padding-block:1px}
  .rack .deck-tools #show-signals svg{stroke:none}
+ #tape-window:has(#test-library:not([hidden])){height:min(90dvh,960px);scrollbar-gutter:stable}
+ #signal-notes,#signal-filters{grid-column:1/-1;min-width:0}
+ #signal-notes{border-block:1px solid #41545f}
+ #signal-notes summary{color:#bce6dc;font:600 .88rem/1.4 system-ui;cursor:pointer;padding:9px 0}
+ #tape-window #signal-recipe{color:#f1f6fa;margin-top:0}
+ #signal-filters{display:grid;grid-template-columns:.65fr 1fr 1fr 1.2fr;gap:5px}
+ #tape-window #signal-filters button{min-width:0;padding:5px 1px;font:600 .85rem/1.2 system-ui;min-height:36px}
+ #tape-window #signal-filters button[aria-pressed=true]{background:#162e32;color:#abffea;box-shadow:inset 0 -3px #8dddc6;border-color:#69b49f}
  #signal-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
  #tape-window #signal-grid button{position:relative;display:flex;flex-direction:column;gap:6px;justify-content:flex-start;
   padding:4px 4px 8px;min-width:0;color:#ecf2f2;white-space:normal;background:#24333e;border:1px solid #536773;
@@ -2236,6 +2244,8 @@ header nav a{white-space:nowrap}
  .deck-sleeves .tape-thumb{width:57px;height:32px;align-self:center;background:#0b1318}
 }
 @media screen and (max-width:665px){
+ #tape-window #signal-filters button{font-size:.77rem;min-height:44px}
+ #signal-notes summary{padding-block:12px}
  #signal-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
  #tape-window #signal-grid button{padding:3px 3px 5px;font-size:.77rem;line-height:1.2;overflow-wrap:anywhere}
 }

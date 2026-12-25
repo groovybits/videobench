@@ -16,6 +16,11 @@ ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobenc
           'videobench-preview-v3.jpg', 'videobench-preview-v4.jpg']
 APP = [
     'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'lab-card.webp', 'scopes.js', 'feed.js', 'quality.js',
+    'demo-river-master.js', 'demo-river.js', 'demo-avocets-master.js', 'demo-avocets.js',
+    'signal-river.webp', 'signal-avocets.webp',
+    'demo-lineart-master.js', 'demo-lineart.js', 'demo-shadows-master.js',
+    'demo-shadows.js', 'demo-crawl-master.js', 'demo-crawl.js',
+    'signal-lineart.webp', 'signal-shadows.webp', 'signal-crawl.webp',
     'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js',
     'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp', 'caption-core.wasm', 'caption-reader.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'tape-text.js', 'demo-teletext.js',
     'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'engine/NOTICE.txt', 'engine/source.zip', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip',

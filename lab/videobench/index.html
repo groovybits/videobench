@@ -1293,6 +1293,15 @@
           <option value="scale">720p to 360p</option>
           <option value="card">Quick test card</option>
         </optgroup>
+        <optgroup label="Nature">
+          <option value="river">River · Aerial motion</option>
+          <option value="avocets">Avocets · Water</option>
+        </optgroup>
+        <optgroup label="Studio tests">
+          <option value="lineart">Sails · Fine lines</option>
+          <option value="shadows">Night · Gradients</option>
+          <option value="crawl">News · Moving text</option>
+        </optgroup>
         <optgroup label="MPEG-TS">
           <option value="spts">SPTS · One program</option>
           <option value="mpts">MPTS · Two programs</option>
@@ -1340,6 +1349,17 @@
         </details>
         <p id="feed-result" role="status"></p>
       </details>
+      <details id="signal-notes">
+        <summary>Source and experiment</summary>
+        <p id="signal-recipe"></p>
+        <p id="signal-origin"></p>
+      </details>
+      <div id="signal-filters" role="group" aria-label="Filter test signals">
+        <button type="button" value="all" aria-pressed="true">All</button>
+        <button type="button" value="picture" aria-pressed="false">Picture</button>
+        <button type="button" value="timing" aria-pressed="false">Timing</button>
+        <button type="button" value="ts" aria-pressed="false">MPEG-TS</button>
+      </div>
       <div id="signal-grid" role="group" aria-label="Select a test signal"></div>
       <p id="broadcast-status" role="status"></p>
     </section>
