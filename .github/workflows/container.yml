@@ -77,7 +77,8 @@ jobs:
               /bin/sh /opt/live/receiver.sh package --help
               python3 -IB tests/queue/delivery_sources.py
               python3 -IB tests/queue/delivery_playlist.py
-              python3 -IB tests/queue/package_delivery.py'
+              python3 -IB tests/queue/package_delivery.py
+              python3 -IB tests/queue/adaptive_switch.py'
       - name: Check bundled SRT, UDP and RTP using only loopback
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --no-healthcheck \
