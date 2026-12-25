@@ -73,7 +73,10 @@ def smoke(family, model, runtime, app, bundle):
             marker = data / "Library/Caches" / name
             if marker.exists():
                 raise RuntimeError(f"{phase}: unexpected result before launch")
-            simctl("launch", device, bundle, name)
+            # A newly installed app can spend more than a minute waiting for
+            # CoreSimulator. Keep that separate from the WebKit result deadline.
+            print(f"Launching {family} {phase}", flush=True)
+            simctl("launch", device, bundle, name, timeout=180)
             deadline = time.monotonic() + 120
             while not marker.is_file():
                 if time.monotonic() >= deadline:
@@ -86,7 +89,7 @@ def smoke(family, model, runtime, app, bundle):
             print(f"PASS {family} {phase}", flush=True)
     finally:
         try:
-            simctl("shutdown", device)
+            simctl("shutdown", device, timeout=120)
         finally:
             simctl("delete", device)
 
