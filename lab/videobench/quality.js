@@ -1085,6 +1085,18 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       sync();
     }
   }
+  // The player only passes a saved assumption for an exact in-memory pair.
+  // Never enable it for another file or an unverified, imported preview.
+  function recall(assume709=false) {
+    if (operation || !ready() || !complete() || hasScan()) return;
+    const before=assume.checked;
+    if (assume709) assume.checked=true;
+    const entry=cached();
+    if (!entry) { assume.checked=before; return; }
+    present(entry);
+    note('Saved score for these files','success');
+    sync();
+  }
   async function evaluate(input,guard) {
     // Automatic jobs live in the monitor. They never open or focus a dialog.
     const inline=!!guard;
@@ -1338,5 +1350,5 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     if(operation?.inline) cancel();
     hideStrip();
   }
-  return {changed,open,runAfterCompare,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline,track,traces,frameScores};
+  return {changed,open,recall,runAfterCompare,summary,measurements,tapeEvidence,tapeGraph,tapeSelection,openTapeGraph,resetInline,track,traces,frameScores};
 }

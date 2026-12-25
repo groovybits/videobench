@@ -783,7 +783,7 @@ function markComplete(settings, votes, parked=false) {
 }
 // Only for a validated saved result and the selected original files. Keep
 // navigation and CSV in the same display path as a freshly finished run.
-function showComparison(snapshot,parked=false) {
+function showComparison(snapshot,parked=false,assume709=false) {
     const data=snapshot?.result;
     if (task || !comparisonFiles() || !data || data.partial.some(Boolean) || data.tones ||
         data.metadata.some(m=>!m || m.remote) || !sameComparison(data,snapshot)) return false;
@@ -791,6 +791,9 @@ function showComparison(snapshot,parked=false) {
     result=data;
     $('split').value=snapshot.split;
     present(false,data.skipped,data.truncated,data.seek,data.identical,data.partial);
+    // Repaint the verified score before seeking, even if Report or VMAF
+    // is already active and no tab activation event will be sent.
+    vmaf.recall(assume709);
     if (data.pairs.length) visit(snapshot.position);
     else {
         result.positions=snapshot.positions.slice();
@@ -831,7 +834,8 @@ function parkVariant() {
         });
         snapshot.result={...result,sequences:saved};
     }
-    item.saved={snapshot, pixels, files:completed.files, blob:files.b, gap:gapCursor(), reviewCopy:reviewCopy.snapshot()};
+    item.saved={snapshot, pixels, files:completed.files, blob:files.b, gap:gapCursor(),
+        assume709:$('vmaf-assume').checked, reviewCopy:reviewCopy.snapshot()};
 }
 async function unpackVariant({snapshot,pixels},signal) {
     const sequences=[];
@@ -897,7 +901,7 @@ async function switchVariant(index,automatic=false) {
                 task=null;
             }
             files.b=saved.blob;
-            if (showComparison(snapshot,true)) {
+            if (showComparison(snapshot,true,saved.assume709)) {
                 resumeGap(saved.gap);
                 reviewCopy.restore(saved.reviewCopy);
                 item.saved=null;
