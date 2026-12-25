@@ -1,5 +1,7 @@
 # VideoBench
 
+[Perceptual Studio manuals](https://ensomnia.net/lab/manuals/) · [Architecture, runbooks and documentation source](docs/studio/)
+
 Compare a video with an encode or another recording. Find the same scene after a cut, see where quality changes and check whether the sound still lines up.
 
 **[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [See the instruments](https://ensomnia.net/lab/features/) · [Ask a question](https://github.com/groovybits/videobench/discussions/categories/q-a) · [Credits & contributions](https://ensomnia.net/lab/credits/)
