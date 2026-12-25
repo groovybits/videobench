@@ -22,11 +22,16 @@ The [0.9.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0
 
 ## Steps to 1.0.0
 
-- **0.9.1** · Try a clean install, a first comparison, an export and the illustrated guides. Check keyboard navigation, contributor instructions and issue reporting.
-- **0.9.2** · Review sharing and storage permissions. Verify report and media access, link expiry, revocation and revision identity using isolated test storage.
-- **0.9.3** · Back up a populated library, upgrade, restore into a clean library and roll back. Compare media, reports, recipes and ratings.
-- **0.9.4** · Check the Mac distribution path and the shared iPhone and iPad player in a simulator. Publish platform limits with the install instructions.
-- **1.0.0** · Verify the release across downloads, web, native tools, packages and containers. Publish the tested versions and recovery steps together.
+The [0.9.0 downloads](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0) stay pinned. These smaller changes are on the development branch.
+
+| Player | What changed | How to verify |
+| --- | --- | --- |
+| 0.9.1 | Navigate Test Signals with the arrow keys and use Enter to select a reel. | [Follow the keyboard walkthrough](PLAYER.md#try-a-missing-frame). Check 23 pairs, one unpaired picture and 23 CSV rows. |
+| 0.9.2 | Check that a reopened comparison belongs to the same two files. | [Check a shared review](SHARING.md). Give each replacement a new object path. An existing signed link can still read a replacement at the old path until it expires. |
+| 0.9.3 | Verify the selected encode, media, ratings, reports and recipe through an upgrade and rollback. | [Reopen a saved comparison](INSTALL.md#reproduce-the-recovery-check) and [restore a TapeDeck library](https://github.com/groovybits/tapedeck/blob/9b39f0a6c60fdf7ae21669cdf36fa0c94d47b287/docs/native-storage.md). |
+| 0.9.4 | Reopen a saved tape in the iOS pilot, compare clips and choose **Save CSV**. Check the Mac distribution tools offline. | [Run the simulator check](desktop/ios/README.md#simulator-smoke-test) and [check Mac packaging](tools/DEVELOPER-ID.md). |
+
+**1.0.0** · Verify the public Mac download, browser player, native tools, packages and containers against one release manifest. Publish supported platforms, limits, checksums and recovery steps together. A locally signed Mac build and an iOS simulator build are for development.
 
 Station scheduling, playout and the full two-way adaptive streaming and broadcast bridge follow 1.0.0.
 
