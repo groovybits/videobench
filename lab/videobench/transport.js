@@ -1062,12 +1062,17 @@ export function captionTimeline(data,service) {
 
 // Keep the text legible independently of the display size. Style changes
 // within a word must not insert spaces. Each occupied row gets its own line.
+function captionLines(runs) {
+    const lines=[];
+    for (const [row,col,,text] of runs) {
+        const line=lines[row]||'';
+        lines[row]=line+' '.repeat(col-Array.from(line).length)+text;
+    }
+    return lines.filter(Boolean).map(line=>line.trim()).join('\n');
+}
+
 export function digitalTranscript(windows) {
-    return windows.map(w=>{
-        const lines=[];
-        for (const [row,col,,text] of w[8]) lines[row]=(lines[row]||'').padEnd(col)+text;
-        return lines.filter(Boolean).map(line=>line.trim()).join('\n');
-    }).join('\n\n');
+    return windows.map(w=>captionLines(w[8])).join('\n\n');
 }
 
 // Approximate placement in a 42 × 15 safe area. Keep the raw anchors in
@@ -1131,6 +1136,8 @@ function captionPicture(screen,label,file,deck,enabled) {
         const wanted=enabled() && file && id!==null ? id : null;
         if (wanted===current) return;
         current=wanted;
+        // Keep the same caption coordinates while the next picture decodes.
+        screen.classList.toggle('ts-with-picture',wanted!==null);
         job?.abort();
         screen.querySelector('canvas')?.remove();
         label.textContent='';
@@ -1144,10 +1151,11 @@ function captionPicture(screen,label,file,deck,enabled) {
             try {
                 await drawTransportPicture(file,deck,id,canvas,signal);
                 if (signal.aborted) return;
+                screen.style.setProperty('--picture-ratio',String(canvas.width/canvas.height));
                 screen.prepend(canvas);
                 label.textContent='Verified source · Picture '+id;
             } catch {
-                if (!signal.aborted) label.textContent='Picture unavailable · Showing captions only';
+                if (!signal.aborted) label.textContent='Picture unavailable · Captions only';
             }
         },100);
         signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
@@ -1215,20 +1223,30 @@ function mountCaptions(panel,data,jump,files,initialService) {
     status.id='ts-cc-status';
     status.setAttribute('role','status');
     const cards=add(panel,'div','','ts-decks');
+    // Size the transcript once per report, including blank cues, service
+    // changes and missing screens. Longer transcripts scroll within the card.
+    const long=runs=>runs.some(([row,col,,text])=>row!==runs[0][0] || col-runs[0][1]+text.length>20);
+    const multiline=data.decks.some(d=>
+        d.digital?.changes.some(([,,windows])=>windows && (windows.length>1 || windows.some(w=>long(w[8])))) ||
+        (!overlay.disabled && d.captions?.changes.some(([,,runs])=>long(runs))));
+    if (multiline) cards.classList.add('ts-multiline');
     const views=data.decks.map((d,s)=>{
         const card=add(cards,'article'), heading=add(card,'h3');
         const holder=add(card,'div','','ts-caption-holder');
         const screen=add(holder,'div','','ts-caption-screen');
         screen.id=s?'ts-cc-b':'ts-cc-a';
         const grid=add(screen,'div','','ts-caption-grid');
-        const transcript=add(card,'p','','ts-caption-transcript');
+        const slot=add(card,'div','','ts-caption-transcript');
+        slot.hidden=!hasDigital && overlay.disabled;
+        const transcript=add(slot,'div');
         transcript.id=screen.id+'-text';
         const message=add(card,'p','','ts-picture-note');
+        message.hidden=overlay.disabled;
         const picture=captionPicture(screen,message,files?.[s],d,
             ()=>panel.open && overlay.getAttribute('aria-pressed')==='true');
         const info=add(card,'p','','ts-caption-info');
         const details=add(card,'p','','ts-caption-errors');
-        let prior=null;
+        let prior=null, priorText;
         return (reading,id,note)=>{
             const digital=service.value.startsWith('d');
             heading.textContent='AB'[s]+' · '+(id===null?'Unpaired':'Picture '+id);
@@ -1238,10 +1256,16 @@ function mountCaptions(panel,data,jump,files,initialService) {
             details.textContent=digital?(packet?'Sequence '+packet[2]+' · Packet pictures '+packet[1]+'–'+packet[0]:''):
                 d.captions?'Parity errors '+d.captions.parity_errors+' · Unresolved '+d.captions.unresolved:'';
             picture(reading?id:null);
-            if (prior===reading?.runs) return;
+            // The full-size 608 grid is readable on its own. The overlay
+            // scales to the video, so also show a normal-size copy below it.
+            const showText=digital || overlay.getAttribute('aria-pressed')==='true';
+            if (prior===reading?.runs && priorText===showText) return;
             prior=reading?.runs;
-            transcript.textContent=digital && reading?digitalTranscript(reading.runs):'';
+            priorText=showText;
+            transcript.textContent=showText && reading?
+                (digital?digitalTranscript(reading.runs):captionLines(reading.runs)):'';
             transcript.hidden=!transcript.textContent;
+            slot.scrollTop=0;
             screen.hidden=!reading;
             if (!reading) grid.replaceChildren();
             else if (digital) drawDigital(grid,reading.runs);

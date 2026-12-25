@@ -77,11 +77,10 @@ def generate(folder):
         tones = "+".join(f"between(t,{t/FPS},{t/FPS + .10})" for t, _ in FLASHES)
         run("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=8",
             "-f", "lavfi", "-i", f"aevalsrc='0.075*sin(2*PI*1000*t)*({tones})':s=48000:d=8",
-            "-vf", "scale=in_color_matrix=bt601:out_color_matrix=bt709,"
+            "-vf", CAPTION["SDR_FILTER"] + ","
             "drawbox=x=0:y=0:w=iw:h=48:color=black:t=fill,"
             f"drawbox=x=0:y=0:w=iw:h=48:color=white:t=fill:enable='{marks}'",
-            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-            "-color_range", "tv", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
             "-g", "30", "-bf", "2", "-x264-params", "b-adapt=0:repeat-headers=1",
             "-threads", "1", "-c:a", "aac", "-b:a", "96k", "-mpegts_service_id", "7",
             "-mpegts_start_pid", "256", "-f", "mpegts", master)

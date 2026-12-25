@@ -13,7 +13,7 @@ import { mountConsole, mountGraphViewer, readout, mountTapeFormats } from './con
 import { mountTapeText } from './tape-text.js?v=studio074';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, tapeRecipe, tapeVmaf, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio070';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio075';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio076';
 import { mountVmaf } from './quality.js?v=studio074';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
@@ -8428,8 +8428,8 @@ function mountTapes() {
         display('broadcast-status','Checking both caption recordings…');
         let pair, openReport;
         try {
-            const sample=teletext ? await import('./demo-teletext.js') :
-                damaged ? await import('./demo-damaged.js') : await import('./demo-flash.js');
+            const sample=teletext ? await import('./demo-teletext.js?v=studio076') :
+                damaged ? await import('./demo-damaged.js?v=studio076') : await import('./demo-flash.js?v=studio076');
             const data=teletext?{decks:sample.sizes.map(bytes=>({bytes}))}:parseTransport(sample.report);
             // Undo build-caption-reels.py's paired blocks without remuxing.
             // Both complete original files must pass the normal digest check.

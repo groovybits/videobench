@@ -22,8 +22,8 @@ STUFFING = b"\xff\x2c" + b"\xff" * 44
 NAMES = ["teletext-a.ts", "teletext-b.ts"]
 
 
-def originals():
-    lines = (ROOT / "lab/videobench/demo-flash.js").read_text(encoding="ascii").splitlines()
+def originals(flash):
+    lines = flash.read_text(encoding="ascii").splitlines()
     report = json.loads(json.loads(lines[2].split("=", 1)[1][:-1]))
     raw = gzip.decompress(b64decode(lines[3].split("'")[1], validate=True))
     for side, deck in enumerate(report["decks"]):
@@ -131,10 +131,10 @@ def verify(path, events):
         raise ValueError(f"Unexpected FFprobe teletext stream or timestamps in {path}")
 
 
-def generate(out):
+def generate(out, flash=ROOT / "lab/videobench/demo-flash.js"):
     out.mkdir(parents=True)
     recordings = []
-    for side, (data, deck) in enumerate(originals()):
+    for side, (data, deck) in enumerate(originals(flash)):
         events = schedule(side, deck["frames"])
         recording = multiplex(data, deck, events)
         path = out / NAMES[side]

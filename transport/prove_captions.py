@@ -12,6 +12,10 @@ ROOT = Path(__file__).resolve().parent
 COMPARE = ROOT / 'examples/compare.py'
 FRAMES = runpy.run_path(str(ROOT / 'prove_sei.py'))['frames']
 STEPS = 30
+# Convert testsrc2's matrix before tagging the synthetic frames. Output options
+# alone can leave the AVC transfer and primaries unspecified on FFmpeg 9.
+SDR_FILTER = ('scale=in_color_matrix=bt601:out_color_matrix=bt709:in_range=tv:out_range=tv,'
+              'format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709')
 
 
 def triplets(candidate):
@@ -128,9 +132,8 @@ def generate(folder, name):
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         master = Path(tmp) / 'master.ts'
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-n', '-f', 'lavfi', '-i',
-                        'testsrc2=size=192x112:rate=30:duration=1', '-vf', 'scale=in_color_matrix=bt601:out_color_matrix=bt709',
-                        '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
-                        '-color_range', 'tv', '-c:v', codec, '-threads', '1',
+                        'testsrc2=size=192x112:rate=30:duration=1', '-vf', SDR_FILTER,
+                        '-c:v', codec, '-threads', '1',
                         '-g', '30', '-bf', '2', *params, '-mpegts_service_id', '7', '-mpegts_start_pid',
                         '256', '-f', 'mpegts', master], check=True, timeout=30)
         for side in ('a', 'b'):

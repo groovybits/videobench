@@ -25,6 +25,9 @@ require('./local-player.cjs')(async page=>{
         assert(await q('ts-view').evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1));
     };
     assert(await q('auto-audio').isChecked());
+    await click('options-open');
+    await q('auto-vmaf').check();
+    await click('options-close');
     await shelf();
     assert.deepEqual(await modules(),[]);
     await click('demo-run');
@@ -54,6 +57,13 @@ require('./local-player.cjs')(async page=>{
         const peak=parseFloat(values[0]), seconds=parseFloat(values.at(-1));
         assert(peak>-24 && peak<-20 && seconds>=7.88 && seconds<=8,values.join(' / '));
     }
+    // The demo itself must declare its color space. No operator override.
+    assert(!await q('vmaf-assume').isChecked());
+    await page.waitForFunction(()=>document.querySelector('#vmaf-strip').dataset.state==='error' ||
+        /scored|incomplete|skipped/.test(document.querySelector('#report-quality').textContent),null,{timeout:180000});
+    assert.equal(await q('vmaf-assume').isChecked(),false);
+    assert.match(await text('report-quality'),/VMAF · A 240\/240 · B 240\/240 scored/,await text('vmaf-state'));
+    console.log('Caption flash ·',await text('report-quality'));
     await click('tab-ts');
     await click('ts-inspect');
     assert.match(await text('ts-cc-status'),/\+500 ms/);
@@ -78,7 +88,7 @@ require('./local-player.cjs')(async page=>{
     assert.equal(await q('ts-captions').locator('canvas,svg').count(),0);
     // A failed digest check must never replace a working pair or report.
     // Reload to clear the browser's imported-module cache.
-    await page.route('**/demo-damaged.js',async route=>{
+    await page.route('**/demo-damaged.js*',async route=>{
         const response=await route.fetch();
         const body=(await response.text()).replace(/[0-9a-f]{64}/,'0'.repeat(64));
         await route.fulfill({response,body});
