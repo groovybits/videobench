@@ -105,7 +105,7 @@ function previewOnLoad() {
         void run(false,solo,null,true);
     },solo ? 900 : 550);
     status(solo?'Analysis starts automatically. Add another clip to compare.':
-        'Analyzing both decks automatically. Choose Play both for playback instead.');
+        'Analyzing both decks automatically. Choose Play to watch both.');
 }
 // The queue and native decoder must release the old job before the next
 // selection takes over. Preserve both picks if A and B arrive during cleanup.
@@ -162,9 +162,18 @@ for (const side of sides) {
     });
     $('eject-'+side).addEventListener('click',()=>{
         if(task)return;
-        if(!files[side] && !packetOnly[side])return clear();
+        // The generated test card has samples and tones but no File objects.
+        const card=result?.tones && result;
         if (side === 'b') clearVariants();
         choose(side,null);reset('Deck '+side.toUpperCase()+' empty','Choose another sample to compare.');
+        if (card) {
+            const sequences=card.sequences.map((seq,i)=>sides[i]===side?[]:seq);
+            if (sequences.some(seq=>seq.length)) {
+                result={...summarize(sequences,[]),starts:card.starts,reason:'Test card',
+                    tones:card.tones.map((tone,i)=>sides[i]===side?null:tone)};
+                present(true);
+            }
+        }
         sync();status('Deck '+side.toUpperCase()+' ejected.');
     });
 }
@@ -224,7 +233,7 @@ function pickHlsPair(address,options) {
     update();
     dialog.showModal();
 }
-for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b',
+for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b','inspect-a','inspect-b','inspect-both',
     'encoder-open','load-a','load-b','tuner-a','tuner-b','compare-programs',
     'saved-results','vmaf-open','vmaf-inspect','show-tapes','show-signals']) {
     const key=$(id);
@@ -345,7 +354,7 @@ function updateGuide(opening, available) {
         control=track;
     } else if (available.length===2) {
         guide=encodePair ? 'B'+(activeVariant+1)+' selected. Analyze to refresh its preview. Save both copies in TapeDeck.' :
-            'Analyze compares both clips. For unrelated footage, choose Inspect separately.';
+            'Analyze compares both clips. For unrelated footage, choose More → Inspect separately.';
         control=$('compare');
     } else if (available.length===1) {
         guide='Analyze this clip or add '+(available[0]==='a'?'an encode in B':'a reference in A')+' to compare.';
@@ -414,13 +423,11 @@ function sync() {
     const solo=available.length===1;
     const playback=playbackKeys(locked || opening);
     show('watch', playback);
-    // One Analyze key, whether it will inspect one clip or align two.
-    // Keep independent analysis available for unrelated footage.
-    show('inspect', playback || (!task && solo));
-    $('inspect').classList.toggle('primary',solo);
-    display('inspect',solo?'Analyze':'Inspect separately');
+    show('inspect', !task && solo);
+    $('inspect-both').disabled=locked || opening || available.length!==2;
     for (const side of sides) {
         show('cue-'+side, !!files[side] && !fromURL[side]);
+        $('inspect-'+side).disabled=locked || opening || !files[side];
         $('tuner-'+side).disabled=locked||opening;
         for (const key of ['start-', 'back-', 'ahead-', 'zero-']) $(key+side).disabled = !!task;
     }
@@ -869,7 +876,7 @@ function select(side, list, {remote=false,dropped=false,automatic=false}={}) {
     const ready = files.a && files.b;
     const local = !fromURL.a && !fromURL.b;
     reset(ready ? 'Ready to compare' : 'Deck loaded', ready ?
-        'Analyze matching footage or inspect separately.' :
+        'Choose Analyze to compare or use a deck’s magnifier to inspect it alone.' :
         'Analyze deck '+side.toUpperCase()+' or load '+(side==='a'?'B':'A')+' to compare.');
     sync();
     if(valid && automatic && !remote && !$('auto-preview').checked) queueScannedPair();
@@ -3271,7 +3278,7 @@ async function loadProgram(side,cue='0',explicit=false) {
             ? 'Saved video only · '+title+' · Meter reads the selected copy'
             : isolate?limits:'Ready · '+title);
         display('placeholder',files.a && files.b?'Ready to compare':'Ready to inspect');
-        display('help',files.a && files.b?'Choose Play both to review the pictures.':
+        display('help',files.a && files.b?'Choose Play to review the pictures.':
             sides.some(s=>packetOnly[s] && !files[s])?'Check the other deck for a program to compare.':'Inspect this video or load the other deck.');
         status('Deck '+side.toUpperCase()+' · '+title+'. Choose Play or Analyze.');
     } catch(error) {
@@ -3794,7 +3801,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
     let key;
     let identical = false;
     const fit=pictureEnabled();
-    if (fit && (!job.nativeJob || sides.some(s=>fromURL[s] || isTransportPreview(files[s]))))
+    const decks=sides.includes(inspect) ? [inspect] : sides;
+    if (fit && (!job.nativeJob || decks.some(s=>fromURL[s] || isTransportPreview(files[s]))))
         throw new ClipError('Use Choose file with local original videos for Size & luma.');
     const pairedScan=!!job.nativeJob && !inspect && sides.some(side=>scanMode(side)!=='off');
     if (pairedScan && sides.some(side=>fromURL[side]))
@@ -3802,7 +3810,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
     // MP4 sample duration can end at the final PTS. Mixing the playback
     // clock and a direct decoder then loses the tail and can mix color
     // conversions. Read both on the same bounded decoder or retry both.
-    const bounded=!playbackOnly && !desktop && sides.every(s=>!fromURL[s] &&
+    const bounded=decks===sides && !playbackOnly && !desktop && sides.every(s=>!fromURL[s] &&
         localFiles[s] instanceof File && localFiles[s].size<=EQUALITY_BYTES && starts[s]<300000000);
     const queue=bounded && queuePairs.get(files.a)?.has(files.b);
     // Phone playback may skip different frames on each deck. Use the local
@@ -3820,6 +3828,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
     const movie=direct || !!hlgPair;
     for (const side of sides) {
         const id = side.toUpperCase();
+        if (!decks.includes(side)) { clips.push(null); continue; }
         const file = movie ? localFiles[side] : files[side];
         if (!file) { clips.push(null); continue; }
         display('placeholder', 'Opening ' + id + '…');
@@ -3830,7 +3839,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
         const mime=isTS?'video/mp2t':await readHeader(file, id, signal);
         check(signal);
         if (!isTS && !queue && !movie && file.type !== mime) files[side] = file.slice(0, file.size, mime);
-        if (side === 'a' && referenceSelection && !queue && !movie && !playbackOnly) {
+        // An explicit deck recheck reads fresh samples and leaves the comparison cache alone.
+        if (side === 'a' && inspect!=='a' && referenceSelection && !queue && !movie && !playbackOnly) {
             key = referenceKey(starts.a, inspect, mime, job, pairedScan);
             const cached = await takeReference(key, signal);
             check(signal);
@@ -3839,7 +3849,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
                 continue;
             }
         }
-        if (!fit && !sides.some(playbackProxy) && side === 'b' && scanMode('a') === scanMode('b') && starts.a === starts.b && files.a && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
+        if (clips[0] && !fit && !sides.some(playbackProxy) && side === 'b' && scanMode('a') === scanMode('b') && starts.a === starts.b && files.a && files.a.size === files.b.size && !fromURL.a && !fromURL.b) {
             display('placeholder', 'Checking for identical files…');
             identical = await sameBytes(files.a, files.b, signal);
             check(signal);
@@ -4550,13 +4560,13 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         for (const [i,side] of sides.entries()) {
             const n = sequences[i].length;
             display('coverage-'+side,reason || !n ? '—' : '0.0%');
-            display('unpaired-'+side,n ? n+' samples' : 'Empty');
+            display('unpaired-'+side,n ? n+' samples' : files[side]?'Not inspected':'Empty');
         }
         show('results',true);
         show('sampling-note',true);
         display('sampling-note',[heading, ranges, sampling, warning, counts].filter(Boolean).join(' · '));
         selectDeck(sequences[0].length ? 0 : 1);
-        status(heading + '. ' + (both ? 'Use A or B to play and inspect each deck.' : 'Play or scrub the loaded deck.') +
+        status(heading + '. ' + (both ? 'Use A or B to play and inspect each deck.' : 'Play or scrub deck '+(sequences[0].length?'A':'B')+'.') +
             (reason ? '' : ' If the footage overlaps later, change the starts and compare again.') +
             (seek ? ' Seek timing is approximate.' : '') + (warning ? ' '+warning : ''), !!warning);
         return;
@@ -4826,32 +4836,38 @@ function playbackTarget() {
     if (!result.pairs.length) return sides[result.side];
     return sides.includes(player.view()) ? player.view() : 'both';
 }
+function mainTarget() {
+    const loaded=sides.filter((side,i)=>files[side] || result?.sequences[i].length);
+    return loaded.length===2?'both':loaded[0];
+}
 function playbackChanged() {
     const active=$('play').getAttribute('aria-pressed')==='true' && playbackTarget();
     for (const side of ['a','b','both']) {
         const key=$(side==='both'?'watch':'play-'+side);
-        const label=(active===side?'Pause ':'Play ')+(side==='both'?'both':side.toUpperCase());
+        const target=side==='both'?mainTarget():side;
+        const pressed=!!target && active===target;
+        const action=pressed?'Pause':'Play';
+        const label=side==='both'?action:action+' '+side.toUpperCase();
         if (key.textContent!==label) key.textContent=label;
-        key.setAttribute('aria-label',label);
-        key.setAttribute('aria-pressed',String(active===side));
+        key.setAttribute('aria-label',side!=='both' || !target ? label :
+            action+(target==='both'?' both decks':' deck '+target.toUpperCase()));
+        key.setAttribute('aria-pressed',String(pressed));
     }
 }
 function playbackKeys(busy) {
-    const ready=sides.map((side,i)=>{
+    sides.forEach((side,i)=>{
         const key=$('play-'+side);
-        const available=result ? result.sequences[i].length>1 : !!files[side];
+        const available=result?.sequences[i].length ? result.sequences[i].length>1 : !!files[side];
         key.disabled=busy || !available;
         key.title=!available ? (files[side]?'Too few preview pictures':'Load deck '+side.toUpperCase()) :
-            result?'Play this deck on the review timeline':
+            result?.sequences[i].length?'Play this deck on the review timeline':
             fromURL[side] || recordings[side]?.video ? 'Prepare and play the decoded preview' : 'Play from this deck’s start';
-        return available;
     });
-    const both=ready.every(Boolean);
-    $('watch').disabled=busy || !both || !!(result && !result.pairs.length);
-    $('watch').title=result && !result.pairs.length ? 'Independent previews play one deck at a time' :
-        result?'Play both on the review timeline':'Play both from their start points';
+    const target=mainTarget();
+    $('watch').disabled=busy || !target || (target!=='both' && $('play-'+target).disabled);
+    $('watch').title=target==='both'?'Play or pause both decks':target?'Play or pause deck '+target.toUpperCase():'Load a video';
     playbackChanged();
-    return both;
+    return !!target;
 }
 function playReview(target) {
     if (target==='both' && !result.pairs.length) {
@@ -4874,12 +4890,13 @@ async function watch(target,bookmark) {
     }
     // Retain the measured map, review cursor, independent deck positions and
     // selected transport program. A playback shortcut never changes a score.
-    if (result) return playReview(target);
+    if (result && (target==='both' ? result.pairs.length : result.sequences[sides.indexOf(target)].length))
+        return playReview(target);
     const loaded=target==='both' ? sides : [target];
     if (loaded.some(side=>!files[side])) return;
     // Packet selections and bounded network excerpts use the existing local
     // preview decoder. Do not pass transport bytes to an HTML movie decoder.
-    if (loaded.some(side=>fromURL[side] || recordings[side]?.video)) return run(false,target!=='both',target);
+    if (loaded.some(side=>fromURL[side] || recordings[side]?.video)) return run(false,target==='both'?false:target,target);
     const starts = bookmark?.starts ?? readStarts(false,loaded);
     if (!starts) return;
     const elapsed=movie && !bookmark ? $('timeline').valueAsNumber/1000 : 0;
@@ -4942,12 +4959,15 @@ async function watch(target,bookmark) {
 async function run(demo, inspect = false, autoplay = null, automatic = false) {
     cancelPreviewStart();
     if (task || (!demo && !(inspect ? files.a || files.b : files.a && files.b))) return;
-    if (!demo && sides.some(k => files[k] && !fromURL[k]) && !$('span').checkValidity()) {
+    // true inspects all loaded clips independently. A letter scopes the job
+    // to one deck, without changing either input, start point or B selection.
+    const decks=sides.includes(inspect) ? [inspect] : sides;
+    if (!demo && decks.some(k => files[k] && !fromURL[k]) && !$('span').checkValidity()) {
         status('Use a positive analysis length in seconds, or leave it empty for the full clip.',true);
         $('span').focus();
         return;
     }
-    const starts = readStarts(demo);
+    const starts = readStarts(demo,decks);
     if (!starts) return;
     const settings=!demo && !inspect && comparisonFiles() ? comparisonSettings() : null;
     if (inspect) parkVariant();
@@ -4982,7 +5002,7 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
             display('placeholder', demo ? 'Preparing the moving test card…' : 'Checking clips…');
             compareLamps('Preparing previews');
             status('Preparing local previews…');
-            if (task.background && sides.some(side=>files[side] && !fromURL[side])) {
+            if (task.background && decks.some(side=>files[side] && !fromURL[side])) {
                 task.nativeJob = true;
                 await nativeRequest(signal,{op:'begin'});
             }
@@ -5134,7 +5154,7 @@ function saveRows(rows,filename) {
     requestDownload(filename,rows.join('\r\n')+'\r\n','text/csv');
 }
 $('split').addEventListener('input', wipe);
-$('watch').addEventListener('click', () => watch('both'));
+$('watch').addEventListener('click', () => watch(mainTarget()));
 for (const side of sides) $('play-'+side).addEventListener('click',()=>watch(side));
 $('cue-now').addEventListener('click', () => {
     if (!movie || task) return;
@@ -5206,6 +5226,24 @@ $('jump').addEventListener('click', () => {
 $('clear').addEventListener('click', ()=>{pinnedReview=null;clear();});
 $('download').addEventListener('click', download);
 $('inspect').addEventListener('click', () => run(false,true));
+$('inspect-both').addEventListener('click', () => run(false,true));
+for (const side of sides) $('inspect-'+side).addEventListener('click',()=>run(false,side));
+const deckMore=$('deck-more');
+function closeDeckMore(focus=false) {
+    deckMore.open=false;
+    if (focus) deckMore.querySelector('summary').focus({preventScroll:true});
+}
+document.addEventListener('click',event=>{
+    if (!deckMore.open) return;
+    if (!deckMore.contains(event.target)) closeDeckMore();
+    else if (event.target.closest('button')) closeDeckMore(true);
+});
+document.addEventListener('focusin',event=>{
+    if (deckMore.open && !deckMore.contains(event.target)) closeDeckMore();
+});
+deckMore.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && deckMore.open) {event.preventDefault();closeDeckMore(true);}
+});
 function saveSignals() {
     if (result) saveRows(signals.exportRows(result),'videobench-signals.csv');
 }

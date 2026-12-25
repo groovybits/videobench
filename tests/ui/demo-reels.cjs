@@ -65,7 +65,7 @@ require('./local-player.cjs')(async p=>{
     await el('encoder-view').waitFor();
     assert((await text('encoder-source')).includes(master));
     await click('encoder-close');
-    await click('clear');
+    await p.locator('#deck-more summary').click(); await click('clear');
     await click('encoder-open');
     await click('encoder-demo');
     await el('encoder-source').filter({hasText:master}).waitFor();

@@ -55,7 +55,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('vmaf-view').waitFor();
     await coverage.waitFor();
     await q('vmaf-close').click();
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     await settings(true,true,true);
 
     // Respect a pre-load opt-out, then preserve explicit choices across deck changes.

@@ -28,7 +28,7 @@ run(async page=>{
     await q('vmaf-inspect').click();
     await q('vmaf-readings').waitFor();
     await q('vmaf-close').click();
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     assert.equal(await q('ts-overview').innerText(),'');
     assert.equal(await q('vmaf-overview').locator('canvas').count(),0);
     console.log('PASS MPEG-TS program details, VMAF coverage and score graph, report-only labels, Clear');

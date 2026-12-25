@@ -129,7 +129,7 @@ async function run() {
         await limits.close();
         await p.bringToFront();
         assert.equal(await p.locator('#count').textContent(),'23');
-        await click('clear');
+        await p.locator('#deck-more summary').click(); await click('clear');
         await p.goto(new URL('tools.html#filters-panel',url).href);
         await p.locator('#filters-panel').waitFor();
         assert.equal(await p.locator('#decoding, #demo').count(),0);
@@ -185,7 +185,7 @@ async function run() {
         const end=rows.filter(r=>Number(r[0])>2450);
         assert(end.length>=3 && end.every(r=>Math.abs(Number(r[3])-80)<=15),JSON.stringify(rows));
         console.log('Measured 80 ms step in '+end.length+' windows:',end.map(r=>r[3]).join(', '),'ms');
-        await click('clear');
+        await p.locator('#deck-more summary').click(); await click('clear');
         assert.equal(await p.locator('.trace,.cd-map,.readings').count(),0);
         await click('options-open');
         await p.locator('#auto-audio').uncheck();
@@ -206,7 +206,7 @@ async function run() {
                 assert.match(await audio.innerText(),/No playable audio track/,await audio.innerText());
                 assert.equal(await audio.locator('.trace').count(),0);
             }
-            await click('clear');
+            await p.locator('#deck-more summary').click(); await click('clear');
         }
         assert.deepEqual(issues,[]);
         console.log('PASS single instrument, gap navigation, 320–1366 px, filter inventory, clip data, audio, drift, reset.');

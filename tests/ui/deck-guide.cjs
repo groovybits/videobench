@@ -49,7 +49,7 @@ require('./local-player.cjs')(async(page, fixture) => {
         await check('File loaded','File loaded','Analyze');
         await q('eject-a').click();
         await check('Add reference','File loaded','Analyze');
-        await q('clear').click();
+        await q('deck-more').locator('summary').click(); await q('clear').click();
     }
     await q('a').setInputFiles(fixture('sound-a.mp4'));
     await q('b').setInputFiles(fixture('sound-b.mp4'));

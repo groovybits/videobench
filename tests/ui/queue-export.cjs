@@ -162,7 +162,7 @@ run(async p=>{
     await q('variant').selectOption('2');
     await check(2);
     console.log('PASS queue restart · B2 selection, split, independent cues and cursors · measurements require compare · changed cue starts fresh · removal survives reload');
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     assert(await q('tape-review').isHidden());
     // Reuse the exact files via the desktop bridge contract. Select B by its
     // verified slot even when the OS picker supplies the files out of order.

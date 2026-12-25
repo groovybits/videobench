@@ -19,7 +19,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await page.waitForFunction(()=>document.getElementById('ts-video-b').value==='101:256' &&
         !document.getElementById('compare').disabled);
     assert.equal(await a.inputValue(),'202:512','Selected reference should remain on deck A');
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     for(const side of ['a','b']){
         await q(side).setInputFiles(mux);
         const video=q('ts-video-'+side);

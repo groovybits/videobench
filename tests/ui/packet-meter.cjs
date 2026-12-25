@@ -90,7 +90,7 @@ run(async (page,fixture)=>{
     }
     await q('eject-a').click();
     assert.equal(await q('ts-stream').inputValue(),'600');
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     assert(!await q('ts-readings').isVisible());
     // All 40 PIDs are accounted for even when only sixteen traces are drawn separately.
     const many=Buffer.alloc(96*40*188,255);
@@ -107,7 +107,7 @@ run(async (page,fixture)=>{
     assert(await q('ts-page-next').isDisabled());
     await q('ts-page-prev').click();
     assert.match(await q('ts-range').innerText(),/17–32 of 40/);
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     assert.equal(await strips.locator('canvas').count(),0);
     const damaged=Buffer.concat([data,data.subarray(0,27)]);
     damaged[188*12+1]|=128;
@@ -125,7 +125,7 @@ run(async (page,fixture)=>{
     await q('a').setInputFiles({name:'invalid.ts',mimeType:'video/mp2t',buffer:Buffer.alloc(188*3)});
     await q('ts-meter-note').filter({hasText:/sync|packet|transport/i}).waitFor();
     assert(!await q('ts-readings').isVisible());
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     await page.addInitScript(bytes=>{
         window.webkit={messageHandlers:{videoBenchCapture:{postMessage:async m=>{
             if(m.op==='select')return true;

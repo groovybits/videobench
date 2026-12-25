@@ -135,7 +135,10 @@ async function run(test, options = {}) {
       assert.equal(await tools.locator('#decoding, #originals, #demo').count(),0);
       return tools;
     }
-    const click = id => p.locator('#' + id).click();
+    const click = async id => {
+      if (id==='clear' || id==='inspect-both') await p.locator('#deck-more summary').click();
+      await p.locator('#' + id).click();
+    };
     const text = id => p.locator('#' + id).innerText();
     const done = () => p.waitForFunction(() => !document.querySelector('#show-tapes').disabled, null, {timeout: 70000});
     await p.goto(bench);
