@@ -150,7 +150,11 @@ export function analyzeAudio(file, {start = 0, duration = DEFAULT_SECONDS, signa
             }
             for (const node of [source, meter, mute]) node?.disconnect();
             if (!context) ctx?.close().catch(() => {});
-            if (url) URL.revokeObjectURL(url);
+            // Play or Inspect can interrupt a new audio scan before metadata
+            // arrives. WebKit needs time to cancel pending Blob range reads
+            // after detaching the source. The player and meter stop immediately.
+            if (url && signal?.aborted) setTimeout(()=>URL.revokeObjectURL(url),500);
+            else if (url) URL.revokeObjectURL(url);
             if (error) reject(error);
             else resolve(data);
         }
