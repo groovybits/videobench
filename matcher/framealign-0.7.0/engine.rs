@@ -398,6 +398,14 @@ pub(crate) fn compare_prepared(
             opts.radius,
             &mut result,
         );
+        if needs_index(
+            &result.map.pairs,
+            [clocks[0].len(), clocks[1].len()],
+            opts.search,
+        ) {
+            crate::level_runs::recover([left, right], clocks, &mut result.map, opts.distance);
+            crate::motion_runs::recover([left, right], clocks, &mut result.map, opts.distance);
+        }
         result.holds = crate::repeat_runs::scan([left, right], clocks, &mut result.map);
         if result.map.pairs.len() > count {
             return Ok((result, "recovered"));
@@ -896,6 +904,126 @@ mod file_tests {
                 .iter()
                 .map(|&(i, j, d)| (j, i, d))
                 .eq(out.map.pairs));
+        }
+    }
+
+    #[test]
+    fn levels_require_two_way_color_identity_and_keep_unadjusted_values() {
+        let a = color_cards((0..20).map(|i| (i + 30, i)));
+        let b = color_cards((0..20).map(|i| (i, i)));
+        let times: Vec<i64> = (0..20).map(|i| i * 40000).collect();
+        for (x, y) in [(&a, &b), (&b, &a)] {
+            let mut out = locks(20, 20, &[(10, 10)]);
+            out.map.left[3] = align::Reason::ChromaConflict;
+            crate::level_runs::recover([x, y], [&times, &times], &mut out.map, 20);
+            assert_eq!(out.map.pairs.len(), 19);
+            assert!(out.map.pairs.iter().all(|&(i, j, _)| i == j && i != 3));
+            assert_eq!(out.map.resolved_left.len(), 18);
+            assert_eq!(out.map.left[3], align::Reason::ChromaConflict);
+        }
+        assert_eq!(a.thumbnails[0].abs_diff(b.thumbnails[0]), 30);
+        assert_eq!(a.colors[2][0][0].abs_diff(b.colors[2][0][0]), 30);
+        let mut crossed = locks(20, 20, &[(3, 4)]);
+        crate::level_runs::recover([&a, &b], [&times, &times], &mut crossed.map, 20);
+        assert_eq!(crossed.map.pairs, [(3, 4, 0)]);
+    }
+
+    #[test]
+    fn levels_do_not_cover_a_cut_or_claim_a_repeated_color_tile() {
+        let a = color_cards((0..24).map(|i| (i + 25, i)));
+        let b = color_cards((0..24).map(|i| (i, i)).chain([(3, 10)]));
+        let times: Vec<i64> = (0..25).map(|i| i * 40000).collect();
+        let mut out = locks(24, 25, &[]);
+        crate::level_runs::recover([&a, &b], [&times[..24], &times], &mut out.map, 20);
+        assert_eq!(out.map.pairs.len(), 23);
+        assert!(out.map.pairs.iter().all(|&(i, j, _)| i == j && i != 10));
+
+        let cut = color_cards((0..24).map(|i| (if i == 7 { 70 } else { i }, i)));
+        let mut out = locks(24, 24, &[]);
+        let t = &times[..24];
+        crate::level_runs::recover([&a, &cut], [t, t], &mut out.map, 20);
+        assert!(out.map.pairs.is_empty());
+        let flat = color_cards((0..24).map(|i| (i, 0)));
+        crate::level_runs::recover([&a, &flat], [t, t], &mut out.map, 20);
+        assert!(out.map.pairs.is_empty());
+    }
+
+    #[test]
+    fn levels_tolerate_independent_color_rounding_but_not_color_ties() {
+        let a = color_cards((0..16).map(|i| (i + 30, i * 4)));
+        let b = color_cards((0..16).map(|i| (i, i * 4 + 1)));
+        let times: Vec<i64> = (0..16).map(|i| i * 40000).collect();
+        for (x, y) in [(&a, &b), (&b, &a)] {
+            let mut out = locks(16, 16, &[]);
+            crate::level_runs::recover([x, y], [&times, &times], &mut out.map, 20);
+            assert_eq!(out.map.pairs.len(), 16);
+            assert!(out.map.pairs.iter().all(|&(i, j, _)| i == j));
+        }
+        let ambiguous = color_cards((0..16).map(|i| (i, i * 4 + 2)));
+        let mut out = locks(16, 16, &[]);
+        crate::level_runs::recover([&a, &ambiguous], [&times, &times], &mut out.map, 20);
+        assert!(out.map.pairs.is_empty());
+    }
+
+    #[test]
+    fn motion_can_identify_a_run_after_an_edit_with_a_stable_lock() {
+        let ids = [
+            4, 21, 55, 12, 45, 38, 5, 34, 46, 9, 13, 70, 25, 14, 42, 17, 7, 25, 14, 52, 64, 30, 19,
+            62,
+        ];
+        let a = cards(&ids);
+        let mut edited = vec![35, 22, 40];
+        edited.extend_from_slice(&ids);
+        let b = cards(&edited);
+        let times: Vec<i64> = (0..edited.len() as i64).map(|i| i * 40000).collect();
+        let source = &times[..ids.len()];
+        for reversed in [false, true] {
+            let (clips, t, anchors) = if reversed {
+                (
+                    [&b, &a],
+                    [&times[..], source],
+                    [(23, 20), (24, 21), (25, 22), (26, 23)],
+                )
+            } else {
+                (
+                    [&a, &b],
+                    [source, &times[..]],
+                    [(20, 23), (21, 24), (22, 25), (23, 26)],
+                )
+            };
+            let mut out = locks(t[0].len(), t[1].len(), &anchors);
+            crate::motion_runs::recover(clips, t, &mut out.map, 20);
+            assert_eq!(out.map.pairs.len(), ids.len());
+            assert!(out.map.pairs.iter().all(|&(i, j, _)| if reversed {
+                i == j + 3
+            } else {
+                j == i + 3
+            }));
+            let mut warned = locks(t[0].len(), t[1].len(), &anchors);
+            warned.map.left[9] = align::Reason::PossibleReplay;
+            crate::motion_runs::recover(clips, t, &mut warned.map, 20);
+            assert_eq!(warned.map.left[9], align::Reason::PossibleReplay);
+            assert_eq!(warned.map.pairs.len(), anchors.len());
+            let mut empty = locks(t[0].len(), t[1].len(), &[]);
+            crate::motion_runs::recover(clips, t, &mut empty.map, 20);
+            assert!(empty.map.pairs.is_empty());
+        }
+    }
+
+    #[test]
+    fn motion_rejects_equal_cycles_and_another_background() {
+        let ids = [
+            4, 21, 55, 12, 45, 38, 5, 34, 46, 9, 13, 70, 25, 14, 42, 17, 7, 25, 14, 52, 64, 30, 19,
+            62,
+        ];
+        let cycle = cards(&[2, 30].repeat(12));
+        let a = cards(&ids);
+        let b = color_cards(ids.iter().map(|&id| (id, id + 25)));
+        let times: Vec<_> = (0..24).map(|i| i * 40000).collect();
+        for clips in [[&cycle, &cycle], [&a, &b]] {
+            let mut out = locks(24, 24, &[(20, 20), (21, 21), (22, 22), (23, 23)]);
+            crate::motion_runs::recover(clips, [&times, &times], &mut out.map, 20);
+            assert_eq!(out.map.pairs.len(), 4);
         }
     }
 
