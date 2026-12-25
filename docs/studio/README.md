@@ -5,6 +5,7 @@
 VideoBench is the workspace in Perceptual Studio. FrameAlign matches the pictures. TapeDeck keeps the recordings and reviews. These materials describe suite 0.7.0 and mark later milestones as targets.
 
 - [Operator manual](manual.md) · [PDF](site/manual.pdf) — Run the quick test, inspect sound and picture quality, then save and reopen a comparison.
+- [Engineering drawings](engineering/) · [draw.io](site/Perceptual-Studio-Engineering.drawio) · [PDF](site/Perceptual-Studio-Engineering.pdf) — Follow the signal paths, language boundaries and planned interfaces across 14 sheets.
 - [Architecture and roadmap](architecture.md) · [PDF](site/architecture.pdf) — Trace the browser and native builds, then follow the delivery and station plans through 1.0.0.
 - [Engineering runbooks](runbooks.md) · [PDF](site/runbooks.pdf) — Check an installation, diagnose gaps, recover workers, restore a library and plan a private rehearsal.
 - [Platform presentation](presentation.md) · [PDF](site/presentation.pdf) — Introduce the studio with a worked example and a walkthrough of the release goals.
