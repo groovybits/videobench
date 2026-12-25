@@ -21,6 +21,14 @@ Use a **new** directory with `--save`. Omit that option to run the checks in a t
 | 99 | Observed only in A. |
 | Time signal | One in A. No splice event ID, so no pairing by order. |
 
+## Check delivery through HLS
+
+Run `python3 -IB prove_cue_delivery.py` here. It generates the same five observations in two layouts, with several sections sharing a packet in one recording and one section per packet in the other. It checks both the MPEG-TS segments in playlist order and a new TS remuxed from the playlist. Each comparison requires all 50 pictures to match with resolved packet timestamps on both sides. The controls check that changing the packing preserves the cues and that mapping only video removes them.
+
+The default run reports what the installed FFmpeg preserves with `-map 0 -c copy`. Add `--require-preserved` to fail if either stage loses a registered cue, a repeat or its timing against the pictures. The check covers in-band signalling only, excluding playlist markers and playback.
+
+With FFmpeg 9.0.1, FFprobe exposed three matching section payloads in the shared-packet source and five in the separate-packet source. Both stages retained those respective payloads as private data. All 50 pictures matched, but the reader found no registered SCTE-35 cues in the segments or returned TS.
+
 ## See the same comparison in Streams
 
 Open **Streams → Open transport report** and choose the generated `cues.json`. Open **Recorded SCTE-35 cues** to step through event IDs. **Next record** cycles through each packet span for repeated commands. The second report in `segments/cues.json` includes the segmentation examples. The two recording pickers can verify the original files locally.
