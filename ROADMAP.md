@@ -4,15 +4,18 @@
 
 [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [Run an experiment](EXPERIMENTS.md) · [Labs roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0)
 
-**[VideoBench 0.7.14](CHANGELOG.md#videobench-0714--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Compare the TS recording rate with the HLS average and peak in TapeDeck. The packaged suite stays at 0.7.0.
+**[VideoBench 0.7.15](CHANGELOG.md#videobench-0715--perception-studio-070)** · [Open the web player](https://ensomnia.net/lab/videobench/). Use a stopped camera take on A and record a copy on B. The Mac encoder accepts full-range 4:2:0 camera pictures. Supported fragmented H.264 camera takes in the web player keep their frame times and produce a video-only copy. Keep the original take for sound.
 
-## What remains for 0.8.0
+## Steps to 0.8.0
 
-1. Finish the sharing checks for storage links and expiration. A [simulated recipient](tests/sharing/reopen-comparison.cjs) can reopen a comparison with separate access to the recordings. The [offline access check](tests/sharing/check_minio_access.py) covers a generated chart in disposable storage.
-2. Verify rate review alongside the delivery checks. Keep repeated pictures out of quality averages.
-3. Align encoder choices across the player, command line and workers. Check the selected program and review more outputs on B.
-4. Extend [adaptive playback checks](tests/queue/adaptive_switch.py) to the full program path. The worker preserves AAC language and the [caption test](tests/queue/caption_roundtrip.py) checks timing on a matching frame clock. Check timing after rate changes and account for separate subtitles, teletext, splice cues and metadata.
-5. Add more test recordings, validate files and streaming packages, and verify the four projects together.
+| VideoBench | Focus | Status |
+| --- | --- | --- |
+| 0.7.15 | Camera recordings | [Changes](CHANGELOG.md#videobench-0715--perception-studio-070) |
+| 0.7.16 | Review and scoring | In progress |
+| 0.7.17 | Four diagnostic tapes | In progress |
+| 0.7.18 | Frame matching | In progress |
+
+**0.8.0** brings the fixes together across the four projects. Check camera recordings, playback, stored results, captions, sound and quality scoring on the same test tapes. Track correct frame pairs, incorrect pairs, lost matches and real gaps separately. Check sharing permissions and expiration with generated material in isolated storage.
 
 [Follow the public plan](https://ensomnia.net/lab/roadmap/#now-070) · [Check the encoding controls](ENCODER-PLAN.md)
 
@@ -145,8 +148,8 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 | [0.6.0 · Field testing](#06--field-testing-and-everyday-reliability) | Compare recordings, inspect gaps, keep the selected program and sound, and recover interrupted capture and encoding jobs. |
 | [0.7.0 · Encoder controls and TapeDeck history](https://ensomnia.net/lab/roadmap/#tapedeck-history) | Compare saved revisions, check the source, program, timing, models and settings, replay a recipe locally or on workers and restore the experiment in a fresh library. |
 | [Frame alignment · after 0.7.0, before 0.8.0](https://ensomnia.net/lab/roadmap/#alignment-parity) | Target 100% of the expected frame pairs on a fixed set of mapped comparisons, with zero incorrect pairs and no loss of verified pairs. Preserve real gaps and report uncertainty separately. |
-| [0.8.0 · Capture and exports](#camera-and-screen-inputs-in-080) | Start with the [Test Signals library](#test-signals-library-in-080) or record a local clip from either tuner. Inspect [captions and teletext](#captions-and-teletext-in-080). Convert a selected service to HLS and back. Check clocks, pictures, audio, captions, SCTE-35 cues and metadata. Render a short A/B wipe. |
-| [0.9.0 · Private playout](https://ensomnia.net/lab/roadmap/#station) | Rehearse a schedule on isolated outputs. Test preroll, breaks, spots, slates, live return, standby switching and recovery. Compare the recording and as-run log with the schedule. |
+| [0.8.0 · A reliable video lab](#steps-to-080) | Capture, encode, compare and revisit results. Inspect [captions and teletext](#captions-and-teletext-in-080) on both tapes. |
+| 0.9.0 · Compatibility | Try everyday files and different devices. Check export settings, permissions, recovery and clear guidance for unsupported formats. |
 | [1.0.0 · Installation and recovery](https://ensomnia.net/lab/roadmap/#release-1-0) | Repeat key tasks after a clean install, upgrade, rollback and restore. Check accessibility, privacy, operator guides and the four projects across GitHub, web, Mac, containers, Homebrew and crates.io. |
 
 **11 of 12 field workflows checked.** The conversation test still needs documented dialogue with a known missing frame. SRT restart and quiet-sample retention passed separately in the published images. One combined restart with a quiet input timed out under AMD64 emulation. See the [field results](https://ensomnia.net/lab/roadmap/#field-tests).
@@ -164,9 +167,11 @@ Check both the standalone matcher and the FFmpeg filter against known picture ID
 In **Record**, start with **Smaller file**, **Balanced** or **Fine detail**. Open **Advanced settings · Broadcast & streaming** for more formats. [Check the output](ENCODER-PLAN.md#delivery-editor) before choosing **Record A → B** or **Replace B**. For an H.264 or HEVC sweep in the browser, choose **Export an FFmpeg recipe instead of encoding here**.
 
 1. **0.7.0** keeps each review tied to its media, cues, settings and available readings. Check where the encode will run, then compare the finished file with the recipe. Restore each review separately and keep unpaired pictures unscored.
-2. **0.8.0 goals** · Add delivery profiles for social video and broadcast. Preview crop, sound, captions and size. Prepare an A/B wipe for Facebook, LinkedIn, YouTube, Instagram or X with an optional AI draft. Review and approve before sharing. Verify that equivalent renditions form one adaptive presentation and unrelated programs stay separate.
-3. **0.9.0** rehearses the full trip from a recording to a private draft, including account choice, audience, confirmation, cancellation and retry. Rehearse timed playout, recording and standby switching separately on isolated endpoints.
-4. **1.0.0** requires a newcomer to finish and reopen an export and an operator to sustain playout through realistic faults. Verify the as-run log, drift, dropped service, alarms, access control, independent backup, restore and rollback. Document the tested capacity of each configuration.
+2. **0.8.0** checks camera recording, player state, analyzer results, sound and frame matching with repeatable examples.
+3. **0.9.0** checks the complete lab workflow with different inputs and export settings, including private drafts, cancellation and retry.
+4. **1.0.0** requires a newcomer to finish and reopen an export. Verify access control, backup, restore and rollback. Document the tested limits of each configuration.
+
+After 1.0.0, plan delivery profiles with crop, sound, captions and size previews, A/B wipes and optional post drafts for Facebook, LinkedIn, YouTube, Instagram and X. Require approval before posting.
 
 ### Test Signals library in 0.8.0
 
@@ -188,7 +193,7 @@ Use a secure origin. The recorder uses memory and stops near 256 MiB. The browse
 
 **Available in VideoBench 0.7.4** · Choose a program on each recording and select [CC1–CC4](transport/CAPTIONS.md), a [supported digital service](transport/DIGITAL.md) or a DVB teletext page. See [how to review text](ANALYZERS.md#closed-captions-and-teletext). The separate transport report remains available under **Streams**.
 
-**Next in 0.8.0** · Verify each selected service through adaptive HLS rendition changes and the return to TS. Identify preserved, converted and lost text. Keep text out of shared reports and burned-in reviews unless deliberately included.
+**After 1.0.0** · Verify each selected service through adaptive HLS rendition changes and the return to TS. Identify preserved, converted and lost text. Keep text out of shared reports and burned-in reviews unless deliberately included.
 
 ### Sharing a comparison in 0.8.0
 
@@ -196,11 +201,11 @@ Use a secure origin. The recorder uses memory and stops near 256 MiB. The browse
 
 **Verified with synthetic data** · Switching reports clears the previous draft and viewing URL. In a network-disabled MinIO test, a recipient could read the selected chart while the other objects stayed private. Withdrawing public access left an existing signed link usable. Expiry and withdrawal of the object were checked separately. Access on another service depends on its sharing settings.
 
-**Planned for 0.8.0** · Restore the comparison settings and prompt for missing media. Let a reader open the same A/B pair after access checks. Verify the actual recipient view with Google Drive, another file service, S3 or MinIO. Keep ratings separate from measurements. Test the complete local workflow without a paid account.
+**Review through 0.9.0** · Restore the comparison settings and prompt for missing media. Let a reader open the same A/B pair after access checks. Verify the actual recipient view with Google Drive, another file service, S3 or MinIO. Keep ratings separate from measurements. Test the complete local workflow without a paid account.
 
 ### Security reviews before 0.8.0 and 1.0.0
 
-- **Before expanding sharing in 0.8.0**, trace the data in the result link, PNG, draft, AI-assisted text, clipboard, saved exports and logs. Check that each contains only the selected information. Keep private paths, names and credentials out of generated text. Verify the recipient, signed-out and revoked views with generated exports in isolated storage, including disposable MinIO. Cover expiration, changed permissions and restored drafts. A chart link is editable and carries no proof of authenticity.
+- **For 0.8.0**, trace the data in the result link, PNG, draft, AI-assisted text, clipboard, saved exports and logs. Check that each contains only the selected information. Keep private paths, names and credentials out of generated text. Verify the recipient, signed-out and revoked views with generated exports in isolated storage, including disposable MinIO. Cover expiration, changed permissions and restored drafts. A chart link is editable and carries no proof of authenticity.
 - **Before 1.0.0**, repeat these checks across the website, packaged apps, APIs, containers and workers. Review user and object permissions, storage isolation, private model settings, log redaction, dependencies, build artifacts, backups, restore and rollback. Use local fixtures and authorized test accounts. Record scope, findings, owners and fixes, rerun the affected checks and document remaining risks before release.
 
 ### One program for broadcast, streaming and on-demand viewing
@@ -210,9 +215,9 @@ Imagine a show premiering at 8 pm. The station sends the same approved version t
 | Target | What to build | How to demonstrate it |
 | --- | --- | --- |
 | **0.7.0** | Associate each reviewed encode with a title, episode and the reviewed source copy. Record separate decisions for broadcast, live streaming, catch-up and on-demand viewing. | Restore both tapes, import decisions and verify each link. Check that drafts and missing grants fail the requested outlet check. These local checks do not control live delivery. |
-| **0.8.0** | Send the same program to MPEG-TS and adaptive HLS together. Keep unrelated services separate. Verify clocks, keyframes, audio, captions, ad markers and metadata. | Play a selected program through both paths. Switch rendition while monitoring the broadcast output. Recover each independently. |
-| **0.9.0** | Schedule a premiere, repeats, catch-up and expiry with explicit time zones. Preview eligibility by viewer, channel, region and time. Route a blackout slate or substitute independently per output. | Rehearse a restricted segment, a schedule correction and an expired grant. Check both recordings against the as-run log and verify the online schedule after restart. |
-| **1.0.0** | Prove simultaneous station and streaming operation under load. Verify access enforcement on the origin and recheck permission when playback renews. | Interrupt one destination, restart the scheduler and restore the library. Verify continuity on the other output, no duplicate events and no unauthorized access to restricted files. |
+| **After 1.0.0** | Send the same program to MPEG-TS and adaptive HLS together. Keep unrelated services separate. Verify clocks, keyframes, audio, captions, ad markers and metadata. | Play a selected program through both paths. Switch rendition while monitoring the broadcast output. Recover each independently. |
+| **After 1.0.0** | Schedule a premiere, repeats, catch-up and expiry with explicit time zones. Preview eligibility by viewer, channel, region and time. Route a blackout slate or substitute independently per output. | Rehearse a restricted segment, a schedule correction and an expired grant. Check both recordings against the as-run log and verify the online schedule after restart. |
+| **After 1.0.0** | Prove simultaneous station and streaming operation under load. Verify access enforcement on the origin and recheck permission when playback renews. | Interrupt one destination, restart the scheduler and restore the library. Verify continuity on the other output, no duplicate events and no unauthorized access to restricted files. |
 | **1.1 proposal** | Launch a viewer service with accounts, groups and subscriptions or invitations. Browse permitted series, episodes, live channels and upcoming releases. Add search, a watchlist, resume and a program guide. Deliver through an optional CDN in front of a private origin. | Two accounts see different catalogs and playback choices. Test release, expiry, revocation, cached playlists, direct segment links, subtitles and artwork. A stale URL must stop granting access within the documented policy window. |
 
 Keep the original, private measurements, unpublished cuts and credentials outside the delivery catalog. A viewing grant is separate from edit, export or scheduling permission. Only approved renditions and metadata enter delivery. Review provider, region, cost, rights and any content protection requirements before a real launch.
@@ -504,7 +509,7 @@ Compare Rust Candle on CPU and Metal with browser WebGPU and WebAssembly. Verify
 
 ### One media library for broadcast and streaming
 
-The goal is one media management system for recording, scheduling, playback and playout. A producer should be able to use the same tape, cues, captions, quality evidence and schedule for an on-air channel and an internet stream. The conversion and station rehearsals below are planned for 0.8.0 and 0.9.0. Public transmission is outside those rehearsals.
+The goal is one media management system for recording, scheduling, playback and playout. A producer should be able to use the same tape, cues, captions, quality evidence and schedule for an on-air channel and an internet stream. The conversion and station rehearsals below are planned after 1.0.0. Public transmission is outside those rehearsals.
 
 **Station rehearsal before transmission** · Schedule a program with a hard start, pre-roll, a timed commercial break, station ID and return to program. Allow join-in-progress, live holds, operator take or skip, and filler for early returns. Check exact durations, timecode, captions, audio tracks and cue boundaries before playback. Keep the preview and on-air paths separate. A missing or late item should raise an alert and take the designated slate or standby feed. Compare the scheduled rundown against an as-run log and a recording of the output. Verify SCTE-35 cue-out and cue-in timing on the transport and corresponding HLS break markers before enabling a live destination.
 
