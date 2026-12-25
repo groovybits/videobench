@@ -15,21 +15,23 @@ Compare a video with an encode or another recording. Find the same scene after a
 3. Check **Gaps** and step back one picture. You can see the unmatched picture on A. It has no quality score.
 4. Choose **Report → Save CSV**. Open `videobench-pairs.csv` and check the 23 data rows. Between pairs 9 and 10, `a_sample` jumps from 9 to 11 while `b_sample` advances from 9 to 10.
 
-[Try the same steps with a keyboard](PLAYER.md#try-a-missing-frame) or [follow the clocks across two graphs](PLAYER.md#follow-a-picture-across-graphs).
+[Follow the clocks across two graphs](PLAYER.md#follow-a-picture-across-graphs). The [keyboard walkthrough](PLAYER.md#try-a-missing-frame) uses thumbnail navigation added in VideoBench 0.9.1.
 
 For your own test, load the original in A and the copy in B. Or use **Record → Balanced → Record A → B** on a supported clip. Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md).
 
-In **0.9.0**, open **Advanced settings · Broadcast & streaming** under **Record** for [more presets and delivery formats](ENCODER-PLAN.md#delivery-editor). If B already holds a clip, save any work you want to keep before choosing **Replace B**. Check measurements in **Report** and open **Ratings** to score a copy or compare two encodes blind.
+Open **Advanced settings · Broadcast & streaming** under **Record** for [more presets and delivery formats](ENCODER-PLAN.md#delivery-editor). If B already holds a clip, save any work you want to keep before choosing **Replace B**. Check measurements in **Report** and open **Ratings** to score a copy or compare two encodes blind.
 
 ## Choose a way to run it
 
-For a private local copy on macOS or Linux, use Git and Python 3.11 or newer. No Python packages required.
+For the [published 0.9.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0), follow the [installation guide](INSTALL.md). [Downloads](https://ensomnia.net/lab/#downloads) lists the browser player, source archive, container and command-line tools.
+
+On macOS or Linux, use Git and Python 3.11 or newer to try the latest changes on `main`. No Python packages required.
 
 ```sh
 git clone --depth 1 https://github.com/groovybits/videobench.git && ./videobench/start
 ```
 
-The [launcher](start) opens [the local bench](http://127.0.0.1:8080/videobench/). If the browser stays closed, open the address printed in the terminal. Keep that terminal open while using VideoBench. Press Ctrl+C to stop. Run `./videobench/start` again to return. On Windows, download and extract the [source ZIP](https://github.com/groovybits/videobench/archive/refs/heads/main.zip) and run `py -3 tools/serve.py --open` inside the folder.
+The [launcher](start) opens [the local bench](http://127.0.0.1:8080/videobench/). If the browser stays closed, open the address printed in the terminal. Keep that terminal open while using VideoBench. Press Ctrl+C to stop. Run `./videobench/start` again to return. On Windows, download and extract the [main branch ZIP](https://github.com/groovybits/videobench/archive/refs/heads/main.zip) and run `py -3 tools/serve.py --open` inside the folder.
 
 The [hosted player](https://ensomnia.net/lab/videobench/) needs no installation.
 
@@ -60,7 +62,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-**Ensomnia Labs · Perception Studio** · [Player 0.9.0](CHANGELOG.md#perception-studio-090) · [Suite 0.9.0](INSTALL.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
+**Ensomnia Labs · Perception Studio** · [Player changes](CHANGELOG.md) · [Suite 0.9.0](RELEASE.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
 
 <details>
 <summary>Player guide and technical references</summary>

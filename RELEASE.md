@@ -1,20 +1,22 @@
 # Perception Studio · 0.9.0
 
-**Release build** · Build the browser player and Mac 25.0 from the same clean VideoBench commit. Use the 0.9.0 suite version for this coordinated build. Set `VIDEOBENCH_REVISION` to the full commit from `git rev-parse HEAD` when staging and verifying. The player badge should read `0.9.0+abcd1234` with the first eight digits of that commit. Reserve `tools/bump_player.py` for subsequent player updates.
+**Release build** · Reproduce the browser player and Mac build 25.0 from the same clean `suite-v0.9.0` checkout. Run `export VIDEOBENCH_REVISION="$(git rev-parse HEAD)"` before staging and verifying. The player badge adds the first eight characters of that commit to `0.9.0`. Reserve `tools/bump_player.py` for subsequent player updates.
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
 **[Roadmap to 1.0.0](ROADMAP.md#road-to-100)** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
-[Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 25.0](desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
+[Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 25.0](https://github.com/groovybits/videobench/blob/suite-v0.9.0/desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [0.4 native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
 
-**Suite 0.9.0.** The [manifest](suite.json) pins FrameAlign 0.9.0, FFmpeg PHAlign 0.9.0 and [native TapeDeck 0.9.0](https://github.com/groovybits/tapedeck/tree/e8544dcaf04afdc8bd14fa01b80012889cb44e7b). The WebAssembly matcher uses the same FrameAlign revision as the native build. Publication is pending. Keep the [0.6.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.6.0), your previous Mac bundle and independent tape backups for rollback.
+**Suite 0.9.0.** The [manifest](suite.json) pins FrameAlign 0.9.0, FFmpeg PHAlign 0.9.0 and [native TapeDeck 0.9.0](https://github.com/groovybits/tapedeck/tree/e8544dcaf04afdc8bd14fa01b80012889cb44e7b). The WebAssembly matcher uses the same FrameAlign revision as the native build. The [published release](https://github.com/groovybits/videobench/releases/tag/suite-v0.9.0) includes the source ZIP, checksums, manifest and Compose file. [Downloads](https://ensomnia.net/lab/#downloads) links to the web player, container and command-line tools. The Mac app is available as source and the iOS target is a development project.
+
+For [rollback](INSTALL.md#upgrade-the-player-and-reopen-an-experiment), keep the [0.8.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.8.0), your previous Mac bundle and independent tape backups.
 
 [Install and recover](INSTALL.md) · [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-The manifest sets `suite-v0.9.0` as the tag for all four projects. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing one stable release. Native package versions below identify the source builds. Use the pinned sources to reproduce the release checks. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+All four projects published `suite-v0.9.0`. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing the coordinated suite archive. Native package versions below identify the source builds. Use the pinned sources to reproduce the release checks. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
@@ -140,7 +142,7 @@ These results apply to repeatedly tested short samples. See [signals](SIGNALS.md
 
 For the native frame tests, [repeat the 386 comparisons](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/README.md#review-the-fixed-comparisons). To check the studio workflow, start with [one recorded program and two workers](INSTALL.md#test-a-recorded-program-on-two-workers). Repeat the [receiver and model recovery checks](ANALYZERS.md#repeat-the-recording-checks) using only generated pictures.
 
-Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. Run the checks as an ordinary user. After publication, the start commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
+Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. Run the checks as an ordinary user. The commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
 tag=suite-v0.9.0
@@ -181,7 +183,7 @@ python3 -B "$ph/benchmark/experiments/audio-assist/measure.py" "$cli" "$ff" > au
 
 Follow [the browser and WebAssembly instructions](README.md#verify-the-release) for independent decks, paired controls, queue contention, signal charts, stress and WebKit tests. Use [the container checks](HOME.md#boundaries-and-checks) on an idle home instance and [test offline analysis](HOME.md#test-without-personal-footage) with generated media. Test equipment affects presentation counts. The native helper checks require Python assertions and Cargo offline mode after dependencies have been fetched. See [known limits](SECURITY.md).
 
-After publication, `python3 tools/suite.py --remote` checks the four public GitHub tag targets from a Git checkout of this release. `python3 tools/verify.py --live` compares each deployed file with the checkout, including the separate tools page. The Beta 6 check covered 33 files and the player directory URL. A later website deployment may legitimately differ.
+From the tagged checkout, `python3 tools/suite.py --remote` checks the four public GitHub tag targets. `VIDEOBENCH_REVISION="$(git rev-parse HEAD)" python3 tools/verify.py --live` compares each deployed file with that revision, including the separate tools page. The Beta 6 check covered 33 files and the player directory URL. A later website deployment may legitimately differ.
 
 ## First use and community
 
@@ -424,9 +426,9 @@ See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable ex
 
 #### After stable
 
-The [release roadmap](ROADMAP.md#road-to-100) covers 0.9.0 comparison history, [camera and screen inputs](ROADMAP.md#camera-and-screen-inputs-in-080) and adaptive delivery in 0.9.0, private playout rehearsal in 0.9.0 and installation, operation and recovery checks in 1.0.0. The [iOS assessment](STORE-READINESS.md) covers feasibility. Store distribution is separate.
+The [1.0.0 checks](ROADMAP.md#steps-to-100) cover first use, access, backup, installation and recovery. The [iPhone and iPad pilot](ROADMAP.md#iphone-and-ipad-pilot-at-100) is separate from store distribution.
 
-The [broadcast and streaming plan](ROADMAP.md#one-media-library-for-broadcast-and-streaming) covers shared scheduling, playout and conversion between MPEG-TS and HLS.
+The [broadcast and streaming plan](ROADMAP.md#one-media-library-for-broadcast-and-streaming) puts station scheduling, private playout rehearsals and the full two-way bridge between MPEG-TS and adaptive streaming after 1.0.0.
 
 The [AWS cloud encoding phase](ROADMAP.md#aws-cloud-encoding) is a proposal for optional temporary EC2 encoder fleets. Start only after approval of the inputs, recipe and limits. Bring renditions and measurements back into TapeDeck and stop the workers after completion or cancellation.
 

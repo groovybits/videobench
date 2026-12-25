@@ -18,7 +18,7 @@ The [0.9.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0
 | 0.8.4 | Review interlaced and heavily compressed pictures. Count wrong, missing and lost pairs separately and preserve real gaps. | [Changes](CHANGELOG.md#videobench-084--perception-studio-080) |
 | 0.8.5 | Cancel and retry a recording. Switch encodes, reopen the right audio, captions, ratings and VMAF, and check receiver recovery. | [Changes](CHANGELOG.md#videobench-085--perception-studio-080) |
 
-**Next up** · Follow the checklist below for setup, sharing and recovery. [Check the release manifest](suite.json) to see which versions belong together.
+**Next up** · Follow the [1.0.0 checks](#steps-to-100) for setup, sharing and recovery. The [changelog](CHANGELOG.md) tracks player development since 0.9.0. The [release manifest](suite.json) identifies the published set.
 
 ## Steps to 1.0.0
 
@@ -178,7 +178,7 @@ Each milestone has a demonstration. The workflow count tracks completed checks, 
 | [0.7.0 · Encoder controls and TapeDeck history](https://ensomnia.net/lab/roadmap/#tapedeck-history) | Compare saved revisions, check the source, program, timing, models and settings, replay a recipe locally or on workers and restore the experiment in a fresh library. |
 | [Frame alignment · after 0.7.0, before 0.8.0](https://ensomnia.net/lab/roadmap/#alignment-parity) | Target 100% of the expected frame pairs on a fixed set of mapped comparisons, with zero incorrect pairs and no loss of verified pairs. Preserve real gaps and report uncertainty separately. |
 | [0.8.0 · A reliable video lab](#steps-to-080) | Capture, encode, compare and revisit results. Inspect [captions and teletext](#captions-and-teletext-in-080) on both tapes. |
-| 0.9.0 · Compatibility | Try everyday files and different devices. Check export settings, permissions, recovery and clear guidance for unsupported formats. |
+| [0.9.0 · Compatibility](#steps-to-090) | Try everyday files and different devices. Check export settings, permissions, recovery and clear guidance for unsupported formats. |
 | [1.0.0 · Installation and recovery](https://ensomnia.net/lab/roadmap/#release-1-0) | Repeat key tasks after a clean install, upgrade, rollback and restore. Check accessibility, privacy, operator guides and the four projects across GitHub, web, Mac, containers, Homebrew and crates.io. |
 
 **Field checks.** Eleven field workflows have been checked. A generated dialogue track and one deliberately omitted picture provide a controlled timing check. A recorded conversation remains a separate field check. SRT restart and quiet-sample retention passed separately in the published images. One combined restart with a quiet input timed out under AMD64 emulation. See the [field results](https://ensomnia.net/lab/roadmap/#field-tests).
@@ -204,7 +204,7 @@ After 1.0.0, plan delivery profiles with crop, sound, captions and size previews
 
 ### Test Signals library in 0.8.0
 
-Open [Test Signals](https://ensomnia.net/lab/videobench/#signals) to try one of 17 experiments without bringing a file. Start with [Express, Orbit, Pulse or Lanterns](DEMO.md#four-diagnostic-tapes) to check a rate change, a freeze, swapped channels or lost shadow detail. Filter by Picture, Timing or MPEG-TS. Try Sails, Night, News, River or Avocets and open **Source and experiment** for viewing tips. Load the master on A, make a copy on B, then compare the pictures and sound. Save the recipe, ratings and results in TapeDeck.
+The 0.8.0 shelf included 17 experiments. Open [Test Signals](https://ensomnia.net/lab/videobench/#signals) to try those and the two additions in 0.9.0, **Water cut** and **Night drive**. Start with [Express, Orbit, Pulse or Lanterns](DEMO.md#four-diagnostic-tapes) to check a rate change, a freeze, swapped channels or lost shadow detail. Filter by Picture, Timing or MPEG-TS. Try Sails, Night, News, River or Avocets and open **Source and experiment** for viewing tips. Load the master on A, make a copy on B, then compare the pictures and sound. Save the recipe, ratings and results in TapeDeck.
 
 - **Real scenes** will cover fast sports and camera motion, faces, dialogue, water, foliage, dark scenes, grain and fine texture. Use only material with verified public-domain status for both picture and sound. Include the creator, source and rights record with every item.
 - **Generated tests** will include animation and line art, scrolling text, gradients, flashing sync marks, color bars, clocks, channel identification, quiet passages and deliberate audio offsets.
@@ -216,7 +216,7 @@ Keep the starter set available immediately. Show size, duration, format and reso
 
 **Available in supported browsers since 0.7.5** · Open **Tuner** on A or B. Pick a camera, window, tab or screen where the browser supports it. For sound, select the microphone or shared audio before **Start preview**. Give the browser permission, check the picture, then press **Record**. Press **Stop** to release the input and review the clip. **Save clip** keeps a local copy. Choose **Use recording on A** or **Use recording on B** to replace that tape. **Analyze on load** starts the analysis automatically when enabled. **Discard** leaves the tape unchanged and drops the unsaved recording.
 
-Use a secure origin. The recorder uses memory and stops near 256 MiB. The browser chooses a supported recording format. Playback and comparison depend on local decoding. A playable recording may still require a conversion before VMAF. On Mac, use **Camera** for a local recording. The native phone app remains planned.
+Use a secure origin. The recorder uses memory and stops near 256 MiB. The browser chooses a supported recording format. Playback and comparison depend on local decoding. A playable recording may still require a conversion before VMAF. On Mac, use **Camera** for a local recording. The [iPhone and iPad player](desktop/ios/README.md) is a development target.
 
 ### Captions and teletext in 0.8.0
 
