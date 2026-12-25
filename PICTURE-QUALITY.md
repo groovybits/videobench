@@ -114,6 +114,20 @@ python3 -IB tests/broadcast/test_timeline_review.py
 python3 -IB tests/broadcast/test_timeline_cli.py
 ```
 
+### Count repeated pictures without changing scores
+
+With a local FrameAlign build that lists `--rate-map` in its help, add an optional second pass. The 0.7.0 package predates this option. The default comparison is unchanged.
+
+```sh
+tools/framealign-lab --compare --rate-map --out rate-run reference.mp4 encode.mp4
+```
+
+In `rate-run/results.json`, keep **alignment** for the original one-to-one matches. **rate_review** contains the separate picture map from file recovery. Each link lists the zero-based A and B picture IDs and their hash distance. Read **left** for A and **right** for B.
+
+- **covered** counts distinct pictures. **reused** lists each reused ID and the number of times it appears. **extra_uses** counts the appearances after the first.
+- **gaps** keeps unmapped IDs and the reason given by the matcher. Coverage alone cannot verify that a conversion is correct.
+- For example, 48 source pictures may produce 60 links after conversion from 24 to 30 fps. Averaging over all 60 links would give some source pictures extra weight. The review is excluded from scoring, so the original PSNR, timing review and paired coverage remain comparable. No VMAF job runs here.
+
 ### Check the Mac pair list from the CLI
 
 The default CLI comparison uses the installed FrameAlign defaults with SADD. On the two public Alpine Light files it accepted zero pairs even though all 192 timestamps agreed. For the same options used by native **scaled** VMAF, select `--match-profile scaled-vmaf`. This reuses the existing mean64, file recovery, regional recovery and SADD settings. It does not start VMAF. Use the same source files and picture preparation for the comparison.
