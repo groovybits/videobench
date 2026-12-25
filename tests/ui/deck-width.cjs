@@ -36,20 +36,20 @@ run(async ({p, fixture, click, done, text}) => {
         within('#limits','.rack>.bar');
         within('#saved-results','#limits');
         within('#variant','#variant-switch');
-        for (const q of ['#pick-a','#pick-b','#eject-a','#eject-b','#variant-switch','#compare','#clear'])
+        for (const q of ['#pick-a','#pick-b','#eject-a','#eject-b','#variant-switch','#compare','#deck-more summary'])
           within(q,'.rack');
         const folded = box('#deck-setup').width && el('#deck-setup').getAttribute('aria-expanded')==='false';
         if (folded) {
           within('#deck-setup','.rack>.bar');
           if (box('#analysis-range').width) errors.push('folded setup still occupies space');
         } else {
-          for (const q of ['#start-a','#start-b','#analysis-range','#full','#watch','#inspect'])
+          for (const q of ['#start-a','#start-b','#analysis-range','#full','#watch','#inspect-a','#inspect-b'])
             within(q,'.rack');
         }
         const rack=box('.rack'), monitor=box('.review'), analysis=box('.selector');
         if (rack.right>monitor.left+1 && rack.bottom>monitor.top+1) errors.push('deck under monitor');
         if (innerWidth>=1180 && monitor.right>analysis.left+1) errors.push('analysis under monitor');
-        for (const q of ['#variant','#compare','#clear','#saved-results','#eject-b','#full']) {
+        for (const q of ['#variant','#compare','#deck-more summary','#saved-results','#eject-b','#full']) {
           const r=box(q);
           if (!r.width || r.bottom>innerHeight) continue;
           const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);

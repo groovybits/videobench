@@ -164,7 +164,7 @@ async function compare(p,fixture) {
     assert(await el('results').isHidden());
     await click('eject-b');
     assert.equal(await el('variant').locator('option').count(),0);
-    await click('clear');
+    await p.locator('#deck-more summary').click(); await click('clear');
     assert(await el('ratings').isHidden());
     assert(await el('results').isHidden());
     console.log('PASS six exact recalls, independent decks, audio, ratings, exports, controls, source changes and cancellation.');

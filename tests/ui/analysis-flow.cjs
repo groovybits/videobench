@@ -97,7 +97,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.match(await q('report-sound').innerText(),/Audio scan cancelled/);
     assert(await q('quality-offer').isHidden() && await q('vmaf-report-stage').isHidden());
     assert.match(await q('report-quality').innerText(),/47\/48.*47\/47/);
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     assert(await q('vmaf-strip').isHidden() && await q('vmaf-report-stage').isHidden());
     console.log('PASS 390×844 analyzer preview, Apply, Done, Compare and one-time VMAF for 47 matched frames.');
 

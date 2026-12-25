@@ -47,8 +47,8 @@ run(async ({p, click, text, done, fixture, requests}) => {
     assert(await p.locator('#instruments .text'+(side==='a'?'b':'a')).isHidden());
     assert.equal(await p.locator('#decoding video').count(),0);
   }
-  async function inspect() {
-    await click('inspect');
+  async function inspect(both=false) {
+    await click(both?'inspect-both':'inspect');
     await done();
     assert.equal(await workers(),0,'Inspect must bypass the alignment worker');
   }
@@ -72,7 +72,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   await choose('b','sound-b.mp4');
   await el('start-a').fill('0.3');
   await el('start-b').fill('0.6');
-  await inspect();
+  await inspect(true);
   await checkSolo('a');
   await click('next');
   await click('next');

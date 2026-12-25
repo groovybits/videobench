@@ -211,7 +211,7 @@ async function run() {
             assert.equal(bytes.subarray(0,3).toString('hex'),'ffd8ff');
             assert.equal(bytes.subarray(-2).toString('hex'),'ffd9');
         }
-        await q('clear').click();
+        await q('deck-more').locator('summary').click(); await q('clear').click();
         await page.waitForFunction(()=>window.reviewAborted);
         release();
         await q('gi-review').waitFor({state:'hidden'});

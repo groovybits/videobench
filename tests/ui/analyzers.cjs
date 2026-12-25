@@ -64,7 +64,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.match(await q('pattern-a').innerText(),/of 96 sections by packet position.*Cause unknown/);
     await options({ai:false});
     assert(await q('ts-patterns').isHidden());
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     await q('tab-report').click();
     assert(await q('extra-report').isHidden());
     for(const side of ['a','b'])await q(side).setInputFiles(fixture('sound-'+side+'.mp4'));
@@ -117,7 +117,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await page.locator('.pv-filmstrip summary').click();
     await page.locator(".pv-film-frame").first().waitFor();
     assert.equal(await page.locator('.pv-film-frame').count(),2);
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     assert(await q('extra-report').isHidden());
     await q('tab-gsi').click();
     assert(await q('gi-review').isHidden());

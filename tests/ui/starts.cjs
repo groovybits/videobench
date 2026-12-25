@@ -117,7 +117,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   }
   await start('a','60.125');
   await start('b','63.525');
-  await submit('inspect');
+  await submit('inspect-both');
   assert.equal(await text('count'),'—',await text('status'));
   assert.doesNotMatch(await text('sampling-note'),/Identical files/);
   await checkSignals(ticks(60125000),ticks(63525000,15));

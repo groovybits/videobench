@@ -59,7 +59,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.equal(await links.count(),1,'repainting the same score must preserve the conversation');
     assert.equal(await q('gi-overview').locator('.gi-sources').count(),1,'preserve the auto summary');
     assert.equal(await page.evaluate(()=>window.questions.length),2);
-    await q('clear').click();
+    await q('deck-more').locator('summary').click(); await q('clear').click();
     assert.equal(await page.locator('.gi-sources').count(),0);
     console.log('PASS mobile answer and automatic summary link to preview, VMAF and audio without extra prompts.');
 });

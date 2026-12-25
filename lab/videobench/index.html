@@ -203,6 +203,9 @@
           </div>
           <div class="tape-transport">
             <button type="button" class="deck-play key" id="play-a" aria-pressed="false" disabled>Play A</button>
+            <button type="button" class="deck-inspect key" id="inspect-a" aria-label="Inspect A" title="Inspect only deck A and replace the current report" disabled>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 6 6"/></svg><span>Inspect</span>
+            </button>
             <div class="signal-bank" role="group" aria-label="Deck A preview levels">
               <div class="signal-line" title="Audio sample peak in dBFS, before speaker volume"><b>PK</b><span id="peak-a" role="meter" aria-label="Deck A audio peak in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
               <div class="signal-line" title="Average picture brightness from preview RGB, 0 to 100 percent"><b>Y′</b><span id="luma-a" role="meter" aria-label="Deck A average preview luma" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
@@ -251,6 +254,9 @@
           </div>
           <div class="tape-transport">
             <button type="button" class="deck-play key" id="play-b" aria-pressed="false" disabled>Play B</button>
+            <button type="button" class="deck-inspect key" id="inspect-b" aria-label="Inspect B" title="Inspect only deck B and replace the current report" disabled>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 6 6"/></svg><span>Inspect</span>
+            </button>
             <div class="signal-bank" role="group" aria-label="Deck B preview levels">
               <div class="signal-line" title="Audio sample peak in dBFS, before speaker volume"><b>PK</b><span id="peak-b" role="meter" aria-label="Deck B audio peak in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
               <div class="signal-line" title="Average picture brightness from preview RGB, 0 to 100 percent"><b>Y′</b><span id="luma-b" role="meter" aria-label="Deck B average preview luma" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
@@ -288,12 +294,18 @@
         <label id="avc-preview" hidden><input type="checkbox" id="avc-control" autocomplete="off"> Decode trusted AVC test clips directly · Preview</label>
         <div class="controller">
           <div id="local-actions">
-            <button type="button" id="watch" class="primary key" hidden>Play both</button>
+            <button type="button" id="watch" class="primary key" aria-pressed="false" hidden>Play</button>
             <button id="compare" type="button" class="primary key" disabled>Analyze</button>
+            <button type="button" id="inspect" class="primary key" hidden>Analyze</button>
             <button id="stop" type="button" class="primary key" hidden><i aria-hidden="true"></i>Stop</button>
           </div>
-          <button type="button" id="inspect" class="inspect key" hidden>Inspect separately</button>
-          <button type="button" class="key" id="clear" title="Clear both decks and the current report" disabled><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M4 8a6.4 6.4 0 1 1 .4 5M4 3v5h5"/></svg>Clear</button>
+          <details id="deck-more">
+            <summary class="key" aria-label="More deck actions">More</summary>
+            <div role="group" aria-label="More deck actions">
+              <button type="button" class="key" id="inspect-both" title="Inspect each clip without matching pictures" disabled>Inspect separately</button>
+              <button type="button" class="key" id="clear" title="Clear both decks and the current report" disabled>Clear both decks</button>
+            </div>
+          </details>
         </div>
       </div>
     </section>

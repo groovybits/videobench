@@ -30,7 +30,7 @@ run(async ({p:page}) => {
                 if(panel.id!==tab.getAttribute('aria-controls') || panel.scrollHeight>panel.clientHeight+1 ||
                    panel.scrollWidth>panel.clientWidth+1 || document.documentElement.scrollWidth>innerWidth+1)
                     errors.push(tab.id+' overflow');
-                for(const key of ['#compare','#clear']) {
+                for(const key of ['#compare','#deck-more summary']) {
                     const area=box('.rack'), r=box(key);
                     if(!r.width || r.x<area.x-1 || r.right>area.right+1 || r.bottom>area.bottom+1)
                         errors.push(tab.id+' clipped '+key);

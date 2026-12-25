@@ -26,7 +26,7 @@ run(async ({p,click,text,done,fixture,requests}) => {
   }
   await p.setViewportSize({width:320,height:840});
   assert(await p.evaluate(()=>document.body.scrollWidth <= innerWidth + 1));
-  assert.equal((await text('watch')).trim(),'Play both');
+  assert.equal((await text('watch')).trim(),'Play');
   assert.equal(await p.locator('body').getAttribute('data-playback-limit-seconds'),'0');
   await watch();
   assert.equal(await videos.count(),2,await text('status'));

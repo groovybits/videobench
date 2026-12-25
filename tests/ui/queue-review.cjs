@@ -74,7 +74,7 @@ run(async p=>{
                 'Based on the available measurements. No model or upload needed.');
             assert((await q('gi-measured').innerText()).length>0);
             console.log(j.id,mode,coverage,status.slice(0,95));
-            await q('clear').click();
+            await q('deck-more').locator('summary').click(); await q('clear').click();
             assert(await q('tape-review').isHidden());
         }
     }

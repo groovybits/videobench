@@ -1687,7 +1687,10 @@ header nav a{white-space:nowrap}
  .rack .deck-settings #options-open:hover:enabled{color:#adffe7;background:linear-gradient(#506872,#324852)}
  .rack .deck-settings #encoder-open:hover:enabled{color:#ffe1c9}
  .rack .deck-settings #vmaf-open svg{width:18px}
- .tape-transport{display:grid;grid-template-columns:minmax(88px,32%) minmax(0,1fr);gap:7px;align-items:stretch;margin:2px 0 4px}
+ .tape-transport{display:grid;grid-template-columns:minmax(78px,28%) auto minmax(0,1fr);gap:5px;container-type:inline-size;align-items:stretch;margin:2px 0 4px}
+ .rack .deck-inspect{display:flex;justify-content:center;align-items:center;gap:4px;min-width:34px;min-height:32px;padding:0 5px;color:var(--channel);font:650 .76rem/1 system-ui}
+ .deck-inspect svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+ @container (max-width:258px){.deck-inspect span{display:none}}
  .rack .deck-play,#watch{display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font:700 .8rem/1 system-ui}
  .rack .deck-play{min-height:36px;padding:4px;color:var(--channel)}
  .rack :is(.deck-play,#watch)::before{content:"";width:0;height:0;border-left:9px solid currentColor;border-block:6px solid transparent}
@@ -1746,10 +1749,11 @@ header nav a{white-space:nowrap}
  .rack :is(.deck-settings,.deck-tools){padding:0 1px 1px;gap:4px}
  .rack :is(.deck-settings,.deck-tools) button{padding:3px;gap:5px;min-height:41px;font-size:clamp(.73rem,3.5vw,.9rem)}
  .rack .deck-settings svg{width:17px}
- .rack .tape-transport{grid-template-columns:44% minmax(0,1fr);gap:4px;margin:3px 0 4px}
- .rack .deck-play{padding:0;gap:4px;font-size:clamp(.66rem,2.96vw,.83rem);min-height:36px}
+ .rack .tape-transport{grid-template-columns:minmax(55px,41%) 30px minmax(0,1fr);gap:3px;margin:3px 0 4px}
+ .rack .deck-inspect{padding:0;min-width:30px}
+ .rack .deck-play{padding:0;gap:3px;font-size:clamp(.66rem,2.96vw,.83rem);min-height:36px}
  .rack .deck-play:before{border-left-width:7px;border-block-width:5px}
- .signal-bank{padding-inline:4px}
+ .signal-bank{padding-inline:3px}
  .signal-line{gap:3px;font-size:.6rem;grid-template-columns:2ch 1fr}
  .signal-line output{display:none}
  .signal-line span:after{background:repeating-linear-gradient(90deg,transparent 0 3px,#061114 3px 4px)}
@@ -1911,8 +1915,6 @@ header nav a{white-space:nowrap}
    left after Clear, even when the phone folds the start-time controls. */
 @media screen{
  .rack .controller .primary{max-width:none;flex:1 1 auto}
- .rack .controller #clear{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 clamp(74px,30%,116px)}
- .rack .controller #clear svg{width:15px;height:15px}
  .rack #show-tapes>span{display:grid;gap:1px;line-height:1.05}
 
 }
@@ -2105,12 +2107,15 @@ header nav a{white-space:nowrap}
 @media screen{
  .rack .controller{display:grid;grid-template-columns:minmax(0,1fr) auto}
  .rack .controller #local-actions{display:contents}
- .rack .controller:has(#watch:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr))}
- .rack .controller #inspect{grid-column:auto;margin:0}
- .rack .controller #inspect.primary:enabled{color:#0f3126}
- .rack .controller:has(#watch:not([hidden])) #inspect{font-size:clamp(.7rem,.85vw,.84rem)}
- .rack .controller #clear{min-width:74px}
- .rack .controller:has(#watch:not([hidden])) #clear{grid-column:2}
+ .rack .controller:has(#watch:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+ #deck-more{position:relative;margin:0}
+ #deck-more summary{display:flex;gap:6px;align-items:center;justify-content:center;cursor:pointer;list-style:none;font-weight:650}
+ #deck-more summary::-webkit-details-marker{display:none}
+ #deck-more summary:after{content:"";border-inline:4px solid transparent;border-bottom:5px solid currentColor}
+ #deck-more[open] summary:after{transform:rotate(180deg)}
+ #deck-more>div{position:absolute;z-index:5;right:0;bottom:calc(100% + 5px);display:grid;gap:6px;padding:7px;min-width:170px;background:#18242c;border:1px solid #73848c;border-radius:6px;box-shadow:0 5px 15px #000a}
+ #deck-more>div .key{min-height:41px;text-align:left}
+ #deck-more #clear:enabled{color:var(--warm)}
  .rack .controller #stop{color:#402314;background:linear-gradient(#ffcfab,#f7a570)}
 }
 
