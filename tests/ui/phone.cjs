@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {readFileSync} = require('node:fs');
 const run = require('./browser.cjs');
+const checkVideosReleased = require('./videos-released.cjs');
 
 run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   await click('tab-report');
@@ -66,7 +67,7 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   await click('stop');
   await done();
   assert.match(await text('status'), /cancelled/i);
-  assert.equal(await p.locator('video').count(), 0);
+  await checkVideosReleased(p);
   assert(await p.locator('#compare').isEnabled());
   await p.locator('#span').fill('4');
   await click('compare');
@@ -97,7 +98,7 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   await click('stop');
   await done();
   assert.match(await text('status'), /cancelled/i);
-  assert.equal(await p.locator('video').count(), 0);
+  await checkVideosReleased(p);
   assert(await p.locator('#compare').isEnabled());
   await click('compare');
   await done();
@@ -140,7 +141,7 @@ run(async ({p, click, text, done, fixture, media, requests, clips}) => {
   await done();
   assert.match(await text('status'), /(?:4|four)\s*(?:s|seconds)/i);
   assert.equal(await text('count'), '');
-  assert.equal(await p.locator('video').count(), 0);
+  await checkVideosReleased(p);
   await click('clear');
   await require('./test-card.cjs')(p);
   await done();

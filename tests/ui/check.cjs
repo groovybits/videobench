@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const run = require('./browser.cjs');
+const checkVideosReleased = require('./videos-released.cjs');
 
 run(async ({p, click, text, done, fixture, requests, openTools}) => {
   await click('tab-report');
@@ -171,7 +172,7 @@ run(async ({p, click, text, done, fixture, requests, openTools}) => {
   await compare('a.mp4', 'b.mp4', true);
   assert.match(await text('status'), /cancelled/);
   await click('clear');
-  assert.equal(await p.locator('video').count(), 0);
+  await checkVideosReleased(p);
   assert.equal(await text('count'), '');
   assert.equal(await text('name-a'), 'Add original');
   await require('./test-card.cjs')(p);

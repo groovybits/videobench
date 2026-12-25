@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const {execFileSync:exec}=require('node:child_process');
 const {readFileSync}=require('node:fs');
 const run=require('./browser.cjs');
+const checkVideosReleased=require('./videos-released.cjs');
 
 function make(file,codec,transfer){
   const hevc=codec==='hevc';
@@ -100,7 +101,7 @@ run(async({p,click,text,done,fixture,requests})=>{
     }
   }
   await click('clear');
-  assert.equal(await p.locator('video').count(),0);
+  await checkVideosReleased(p);
   assert.deepEqual(requests,[]);
   console.log('Moving-picture playback:',result.filter(r=>r.outcome==='moving picture').length,'of',result.length);
 }, {defaultGraphics:process.env.VIDEOBENCH_DEFAULT_GRAPHICS==='1'});

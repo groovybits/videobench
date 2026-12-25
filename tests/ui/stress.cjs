@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {readFileSync, copyFileSync, appendFileSync} = require('node:fs');
 const run = require('./browser.cjs');
+const checkVideosReleased = require('./videos-released.cjs');
 
 run(async ({p, click, text, done, fixture, media, requests, openTools}) => {
   const source = (id, file) => p.locator('#' + id).setInputFiles(
@@ -22,7 +23,8 @@ run(async ({p, click, text, done, fixture, media, requests, openTools}) => {
   async function released() {
     const {activeURLs, activeWorkers, videos, audio} = await state();
     assert.deepEqual({activeURLs, activeWorkers, videos, audio},
-      {activeURLs:0, activeWorkers:0, videos:0, audio:0});
+      {activeURLs:0, activeWorkers:0, videos:1, audio:0});
+    await checkVideosReleased(p);
   }
   async function cleared() {
     await released();
