@@ -7865,6 +7865,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         }
         if (plan.container==='ts') return 'Inspect output.ts up to 256 MiB in MPEG-TS using Scan A or Scan B on an empty deck. '+
             'Keep the TS for program and PID details.';
+        if (plan.container==='webm') return desktop?
+            'Use Encode to folder for WebM. Choose H.264 MP4 to record directly to B.':
+            'Use FFmpeg to create output.webm. Select Load finished file into B if your browser supports WebM playback.';
         if (plan.container==='mxf') return 'Use a compatible player for output.mxf. This editor cannot send MXF directly to B. '+
             'Make a separate H.264 MP4 for B.';
         if (plan.container==='mov' && plan.codec==='prores') return 'Open the MOV on a deck and select Stream info to inspect its headers. '+

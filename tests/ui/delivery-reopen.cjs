@@ -33,9 +33,9 @@ async function check(browser,mac,width) {
         ${helpers}
         const files={},localFiles={a:{}},fromURL={},recordings={},isTransportPreview=()=>false,deviceTakes=new WeakSet();
         const deckFormat={video:()=>null},desktop=${mac}?{postMessage:async()=>({
-            encoders:['libx264','libx265','prores_ks','aac','pcm_s16le'],
-            muxers:['mov','mp4','mpegts','hls','mxf'],
-            pixelFormats:{libx264:['yuv420p'],libx265:['yuv420p','yuv420p10le'],prores_ks:['yuv422p10le','yuv444p10le']}
+            encoders:['libx264','libx265','prores_ks','aac','pcm_s16le','libvpx-vp9','libopus'],
+            muxers:['mov','mp4','mpegts','hls','mxf','webm'],
+            pixelFormats:{'libvpx-vp9':['yuv420p'],libx264:['yuv420p'],libx265:['yuv420p','yuv420p10le'],prores_ks:['yuv422p10le','yuv444p10le']}
         })}:null;
         const q=id=>document.getElementById(id);
         const form=mountBroadcastEncoder({node,button,field,select,number,container:q('delivery-panel'),output:q('out'),
@@ -55,7 +55,9 @@ async function check(browser,mac,width) {
             const route=document.querySelector('.delivery-route');
             if (!route.getClientRects().length || route.scrollWidth>route.clientWidth+1) throw Error('Route hidden or clipped');
             return {hint:route.innerText,command:q('delivery-command').value,help:q('delivery-b-help').textContent,
-                blocked:q('delivery-to-b').disabled,accessible:route.id && q('delivery-preset').getAttribute('aria-describedby')===route.id};
+                blocked:q('delivery-to-b').disabled,folder:!q('delivery-render').hidden && !q('delivery-render').disabled,
+                webmPicker:!q('delivery-import').hidden && q('delivery-output-file').accept.split(',').includes('.webm'),
+                accessible:route.id && q('delivery-preset').getAttribute('aria-describedby')===route.id};
         };
     `});
     if (mac) await page.evaluate(()=>form.checkMac());
@@ -95,6 +97,17 @@ async function check(browser,mac,width) {
     const invalid=await readState({edit:{segment:0}});
     assert(!invalid.command && invalid.blocked);
     assert.doesNotMatch(invalid.hint,/fMP4|Scan B/);
+    const webm=await readState({preset:5});
+    console.log('WebM',webm.hint,webm.help);
+    assert.match(webm.command,/libvpx-vp9.*libopus.*output\.webm/);
+    assert(webm.blocked && webm.accessible);
+    assert.equal(webm.folder,mac);
+    assert.equal(webm.webmPicker,!mac);
+    if (mac) {
+        assert.match(webm.help,/Encode to folder/);
+        assert.doesNotMatch(webm.hint,/Record to B/);
+        assert.match(webm.hint,/Encode to folder.*WebM.*H\.264 MP4/);
+    } else assert.match(webm.hint,/FFmpeg.*output\.webm.*Load finished file into B.*playback/);
     const mxf=await readState({preset:8});
     console.log('MXF',mxf.hint);
     assert(mxf.blocked);
@@ -109,7 +122,7 @@ async function check(browser,mac,width) {
     assert.match(ts.hint,/output\.ts.*Scan B.*PID/);
     console.log('MPEG-TS',ts.hint);
     const initial=await readState({preset:0});
-    assert.doesNotMatch(initial.hint,/\.ts|fMP4|ProRes|MXF/);
+    assert.doesNotMatch(initial.hint,/\.ts|fMP4|ProRes|MXF|WebM|\.webm/);
     assert.deepEqual(errors,[]);
     await page.close();
     console.log('PASS preset, manual codec, segment, invalid setting, edited command and default reset');
@@ -119,7 +132,7 @@ async function check(browser,mac,width) {
         args:['--disable-background-networking','--disable-component-update','--no-first-run']});
     try {
         console.log('Chrome',browser.version());
-        await check(browser,false,390);
         await check(browser,true,1200);
+        await check(browser,false,390);
     } finally {await browser.close();}
 })().catch(error=>{console.error(error); process.exitCode=1;});
