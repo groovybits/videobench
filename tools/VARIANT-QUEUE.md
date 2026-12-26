@@ -12,7 +12,32 @@ Run this in the same environment as the worker. It needs no recording or queue.
 python3 -IB tools/variant-queue.py capabilities
 ```
 
-The JSON lists the pixel formats this FFmpeg build advertises for VideoBench recipes. For example, `yuv420p` means 8-bit 4:2:0 and `yuv422p10le` means 10-bit 4:2:2. An empty list means no shared formats. A `null` encoder or a `false` check means the probe could not confirm support. A successful command reports the inventory even if tools are missing. Check `aac` before requesting audio and `ffprobe` before any run. Use `tools/framealign-lab --config tools/framealign-lab.example.json --out run-01 --dry-run master.mp4` with your actual recipe and source to check the inputs.
+The `videobench.encoders.v1` inventory separates recipe limits under `encoders` from the local build’s compatible output formats under `video`. For example, `yuv420p` means 8-bit 4:2:0 and `yuv422p10le` means 10-bit 4:2:2. An empty list means no shared formats. A `null` encoder or a `false` check means the probe could not confirm support. Check `aac` before requesting audio and `ffprobe` before any run. The `muxers` section reports installed output formats. Batch jobs always write MP4. Use the delivery editor for other containers.
+
+Each encoder reports a test result. **passed** means FFmpeg encoded eight generated 640×360 pictures at 30 fps, 8-bit 4:2:0 and 1,200 kb/s, and FFprobe decoded all eight from the MP4 with the expected format and dimensions. **failed** means that check failed. **listed** means the build reports a compatible format but the test could not run. **unavailable** means no compatible format was found. The job checks the real file separately. Test the recipe and source with `tools/framealign-lab --config tools/framealign-lab.example.json --out run-01 --dry-run master.mp4`.
+
+| Encoder in a sweep | Accepted controls |
+| --- | --- |
+| `libx264`, `libx265` | Software H.264 and HEVC. Choose CRF or target bitrate, a speed preset and optional B-frame limit. |
+| `libsvtav1` | AV1 with CRF or target bitrate and 8- or 10-bit 4:2:0. The presets `veryfast`, `fast`, `medium` and `slow` request SVT presets 12, 10, 8 and 6. Omit `max_b_frames`. |
+| `h264_videotoolbox`, `hevc_videotoolbox`, `h264_nvenc`, `hevc_nvenc`, `h264_qsv`, `hevc_qsv` | Hardware MP4 with 8-bit 4:2:0. Set `preset` to `default` and specify `bitrate_kbps`. Omit CRF and B-frame limits. |
+
+AV1 and hardware profiles require even dimensions of at least 64 pixels per side. The worker tests the requested hardware before it reads the source for encoding. A failed test stops that path. Choose the listed software alternative explicitly and use a fresh queue. A driver, available session count or a source format can still affect the real encode. Confirm device playback independently. The HLS packager below requires H.264.
+
+To compare two software encoders at the same requested video bitrate, save this recipe and run the commands below with it.
+
+```json
+{
+  "schema": "videobench.sweep.v1",
+  "seconds": 8,
+  "variants": [
+    {"codec": "libx264", "preset": "fast", "bitrate_kbps": 2000},
+    {"codec": "libsvtav1", "preset": "fast", "bitrate_kbps": 2000}
+  ]
+}
+```
+
+Only typed settings are accepted. Recipes containing command lines, raw arguments, output paths or other unknown fields are rejected before encoding.
 
 ## Run locally
 

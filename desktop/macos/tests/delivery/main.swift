@@ -30,7 +30,8 @@ Encoders:
  A..... mp2            MPEG audio
  V..... /private/tool  diagnostic
 """
-let limited = try DeliveryEncode.Capabilities(listing: sample) { name in
+let formats = "  E  mp4  MP4\n  E  unlisted /private/path"
+let limited = try DeliveryEncode.Capabilities(listing: sample, formats: formats) { name in
     precondition(name == "libx264")
     return "Encoder libx264 [encoder]:\n    Supported pixel formats: yuv420p yuvj420p /private/path\n"
 }
@@ -41,13 +42,18 @@ let unsupportedPixels = try recipe(["audio":"none", "pixel":"yuv420p10le"])
 let missingVideo = try recipe(["audio":"none", "codec":"hevc"])
 precondition(limited.supports(silent) && !limited.supports(defaultRecipe) &&
              !limited.supports(unsupportedPixels) && !limited.supports(missingVideo))
-precondition((try? DeliveryEncode.Capabilities(listing: sample) { _ in "Encoder libx264rgb [RGB]:" }) == nil)
-precondition((try? DeliveryEncode.Capabilities(listing: "") { _ in "" }) == nil)
+let missingMuxer = try recipe(["audio":"none","container":"mov"])
+let missingText = try recipe(["audio":"none","captions":"text"])
+precondition(limited.muxers == ["mp4"] && !limited.supports(missingMuxer) && !limited.supports(missingText))
+precondition((try? DeliveryEncode.Capabilities(listing: sample, formats: formats) { _ in "Encoder libx264rgb [RGB]:" }) == nil)
+precondition((try? DeliveryEncode.Capabilities(listing: "", formats: formats) { _ in "" }) == nil)
+precondition((try? DeliveryEncode.Capabilities(listing: sample, formats: "") { _ in "" }) == nil)
 print("PASS exact delivery encoder and pixel-format matching, missing audio and malformed replies")
 
 let report = try DeliveryEncode.capabilities()
 let payload = try JSONSerialization.data(withJSONObject: report.payload)
-precondition(!String(decoding: payload, as: UTF8.self).contains("/") && report.payload.count == 2)
+precondition(!String(decoding: payload, as: UTF8.self).contains("/") && report.payload.count == 4)
+precondition(report.supports(missingText) && report.supports(missingMuxer))
 precondition(report.supports(defaultRecipe) && report.encoders.contains("pcm_s16le") &&
              report.pixelFormats["prores_ks"]?.contains("yuv422p10le") == true)
 print("PASS local delivery probe", report.encoders, report.pixelFormats)

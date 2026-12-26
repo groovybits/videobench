@@ -34,15 +34,15 @@ def emit(**values):
 
 
 def capabilities():
-    """Report recipe choices advertised here. Never read media or expose raw tool output."""
-    errors = (OSError, subprocess.SubprocessError, argparse.ArgumentTypeError, UnicodeError)
-    video = {}
-    for codec in avc.CODECS:
-        try:
-            formats = avc.formats_for(codec, timeout=1)
-            video[codec] = [fmt for fmt in avc.FORMATS if fmt in formats]
-        except errors:
-            video[codec] = None
+    """Distinguish listed formats from a successful local MP4 encode and readback."""
+    errors = (OSError, subprocess.SubprocessError, argparse.ArgumentTypeError, ValueError)
+    containers = ('mp4', 'mov', 'mxf', 'webm', 'mpegts', 'hls')
+    try:
+        listing = avc.run('ffmpeg', '-hide_banner', '-muxers', timeout=2).stdout
+        names = set(re.findall(rb'^\s*E\s+(\w+)\s+', listing, re.M))
+        muxers = {name: name.encode('ascii') in names for name in containers}
+    except errors:
+        muxers = dict.fromkeys(containers, False)
     try:
         avc.check_aac(timeout=1)
         aac = True
@@ -52,7 +52,26 @@ def capabilities():
         ffprobe = avc.run('ffprobe', '-version', timeout=1).stdout.startswith(b'ffprobe version ')
     except errors:
         ffprobe = False
-    return dict(video=video, aac=aac, ffprobe=ffprobe)
+    video, encoders = {}, {}
+    for codec in avc.CODECS:
+        try:
+            video[codec] = avc.supported_formats(codec, timeout=2)
+        except errors:
+            video[codec] = None
+        state = 'unavailable'
+        if video[codec]:
+            state = 'listed'
+            if ffprobe and muxers['mp4'] and 'yuv420p' in video[codec]:
+                try:
+                    avc.test_encoder(codec)
+                    state = 'passed'
+                except errors:
+                    state = 'failed'
+        encoders[codec] = dict(avc.profile(codec), test=state)
+    return dict(schema='videobench.encoders.v1', video=video, aac=aac, ffprobe=ffprobe,
+                muxers=muxers, encoders=encoders,
+                test=dict(container='mp4', width=640, height=360, fps=30, frames=8,
+                          pixel_format='yuv420p', bitrate_kbps=1200, audio=False))
 
 
 @contextmanager

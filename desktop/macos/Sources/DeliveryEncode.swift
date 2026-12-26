@@ -19,7 +19,7 @@ struct DeliveryEncode {
             case is PlaybackCopy.Failure: return "Could not prepare a verified AV1 playback copy. Check FFprobe and libx264, or use Encode to folder."
             case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
             case Failure.probe: return "Could not check FFmpeg on this Mac. Try the check again."
-            case Failure.encoder: return "This FFmpeg does not support the selected video encoder, pixel format or audio encoder."
+            case Failure.encoder: return "This FFmpeg cannot write the selected format, encoder, pixel format or text track."
             case Failure.master: return "Choose a local MP4 or MOV in A. For a TS, choose a program with a lossless copy."
             case Failure.settings: return "Check the delivery settings and selected format."
             case Failure.destination: return "Choose a writable local folder and check free space."
@@ -119,13 +119,25 @@ struct DeliveryEncode {
     final class Capabilities: Sendable {
         private static let video = ["libx264", "libx265", "mpeg2video", "libsvtav1", "libvpx-vp9", "prores_ks"]
         private static let audio = ["aac", "ac3", "mp2", "pcm_s16le", "libopus"]
+        private static let containers = ["mp4", "mov", "mxf", "webm", "mpegts", "hls"]
         private static let pixels = ["yuv420p", "yuv420p10le", "yuv422p", "yuv422p10le", "yuv444p", "yuv444p10le"]
         fileprivate let expires = DispatchTime.now() + .seconds(60)
         let encoders: [String]
+        let muxers: [String]
         let pixelFormats: [String:[String]]
-        var payload: [String:Any] { ["encoders":encoders, "pixelFormats":pixelFormats] }
+        var payload: [String:Any] {
+            ["schema":"videobench.delivery-capabilities.v1", "encoders":encoders,
+             "pixelFormats":pixelFormats, "muxers":muxers]
+        }
 
-        init(listing: String, help: (String) throws -> String) throws {
+        init(listing: String, formats: String, help: (String) throws -> String) throws {
+            let outputs = formats.split(separator: "\n").compactMap { line -> String? in
+                let words = line.split(maxSplits:2, whereSeparator: \.isWhitespace)
+                guard words.count == 3, words[0] == "E" else { return nil }
+                return String(words[1])
+            }
+            guard !outputs.isEmpty else { throw Failure.probe }
+            muxers = Self.containers.filter(outputs.contains)
             let lines = listing.split(separator: "\n")
             guard lines.first == "Encoders:", let start = lines.firstIndex(of: " ------"),
                   start + 1 < lines.count else { throw Failure.probe }
@@ -136,9 +148,10 @@ struct DeliveryEncode {
                       words[0].dropFirst().allSatisfy({ ".FSXBD".contains($0) }) else { continue }
                 let name = String(words[1])
                 if words[0].first == "V" && Self.video.contains(name) ||
-                    words[0].first == "A" && Self.audio.contains(name) { names.insert(name) }
+                    words[0].first == "A" && Self.audio.contains(name) ||
+                    words[0].first == "S" && name == "mov_text" { names.insert(name) }
             }
-            encoders = (Self.video + Self.audio).filter(names.contains)
+            encoders = (Self.video + Self.audio + ["mov_text"]).filter(names.contains)
             var formats = [String:[String]]()
             for name in Self.video where names.contains(name) {
                 let detail = try help(name)
@@ -158,8 +171,13 @@ struct DeliveryEncode {
                 guard let i = args.firstIndex(of: key), i + 1 < args.count else { return nil }
                 return args[i + 1]
             }
-            guard let encoder = option("-c:v"), let pixel = option("-pix_fmt"),
+            guard let muxer = option("-f"), muxers.contains(muxer),
+                  let encoder = option("-c:v"), let pixel = option("-pix_fmt"),
                   pixelFormats[encoder]?.contains(pixel) == true else { return false }
+            if muxer == "hls", !muxers.contains(option("-hls_segment_type") == "fmp4" ? "mp4" : "mpegts") {
+                return false
+            }
+            if let text = option("-c:s"), text != "mov_text" || !encoders.contains(text) { return false }
             if let audio = option("-c:a") { return Self.audio.contains(audio) && encoders.contains(audio) }
             return args.contains("-an")
         }
@@ -188,7 +206,8 @@ struct DeliveryEncode {
         recent.removeAllObjects()
         let deadline = DispatchTime.now() + .seconds(5)
         let listing = try inspect(tool, encoder: nil, until: deadline)
-        let result = try Capabilities(listing: listing) { encoder in
+        let formats = try inspect(tool, encoder: nil, muxers: true, until: deadline)
+        let result = try Capabilities(listing: listing, formats: formats) { encoder in
             try inspect(tool, encoder: encoder, until: deadline)
         }
         guard try identity(tool) == key else { throw Failure.probe }
@@ -197,10 +216,10 @@ struct DeliveryEncode {
     }
 
     // No input or output files, inherited environment or page-supplied
-    // arguments. Bound all seven possible queries by one deadline.
-    private static func inspect(_ tool: URL, encoder: String?, until deadline: DispatchTime) throws -> String {
+    // arguments. Bound all eight possible queries by one deadline.
+    private static func inspect(_ tool: URL, encoder: String?, muxers: Bool = false, until deadline: DispatchTime) throws -> String {
         guard DispatchTime.now() < deadline else { throw Failure.probe }
-        let query = encoder.map { ["-h", "encoder=" + $0] } ?? ["-encoders"]
+        let query = encoder.map { ["-h", "encoder=" + $0] } ?? [muxers ? "-muxers" : "-encoders"]
         let command = [tool.path, "-nostdin", "-hide_banner"] + query
         let output = Pipe(), fd = output.fileHandleForReading.fileDescriptor
         var actions: posix_spawn_file_actions_t?
