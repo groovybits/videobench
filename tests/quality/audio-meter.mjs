@@ -209,6 +209,11 @@ console.log('Audio meter passed precision, block boundaries, silence, peaks, cor
     await accept(track);
     await accept(endpoint(86348,1958500));
     await accept(endpoint(86039,1951400)); // 1951 ms, rounded down.
+    // The 86,039th sample ends at 1,950,997.732... us. A rounded
+    // 500 us difference would admit a gap exceeding the actual limit.
+    await accept(endpoint(86039,1951497));
+    await reject(endpoint(86039,1951498));
+    await reject({...endpoint(86039,1951497),wholeMovieEndUs:1951498});
     await reject(endpoint(86347));
     await reject(endpoint(86349));
     await reject(endpoint(86347.9));

@@ -105,7 +105,9 @@ export async function measurePackets(track,{start,duration,signal,progress},deco
     const onGrid=track.span%1000===0 && track.span*hz===available*1e6;
     const nearest=hz===44100 && Number.isSafeInteger(available) &&
         Math.abs(available*1000-endMs*hz)<500 &&
-        track.span===Math.round(available*1e6/hz) && latestUs-endMs*1000<=500;
+        track.span===Math.round(available*1e6/hz) && latestUs-endMs*1000<=500 &&
+        // Compare the actual sample end before rounding it to microseconds.
+        (latestUs-500)*hz<=available*1e6;
     if (start===0 && Number.isSafeInteger(endUs) && track.movieHz===1e6 && duration===track.videoSpan/1e6 &&
         Math.abs(endUs-track.videoSpan)<=2 && latestUs-track.span<=500 &&
         edit?.span===track.span && (onGrid || nearest) &&
