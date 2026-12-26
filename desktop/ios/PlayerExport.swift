@@ -13,13 +13,17 @@ final class PlayerExport {
     }
 
     static func accepts(_ name: String, mime: String?) -> Bool {
-        guard name.utf8.count <= 64, name.utf8.allSatisfy({ $0 < 128 }) else { return false }
+        // Graph exports add a 13-byte deck prefix and "-range.csv" to a metric of up to 60 bytes.
+        let rangeCSV = mime == "text/csv" && name.hasSuffix("-range.csv")
+        let limit = rangeCSV ? 83 : 64
+        guard name.utf8.count <= limit, name.utf8.allSatisfy({ $0 < 128 }) else { return false }
         func matches(_ pattern: String) -> Bool {
             name.range(of: pattern, options: .regularExpression) == name.startIndex..<name.endIndex
         }
         switch mime {
         case "text/csv":
             return matches(#"videobench-(pairs|signals|ratings|cadence|audio-[ab]|activity-[AB]|video-timing|av-drift|markers|edits)\.csv"#)
+                || matches(#"VideoBench-[AB]-[a-z0-9]+(?:-[a-z0-9]+)*-range\.csv"#)
                 || name == "framealign-vmaf.csv"
         case "application/json":
             return ["Tape.json", "tape-measurements.json", "quality.json", "settings.json",
