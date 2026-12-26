@@ -2789,3 +2789,27 @@ header nav a{white-space:nowrap}
 #ts-meter [role=tabpanel]:focus-visible{outline:1px solid var(--aqua);outline-offset:2px}
 #rate-change{font:550 .82rem/1.4 system-ui,sans-serif;padding:7px 8px;margin:9px 0;background:#daf1e6;border-left:3px solid #317563;color:#12382f}
 @media(pointer:coarse){.analysis-sections button,#ts-tabs button,#ts-stream{min-height:44px}#ts-stream{font-size:1rem}}
+
+/* Read the duration and the exact time side by side, even on a phone. */
+#graphs-view .gx-actions {display:flex;gap:8px;flex-wrap:wrap;padding:0 12px 8px}
+#graphs-view .gx-actions button {flex:1 1 145px;min-height:44px;white-space:normal;font-size:.86rem}
+#graphs-view #graphs-events:not([hidden]) {display:grid;gap:3px;padding:0 12px 8px}
+#graphs-view .gx-event {display:grid;grid-template-columns:4ch 13ch 1fr 9ch;gap:6px;align-items:center;text-align:left;padding:5px 8px;min-height:44px;background:#132832;border:1px solid #365461;border-radius:4px;color:#f1f8fa;font:500 .82rem/1.25 var(--mono)}
+#graphs-view .gx-event:is(:hover,:focus-visible) {background:#203c46;border-color:#85f1db}
+#graphs-view .gx-event b {color:#ffadc0}
+#graphs-view .gx-event span:last-child {text-align:right}
+#graphs-view .gx-bar {display:block;background:#304553;height:6px}
+#graphs-view .gx-bar i {display:block;min-width:2px;height:100%;background:#ff90ac}
+@media(max-width:420px){
+ #graphs-view .gx-event {grid-template-columns:4ch 1fr auto;font-size:.76rem}
+ #graphs-view .gx-bar {grid-row:2;grid-column:1/-1;height:3px}
+}
+#graphs-view.gx-focus > :is(.gx-review,#graphs-range,#graphs-help,.gx-controls:not(.gx-scrub)) {display:none}
+#graphs-view #graphs-focus[aria-pressed=true] {color:#0a262b;background:#92eed7}
+#graphs-view .gx-head #graphs-focus {margin-left:auto}
+#graphs-view .gx-head #graphs-clock {margin-right:auto}
+#graphs-view.gx-focus #graphs-plots {flex:1 0 auto}
+@media(max-width:420px){
+ #graphs-view .gx-head {gap:4px}
+ #graphs-view .gx-head button {font-size:.8rem;padding:5px 8px}
+}

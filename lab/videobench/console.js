@@ -1031,7 +1031,23 @@ function differenceTile(a,b) {
 
 // Build expanded plots only while the dialog is open. Each series retains
 // its own media clock. A and B can drift or jump at different picture numbers.
-export function mountGraphViewer({read,stop,seekTime,traces:measurements,alternatives}) {
+// Save the actual measurement times, retaining nulls and breaks in the trace.
+// Numeric columns never contain user-provided text or untrusted clip names.
+export function graphRangeRows(line,range) {
+    const {points,side}=line,{first,last,low,high}=range;
+    const number=value=>Number.isFinite(value)?value:'';
+    const rows=['deck,reading,time_us,value,bin_min,break_before,minimum_limit,maximum_limit,outside'];
+    for (let i=first;i<=last;i++) {
+        const {timeUs,value,min,gap}=points[i];
+        const outside=Number.isFinite(value)?Number((min??value)<low || value>high):'';
+        rows.push([side?'B':'A',i+1,number(timeUs),number(value),number(min),
+            Number(!!gap || i>first && !Number.isFinite(points[i-1].value)),
+            number(low),number(high),outside].join(','));
+    }
+    return rows;
+}
+
+export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurements,alternatives}) {
     const ui=name=>get('graphs-'+name);
     const open=ui('open'), dialog=ui('view'), host=ui('plots'), slider=ui('position');
     const metric=ui('metric'), second=ui('second'), clock=ui('clock'), help=ui('help');
@@ -1143,6 +1159,40 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements,alterna
         if (plots[1]?.line.variant) {
             plots[1].analysis={...graphRange(plots[1].line.points,first,last,valid?low:-Infinity,valid?high:Infinity),
                 first,last,limited,low,high};
+        }
+        const save=ui('export');
+        save.disabled=!valid || !n;
+        save.onclick=()=>{
+            if (save.disabled) return;
+            const metricName=line.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,60);
+            saveRows(graphRangeRows(line,plots[0].analysis),'VideoBench-'+letter(side)+'-'+metricName+'-range.csv');
+        };
+        const board=ui('events'),longest=ui('longest');
+        board.replaceChildren();
+        board.hidden=longest.hidden=!runs.length;
+        longest.onclick=null;
+        if (runs.length) {
+            const ranked=runs.map(({start,end})=>({start,end,us:points[end].timeUs-points[start].timeUs}))
+                .sort((a,b)=>b.us-a.us || a.start-b.start);
+            const largest=ranked[0];
+            longest.hidden=!largest.us;
+            longest.textContent='Longest · '+seconds(largest.us)+' ↗';
+            longest.onclick=()=>inspect(line,largest.start);
+            for (const row of ranked.slice(0,5)) {
+                const key=add(board,'button','gx-event');
+                key.type='button';
+                key.onclick=()=>inspect(line,row.start);
+                const sample=points[row.start];
+                const below=(sample.min??sample.value)<low;
+                const direction=below && sample.value>high?'Both':below?'Low':'High';
+                add(key,'b','',direction);
+                add(key,'span','',stamp(sample.timeUs));
+                const rail=add(key,'span','gx-bar');
+                rail.setAttribute('aria-hidden','true');
+                add(rail,'i').style.width=(largest.us?100*row.us/largest.us:0)+'%';
+                add(key,'span','',row.us?seconds(row.us):'Isolated');
+            }
+            if (runs.length>5) add(board,'small','','Showing the five longest. Inspect lists all '+runs.length+'.');
         }
         const all=first===0 && last===points.length-1;
         const coverage=n+'/'+(last-first+1)+' '+letter(side)+' readings'+
@@ -1498,8 +1548,18 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements,alterna
     ui('fit').onclick=()=>{zoom=1;draw();};
     ui('out').onclick=()=>{zoom=Math.max(1,zoom/2);draw();};
     ui('in').onclick=()=>{zoom=Math.min(64,zoom*2);draw();};
+    function plotMode(enabled) {
+        dialog.classList.toggle('gx-focus',enabled);
+        ui('focus').setAttribute('aria-pressed',String(enabled));
+        ui('focus').textContent=enabled?'Controls':'Plots only';
+        dialog.scrollTop=0;
+    }
+    ui('focus').onclick=()=>plotMode(!dialog.classList.contains('gx-focus'));
     ui('close').onclick=()=>dialog.close();
     dialog.onclose=()=>{
+        plotMode(false);
+        ui('export').onclick=ui('longest').onclick=null;
+        ui('events').replaceChildren();
         plots=[];series=[];comparisons=[];events=[];cues=[];selected=drag=variants=pairIds=null;
         host.replaceChildren();
         for (const thumb of thumbs) thumb.width=0;

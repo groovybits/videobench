@@ -981,7 +981,7 @@
   </p>
 </main>
 <dialog id="graphs-view" aria-labelledby="graphs-title">
-  <div class="gx-head"><h2 id="graphs-title">Graphs</h2><output id="graphs-clock"></output><button type="button" id="graphs-close" autofocus>Close</button></div>
+  <div class="gx-head"><h2 id="graphs-title">Graphs</h2><output id="graphs-clock"></output><button type="button" id="graphs-focus" aria-pressed="false">Plots only</button><button type="button" id="graphs-close" autofocus>Close</button></div>
   <div class="gx-controls">
     <label>Measurement<select id="graphs-metric"></select></label>
     <label>Compare with<select id="graphs-second"></select></label>
@@ -1006,6 +1006,11 @@
       <button id="graphs-reset" type="button">Reset</button>
     </div>
     <p id="graphs-review" role="status"></p>
+    <div class="gx-actions">
+      <button id="graphs-longest" type="button" hidden>Longest excursion</button>
+      <button id="graphs-export" type="button">Save range CSV ↓</button>
+    </div>
+    <div id="graphs-events" aria-label="Excursions by duration" role="group" hidden></div>
     <p>Limits include both endpoints. Time outside counts only consecutive readings beyond the same limit. Gaps and isolated readings add no duration. Percentiles use the nearest rank, with absolute peaks for waveform bins. Cut and flash cues come from the preview.</p>
   </details>
   <div id="graphs-plots"></div>

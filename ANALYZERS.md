@@ -275,3 +275,9 @@ See the [caption delivery checks](transport/CAPTION-DELIVERY.md) for examples of
 Choose a built-in local writer or local Ollama, enable **Auto-summary**, then expand **Report → What changed?**. The writer first summarizes the comparison. It then works through measured topics one at a time. Each note appears with its source reading. Closing the breakdown pauses pending explanations. Reopen it to continue, or ask a question to give that request priority.
 
 Topic notes use a fixed short prompt and the readings for that topic. The main summary still uses your selected writing instructions. Missing scores stay unavailable, and an unsuccessful reply leaves the readings intact. No automatic requests go to paired computers or external services. Live inputs and draft posts are excluded. Topic notes are temporary. **Save measurements** exports the readings alone.
+
+### Inspect a limit crossing
+
+Open **Graphs → Range & limits**, choose a metric, set the scene or in and out points, then enter one or both limits. Select a duration bar to jump to the start of a crossing. The five longest appear first. **Inspect** lists every crossing, including isolated readings. Only consecutive readings outside the same limit contribute time. Gaps break a run.
+
+**Plots only** gives both traces more space while keeping the time display and scrub controls. Use **Controls** to return to the same limits and position. **Save range CSV** exports the primary metric's selected rows, including gaps, source time in microseconds, one-based reading number, lower waveform sample, limits and out-of-range flag. An empty value means no reading. A measured zero stays zero.

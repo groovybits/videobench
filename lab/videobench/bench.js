@@ -3633,7 +3633,7 @@ const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSu
     match: (decks,signal) => compareWindows(decks,{a:0,b:0},signal,true),
     ready: () => !task && canScore(),
     pause: () => player.stop()});
-const viewer=mountGraphViewer({seekTime,stop:()=>player.stop(),read:()=>result,
+const viewer=mountGraphViewer({seekTime,saveRows,stop:()=>player.stop(),read:()=>result,
     alternatives:()=>{
         if (variants.length<2 || !comparisonSnapshot()) return;
         return {active:activeVariant,score:fileMeasurement(),slots:variants.map(({saved,file},slot)=>
