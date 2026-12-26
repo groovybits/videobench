@@ -29,6 +29,15 @@ For a distribution candidate only, start with a clean checkout of the reviewed m
 
 ## Check locally
 
+To inspect an existing, locally signed build without opening or replacing it, set `PLAYER_SHA` to the full commit used for that build. Run the following from the repository root or pass the absolute script path from a private folder. This command checks a temporary copy and removes it on exit. The app must carry the stamped player revision. Only the reviewed ZIP can enter the signing step.
+
+```sh
+python3 -IBu tools/developer-id.py --dry-run \
+  --app /Applications/VideoBench.app --commit "$PLAYER_SHA"
+```
+
+The app, receiver and SRT library each need both Apple silicon and Intel code. The check inspects the linked libraries in both slices and rejects dependencies on the builder's Homebrew installation. The [Mac feature requirements](../desktop/macos/README.md) still apply. Test optional workflows with Homebrew FFmpeg, FFprobe, Python, FrameAlign, FFmpeg PHAlign and the libvmaf model installed. The dry run leaves these external tools alone.
+
 Set `DIGEST` to the reviewed 64-character SHA-256 of the local package. Use a private working directory outside version control and sync folders. Set `TOOLS` to the absolute path of this checkout’s tools directory and `LOCAL_ZIP` to the verified locally built ZIP. Run
 
 ```sh
@@ -58,7 +67,7 @@ The first ZIP is temporary. After acceptance, the script retrieves the notary lo
 
 Only `VideoBench-macOS.zip` and `VideoBench-macOS.zip.sha256` inside the new `notary-…/checked/` folder are release candidates. Use the final ZIP's size and checksum. Keep `receipt.json`, `response.json` and `notary-log.json` private. Review the log for warnings even on acceptance. If any step fails, inspect the private receipts before retrying. Never use the local input or the submission ZIP as a substitute.
 
-In the checked folder run `shasum -a 256 -c VideoBench-macOS.zip.sha256`. Separately test a normal quarantined download and first launch on a clean Mac, then an upgrade with saved tapes. Check both Apple silicon and Intel, the minimum macOS, native file selection, receiver loading and representative comparison and export workflows. A local signature check alone cannot establish those results.
+In the checked folder run `shasum -a 256 -c VideoBench-macOS.zip.sha256`. Separately test a normal quarantined download and first launch on a clean Mac, then an upgrade with saved tapes. Check both Apple silicon and Intel, the minimum macOS, native file selection, camera and microphone permission prompts, receiver loading and representative comparison and export workflows. A local signature check alone cannot establish those results.
 
 
 ## Publish from one place

@@ -256,6 +256,42 @@ class Checks(unittest.TestCase):
                     with self.assertRaisesRegex(SystemExit, "VIDEOBENCH_REVISION"):
                         stage(args, Path(tmp))
 
+    def test_distribution_binary(self):
+        check = runpy.run_path(str(Path(__file__).with_name("developer-id.py")))["check_binary"]
+        executable = self.root / "VideoBench"
+        links = "\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n"
+        with patch("subprocess.check_output", side_effect=["x86_64 arm64\n", links]) as inspect:
+            check(executable)
+            self.assertEqual(inspect.call_args_list[0].args[0], ("/usr/bin/lipo", "-archs", executable))
+            self.assertEqual(inspect.call_args_list[1].args[0], ("/usr/bin/otool", "-arch", "all", "-L", executable))
+        with patch("subprocess.check_output", return_value="arm64\n"), self.assertRaisesRegex(SystemExit, "x86_64"):
+            check(executable)
+        with patch("subprocess.check_output", side_effect=["arm64 x86_64", links + "\t/opt/homebrew/lib/foo.dylib\n"]), \
+                self.assertRaisesRegex(SystemExit, "non-system"):
+            check(executable)
+
+    def test_distribution_local_app_is_diagnostic_only(self):
+        script = str(Path(__file__).with_name("developer-id.py"))
+        app = self.root / "VideoBench.app"
+        app.mkdir()
+        (app / "file").write_bytes(b"original")
+        copy_local = runpy.run_path(script)["copy_local"]
+        with TemporaryDirectory() as tmp:
+            copy = copy_local(app, Path(tmp))
+            (copy / "file").write_bytes(b"temporary")
+            self.assertEqual((app / "file").read_bytes(), b"original")
+        (app / "link").symlink_to(app / "file")
+        with TemporaryDirectory() as tmp, self.assertRaisesRegex(SystemExit, "Unexpected local"):
+            copy_local(app, Path(tmp))
+        for mode in ("--sign-and-submit", "--detect"):
+            argv = [script, mode, "--app", str(app), "--commit", "a" * 40]
+            with patch("sys.platform", "darwin"), patch("sys.argv", argv), patch.dict(os.environ), \
+                    patch("os.umask"), patch("subprocess.check_output") as inspect, patch("subprocess.run") as run:
+                with self.assertRaises(SystemExit):
+                    runpy.run_path(script, run_name="__main__")
+                inspect.assert_not_called()
+                run.assert_not_called()
+
     def test_signed_app(self):
         rows = ["Authority=Developer ID Application: Example", "TeamIdentifier=QWER123456", "source=Notarized Developer ID"]
         self.assertIn("matched", m.check_signature(self.root, "QWER123456", lambda *_: "\n".join(rows)))

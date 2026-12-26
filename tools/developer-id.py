@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -34,8 +35,8 @@ def require(ok, message):
         raise SystemExit(message)
 
 
-def read(*command):
-    return subprocess.check_output(command, text=True, stderr=subprocess.STDOUT,
+def read(*command, stderr=None):
+    return subprocess.check_output(command, text=True, stderr=stderr,
                                    stdin=subprocess.DEVNULL)
 
 
@@ -44,7 +45,7 @@ def run(*command):
 
 
 def check_tools():
-    missing = [name for name in ('codesign', 'security', 'lipo', 'ditto', 'xcrun', 'syspolicy_check')
+    missing = [name for name in ('codesign', 'security', 'lipo', 'otool', 'ditto', 'xcrun', 'syspolicy_check')
                if not os.access('/usr/bin/' + name, os.X_OK)]
     if 'xcrun' not in missing:
         for name in ('notarytool', 'stapler'):
@@ -64,6 +65,23 @@ def detect():
     print('Apple tools present. Valid Developer ID Application identities found', len(valid))
     print('Notary profile contents are never read by this script.')
     return valid
+
+
+def copy_local(source, directory):
+    # Diagnostics only. Copy file data and modes, leaving Finder metadata behind.
+    require(source.name == BUNDLE and source.is_dir() and not source.is_symlink(),
+            'Expected a local VideoBench.app directory.')
+    app = directory / BUNDLE
+    app.mkdir()
+    for path in sorted(source.rglob('*')):
+        dest = app / path.relative_to(source)
+        require(not path.is_symlink() and (path.is_dir() or path.is_file())
+                and not path.stat().st_mode & 0o7000, 'Unexpected local bundle object.')
+        if path.is_dir():
+            dest.mkdir()
+        else:
+            shutil.copy(path, dest)
+    return app
 
 
 def stage(args, directory):
@@ -95,6 +113,10 @@ def stage(args, directory):
     for directory in [app, *app.rglob('*')]:
         if directory.is_dir():
             directory.chmod(0o755)
+    return check_player(app, args.commit)
+
+
+def check_player(app, commit):
     resources = app / 'Contents/Resources'
     info = plistlib.loads((app/'Contents/Info.plist').read_bytes())
     version, build = info['CFBundleShortVersionString'], info['CFBundleVersion']
@@ -102,7 +124,7 @@ def stage(args, directory):
             and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version) and re.fullmatch(r'[0-9]+(\.[0-9]+){0,2}', build),
             'Unexpected application identity or version.')
     manifest = json.loads((resources/'release-manifest.json').read_bytes())
-    stamp = f'data-player-build="{version}+{args.commit[:8]}"'
+    stamp = f'data-player-build="{version}+{commit[:8]}"'
     require(stamp in (resources/'Web/lab/videobench/index.html').read_text() and
             version == manifest['upstreamUIVersion'], 'Wrong player stamp. Rebuild and package with '
             'VIDEOBENCH_REVISION set to the reviewed full commit.')
@@ -113,9 +135,23 @@ def stage(args, directory):
     require(records == manifest['files'] and manifest['upstreamRevision'] == 'sha256:' +
             sha256(json.dumps(records,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
             'Packaged assets differ from the manifest.')
-    print('Reviewed source', version, 'Mac build', build, 'player files', len(records),
+    print('Player', version, 'Mac build', build, 'player files', len(records),
           'minimum macOS', info['LSMinimumSystemVersion'])
     return app, 'VideoBench-macOS'
+
+
+def check_binary(binary):
+    # Xcode 27 treats a second -verify_arch argument as an extra input file.
+    arches = read('/usr/bin/lipo', '-archs', binary).split()
+    require(sorted(arches) == sorted(ARCHES), f'Expected arm64 and x86_64 in {binary.name}.')
+    # External tools are optional subprocesses. No bundled Mach-O may depend
+    # on a Homebrew library or the build machine's local paths.
+    listing = read('/usr/bin/otool', '-arch', 'all', '-L', binary)
+    links = [line.strip().split(' (compatibility version')[0]
+             for line in listing.splitlines() if line.startswith('\t')]
+    require(links and all(link.startswith(('/System/Library/', '/usr/lib/')) or
+                          (binary.name == 'libgvbavformat.dylib' and link == '@rpath/' + binary.name)
+                          for link in links), f'Review non-system dependencies in {binary.name}.')
 
 
 def verify(app, team=None):
@@ -125,7 +161,7 @@ def verify(app, team=None):
     require({p.relative_to(app).as_posix() for p in entries if p.is_file() and p.stat().st_mode & 0o111}
             == EXECUTABLES, 'Review new executable code before signing.')
     for item in EXECUTABLES:
-        run('/usr/bin/lipo', app/item, '-verify_arch', *ARCHES)
+        check_binary(app/item)
     for name, identifier in [*NESTED.items(), ('', IDENTIFIER)]:
         target = app/name
         run('/usr/bin/codesign', '--verify', '--strict', '--all-architectures', *([] if name else ['--deep']), target)
@@ -133,7 +169,7 @@ def verify(app, team=None):
             claims = subprocess.check_output(['/usr/bin/codesign', '-d', '--arch', arch, '--entitlements', '-', target],
                                               stderr=subprocess.DEVNULL)
             require(not claims or not plistlib.loads(claims), 'Review changed entitlements before release.')
-            details = read('/usr/bin/codesign', '-d', '--arch', arch, '-vvv', target)
+            details = read('/usr/bin/codesign', '-d', '--arch', arch, '-vvv', target, stderr=subprocess.STDOUT)
             if team is None:
                 require('Signature=adhoc' in details, 'Expected original local build as input.')
             else:
@@ -226,6 +262,7 @@ def main():
     mode.add_argument('--dry-run',action='store_true',help='Default. Verify the local archive without signing or uploading.')
     mode.add_argument('--sign-and-submit',action='store_true',help='Sign a private copy and submit to Apple for notarization.')
     parser.add_argument('zip',nargs='?',type=Path)
+    parser.add_argument('--app',type=Path,help='Offline checks only. Inspect a temporary copy of a stamped local VideoBench.app.')
     parser.add_argument('--sha256',help='Reviewed SHA-256 of the original local ZIP.')
     parser.add_argument('--commit',help='Full reviewed player commit.')
     parser.add_argument('--identity-sha1',help='Public fingerprint of an existing Developer ID Application identity.')
@@ -235,33 +272,47 @@ def main():
     os.umask(0o077)
     os.environ['PATH'] = '/usr/bin:/bin:/usr/sbin:/sbin'
     if args.check_tools:
-        require(not any((args.zip, args.commit, args.sha256, args.identity_sha1, args.notary_profile)),
+        require(not any((args.zip, args.app, args.commit, args.sha256, args.identity_sha1, args.notary_profile)),
                 'Use --check-tools by itself.')
         check_tools()
         print('Mac distribution tools found. No identity, notary profile or package checked.')
         return
-    os.environ['TMPDIR'] = str(HERE)
     if args.detect:
+        require(not any((args.zip, args.app, args.commit, args.sha256, args.identity_sha1, args.notary_profile)),
+                'Use --detect by itself.')
         detect()
         return
     require(args.sign_and_submit or not (args.notary_profile or args.identity_sha1),
             'Signing options require --sign-and-submit.')
-    require(args.zip and re.fullmatch('[0-9a-f]{64}',args.sha256 or '') and
-            re.fullmatch('[0-9a-f]{40}',args.commit or ''), 'Supply the reviewed ZIP, --sha256 and --commit.')
+    require(re.fullmatch('[0-9a-f]{40}',args.commit or ''), 'Supply the full reviewed --commit.')
+    if args.app:
+        require(not args.sign_and_submit and not args.zip and not args.sha256,
+                '--app is for dry runs only. Sign from the reviewed ZIP.')
+        require(not HERE.is_relative_to(args.app.resolve()), 'Run from outside the input application.')
+    else:
+        require(args.zip and re.fullmatch('[0-9a-f]{64}',args.sha256 or ''),
+                'Supply the reviewed ZIP and --sha256.')
     if args.sign_and_submit:
-        identities = detect()
         require(os.geteuid() != 0, 'Run in the signing account without sudo.')
         args.identity_sha1 = (args.identity_sha1 or '').upper()
-        require(args.identity_sha1 in identities, 'Select an existing valid Developer ID Application certificate fingerprint.')
+        require(re.fullmatch('[A-F0-9]{40}', args.identity_sha1), 'Supply the Developer ID Application fingerprint.')
         require(args.notary_profile and not args.notary_profile.startswith('-') and args.notary_profile.isprintable(),
                 'Supply an existing --notary-profile label.')
     with tempfile.TemporaryDirectory(prefix='private-sign-', dir=HERE) as tmp:
-        app, name = stage(args, Path(tmp))
+        # The developer tools can write an xcrun cache here even in a dry run.
+        os.environ['TMPDIR'] = tmp
+        if args.app:
+            app, name = check_player(copy_local(args.app, Path(tmp)), args.commit)
+        else:
+            app, name = stage(args, Path(tmp))
         original = verify(app)
         print('Verified local bundle and both architectures. Ad hoc input is private only.')
+        print('Optional features use separate Homebrew tools. No external executables were bundled or tested.')
         if not args.sign_and_submit:
-            print('Dry run complete. No signing, upload, Keychain edits or release archive.')
+            print('Dry run complete. No signing, upload, Keychain lookup or release archive.')
             return
+        identities = detect()
+        require(args.identity_sha1 in identities, 'Select an existing valid Developer ID Application certificate fingerprint.')
         sign_and_submit(args, app, name, original, identities[args.identity_sha1])
 
 
