@@ -7410,32 +7410,73 @@ function nativeDeliveryMovies(f,settings) {
         throw Error('Missing or mismatched AV1 delivery. B is unchanged.');
     return {movie,original:read(f.original)};
 }
-async function verifyDeliveryPicture(file,signal) {
-    if (!(file instanceof File) || !file.size) throw Error('Choose a nonempty output movie.');
+async function openDeliveryPicture(file,signal,track,timeout) {
     check(signal);
-    const video=document.createElement('video'), url=URL.createObjectURL(file);
+    // Use the same local Blob path as source playback. WebKit can defer
+    // picture data for a detached, paused video even after reading its metadata.
+    const video=document.createElement('video'), url=URL.createObjectURL(file.slice(0,file.size,file.type));
     let timer, abort;
     try {
-        video.muted=video.playsInline=true;
+        video.defaultMuted=video.muted=video.playsInline=true;
+        video.disableRemotePlayback=video.disablePictureInPicture=true;
+        video.setAttribute('aria-hidden','true');
+        video.width=video.height=1;
+        video.style.position='fixed';
+        video.style.pointerEvents='none';
+        video.style.top='50%';
         video.preload='auto';
+        $('encoder-view').append(video);
         await new Promise((resolve,reject)=>{
-            const failed=()=>reject(Error('The player could not decode this output. B is unchanged. Try H.264 MP4.'));
-            video.onloadeddata=()=>video.videoWidth>0 && video.videoHeight>0 && Number.isFinite(video.duration) && video.duration>0?resolve():failed();
-            video.onerror=failed;
-            timer=setTimeout(failed,15000);
+            const ready=()=>{
+                if (video.error || video.readyState<2 || !video.videoWidth || !video.videoHeight ||
+                    !Number.isFinite(video.duration) || video.duration<=0) return;
+                if (track && (track.width!==video.videoWidth || track.height!==video.videoHeight))
+                    return reject(Error('The decoded picture size differs from the recording. B is unchanged.'));
+                resolve();
+            };
+            video.onloadeddata=video.oncanplay=video.onplaying=video.ondurationchange=video.onresize=ready;
+            video.onerror=()=>reject(Error('The player could not decode this output.'+
+                (video.error?.code?' Media error '+video.error.code+'.':'')+' B is unchanged.'+
+                (track?' Try a shorter clip or a smaller picture size.':' Try H.264 MP4.')));
+            timer=setTimeout(()=>reject(Error('Timed out waiting for the first picture. B is unchanged. Keep the player in front and retry.')),timeout);
             abort=()=>reject(signal.reason);
             signal.addEventListener('abort',abort,{once:true});
             video.src=url;
-            video.load();
+            // Muted inline playback requests a frame on devices that ignore
+            // preload. If autoplay is denied, a normal preload can still pass.
+            video.play().then(ready,()=>{});
         });
     } finally {
         clearTimeout(timer);
         signal.removeEventListener('abort',abort);
-        video.onloadeddata=video.onerror=null;
+        video.onloadeddata=video.oncanplay=video.onplaying=video.ondurationchange=video.onresize=video.onerror=null;
+        video.pause();
         video.removeAttribute('src');
         video.load();
+        video.remove();
         URL.revokeObjectURL(url);
     }
+}
+
+async function verifyDeliveryPicture(file,signal,track,retrying) {
+    if (!(file instanceof File) || !file.size) throw Error('Choose a nonempty output movie.');
+    try {
+        await openDeliveryPicture(file,signal,track,track?6000:15000);
+    } catch (error) {
+        check(signal);
+        // Only our verified, size-limited MP4/MOV writer produces a File
+        // assembled from many sample buffers. Retry the identical bytes as
+        // one buffer and use that very File for playback, saving and analysis.
+        if (!track || file.size!==track.bytes || file.size>64*1024*1024) throw error;
+        retrying();
+        const bytes=await file.arrayBuffer().catch(()=>null);
+        check(signal);
+        if (bytes?.byteLength!==file.size) throw Error('Could not reopen the recording. B is unchanged.');
+        file=new File([bytes],file.name,{type:file.type,lastModified:file.lastModified});
+        await openDeliveryPicture(file,signal,track,9000);
+    }
+    check(signal);
+    return file;
 }
 
 // The delivery editor and the Mac runner both use the same, typed FFmpeg plan.
@@ -8283,6 +8324,22 @@ function mountEncoderEditor(selectDeckFiles) {
             captionReadback(source,output.length?output:null,whole)
         ];
     }
+    function recordingWindow(trim,recorded=false) {
+        const seconds=n=>Number(n.toFixed(3))+' s';
+        const count=n=>n.toLocaleString('en-US');
+        const part=seconds(trim.seconds)+' ('+count(trim.frames)+' of '+count(trim.sourceFrames)+' frames)';
+        return (recorded?'B contains the first '+part+'.':'Only the first '+part+' will be recorded to B.')+
+            ' The full '+seconds(trim.sourceSeconds)+' original stays on A.';
+    }
+    function showRecordingWindow(trim) {
+        if (!trim) return;
+        // Use the same interval for comparison so the rest of A isn't reported as a gap.
+        $('span').value=String(Math.max(1,Math.floor(trim.seconds*1000))/1000);
+        const receipt=node('p');
+        receipt.id='record-trim';
+        receipt.textContent=recordingWindow(trim,true);
+        done.prepend(receipt);
+    }
     function browserReadback(track,options,keepAAC,source) {
         const profile=value=>value==='auto'?'Automatic':value[0].toUpperCase()+value.slice(1);
         return [
@@ -8301,7 +8358,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     track.audioPackets+' packet times and edits match · '+track.audioStartMs.toFixed(2)+'–'+
                     track.audioEndMs.toFixed(2)+' ms':'No audio track'},
             // The browser writer verifies the absence of separate text tracks.
-            captionReadback(source,[],true)
+            captionReadback(source,[],!track.trim)
         ];
     }
     const compare=button('Analyze'), quality=button('Run VMAF');
@@ -8464,7 +8521,8 @@ function mountEncoderEditor(selectDeckFiles) {
                 }
                 guard();
                 if (!file) meter.show('loading','Checking the first picture…');
-                await verifyDeliveryPicture(movie,control.signal);
+                movie=await verifyDeliveryPicture(movie,control.signal,browserTrack,
+                    ()=>meter.show('loading','Retrying playback of the verified copy…'));
                 guard();
                 const inputTracks=selectedTS()?[]:await trackBitrates(master,control.signal,'export');
                 const rows=browserTrack?browserReadback(browserTrack,spec,spec.copyAudio,inputTracks):
@@ -8489,8 +8547,9 @@ function mountEncoderEditor(selectDeckFiles) {
                 $('start-a').value=String((desktop || file) && settings.trimStart || 0);
                 $('start-b').value='0';
                 $('span').value=(desktop || file) && Number(settings.trimLength)>0 ? String(settings.trimLength):'';
-                sync();
                 done.replaceChildren(handoff,back,compare,quality);
+                showRecordingWindow(browserTrack?.trim);
+                sync();
                 if (!file) {
                     const save=button(receipt?'Save review MP4':settings.codec==='av1'?'Save AV1 MP4':'Save '+(movie.type==='video/quicktime'?'MOV':'MP4'));
                     save.onclick=()=>saveCopy(original || movie);
@@ -8636,7 +8695,8 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     function checkPlan(plans,advanced=false) {
         const file=localFiles.a;
-        const show=(state,text,settings=false)=>{
+        const show=(state,text,settings=false,trim=false)=>{
+            preflight.toggleAttribute('data-trim',trim);
             preflight.hidden=!text;
             preflight.dataset.state=state;
             if (preflight.textContent!==text) preflight.textContent=text;
@@ -8675,7 +8735,12 @@ function mountEncoderEditor(selectDeckFiles) {
                     else finish('ready','Local source selected. FFmpeg checks decoding during recording.');
                 } else {
                     checkingOutput=true;
-                    finish('ready',await result.module.checkRecordingEncoder(result.input,plans,control.signal));
+                    const support=await result.module.checkRecordingEncoder(result.input,plans,control.signal);
+                    const {trim}=result.input;
+                    current.trim=!!trim;
+                    const large=trim && plans.some(p=>p.bitrate_kbps*1000*trim.seconds/8>64*1024*1024);
+                    finish('ready',trim?recordingWindow(trim)+(large?
+                        ' At this rate the copy may exceed 64 MiB. Choose a lower bitrate to keep this length.':''):support);
                 }
             }).catch(error=>{
                 if (error instanceof RangeError) finish('blocked',error.message,checkingOutput);
@@ -8686,7 +8751,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const {state,text}=deliveryEditor.macStatus(plans);
             return show(state,text);
         }
-        return show(probe.state,probe.text,probe.settings);
+        return show(probe.state,probe.text,probe.settings,probe.trim);
     }
     function refresh() {
         source.lastChild.textContent=local() ? localFiles.a.name : 'Choose reference video';
@@ -8834,7 +8899,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 'Audio copy requires one continuous AAC-LC track in sync with this video. '+(pro?'':'Otherwise you get a video-only copy. ')+
                 'Progressive video up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
             web()?(twoRates?'B1 uses the lower rate. Save both copies in TapeDeck. ':'')+
-                'MOV or MP4 · H.264, HEVC base layer or ProRes 422. Use BT.709 SDR or limited BT.2020 HLG. Auto rotates phone video and can step down to 720p. Up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
+                'MOV or MP4 · H.264, HEVC base layer or ProRes 422. Auto rotates phone video and can step down to 720p. Long movies record from the start, up to 2 min or 3,600 frames, whichever comes first. Input up to 256 MiB. Each copy can use up to 64 MiB.':
             'Your reference stays in A. '+(count>1?'Switch between copies in B.':'The copy loads into B.')+' Up to 48 MiB of output.';
     }
     function setProfile(i) {
@@ -8988,6 +9053,7 @@ function mountEncoderEditor(selectDeckFiles) {
     async function encode() {
         if (job || task || planLabel || options.open || !local() || (proposal ? !runnable() : plan.checked)) return;
         const ref=localFiles.a, control=new AbortController(), signal=control.signal;
+        const previousB=deckId.b;
         const transport=selectedTS() && recordings.a.selection;
         if(replay && (ref!==replay.a||localFiles.b!==replay.b)) {
             meter.reset('The decks changed. Reopen the saved pair before encoding.');
@@ -9072,18 +9138,21 @@ function mountEncoderEditor(selectDeckFiles) {
                         meter.show(stage,details,null,i+1,count);
                     });
                     if (!verified[i]) throw Error('Unable to verify the encoded movie. B is unchanged.');
-                    await verifyDeliveryPicture(copy,signal);
+                    const playable=await verifyDeliveryPicture(copy,signal,verified[i],
+                        ()=>meter.show('loading','Retrying playback of the verified copy…',null,i+1,count));
                     if (!currentRun()) return;
                     verified[i].elapsedMs=Math.round(performance.now()-started);
                     verified[i].copiedAudio=sound[i]?.status==='copied';
                     checks.push(outputCheck(browserReadback(verified[i],config.variants[i],keepAAC,inputTracks),
                         'B'+(i+1)+' · Browser'));
-                    outputs.push(copy);
+                    outputs.push(playable);
                 }
             }
             if (!currentRun()) return;
+            if (deckId.b!==previousB || (replay && localFiles.b!==replay.b))
+                throw Error('B changed. Your new selection was kept.');
+            if (task) throw Error('Another analysis started. B is unchanged.');
             for (const file of outputs) localEncodes.set(file,deckId.a);
-            if(replay && localFiles.b!==replay.b) throw Error('B changed. Your new selection was kept.');
             selectDeckFiles('b',outputs);
             changedDeck=true;
             // The modal covers the B selector. Give each output its own save
@@ -9106,6 +9175,7 @@ function mountEncoderEditor(selectDeckFiles) {
             $('start-a').value=String(config.start_seconds || 0);
             $('start-b').value='0';
             $('span').value=config.seconds==='end'?'':String(config.seconds);
+            showRecordingWindow(verified[0]?.trim);
             sync();
             done.hidden=false;
             advanced.open=false;
