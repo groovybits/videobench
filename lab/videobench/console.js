@@ -58,6 +58,8 @@ function selectBay() {
     }
     // Preserve existing deep links even when their panel starts collapsed.
     function reveal(hash) {
+        // The player opens Test Signals on startup. #signals-panel still opens Tools.
+        if (hash === '#signals') return;
         // Preserve bookmarked links from the earlier combined page.
         const legacy = /^#(?:bay-|tab-)?(quality|signals|filters|setup|settings|limits-details|method)(?:-panel)?$/.exec(hash);
         if (legacy) {
