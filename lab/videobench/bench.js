@@ -2023,6 +2023,10 @@ const pairedService=mountPairedService($,nativeNoteKey);
 const browserModel=mountBrowserModel($,nativeNoteKey);
 $('model-routes').hidden=!!(pairedService || localService);
 const nativeWriter=!!(desktop || nativeNotes);
+let appleReady=false;
+function appleBlocked() {
+    return nativeWriter && !appleReady && $('gi-model').value==='local';
+}
 // A browser cannot probe the system Writing Tools menu. Show its text
 // handoff on Apple platforms, independently of native model availability.
 const browserWriter=typeof globalThis.LanguageModel?.availability==='function' &&
@@ -2033,7 +2037,6 @@ const appleWeb=!nativeWriter && (appleMobile || /Mac/.test(navigator.platform));
 if (appleWeb) {
     const menu=$('gi-model');
     const tools=new Option('Apple Intelligence · Writing Tools','writing-tools');
-    tools.label='Apple Intelligence';
     menu.add(tools,1);
     if (appleMobile && !browserWriter && menu.value==='standard') menu.value='writing-tools';
 }
@@ -2151,7 +2154,7 @@ async function writeReport(question,evidence,event,signal,section=false) {
     // A paired computer must never receive an automatic summary request.
     if (mode==='paired-text') return event ? pairedService?.answer(question,facts,event,signal,style,instructions) : null;
     if (mode==='ollama') return localService?.answer(question,facts,event,signal,style,instructions,settings);
-    if (mode!=='local') return null;
+    if (mode!=='local' || appleBlocked()) return null;
     return desktop || nativeNotes?appleAnswer(question,facts,signal,style,instructions):browserAnswer(question,facts,signal,style,instructions);
 }
 function playbackProxy(side) {
@@ -2591,7 +2594,7 @@ function renderReadings(data) {
 }
 function refreshWriterButton() {
     const key=$('report-writer');
-    key.hidden=$('gi-overview').hidden || !['local','ollama'].includes($('gi-model').value) ||
+    key.hidden=$('gi-overview').hidden || appleBlocked() || !['local','ollama'].includes($('gi-model').value) ||
         $('prompt-task').value===draftPost || hasLiveInput();
     key.disabled=!!extraRun || !!guideJob;
     key.textContent=autoWrite?.queue?'Stop explanations':autoWrite && !autoWrite.done?'Stop summary':
@@ -2666,7 +2669,7 @@ function updateOverview() {
     $('gi-facts').textContent=text;
     renderReadings(text?data:null);
     refreshWriterButton();
-    if (!text || !['ollama','local'].includes($('gi-model').value) ||
+    if (!text || appleBlocked() || !['ollama','local'].includes($('gi-model').value) ||
         !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();
     const facts=reportFacts(data);
     const sections=reportSections([...focusRows.values()]);
@@ -3093,12 +3096,13 @@ function updateComposer() {
     const canAsk=!search && mode!=='writing-tools' && !$('gi-review').hidden && !guideJob;
     $('gi-start').hidden=!canAsk || typed;
     questionContext(canAsk?field.value.trim():'');
-    button.textContent=guideJob?'Working…':search?'Find notes':typed?'Send':'Summarize';
+    button.textContent=guideJob?'Working…':appleBlocked()?'Model setup':search?'Find notes':typed?'Send':'Summarize';
     field.rows=Math.min(5,Math.max(2,field.value.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/36)),0)));
 }
 async function askReport(event) {
     const button=$('gi-read'), field=$('gsi-question');
     if (!event.isTrusted || guideJob || button.disabled || $('gi-model').value==='writing-tools') return;
+    if (appleBlocked()) { $('model-open').click(); return; }
     if(writerMode($('gi-model').value) && !promptPreferences()) {
         $('prompt-settings').open=true;
         updatePromptPreview();
@@ -3176,14 +3180,15 @@ function guideMode() {
     $('gi-chat').hidden=systemTools;
     focusVisibility();
     refreshWritingTools();
-    route.hidden=systemTools || writing || mode==='paired';
+    $('apple-check').hidden=!nativeWriter || appleReady || !['standard','local'].includes(mode);
+    route.hidden=systemTools || writing || mode==='paired' || !$('apple-check').hidden;
     if(!route.hidden) {
         route.textContent=mode==='tinybert'?'TinyBERT finds existing notes. Choose Measurements for a factual summary or open Models for a writer.':
             nativeWriter?'Answers use measured values only. Open Models to write with Apple Intelligence or Ollama.':
             appleWeb?'For a summary with Apple Intelligence, choose Writing Tools in the Model menu.':
             'Answers use measured values only. Open Models for a writing model.';
     }
-    $('gi-local-controls').hidden=$('prompt-settings').hidden=!writing;
+    $('gi-local-controls').hidden=$('prompt-settings').hidden=!writing || appleBlocked();
     $('gi-disclosure').hidden=!pairedText;
     updatePromptPreview();
     $('gi-auto-option').hidden=$('gi-auto-write').disabled=pairedText;
@@ -3416,7 +3421,11 @@ $('options-open').onclick=()=>{
     extraOptions.scrollTop=0;
 };
 $('options-close').onclick=()=>extraOptions.close();
-mountModelSetup($);
+mountModelSetup($,ready=>{
+    appleReady=ready;
+    guideMode();
+    refreshWriterButton();
+});
 // iOS can expose even hidden <option>s as grey rows. Each provider keeps
 // its own option and adds it back when it becomes available.
 for (const option of $('gi-model').querySelectorAll('option:disabled')) option.remove();

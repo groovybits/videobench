@@ -133,6 +133,10 @@ require('./local-player.cjs')(async page=>{
     assert.equal(await q('gi-model').inputValue(),'standard');
     await page.locator('#model-setup > summary').click();
     await status(/Apple Intelligence is off/);
+    const apple=q('gi-model').locator('option[value="local"]');
+    assert.match(await apple.textContent(),/Apple Intelligence.*Check setup/);
+    assert(!await apple.isDisabled());
+    assert.match(await q('apple-model-status').textContent(),/System Settings/);
     assert(await install.isHidden());
     await page.evaluate(()=>{nativeTest.status='available';});
     await check.click();

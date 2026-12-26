@@ -17,7 +17,7 @@ async function run() {
             once(server,'exit').then(()=>{throw Error('Local server failed to start');})
         ]);
         assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/videobench\/$/);
-        browser=await webkit.launch();
+        browser=await webkit.launch({executablePath:process.env.WEBKIT_PATH});
         const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
         const errors=[];
         page.setDefaultTimeout(10000);
@@ -34,6 +34,10 @@ async function run() {
             Object.defineProperty(window,'webkit',{value:{messageHandlers:{videoBenchNotes:{
                 async postMessage(message) {
                     test.calls.push(message);
+                    if (message.op==='modelAvailability') {
+                        if (test.state==='error') throw Error('Model check failed');
+                        if (test.state==='timeout') return new Promise(resolve=>{test.lateCheck=resolve;});
+                    }
                     if(message.op==='answerReport' && test.hold) {
                         test.hold=false;
                         return new Promise(resolve=>{test.finishLate=resolve;});
@@ -47,6 +51,10 @@ async function run() {
         const calls=()=>page.evaluate(()=>testPhone.calls);
         assert.deepEqual(await calls(),[{op:'modelAvailability'}]);
         assert.equal(await q('gi-model').inputValue(),'standard');
+        const apple=q('gi-model').locator('option[value="local"]');
+        assert.match(await apple.textContent(),/Apple Intelligence.*Check setup/);
+        assert(!await apple.isDisabled());
+        assert.match(await q('apple-idle').textContent(),/Apple Intelligence is off/);
         await page.locator('#model-setup > summary').click();
         await q('model-status').filter({hasText:/Apple Intelligence is off/}).waitFor();
         assert(await q('ollama-setup').isHidden());
@@ -121,6 +129,49 @@ async function run() {
         await q('gi-auto-write').uncheck();
         await q('tab-report').click();
         assert(await q('gi-written').isHidden());
+        // Keep the selected writer, answer and draft even after a loss of availability.
+        await q('tab-gsi').click();
+        await q('gsi-question').fill('Keep this draft');
+        const answerText=await q('gi-answer').textContent();
+        const baseline=(await calls()).length;
+        await page.evaluate(()=>{testPhone.state='disabled';});
+        await q('model-open').click();
+        await q('model-status').filter({hasText:/Apple Intelligence is off/}).waitFor();
+        await q('options-close').click();
+        assert.equal(await q('gi-model').inputValue(),'local');
+        assert.equal(await q('gi-read').textContent(),'Model setup');
+        assert(await q('apple-retry').isVisible());
+        await q('gi-read').click();
+        await q('options-view').waitFor();
+        await q('options-close').click();
+        for (const [state,pattern] of [['preparing',/preparing/],['unsupported',/iOS/],['ineligible',/not eligible/],
+            ['unavailable',/unavailable/],['error',/Could not check/],['timeout',/Could not check/]]) {
+            await page.evaluate(state=>{
+                testPhone.state=state;
+                if (state==='timeout') {
+                    const later=window.setTimeout;
+                    window.setTimeout=(fn,delay,...args)=>later(fn,delay===12000?40:delay,...args);
+                }
+            },state);
+            await q('apple-retry').click();
+            await page.waitForFunction(()=>!document.getElementById('apple-retry').disabled);
+            assert.match(await q('apple-model-status').innerText(),pattern);
+            assert.match(await apple.textContent(),/Apple Intelligence.*Check setup/);
+            assert(!await apple.isDisabled());
+            assert.equal(await q('gi-model').inputValue(),'local');
+        }
+        await page.evaluate(()=>{
+            testPhone.state='available';
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await q('apple-check').waitFor({state:'hidden'});
+        await page.evaluate(()=>testPhone.lateCheck('disabled'));
+        assert.equal(await apple.textContent(),'Apple Intelligence');
+        assert.equal(await q('gsi-question').inputValue(),'Keep this draft');
+        assert.equal(await q('gi-answer').textContent(),answerText);
+        assert.equal(await q('gi-read').textContent(),'Send');
+        assert((await calls()).slice(baseline).every(m=>m.op==='modelAvailability'));
+        console.log('PASS disabled, preparing, unsupported, ineligible, unavailable, rejected and timed-out Apple checks, explicit retry, late result and foreground recovery');
         await page.evaluate(()=>{window.name='available';});
         await page.reload();
         await page.waitForFunction(()=>document.getElementById('gi-model').value==='local');
