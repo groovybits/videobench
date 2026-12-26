@@ -21,7 +21,7 @@ These shortcuts open the web player. Keep your original files and use the same b
 
 [App Store status and official link when available](https://ensomnia.net/lab/#apple-store). Public release of **1.0.0 (51)** is pending. After release, the same mobile app is also intended for Apple silicon Macs running macOS 15 or later. For desktop features, [install the Mac disk image](#install-videobench-on-a-mac).
 
-Invited testers on iOS or iPadOS 18 or later can install TestFlight, open their invitation and choose **Accept → Install**. In TestFlight, check for **Perception Studio 1.1.0 (52)**. [Try a phone recording](desktop/ios/README.md#compare-a-recording).
+Invited testers on iOS or iPadOS 18 or later can install TestFlight, open their invitation and choose **Accept → Install**. Check the **Perception Studio** version and build number shown in TestFlight. If you see **1.2.0 (53)**, follow the [recording and saved tape checks](desktop/ios/README.md#test-120-53). [Try a phone recording](desktop/ios/README.md#compare-a-recording).
 
 ## Install VideoBench on a Mac
 

@@ -7,7 +7,7 @@
 ## Choose the right app
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
-* **iPhone and iPad** — Check [App Store status](https://ensomnia.net/lab/#apple-store). Public release is pending. [TestFlight 1.1.0 (52)](desktop/ios/README.md) requires an invitation. Use the web player without an invitation.
+* **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
 * **Mac** — The full app runs on macOS 14 or later, on Intel or Apple silicon. Choose the disk image for live network inputs, camera controls and native tools. The mobile version planned for Apple silicon Macs on macOS 15 or later uses the iPhone and iPad features.
 
 [Device help](https://ensomnia.net/lab/support/#devices) · [Compare features](PLAYER.md#what-can-i-do-on-this-device) · [Try a workflow](https://ensomnia.net/lab/features/#use-cases)
