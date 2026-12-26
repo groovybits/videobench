@@ -7450,11 +7450,6 @@ function deliveryArgs(v, describe=false) {
   check([44100,48000,96000].indexOf(s.audioHz) >= 0 && [1,2,6].indexOf(s.channels) >= 0, "Choose a listed audio rate and channel count.");
   if (a !== "none") {
     if (a === "opus" || f === "mxf") check(s.audioHz === 48000, "Use 48 kHz audio for Opus or MXF.");
-    if ((hls || f === "ts") && a === "aac" && s.channels === 1) {
-      // FFmpeg limits mono AAC to 6144 bits per 1024 samples, even on success.
-      const limit = Math.floor(6 * s.audioHz / 1000);
-      check(s.audioRate <= limit, "For mono AAC at " + s.audioHz + " Hz, choose " + limit + " kb/s or less.");
-    }
     if (a === "ac3" || a === "mp2") {
       check(s.audioHz !== 96000, "Choose 44.1 or 48 kHz for AC-3 or MP2.");
       check(has(a === "mp2" ? "32 48 56 64 80 96 112 128 160 192 224 256 320 384" :
@@ -7597,6 +7592,17 @@ function deliveryArgs(v, describe=false) {
       "-hls_flags","independent_segments","-hls_segment_type",x265 ? "fmp4" : "mpegts");
     if (x265) args.push("-hls_fmp4_init_filename","output-init.mp4");
     args.push("-hls_segment_filename",x265 ? "output-%05d.m4s" : "output-%05d.ts");
+  }
+  // Keep this last. Archived settings can be shown for correction only if
+  // every other check passed, including TS mux headroom at the requested rate.
+  if ((hls || f === "ts") && a === "aac" && s.channels === 1) {
+    // FFmpeg limits mono AAC to 6144 bits per 1024 samples, even on success.
+    const limit = Math.floor(6 * s.audioHz / 1000);
+    if (s.audioRate > limit) {
+      const error = new Error("For mono AAC at " + s.audioHz + " Hz, choose " + limit + " kb/s or less.");
+      error.code = "mono-aac-rate";
+      throw error;
+    }
   }
   args.push("-f",allowed.muxer,hls ? "output.m3u8" : "output." + f);
   return args;
@@ -8212,9 +8218,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         visible(fmt==='ts' && sound.value!=='none','audioPid');
         refreshSearch();
         const data={};
+        let correction;
         edited=false;
         feedback.textContent='';
         active=null;
+        controls.audioRate.removeAttribute('aria-invalid');
         try {
             for (const [key,input] of Object.entries(controls)) {
                 if (input.parentElement.hidden || input.closest('details').hidden) continue;
@@ -8244,8 +8252,14 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             command.value='';
             message.dataset.state='error';
             message.textContent=e.message;
+            if (e.code==='mono-aac-rate') {
+                panels.sound.open=true;
+                controls.audioRate.setAttribute('aria-invalid','true');
+                correction=data;
+            }
         }
         sync();
+        return correction;
     }
     // Updating the form is a separate action. Never record an approximation
     // or upload a clip when a requested format is unavailable on this deck.
@@ -8474,7 +8488,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             if (draft.version!==1 || !Number.isInteger(preset) || !presets[preset] ||
                 Object.keys(draft).length!==3 || Object.values(values).some(v=>typeof v!=='string'))
                 throw Error();
-            deliveryArgs(values);
+            let warning;
+            try { deliveryArgs(values); }
+            catch (e) {
+                if (e.code!=='mono-aac-rate') throw e;
+                warning=e.message;
+            }
             choose.selectedIndex=preset;
             const data={...defaults,...values};
             if (![...size.options].some(o=>o.value===data.size)) {
@@ -8482,11 +8501,14 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 data.size='custom';
             }
             for (const [key,input] of Object.entries(controls)) input.value=data[key];
-            build();
-            if (!active || Object.keys(values).length!==Object.keys(active).length ||
-                Object.entries(active).some(([k,v])=>v!==values[k])) throw Error();
+            // A draft awaiting correction must round-trip without becoming
+            // an active command, a new snapshot or an executable native job.
+            const correction=build();
+            const restored=warning?correction:active;
+            if (!restored || Object.keys(values).length!==Object.keys(restored).length ||
+                Object.entries(restored).some(([k,v])=>v!==values[k])) throw Error();
             visited=remember.checked=true;
-            return 'Delivery settings restored in Record → Advanced settings. Review before encoding.';
+            return 'Delivery settings restored in Record → Advanced settings. '+(warning || 'Review before encoding.');
         } catch {
             resetFields();
             return 'Delivery settings could not be restored. Check the preset before encoding.';
