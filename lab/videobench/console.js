@@ -2019,10 +2019,27 @@ async function isoDeckInfo(file,signal) {
             }
         }
         if (config.has('avcC')) {
-            const v=await read(one(config,'avcC'),7);
-            check(v.getUint8(0)===1);
+            const box=one(config,'avcC'), size=box.end-box.start;
+            const v=await read(box,size<=4096?size:7);
+            check(v.byteLength>=7 && v.getUint8(0)===1);
+            const profile=v.getUint8(1);
             row.profile=({66:'Baseline',77:'Main',88:'Extended',100:'High',110:'High 10',
-                122:'High 4:2:2',244:'High 4:4:4 Predictive'})[v.getUint8(1)];
+                122:'High 4:2:2',244:'High 4:4:4 Predictive'})[profile];
+            // Read only the explicit avcC extension on simple High-family
+            // deliveries. A profile name alone cannot establish sample depth.
+            if (![100,110,122,244].includes(profile) || v.byteLength<21 ||
+                v.getUint8(4)!==0xff || v.getUint8(5)!==0xe1) return;
+            const sps=v.getUint16(6), p=8+sps;
+            if (sps<4 || p+8>size || v.getUint8(8)!==0x67 || v.getUint8(9)!==profile ||
+                v.getUint8(p)!==1) return;
+            const pps=v.getUint16(p+1), ext=p+3+pps;
+            if (!pps || ext+4!==size || v.getUint8(p+3)!==0x68 || v.getUint8(ext+3)!==0) return;
+            const chroma=v.getUint8(ext), luma=v.getUint8(ext+1);
+            // Check the reserved bits and require equal luma and chroma depth.
+            const expectedChroma=profile===244?0xff:profile===122?0xfe:0xfd;
+            if (chroma!==expectedChroma || luma!==v.getUint8(ext+2) ||
+                !(luma===0xf8 || (profile!==100 && luma===0xfa))) return;
+            row.depth=8+(luma&7);
         } else if (config.has('hvcC')) {
             const v=await read(one(config,'hvcC'),23);
             check(v.getUint8(0)===1);
