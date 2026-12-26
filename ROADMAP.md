@@ -16,7 +16,7 @@ Public app updates group tested features into stable minor releases. Nightly bui
 
 | App milestone | Focus | Estimated effort |
 | --- | --- | --- |
-| **1.2.0** | Verify recording routes, stream details and reopening saved comparisons. Target build **53** for TestFlight. Test the direct Mac download separately from the Mac App Store draft. | 3–5 active engineering days |
+| **1.2.0** | Verify recording routes, stream details and reopening saved comparisons. Internal TestFlight **53** is active for iPhone, iPad and Mac. Check both audio tracks after a cold launch. Test the direct Mac download separately from the Mac App Store draft. | 3–5 active engineering days |
 | **1.3.0** | Link AI explanations to graph positions, units and score coverage. Keep the measurements usable when AI is unavailable. | 5–8 active engineering days |
 | **1.4.0** | Expand encoding options. Verify software and hardware presets against actual output, including Intel and NVIDIA where available. | 5–10 active engineering days |
 

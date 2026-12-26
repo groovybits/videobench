@@ -11,8 +11,8 @@ Compare a video with an encode or another recording. Find the same scene after a
 | Device | Start here |
 | --- | --- |
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
-| iPhone or iPad | Use the web app now. [TestFlight 1.1.0 (52)](desktop/ios/README.md) is invitation only on iOS and iPadOS 18 or later. The public [App Store release](https://ensomnia.net/lab/#apple-store) is pending. |
-| Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. |
+| iPhone or iPad | Use the web app now. [TestFlight 1.2.0 (53)](desktop/ios/README.md) is invitation only on iOS and iPadOS 18 or later. The public [App Store release](https://ensomnia.net/lab/#apple-store) is pending. |
+| Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
 | Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.1.0 suite locally](INSTALL.md#run-the-110-source-release). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
