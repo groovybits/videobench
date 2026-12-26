@@ -12,6 +12,8 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('tab-ratings').click();
     const grade=q('ratings').locator('.ratings-scale button').nth(3);
     await grade.click();
+    // The rating is stored asynchronously. Compare the settled receipt on both sides.
+    await q('ratings').filter({hasText:/Saved on this device/}).waitFor();
     const before=async()=>page.evaluate(()=>['name-a','name-b','count','report-rates','ratings'].map(id=>
         document.getElementById(id).textContent));
     const original=await before();
@@ -30,11 +32,14 @@ require('./local-player.cjs')(async(page,file)=>{
         });
         observer.observe(bar,{attributes:true,attributeFilter:['hidden','value']});
     });
+    await q('encoder-preflight[data-state=ready]').waitFor();
     await q('encoder-run').click();
+    await q('encoder-status').filter({hasText:/cancelled/i}).waitFor({timeout:30000});
     await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
     assert.match(await q('encoder-status').textContent(),/cancelled/i);
     assert.deepEqual(await before(),original);
     assert.equal(await q('second-bitrate').inputValue(),'750');
+    await q('encoder-preflight[data-state=ready]').waitFor();
     await q('encoder-run').click();
     await page.getByRole('button',{name:'Save both in TapeDeck…'}).waitFor({timeout:30000});
     assert.equal(await q('name-a').textContent(),original[0]);
