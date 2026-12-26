@@ -14,7 +14,7 @@ Open the readout below a loaded tape to inspect its stream details. For a fragme
 
 ### 1.4.0 · One combined release
 
-The 1.4.0 candidate combines the changes from 1.2 and 1.3. Reserve 1.4.x updates for fixes. The [downloads page](https://ensomnia.net/lab/downloads/) lists the versions currently available.
+Invited testers can install [1.4.0 (56)](CHANGELOG.md#perception-studio-140--internal-testflight) on iPhone, iPad and Mac. This candidate combines the changes from 1.2 and 1.3. Reserve 1.4.x updates for fixes. The [downloads page](https://ensomnia.net/lab/downloads/) lists the versions currently available.
 
 | Area | What to try | What to verify |
 | --- | --- | --- |

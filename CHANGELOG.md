@@ -1,5 +1,17 @@
 # Perception Studio changes
 
+## Perception Studio 1.4.0 · Internal TestFlight
+
+Invited testers can install build 56 on iPhone, iPad and Mac. See [Downloads](https://ensomnia.net/lab/downloads/) for the current public versions.
+
+- **Recording.** Follow REC progress with a screen reader, including when a recording stops or loads into a deck. On the Apple apps, share a completed MOV copy or export a selected graph range as CSV.
+- **Stream details.** Inspect sample rates on more QuickTime audio tracks and see H.264 bit depth when the file specifies it.
+- **Reports and graphs.** Jump from a peak to its audio waveform or from a transport warning to the affected part of the recording. Switch graphs on the same deck without losing your place. Zoom in to see how many readings fall inside the selected interval.
+- **Analysis.** Keep measured results visible when switching writers. On supported Apple devices, return from Settings to refresh Apple Intelligence availability.
+- **Delivery.** Check how to review an output before exporting an FFmpeg command. Advanced settings explain size and duration limits for HLS previews.
+
+**Reported issue.** Automatic VMAF may not restart after you replace the encode on deck B. If scoring stays idle, open **Analysis → VMAF** and start a new run for the current decks.
+
 ## VideoBench web player 1.1.1
 
 - Find **REC**, **PLAY**, analysis, **More** and the settings gear together below the decks. The keys stay in place when a tape loads.
