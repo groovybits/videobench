@@ -27,6 +27,29 @@ For a distribution candidate only, start with a clean checkout of the reviewed m
 )
 ```
 
+### Save the verified input
+
+Only after all three commands succeed, record the full source revision and the SHA-256 printed by `package-app.py` in the private release log. Set `DIGEST` from that reviewed record and `RELEASE_DIR` to an existing private directory outside the checkout and sync folders. From the same repository root, copy the verified ZIP and create both receipts together in a fresh folder.
+
+```sh
+(
+  set -eu
+  umask 077
+  : "${RELEASE_DIR:?}" "${PLAYER_SHA:?}" "${DIGEST:?}"
+  test "$(git rev-parse HEAD)" = "$PLAYER_SHA"
+  dest=$(mktemp -d "$RELEASE_DIR/mac-input.XXXXXXXX")
+  package=VideoBench-macOS.zip
+  cp "desktop/macos/build/$package" "$dest/$package"
+  cd "$dest"
+  printf '%s  %s\n' "$DIGEST" "$package" | shasum -a 256 -c -
+  printf '%s\n' "$PLAYER_SHA" > source-pin
+  printf '%s\n' "$PLAYER_SHA" "$DIGEST" > smoke-pass
+  printf 'Verified input %s/%s\n' "$PWD" "$package"
+)
+```
+
+Use the printed absolute path as `LOCAL_ZIP`. If verification stops, keep the prior verified folder and investigate the difference. Never relabel an existing archive with a newer commit. The public disk image will have its own checksum after stapling.
+
 ## Check locally
 
 To inspect an existing, locally signed build without opening or replacing it, set `PLAYER_SHA` to the full commit used for that build. Run the following from the repository root or pass the absolute script path from a private folder. This command checks a temporary copy and removes it on exit. The app must carry the stamped player revision. Only the reviewed ZIP can enter the signing step.
@@ -38,7 +61,7 @@ python3 -IBu tools/developer-id.py --dry-run \
 
 The app, receiver and SRT library each need both Apple silicon and Intel code. The check inspects the linked libraries in both slices and rejects dependencies on the builder's Homebrew installation. The [Mac feature requirements](../desktop/macos/README.md) still apply. Test optional workflows with Homebrew FFmpeg, FFprobe, Python, FrameAlign, FFmpeg PHAlign and the libvmaf model installed. The dry run leaves these external tools alone.
 
-Set `DIGEST` to the reviewed 64-character SHA-256 of the local package. Use a private working directory outside version control and sync folders. Set `TOOLS` to the absolute path of this checkout’s tools directory and `LOCAL_ZIP` to the verified locally built ZIP. Run
+From a private working directory, set `TOOLS` to the absolute path of the checkout’s tools directory. Use the source pin, reviewed digest and verified input above.
 
 ```sh
 python3 -IBu "$TOOLS/developer-id.py" --dry-run "$LOCAL_ZIP" \
@@ -93,7 +116,7 @@ With distribution authorization, submit this exact signed image once. Record its
 xcrun notarytool submit "$image" --keychain-profile "$NOTARY_PROFILE" --wait
 ```
 
-Continue only on **Accepted**. After stapling, verify the actual mounted payload. Run these checks in the same environment, in a subshell so the mount is released even if a check fails.
+Continue only on **Accepted**. After stapling, verify the actual mounted payload. Use an absolute path for `OUT`. Run these checks in the same environment, in a subshell so the mount is released even if a check fails.
 
 ```sh
 (
@@ -118,10 +141,14 @@ Continue only on **Accepted**. After stapling, verify the actual mounted payload
     esac
   done
   test "$(readlink "$mount/Applications")" = /Applications
+  cd "$OUT"
+  shasum -a 256 "$(basename "$image")" > "$(basename "$image").sha256"
 )
-(cd "$OUT" && shasum -a 256 "$(basename "$image")" > "$(basename "$image").sha256")
 ```
 
-## Publish from one place
+## Publish the Mac download
 
-Put the verified versioned DMG and its matching checksum on [Downloads](https://ensomnia.net/lab/downloads/#mac-download). Identify the embedded player revision, build, macOS requirements and final size. Leave the GitHub source ZIP and its checksums intact. Verify a fresh browser download against the private digest, mount read-only and repeat the signature, ticket and Gatekeeper checks. Test first launch and an upgrade with saved tapes on the intended hardware. Record any missing Intel, Apple silicon or minimum OS checks in the [release handoff](../RELEASE-CHECKLIST.md#handoff).
+1. After the local installation and upgrade checks pass, upload the verified, versioned DMG and its checksum together. Keep the previous installer and checksum available for rollback. Leave the GitHub source ZIP and its checksums intact.
+2. Download both new files in a fresh browser session. Check the DMG against the private digest, mount it read-only and repeat the signature, ticket and Gatekeeper checks.
+3. Point the [Labs homepage](https://ensomnia.net/lab/) and [Downloads](https://ensomnia.net/lab/downloads/#mac-download) at the same verified DMG in one website update. Link the adjacent `.dmg.sha256` on Downloads. Show the embedded player revision, build, macOS requirements and final size. Run the [release audit](RELEASE-SYNC.md#read-back-the-result) and check both download buttons. If verification fails, restore both pages to the previous link.
+4. Repeat the first launch and upgrade checks with the downloaded installer and a copy of a test library. Record any missing Intel, Apple silicon or minimum OS checks in the [release handoff](../RELEASE-CHECKLIST.md#handoff).
