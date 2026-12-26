@@ -1,20 +1,22 @@
-# Ensomnia Labs Perception Studio 1.1.0
+# Ensomnia Labs Perception Studio 1.4.0
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) and choose **Test Signals → Quick test card → Run reel**. Open **Report → What changed?** to inspect the missing picture. In **Graphs**, set a limit and select an event to see where it begins. **Plots only** expands the traces and **Save range CSV** keeps the selected readings.
+VideoBench 1.4.0 combines the recording, reporting and encoding updates in one source release. [Open the player](https://ensomnia.net/lab/videobench/) or check [Downloads](https://ensomnia.net/lab/downloads/) for the versions available on each platform. The hosted player, direct Mac installer and Apple apps have separate release schedules.
 
 ## Highlights
 
-- **1.0.12 · Camera and local tapes.** The Mac source build preserves variable frame timing, offers a verified copy for a specific camera color conflict and separates AV1 originals from playback copies. Find a recent save under **File → Recent Local Tapes**.
-- **1.0.13 · Frame matching.** Replay screening checks distant partial repeats. The [generated tests](https://github.com/groovybits/ffmpeg-phalign/blob/suite-v1.1.0/upstream/optional/ACCURACY.md) distinguish missed, incorrect and ambiguous pairs. Very short replays can still be ambiguous.
-- **1.0.14 · AI explanations.** Enable **Auto-summary** with a supported local writer. Open the breakdown for topic notes linked to the underlying readings. Close it to pause. The notes never change the scores.
-- **1.0.15 · Graphs.** Inspect the longest threshold crossings first. Disconnected samples and gaps add no duration.
-- **1.0.16 · Encoding.** Set transport and network identifiers, PMT PID, table version and repetition intervals. Check worker HEVC Main 10 support independently from 8-bit HEVC. TapeDeck preserves validated AV1 and hardware recipes.
-- **1.0.17 · Release checks.** Test long-running player cleanup, private sharing, local worker cancellation, saved measurement integrity and restoring reviews across versions.
+- **Recording.** Choose the source and destination decks for a single H.264 copy. Follow progress with a screen reader and inspect the stream details below a tape, including sample rates for more QuickTime audio tracks.
+- **Reports and graphs.** Follow a peak to its audio waveform or a transport warning to the affected interval. Switch graphs without losing your place. Zoom in to see how many readings the selected interval contains.
+- **Analysis.** Keep measurements visible while switching writers. On supported Apple devices, return from Settings to refresh Apple Intelligence availability.
+- **Encoding.** Review the output settings before exporting an FFmpeg command. Check the size and duration limits for HLS previews in Advanced settings.
 
-## Install and upgrade
+## Install or upgrade
 
-Use the [installation guide](https://github.com/groovybits/videobench/blob/suite-v1.1.0/INSTALL.md) for the source archive and Linux container. Keep an independent backup before upgrading. Older TapeDeck releases cannot read the new AV1 and hardware recipes. Keep a 1.1.0 reader to reopen those archives.
+Download [VideoBench-1.4.0.zip](https://github.com/groovybits/videobench/releases/download/suite-v1.4.0/VideoBench-1.4.0.zip), `suite.json`, `compose.registry.yaml` and `SHA256SUMS` from this release. Keep the four files together and verify the three downloads with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` before unpacking.
 
-The source release includes Mac and iOS projects. Check the [download page](https://ensomnia.net/lab/#downloads) for the exact available installer. App Store distribution follows its own review process.
+[Run from source](https://github.com/groovybits/videobench/blob/suite-v1.4.0/INSTALL.md#run-the-140-source-release) or use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v1.4.0/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:1.4.0`. The three companion projects keep their 1.1.0 versions and source revisions. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v1.4.0/suite.json) for the exact pins.
 
-The optional FFmpeg integration prototype still needs both inputs in memory. It is separate from the production filter build. Intel QSV and NVIDIA hardware need verification on equipped machines.
+Back up your tapes before upgrading. Keep the [1.1.0 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.1.0) until you can reopen saved work.
+
+## Known issue
+
+If automatic scoring stays idle after replacing the encode on deck B, open **Analysis → VMAF** and start a new run for the current decks.
