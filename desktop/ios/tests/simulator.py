@@ -12,8 +12,8 @@ import time
 from uuid import UUID
 
 IOS = Path(__file__).resolve().parents[1]
-PORTRAIT = {"iPhone": (1320, 2868), "iPad": (2064, 2752)}
-STORE_MODELS = {"iPhone": r"iphone1[67]promax", "iPad": r"ipadpro13inchm[45](?:8gb|12gb|16gb)?"}
+PORTRAIT = {"iPhone": (1206, 2622), "iPad": (2064, 2752)}
+STORE_MODELS = {"iPhone": r"iphone1[67]pro", "iPad": r"ipadpro13inchm[45](?:8gb|12gb|16gb)?"}
 
 
 def simctl(*args, timeout=60):
