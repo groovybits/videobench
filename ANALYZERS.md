@@ -8,6 +8,10 @@ In **Report → Inspect picture difference**, inspect the matched preview pair w
 
 ## Ask about a measurement
 
+Open **Report → What changed?**. Select the value to see the measurement or **Ask** to take it into **LLM AI 🧠**. The **Focus** menu keeps follow-up questions on that reading, including the selected program on a multiplex. Choose **Whole report** to clear the focus. Missing data stays visible. You can save the readings as JSON without including the conversation.
+
+When a local writer is available, use **Enable auto-summary** in Report to add a short interpretation. Use **Stop summary** while it is writing or turn off **Auto-summary** in LLM AI. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
+
 In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the question before sending. VideoBench shows relevant readings as you type. When a reading is missing, use the link to open that instrument. Asking a question leaves the analyzer switches unchanged.
 
 ## Set up your checks

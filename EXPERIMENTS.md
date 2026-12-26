@@ -115,11 +115,15 @@ Run `node --test tests/quality/edit-plan.mjs` for the [source clock checks](test
 
 ## Check an export
 
-**Beta 14.4 development** · Use **Report → Check export** after making two encodes together or reopening a paired tape. For picture evidence, compare both copies with A first. Choose wide (16∶9), vertical (9∶16) or square (1∶1). Optionally set a size limit and require audio or a separate caption track.
+Use **Report → Check export** after making two encodes together or reopening a paired tape. For picture evidence, compare both copies with A first. Choose wide (16∶9), vertical (9∶16) or square (1∶1). Optionally set a size limit and require audio or a separate caption track.
 
 Read the two cards side by side. A shape warning means the file needs different framing. Checking a box cannot crop or re-encode it. Track presence cannot establish audible sound, caption timing or burned-in text. Play the file to review those. Preview RGB error uses positions that both comparisons matched. Missing measurements stay unknown.
 
-**LLM AI 🧠 → Suggest a setting** uses local rules to identify the smallest eligible measured copy or suggest what to fix. Try a different bitrate under **Record** and measure again to confirm. Drafting adds that copy’s dimensions and size to your description. Each copy has its own text while this window is open.
+Under **Prefer**, choose the smallest file, lowest preview error or shortest encode time. **Suggest a setting** runs a local comparison. Both copies must cover the same reference previews without capture warnings. Ties stay visible. If a time is missing, repeat the test on the same device before comparing speed. RGB error measures preview differences only. Check full-file VMAF and compare blind before making your choice.
+
+In browser TapeDeck, check **Include the current readings** and **Save both encodes** to keep the goal, suggestion, measurements and a finished auto-summary with that revision. Expand **Notes at save time** to read them. The notes stay in this browser profile and are separate from exported reports, drafts and the current scores. This option resets after saving.
+
+ Try a different bitrate under **Record** and measure again to confirm. Drafting adds that copy’s dimensions and size to your description. Each copy has its own text while this window is open.
 
 Select B1 or B2 and review the file, text and target before checking approval. **Save video** saves those exact MP4 bytes. **Save review & text** creates a separate JSON file with the SHA-256 digest, measurements, warnings and text. Editing the choices or text clears approval. Closing discards the drafts. A local save remains available with warnings. No account is connected and nothing is posted.
 
