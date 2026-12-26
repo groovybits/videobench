@@ -1,8 +1,31 @@
 # Install Perception Studio
 
-**1.0.0** · Download the [VideoBench source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.0.0/VideoBench-1.0.0.zip) and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
+**[Open VideoBench](https://ensomnia.net/lab/videobench/)** and choose **Test Signals → Quick test card → Run reel**. Expect 23 matched pairs and one gap. Local comparisons run on your device.
 
-For a quick look, [open the player](https://ensomnia.net/lab/videobench/) and choose **Test Signals → Quick test card → Run reel**. Expect 23 matched pairs and one gap. Local clips stay on your device.
+| Where to run it | What to use |
+| --- | --- |
+| Browser, including Android and Windows | The hosted player is **1.0.4+488c57f3**. Use [the player guide](PLAYER.md) to compare your own clips. |
+| Mac | [Install the signed and notarized app](#install-videobench-on-a-mac) for macOS 14 or later. |
+| iPhone and iPad | Use the web player or [Perception Studio via TestFlight](desktop/ios/README.md) if invited. Build 51 is waiting for App Review. |
+| Local server or Linux container | Run the [1.0.0 source](#run-the-100-source-release) or the [published image](#run-the-player-in-a-container). |
+
+The web player and apps can receive fixes between [suite releases](suite.json). For help, check [recording, playback and saved tapes](SUPPORT.md).
+
+## Install VideoBench on a Mac
+
+1. Download [VideoBench 1.0.0 for Mac](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip.sha256). This universal ZIP contains build **26.0**, player **df08f70b**, for Intel and Apple silicon.
+2. To verify the download, keep both files together with their original names. In Terminal, run the following command from that folder. Look for `OK`. If verification fails, download both files again before installing.
+
+   ```sh
+   shasum -a 256 -c VideoBench-macOS-1.0.0-df08f70b.zip.sha256
+   ```
+
+3. Quit any earlier version. Keep a backup of the old app and [your tape folders](#upgrade-the-player-and-reopen-an-experiment). Unzip the download, move **VideoBench.app** to **Applications** and open it. The menu bar says **Perception Studio**.
+4. Run the test card above. You can compare supported local clips without installing command-line tools. For [quick encoding](desktop/macos/README.md#make-a-quick-copy), install Homebrew FFmpeg, FFprobe and Python 3. [Native VMAF](desktop/macos/README.md#matched-vmaf) needs additional tools and a model.
+
+## Run the 1.0.0 source release
+
+Download the [VideoBench source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.0.0/VideoBench-1.0.0.zip) and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
 
 Keep the files from one [numbered suite release](https://github.com/groovybits/videobench/releases) together. Run the commands below from the extracted folder. Each tool keeps its own version. This command lists the versions and revisions selected by [suite.json](suite.json) for that release.
 
@@ -23,6 +46,8 @@ docker compose -f compose.registry.yaml up -d
 ```
 
 Open [127.0.0.1:8080](http://127.0.0.1:8080/). The default runs the player on this computer with one active job. Stop it with `docker compose -f compose.registry.yaml down`.
+
+For the newer recording fixes, use `ghcr.io/groovybits/videobench:edge` in a separate copy of the Compose file. The [container workflow](.github/workflows/container.yml) updates `edge` on qualifying changes to the main branch. Keep the numbered image for reproducible runs.
 
 ### Capture a live sample
 
@@ -109,7 +134,8 @@ After an interruption, repeat just the worker and status commands on the same qu
 
 ### Choose where to keep a tape
 
-* **Browser or phone.** In [VideoBench](https://ensomnia.net/lab/videobench/), load a local file on A or B. Open **TapeDeck**, enter a name and choose **Save tape**. This creates a copy in the browser’s storage for this site. Return to **TapeDeck → My tapes → Load** in the same profile on the same device. **Report ↓** downloads measurements only. Keep separate copies of the original files and any encodes.
+* **Browser.** In [VideoBench](https://ensomnia.net/lab/videobench/), load a local file on A or B. Open **TapeDeck**, enter a name and choose **Save tape**. This creates a copy in the browser’s storage for this site. Return to **TapeDeck → My tapes → Load** in the same profile on the same device. **Report ↓** downloads measurements only. Keep separate copies of the original files and any encodes.
+* **iPhone and iPad app.** Use **TapeDeck → Save tape** and [reopen it in the same app](desktop/ios/README.md#opening-a-saved-tape). The browser has a separate library. Deleting the app can remove its tapes.
 * **Mac app.** Load local files and choose **TapeDeck → Save local tape…**. Choose or create a private destination and select **Save Copies**. Keep the entire new folder containing `Tape.json`. Choose **TapeDeck → Open local tape…** to reopen it. For a two-encode run, **Save both encodes…** keeps both versions and **Save active only…** keeps the current selection.
 * **Command-line library.** Use the Rust tool below for a private folder you can search, verify and copy to MinIO or S3. Add the original recordings or [import a worker export](tools/QUEUE-TAPE.md#open-in-native-tapedeck). The tool does not automatically read the browser shelf or watch Mac tape folders.
 
@@ -209,6 +235,8 @@ node tests/ui/upgrade.cjs /path/to/VideoBench-0.8.0.zip
 ```
 
 ## Build the Mac app
+
+These steps produce a local development build. To install the notarized release, use the [Mac download](#install-videobench-on-a-mac).
 
 On macOS 14 or later, install Apple Command Line Tools with Swift, Python 3.12+, CMake, pkg-config and Rust 1.74+. Download the two pinned source archives in the [Mac build instructions](desktop/macos/README.md#build-from-a-checkout-or-source-archive) before building.
 

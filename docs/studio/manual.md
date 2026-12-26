@@ -1,90 +1,69 @@
-# Perceptual Studio · Operator manual
+# Perception Studio operator guide
 
-[Ensomnia Labs](https://ensomnia.net/lab/) · [Manuals](https://ensomnia.net/lab/manuals/)
+VideoBench brings two recordings, their clocks and their measurements into one workspace. Try a known gap first. Then use the same steps with your own clips.
 
-## Your first comparison
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install on your device](https://ensomnia.net/lab/#install) · [Troubleshooting](https://ensomnia.net/lab/support/)
 
-Start with the built-in reel. It demonstrates a known missing sample before you try material whose history you do not know.
+## Find a missing picture
 
-### 1   Check the player
+1. Open [Test Signals](https://ensomnia.net/lab/videobench/#signals), choose **Quick test card** and select **Run reel**. The example needs no files or account.
+2. Open **Scopes**. The monitor starts on pair **10 of 23**. A is the reference. B is the copy. Read both clocks before you move the playhead.
+3. Turn on **Gaps** if needed. Step back one picture on the timeline. **Unpaired · A only** marks a picture that has no partner on B.
 
-Open VideoBench. Choose Test Signals, Quick test card, then Run reel. Open Scopes. The example should produce 23 matched pairs. At pair 10, A reads 1.250 seconds and B reads 1.125 seconds. Open Gaps and step back to inspect the unscored sample.
+![The Quick test card shows pair 10 of 23 with the scope readouts beside the picture.](../quick-card.png)
 
-### 2   Load the recording
+**What changed?** At pair 10, A is at 1.250 seconds and B is at 1.125 seconds. The copy skipped one sample. In **Report → Save CSV**, the 23 matched rows keep their original sample numbers. A jumps from 9 to 11 as B advances from 9 to 10.
 
-Put your original in A. Load a candidate in B, or select Encode, Balanced and Encode to B on a compatible clip. Save an existing comparison before replacing B. For a single recording use Inspect. Record the source name and the range you intend to review.
+## Follow one moment across graphs
 
-### 3   Pick the checks
+Return to pair 10. Open **Graphs**. Choose **A · Audio · Mono · Waveform** under **Measurement** and **A · Peak regional activity** under **Compare with**.
 
-Open Analyzers. Select picture, timing, audio and transport checks as appropriate. Use Analyze if automatic analysis is off. Choose Compare for related clips. Drag the wipe, step a picture and change the monitored deck to hear each version.
+![A shared cursor on the waveform and activity graphs marks A at 1.250 seconds. B reads 1.125 seconds.](../graphs.png)
 
-### 4   Read the evidence
+1. Move the cursor to a peak. Use **+** to zoom, the arrows to step and **Fit** to return to the full interval. The two plots use different units.
+2. Check both clocks. A dash means that the other deck has no verified partner at that position. A gap in sampled previews alone cannot prove frame loss.
+3. For two compatible, completed files, run **VMAF → Run VMAF**. Check the scored count, model and working resolution alongside the mean. A missing score stays blank. The Quick test card illustrates alignment and skips full-file scoring.
 
-Open Report. Inspect the largest picture difference and surrounding pairs. Compare both presentation times, match distance and gaps. Use the waveform for levels and the vectorscope for color. A large difference at a cut deserves a check on either side.
+**Check a transport recording.** Open **MPEG-TS** and select the program and video PID on each deck. Inspect packet and continuity counts. Packet arrival timing requires a receiver clock. A saved TS file alone cannot reconstruct when packets reached the network interface.
 
-### 5   Save before switching
+## Record a copy and compare it
 
-Keep the selected pair, graph and recipe with the review in TapeDeck. Export a report separately. Reopen the same pair and check its clocks before starting another test. If the quick card result differs, record the player version and repeat on the built-in reel.
+**Start with a short clip.** Choose a local file on A, such as an H.264 MP4. If B holds work you need, save it first. To compare an existing copy, load it directly on B and skip recording.
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/)
-[Quick test](https://github.com/groovybits/videobench/blob/suite-v0.7.0/README.md)
-[Analyzers](https://github.com/groovybits/videobench/blob/suite-v0.7.0/ANALYZERS.md)
-[Signals](https://github.com/groovybits/videobench/blob/suite-v0.7.0/SIGNALS.md)
+### Make the copy
 
-## Picture quality and sound
+1. Open **Record** under the decks and choose **Balanced**. For a quick comparison, leave export to an FFmpeg recipe off. A recipe saves instructions for a later run.
+2. Choose **Record A → B** or **Replace B**. Keep the player visible until it finishes checking the first picture. Your original stays on A.
+3. With **Analyze on load** enabled, choose **View report** when the comparison finishes. Otherwise, choose **Analyze**. Press **Play B** when you want to watch the copy.
 
-FrameAlign identifies corresponding pictures. The quality instrument then measures those pairs. A different pair list can change the result.
+### Check what you made
 
-### Understand the map
+Compare duration, dimensions, frame rate, video bitrate and audio tracks before judging the picture. Total file bitrate includes audio and other tracks. Use the wipe to inspect the most visible difference. Look at coverage before comparing quality scores.
 
-Both decks have their own frame numbers. Confirmed matches remain in order. A likely match is a review aid. Inspect unpaired positions and nearby cuts. Incomplete capture, repeats and ambiguous scenes can all create gaps. Never assign a zero score to a gap.
+**Browser and iPhone or iPad.** Check the recording window. For supported MOV and MP4 inputs, a quick copy can stop at 120 seconds or 3,600 frames, whichever comes first. At 60 fps that is 60 seconds. Keep the input within 256 MiB and each output within 64 MiB. Check whether compatible AAC was copied.
 
-### Choose the measurement
+**Mac.** The [native app](https://ensomnia.net/lab/#mac-download) uses separate local tools. Quick encoding needs Homebrew Python 3, FFmpeg and FFprobe. For a larger job or a delivery file, use [the Mac encoding guide](https://github.com/groovybits/videobench/blob/main/desktop/macos/README.md#make-a-quick-copy). Check the destination before starting.
 
-Use VMAF on compatible completed files. Check the scoring profile, model, color tags, working format, scaling and number of pairs. Keep an HLG diagnostic separate from SDR results. With no pairs, record no score. Open Worst pair to review the underlying pictures.
+**If B stays unchanged**, save the finished MP4 before closing Record if that option appears. Try the saved file separately. [Get recording help](https://ensomnia.net/lab/support/#record).
 
-### Compare two runs fairly
+## Explain and keep the results
 
-The browser uses small picture samples and an 8-bit working path for scoring. Native tools can examine additional regions and retain higher precision. Replay the same ordered picture IDs to isolate scoring differences. Check both file digests and deck order.
+### Ask about a measurement
 
-### Investigate sound
+Start in **Report** for the readings. Open **LLM AI → Models** to check which writers are available. **Measurements** gives a factual summary. **TinyBERT** finds existing notes. Select a writer to generate prose. Leave the question empty for **Summarize** or ask a specific question and choose **Send**.
 
-Choose a playable soundtrack on each side. Inspect levels and listen before and after a gap. A steady offset differs from drift that grows over time. If the sound lacks distinct shared events, report sync as unresolved. A silent mux preview may still carry exportable AAC.
+> How much did the video bitrate change? How many pictures contributed to the score, and where should I look for lost detail?
 
-### Keep opinions separate
+Verify any explanation against the readings and inspect the pictures it describes. If audio, frame rate or duration changed, a smaller file alone tells you little about compression efficiency. Review what would leave your device before using an external model.
 
-Use Ratings for a personal score or a blind comparison. Collect file replies for group averages. Keep these judgments alongside the objective readings. Optional writers can summarize a finding. Verify every claim before sharing and choose any external service explicitly.
+### Save a comparison
 
-[VMAF profiles](https://github.com/groovybits/videobench/blob/suite-v0.7.0/NATIVE-VMAF.md)
-[Browser matcher](https://github.com/groovybits/videobench/blob/suite-v0.7.0/matcher/README.md)
-[Picture quality](https://github.com/groovybits/videobench/blob/suite-v0.7.0/PICTURE-QUALITY.md)
-[Privacy](https://github.com/groovybits/videobench/blob/suite-v0.7.0/SECURITY.md)
+- **Browser or mobile app.** Open **TapeDeck**, name the tape and choose **Save tape**. Return to **My tapes → Load** in the same browser profile or app on the same device. The website and native app have separate libraries.
+- **Mac app.** Use **Save local tape… → Save Copies**. Keep the folder together, including the recordings and `Tape.json`. Use **Open local tape…** to reopen it.
+- **Ratings.** Use the **Ratings** tab to score what you saw. Compare reviews made with the same sources, order and time range.
 
-## Programs, exports and saved work
+### Choose what to share
 
-A source multiplex, a playable copy and a measurement report answer different questions. Retain each one for later inspection.
+**Report → Save CSV** exports matched readings. **Save MP4** includes the video. Inspect reports and remove private details, file paths and access links before sharing. Keep a separate backup of your originals.
 
-### Choose a program
-
-Open MPEG-TS and scan A or B. Select a program, video PID and available audio. Check continuity and PCR spacing around the picture time. Preserve the original transport recording. A remux cannot reconstruct every packet in the source.
-
-### Plan an experiment
-
-Choose a short range with motion and a quiet interval. Under Encode, pick a preset. Check Advanced settings for supported broadcast and streaming controls. Change one value such as bitrate. Record what the chosen encoder accepts and what the output actually contains.
-
-### Choose where to save
-
-Browser users can choose TapeDeck, Save tape and My tapes in the same profile. Mac users can choose Save local tape and Save Copies. Keep the entire folder with Tape.json. For two encodes choose Save both encodes. The Rust library is a separate store.
-
-### Reopen both versions
-
-Open the complete folder or select all export files. Check the source, program, range and tracks. Compare saved reviews. Switch between versions and check that the selected graph, score and recipe change with the tape. Keep the original files outside browser storage.
-
-### Share only the intended evidence
-
-Export CSV for a table or JSON for later review. The Labs sharing page makes a chart and draft from CSV. Review the measurements and any media link separately. An interactive link to an exact restricted frame remains a roadmap goal.
-
-[Experiments](https://github.com/groovybits/videobench/blob/suite-v0.7.0/EXPERIMENTS.md)
-[Encoding](https://github.com/groovybits/videobench/blob/suite-v0.7.0/ENCODER-PLAN.md)
-[Saved reviews](https://github.com/groovybits/videobench/blob/suite-v0.7.0/tools/QUEUE-TAPE.md)
-[Sharing](https://ensomnia.net/lab/share/)
+[Find a tape](https://ensomnia.net/lab/support/#library) · [Compare ratings](https://github.com/groovybits/videobench/blob/main/SHARING.md) · [Ask for help](https://ensomnia.net/lab/support/#help)

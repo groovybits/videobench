@@ -1,10 +1,16 @@
 # Perception Studio for macOS
 
-The app appears as **Perception Studio** in the menu bar. Open **VideoBench.app** in Applications to keep using the same installation and saved tapes.
+**[Download VideoBench 1.0.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip)** · [SHA-256](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
+
+The signed and notarized app runs on Intel and Apple silicon Macs with macOS 14 or later. The download contains **VideoBench 1.0.0 · Mac build 26.0** with player revision `df08f70b`. Unzip the download, move **VideoBench.app** to Applications and open it. The app appears as **Perception Studio** in the menu bar.
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
-**VideoBench 1.0.0 · Mac build 26.0** · [Live tuner](#monitor-a-live-transport-stream) · [Installation](#build-from-a-checkout-or-source-archive) · [Roadmap to 1.0.0](../../ROADMAP.md#road-to-100)
+## First run
+
+Choose **Test Signals → Quick test card → Run reel**. Look for 23 pairs and one gap. To compare local clips, use the file pickers on A and B. Keep a copy of your recordings and [save a local tape](#local-tapes-on-the-mac) before quitting.
+
+The test card and basic comparisons work without Homebrew. [Quick encoding](#make-a-quick-copy) uses Homebrew FFmpeg, FFprobe and Python 3. See the separate requirements for [live inputs](#monitor-a-live-transport-stream) and [matched VMAF](#matched-vmaf). Developers can [build from source](#build-from-a-checkout-or-source-archive).
 
 After comparing clips, choose **LLM AI 🧠 → Summarize**. When a finding has a suggested test, open **Plan an experiment**, select the finding and review the analyzer settings or two bitrates. You decide when to run the test.
 
@@ -95,11 +101,11 @@ In the web player use a playable MP4 for A/B playback or open a TS to graph the 
 
 Use **Choose file** on A or **Choose files** on B to open a local AV1 MP4. If this Mac cannot decode it, the app uses Homebrew FFmpeg and FFprobe to make a temporary H.264 playback copy and verify the picture and audio timestamps. The original and the copy can each be up to 256 MiB.
 
-When the filename ends in **(AV1 playback).mp4**, playback and **Analyze** preview measurements use the H.264 copy. **Run VMAF** scores the original AV1 file when it meets the [scoring requirements](#matched-vmaf). **Encode** also reads the original. Keep it in place and unchanged while you work.
+When the filename ends in **(AV1 playback).mp4**, playback and **Analyze** preview measurements use the H.264 copy. **Run VMAF** scores the original AV1 file when it meets the [scoring requirements](#matched-vmaf). **Record** also reads the original. Keep it in place and unchanged while you work.
 
 ## Make a quick copy
 
-Choose **Encode** beside **Analysis**. Pick a local SDR MP4, MOV or a supported recording with its video program selected in A and choose **Smaller file**, **Balanced** or **Fine detail**. The Mac presets use CRF 28, 22 and 17 respectively. **Advanced settings** lets you adjust the interval, codec, frame rate, size and audio or add variants. Choose **Encode to B** or **Replace B**. A keeps the original.
+Choose **Record**. Pick a local SDR MP4, MOV or a supported recording with its video program selected in A and choose **Smaller file**, **Balanced** or **Fine detail**. The Mac presets use CRF 28, 22 and 17 respectively. Open **Codec, color, timing and variants** to adjust the interval, codec, frame rate, size and audio or add variants. Choose **Record A → B** or **Replace B**. A keeps the original.
 
 Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. Start with 336 MiB free on the temporary volume. The app keeps one to six temporary MP4s with a combined limit of 48 MiB. Choose **Save MP4** to keep the active copy. Choose **Analyze** for preview analysis or **Run VMAF** for [compatible short MP4s](../../NATIVE-VMAF.md). For larger jobs and reusable output folders, choose **File → New Encoding Experiment…**.
 
@@ -264,7 +270,7 @@ The build checks both archive hashes before extracting and signing the SRT libra
 
 Find the app and the locally signed ZIP in `desktop/macos/build/`. Open the app there for a manual smoke test. Nothing is installed automatically. For a single architecture, pass `--arch arm64` or `--arch x86_64` to the build. For a separate output use `--output-dir dist`, then pass `--app desktop/macos/dist/VideoBench.app` to the two scripts. The default build verifies both architecture slices. Execution tests apply only to the host architecture.
 
-The build produces an ad hoc signature. Use a checkout outside iCloud Drive for direct signature checks. Finder can add metadata to the outer app after signing. Packaging copies the file contents and Unix modes to a temporary directory, then verifies the strict signature and assets both there and after extracting the ZIP. Public distribution still requires release signing, notarization and platform tests.
+This local build produces an ad hoc signature. Use a checkout outside iCloud Drive for direct signature checks. Finder can add metadata to the outer app after signing. Packaging copies the file contents and Unix modes to a temporary directory, then verifies the strict signature and assets both there and after extracting the ZIP. The [public Mac download](../../INSTALL.md#install-videobench-on-a-mac) goes through separate [release signing and notarization](../../tools/DEVELOPER-ID.md).
 
 ## One player
 

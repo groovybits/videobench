@@ -1,35 +1,34 @@
-# VideoBench on the app stores
+# Perception Studio distribution and store readiness
 
-**Target an [iPhone and iPad pilot at 1.0.0](ROADMAP.md#iphone-and-ipad-pilot-at-100).** The [iOS project](desktop/ios/README.md) shares the player and the Apple model bridge with the Mac. Store distribution for Mac, iPhone, iPad and Android remains a later decision. There is no submission date.
-
-The current Mac preview uses a local signature. Phone and tablet users can use the web player. The direct Mac build and responsive web player continue to receive fixes. The following checklist is for use only if store work is resumed.
-
-**Distribution options.** VideoBench is free. [Google Play](https://support.google.com/googleplay/android-developer/answer/6334373?hl=en) cannot convert an app offered free into a paid download under the same package name. Consider optional paid features separately if needed. Before submitting, check each actual build for redistributable media and models, codec rights, [LGPL obligations](https://opensource.org/license/lgpl-2.1), matching source and a practical way to replace covered libraries where required. Verify store terms and billing rules for the chosen channel. Preserve a working local comparison without an account or cloud service.
-
-## Publisher decisions
-
-1. **Choose the publisher.** Check for existing accounts first. Apple lists an individual or sole proprietor under their legal name. An eligible organization can enroll under its legal entity name with a D‑U‑N‑S number and signing authority. Google Play also checks identity and generally requires a D‑U‑N‑S number for organizations. Review the public contact details before enrolling. See [Apple enrollment](https://developer.apple.com/help/account/membership/program-enrollment/) and [Google’s account requirements](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en).
-2. **Confirm accounts and costs.** Apple requires two-factor authentication. The [Apple Developer Program](https://developer.apple.com/programs/) costs US$99 a year and covers all three Apple devices. [Play Console](https://support.google.com/googleplay/android-developer/answer/6112435?hl=en) charges US$25 once for a new account. The account holder handles identity verification, agreements and payment.
-3. **Choose the Apple listing before creating records.** We recommend one listing for iPhone, iPad and Mac. An iOS target can support both mobile devices. A separate Mac target shares the bundle ID for [universal purchase](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-platforms/). Separate records cannot be merged. Once two platforms are approved for universal purchase, a single platform cannot be removed from the record.
-4. **Plan the Android test early.** New personal accounts require [verification on a real Android device](https://support.google.com/googleplay/android-developer/answer/14316361?hl=en). Personal accounts created after November 13, 2023 need at least 12 testers continuously opted into a [closed test](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) for the 14 days before applying for production access. Collect feedback and document fixes. Allow time for Google to review the application.
-
-## What engineering will build and check
-
-- **First working comparison.** Ship the shared player and matcher together. Give each platform native file selection and report export. Use the built-in sample offline, then open two local clips, adjust their starts, compare them, switch audio, inspect a gap, export a report and reopen the saved comparison. Make storage use and deletion clear. Retain local processing by default.
-- **Apple builds.** Use the [required Xcode and SDK versions](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a/) and sign the Apple targets. Sandbox the Mac App Store build. It must work without Homebrew, an external Python interpreter or a separate FFmpeg installation. Keep the external encoding tool in the independent desktop distribution until a self-contained equivalent is ready. Test through TestFlight. Follow [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) 2.2, 2.4.5, 2.5.2 and 4.2.
-- **Android build.** Use a [system picker](https://support.google.com/googleplay/android-developer/answer/16935362?hl=en) for selected clips. Build an [Android App Bundle](https://developer.android.com/guide/app-bundle), configure [Play App Signing](https://developer.android.com/studio/publish/upload-bundle), check the [target API](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en) and verify [16 KB page support](https://developer.android.com/guide/practices/page-sizes) for native libraries. Start with internal testing, then use closed testing.
-- **Review the distribution.** Inventory dependencies, notices, source and relinking obligations for each build. Review [FFmpeg licensing](https://ffmpeg.org/legal.html) before bundling encoders. Verify local processing, remote stream requests and third-party SDK behavior against the in-app and public privacy policy. Complete [Apple App Privacy](https://developer.apple.com/app-store/app-privacy-details/), [export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) and [Google Play disclosures](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
-- **Before a store submission.** Use automated checks for permissions, interruptions, low storage, upgrade and recovery where supported. Record platform limits. Prepare screenshots, support and privacy URLs, age ratings and reviewer instructions using public test clips. Recheck current store requirements before submission.
+**Perception Studio for iPhone and iPad is Waiting for Review.** Version 1.0, build **1.0.0 (51)**, was submitted on December 25, 2026. Access is by TestFlight invitation while review is pending. Anyone can [open VideoBench in a browser](https://ensomnia.net/lab/videobench/).
 
 ## How to tell when a version is available
 
-For each platform, record the exact suite revision, app version and build number. Track test access, submission and approval separately. Only add a public download link after verifying that the store lists the intended release.
-
-| Platform | Test channel | Current status |
+| Platform | Public access | Version and release status |
 | --- | --- | --- |
-| Mac | TestFlight | Local ad hoc build only. Store build deferred. |
-| iPhone | TestFlight | Browser available. Native target deferred. |
-| iPad | TestFlight | Browser available. Native target deferred. |
-| Android | Google Play testing | Browser available. Native target deferred. |
+| iPhone and iPad | Web player | [Native app](desktop/ios/README.md) for iOS and iPadOS 18 or later. Build 51 includes player `df08f70b`. App Store release requires approval followed by manual release. |
+| Mac | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.0.0, build 26.0, player `df08f70b`. Supports Intel and Apple silicon on macOS 14 or later. |
+| Android and Windows | [Web player](https://ensomnia.net/lab/videobench/) | No native download offered. |
+
+Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/#install) and [support guide](SUPPORT.md) in sync.
+
+## iPhone and iPad follow-up
+
+* Test file selection, saved tapes after relaunch and sharing CSV, MP4 and JSON with a destination app on real devices. [Simulator checks](desktop/ios/README.md#simulator-smoke-test) stop at the share sheet.
+* Verify recording with the keyboard open after editing a bitrate. The [hosted player](INSTALL.md) includes a fix after build 51. For that build, dismiss the keyboard first.
+* Check on-device writing on eligible hardware with iOS or iPadOS 26 or later. Repeat the comparison with writing unavailable. Measured results must remain usable.
+* Recheck the submitted build, screenshots, reviewer instructions, privacy disclosures and export information before changing territories or data handling.
+
+## Publisher decisions
+
+For a new distribution channel, verify publisher identity, contact details, account access, agreements and fees directly with [Apple](https://developer.apple.com/help/account/membership/program-enrollment/) or [Google](https://support.google.com/googleplay/android-developer/answer/13628312?hl=en). Before adding a Mac listing, review [Apple’s platform options](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-platforms/). Before an Android launch, check [device verification](https://support.google.com/googleplay/android-developer/answer/14316361?hl=en), [testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) and [pricing options](https://support.google.com/googleplay/android-developer/answer/6334373?hl=en).
+
+## Checks for future builds
+
+- **First working comparison.** Ship the shared player and matcher together. Give each platform native file selection and report export. Use the built-in sample offline, then open two local clips, adjust their starts, compare them, switch audio, inspect a gap, export a report and reopen the saved comparison. Make storage use and deletion clear. Retain local processing by default.
+- **Future Mac App Store build.** Test a sandboxed build that works without Homebrew, an external Python interpreter or a separate FFmpeg installation. Keep the external encoding tool in the independent desktop distribution until a self-contained equivalent is ready. Test through TestFlight. Follow [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) 2.2, 2.4.5, 2.5.2 and 4.2.
+- **Future Android build.** Use a [system picker](https://support.google.com/googleplay/android-developer/answer/16935362?hl=en) for selected clips. Build an [Android App Bundle](https://developer.android.com/guide/app-bundle), configure [Play App Signing](https://developer.android.com/studio/publish/upload-bundle), check the [target API](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en) and verify [16 KB page support](https://developer.android.com/guide/practices/page-sizes) for native libraries. Start with internal testing, then use closed testing.
+- **Review the distribution.** Inventory dependencies, notices, source and relinking obligations for each build. Review [FFmpeg licensing](https://ffmpeg.org/legal.html) before bundling encoders. Verify local processing, remote stream requests and third-party SDK behavior against the in-app and public privacy policy. Complete [Apple App Privacy](https://developer.apple.com/app-store/app-privacy-details/), [export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) and [Google Play disclosures](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en).
+- **Before a store submission.** Use automated checks for permissions, interruptions, low storage, upgrade and recovery where supported. Record platform limits. Prepare screenshots, support and privacy URLs, age ratings and reviewer instructions using public test clips. Recheck current store requirements before submission.
 
 [Release roadmap](ROADMAP.md) · [Release checks](RELEASE.md) · [Labs](https://ensomnia.net/lab/roadmap/)

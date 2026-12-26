@@ -1,0 +1,34 @@
+# Perception Studio support
+
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install or update](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Online help](https://ensomnia.net/lab/support/) · [Ask a question](https://github.com/groovybits/videobench/discussions/categories/q-a)
+
+**Check the player without sharing a recording.** Save any work you want to keep. Choose **Test Signals → Quick test card → Run reel**. Look for 23 matched pairs. Turn on **Gaps** to see the extra picture on A. If that works, try a short local clip with the same settings that caused the problem.
+
+## Recording and playback
+
+| What happened | What to try |
+| --- | --- |
+| Record dismissed the keyboard | On iPhone or iPad build 51, finish editing the bitrate and dismiss the keyboard first. If the progress bar has not started, tap **Record A → B** or **Replace B**. The hosted player includes the first-tap fix. |
+| Recording reached 99% | Wait for the first picture check. When the copy is ready, close **Record** and choose **Play B**. The new copy starts paused. |
+| The recording finished but B did not change | If the player offers **Save MP4**, save the completed file **before closing Record**. Try playing that file separately. The previous B stays in place if the picture check fails. Try a smaller picture size or a shorter clip. |
+| B is shorter than A | Check the notice in **Record**. For supported ordinary MOV and MP4 files the current web player and build 51 copy the first 120 seconds or 3,600 frames, whichever comes first. At 60 fps that is one minute. A retains the full original. [Check recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser). |
+| B has no sound or the colors look different | Read the completion message. A quick copy can omit incompatible audio. Device-rendered SDR can differ from A. Keep the original and check both decks before sharing. |
+| Mac encoding or VMAF is unavailable | Check [quick recording tools](desktop/macos/README.md#make-a-quick-copy) and the separate [native VMAF requirements](desktop/macos/README.md#matched-vmaf). Basic playback and the test card work without those tools. |
+
+## Reading the comparison
+
+With **Analyzers → Analyze on load** enabled, look in **Report** for the pair count before playback. Otherwise choose **Analyze**. If the count is low, check that both decks show the same scene and adjust the [start times](PLAYER.md#choose-a-start-for-each-deck). A gap can mean the matcher could not identify a corresponding picture. Review the neighboring pictures before calling it a dropped frame. A [quality score](NATIVE-VMAF.md#what-the-numbers-mean) covers only the pairs that were scored.
+
+## Finding a saved tape
+
+Keep the originals. Avoid clearing site data or deleting the app while looking for saved work.
+
+* **Browser** — Open the same address in the same browser profile on the same device, then choose **TapeDeck → My tapes → Load**.
+* **iPhone or iPad app** — [Reopen the tape](desktop/ios/README.md#opening-a-saved-tape) inside Perception Studio. Its library is separate from the browser.
+* **Mac app** — Choose **TapeDeck → Open local tape…** and select the entire [tape folder](desktop/macos/README.md#local-tapes-on-the-mac) containing `Tape.json` and the recordings.
+
+## Report a problem
+
+[Report a bug](https://github.com/groovybits/videobench/issues/new/choose) with the version beside VideoBench, the app build if applicable, device, operating system and browser. Include the signal or file format, selected preset, steps, expected result and first unexpected message. Mention whether the test card worked.
+
+Public reports are visible to others. Leave out footage, stills, names, file paths, stream addresses, signed links and credentials. For a sensitive security issue, [contact the maintainer privately](SECURITY.md).

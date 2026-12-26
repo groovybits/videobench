@@ -2,7 +2,7 @@
 
 [Install the suite](INSTALL.md) · [Update a container and check saved work](INSTALL.md#upgrade-the-player-and-reopen-an-experiment)
 
-**Suite 1.0.0.** The [manifest](suite.json) pins FrameAlign 1.0.0, FFmpeg PHAlign 1.0.0 and [native TapeDeck 1.0.0](https://github.com/groovybits/tapedeck/tree/b3c9f8be10ff64fcb6a5943a266325a5ca738137). Check the [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0) for available builds. For rollback use the [0.5.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.5.0).
+**Suite 1.0.0.** The [manifest](suite.json) pins FrameAlign 1.0.0, FFmpeg PHAlign 1.0.0 and [native TapeDeck 1.0.0](https://github.com/groovybits/tapedeck/tree/b3c9f8be10ff64fcb6a5943a266325a5ca738137). The [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0) and the [hosted player](https://ensomnia.net/lab/videobench/) can carry different player versions. Keep the previous working image and Compose file for rollback.
 
 Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and choose **Test Signals → Quick test card → Run reel** and check that the moving test card yields **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Analyze** for shared footage. See [the playback guide](PLAYER.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local media stays on the device. If you save tapes or results, the browser keeps them in this profile for this address.
 
@@ -10,13 +10,13 @@ Start one copy on the computer where you want to use it. Open [VideoBench on thi
 
 ### Mac app
 
-In the [Mac app built from this checkout](desktop/macos/README.md#build-from-a-checkout-or-source-archive), open **File → Live Tuner…** and keep the default UDP and SPTS settings on both decks. Choose **Test A and B** to send two five-second signals on this Mac. When both tuners show **READY**, choose **Compare captures** to [analyze the two recordings](desktop/macos/README.md#compare-two-captures). Playing these captures requires Homebrew FFmpeg and FFprobe.
+[Install the Mac app](INSTALL.md#install-videobench-on-a-mac), open **File → Live Tuner…** and keep the default UDP and SPTS settings on both decks. Choose **Test A and B** to send two five-second signals on this Mac. When both tuners show **READY**, choose **Compare captures** to [analyze the two recordings](desktop/macos/README.md#compare-two-captures). Playing these captures requires Homebrew FFmpeg and FFprobe.
 
 Use the deck file picker to [open a local AV1 MP4](desktop/macos/README.md#open-an-av1-mp4). If the Mac needs an H.264 playback copy, preview measurements describe that copy. Native VMAF scoring and encoding use the original AV1 file.
 
 ### Docker or Podman
 
-Use the [1.0.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. For a local checkout, you can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [1.0.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. To try the [newer recording fixes](ROADMAP.md#updates-since-100), substitute the moving tag `edge` for `1.0.0` and pull that image first. You can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.0.0

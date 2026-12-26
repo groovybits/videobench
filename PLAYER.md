@@ -1,6 +1,6 @@
 # Using VideoBench
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Try a signal](#run-a-demo-without-bringing-a-clip) · [Transport controls](#get-started) · [Measure quality](#full-resolution-quality) · [Live inputs](HOME.md#capture-a-feed)
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Try a signal](#run-a-demo-without-bringing-a-clip) · [Transport controls](#get-started) · [Measure quality](#full-resolution-quality) · [Live inputs](HOME.md#capture-a-feed) · [Get help](SUPPORT.md)
 
 ## Start at the decks
 
@@ -8,6 +8,16 @@
 * In the Mac app choose **Tuner** beside A or B to watch two network feeds. The live meters keep running when you return to the decks. Stop and keep a sample to compare pictures. Timed captures also support datagram timing export.
 * In a browser choose a reference program on A from a local multiplex, then **Compare another program on B**. For supported public HLS masters, use **Load a URL** and pick the two renditions. The highest advertised bitrate is a suggestion. VideoBench checks for overlapping fragments before replacing the decks.
 * **Ratings** saves scores on this device for matching local clips and settings. [Share and collect scores with a tape](EXPERIMENTS.md#share-and-collect-ratings).
+
+## Record a copy on a phone or in a browser
+
+In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad build 51](desktop/ios/README.md), put a short local MOV or MP4 in A. Open **Record** and choose **Balanced**. For two copies, open **Size, audio and two bitrates** and enter a different second target.
+
+1. Check the duration before choosing **Record A → B** or **Replace B**. For supported long movies, the copy begins at the start and stops at 120 seconds or 3,600 frames, whichever comes first. The full original stays on A.
+2. Wait for the first picture check. The player stays paused. Choose **Save MP4** to keep a single copy. If a completed copy fails to open, [save it before closing Record](SUPPORT.md#recording-and-playback).
+3. With **Analyze on load** enabled, review the counts of paired and unpaired pictures and choose **View report** when ready. Otherwise choose **Analyze**. Choose **Play B** to watch the result.
+
+[Recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) depend on the input, device and encoder. The original 1.0.0 source and numbered container predate these recording changes.
 
 ## Make a broadcast or streaming copy
 
@@ -104,7 +114,7 @@ Select audio A or B separately. Sliders keep their usual keys. A gap stays unsco
 
 [Choose your checks](https://ensomnia.net/lab/videobench/#analyzers), compare two clips and open **Report**. **Results at a glance** shows how much of each preview matched and, when available, how many pairs contributed to VMAF. The measured results stay visible even without a model.
 
-Open **LLM AI 🧠** to ask about this comparison. Native Mac and development iOS builds select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**. For a written summary in **Report** after each comparison, turn on **Advanced settings → Auto-summary** with a local writer.
+Open **LLM AI 🧠** to ask about this comparison. The Mac, iPhone and iPad apps select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**. For a written summary in **Report** after each comparison, turn on **Advanced settings → Auto-summary** with a local writer.
 
 * **Summarize on iPhone.** Choose **Apple Intelligence · Writing Tools → Select report text**. Tap the selection, then choose **Writing Tools → Summarize**. This option prepares text for the system menu on supported devices. For questions, choose **Measurements** or a connected writer.
 * **Write an answer.** Choose an [installed browser model](ANALYZERS.md#other-model-options), Apple Intelligence in an eligible native app or [local Ollama](ANALYZERS.md#use-ollama). The writing styles are Plain English, Scientific, Literary, Playful and Broadcast briefing. To install Ollama weights on the Mac or localhost, start the service with `./tools/start-local-model.sh --serve`, then open **Models** and choose a preset or custom tag → **Download and use**.
@@ -202,7 +212,7 @@ Use **Cue last second**, play and select **Preview A** or **Preview B**. The spe
 
 ## Keep and compare your work
 
-Choose **TapeDeck** to open the VideoBench archive. The web player can save and reopen decks in the same browser profile. Mac uses folders you choose. On Mac, **MPEG-TS** can open a local recording and select one program from a multiplex for playback. For aligned packet and caption evidence, open an optional [paired report](transport/README.md) under **Streams**.
+Choose **TapeDeck** to open the VideoBench archive. The web player can save and reopen decks in the same browser profile. The [iPhone and iPad app](desktop/ios/README.md#opening-a-saved-tape) has its own library. Mac uses folders you choose. On Mac, **MPEG-TS** can open a local recording and select one program from a multiplex for playback. For aligned packet and caption evidence, open an optional [paired report](transport/README.md) under **Streams**.
 
 **Reopen a graph.** In **Graphs**, choose a Picture metric on A or B. Save the comparison from **TapeDeck** and open it again. In **Report**, expand **Saved picture**. Move the sample slider to inspect the selected deck. A match also moves the preview pair. A sample without a partner shows its own time and keeps the previous pair selected.
 

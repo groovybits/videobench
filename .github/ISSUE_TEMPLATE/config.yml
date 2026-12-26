@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Troubleshoot a comparison
+    url: https://ensomnia.net/lab/support/
+    about: Check the recording, report, app and library guides before filing.
   - name: Ask the Perception Studio community
     url: https://github.com/groovybits/videobench/discussions/categories/q-a
     about: Get help with the player, storage, matching or FFmpeg.
