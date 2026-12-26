@@ -4,19 +4,23 @@ import argparse
 import json
 from pathlib import Path
 import plistlib
+import re
+import struct
 import subprocess
 import tempfile
 import time
 from uuid import UUID
 
 IOS = Path(__file__).resolve().parents[1]
+PORTRAIT = {"iPhone": (1320, 2868), "iPad": (2064, 2752)}
+STORE_MODELS = {"iPhone": r"iphone1[67]promax", "iPad": r"ipadpro13inchm[45](?:8gb|12gb|16gb)?"}
 
 
 def simctl(*args, timeout=60):
     return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=timeout).strip()
 
 
-def devices(inventory):
+def devices(inventory, screenshots=False):
     # Use a device type from the installed runtime, never a developer's device.
     runtimes = [r for r in inventory["runtimes"] if r["isAvailable"] and
                 r["identifier"].startswith("com.apple.CoreSimulator.SimRuntime.iOS-")]
@@ -29,16 +33,35 @@ def devices(inventory):
         rid = runtime["identifier"]
         types = [d["deviceTypeIdentifier"] for d in inventory["devices"].get(rid, []) if d["isAvailable"]]
         types.extend(d["identifier"] for d in runtime.get("supportedDeviceTypes", []))
+        if screenshots and not runtime.get("supportedDeviceTypes"):
+            types.extend(d["identifier"] for d in inventory.get("devicetypes", []))
         models = {}
         for family in ("iPhone", "iPad"):
             prefix = "com.apple.CoreSimulator.SimDeviceType." + family + "-"
             for model in types:
-                if model.startswith(prefix):
+                slug = re.sub("[^a-z0-9]", "", model.split(".")[-1].lower())
+                if model.startswith(prefix) and (not screenshots or re.fullmatch(STORE_MODELS[family], slug)):
                     models[family] = model
                     break
         if len(models) == 2:
             return rid, models
-    raise RuntimeError("Install an iOS 18+ simulator runtime supporting both iPhone and iPad.")
+    raise RuntimeError("No installed iOS 18+ runtime supports the requested iPhone and iPad models.")
+
+
+def capture(device, family, folder):
+    # Capture the simulator display as rendered. Never resize a different device.
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"Quick-card-{family}.png"
+    time.sleep(2)  # Allow the compositor to settle after scrolling.
+    simctl("io", device, "screenshot", "--type=png", "--mask=ignored", path)
+    with path.open("rb") as stream:
+        header = stream.read(24)
+    if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
+        raise RuntimeError("Missing simulator PNG")
+    size = struct.unpack(">II", header[16:24])
+    if size != PORTRAIT[family]:
+        raise RuntimeError(f"Unexpected {family} screenshot dimensions {size}")
+    print(f"PASS {family} Quick test card {size[0]}x{size[1]}", flush=True)
 
 
 def build(root):
@@ -56,7 +79,7 @@ def build(root):
     return app, info["CFBundleIdentifier"]
 
 
-def smoke(family, model, runtime, app, bundle):
+def smoke(family, model, runtime, app, bundle, screenshots=None):
     print(f"{family}: {model}, {runtime}", flush=True)
     device = str(UUID(simctl("create", f"Studio smoke {family}", model, runtime))).upper()
     try:
@@ -68,7 +91,8 @@ def smoke(family, model, runtime, app, bundle):
         # Keep the separate deadlines for the two WebKit launches.
         simctl("install", device, app, timeout=240)
         data = Path(simctl("get_app_container", device, bundle, "data"))
-        for phase in ("save", "reopen"):
+        phases = ("card", "save", "reopen") if screenshots else ("save", "reopen")
+        for phase in phases:
             name = "StudioSmoke-" + phase
             marker = data / "Library/Caches" / name
             if marker.exists():
@@ -85,6 +109,8 @@ def smoke(family, model, runtime, app, bundle):
             result = marker.read_text()
             if result != "PASS":
                 raise RuntimeError(f"{phase}: {result}")
+            if phase == "card":
+                capture(device, family, screenshots)
             simctl("terminate", device, bundle)
             print(f"PASS {family} {phase}", flush=True)
     finally:
@@ -98,18 +124,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--family", choices=("iPhone", "iPad"),
                         help="Run only this family. The default runs both.")
+    parser.add_argument("--screenshots", type=Path, help="Capture the built-in card on store-size simulators.")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="studio-simulator-") as temp:
         app, bundle = build(Path(temp).resolve())
         # The first query on a clean runner may need to mount simulator runtimes.
         print("Looking for available iOS runtimes", flush=True)
-        runtime, models = devices(json.loads(simctl("list", "--json", timeout=240)))
+        runtime, models = devices(json.loads(simctl("list", "--json", timeout=240)), bool(args.screenshots))
         failures = []
         for family, model in models.items():
             if args.family and family != args.family:
                 continue
             try:
-                smoke(family, model, runtime, app, bundle)
+                smoke(family, model, runtime, app, bundle, args.screenshots)
             except (OSError, RuntimeError, subprocess.SubprocessError) as error:
                 print(f"FAIL {family}: {error}", flush=True)
                 failures.append(family)

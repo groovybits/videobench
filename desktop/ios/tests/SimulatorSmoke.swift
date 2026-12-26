@@ -3,12 +3,12 @@
 import UIKit
 import WebKit
 
-// Only the dedicated simulator build accepts these two fixed test cases.
+// Only the dedicated simulator build accepts these fixed test cases.
 // No script, URL or filename is taken from the command line or web content.
 extension BenchController {
     @objc func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let arguments = ProcessInfo.processInfo.arguments
-        guard let phase = ["save", "reopen"].first(where: { arguments.contains("StudioSmoke-" + $0) }),
+        guard let phase = ["card", "save", "reopen"].first(where: { arguments.contains("StudioSmoke-" + $0) }),
               webView.url?.host == "127.0.0.1" else { return }
         let marker = URL.cachesDirectory.appendingPathComponent("StudioSmoke-" + phase)
         webView.callAsyncJavaScript("""
@@ -33,6 +33,28 @@ extension BenchController {
             }
             try {
                 await waitFor(() => el('show-tapes')?.onclick && !el('show-tapes').disabled);
+                if (phase === 'card') {
+                    // Follow the first-run walkthrough on an empty library.
+                    stage = 'run the bundled Quick test card';
+                    el('show-signals').click();
+                    await waitFor(() => el('tape-window').open && !el('demo-kind').disabled);
+                    el('demo-kind').value = 'card';
+                    el('demo-kind').dispatchEvent(new Event('change', {bubbles: true}));
+                    el('demo-run').click();
+                    await waitFor(() => el('position').textContent.trim() === 'Pair 10 / 23' &&
+                        !el('graphs-open').disabled && !document.querySelector('dialog[open]'));
+                    stage = 'show the picture monitor and scopes';
+                    el('tab-scopes').click();
+                    await waitFor(() => el('bay-scopes').getClientRects().length > 0);
+                    await document.fonts.ready;
+                    const image = el('image');
+                    image.closest('.review').scrollIntoView({block:'start', behavior:'instant'});
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    const frame = image.getBoundingClientRect();
+                    if (frame.width < 200 || frame.top < -1 || frame.bottom > innerHeight + 1 ||
+                        document.querySelector('dialog[open]')) throw new Error();
+                    return 'PASS';
+                }
                 el('auto-preview').checked = false;
                 stage = 'read bundled Pulse';
                 const signal = await import(new URL('demo-pulse-master.js', location.href).href);
@@ -83,6 +105,10 @@ extension BenchController {
             } catch { return 'Failed to ' + stage; }
             """, arguments: ["phase": phase], in: nil, in: .page) { result in
                 let status = (try? result.get() as? String) ?? "WebKit failed to run the test"
+                if phase == "card", status == "PASS", self.presentedViewController != nil {
+                    try? "Unexpected sheet over monitor".write(to: marker, atomically: true, encoding: .utf8)
+                    return
+                }
                 if phase == "reopen", status.hasPrefix("pairs:"), let count = Int(status.dropFirst(6)) {
                     Task { @MainActor in
                         let result = await self.checkReport(count)

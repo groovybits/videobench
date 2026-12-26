@@ -36,7 +36,7 @@ node desktop/ios/phone-model.cjs
 node desktop/ios/tests/library.cjs
 ```
 
-The first command validates the project syntax, stages the player, checks the shared manifest and type-checks the Swift sources. It reports a Mac Catalyst fallback when the iPhoneOS SDK is missing. The second uses Playwright with WebKit installed and a loopback server. It tests the phone-only message interface with simulated replies, including free-form questions, optional automatic summaries, cancellation and rejection of unsupported numbers in a synthetic MPEG-TS scan. These checks do not establish a signed iOS build or on-device Apple inference.
+The first command validates the project syntax, stages the player, checks the shared manifest and type-checks the Swift sources. Its [export tests](tests/PlayerExportTests.swift) check local Blob URLs, filename and media type combinations, and temporary file cleanup across two exports. It reports a Mac Catalyst fallback when the iPhoneOS SDK is missing. The second uses Playwright with WebKit installed and a loopback server. It tests the phone-only message interface with simulated replies, including free-form questions, optional automatic summaries, cancellation and rejection of unsupported numbers in a synthetic MPEG-TS scan. These checks do not establish a signed iOS build or on-device Apple inference.
 
 The library check uses the Swift listener on macOS, Playwright WebKit and an FFmpeg-generated MP4. It saves a tape, closes the browser and server, restarts both and checks the recording and cue. It also checks a separate profile, a busy port, invalid settings and expired URLs. The simulator check also opens the native share sheet.
 
@@ -54,7 +54,9 @@ Only a Debug simulator build with `STUDIO_SIMULATOR_SMOKE` includes the two fixe
 
 ## Sharing a comparison
 
-Load clips on A and B, tap **Analyze** and choose **Save CSV** in the report. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep the report in the app. The player shares the matched sample measurements without attaching either clip. The app removes its temporary CSV when the share sheet finishes.
+Load clips on A and B, tap **Analyze** and choose **Save CSV** in the report. This shares the matched sample measurements without attaching either clip. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep working in the app.
+
+Choose **Save MP4** after a supported encode to share the actual video. The share sheet also accepts the player’s annotated MP4 copies and JSON exports for settings, ratings, reviews, VMAF and TapeDeck. A review may contain your notes. `Tape.json` can include file fingerprints and measurements. Keep the original recordings separately. The app removes its temporary export when you finish or cancel sharing. Use the web player for other download formats.
 
 ## Opening a saved tape
 
@@ -74,4 +76,4 @@ To try your own build on a device, sign in to **Xcode → Settings → Apple Acc
 
 ## Current boundary
 
-The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path. Import an existing recording. The native share sheet accepts CSV reports only. It has no Mac file grants, native FFmpeg jobs, receiver or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. Physical-device persistence, delivery to a share destination, signing and App Store distribution remain unverified.
+The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path. Import an existing recording. The app has no Mac file grants, native FFmpeg jobs, receiver or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. The simulator checks cover CSV sharing through presentation of the share sheet. Physical-device persistence and delivery to a destination app still need separate checks.

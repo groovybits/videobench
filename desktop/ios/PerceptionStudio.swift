@@ -25,7 +25,8 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
     private var player: WKWebView?
     private let notes = NoteBridge()
     private var reportDownload: WKDownload?
-    private(set) var reportURL: URL?
+    private var pendingExport: PlayerExport?
+    var reportURL: URL? { pendingExport?.url }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -74,10 +75,9 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
     }
 
     func stop() {
-        if let reportDownload {
-            reportDownload.cancel(nil)
-            clearReport()
-        }
+        reportDownload?.delegate = nil
+        reportDownload?.cancel(nil)
+        clearReport()
         notes.cancel()
         player?.navigationDelegate = nil
         player?.uiDelegate = nil
@@ -119,11 +119,15 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard webView === player, let server, let url = action.request.url else { decisionHandler(.cancel); return }
-        // The shared player creates a short-lived blob for Save CSV.
+        // Only the current bundled page can offer a local export.
         if action.shouldPerformDownload, action.sourceFrame.isMainFrame,
            let current = webView.url, server.localPath(current) == "lab/videobench/index.html",
-           url.absoluteString.hasPrefix("blob:" + server.origin + "/"),
-           reportDownload == nil, reportURL == nil, presentedViewController == nil {
+           PlayerExport.isPlayerBlob(url, origin: server.origin) {
+            guard reportDownload == nil, reportURL == nil, presentedViewController == nil else {
+                decisionHandler(.cancel)
+                showExportError("Finish the current export before saving another file.")
+                return
+            }
             decisionHandler(.download)
             return
         }
@@ -162,18 +166,16 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
-        guard download === reportDownload, response.mimeType == "text/csv",
-              suggestedFilename.range(of: #"^(videobench|framealign)-[a-z0-9-]+\.csv$"#,
-                                      options: .regularExpression) != nil else {
-            if download === reportDownload { clearReport() }
-            completionHandler(nil)
-            return
-        }
+        guard download === reportDownload, pendingExport == nil else { completionHandler(nil); return }
         do {
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-            reportURL = folder.appendingPathComponent(suggestedFilename)
-            completionHandler(reportURL)
+            guard let file = try PlayerExport(suggestedFilename, mime: response.mimeType) else {
+                clearReport()
+                completionHandler(nil)
+                showExportError("This app can share VideoBench CSV reports, JSON files and MP4 copies. Use the web player for other formats.")
+                return
+            }
+            pendingExport = file
+            completionHandler(file.url)
         } catch {
             completionHandler(nil)
             reportFailed()
@@ -184,16 +186,17 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
         guard download === reportDownload else { return }
         reportDownload = nil
         guard let reportURL, presentedViewController == nil, view.window != nil else {
-            clearReport()
+            reportFailed()
             return
         }
         let sheet = UIActivityViewController(activityItems: [reportURL], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY,
                                                                  width: 1, height: 1)
-        sheet.completionWithItemsHandler = { [weak self] _, _, _, _ in
-            try? FileManager.default.removeItem(at: reportURL.deletingLastPathComponent())
-            self?.reportURL = nil
+        sheet.completionWithItemsHandler = { [weak self] _, _, _, error in
+            guard let self, self.reportURL == reportURL else { return }
+            self.clearReport()
+            if error != nil { self.showExportError("Choose Save to Files or try another destination.") }
         }
         present(sheet, animated: true)
     }
@@ -204,15 +207,23 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
 
     private func clearReport() {
         reportDownload = nil
-        if let reportURL { try? FileManager.default.removeItem(at: reportURL.deletingLastPathComponent()) }
-        reportURL = nil
+        pendingExport = nil
     }
 
     private func reportFailed() {
         clearReport()
+        showExportError("Check available storage and try again.")
+    }
+
+    private func showExportError(_ message: String) {
+        guard viewIfLoaded?.window != nil else { return }
+        if let sheet = presentedViewController, sheet.isBeingDismissed,
+           let transition = sheet.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { [weak self] _ in self?.showExportError(message) }
+            return
+        }
         guard presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "Could not save CSV", message: "Check available storage and try again.",
-                                      preferredStyle: .alert)
+        let alert = UIAlertController(title: "Could not save file", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         present(alert, animated: true)
     }

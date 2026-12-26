@@ -26,7 +26,7 @@ jobs:
       matrix:
         family: [iPhone, iPad]
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -34,4 +34,11 @@ jobs:
       - name: Build unsigned and reopen a saved tape on ${{ matrix.family }}
         run: |
           xcodebuild -version
-          /usr/bin/python3 -IB desktop/ios/tests/simulator.py --family "${{ matrix.family }}"
+          /usr/bin/python3 -IB desktop/ios/tests/simulator.py --family "${{ matrix.family }}" --screenshots "$RUNNER_TEMP/studio-shots"
+      - name: Keep the Quick test card on ${{ matrix.family }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Quick-card-${{ matrix.family }}
+          path: ${{ runner.temp }}/studio-shots/Quick-card-${{ matrix.family }}.png
+          if-no-files-found: error
+          retention-days: 14
