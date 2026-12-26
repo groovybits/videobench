@@ -436,6 +436,8 @@ enum Tape {
         private static let integers: [String:ClosedRange<Int>] = [
             "bitrate":100...200000, "maxrate":0...400000, "bufsize":0...800000, "muxrate":0...500000,
             "crf":0...51, "gop":1...600, "bframes":0...8, "audioRate":32...512,
+            "transportId":1...65535, "networkId":1...65535, "tableVersion":0...31,
+            "pmtPid":0...8186, "pcrPeriod":0...1000, "patPeriod":0...10000, "sdtPeriod":0...10000,
             "videoPid":32...8186, "audioPid":32...8186, "service":1...65535, "segment":1...30,
             "videoIndex":0...255, "audioIndex":0...255, "cropLeft":0...7680, "cropRight":0...7680,
             "cropTop":0...7680, "cropBottom":0...7680, "refs":0...16, "sceneThreshold":0...100,
@@ -460,7 +462,7 @@ enum Tape {
                 guard let range = Self.integers[name], value.utf8.count <= 6,
                       value.utf8.allSatisfy({ (48...57).contains($0) }), let number = Int(value)
                 else { return false }
-                return range.contains(number)
+                return range.contains(number) && (name != "pmtPid" || number == 0 || number >= 32)
             }
         }
     }

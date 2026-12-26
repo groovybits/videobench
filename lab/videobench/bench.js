@@ -7321,6 +7321,8 @@ function deliveryArgs(v, describe=false) {
     bitrate: [8000,100,200000], maxrate: [0,0,400000], bufsize: [0,0,800000], muxrate: [0,0,500000],
     crf: [23,0,51], gop: [60,1,600], bframes: [2,0,8], audioRate: [192,32,512],
     audioHz: [48000,44100,96000], channels: [2,1,6], videoPid: [256,32,8186], audioPid: [257,32,8186],
+    transportId: [1,1,65535], networkId: [65281,1,65535], tableVersion: [0,0,31],
+    pmtPid: [0,0,8186], pcrPeriod: [0,0,1000], patPeriod: [0,0,10000], sdtPeriod: [0,0,10000],
     service: [1,1,65535], segment: [6,1,30], videoIndex: [0,0,255], audioIndex: [0,0,255],
     cropLeft: [0,0,7680], cropRight: [0,0,7680], cropTop: [0,0,7680], cropBottom: [0,0,7680],
     trimStart: [0,0,86400], trimLength: [0,0,86400], refs: [0,0,16], sceneThreshold: [0,0,100],
@@ -7472,9 +7474,17 @@ function deliveryArgs(v, describe=false) {
   if (f === "mov" || f === "mp4") args.push("-movflags","+faststart");
   if (f === "ts") {
     check(a === "none" || s.videoPid !== s.audioPid, "Choose different video and audio PIDs.");
-    const pmt = [4096,4097,4098].filter(n => n !== s.videoPid && n !== s.audioPid)[0];
+    const pmt = s.pmtPid || [4096,4097,4098].filter(n => n !== s.videoPid && n !== s.audioPid)[0];
+    check(pmt >= 32, "Set the PMT PID to 32–8186 or use 0 for automatic selection.");
+    check(pmt !== s.videoPid && (a === "none" || pmt !== s.audioPid), "Choose different PMT, video and audio PIDs.");
     args.push("-mpegts_service_id",String(s.service),"-mpegts_pmt_start_pid",String(pmt),"-streamid","0:" + s.videoPid);
     if (a !== "none") args.push("-streamid","1:" + s.audioPid);
+    if (s.transportId !== 1) args.push("-mpegts_transport_stream_id",String(s.transportId));
+    if (s.networkId !== 65281) args.push("-mpegts_original_network_id",String(s.networkId));
+    if (s.tableVersion) args.push("-tables_version",String(s.tableVersion));
+    if (s.pcrPeriod) args.push("-pcr_period",String(s.pcrPeriod));
+    if (s.patPeriod) args.push("-pat_period",s.patPeriod + "ms");
+    if (s.sdtPeriod) args.push("-sdt_period",s.sdtPeriod + "ms");
     if (s.muxrate) {
       check((s.mode !== "crf" || s.maxrate) && s.muxrate > (s.maxrate || s.bitrate) + (a === "none" ? 0 : s.audioRate), "Allow headroom above video and audio rates in the TS mux rate. Set a maximum for CRF.");
       args.push("-muxrate",s.muxrate + "k");
@@ -7811,6 +7821,16 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     scalar(stream,'videoPid','Video PID',256,32,8186);
     scalar(stream,'audioPid','Audio PID',257,32,8186);
     scalar(stream,'muxrate','Mux kb/s · 0 auto',0,0,500000);
+    const transportKeys='transportId networkId tableVersion pmtPid pcrPeriod patPeriod sdtPeriod';
+    scalar(stream,'transportId','Transport stream ID',1,1,65535);
+    scalar(stream,'networkId','Original network ID',65281,1,65535);
+    scalar(stream,'tableVersion','Tables version',0,0,31);
+    scalar(stream,'pmtPid','PMT PID · 0 auto',0,0,8186);
+    scalar(stream,'pcrPeriod','PCR ms · 0 auto',0,0,1000);
+    scalar(stream,'patPeriod','PAT/PMT ms · 0 auto',0,0,10000);
+    scalar(stream,'sdtPeriod','SDT ms · 0 auto',0,0,10000);
+    const timingHelp=node('p','','Set intervals in milliseconds. Allow mux headroom for repeated tables and check actual timing in output.ts.');
+    panels.mux.append(timingHelp);
     const audio=group('sound','Audio & track selection');
     const sound=option(audio,'audio','Audio encoder','aac',[['aac','AAC'],['mp2','MPEG Layer II'],['ac3','Dolby AC-3'],['pcm','PCM'],['opus','Opus'],['none','No audio']]);
     scalar(audio,'audioRate','Audio kb/s',192,32,512);
@@ -7923,6 +7943,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         captions:'subtitle text track -c:s mov_text',
         size:'resolution scale dimensions',fps:'frame rate framerate -r',scan:'interlace deinterlace field order',
         mode:'bitrate crf vbr cbr',bitrate:'bitrate -b:v',segment:'hls_time length',service:'mpegts_service_id program',
+        transportId:'mpegts_transport_stream_id tsid',networkId:'mpegts_original_network_id onid',tableVersion:'tables_version PSI',
+        pmtPid:'mpegts_pmt_start_pid program map',pcrPeriod:'pcr_period clock reference interval',
+        patPeriod:'pat_period program association map interval',sdtPeriod:'sdt_period service description interval',
         videoPid:'streamid',audioPid:'streamid',audio:'codec -c:a',audioRate:'bitrate -b:a',audioHz:'frequency -ar',
         channels:'layout -ac',audioIndex:'map',videoIndex:'map',gop:'keyframe interval group of pictures -g',
         bframes:'-bf',refs:'-refs',lookahead:'rc-lookahead',sceneThreshold:'sc_threshold',maxrate:'maxrate bitrate',
@@ -8082,7 +8105,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         visible(!['pcm','none'].includes(sound.value),'audioRate');
         panels.mux.hidden=!['ts','hls'].includes(fmt);
         visible(fmt==='hls','segment');
-        visible(fmt==='ts','service videoPid muxrate');
+        visible(fmt==='ts','service videoPid muxrate '+transportKeys);
+        timingHelp.hidden=fmt!=='ts';
         visible(fmt==='ts' && sound.value!=='none','audioPid');
         refreshSearch();
         const data={};
@@ -8101,7 +8125,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             if (size.value==='custom')data.size=controls.width.value+'x'+controls.height.value;
             if (pro) { data.gop='1'; data.bframes='0'; }
             if (modern) data.bframes='0';
-            // Keep the original tape shape when no subtitle track is requested.
+            // Keep older tape snapshots round-trippable when new controls use defaults.
+            for (const key of transportKeys.split(' ')) if (data[key]===defaults[key]) delete data[key];
             if (data.captions==='omit') delete data.captions;
             const args=deliveryArgs(data);
             const quote=v=>/^[\w.:/+=,%@-]+$/.test(v)?v:"'"+v.replaceAll("'","'\\''")+"'";
@@ -9122,14 +9147,15 @@ function mountEncoderEditor(selectDeckFiles) {
         pairFields.hidden=!web();
         const hardware=v.codec.value.includes('_'), av1=v.codec.value==='libsvtav1';
         if (!web() && (av1 || hardware)) {
-            tips.textContent=hardware?'Hardware needs 8-bit 4:2:0 and a target bitrate. If the test fails, choose software H.264 or HEVC and export again.':
+            tips.textContent=hardware?'Hardware unverified here. Check the worker’s '+(v.pixel_format.value==='yuv420p10le'?'10-bit HEVC Main 10':'8-bit')+' MP4 test. No automatic software fallback.':
                 'SVT-AV1 uses 4:2:0 at 8 or 10 bits. Veryfast, fast, medium and slow request presets 12, 10, 8 and 6.';
         }
         for (const [k,input] of Object.entries(v)) {
             if (k==='box') continue;
             input.parentElement.hidden=web() ? !['width','height','bitrate_kbps'].includes(k)
                 : k==='bitrate_kbps'||k==='crf' ? k!==v.mode.value
-                : k==='max_b_frames' ? hardware || av1 : hardware && ['preset','mode','pixel_format'].includes(k);
+                : k==='max_b_frames' ? hardware || av1 : hardware && (k==='preset' || k==='mode' ||
+                    (k==='pixel_format' && !v.codec.value.startsWith('hevc_')));
         }
         v.width.min=v.height.min=!web() && (hardware || av1)?64:16;
         v.bitrate_kbps.max=web()?20000:1000000;
@@ -9261,7 +9287,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     !['veryfast','fast','medium','slow'].includes(option.value) : option.value==='default';
             if (v.preset.selectedOptions[0].disabled) v.preset.value=hardware?'default':'fast';
             for (const option of v.pixel_format.options)
-                option.disabled=option.hidden=hardware ? option.value!=='yuv420p' : av1 && !option.value.startsWith('yuv420p');
+                option.disabled=option.hidden=av1 || v.codec.value.startsWith('hevc_') ? !option.value.startsWith('yuv420p') :
+                    hardware && option.value!=='yuv420p';
             if (v.pixel_format.selectedOptions[0].disabled) v.pixel_format.value='yuv420p';
             if (hardware) v.mode.value='bitrate_kbps';
         }

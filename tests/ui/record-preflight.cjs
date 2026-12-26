@@ -125,7 +125,17 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.equal(await batch.getByLabel('Pixel format').inputValue(),'yuv420p');
     await batch.getByLabel('Pixel format').selectOption('yuv420p10le');
     await batch.getByRole('button',{name:'Add'}).click();
-    await batch.getByLabel('Codec').last().selectOption('hevc_qsv');
+    const backend=batch.getByLabel('Codec').last(), pixels=batch.getByLabel('Pixel format').last();
+    for (const device of ['videotoolbox','nvenc','qsv']) {
+        await backend.selectOption('h264_'+device);
+        assert(await pixels.isHidden());
+        assert.equal(await pixels.inputValue(),'yuv420p');
+        await backend.selectOption('hevc_'+device);
+        assert(await pixels.isVisible());
+        assert.equal(await pixels.locator('option:enabled').count(),2);
+        await pixels.selectOption('yuv420p10le');
+        assert.match(await batch.innerText(),/Hardware unverified.*HEVC Main 10/);
+    }
     assert(await batch.getByLabel('CRF',{exact:true}).last().isHidden());
     assert(await run.isHidden());
     assert.match(await q('quick-panel').innerText(),/Export settings for a worker/);
@@ -133,7 +143,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     const exported=JSON.parse(readFileSync(await download.path()));
     assert.deepEqual(exported.variants,[
         {codec:'libsvtav1',crf:22,max_gop:48,preset:'fast',pixel_format:'yuv420p10le'},
-        {codec:'hevc_qsv',bitrate_kbps:4000,max_gop:48,preset:'default'},
+        {codec:'hevc_qsv',bitrate_kbps:4000,max_gop:48,preset:'default',pixel_format:'yuv420p10le'},
     ]);
     await p.evaluate(async config=>{
         const {tapeRecipe}=await import('./result-store.js');
@@ -141,6 +151,9 @@ require('./local-player.cjs')(async(p,fixture)=>{
         config.variants[1].command='ignore this';
         if (tapeRecipe(config,2)) throw Error('Command accepted in imported recipe');
         delete config.variants[1].command;
+        config.variants[1].codec='h264_qsv';
+        if (tapeRecipe(config,2)) throw Error('10-bit H.264 hardware accepted');
+        config.variants[1].codec='hevc_qsv';
         config.variants[0].max_b_frames=0;
         if (tapeRecipe(config,2)) throw Error('Invalid AV1 option accepted');
     },exported);

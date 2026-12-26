@@ -29,15 +29,16 @@ function showCapabilities(local) {
     byId('av1').textContent = 'AV1 · ' + describe(local.video.libsvtav1);
     byId('audio').textContent = (local.aac ? 'AAC listed' : 'AAC unverified') + ' · ' +
         (local.ffprobe ? 'FFprobe found' : 'FFprobe unverified');
-    const checks = Object.entries(local.encoders);
-    const passed = checks.filter(([,e]) => e.test === 'passed').map(([key]) => key);
-    byId('tested').textContent = passed.length ? 'MP4 test passed · ' + passed.join(', ') : 'No MP4 test passed.';
-    const failed = checks.filter(([,e]) => e.test === 'failed').map(([key]) => key);
-    const missing = checks.filter(([,e]) => e.test === 'unavailable').map(([key]) => key);
-    byId('hardware').textContent = [
-        failed.length && 'Test failed · ' + failed.join(', '),
-        missing.length && 'Unavailable · ' + missing.join(', '),
-    ].filter(Boolean).join('. ');
+    for (const [target,format] of [['tested','yuv420p'],['tested10','yuv420p10le']]) {
+        const results = [];
+        for (const [state,label] of [['passed','MP4 test passed'],['failed','Test failed'],
+            ['listed','Listed, unverified'],['unavailable','Unavailable']]) {
+            const names = Object.entries(local.encoders)
+                .filter(([,entry]) => entry.format_tests[format] === state).map(([name]) => name);
+            if (names.length) results.push(label + ' · ' + names.join(', '));
+        }
+        byId(target).textContent = pixelFormat(format) + ' · ' + results.join('. ');
+    }
     panel.hidden = false;
 }
 

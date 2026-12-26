@@ -26,6 +26,8 @@ let settings = Tape.Settings(sides: ["a","b"], startMs: [500,750], lengthMs: 125
 let delivery = Tape.Delivery(version:1, preset:12, values:[
     "container":"ts", "codec":"mpeg2", "pixel":"yuv420p", "size":"704x576", "fps":"30000/1001",
     "scan":"tff", "mode":"vbr", "bitrate":"6000", "service":"1", "videoPid":"256", "audioPid":"257",
+    "transportId":"6", "networkId":"81", "tableVersion":"15", "pmtPid":"222",
+    "pcrPeriod":"20", "patPeriod":"90", "sdtPeriod":"480",
     "muxrate":"0", "audio":"mp2", "audioRate":"192", "audioHz":"48000", "channels":"2",
     "videoIndex":"0", "audioIndex":"0", "gop":"12", "bframes":"2", "maxrate":"0", "bufsize":"0",
     "scaler":"lanczos", "range":"limited", "color":"bt601-pal", "cropTop":"0", "cropBottom":"0",
@@ -68,7 +70,9 @@ func testDelivery(_ master: Pick) throws {
     }
     for (key,value) in [("width","704"),("command","ffmpeg"),("codec","text"),("fps","./path"),
                         ("size","custom"),("size","704x576\n"),("trimStart","1.0001"),
-                        ("bitrate",6000),("gop","-1"),("videoPid","8192")] as [(String,Any)] {
+                        ("bitrate",6000),("gop","-1"),("videoPid","8192"),("pmtPid","31"),
+                        ("tableVersion","32"),("networkId","0"),("transportId","65536"),
+                        ("pcrPeriod","1001"),("patPeriod","10001"),("sdtPeriod","-1")] as [(String,Any)] {
         var fields: [String:Any] = delivery.values
         fields[key] = value
         var changed = draft
