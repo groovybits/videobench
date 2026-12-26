@@ -26,18 +26,42 @@ extension Tape {
             let crf, bitrate_kbps, max_gop, max_b_frames, width, height, audio_kbps: Int?
             let codec, pixel_format, fps: String?
 
+            // Match the worker and result-store.js. A remote worker may have
+            // hardware that this Mac lacks. A recipe is readback, never a job.
+            private static let encoders = [
+                "libx264":"h264", "libx265":"hevc", "libsvtav1":"av1",
+                "h264_videotoolbox":"h264", "hevc_videotoolbox":"hevc",
+                "h264_nvenc":"h264", "hevc_nvenc":"hevc", "h264_qsv":"h264", "hevc_qsv":"hevc"
+            ]
+
             func valid(for track: Run.Track) -> Bool {
-                guard ["ultrafast","superfast","veryfast","faster","fast","medium","slow","slower","veryslow"].contains(preset),
+                let encoder = codec ?? "libx264", pixel = pixel_format ?? "yuv420p"
+                guard Self.encoders[encoder] == track.codec,
                       (crf == nil) != (bitrate_kbps == nil), (0...51).contains(crf ?? 0),
                       (1...1000000).contains(bitrate_kbps ?? 1), (1...600).contains(max_gop ?? 1),
                       (0...16).contains(max_b_frames ?? 0),
-                      ["libx264":"h264","libx265":"hevc"][codec ?? "libx264"] == track.codec,
-                      ["yuv420p","yuv420p10le","yuv422p","yuv422p10le","yuv444p","yuv444p10le"].contains(pixel_format ?? "yuv420p"),
                       fps.map({ ["24000/1001","24","25","30000/1001","30","50","60000/1001","60"].contains($0) }) ?? true,
                       audio_kbps.map({ [96,128,160,192,256,320].contains($0) }) ?? true else { return false }
+                let minimum: Int
+                switch encoder {
+                case "libx264", "libx265":
+                    guard ["ultrafast","superfast","veryfast","faster","fast","medium","slow","slower","veryslow"].contains(preset),
+                          ["yuv420p","yuv420p10le","yuv422p","yuv422p10le","yuv444p","yuv444p10le"].contains(pixel)
+                    else { return false }
+                    minimum = 16
+                case "libsvtav1":
+                    guard ["veryfast","fast","medium","slow"].contains(preset),
+                          ["yuv420p","yuv420p10le"].contains(pixel), max_b_frames == nil else { return false }
+                    minimum = 64
+                default:
+                    guard preset == "default", crf == nil, max_b_frames == nil,
+                          pixel == "yuv420p" || (track.codec == "hevc" && pixel == "yuv420p10le")
+                    else { return false }
+                    minimum = 64
+                }
                 if width == nil && height == nil { return true }
                 return width == track.width && height == track.height &&
-                    (16...3840).contains(track.width) && (16...2160).contains(track.height)
+                    (minimum...3840).contains(track.width) && (minimum...2160).contains(track.height)
             }
         }
         let schema: String
@@ -179,5 +203,39 @@ extension Tape {
             guard settings.valid else { throw Failure.invalid }
             return (settings,Dictionary(uniqueKeysWithValues:zip(settings.members,files)))
         }
+    }
+}
+
+// A sweep must survive decoding intact. Swift normally drops unknown keys
+// and treats explicit nulls as absent, changing the recipe on export.
+extension Tape.Recipe {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy:CodingKeys.self)
+        guard try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count
+        else { throw Tape.Failure.invalid }
+        schema = try fields.decode(String.self, forKey:.schema)
+        seconds = try fields.decode(Duration.self, forKey:.seconds)
+        start_seconds = fields.contains(.start_seconds) ? try fields.decode(Int.self, forKey:.start_seconds) : nil
+        variants = try fields.decode([Variant].self, forKey:.variants)
+    }
+}
+
+extension Tape.Recipe.Variant {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy:CodingKeys.self)
+        guard try decoder.container(keyedBy:Tape.Field.self).allKeys.count == fields.allKeys.count,
+              try fields.allKeys.allSatisfy({ try !fields.decodeNil(forKey:$0) })
+        else { throw Tape.Failure.invalid }
+        preset = try fields.decode(String.self, forKey:.preset)
+        crf = try fields.decodeIfPresent(Int.self, forKey:.crf)
+        bitrate_kbps = try fields.decodeIfPresent(Int.self, forKey:.bitrate_kbps)
+        max_gop = try fields.decodeIfPresent(Int.self, forKey:.max_gop)
+        max_b_frames = try fields.decodeIfPresent(Int.self, forKey:.max_b_frames)
+        width = try fields.decodeIfPresent(Int.self, forKey:.width)
+        height = try fields.decodeIfPresent(Int.self, forKey:.height)
+        audio_kbps = try fields.decodeIfPresent(Int.self, forKey:.audio_kbps)
+        codec = try fields.decodeIfPresent(String.self, forKey:.codec)
+        pixel_format = try fields.decodeIfPresent(String.self, forKey:.pixel_format)
+        fps = try fields.decodeIfPresent(String.self, forKey:.fps)
     }
 }

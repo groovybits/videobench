@@ -19,7 +19,7 @@ enum Tape {
 
     // Synthesized Decodable ignores unknown names. Inspect the original keys
     // as well for records with a closed schema.
-    fileprivate struct Field: CodingKey {
+    struct Field: CodingKey {
         let stringValue: String
         var intValue: Int? { nil }
         init(stringValue: String) { self.stringValue = stringValue }
@@ -946,8 +946,8 @@ enum Tape {
         for (i,v) in queue.variants.enumerated() {
             let slot = String(format:"VB%02d",i+1)
             let track = v.readback
-            guard v.id == slot, v.attempts > 0, track.valid, recipe.variants[i].valid(for:track),
-                  v.manifest_sha256.count == 64, v.manifest_sha256.allSatisfy({ $0.isHexDigit })
+            guard v.id == slot, (1...9_007_199_254_740_991).contains(v.attempts),
+                  track.valid, recipe.variants[i].valid(for:track), validDigest(v.manifest_sha256)
             else { throw Failure.invalid }
             if i > 0 {
                 members.append(Deck(side:slot,label:slot+".mp4",ext:"mp4",bytes:v.bytes,sha256:v.sha256))
