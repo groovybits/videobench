@@ -43,7 +43,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         }});
     });
     await encode.click();
-    await finish(/AAC timing differs.*B is unchanged/);
+    await finish(/AAC timing differs.*Both decks are unchanged/);
     assert.equal(await q('name-b').textContent(),'b.mp4');
     assert(await check.isHidden());
     await encode.click();

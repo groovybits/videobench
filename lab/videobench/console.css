@@ -768,6 +768,13 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 
 /* Keep each deck's identity visible while making and scoring a copy. */
 .direct-sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:7px;margin:12px 0}
+#encoder-view .direct-sources{grid-template-columns:4.2rem 4.2rem minmax(0,1fr);align-items:end;gap:8px}
+#encoder-view .direct-sources select{min-height:48px;font-weight:700}
+#encoder-view .direct-sources:has(label[hidden]) .source-key{grid-column:1/-1}
+@media(max-width:490px){
+ #encoder-view .direct-sources{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #encoder-view .direct-sources .source-key{grid-column:1/-1}
+}
 .direct-sources .source-key{display:flex;align-items:center;min-width:0;gap:10px;min-height:48px;border:1px solid #48616b;background:#0d1c24;border-radius:6px;padding:7px;font:600 .88rem/1.25 var(--mono);color:#ebf8f6}
 .source-key b{background:var(--aqua);color:#102d2f;font-weight:800;padding:5px 8px;border-radius:3px}
 #vmaf-b b{background:#ffbb92}
@@ -2671,39 +2678,50 @@ header nav a{white-space:nowrap}
 .rack .deck {container-type:inline-size}
 .tape-format:not([hidden]) {
   display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
-  width:100%;min-width:0;margin:2px 0;padding:5px 7px;gap:0 7px;box-sizing:border-box;
-  border:1px solid #0b1417;border-radius:4px;cursor:pointer;text-align:left;
-  background:linear-gradient(#091419,#122027);box-shadow:inset 0 1px 3px #0008,0 1px #ffffff29;
-  color:#f1f7f9;font:600 11.5px/1.35 ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums
+  width:100%;min-width:0;margin:3px 0;padding:6px 8px;gap:2px 7px;box-sizing:border-box;
+  border:1px solid #080f13;border-radius:5px;cursor:pointer;text-align:left;
+  background:linear-gradient(178deg,#0a151b,#101f27);box-shadow:inset 0 1px 3px #0009,0 1px #ffffff36;
+  color:#edf4f8;font:570 13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;letter-spacing:0;text-shadow:none;white-space:normal
 }
-.tape-format span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tape-format span:first-child{color:var(--channel)}
-.tape-format.av1-preview:not([hidden]){grid-template-columns:minmax(0,1fr) auto}
-.tape-format.av1-preview span,.tape-format.av1-preview span+span{grid-column:1;text-align:left;white-space:normal}
-.tape-format.av1-preview:after{grid-column:2;grid-row:1/3}
+.tape-format span{min-width:0;overflow-wrap:anywhere;text-wrap:pretty}
+.tape-format span:first-child{color:var(--channel);font-weight:680}
 .tape-format span+span{text-align:right}
 .tape-format span[hidden]+span{grid-column:1/3;text-align:left}
-.tape-format:after{content:'›';color:var(--channel);font:700 16px/1 system-ui;grid-column:3;grid-row:1}
+.tape-format:after{content:'›';color:var(--channel);font:600 18px/1 system-ui;grid-column:3;grid-row:1}
+.tape-format.av1-preview:not([hidden]){grid-template-columns:minmax(0,1fr) auto}
+.tape-format.av1-preview span,.tape-format.av1-preview span+span{grid-column:1;text-align:left}
+.tape-format.av1-preview:after{grid-column:2;grid-row:1/3}
 .tape-format:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px var(--channel)}
-#format-view{box-sizing:border-box;max-width:94vw;width:415px;max-height:86dvh;background:#14232b;color:#f4f8f9;padding:16px;border:1px solid #7c929b;border-radius:10px}
-#format-view::backdrop{background:#02090dbc}
-#format-view .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#format-title{font:700 1rem/1.3 ui-monospace,monospace;margin:0}
-#format-fields{display:grid;grid-template-columns:auto minmax(0,1fr);font-size:.89rem;line-height:1.5;margin:12px 0 0}
-#format-fields :is(dt,dd){border-top:1px solid #42535b;padding:7px 0;margin:0}
-#format-fields dt{color:#b6c9d2;padding-right:14px}
-#format-fields dd{color:#ecfffb;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-@container (max-width: 250px) {
-  .tape-format:not([hidden]){grid-template-columns:minmax(0,1fr) auto;font-size:11px;row-gap:1px}
-  .tape-format span,.tape-format span+span,.tape-format span[hidden]+span{text-align:left;grid-column:1}
+@container (max-width: 316px) {
+  .tape-format:not([hidden]){grid-template-columns:minmax(0,1fr) auto;font-size:12.5px}
+  .tape-format span,.tape-format span+span,.tape-format span[hidden]+span{grid-column:1;text-align:left}
   .tape-format:after{grid-column:2;grid-row:1/3}
 }
-@container (min-width: 251px) {
-  .tape-format:not([hidden]){font:650 11.5px/1.35 system-ui,sans-serif;gap:5px;padding:5px 6px;min-height:29px}
+@container (max-width: 174px) {
+  .tape-format:not([hidden]){padding:4px 5px;gap:1px 2px;font-size:12px}
 }
-@container (max-width: 165px) {
-  .tape-format:not([hidden]){padding:4px;gap:1px 3px;font:650 11px/1.4 system-ui,sans-serif}
+#format-view{
+  --signal:#92ead4;box-sizing:border-box;width:min(94vw,510px);max-width:94vw;max-height:86dvh;
+  background:linear-gradient(155deg,#22333e,#101e26 64%);color:#f6f9fc;
+  padding:clamp(12px,3.5vw,20px);border:1px solid #829aa6;border-radius:12px;overflow:auto;
+  font:450 .93rem/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;letter-spacing:0;
+  font-variant-numeric:tabular-nums;box-shadow:0 20px 60px #0008
 }
+#format-view[data-side=b]{--signal:#ffbb8b}
+#format-view::backdrop{background:#02090dc4}
+#format-view .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#format-title{font-weight:680;line-height:1.25;font-family:inherit;font-size:1.2rem;letter-spacing:-.02em;margin:0}
+#format-file{color:#c9dbe3;font-size:.88rem;overflow-wrap:anywhere;margin:4px 0 14px}
+#format-meters{display:flex;flex-wrap:wrap;gap:1px;border-radius:6px;border:1px solid #050e13;overflow:hidden;background:#2f4650}
+#format-meters>div{flex:1 1 5rem;min-width:0;padding:10px 7px;background:#08151c;box-sizing:border-box}
+#format-meters span{display:block;font-size:.68rem;font-weight:650;color:#c7d8df;text-transform:uppercase;letter-spacing:.07em}
+#format-meters strong{display:block;margin-top:3px;font-size:clamp(.87rem,3.7vw,1.05rem);font-weight:680;letter-spacing:-.015em;color:var(--signal);overflow-wrap:anywhere}
+#format-fields{display:grid;grid-template-columns:minmax(0,30%) minmax(0,1fr);margin:15px 0 0}
+#format-fields :is(dt,dd){font:inherit;letter-spacing:0;font-variant-numeric:tabular-nums;border-top:1px solid #364d57;padding:7px 0;margin:0;overflow-wrap:anywhere}
+#format-fields dt{color:#bfd1db;padding-right:10px;font-weight:510}
+#format-fields dd{color:#f2f6f9;font-weight:550}
+#format-fields dt.stream{color:var(--signal);font-weight:650}
 @media screen and (min-width:1180px) and (max-height:760px) {
   .rack .deck:has(.tape-format:not([hidden])){padding-block:3px}
   .rack .deck:has(.tape-format:not([hidden])) .deck-body{margin-top:2px}

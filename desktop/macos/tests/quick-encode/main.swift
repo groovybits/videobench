@@ -98,6 +98,52 @@ let folder = try encode()
 precondition(!FileManager.default.fileExists(atPath:folder.path))
 print("PASS two encodes, private folder, exact bridge bytes, native B1/B2/B1 grants and cleanup")
 
+// The encoder can finish and release its own worker before the player
+// accepts the output. A selected pick must still own the temporary movie.
+func makeCopy(_ original: Pick) throws -> Pick {
+    let single = try QuickEncodes.settings(["schema":"videobench.sweep.v1","seconds":"end",
+        "variants":[["crf":22,"preset":"fast","width":320,"height":180]]] as [String:Any])
+    let batch = try QuickEncodes()
+    _ = try batch.run(master:original, settings:single, directory:tools, task:VMAFJob())
+    return batch.files[0]
+}
+
+func checkRoutes() throws -> [URL] {
+    let source = try makeCopy(master)
+    precondition(source.current)
+    let copy = try makeCopy(source)
+    precondition(source.current && copy.current && source.identity != copy.identity)
+    for from in ["a","b"] {
+        for to in ["a","b"] {
+            var decks = [from:source, (from == "a" ? "b" : "a"):master]
+            let grant = QuickEncodes.Replacement(from:from, to:to, master:source,
+                previous:decks[to]?.identity, files:[copy])
+            let request: [String:Any] = ["op":"select","side":to,"source":"encode","token":grant.token,
+                "name":copy.label,"size":copy.size,"modified":copy.modified.timeIntervalSince1970*1000]
+            for (key,wrong) in [("side",to == "a" ? "b" : "a"), ("token","stale"), ("name","other.mp4")] {
+                var stale = request
+                stale[key] = wrong
+                precondition(grant.selected(stale,decks:decks) == nil)
+            }
+            var changed = decks
+            changed[to] = nil
+            precondition(grant.selected(request,decks:changed) == nil)
+            changed = decks
+            changed[from] = nil
+            precondition(grant.selected(request,decks:changed) == nil)
+            let other = to == "a" ? "b" : "a"
+            let untouched = decks[other]!.identity
+            decks[to] = grant.selected(request,decks:decks)
+            precondition(decks[to]?.identity == copy.identity && decks[other]?.identity == untouched)
+            precondition(grant.selected(request,decks:decks) == nil)
+        }
+    }
+    return [source.url,copy.url]
+}
+let copies = try checkRoutes()
+precondition(copies.allSatisfy { !FileManager.default.fileExists(atPath:$0.path) })
+print("PASS all four REC routes, refused stale selections, independent output lifetimes and cleanup")
+
 // The full batch has no two-output tape grant. A requested cadence change
 // also differs from a source-clock mismatch and must not show a warning.
 func checkFullSweep() throws {

@@ -825,7 +825,7 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
                     if (copyAAC) {
                         // Activate in the manual gesture, before parsing the TS.
                         if (automatic!==true) prepareAudio();
-                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio074');
+                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio112');
                         input=await transportAudioPreview(program,info,controller.signal);
                     }
                     const data=await analyzeAudio(input,{start,duration,signal:controller.signal,progress,
@@ -1925,6 +1925,258 @@ export async function trackBitrates(file,signal,details=false) {
 }
 // END TRACK BITRATES
 
+// Header descriptions for the deck only. QuickTime timecode, multiple audio
+// tracks, and fragmented recordings can be useful here without a verified
+// sample map. Never use these descriptions as an encoding or scoring input.
+async function isoDeckInfo(file,signal) {
+    let budget=1024*1024, atoms=1024;
+    const check=ok=>{if (!ok) throw new RangeError('Unsupported movie header');};
+    const code=(v,i)=>String.fromCharCode(v.getUint8(i),v.getUint8(i+1),v.getUint8(i+2),v.getUint8(i+3));
+    async function read(box,length=box.end-box.start,offset=0) {
+        signal?.throwIfAborted();
+        const start=box.start+offset;
+        check(length>=0 && length<=box.end-start && (budget-=length)>=0);
+        const bytes=await file.slice(start,start+length).arrayBuffer();
+        signal?.throwIfAborted();
+        check(bytes.byteLength===length);
+        return new DataView(bytes);
+    }
+    // Seek over mdat, padding and sample tables, including a large moov at
+    // the end of a finalized recording. No allocation follows a declared size.
+    async function* boxes(parent,skip=0) {
+        for (let p=parent.start+skip;p<parent.end;) {
+            check(--atoms>=0);
+            const box={start:p,end:parent.end}, head=await read(box,8);
+            let size=head.getUint32(0), header=8;
+            if (size===1) {
+                size=Number((await read(box,8,8)).getBigUint64(0));
+                header=16;
+            } else if (!size) size=parent.end-p;
+            check(Number.isSafeInteger(size) && size>=header && size<=parent.end-p);
+            yield {type:code(head,4),start:p+header,end:p+size};
+            p+=size;
+        }
+    }
+    async function children(box,skip=0) {
+        const list=new Map();
+        for await (const child of boxes(box,skip)) {
+            if (!list.has(child.type)) list.set(child.type,[]);
+            list.get(child.type).push(child);
+        }
+        return list;
+    }
+    function one(list,type) {
+        const hits=list.get(type);
+        check(hits?.length===1);
+        return hits[0];
+    }
+    async function clock(box) {
+        const v=await read(box,Math.min(32,box.end-box.start)), version=v.getUint8(0);
+        check(version<=1);
+        const hz=v.getUint32(version?20:12);
+        const ticks=version?Number(v.getBigUint64(24)):v.getUint32(16);
+        return {hz,ticks:Number.isSafeInteger(ticks) && (version || ticks!==0xffffffff)?ticks:0};
+    }
+    async function picture(entry,row) {
+        const config=await children(entry,78);
+        if (config.has('colr')) {
+            const box=one(config,'colr'), v=await read(box,Math.min(11,box.end-box.start));
+            const type=code(v,0);
+            if (type==='nclc' || type==='nclx') {
+                const tags=[4,6,8].map(i=>v.getUint16(i)).join('/');
+                const space=({'1/1/1':'BT.709','9/16/9':'BT.2020 PQ','9/18/9':'BT.2020 HLG',
+                    '6/6/6':'SMPTE 170M'})[tags] || 'CICP '+tags;
+                row.color=space+(type==='nclx'?(v.getUint8(10)&128?' full range':' limited range'):'');
+            }
+        }
+        if (config.has('avcC')) {
+            const v=await read(one(config,'avcC'),7);
+            check(v.getUint8(0)===1);
+            row.profile=({66:'Baseline',77:'Main',88:'Extended',100:'High',110:'High 10',
+                122:'High 4:2:2',244:'High 4:4:4 Predictive'})[v.getUint8(1)];
+        } else if (config.has('hvcC')) {
+            const v=await read(one(config,'hvcC'),23);
+            check(v.getUint8(0)===1);
+            row.profile=({1:'Main',2:'Main 10',3:'Main Still Picture'})[v.getUint8(1)&31];
+            if ((v.getUint8(17)&7)===(v.getUint8(18)&7)) row.depth=8+(v.getUint8(17)&7);
+        } else if (config.has('av1C')) {
+            const v=await read(one(config,'av1C'),4);
+            check(v.getUint8(0)===129);
+            row.profile=['Main','High','Professional'][v.getUint8(1)>>5];
+            row.depth=v.getUint8(2)&64?(v.getUint8(2)&32?12:10):8;
+        }
+    }
+    async function sound(entry,row) {
+        const v=await read(entry,Math.min(64,entry.end-entry.start)), version=v.getUint16(8);
+        check(version<=2);
+        const hz=version===2?v.getFloat64(32):v.getUint32(24)/65536;
+        const channels=version===2?v.getUint32(40):v.getUint16(16);
+        if (hz>=1 && hz<=768000) row.hz=hz;
+        if (row.codec!=='mp4a') {
+            if (channels && channels<=256) row.channels=channels;
+            return;
+        }
+        // A QuickTime mp4a entry may say stereo even for mono audio.
+        // Use a recognized AudioSpecificConfig instead of that placeholder.
+        let config=await children(entry,[28,44,64][version]);
+        if (config.has('wave')) config=await children(one(config,'wave'));
+        const esds=one(config,'esds');
+        check(esds.end-esds.start<=4096);
+        function descriptor(view,offset,tag) {
+            check(view.getUint8(offset++)===tag);
+            let size=0;
+            for (let i=0;i<4;i++) {
+                const byte=view.getUint8(offset++);
+                size=size*128+(byte&127);
+                if (!(byte&128)) {
+                    check(size && size<=view.byteLength-offset);
+                    return new DataView(view.buffer,view.byteOffset+offset,size);
+                }
+            }
+            throw new RangeError();
+        }
+        const es=descriptor(await read(esds),4,3);
+        check(!(es.getUint8(2)&224));
+        const decoder=descriptor(es,3,4);
+        check(decoder.getUint8(0)===0x40);
+        const bits=descriptor(decoder,13,5).getUint16(0);
+        const rate=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350][bits>>7&15];
+        check(bits>>11===2 && rate && (!row.hz || row.hz===rate));
+        row.profile='AAC-LC';
+        row.hz=rate;
+        row.channels=[undefined,1,2,3,4,5,6,8][bits>>3&15];
+    }
+    async function timing(table,row,hz,ticks) {
+        if (!hz || !ticks) return;
+        const box=one(table,'stts'), head=await read(box,8), runs=head.getUint32(4);
+        check(!head.getUint32(0) && runs && runs<=16384 && box.end-box.start===8+8*runs);
+        const times=await read(box,8*runs,8);
+        let count=0,elapsed=0;
+        for (let i=0;i<8*runs;i+=8) {
+            const n=times.getUint32(i), delta=times.getUint32(i+4);
+            check(n && delta);
+            count+=n;
+            elapsed+=n*delta;
+        }
+        check(elapsed===ticks);
+        if (table.has('stsz')) check((await read(one(table,'stsz'),12)).getUint32(8)===count);
+        const fps=count*hz/ticks;
+        if (fps<=1000) Object.assign(row,{count,fps,timing:'track average'});
+    }
+    // An unfinished fragmented recording may have empty sample tables.
+    // Read one fragment's actual decode intervals, never extrapolate a total.
+    async function fragmentRate(fragment,mvex,row,hz) {
+        if (!hz) return;
+        for await (const traf of boxes(fragment)) {
+            if (traf.type!=='traf') continue;
+            const parts=await children(traf), tfhd=one(parts,'tfhd');
+            const head=await read(tfhd,Math.min(32,tfhd.end-tfhd.start)), flags=head.getUint32(0);
+            if (head.getUint32(4)!==row.track) continue;
+            check(!(flags&0xff010000));
+            let delta;
+            if (flags&8) delta=head.getUint32(8+(flags&1?8:0)+(flags&2?4:0));
+            else if (mvex) for await (const box of boxes(mvex)) {
+                if (box.type!=='trex') continue;
+                const defaults=await read(box,24);
+                if (defaults.getUint32(4)===row.track) delta=defaults.getUint32(12);
+            }
+            let count=0,ticks=0;
+            for (const run of parts.get('trun')||[]) {
+                const h=await read(run,8), f=h.getUint32(0), n=h.getUint32(4);
+                const skip=8+(f&1?4:0)+(f&4?4:0);
+                const stride=[256,512,1024,2048].filter(flag=>f&flag).length*4;
+                count+=n;
+                check(!(f&~0x01000f05) && count<=16384 && run.end-run.start===skip+n*stride);
+                if (f&256) {
+                    const times=await read(run,n*stride,skip);
+                    for (let i=0;i<n*stride;i+=stride) {
+                        const d=times.getUint32(i);
+                        check(d);
+                        ticks+=d;
+                    }
+                } else {
+                    check(delta);
+                    ticks+=n*delta;
+                }
+            }
+            const fps=count*hz/ticks;
+            if (fps>0 && fps<=1000) Object.assign(row,{fps,timing:'first fragment average'});
+            return;
+        }
+    }
+    try {
+        check(file instanceof Blob && Number.isSafeInteger(file.size));
+        let format='MP4 / MOV',moov,fragment,n=0;
+        for await (const box of boxes({start:0,end:file.size})) {
+            if (++n>192) break;
+            if (box.type==='ftyp') {
+                const major=code(await read(box,4),0);
+                if (major==='qt  ') format='QuickTime MOV';
+                else if (/^[a-z0-9 ]{4}$/i.test(major)) format='MP4 · '+major.trim();
+            } else if (box.type==='moov') {
+                check(!moov);
+                moov=box;
+            } else if (box.type==='moof' && moov) {
+                fragment=box;
+                break;
+            }
+        }
+        if (!moov) return null;
+        const movie=await children(moov), tracks=[], seen=new Set(), entries=movie.get('trak')||[];
+        const mvex=movie.get('mvex')?.[0];
+        check(entries.length<=32);
+        let seconds=null;
+        try {
+            const {hz,ticks}=await clock(one(movie,'mvhd'));
+            if (hz && ticks) seconds=ticks/hz;
+        } catch { signal?.throwIfAborted(); }
+        for (const entry of entries) {
+            try {
+                const trak=await children(entry), tkhd=one(trak,'tkhd');
+                const tk=await read(tkhd,Math.min(96,tkhd.end-tkhd.start)), version=tk.getUint8(0);
+                const track=tk.getUint32(version?20:12);
+                check(version<=1 && track && !seen.has(track));
+                seen.add(track);
+                const media=await children(one(trak,'mdia'));
+                const type=code(await read(one(media,'hdlr'),12),8);
+                const kind=type==='vide'?'video':type==='soun'?'audio':
+                    ['sbtl','subt','text','clcp'].includes(type)?'text':'other';
+                const info=await children(one(media,'minf')), table=await children(one(info,'stbl'));
+                const desc=one(table,'stsd'), header=await read(desc,8);
+                check(!header.getUint32(0) && header.getUint32(4)===1);
+                const {value:sample}=await boxes(desc,8).next();
+                const codec=sample.type;
+                check(sample.end===desc.end && /^[ -~]{4}$/.test(codec) && !['encv','enca'].includes(codec));
+                const row={track,kind,codec,displayOnly:true};
+                if (kind==='video') {
+                    const v=await read(sample,78), w=v.getUint16(24), h=v.getUint16(26), start=version?52:40;
+                    check(w && h);
+                    const turn=!tk.getInt32(start) && !tk.getInt32(start+16) &&
+                        Math.abs(tk.getInt32(start+4))===65536 && Math.abs(tk.getInt32(start+12))===65536;
+                    Object.assign(row,{width:turn?h:w,height:turn?w:h});
+                    if (turn) row.coded=w+'×'+h;
+                }
+                tracks.push(row);
+                try {
+                    if (kind==='video') await picture(sample,row);
+                    if (kind==='audio') await sound(sample,row);
+                } catch { signal?.throwIfAborted(); }
+                const {hz,ticks}=await clock(one(media,'mdhd'));
+                if (hz && ticks && !fragment) row.duration=ticks/hz;
+                if (kind==='video') {
+                    if (fragment) await fragmentRate(fragment,mvex,row,hz);
+                    else await timing(table,row,hz,ticks);
+                }
+            } catch { signal?.throwIfAborted(); } // Keep usable descriptions from independent tracks.
+        }
+        const video=tracks.find(t=>t.kind==='video');
+        return video?{format,video,tracks,seconds,displayOnly:true}:null;
+    } catch {
+        signal?.throwIfAborted();
+        return null;
+    }
+}
+
 function isMatroska(file) {
     return /^video\/(?:webm|(?:x-)?matroska)(?:;|$)/i.test(file.type) || /\.(?:webm|mkv)$/i.test(file.name || '');
 }
@@ -2085,6 +2337,68 @@ async function matroskaDeckInfo(file, signal) {
 
 // The readout follows the tape, independent of the active analysis tab.
 // Never infer a source frame rate from screen refresh or preview callbacks.
+// Parse bounded AVI stream descriptions, never frame payload or index data.
+// As with a fragmented MOV, the stream header describes nominal timing only.
+async function aviDeckInfo(file,signal) {
+    const data=new DataView(await file.slice(0,256*1024).arrayBuffer());
+    signal.throwIfAborted();
+    const code=i=>String.fromCharCode(...new Uint8Array(data.buffer,i,4));
+    const u32=i=>data.getUint32(i,true);
+    let budget=1024;
+    function* chunks(start,end) {
+        for(let i=start;i+8<=end && --budget>0;) {
+            const size=u32(i+4), tail=i+8+size;
+            if(tail>end) return;
+            yield {type:code(i),data:i+8,end:tail,size};
+            i=tail+(size%2);
+        }
+    }
+    const tracks=[];
+    for (const list of chunks(12,Math.min(data.byteLength,u32(4)+8))) {
+        if (list.type!=='LIST' || list.size<4 || code(list.data)!=='hdrl') continue;
+        for (const item of chunks(list.data+4,list.end)) {
+            if (item.type!=='LIST' || item.size<4 || code(item.data)!=='strl') continue;
+            const entries=Array.from(chunks(item.data+4,item.end));
+            const sh=entries.find(x=>x.type==='strh'), sf=entries.find(x=>x.type==='strf');
+            if (!sh || !sf || sh.size<48 || tracks.length>=32) continue;
+            const track=tracks.length+1, p=sf.data, t=sh.data;
+            if (code(t)==='vids' && sf.size>=40 && u32(p)>=40) {
+                const width=data.getInt32(p+4,true), height=Math.abs(data.getInt32(p+8,true));
+                const compression=code(p+16), fps=u32(t+24)/u32(t+20);
+                if (width<=0 || height<=0) continue;
+                const codec=/^[ -~]{4}$/.test(compression)?compression:u32(p+16)===0?'RGB':'Unknown';
+                const row={track,kind:'video',codec,width,height};
+                if (fps>0 && fps<=1000) Object.assign(row,{fps,timing:'nominal'});
+                tracks.push(row);
+            } else if (code(t)==='auds' && sf.size>=16) {
+                const codec=({1:'PCM',3:'Float PCM',85:'MP3',255:'AAC'})[data.getUint16(p,true)]||'WAVE audio';
+                tracks.push({track,kind:'audio',codec,channels:data.getUint16(p+2,true),hz:u32(p+4)});
+            }
+        }
+        break;
+    }
+    return {format:'AVI',tracks,video:tracks.find(t=>t.kind==='video'),displayOnly:true};
+}
+
+// Identification alone is useful for files that the player cannot decode.
+// Keep the read bounded and never feed tentative information to an encoder.
+async function identifyDeckFile(file,signal) {
+    signal.throwIfAborted();
+    const v=new DataView(await file.slice(0,32).arrayBuffer());
+    signal.throwIfAborted();
+    const tag=(i=0)=>i+4<=v.byteLength?v.getUint32(i):null;
+    if (tag()===0x1a45dfa3) return matroskaDeckInfo(file,signal);
+    let format;
+    if (tag()===0x52494646 && tag(8)===0x41564920) return aviDeckInfo(file,signal);
+    if (tag()===0x52494646 && tag(8)===0x57415645) format='WAVE';
+    if (tag()===0x060e2b34 && tag(4)===0x02050101) format='MXF';
+    if (tag()===0x4f676753) format='Ogg';
+    if (tag()===0x664c6143) format='FLAC';
+    if (tag()===0x6e75742f && tag(4)===0x6d756c74) format='NUT';
+    if (tag(4)===0x66747970) format=tag(8)===0x71742020?'QuickTime MOV':'ISO media';
+    if (format) return {format,displayOnly:true};
+}
+
 export function mountTapeFormats(av1Deliveries,onHeader) {
     const dialog=get('format-view'), body=get('format-fields'), title=get('format-title');
     const states=new Map(), cache=new WeakMap();
@@ -2093,7 +2407,7 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
     const rate=n=>finite(n)?n>=1e6?(n/1e6).toFixed(2)+' Mb/s':Math.round(n/1e3)+' kb/s':'';
     const fps=n=>finite(n)&&n<=1000 ? Number(n.toFixed(3))+' fps':'';
     const names=new Map(Object.entries({avc1:'H.264',avc3:'H.264',hev1:'HEVC',hvc1:'HEVC',
-        av01:'AV1',vp09:'VP9',vp08:'VP8',apch:'ProRes HQ',apcn:'ProRes 422',apcs:'ProRes LT',
+        av01:'AV1',vp09:'VP9',vp08:'VP8',H264:'H.264',MJPG:'MJPEG',FMP4:'MPEG-4',apch:'ProRes HQ',apcn:'ProRes 422',apcs:'ProRes LT',
         apco:'ProRes Proxy',ap4h:'ProRes 4444',ap4x:'ProRes XQ',mp4v:'MPEG-4',mp4a:'MP4A',
         'ac-3':'AC-3','ec-3':'E-AC-3',sowt:'PCM',twos:'PCM',lpcm:'PCM'}));
     const codec=t=>names.get(t.codec)||t.codec;
@@ -2101,14 +2415,33 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         const {side,rows}=s;
         showing=side;
         title.textContent='Tape '+side.toUpperCase()+' · Stream info';
+        dialog.dataset.side=side;
+        const filename=get('name-'+side).textContent;
+        get('format-file').textContent=/[/?#]/.test(filename)?'Selected source':filename;
+        const meters=get('format-meters');
+        meters.replaceChildren();
+        for (const [label,value] of s.meters) {
+            const cell=add(meters,'div');
+            add(cell,'span','',label);
+            add(cell,'strong','',value||'—');
+        }
         body.replaceChildren();
         for (const [label,value] of rows) {
-            if (value) { add(body,'dt','',label);add(body,'dd','',value); }
+            if (!value) continue;
+            const group=/ #\d+$/.test(label)?'stream':'';
+            add(body,'dt',group,label);
+            add(body,'dd',group,value);
         }
         if (!dialog.open) dialog.showModal();
     };
     get('format-close').onclick=()=>dialog.close();
-    dialog.onclose=()=>{showing=null;body.replaceChildren();};
+    dialog.onclose=()=>{
+        if (dialog.open) return;
+        showing=null;
+        body.replaceChildren();
+        get('format-file').textContent='';
+        get('format-meters').replaceChildren();
+    };
     function paint(s) {
         const {side,source,mux,track,m,seq,header,button}=s;
         const ts=!!s.ts;
@@ -2122,22 +2455,29 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         }
         const seconds=header?.seconds||(!m?.durationEstimated && m?.duration);
         const total=!ts && finite(seconds)?8*source.size/seconds:null;
-        const format=ts?'MPEG-TS':header?.format||m?.mime||source.type||'Local file';
+        const extension=source.name?.match(/\.([a-z0-9]{1,8})$/i)?.[1].toUpperCase();
+        const mime=(m?.mime||source.type||'').split(';')[0];
+        const format=ts?'MPEG-TS':header?.format||
+            (extension?extension+' file':mime && mime!=='application/octet-stream'?mime:'Local file');
+        const storage=source.size>=1048576?(source.size/1048576).toFixed(2)+' MiB':
+            source.size>=1024?(source.size/1024).toFixed(1)+' KiB':source.size+' bytes';
         const kind=track?.codec||(video?codec(video):'');
         const amount=rate(mux?.videoBps||video?.bps||mux?.muxBps||total);
         const label=mux?.videoBps?'Video PID':video?.bps?'Video':mux?.muxBps?'Multiplex':'File';
         const original=av1Deliveries?.get(source);
-        const labelText=original?'AV1 original · H.264 preview':[kind||format,amount].filter(Boolean).join(' · ');
+        const labelText=original?'AV1 original · H.264 preview':[kind||format,amount||(!size?storage:'')].filter(Boolean).join(' · ');
         const info=[size,speed && (timing==='decoded average'?'≈':'')+speed,labelText].filter(Boolean);
-        const rows=[['Format',format],['Size',(source.size/1048576).toFixed(2)+' MiB'],
+        const rows=[['Format',format],['Size',storage],
             ['Duration',finite(seconds)?seconds.toFixed(3)+' s':''],['File average',rate(total)],
             ['Program',track?'P'+track.program+' · PID '+track.pid:''],['Multiplex',rate(mux?.muxBps)],
             ['Video',kind],['Display size',size],['Coded size',video?.coded],['Frame rate',speed?[speed,timing].filter(Boolean).join(' · '):''],
+            ['Video samples',video?.count?.toLocaleString('en-US')],['Profile',video?.profile],
+            ['Bit depth',video?.depth?video.depth+' bit':''],['Color tags',video?.color],
             ['Video PID',rate(mux?.videoBps)],['Audio',header?.audio||mux?.audio]];
         for (const t of header?.tracks||[]) {
             const timing=fps(t.fps);
             const tagged=t.taggedBps && (t.taggedBps<1000?t.taggedBps+' b/s':rate(t.taggedBps));
-            const details=[codec(t),t.width&&t.height?t.width+'×'+t.height:'',
+            const details=[t.kind==='audio' && t.profile?t.profile:codec(t),t.width&&t.height?t.width+'×'+t.height:'',
                 timing && t.timing==='nominal'?timing+' nominal':timing,
                 t.hz?t.hz/1000+' kHz':'',t.channels?t.channels+' ch':'',rate(t.bps),tagged && 'tagged '+tagged];
             rows.push([t.kind[0].toUpperCase()+t.kind.slice(1)+' #'+t.track,details.filter(Boolean).join(' · ')]);
@@ -2149,6 +2489,8 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
                 ['AV1 video bitrate',rate(original.videoBps)||'Unavailable'],
                 ['Playback copy','H.264 · All details below describe this preview.']);
         }
+        if (header?.displayOnly && video) rows.push(['Source','Stream headers only. Playback and scoring are checked separately.']);
+        s.meters=[['Picture',size],['Frame rate',speed],original?['AV1 video',rate(original.videoBps)]:[label+' rate',amount]];
         s.rows=rows;
         button.classList.toggle('av1-preview',!!original);
         const desc=info.join(' · ')+(!original && amount?' · '+label+' bitrate':'');
@@ -2169,10 +2511,20 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         } else {
             const tracks=await trackBitrates(file,signal,true);
             const video=tracks.find(t=>t.kind==='video');
-            if(video) parsed={format:video.container,video,tracks,seconds:video.seconds};
+            const header=await isoDeckInfo(file,signal);
+            if (!video) parsed=header||await identifyDeckFile(file,signal);
+            else {
+                // Preserve the original verified object for non-display callers.
+                const rows=tracks.map(t=>{
+                    const extra=header?.tracks.find(x=>x.track===t.track && x.kind===t.kind && x.codec===t.codec);
+                    return extra?{...extra,...t}:t;
+                });
+                parsed={format:video.container,video:rows[tracks.indexOf(video)],tracks:rows,
+                    seconds:video.seconds,verifiedVideo:video};
+            }
         }
         signal.throwIfAborted();
-        cache.set(file,parsed);
+        if (parsed) cache.set(file,parsed);
         return parsed;
     }
     const update=(side,file,recording,mux,m,seq)=>{
@@ -2215,6 +2567,9 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         s.seq=seq;
         paint(s);
     };
-    update.video=side=>states.get(side)?.header?.video;
+    update.video=side=>{
+        const header=states.get(side)?.header;
+        return header?.displayOnly?undefined:header?.verifiedVideo??header?.video;
+    };
     return update;
 }

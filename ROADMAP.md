@@ -2,21 +2,31 @@
 
 **[Perception Studio 1.1.0](RELEASE-NOTES.md)** brings together VideoBench, TapeDeck, FrameAlign and FFmpeg PHAlign. [Open VideoBench](https://ensomnia.net/lab/videobench/) and try **Test Signals → Quick test card**. Step through a missing picture, compare the two clocks and save the matched pairs as a CSV.
 
-[Downloads](https://ensomnia.net/lab/#install) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#after-100)
+[Downloads](https://ensomnia.net/lab/#install) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#in-progress-and-next)
 
-## Web player 1.1.1
+## Web player 1.1.2
 
-The transport keys sit below both tapes. Open **REC** to make a copy of A on B, **PLAY** to review it and **Analysis → VMAF** to score it.
+Choose **REC → From → To** to make one H.264 copy. A → B is the default. Use B → A to reverse the direction. For A → A or B → B, confirm the replacement first. The source file on disk stays intact. Multiple copies and advanced delivery use A → B. Choose **PLAY** to review the result or **Analysis → VMAF** to score it.
 
-**Next for recording.** Choose either deck as the source and select which deck receives the copy. Check the result before replacing a loaded tape and leave both tapes untouched on cancellation or failure.
+Open the readout below a loaded tape to inspect its stream details. For a fragmented QuickTime capture the first fragment can provide an initial rate estimate. Header information alone never qualifies a picture for scoring. The **1.1.1** transport key layout stays in place.
 
 ## In progress and next
 
-- **Longer FFmpeg comparisons.** The [optional prototype](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v1.1.0/upstream) buffers both inputs. Test an overlapping window with early output and bounded memory, plus a two-pass file workflow that scores selected original pictures. Check both directions across cuts, gaps, repeats, rate conversions, unequal endings and slow consumers. Keep uncertain pairs out of scoring. Review licensing, portability and lifecycle handling before seeking feedback. No upstream submission yet.
-- **App distribution.** Verify recording, Apple Intelligence and saved comparisons on physical devices. Check [each distribution channel](STORE-READINESS.md) independently. Keep the full desktop DMG available while evaluating a Mac App Store build.
-- **Analysis.** Connect model explanations to measured units and graph locations. Keep bitrate and file size separate. Verify captions, timestamps and score coverage while scrubbing.
-- **Encoding.** Test device capabilities before offering presets, including Intel and NVIDIA hardware. Confirm the result opens and analyze it before recommending an export.
-- **Release handoff.** Use the [shared checklist](RELEASE-CHECKLIST.md) for the website, supported apps, packages, container images and documentation. [See current priorities](https://ensomnia.net/lab/roadmap/#priorities).
+Public app updates group tested features into stable minor releases. Nightly builds and web patches can move ahead independently. Reserve **1.2.x** patches for fixes, including urgent repairs. Follow the [release checklist](RELEASE-CHECKLIST.md#stable-app-updates) for each candidate.
+
+| App milestone | Focus | Estimated effort |
+| --- | --- | --- |
+| **1.2.0** | Verify recording routes, stream details and reopening saved comparisons. Target build **53** for TestFlight. Test the direct Mac download separately from the Mac App Store draft. | 3–5 active engineering days + 48 hours of testing |
+| **1.3.0** | Link AI explanations to graph positions, units and score coverage. Keep the measurements usable when AI is unavailable. | 5–8 active engineering days |
+| **1.4.0** | Expand encoding options. Verify software and hardware presets against actual output, including Intel and NVIDIA where available. | 5–10 active engineering days |
+
+Use the first day of 1.2.0 to check the deck controls and stream details against known files. Budget another one to two days for native recording, saving, restoring and exporting. Allow one to two days for upgrades, packaging and regressions. A new platform with unresolved issues can stay in testing while verified channels proceed.
+
+For 1.3.0, each explanation must link to the right evidence and omit unavailable values. For 1.4.0, check codec, dimensions, frame timing, sound and color against the resulting file, then reopen it in the lab.
+
+These are planning estimates. Release dates depend on the results. Apple processing and review time are excluded. Check [distribution status](STORE-READINESS.md) separately for each platform.
+
+**Parallel FFmpeg work.** The [optional filter prototype](https://github.com/groovybits/ffmpeg-phalign/blob/suite-v1.1.0/upstream/README.md) in 1.1.0 buffers both inputs. The experimental rolling window needs more tests for memory, early output, cuts, repeats, rate changes, uneven endings and slow consumers. Compare it with a two-pass file workflow. Keep uncertain pairs out of scoring. Review licensing, portability and cleanup before seeking feedback. App releases can proceed independently of any upstream proposal or acceptance.
 
 ## Road to 1.1.0
 
@@ -82,7 +92,7 @@ Start with the [player guide](PLAYER.md#try-your-first-comparison). For a record
 
 ### iPhone and iPad pilot at 1.0.0
 
-The [simulator pilot](desktop/ios/README.md#simulator-smoke-test) checked tape recovery and opening the CSV share sheet. [Perception Studio build 51](STORE-READINESS.md) has since been submitted to Apple and is waiting for review. Use the [web player](https://ensomnia.net/lab/videobench/) or TestFlight if invited.
+The [simulator pilot](desktop/ios/README.md#simulator-smoke-test) checked tape recovery and opening the CSV share sheet. App Review remains open for [iOS 1.0 build 51](STORE-READINESS.md). Use the [web player](https://ensomnia.net/lab/videobench/) or TestFlight if invited.
 
 ## After 1.0.0
 
@@ -96,7 +106,7 @@ These are proposals for future work.
 
 ## Earlier releases and plans
 
-The sections below preserve earlier milestones and their original goals. See the [1.0.0 overview](#steps-to-100) for the current release.
+The sections below preserve earlier milestones and their original goals. See [current plans](#in-progress-and-next) for the next app milestones.
 
 ## Steps to 0.9.0
 

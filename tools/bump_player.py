@@ -10,16 +10,17 @@ from verify import SITE, ROOT, player_version, require, stamp_player
 def bump():
     index = SITE / 'videobench/index.html'
     tools = SITE / 'videobench/tools.html'
-    ios = ROOT / 'desktop/ios/Studio.xcconfig'
     old = player_version(index.read_bytes())
     prefix, serial = old.rsplit('.', 1)
     new = prefix + '.' + str(int(serial) + 1)
     changes = {}
-    for path in (index, tools, ios):
+    # The store marketing version changes only at an app milestone.
+    for path in (index, tools):
         text = path.read_text()
-        for pattern in ([r'(MARKETING_VERSION = ){}(\n)'] if path == ios else
-                        [r'("softwareVersion":"){}(")'] + ([] if path == tools else
-                         [r'(data-player-build="){}(")', r'(<a id="player-version" [^>]*>){}(</a>)'])):
+        patterns = [r'("softwareVersion":"){}(")']
+        if path == index:
+            patterns.extend([r'(data-player-build="){}(")', r'(<a id="player-version" [^>]*>){}(</a>)'])
+        for pattern in patterns:
             text, count = re.subn(pattern.format(re.escape(old)), lambda m: m[1] + new + m[2], text)
             require(count == 1, f'Check {path.name} before bumping {old}')
         changes[path] = text

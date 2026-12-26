@@ -59,16 +59,44 @@ final class EncodeProgress {
 // the bounded movie bytes once, without a filesystem path or an HTTP endpoint.
 final class QuickEncodes {
     static let limit = 48 * 1024 * 1024
-    private let folder: URL
+    // A second encode can now use a previous output from either deck.
+    // Keep its directory alive as long as any deck, variant or job needs it.
+    private final class Storage {
+        let folder: URL
+        init() throws {
+            folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+                .appendingPathComponent("VideoBench-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                     attributes: [.posixPermissions: 0o700])
+        }
+        deinit { try? FileManager.default.removeItem(at: folder) }
+    }
+    private let storage: Storage
+    private var folder: URL { storage.folder }
     private(set) var files: [Pick] = []
 
-    init() throws {
-        folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
-            .appendingPathComponent("VideoBench-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
-                                                 attributes: [.posixPermissions: 0o700])
+    init() throws { storage = try Storage() }
+
+    // The page can accept the whole pending batch exactly once, only for
+    // the intended deck. A previous request with identical names cannot win.
+    struct Replacement {
+        let token = UUID().uuidString
+        let from: String
+        let to: String
+        let master: Pick
+        let previous: AnyHashable?
+        let files: [Pick]
+
+        func selected(_ request: [String:Any], decks: [String:Pick]) -> Pick? {
+            guard request.count == 7, request["op"] as? String == "select",
+                  request["source"] as? String == "encode", request["token"] as? String == token,
+                  request["side"] as? String == to, decks[to]?.identity == previous,
+                  decks[from]?.source.identity == master.identity, master.current,
+                  let first = files.first, first.matches(request), files.allSatisfy(\.current),
+                  files.count == 1 || (from == "a" && to == "b") else { return nil }
+            return first
+        }
     }
-    deinit { try? FileManager.default.removeItem(at: folder) }
 
     func progress(requestID: Int, count: Int) -> EncodeProgress {
         EncodeProgress(folder: folder, requestID: requestID, count: count)
@@ -157,7 +185,7 @@ final class QuickEncodes {
             var entry = stat()
             guard lstat(url.path, &entry) == 0, entry.st_mode & S_IFMT == S_IFREG,
                   entry.st_nlink == 1, entry.st_uid == geteuid(),
-                  let pick = Pick(url), pick.device == entry.st_dev, pick.inode == entry.st_ino,
+                  let pick = Pick(url, retaining: storage), pick.device == entry.st_dev, pick.inode == entry.st_ino,
                   pick.size <= remaining,
                   let data = try? Data(contentsOf: url, options: .mappedIfSafe),
                   let receipt = Self.receipt(variants[i],request:requested[i],index:i,file:pick,data:data),
