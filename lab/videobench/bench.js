@@ -7856,8 +7856,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (plan.container==='hls') {
             if (plan.codec==='h264') return 'Keep output.m3u8 with its .ts segments. Load a URL requires fMP4 for HLS. '+
                 'Inspect one local segment up to 256 MiB in MPEG-TS using Scan A or Scan B on an empty deck.';
-            return 'Load a URL samples one 1–4 s fMP4 segment over public HTTPS with CORS. Keep the init file and segments on one origin. '+
-                'URL preview needs HEVC support and allows up to 1080p and 20 MiB.'+
+            const [videoWidth,videoHeight]=plan.size.split('x').map(Number);
+            const outside=plan.size!=='source' && !validSize({videoWidth,videoHeight},true);
+            return 'Load a URL samples one 1–4 s fMP4 segment. Use public HTTPS, CORS and one origin for the init file and segments. '+
+                'HEVC support required. Preview limit 1080p, 20 MiB.'+
+                (outside?' '+videoWidth+'×'+videoHeight+' exceeds the preview limit. Try '+(videoHeight>videoWidth?'1080×1920':'1920×1080')+'.':'')+
                 (+plan.segment>4?' A '+plan.segment+' s target may leave no eligible segment. Try 2 s.':'');
         }
         if (plan.container==='ts') return 'Inspect output.ts up to 256 MiB in MPEG-TS using Scan A or Scan B on an empty deck. '+

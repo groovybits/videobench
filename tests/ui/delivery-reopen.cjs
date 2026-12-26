@@ -12,7 +12,8 @@ function slice(start,end,from=0) {
     assert(a>=0 && b>a,start);
     return bench.slice(a,b);
 }
-const editor=slice('function mountBroadcastEncoder(', '// Settings export is separate');
+const editor=slice('function validSize(', 'function samePixels(') +
+    slice('function mountBroadcastEncoder(', '// Settings export is separate');
 const helpers=slice("const node=(tag,cls='',text='')=>","const source=button('');",bench.indexOf('function mountEncoderEditor('));
 const args=slice('function deliveryArgs(', '// END DELIVERY ARGS');
 const quick=slice('function deliveryQuickCopy(', '// The Mac saves the delivery');
@@ -72,6 +73,14 @@ async function check(browser,mac,width) {
     assert.match(hevc.hint,/Load a URL.*one 1–4 s fMP4.*HTTPS.*CORS/);
     assert.match(hevc.hint,/init file.*HEVC support.*1080p.*20 MiB.*6 s/);
     if (mac) assert.match(hevc.help,/MP4 review copy.*fMP4 segments/);
+    assert.match(hevc.hint,/3840×2160.*1920×1080/);
+    const shorter=await readState({edit:{segment:2}});
+    assert.match(shorter.hint,/3840×2160.*1920×1080/);
+    assert.doesNotMatch(shorter.hint,/Try 2 s/);
+    assert.doesNotMatch((await readState({edit:{size:'1920x1080'}})).hint,/exceeds/);
+    assert.match((await readState({edit:{size:'custom',width:2160,height:3840}})).hint,/2160×3840.*1080×1920/);
+    assert.doesNotMatch((await readState({edit:{size:'1080x1920'}})).hint,/exceeds/);
+    assert.doesNotMatch((await readState({edit:{size:'source'}})).hint,/exceeds/);
     const short=await readState({edit:{segment:2,size:'1280x720'}});
     assert.match(short.command,/-hls_time 2/);
     assert.match(short.hint,/one 1–4 s fMP4/);

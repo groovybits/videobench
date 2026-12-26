@@ -11,7 +11,8 @@ function section(start,end,from=0) {
     assert(a>=0 && b>a, start);
     return bench.slice(a,b);
 }
-const editor = section('function mountBroadcastEncoder(', '// Settings export is separate');
+const editor = section('function validSize(', 'function samePixels(') +
+    section('function mountBroadcastEncoder(', '// Settings export is separate');
 const helpers = section("const node=(tag,cls='',text='')=>","const source=button('');",bench.indexOf('function mountEncoderEditor('));
 const args = section('function deliveryArgs(', '// END DELIVERY ARGS');
 const review = section('function deliveryToBReason(', '// Separate terminal step');
