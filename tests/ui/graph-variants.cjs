@@ -15,10 +15,12 @@ require('./local-player.cjs')(async (page,file)=>{
     await q('b').setInputFiles([file('b.mp4'),file('a.mp4')]);
     for (const slot of [0,1]) {
         await q('variant').selectOption(String(slot));
-        await q('vmaf-open').click();
+        await q('tab-vmaf').click();
+        await q('vmaf-inspect').click();
         if (await page.locator('#vmaf-options:not([open]) summary').count()) await page.locator('#vmaf-options summary').click();
         await q('vmaf-assume').check();
         await q('vmaf-close').click();
+        await q('tab-report').click();
         await q('compare').click();
         await page.locator('#vmaf-strip:is([data-state=success],[data-state=error])').waitFor({timeout:50000});
         assert.equal(await q('vmaf-strip').getAttribute('data-state'),'success',await q('vmaf-state').textContent());

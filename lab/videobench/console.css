@@ -441,9 +441,6 @@ footer{padding-block:6px 12px;gap:6px 16px;font-size:.85rem}
  .review:fullscreen .keybank{margin-top:3px;padding-top:4px;gap:5px}
  .soundkeys .tv-key{min-width:35px}
  .deck-top{justify-content:start}
- .rack:has(#deck-setup[aria-expanded=false]){grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(250px,1.4fr)}
- .rack:has(#deck-setup[aria-expanded=false]) .controller{grid-column:3;grid-row:2/4}
- .rack:has(#deck-setup[aria-expanded=false]) #local-actions{grid-column:1/3}
 }
 
 /* Keep the active B selector available even when the setup folds. */
@@ -993,7 +990,6 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #vmaf-view .vm-working {font:600 .82rem/1.45 var(--mono);color:var(--aqua)}
 
 /* Keep analyzer choices in one place, outside the instrument grid. */
-.instrument-label #encoder-open{margin-left:0}
 #options-view{width:min(94vw,26rem);max-height:90dvh;overflow:auto;box-sizing:border-box;color:#ebf5f6;background:linear-gradient(150deg,#25343e,#111e25);border:1px solid #647781;border-radius:10px;box-shadow:0 12px 64px #0009;padding:17px;margin:auto;font:500 .9rem/1.42 system-ui}
 #options-view::backdrop{background:#030a10c9}
 #options-view .row{display:flex;align-items:center;justify-content:space-between}
@@ -1661,6 +1657,12 @@ header nav a{white-space:nowrap}
 @media screen and (min-width:1180px) and (max-height:780px){
  #gi-review:has(#gi-model option:is([value=standard],[value=tinybert]):checked) #gsi-about{display:none}
  #gi-overview{padding-block:5px}
+ /* Keep both report shortcuts together below the findings on short laptops. */
+ #gi-facts::after{content:"\A";white-space:pre}
+ #reading-details:not([open]){display:inline-block;vertical-align:middle;margin-right:10px}
+ #gi-overview #report-ask{vertical-align:middle}
+ #results #share-report{margin-block:2px}
+ #share-report #copy-open{min-height:32px}
  #gi-review{padding-block:4px}
 }
 @media print{
@@ -1737,22 +1739,15 @@ header nav a{white-space:nowrap}
 
 /* Tape transport. Keep both meters the same size when the values change. */
 @media screen {
- .rack .deck-tools,.rack .deck-settings{display:grid;grid-column:1/-1;gap:6px;padding:2px 3px 5px}
- .rack .deck-settings{grid-template-columns:repeat(2,minmax(0,1fr)) 44px;padding-block:5px 0}
- .rack :is(.deck-tools,.deck-settings) button{display:flex;align-items:center;justify-content:center;gap:7px;margin:0;width:100%;padding:4px 6px;min-height:36px;
+ .rack .deck-tools{display:grid;grid-column:1/-1;gap:6px;padding:2px 3px 5px}
+ .rack .deck-tools button{display:flex;align-items:center;justify-content:center;gap:7px;margin:0;width:100%;padding:4px 6px;min-height:36px;
     border:1px solid #081014;border-radius:4px;background:linear-gradient(#364852,#20323a);color:var(--aqua);
     font:650 .85rem/1.1 system-ui;box-shadow:inset 0 1px #96a5ad70,inset 0 -3px #111e27,0 2px 3px #0009}
- .rack :is(.deck-tools,.deck-settings) #encoder-open{color:var(--warm)}
- .rack :is(.deck-tools,.deck-settings) button:hover:enabled{background:linear-gradient(#4a5c68,#2a4149)}
- .rack :is(.deck-tools,.deck-settings) button:active:enabled{box-shadow:inset 0 3px 5px #090f12}
- .rack :is(.deck-tools,.deck-settings) svg{flex:none;width:20px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+ .rack .deck-tools button:hover:enabled{background:linear-gradient(#4a5c68,#2a4149)}
+ .rack .deck-tools button:active:enabled{box-shadow:inset 0 3px 5px #090f12}
+ .rack .deck-tools svg{flex:none;width:20px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
  .rack .deck-tools #show-tapes{color:#abffe9;background:linear-gradient(#364d54,#21383e);border-color:#111c21;letter-spacing:.02em}
  .rack .deck-tools #show-tapes svg{width:22px;height:17px}
- .rack .deck-settings #options-open{color:#f2f7fa;background:linear-gradient(#4b5964,#303a43)}
- .rack .deck-settings #options-open svg{width:20px;height:20px}
- .rack .deck-settings #options-open:hover:enabled{color:#adffe7;background:linear-gradient(#506872,#324852)}
- .rack .deck-settings #encoder-open:hover:enabled{color:#ffe1c9}
- .rack .deck-settings #vmaf-open svg{width:18px}
  .tape-transport{display:grid;grid-template-columns:minmax(78px,28%) auto minmax(0,1fr);gap:5px;container-type:inline-size;align-items:stretch;margin:2px 0 4px}
  .rack .deck-inspect{display:flex;justify-content:center;align-items:center;gap:4px;min-width:34px;min-height:32px;padding:0 5px;color:var(--channel);font:650 .76rem/1 system-ui}
  .deck-inspect svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
@@ -1804,7 +1799,7 @@ header nav a{white-space:nowrap}
 @media screen and (min-width:1180px) and (max-height:860px){
  .rack .deck .time-window{padding-block:4px}
  .rack .deck .feed summary,.rack .select-file{min-height:22px;padding-block:1px}
- .rack .deck-play,.rack :is(.deck-tools,.deck-settings) button{min-height:32px}
+ .rack .deck-play,.rack .deck-tools button{min-height:32px}
  .rack .deck:has(.cue:not([hidden])){padding-block:4px}
  .rack .deck:has(.cue:not([hidden])) .pick{height:50px}
  .rack #variant-switch{margin-top:1px}
@@ -1812,11 +1807,11 @@ header nav a{white-space:nowrap}
  .tape-transport{margin:2px 0}
 }
 @media screen and (max-width:665px),screen and (max-width:960px) and (max-height:540px){
- .rack :is(.deck-settings,.deck-tools){padding:0 1px 1px;gap:4px}
- .rack :is(.deck-settings,.deck-tools) button{padding:3px;gap:5px;min-height:41px;font-size:clamp(.73rem,3.5vw,.9rem)}
- .rack .deck-settings svg{width:17px}
+ .rack .deck-tools{padding:0 1px 1px;gap:4px}
+ .rack .deck-tools button{padding:3px;gap:5px;min-height:41px;font-size:clamp(.73rem,3.5vw,.9rem)}
  .rack .tape-transport{grid-template-columns:minmax(55px,41%) 30px minmax(0,1fr);gap:3px;margin:3px 0 4px}
  .rack .deck-inspect{padding:0;min-width:30px}
+ .rack .deck-inspect span{display:none}
  .rack .deck-play{padding:0;gap:3px;font-size:clamp(.66rem,2.96vw,.83rem);min-height:36px}
  .rack .deck-play:before{border-left-width:7px;border-block-width:5px}
  .signal-bank{padding-inline:3px}
@@ -1826,7 +1821,6 @@ header nav a{white-space:nowrap}
  .rack:has(#deck-setup[aria-expanded=false]) .deck{padding:2px 4px 0}
  .rack:has(#deck-setup[aria-expanded=false]) .deck-body{margin-right:34px}
  .rack:has(#deck-setup[aria-expanded=false]) .eject{top:2px;translate:none;height:30px}
- .rack:has(#deck-setup[aria-expanded=false]) .controller{grid-row:auto}
  #vmaf-strip button{font-size:.67rem}
  #vmaf-strip:not([hidden]){gap:4px;min-height:40px}
  #vmaf-details{gap:5px;min-height:34px}
@@ -1834,8 +1828,6 @@ header nav a{white-space:nowrap}
  #vmaf-cancel{min-height:34px;padding-inline:3px}
 }
 @media screen and (min-width:666px) and (max-width:960px) and (max-height:540px){
- .rack:has(#deck-setup[aria-expanded=false]) .deck-settings{grid-column:1/3}
- .rack:has(#deck-setup[aria-expanded=false]) .controller{grid-row:3/5}
  .review>#vmaf-strip{grid-column:1/-1}
 }
 @media screen and (max-height:550px){
@@ -2177,12 +2169,40 @@ header nav a{white-space:nowrap}
  #tape-window .demo-encode-actions button{flex:1 1 auto}
 }
 
-/* Play and Analyze share the primary row. Independent inspection and
-   clearing the decks remain secondary actions. */
-@media screen{
- .rack .controller{display:grid;grid-template-columns:minmax(0,1fr) auto}
+/* One bank of cassette keys below the two decks. Keep Play in place
+   even before the first recording is loaded. */
+@media screen {
+ .rack .controller{
+   --cap:44px;display:grid;grid-template-columns:var(--cap) minmax(0,1fr) auto var(--cap);
+   gap:4px;align-items:center;padding:6px 3px 5px;
+ }
  .rack .controller #local-actions{display:contents}
- .rack .controller:has(#watch:not([hidden])):has(#local-actions :is(#inspect,#compare,#stop):not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+ .rack .controller:has(#local-actions :is(#inspect,#compare,#stop):not([hidden])){
+   grid-template-columns:var(--cap) minmax(0,1.15fr) minmax(0,1fr) auto var(--cap)
+ }
+ .rack .controller :is(#local-actions > button,#options-open,#deck-more summary){
+   display:flex;align-items:center;justify-content:center;gap:5px;height:var(--cap);min-height:0;
+   padding:0 5px 3px;border-radius:3px;border:1px solid #090e11;
+   background:linear-gradient(#66717a,#46505a 10%,#374149 76%,#313a42 89%,#1c252b 90%);
+   box-shadow:inset 0 1px #ffffff58,inset 1px 0 #ffffff1f,inset -1px 0 #0004,0 2px 2px #070b0ec4;
+   font:700 .75rem/1 system-ui;white-space:nowrap
+ }
+ .rack .controller #local-actions #encoder-open{
+   flex-direction:column;gap:2px;text-transform:uppercase;letter-spacing:.09em;
+   font:800 .61rem/1 system-ui;color:#fff0e7
+ }
+ .rack #encoder-open svg{width:19px;height:19px;fill:#ff5049;stroke:#581713;stroke-width:1.2;filter:drop-shadow(0 1px #ffffff45)}
+ .rack #encoder-open:disabled svg{fill:#af6966}
+ .rack .controller #local-actions #watch{
+   font-size:.79rem;text-transform:uppercase;letter-spacing:.06em;gap:7px;
+   color:#233933;background:linear-gradient(#f4f5eb,#d7dcd3 12%,#c1c8c1 88%,#858e8c 89%)
+ }
+ .rack .controller #local-actions #watch:disabled{color:#586462;filter:brightness(.81)}
+ .rack .controller #local-actions #watch[aria-pressed=true]{background:linear-gradient(#a8fbe3,#76d4ba 80%,#498c79 90%)}
+ .rack .controller :is(#local-actions > button,#options-open,#deck-more summary):active:not(:disabled){
+   transform:translateY(2px);box-shadow:inset 0 2px 4px #04090c88
+ }
+ .rack .controller #options-open svg{width:19px;height:19px}
  #deck-more{position:relative;margin:0}
  #deck-more summary{display:flex;gap:6px;align-items:center;justify-content:center;cursor:pointer;list-style:none;font-weight:650}
  #deck-more summary::-webkit-details-marker{display:none}
@@ -2191,7 +2211,12 @@ header nav a{white-space:nowrap}
  #deck-more>div{position:absolute;z-index:5;right:0;bottom:calc(100% + 5px);display:grid;gap:6px;padding:7px;min-width:170px;background:#18242c;border:1px solid #73848c;border-radius:6px;box-shadow:0 5px 15px #000a}
  #deck-more>div .key{min-height:41px;text-align:left}
  #deck-more #clear:enabled{color:var(--warm)}
- .rack .controller #stop{color:#402314;background:linear-gradient(#ffcfab,#f7a570)}
+ .rack .controller #local-actions #stop{color:#402314;background:linear-gradient(#ffcfab,#f7a570)}
+}
+
+@media screen and (max-width:360px),screen and (max-height:540px) {
+ .rack .controller{--cap:40px;gap:3px;padding-inline:0}
+ .rack .controller #local-actions #watch{font-size:.72rem;letter-spacing:.01em;gap:4px}
 }
 
 /* A local text selection for the system menu, separate from chat providers. */
@@ -2222,7 +2247,7 @@ header nav a{white-space:nowrap}
  .instrument-label{display:none}
 }
 @media screen and (min-width:666px) and (max-width:1179px) and (min-height:541px){
- .rack :is(.deck-tools,.deck-settings) button{min-height:42px}
+ .rack .deck-tools button{min-height:42px}
 }
 #gi-idle #apple-idle{padding:9px 10px;border-inline-start:3px solid var(--aqua);background:#172e36}
 #apple-idle b{color:var(--aqua)}
@@ -2553,7 +2578,6 @@ header nav a{white-space:nowrap}
 #copy-review :is(#copy-save,#copy-build){display:block;width:100%;text-align:center;background:#90ecd5;color:#042019;text-decoration:none;padding:10px;border-radius:5px;font:650 .95rem system-ui}
 
 /* Record transport. Keep destination, progress and verified copies distinct. */
-.rack .deck-settings #encoder-open svg{fill:#ff796f;stroke:#59201d;stroke-width:1.2;filter:drop-shadow(0 0 3px #fc66594a)}
 #encoder-view .record-line{display:flex;align-items:baseline;gap:9px;min-width:0;overflow-wrap:anywhere}
 #encoder-view .record-lamp{font:700 .83rem var(--mono);color:#ffafa8;letter-spacing:.06em;white-space:nowrap}
 #encoder-view .record-lamp::before,#encoder-view :is(#encoder-run,#delivery-to-b):enabled::before{
@@ -2681,7 +2705,7 @@ header nav a{white-space:nowrap}
   .tape-format:not([hidden]){padding:4px;gap:1px 3px;font:650 11px/1.4 system-ui,sans-serif}
 }
 @media screen and (min-width:1180px) and (max-height:760px) {
-  .rack .deck:has(.tape-format:not([hidden])){padding-block:4px}
+  .rack .deck:has(.tape-format:not([hidden])){padding-block:3px}
   .rack .deck:has(.tape-format:not([hidden])) .deck-body{margin-top:2px}
   .rack .deck:has(.tape-format:not([hidden])) .pick{height:48px}
 }
@@ -2691,6 +2715,21 @@ header nav a{white-space:nowrap}
 @media screen and (min-width:1180px) and (max-height:760px) {
   .rack:has(.tape-format:not([hidden])) :is(#analysis-range,#local-actions,.controller){padding-top:3px}
   .rack .tape-format:not([hidden]){padding-block:2px;min-height:24px}
+}
+
+/* Leave the picture and touch targets intact on short portrait displays. */
+@media screen and (max-width:665px) and (max-height:790px) {
+  .rack .controller{padding-block:2px}
+  .rack .pick.picked .tape{animation:none;transform:none}
+}
+@media screen and (max-width:380px) and (max-height:700px) {
+  .bench{padding-top:3px;gap:4px}
+  .rack{row-gap:2px;padding-bottom:2px}
+  .rack .deck{padding-top:3px}
+  .rack .deck-body{margin-top:1px}
+  .rack .cue,.rack #analysis-range{padding-block:0}
+  .rack .deck .cue{row-gap:2px}
+  .rack .tape-format:not([hidden]){margin-block:1px}
 }
 
 /* Text confidence monitor. It never resizes the picture or the instrument rack. */

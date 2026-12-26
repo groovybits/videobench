@@ -69,10 +69,12 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert(await q('extra-report').isHidden());
     for(const side of ['a','b'])await q(side).setInputFiles(fixture('sound-'+side+'.mp4'));
     await options({audio:true,vmaf:true});
-    await q('vmaf-open').click();
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
     await q('vmaf-assume').evaluate(e=>e.closest('details').open=true);
     await q('vmaf-assume').check();
     await q('vmaf-close').click();
+    await q('tab-report').click();
     await q('compare').click();
     await q('vmaf-strip').waitFor({timeout:55000});
     assert(await q('vmaf-view').isHidden());

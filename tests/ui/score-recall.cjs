@@ -28,10 +28,12 @@ require('./local-player.cjs')(async (page,file)=>{
     await q('options-close').click();
     await q('a').setInputFiles(master);
     await q('b').setInputFiles([first,second]);
-    await q('vmaf-open').click();
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
     await page.locator('#vmaf-options summary').click();
     await q('vmaf-assume').check();
     await q('vmaf-close').click();
+    await q('tab-report').click();
     await q('compare').click();
     await q('results').waitFor({timeout:20000});
     await q('offer-add').click();

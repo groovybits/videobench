@@ -19,7 +19,8 @@ require('./local-player.cjs')(async(page,file)=>{
         await click('compare');
         await ready();
         assert(Number(await q('count').textContent())>0,await q('status').textContent());
-        await click('vmaf-open');
+        await click('tab-vmaf');
+        await click('vmaf-inspect');
         if (!await q('vmaf-assume').isVisible()) await q('vmaf-options').locator('summary').click();
         await q('vmaf-assume').check();
         await click('vmaf-run');

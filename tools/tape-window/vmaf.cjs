@@ -8,7 +8,8 @@ require('./check.cjs')(async ({p,base,requests})=>{
     const row=el('tape-window').locator('article.selected');
     await row.getByText('Load both',{exact:true}).click();
     await el('tape-window').waitFor({state:'hidden'});
-    await el('vmaf-open').click();
+    await el('tab-vmaf').click();
+    await el('vmaf-inspect').click();
     assert(!requests.includes('/lab/videobench/engine/vmaf.wasm'));
     assert(!await el('vmaf-assume').isChecked());
     await el('vmaf-run').click();

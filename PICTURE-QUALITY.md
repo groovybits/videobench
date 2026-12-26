@@ -4,7 +4,7 @@ A 1080i broadcast and a 720p stream can show the same event. First identify the 
 
 ## Compare different picture sizes
 
-In Beta 12, load the **Alpine Light** 360p reference in A and the 180p encode in B. Choose **Compare clips** for matching and the wipe. To measure quality separately, open **VMAF → Run VMAF**. Both original files have 192 frames. By default, the player fits B to A’s 640 × 360 display grid using bicubic scaling. The report shows the working size, model scores, matched frames and unpaired counts on each deck.
+Load the **Alpine Light** 360p reference in A and the 180p encode in B. Choose **Analyze** if automatic analysis is off. Check the wipe, then open **Analysis → VMAF**. Choose **VMAF options** if shown, then **Run VMAF**. Both original files have 192 frames. By default, the player fits B to A’s 640 × 360 display grid using bicubic scaling. The report shows the working size, model scores, matched frames and unpaired counts on each deck.
 
 ### Offline VMAF in the browser and Mac app
 

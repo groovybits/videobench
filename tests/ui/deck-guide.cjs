@@ -14,8 +14,8 @@ require('./local-player.cjs')(async(page, fixture) => {
         await page.setViewportSize({width,height});
         await check('Add reference','Add encode','Choose reference');
         assert.equal(await page.locator('#show-tapes:visible').count(),1);
-        const [rack,tapes,signals,a,b,encode,vmaf,settings]=await Promise.all(
-            ['.rack','#show-tapes','#show-signals','.deck-a','.deck-b','#encoder-open','#vmaf-open','#options-open']
+        const [rack,tapes,signals,a,b,encode,play,settings]=await Promise.all(
+            ['.rack','#show-tapes','#show-signals','.deck-a','.deck-b','#encoder-open','#watch','#options-open']
                 .map(selector=>page.locator(selector).boundingBox()));
         assert(tapes.width+signals.width>=rack.width*.89 && tapes.y+tapes.height<=a.y+1);
         assert(tapes.x+tapes.width<=signals.x && Math.abs(tapes.y-signals.y)<1 && Math.abs(tapes.width-signals.width)<1);
@@ -51,7 +51,16 @@ require('./local-player.cjs')(async(page, fixture) => {
         assert(await q('my-library').isVisible() && await q('demo-kind').isHidden());
         await q('close-tapes').click();
         await check('Add reference','Add encode','Choose reference');
-        assert(encode.y>=b.y+b.height-1 && Math.abs(encode.y-vmaf.y)<1 && Math.abs(encode.y-settings.y)<1);
+        assert(encode.y>=b.y+b.height-1 && Math.abs(encode.y-play.y)<1 && Math.abs(encode.y-settings.y)<1);
+        assert.equal(encode.width,encode.height);
+        assert(encode.x+encode.width<=play.x && play.x-(encode.x+encode.width)<=6);
+        assert(await q('watch').isDisabled());
+        assert.equal(await q('encoder-open').getAttribute('aria-label'),'Record');
+        assert.equal(await page.locator('.rack [aria-controls="vmaf-view"]').count(),0);
+        await q('encoder-open').focus();
+        await page.keyboard.press('Enter');
+        await q('encoder-view').waitFor();
+        await q('encoder-close').click();
         assert.equal(await page.locator('#options-open svg').count(),1);
         assert.equal(await page.locator('.instrument-label button').count(),1);
         assert(await q('graphs-open').isDisabled());

@@ -25,7 +25,8 @@ run(async ({p,fixture,click,text})=>{
     assert.deepEqual(relative.map(row=>row.length),[12,11]);
     assert.equal(relative[0][3],130125);
     for (const [i,side] of ['a','b'].entries()) await p.locator('#'+side).setInputFiles(files[i]);
-    await click('vmaf-open');
+    await click('tab-vmaf');
+    await click('vmaf-inspect');
     await click('vmaf-run');
     await p.locator('#vmaf-feedback:is([data-state=success],[data-state=error])').waitFor({timeout:60000});
     assert(await p.locator('#vmaf-readings').isVisible(),await text('vmaf-state'));

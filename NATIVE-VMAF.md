@@ -4,7 +4,7 @@ VMAF is an on-demand check for completed files only. Live playback, monitoring a
 
 ## Try it
 
-1. Choose **VMAF** above the decks on a narrow screen or beside **Analysis** on desktop. Choose the original in A and the compressed copy in B. If you just used **Encode to B**, both are already selected.
+1. Open **Analysis → VMAF**. Use **Choose VMAF clips** to put the original in A and the copy in B. If both decks are loaded, choose **VMAF options** to check the files and color settings. The 1.1.0 apps can also open this window with the VMAF shortcut under the decks.
 2. Choose **Run VMAF**. Check how many pictures matched before interpreting the scores. Scrub the graph or choose **Worst pair**. A dark orange stripe marks an unmatched reference frame. A break in the line marks a jump in either input.
 3. Choose **Save CSV** for the per-pair data or **Save JSON** to reopen the report later. Under **Open a saved report**, choose **Choose report…**. With both files loaded, the player checks both SHA-256 digests in order. Clear both decks to read the report without file verification.
 

@@ -98,7 +98,9 @@ In **Cadence**, select **Gap ›** to inspect the missing picture with its neigh
 
 ## Try your first comparison
 
-Open **TapeDeck** above the tapes. Use **Record**, **VMAF** and the **Analyzers** gear below them.
+Open **TapeDeck** above the tapes to find your recordings. In the web player, the bottom row starts with a square red **REC** key and a wide **PLAY** key. **REC** opens Record settings. It waits for you to confirm before encoding A to B. **PLAY** controls the loaded deck or plays both together. Use **More** for extra actions and the gear for **Analyzers**.
+
+To score the files, open **Analysis → VMAF**. With two files loaded, choose **VMAF options** to check the settings, then **Run VMAF**. With an empty deck, start with **Choose VMAF clips**. The 1.1.0 apps also have a VMAF shortcut below the decks.
 
 Load a local recording in A. VideoBench starts inspecting it. Add an encode in B to compare them. Choose **Play** to watch both. Replacing either recording clears the old report. After a successful comparison, choose **More → Analyze again** to repeat it. Changing the analysis window brings **Analyze** back beside **Play**. To work manually, turn off **Analyzers → Analyze on load**.
 
@@ -203,7 +205,7 @@ A missing picture shifts the numbering on one deck. Use the two time readouts to
 
 [Which pictures did we score?](PICTURE-QUALITY.md) covers the two FFmpeg filters, thumbnail scaling, field order, luma range, 10-bit inputs and the [reproducible format checks](tests/broadcast/working_picture.py). Matching across sizes and scoring at a common resolution are separate operations.
 
-**VMAF → Run VMAF** scores matched pictures from the two complete local files. The browser uses WebCodecs and an on-demand WebAssembly build of libvmaf. The Mac app uses native FrameAlign and FFmpeg. Check the pair map and coverage alongside the three scores. [Scoring limits and saved reports](NATIVE-VMAF.md) explain how these differ from the playback preview.
+**Run VMAF** in the **VMAF** tab scores matched pictures from the two complete local files. The browser uses WebCodecs and an on-demand WebAssembly build of libvmaf. The Mac app uses native FrameAlign and FFmpeg. Check the pair map and coverage alongside the three scores. [Scoring limits and saved reports](NATIVE-VMAF.md) explain how these differ from the playback preview.
 
 For a custom command, open [Tools & setup](https://ensomnia.net/lab/videobench/tools.html). Choose VMAF, PSNR, SSIM or full-reference CAMBI. Turning all four off logs alignment alone. Follow [model setup](HOME.md#run-the-copied-command-outside-docker) for VMAF. Run the copied command with [patched FFmpeg](https://github.com/groovybits/ffmpeg-phalign) in a fresh directory containing `reference.mp4` and `encode.mp4`. It writes `alignment.log` and, when scoring, `quality.json`. Open raw FFmpeg logs in Tools & setup. The player's saved-report viewer needs FrameAlign's pair map and file digests.
 
@@ -211,7 +213,7 @@ Already have both files? Open **VMAF**, choose A and B, then select **Run VMAF**
 
 **Automatic VMAF.** In **Analyzers**, turn on **VMAF after analysis** to score two completed local recordings. The monitor shows **Queued** while pictures are being matched. Opening VMAF to check progress keeps that comparison running. If you turn on the switch after matching finishes, scoring starts on the current pair unless a verified score is already available. VMAF can then score the full recordings while the audio meters scan them. Stopping one pass leaves the other running. Live inputs skip these offline passes.
 
-**Different frame sizes?** Put **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **VMAF → Run VMAF** in the browser or Mac app. B fits A’s 640 × 360 picture automatically. Only matched pairs count. [See scoring limits and compare the two runs](NATIVE-VMAF.md#which-clips-work). For custom sizing on Mac and the CLI, [choose a target and check luma range](PICTURE-QUALITY.md#compare-different-picture-sizes).
+**Different frame sizes?** Put **Alpine light 360p** in A and **Alpine light 180p** in B. Open **VMAF** and choose **VMAF options** if shown, then **Run VMAF**. B fits A’s 640 × 360 picture automatically. Only matched pairs count. [See scoring limits and compare the two runs](NATIVE-VMAF.md#which-clips-work). For custom sizing on Mac and the CLI, [choose a target and check luma range](PICTURE-QUALITY.md#compare-different-picture-sizes).
 
 **Different frame rates?** [Review clock gaps and rate changes](PICTURE-QUALITY.md#review-frame-rate-changes-and-gaps) with `tools/framealign-lab --compare --timing exact` or select nearby times with `--timing nearest --tolerance 1/60`. Both preserve the original scored pairs.
 

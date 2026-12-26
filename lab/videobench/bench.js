@@ -14,7 +14,7 @@ import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio110';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio110';
-import { mountVmaf } from './quality.js?v=studio110';
+import { mountVmaf } from './quality.js?v=studio110deck';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -245,12 +245,12 @@ function pickHlsPair(address,options) {
 }
 for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b','inspect-a','inspect-b','inspect-both',
     'encoder-open','load-a','load-b','tuner-a','tuner-b','take-a','take-b','compare-programs',
-    'saved-results','vmaf-open','vmaf-inspect','show-tapes','show-signals']) {
+    'saved-results','ts-quality','vmaf-inspect','show-tapes','show-signals']) {
     const key=$(id);
     key.addEventListener('click',event=>{
         // Checking the progress of a queued score must not cancel the
         // picture comparison that the score is waiting for.
-        if ((id==='vmaf-open' || id==='vmaf-inspect') && (task?.comparing || previewTimer!==undefined) &&
+        if ((id==='ts-quality' || id==='vmaf-inspect') && (task?.comparing || previewTimer!==undefined) &&
             (includeScore || queueVmaf.checked) && !queueVmaf.disabled) return;
         if (interruptPreview(()=>key.click())) event.stopImmediatePropagation();
     },true);
@@ -480,7 +480,7 @@ function sync() {
     $('saved-results').disabled = locked;
     $('ts-inspect').disabled = $('ts-open').disabled = !!task;
     $('ts-pick-a').disabled = $('ts-pick-b').disabled = !!task;
-    $('vmaf-inspect').disabled = $('vmaf-open').disabled = locked;
+    $('vmaf-inspect').disabled = locked;
     for (const side of sides) {
         $(side).disabled = locked;
         $('ts-video-'+side).disabled=locked || !recordings[side]?.options?.length;
@@ -495,8 +495,7 @@ function sync() {
     $('avc-control').disabled = !!task;
     $('full').disabled = !!task || (!$('span').value && !$('span').validity.badInput);
     const solo=available.length===1;
-    const playback=playbackKeys(locked || opening);
-    show('watch', playback);
+    playbackKeys(locked || opening);
     show('inspect', !task && solo);
     $('inspect-both').disabled=locked || opening || available.length!==2;
     for (const side of sides) {
@@ -1779,7 +1778,7 @@ tsQueue.onchange=()=>{
     queueVmaf.checked=tsQueue.checked;
     queueVmaf.dispatchEvent(new Event('change'));
 };
-$('ts-quality').onclick=()=>$('vmaf-inspect').click();
+$('ts-quality').onclick=()=>vmaf.open(!!(scoreFile('a') && scoreFile('b')));
 function recordingOptions(live) {
     const recorded=sides.some(side=>recordings[side]);
     const raw=sides.some(side=>packetOnly[side]);
@@ -3048,7 +3047,7 @@ function questionContext(question) {
             else if (hasLiveInput()) notes.push('VMAF needs recordings');
             else {
                 notes.push('No VMAF score yet');
-                actions.set('vmaf-open','Open VMAF');
+                actions.set('vmaf-inspect','Open VMAF');
             }
         }
         if (audio) {
@@ -5551,7 +5550,6 @@ function playbackKeys(busy) {
     $('watch').disabled=busy || !target || (target!=='both' && $('play-'+target).disabled);
     $('watch').title=target==='both'?'Play or pause both decks':target?'Play or pause deck '+target.toUpperCase():'Load a video';
     playbackChanged();
-    return !!target;
 }
 function playReview(target) {
     if (target==='both' && !result.pairs.length) {

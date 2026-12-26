@@ -88,6 +88,7 @@ async function run(test, options = {}) {
           .replace(/^(scopes\.js)\?v=studio0713$/, '$1')
           .replace(/^((?:bench|preview|quality|quick-score|tools|sync|console|engine\/framealign|engine\/worker)\.js|engine\/framealign\.wasm)\?v=studio110$/, '$1')
           .replace(/^(quality\.js)\?v=studio0716$/, '$1')
+          .replace(/^((?:bench|quality)\.js|console\.css)\?v=studio110deck$/, '$1')
           .replace(/^(console\.css)\?v=studio110$/, '$1')
           .replace(/^(bench\.js)\?v=studio110$/, '$1')
           .replace(/^(quick-encode\.js)\?v=studio110$/, '$1')
