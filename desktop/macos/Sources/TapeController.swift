@@ -146,10 +146,24 @@ final class TapeController {
                     try Tape.save(settings,files:sources,inside:destination,progress:progress)
                 }) { saved,_ in
                     guard let window = owner.window else { return }
+                    let manifest = saved.appendingPathComponent("Tape.json")
+                    var remembered = false
+                    if let meta = Pick(manifest), meta.url.path == manifest.path {
+                        let labels = settings.members.compactMap { sources[$0]?.label }
+                        remembered = owner.appDelegate?.rememberTape(meta, labels: labels) == true
+                    }
+                    let scoring: String
+                    if let run = settings.run {
+                        let count = run.tracks.filter { $0.measurement?.vmaf != nil }.count
+                        scoring = "VMAF saved for \(count) of \(run.tracks.count) encodes."
+                    } else {
+                        scoring = settings.vmaf == nil ? "Saved without a VMAF score." : "Full-file VMAF saved."
+                    }
                     let alert = NSAlert()
                     alert.messageText = "Tape saved"
-                    alert.informativeText = saved.lastPathComponent +
-                        (settings.vmaf == nil ? "" : "\nFull-file VMAF saved.")
+                    alert.informativeText = saved.path + "\n\n" + scoring + "\n" +
+                        (remembered ? "Reopen this folder from File → Recent Local Tapes." :
+                            "Choose this folder in File → Open Local Tape…")
                     alert.addButton(withTitle: "Done")
                     alert.addButton(withTitle: "Show in Finder")
                     alert.beginSheetModal(for:window) { response in
@@ -160,14 +174,71 @@ final class TapeController {
         }
     }
 
+    // A user may confirm known sample levels for a new, named copy.
+    // Automatic jobs, web messages and tape restoration cannot opt in.
+    func prepareCameraCopy(_ owner: BenchWindow) {
+        guard let window = owner.window, window.attachedSheet == nil, transfer == nil,
+              restoring == nil else { return }
+        guard let source = owner.capture.experimentMaster, source.url.pathExtension.lowercased() == "mp4",
+              source.recording == nil else { owner.showError(CameraCopy.Failure.source); return }
+        let alert = NSAlert()
+        alert.messageText = "Do you know this recording uses limited range?"
+        alert.informativeText = "Use this only for a camera MP4 marked full range with limited-range H.264 pictures. Confirm the source uses limited levels (black 16, white 235) with sRGB transfer and BT.709 primaries and matrix. If unsure, cancel.\n\nThe new MP4 will use the confirmed tags and copy the picture and audio data. The original and both decks stay unchanged."
+        alert.addButton(withTitle:"Cancel")
+        alert.addButton(withTitle:"Confirm Limited Range")
+        alert.beginSheetModal(for:window) { response in
+            guard response == .alertSecondButtonReturn else { return }
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.canCreateDirectories = true
+            panel.allowsMultipleSelection = false
+            panel.prompt = "Save Camera Copy"
+            panel.message = "Choose a private local folder outside the saved tape for the new MP4."
+            panel.beginSheetModal(for:window) { choice in
+                guard choice == .OK, let parent = panel.url else { return }
+                guard source.current, owner.capture.experimentMaster?.identity == source.identity,
+                      !FileManager.default.fileExists(atPath:parent.appendingPathComponent("Tape.json").path)
+                else { owner.showError(CameraCopy.Failure.save); return }
+                let job = VMAFJob()
+                self.restoring = job
+                self.perform(in:owner, title:"Verifying the camera recording and copy…", job:job, operation: { _ in
+                    try CameraCopy.prepare(source, inside:parent, task:job)
+                }, failed: { error in
+                    owner.showError(error as? CameraCopy.Failure ?? .verify)
+                }) { stage, _ in
+                    guard source.current, owner.capture.experimentMaster?.identity == source.identity,
+                          let saved = try? stage.publish(), let folder = saved["folder"] as? String
+                    else { owner.showError(CameraCopy.Failure.save); return }
+                    let output = parent.appendingPathComponent(folder).appendingPathComponent(CameraCopy.name)
+                    let done = NSAlert()
+                    done.messageText = "Camera copy saved"
+                    done.informativeText = output.path + "\n\nThe decoded samples and timing match the original. You confirmed limited range. Choose this copy for A, then encode B again with Source for frame size, fps, color and range before running VMAF."
+                    done.addButton(withTitle:"Done")
+                    done.addButton(withTitle:"Show in Finder")
+                    done.beginSheetModal(for:window) { answer in
+                        if answer == .alertSecondButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([output]) }
+                    }
+                }
+            }
+        }
+    }
+
     func open(_ owner: BenchWindow) {
         folder(for:owner,save:false) { source in
-            self.perform(in:owner,title:"Verifying tape files…",operation: { progress in
-                try Tape.reopen(source,progress:progress)
-            }) { tape,progress in
-                guard !progress.isCancelled, let target = owner.appDelegate?.makeWindow() else { return }
-                target.tapes.openAfterLoad(tape)
-            }
+            self.verifyAndOpen(owner) { try Tape.reopen(source,progress:$0) }
+        }
+    }
+
+    func openRecent(_ entry: RecentTapes.Entry, in owner: BenchWindow) {
+        guard let window = owner.window, window.attachedSheet == nil else { return }
+        verifyAndOpen(owner) { try entry.reopen(progress:$0) }
+    }
+
+    private func verifyAndOpen(_ owner: BenchWindow, operation: @escaping (Progress) throws -> Tape.Opened) {
+        perform(in:owner,title:"Verifying tape files…",operation:operation) { tape,progress in
+            guard !progress.isCancelled, let target = owner.appDelegate?.makeWindow() else { return }
+            target.tapes.openAfterLoad(tape)
         }
     }
 
@@ -320,6 +391,9 @@ final class TapeController {
             completion(nil)
             owner.showError(Tape.Failure.changed)
             return true
+        }
+        if let meta = tape.checks.first {
+            owner.appDelegate?.rememberTape(meta, labels: tape.picks.map(\.label))
         }
         completion(playback.map(\.url))
         return true

@@ -1,6 +1,6 @@
 [package]
 name = "framealign"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.75"
 description = "Match video frames, trace gaps, compare audio fingerprints and measure relative A/V timing in Rust and on the command line"
@@ -13,6 +13,7 @@ keywords = ["video", "ffmpeg", "alignment", "phash", "broadcast"]
 categories = ["multimedia::audio", "multimedia::video", "command-line-utilities"]
 include = [
     "/Cargo.toml",
+    "/c-api/",
     "/build.rs",
     "/opencv_phash.rs",
     "/opencv_phash.cpp",

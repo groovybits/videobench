@@ -17,7 +17,7 @@ In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad
 2. Wait for the first picture check. The player stays paused. Choose **Save MP4** to keep a single copy. If a completed copy fails to open, [save it before closing Record](SUPPORT.md#recording-and-playback).
 3. With **Analyze on load** enabled, review the counts of paired and unpaired pictures and choose **View report** when ready. Otherwise choose **Analyze**. Choose **Play B** to watch the result.
 
-[Recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) depend on the input, device and encoder. The original 1.0.0 source and numbered container predate these recording changes.
+[Recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) depend on the input, device and encoder. The original 1.1.0 source and numbered container predate these recording changes.
 
 ## Make a broadcast or streaming copy
 
@@ -183,7 +183,7 @@ The AWS Media Blog shows one way to answer that question in [Automatically compa
 
 When playback misses pictures, the browser can recheck both compatible local MP4s. It withholds disputed pairs. On compatible HLG files it can compare decoded picture values before display conversion. Check the [capture notes](tests/ui/PREVIEW.md) and verify a suspected omission against the original recording.
 
-[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 1.0.0 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
+[File recovery](RELEASE.md#recover-pairs-in-completed-files) can retry a gap in a completed sample. The browser and the native tools share the 1.1.0 Rust source. VideoBench works on captured thumbnails. On the tools page, the FFmpeg commands in **Filters** and **Quality** use full-resolution regional checks. These checks can establish a first match from motion before and after a picture. The native tools can also [verify timing gaps between three accepted pairs](RELEASE.md#half-and-double-rate-video) in half- or double-rate video. For clips with shared audio, **Filters → A/V offset change** also uses sound to check timing. The [manifest](suite.json) identifies each build. [Compare the same 386 native cases](RELEASE.md#verification-scope).
 
 ## Try a broadcast recording
 

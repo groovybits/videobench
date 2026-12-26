@@ -4,7 +4,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
-const wasm = new URL('./framealign.wasm?v=studio100', workerData);
+const wasm = new URL('./framealign.wasm?v=studio110', workerData);
 let loads = 0;
 globalThis.fetch = async (url, options) => {
     assert.equal(++loads, 1, "only one WebAssembly fetch per worker");

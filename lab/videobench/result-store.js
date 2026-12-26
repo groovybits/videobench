@@ -527,7 +527,8 @@ function tapeVariant(v) {
     if ((av1 || hardware) && (v.max_b_frames!==undefined || (v.width!==undefined && (v.width<64 || v.height<64)))) return false;
     if (av1 && (!['veryfast','fast','medium','slow'].includes(v.preset) ||
         !['yuv420p','yuv420p10le'].includes(v.pixel_format??'yuv420p'))) return false;
-    if (hardware && (v.preset!=='default' || v.crf!==undefined || (v.pixel_format??'yuv420p')!=='yuv420p')) return false;
+    if (hardware && (v.preset!=='default' || v.crf!==undefined ||
+        ((v.pixel_format??'yuv420p')!=='yuv420p' && !(batchCodecs[v.codec]==='hevc' && v.pixel_format==='yuv420p10le')))) return false;
     return Object.entries(v).every(([field,x])=>{
         switch (field) {
             case 'preset': return hardware ? x==='default' : ['ultrafast','superfast','veryfast','faster','fast','medium','slow','slower','veryslow'].includes(x);

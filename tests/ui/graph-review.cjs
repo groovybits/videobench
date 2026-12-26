@@ -26,7 +26,20 @@ require('./local-player.cjs')(async page=>{
     await q('end').click();
     await q('low').fill('65');
     assert.match(await q('summary').textContent(),/2\/2 A readings · 2 outside · 0.125 s/);
+    assert.match(await q('longest').textContent(),/0.125 s/);
+    assert.equal(await q('events').locator('button').count(),1);
+    await q('events').locator('button').first().click();
+    assert.match(await q('clock').textContent(),/A 1.250000 s/);
+    const download=page.waitForEvent('download');
+    await q('export').click();
+    const file=await download;
+    assert.match(file.suggestedFilename(),/A-hash-distance-range.csv/);
+    const rows=require('node:fs').readFileSync(await file.path(),'utf8').trim().split('\r\n');
+    assert.equal(rows.length,3);
+    assert.match(rows[1],/^A,11,1250000,.*?,65,,1$/);
     await q('high').fill('50');
+    assert(await q('export').isDisabled());
+    assert(await q('longest').isHidden());
     assert.match(await q('summary').textContent(),/Check limits/);
     await q('high').fill('');
     await q('metric').selectOption('A · Mean luma');
@@ -44,6 +57,13 @@ require('./local-player.cjs')(async page=>{
         await q('view').evaluate(el=>{el.scrollTop=0;});
         await shot(String(width));
     }
+    await q('focus').click();
+    assert(await q('range').isHidden());
+    assert.equal(await q('focus').getAttribute('aria-pressed'),'true');
+    assert(await q('plots').isVisible());
+    await shot('focus');
+    await q('focus').click();
+    assert.equal(await q('low').inputValue(),'65');
     await q('reset').click();
     const gap=q('jump').locator('option').filter({hasText:'Unpaired A 10'});
     await q('jump').selectOption(await gap.getAttribute('value'));

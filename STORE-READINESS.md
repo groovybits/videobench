@@ -1,12 +1,12 @@
 # Perception Studio distribution and store readiness
 
-**Perception Studio for iPhone and iPad is Waiting for Review.** Version 1.0, build **1.0.0 (51)**, was submitted on December 25, 2026. Access is by TestFlight invitation while review is pending. Anyone can [open VideoBench in a browser](https://ensomnia.net/lab/videobench/).
+Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. The 1.1.0 source changes do not replace that submission. Check the [public download page](https://ensomnia.net/lab/#downloads) for available builds.
 
 ## How to tell when a version is available
 
 | Platform | Public access | Version and release status |
 | --- | --- | --- |
-| iPhone and iPad | Web player | [Native app](desktop/ios/README.md) for iOS and iPadOS 18 or later. Build 51 includes player `df08f70b`. App Store release requires approval followed by manual release. |
+| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [Native app](desktop/ios/README.md) for iOS and iPadOS 18 or later. Build 51 includes player `df08f70b`. Distribution depends on Apple approval and regional availability. |
 | Mac | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.0.0, build 26.0, player `df08f70b`. Supports Intel and Apple silicon on macOS 14 or later. |
 | Android and Windows | [Web player](https://ensomnia.net/lab/videobench/) | No native download offered. |
 

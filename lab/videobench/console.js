@@ -2,7 +2,7 @@
 import {mountCadence,readout} from './cadence.js?v=studio079';
 export {readout};
 import {analyzeAudio,createMeter} from './audio-meter.js?v=studio074';
-import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio100';
+import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio110';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -335,7 +335,7 @@ function trace(host, label, color, rows, limits, axes, clock, source, name, jump
 // Compare whole inputs, independent of the preview span or encoder target.
 // A track's sample clock can differ from the movie clock. Use its own time
 // for the table and byte share for the stacked file bars.
-function streamRates(host, result, files, signal, report) {
+function streamRates(host, result, files, signal, report, av1Deliveries) {
     const format=n=>n>=1e6?(n/1e6).toFixed(2)+' Mb/s':n>=1000?(n/1000).toFixed(1)+' kb/s':Math.round(n)+' b/s';
     const change=(a,b)=>{
         if (!(a>0) || !(b>0)) return '—';
@@ -351,7 +351,8 @@ function streamRates(host, result, files, signal, report) {
     });
     if (!decks.some(Boolean)) return;
     const [a,b]=decks, peak=Math.max(...decks.map(d=>d?.bps || 0));
-    const title=decks.some(d=>d?.excerpt)?'Input bitrate':decks.some(d=>d?.transport)?'Recording bitrate':'File bitrate';
+    const previews=decks.flatMap((d,i)=>av1Deliveries?.has(d?.file)?[letter(i)]:[]);
+    const title=previews.length?'Playback bitrate ('+previews.join(', ')+' · H.264 preview)':decks.some(d=>d?.excerpt)?'Input bitrate':decks.some(d=>d?.transport)?'Recording bitrate':'File bitrate';
     const pair=decks.map((d,i)=>d && letter(i)+' '+format(d.bps)).filter(Boolean).join(' · ');
     const delta=change(a?.bps,b?.bps);
     report?.(title+' · '+pair+(a && b?' · B vs A '+delta:''));
@@ -377,6 +378,7 @@ function streamRates(host, result, files, signal, report) {
     if (decks.some(d=>d?.transport)) {
         help.textContent='Average for the selected recording. See MPEG-TS for original packet and PID rates.';
     }
+    if (previews.length) help.textContent+=' '+previews.join(', ')+' rates and differences use the H.264 preview. See Stream info for the AV1 original.';
     const panel=add(box,'div','rate-tracks');
     panel.textContent='Reading track sizes…';
     const names={video:'Video',audio:'Audio',text:'Text',other:'Other'};
@@ -603,7 +605,7 @@ function handoffCard(panel,result,points,sound,seek) {
     confirm.addEventListener('change',refresh);
 }
 
-export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,reviewRate,audioChanged,ratesChanged,transportProgram}) {
+export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,inspectGap,reviewRate,audioChanged,ratesChanged,transportProgram}) {
     const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap,reviewRate});
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
@@ -754,7 +756,7 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,revie
         }
         rateReader?.abort();
         rateReader=new AbortController();
-        streamRates(sources,result,files,rateReader.signal,ratesChanged);
+        streamRates(sources,result,files,rateReader.signal,ratesChanged,av1Deliveries);
         streamViews=streams(sources,result,clocks,choices);
         const audioViews=sections(sound,'Audio measurements',['Waveform','RMS','Levels'],choices);
         audioViews.row.hidden=true;
@@ -1029,7 +1031,23 @@ function differenceTile(a,b) {
 
 // Build expanded plots only while the dialog is open. Each series retains
 // its own media clock. A and B can drift or jump at different picture numbers.
-export function mountGraphViewer({read,stop,seekTime,traces:measurements,alternatives}) {
+// Save the actual measurement times, retaining nulls and breaks in the trace.
+// Numeric columns never contain user-provided text or untrusted clip names.
+export function graphRangeRows(line,range) {
+    const {points,side}=line,{first,last,low,high}=range;
+    const number=value=>Number.isFinite(value)?value:'';
+    const rows=['deck,reading,time_us,value,bin_min,break_before,minimum_limit,maximum_limit,outside'];
+    for (let i=first;i<=last;i++) {
+        const {timeUs,value,min,gap}=points[i];
+        const outside=Number.isFinite(value)?Number((min??value)<low || value>high):'';
+        rows.push([side?'B':'A',i+1,number(timeUs),number(value),number(min),
+            Number(!!gap || i>first && !Number.isFinite(points[i-1].value)),
+            number(low),number(high),outside].join(','));
+    }
+    return rows;
+}
+
+export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurements,alternatives}) {
     const ui=name=>get('graphs-'+name);
     const open=ui('open'), dialog=ui('view'), host=ui('plots'), slider=ui('position');
     const metric=ui('metric'), second=ui('second'), clock=ui('clock'), help=ui('help');
@@ -1141,6 +1159,40 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements,alterna
         if (plots[1]?.line.variant) {
             plots[1].analysis={...graphRange(plots[1].line.points,first,last,valid?low:-Infinity,valid?high:Infinity),
                 first,last,limited,low,high};
+        }
+        const save=ui('export');
+        save.disabled=!valid || !n;
+        save.onclick=()=>{
+            if (save.disabled) return;
+            const metricName=line.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,60);
+            saveRows(graphRangeRows(line,plots[0].analysis),'VideoBench-'+letter(side)+'-'+metricName+'-range.csv');
+        };
+        const board=ui('events'),longest=ui('longest');
+        board.replaceChildren();
+        board.hidden=longest.hidden=!runs.length;
+        longest.onclick=null;
+        if (runs.length) {
+            const ranked=runs.map(({start,end})=>({start,end,us:points[end].timeUs-points[start].timeUs}))
+                .sort((a,b)=>b.us-a.us || a.start-b.start);
+            const largest=ranked[0];
+            longest.hidden=!largest.us;
+            longest.textContent='Longest · '+seconds(largest.us)+' ↗';
+            longest.onclick=()=>inspect(line,largest.start);
+            for (const row of ranked.slice(0,5)) {
+                const key=add(board,'button','gx-event');
+                key.type='button';
+                key.onclick=()=>inspect(line,row.start);
+                const sample=points[row.start];
+                const below=(sample.min??sample.value)<low;
+                const direction=below && sample.value>high?'Both':below?'Low':'High';
+                add(key,'b','',direction);
+                add(key,'span','',stamp(sample.timeUs));
+                const rail=add(key,'span','gx-bar');
+                rail.setAttribute('aria-hidden','true');
+                add(rail,'i').style.width=(largest.us?100*row.us/largest.us:0)+'%';
+                add(key,'span','',row.us?seconds(row.us):'Isolated');
+            }
+            if (runs.length>5) add(board,'small','','Showing the five longest. Inspect lists all '+runs.length+'.');
         }
         const all=first===0 && last===points.length-1;
         const coverage=n+'/'+(last-first+1)+' '+letter(side)+' readings'+
@@ -1496,8 +1548,18 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements,alterna
     ui('fit').onclick=()=>{zoom=1;draw();};
     ui('out').onclick=()=>{zoom=Math.max(1,zoom/2);draw();};
     ui('in').onclick=()=>{zoom=Math.min(64,zoom*2);draw();};
+    function plotMode(enabled) {
+        dialog.classList.toggle('gx-focus',enabled);
+        ui('focus').setAttribute('aria-pressed',String(enabled));
+        ui('focus').textContent=enabled?'Controls':'Plots only';
+        dialog.scrollTop=0;
+    }
+    ui('focus').onclick=()=>plotMode(!dialog.classList.contains('gx-focus'));
     ui('close').onclick=()=>dialog.close();
     dialog.onclose=()=>{
+        plotMode(false);
+        ui('export').onclick=ui('longest').onclick=null;
+        ui('events').replaceChildren();
         plots=[];series=[];comparisons=[];events=[];cues=[];selected=drag=variants=pairIds=null;
         host.replaceChildren();
         for (const thumb of thumbs) thumb.width=0;
@@ -2023,7 +2085,7 @@ async function matroskaDeckInfo(file, signal) {
 
 // The readout follows the tape, independent of the active analysis tab.
 // Never infer a source frame rate from screen refresh or preview callbacks.
-export function mountTapeFormats() {
+export function mountTapeFormats(av1Deliveries,onHeader) {
     const dialog=get('format-view'), body=get('format-fields'), title=get('format-title');
     const states=new Map(), cache=new WeakMap();
     let showing;
@@ -2064,7 +2126,9 @@ export function mountTapeFormats() {
         const kind=track?.codec||(video?codec(video):'');
         const amount=rate(mux?.videoBps||video?.bps||mux?.muxBps||total);
         const label=mux?.videoBps?'Video PID':video?.bps?'Video':mux?.muxBps?'Multiplex':'File';
-        const info=[size,speed && (timing==='decoded average'?'≈':'')+speed,kind||format,amount].filter(Boolean);
+        const original=av1Deliveries?.get(source);
+        const labelText=original?'AV1 original · H.264 preview':[kind||format,amount].filter(Boolean).join(' · ');
+        const info=[size,speed && (timing==='decoded average'?'≈':'')+speed,labelText].filter(Boolean);
         const rows=[['Format',format],['Size',(source.size/1048576).toFixed(2)+' MiB'],
             ['Duration',finite(seconds)?seconds.toFixed(3)+' s':''],['File average',rate(total)],
             ['Program',track?'P'+track.program+' · PID '+track.pid:''],['Multiplex',rate(mux?.muxBps)],
@@ -2080,12 +2144,18 @@ export function mountTapeFormats() {
         }
         if(!size || !speed || !kind) rows.push(['Details',s.pending?'Reading stream headers…':
             ts && !track?'Choose a program to see its video details.':'Some stream details are unavailable. Analyze the tape to check the decoded picture.']);
+        if (original) {
+            rows.unshift(['Original','AV1 MP4 · '+(original.size/1048576).toFixed(2)+' MiB · Save and VMAF'],
+                ['AV1 video bitrate',rate(original.videoBps)||'Unavailable'],
+                ['Playback copy','H.264 · All details below describe this preview.']);
+        }
         s.rows=rows;
-        const desc=info.join(' · ')+(amount?' · '+label+' bitrate':'');
+        button.classList.toggle('av1-preview',!!original);
+        const desc=info.join(' · ')+(!original && amount?' · '+label+' bitrate':'');
         button.title=desc+' · Open stream info';
         button.setAttribute('aria-label','Tape '+side.toUpperCase()+' stream info · '+desc);
         for (const [i,value] of [[0,[size,speed&&(timing==='decoded average'?'≈':'')+speed].filter(Boolean).join(' · ')],
-            [1,[kind||format,amount].filter(Boolean).join(' · ')]]) {
+            [1,labelText]]) {
             button.children[i].textContent=value;
             button.children[i].hidden=!value;
         }
@@ -2133,6 +2203,7 @@ export function mountTapeFormats() {
                 s.header=header;
                 s.pending=false;
                 paint(s);
+                if (header?.video) onHeader?.(side);
             });
         }
         const track=recording?.options?.find(t=>t.pid===recording.selection?.pid && t.program===recording.selection?.program);

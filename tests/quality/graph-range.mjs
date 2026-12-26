@@ -46,3 +46,8 @@ for (const change of [{source_sha256:['new A','B1']},{target:[320,180]},
     {signal:'hlg-code-values'},{kernel:'lanczos'},{counts:[4,4]},{assumed709:[true,false]}])
     assert.equal(variantCurve(line,{graph},{...score,...change}),undefined);
 console.log('PASS nearest-rank range statistics, gaps, duration, clock joins and variant eligibility.');
+const {graphRangeRows}=await import('../../lab/videobench/console.js');
+const exportRows=graphRangeRows({side:1,points:[
+    {timeUs:5,value:0,min:-1},{timeUs:8,value:null},{timeUs:11,value:2},{timeUs:14,value:1,gap:true}
+]}, {first:0,last:3,low:0,high:2});
+assert.deepEqual(exportRows.slice(1),['B,1,5,0,-1,0,0,2,1','B,2,8,,,0,0,2,','B,3,11,2,,1,0,2,0','B,4,14,1,,1,0,2,0']);

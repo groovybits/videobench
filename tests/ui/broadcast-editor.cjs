@@ -56,6 +56,12 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.match(await q('delivery-check').innerText(),/different.*PIDs/);
     await q('out-audioPid').fill('272');
     assert.match(await settings.inputValue(),/1:272/);
+    await q('out-pmtPid').fill('272');
+    assert(await q('delivery-save-command').isDisabled());
+    assert.match(await q('delivery-check').innerText(),/different PMT/);
+    await q('out-pmtPid').fill('600');
+    await q('out-patPeriod').fill('80');
+    assert.match(await settings.inputValue(),/-mpegts_pmt_start_pid 600.*-pat_period 80ms/);
     await preset.selectOption('7');
     assert.match(await settings.inputValue(),/prores_ks .*4444/);
     await preset.selectOption('1');

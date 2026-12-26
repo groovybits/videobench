@@ -4,6 +4,7 @@ use crate::align::{Alignment, Reason};
 use crate::refine::{Clip, Grid};
 use crate::sadd::{delta, Color};
 use crate::scenes::Input;
+use std::collections::HashMap;
 
 const RUN: usize = 6;
 const HORIZON: usize = 96;
@@ -70,6 +71,27 @@ fn competing(clip: &Clip, colors: &[Color]) -> Vec<bool> {
     for lag in RUN..=HORIZON.min(n.saturating_sub(RUN)) {
         scan(&clip.grids, colors, 0, lag, n - lag, &mut marks);
     }
+    // A partial replay can start mid-shot, beyond the local lag search.
+    // Use only the previous identical non-flat hash as a hint. Verify every
+    // six-frame span containing that hint with the same motion and color
+    // checks as a local replay. This adds at most 2 * RUN - 1 tests per frame.
+    if n > HORIZON + RUN {
+        let mut previous = HashMap::new();
+        for (j, &hash) in clip.hashes.iter().enumerate() {
+            let Some(key) = hash else { continue };
+            let Some(i) = previous.insert(key, j) else {
+                continue;
+            };
+            if j - i <= HORIZON {
+                continue;
+            }
+            let before = i.min(RUN - 1);
+            let len = before + (n - j).min(RUN);
+            if len >= RUN {
+                scan(&clip.grids, colors, i - before, j - before, len, &mut marks);
+            }
+        }
+    }
     // The shot index can nominate a more distant occurrence. A shot
     // label alone never removes a pair. Check the entire candidate run.
     let shots = Input {
@@ -108,6 +130,39 @@ pub(crate) fn screen(a: &Clip, b: &Clip, lc: &[Color], rc: &[Color], map: &mut A
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn partial_replay(count: usize, collision: bool) -> Vec<bool> {
+        let mut clip = Clip {
+            raw: Vec::new(),
+            hashes: vec![None; 144],
+            grids: vec![[90; 256]; 144],
+            traces: Vec::new(),
+        };
+        // One matching hash in the middle. Both runs start inside a shot.
+        clip.grids[120..].fill([175; 256]);
+        clip.hashes[12] = Some(0x5555);
+        clip.hashes[132] = Some(0x5555);
+        for k in 0..count {
+            let value = 100 + k as u16 * 35;
+            clip.grids[10 + k] = [value; 256];
+            clip.grids[130 + k] = [value + if collision { 35 } else { 2 }; 256];
+        }
+        competing(&clip, &vec![[[90; 64]; 3]; 144])
+    }
+
+    #[test]
+    fn distant_partial_replay_does_not_require_matching_shot_boundaries() {
+        let mut expected = vec![false; 144];
+        expected[10..16].fill(true);
+        expected[130..136].fill(true);
+        assert_eq!(partial_replay(6, false), expected);
+    }
+
+    #[test]
+    fn distant_anchor_requires_motion_and_six_verified_frames() {
+        assert!(!partial_replay(5, false).contains(&true));
+        assert!(!partial_replay(6, true).contains(&true));
+    }
+
     fn checked(a: &[u16], b: &[u16]) -> Vec<bool> {
         let x: Vec<Grid> = a.iter().chain(b).map(|&v| [v; 256]).collect();
         let mut found = vec![false; x.len()];

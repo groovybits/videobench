@@ -2,7 +2,7 @@
 
 Load the original in A. Choose a preset in **Record**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
-**VideoBench 1.0.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. The [hosted player](ROADMAP.md#updates-since-100) also includes recording fixes released after the 1.0.0 source archive.
+**VideoBench 1.1.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. The [hosted player](ROADMAP.md#updates-since-100) also includes recording fixes released after the 1.1.0 source archive.
 
 ## Delivery editor
 
@@ -21,7 +21,9 @@ The full FFmpeg recipe supports these controls.
 | Coding | Profile, quality or bitrate, GOP, B-frames, references, lookahead, scene cuts, tuning, speed, peak bitrate and VBV buffer where applicable |
 | Audio | Select track, AAC, AC-3, MP2, PCM, Opus or mute. Choose sample rate and channels. The first audio track is optional by default. |
 | Separate captions | For an untrimmed MP4 or MOV, choose **Require first text track** to convert the first subtitle stream to timed text. A missing track or an image subtitle stops the job. The browser quick recorder omits separate captions. |
-| MPEG-TS or HLS | Set the service ID, video and audio PIDs and TS mux rate. For HLS, choose segment duration. AVC creates TS segments and HEVC creates fragmented MP4. |
+| MPEG-TS or HLS | Set the service, transport stream and original network IDs, table version, PMT, video and audio PIDs, repeat intervals and TS mux rate. For HLS, choose segment duration. AVC creates TS segments and HEVC creates fragmented MP4. |
+
+**MPEG-TS timing** · In **Transport & segments**, use PMT PID 0 to pick a free PID automatically, or choose 32–8186 distinct from the video and active audio PIDs. The program clock travels on the video PID. Set the PCR interval in milliseconds up to 1,000 and the PAT/PMT and SDT intervals up to 10,000. Zero leaves the interval to FFmpeg. Shorter intervals take more space. Leave room in the mux rate and check the actual tables and timing in `output.ts`. The review MP4 omits them. For a revised service, the tables version can range from 0 to 31.
 
 **Mac** · Use a recent Homebrew FFmpeg with the requested encoders. Select a local MP4 or MOV on A, including a lossless program copy. Converted transport previews and raw multiplexes are ineligible.
 
@@ -66,7 +68,7 @@ In a browser, open **Record** and check **Export an FFmpeg recipe instead of enc
 
 For a batch using SVT-AV1, VideoToolbox, NVIDIA NVENC or Intel Quick Sync, select the codec under **Codec, color, timing and variants**. Record switches to worker export. **Export settings** saves the recipe and leaves both decks unchanged. On a Mac, use Advanced settings for a single AV1 delivery directly to B.
 
-Run `python3 -IB tools/variant-queue.py capabilities` in the [worker environment](tools/VARIANT-QUEUE.md#check-available-formats). Check for a passed MP4 test and your required pixel format. A passing test covers one short generated clip. Confirm playback separately on the destination device. If hardware fails, select software H.264 or HEVC and export a new recipe. VideoBench never substitutes another encoder automatically.
+Run `python3 -IB tools/variant-queue.py capabilities` in the [worker environment](tools/VARIANT-QUEUE.md#check-available-formats). Check the selected encoder’s `format_tests` for a passed MP4 test at the required bit depth. Hardware H.264 uses 8-bit 4:2:0. Hardware HEVC also offers **Pixel format → 4:2:0 10-bit** for Main 10. Select a target bitrate. The browser exports the recipe without checking the worker’s hardware. A passing test covers one short generated clip. Confirm playback separately on the destination device. If hardware fails, select software H.264 or HEVC and export a new recipe. VideoBench never substitutes another encoder automatically.
 
 The browser uses playback for AV1 queue comparisons. If an encode of the same scene shows no shared pictures, check both files’ color metadata. Different decoders can interpret missing tags differently, even when picture times agree. Confirm the source color space before setting tags. Use `tools/framealign-lab` for an independent comparison from decoded files.
 
@@ -128,7 +130,7 @@ ffprobe -v error -show_format -show_programs -show_streams -of json master.mp4
 
 **Demonstration** — edit and save a recipe, produce two variants, compare a changed revision, replay on a second worker and restore in a clean library. Show one deliberately unsupported setting and one observed mismatch. Preserve the original recipe and explain both failures.
 
-## 1.0.0 · File delivery and future streaming work
+## 1.1.0 · File delivery and future streaming work
 
 **Available from source** · [Package a completed queue or sweep](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) as adaptive HLS VOD and a continuous MPEG-TS file per rendition. The CLI and worker image check H.264 and optional AAC packet times before writing the master. Keep the original MP4s for review.
 
@@ -138,13 +140,13 @@ Build profiles for a single service, a multiplex and adaptive HLS. Keep separate
 
 **Demonstration** — send a selected program from a generated multiplex through multi-rendition HLS and back to TS. Validate playlists, segments and switches. Compare the recovered service with the original using `transport/COMPARE.md`, `transport/CAPTIONS.md`, `transport/CUES.md` and `transport/SEI.md`. Report clock changes, field order, missing channels, cue shifts and metadata loss. Distinguish recorded PCR spacing from measured packet arrival time.
 
-## After 1.0.0 · Station rehearsal
+## After 1.1.0 · Station rehearsal
 
 Apply approved profiles to a private schedule with preroll, program, break, spot, slate and live return. Exercise primary and standby inputs, encoder failure, recording and recovery on isolated endpoints. Show input timing, buffer pressure, encoder speed, discontinuities and any checks skipped to sustain real time. Reserve full quality scoring for the recording.
 
 **Demonstration** — compare the as-run log and recording with scheduled cuts, audio, captions, cues and return timing. Rehearse failover without public transmission.
 
-## 1.0.0 · Installation, operation and recovery
+## 1.1.0 · Installation, operation and recovery
 
 Publish a capability table by build and platform, tested profiles, operator instructions and examples. Distinguish local browser features, Mac tools, container workers and optional hardware. Test keyboard and phone use, privacy, resource limits, cancellation and recovery.
 

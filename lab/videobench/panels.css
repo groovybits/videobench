@@ -52,3 +52,6 @@
 #gi-review #reading-focus:not([hidden]){display:flex;align-items:center;gap:10px;font-size:.88rem;margin:5px 0 8px}
 #gi-review #reading-focus[hidden]{display:none}
 #gi-review #reading-choice{max-width:100%;min-width:0;flex:1;font-size:1rem;min-height:38px}
+#gi-overview #reading-progress:not([hidden]) {color:#bbdcf2;font:500 .82rem/1.4 system-ui;margin:6px 0}
+#reading-list .reading-note {grid-column:1/-1;margin:6px 0 0;padding:7px 10px;border-left:2px solid #90cbef;background:#102633;color:#eff8ff;font:400 .88rem/1.44 system-ui;overflow-wrap:anywhere}
+#reading-list .reading-note b {display:block;color:#9ddcff;font:650 .78rem/1.4 system-ui;margin-bottom:2px}

@@ -1,0 +1,10 @@
+prefix=@PREFIX@
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: libframealign
+Description: Bounded video frame correspondence
+Version: @VERSION@
+Cflags: -I${includedir}
+Libs: -L${libdir} -lframealign
+Libs.private: @PRIVATE@

@@ -17,6 +17,7 @@ func names(_ url: URL) throws -> [String] { try fm.contentsOfDirectory(atPath: u
 let a = root.appendingPathComponent("Original.mp4")
 let b = root.appendingPathComponent("Second.mov")
 let library = root.appendingPathComponent("Library")
+let recentData = root.appendingPathComponent("recent.plist")
 let bytes = Data(repeating: 19, count: 1081344)
 let other = Data(repeating: 81, count: 31789)
 let settings = Tape.Settings(sides: ["a","b"], startMs: [500,750], lengthMs: 1250, preview:
@@ -26,6 +27,8 @@ let settings = Tape.Settings(sides: ["a","b"], startMs: [500,750], lengthMs: 125
 let delivery = Tape.Delivery(version:1, preset:12, values:[
     "container":"ts", "codec":"mpeg2", "pixel":"yuv420p", "size":"704x576", "fps":"30000/1001",
     "scan":"tff", "mode":"vbr", "bitrate":"6000", "service":"1", "videoPid":"256", "audioPid":"257",
+    "transportId":"6", "networkId":"81", "tableVersion":"15", "pmtPid":"222",
+    "pcrPeriod":"20", "patPeriod":"90", "sdtPeriod":"480",
     "muxrate":"0", "audio":"mp2", "audioRate":"192", "audioHz":"48000", "channels":"2",
     "videoIndex":"0", "audioIndex":"0", "gop":"12", "bframes":"2", "maxrate":"0", "bufsize":"0",
     "scaler":"lanczos", "range":"limited", "color":"bt601-pal", "cropTop":"0", "cropBottom":"0",
@@ -68,7 +71,9 @@ func testDelivery(_ master: Pick) throws {
     }
     for (key,value) in [("width","704"),("command","ffmpeg"),("codec","text"),("fps","./path"),
                         ("size","custom"),("size","704x576\n"),("trimStart","1.0001"),
-                        ("bitrate",6000),("gop","-1"),("videoPid","8192")] as [(String,Any)] {
+                        ("bitrate",6000),("gop","-1"),("videoPid","8192"),("pmtPid","31"),
+                        ("tableVersion","32"),("networkId","0"),("transportId","65536"),
+                        ("pcrPeriod","1001"),("patPeriod","10001"),("sdtPeriod","-1")] as [(String,Any)] {
         var fields: [String:Any] = delivery.values
         fields[key] = value
         var changed = draft
@@ -944,6 +949,106 @@ func testScore(_ files: [String:Pick], _ hashes: [String]) throws {
     print("PASS verified VMAF alone and with a preview, missing or null preview, reversed sources refused")
 }
 
+// Hardware names describe another worker's outputs. These checks validate
+// its metadata without probing, selecting or running an encoder on this Mac.
+func testWorkerRecipes() throws {
+    typealias Row = [String:Any]
+    func accepts(_ row: Row, as codec: String, width: Int = 320, height: Int = 180) -> Bool {
+        let raw: Row = ["schema":"videobench.sweep.v1","seconds":"end","variants":[row]]
+        guard let bytes = try? JSONSerialization.data(withJSONObject:raw),
+              let value = try? JSONDecoder().decode(Tape.Recipe.self,from:bytes) else { return false }
+        let track = Tape.Run.Track(width:width,height:height,frames:12,codec:codec,
+                                   sha256:String(repeating:"3",count:64),elapsedMs:nil)
+        return value.variants[0].valid(for:track)
+    }
+    for backend in ["videotoolbox","nvenc","qsv"] {
+        for codec in ["h264","hevc"] {
+            var row: Row = ["codec":codec+"_"+backend,"preset":"default","bitrate_kbps":1000,
+                            "width":320,"height":180,"fps":"30000/1001","audio_kbps":128]
+            check(accepts(row,as:codec), "hardware 8-bit")
+            check(!accepts(row,as:"av1"), "hardware output codec mismatch")
+            row["pixel_format"] = "yuv420p10le"
+            check(accepts(row,as:codec) == (codec=="hevc"), "hardware depth")
+            row["pixel_format"] = "yuv420p"
+            for (key,value) in [("preset","fast"),("max_b_frames",0),("width",318),("codec","hevc_unknown"),
+                                ("pixel_format","yuv422p"),("command","ignored"),("crf",NSNull())] as [(String,Any)] {
+                var invalid = row
+                invalid[key] = value
+                check(!accepts(invalid,as:codec),"invalid hardware setting "+key)
+            }
+            row["bitrate_kbps"] = nil
+            row["crf"] = 24
+            check(!accepts(row,as:codec), "hardware CRF")
+        }
+    }
+    for preset in ["veryfast","fast","medium","slow"] {
+        var row: Row = ["codec":"libsvtav1","preset":preset,"crf":24,"pixel_format":"yuv420p10le"]
+        check(accepts(row,as:"av1"),"AV1 CRF")
+        row["crf"] = nil
+        row["bitrate_kbps"] = 400
+        check(accepts(row,as:"av1"),"AV1 bitrate")
+        for (key,value) in [("preset","slower"),("max_b_frames",0),("pixel_format","yuv444p"),
+                            ("height",180),("fps",NSNull())] as [(String,Any)] {
+            var invalid = row
+            invalid[key] = value
+            check(!accepts(invalid,as:"av1"),"invalid AV1 setting "+key)
+        }
+        row["height"] = 64
+        row["width"] = 62
+        check(!accepts(row,as:"av1",width:62,height:64),"AV1 side below 64")
+        row["width"] = 64
+        check(accepts(row,as:"av1",width:64,height:64),"AV1 minimum side")
+    }
+    check(accepts(["preset":"veryslow","crf":51,"max_b_frames":16],as:"h264"),"default AVC")
+    check(accepts(["preset":"slower","crf":0,"codec":"libx265","pixel_format":"yuv444p10le"],as:"hevc"),"HEVC")
+    print("PASS AV1 and six hardware recipes, legacy software settings, invalid profiles, nulls and unknown fields")
+}
+
+func testExport() throws {
+    let folder = root.appendingPathComponent(UUID().uuidString)
+    try fm.copyItem(at:root.appendingPathComponent("export"),to:folder)
+    defer { try? fm.removeItem(at:folder) }
+    let tape = try Tape.reopen(folder,progress:progress())
+    let settings = try Data(contentsOf:folder.appendingPathComponent("sweep.json"))
+    let recipe = try JSONSerialization.jsonObject(with:settings) as! NSDictionary
+    let sent = try JSONSerialization.jsonObject(with:JSONEncoder().encode(tape.transfer)) as! [String:Any]
+    let queue = sent["queue"] as! [String:Any]
+    check(queue["recipe"] as? NSDictionary == recipe, "exact exported settings")
+    check(tape.queue?.tracks.map(\.codec) == ["h264","av1"], "recorded codecs")
+    check(tape.grants?.variants.count == 2 && tape.current,"both output grants")
+    // A selected AV1 review must carry the matching variant only.
+    let selected = root.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at:selected, withIntermediateDirectories:false)
+    defer { try? fm.removeItem(at:selected) }
+    try fm.copyItem(at:folder.appendingPathComponent("A.mp4"),to:selected.appendingPathComponent("A.mp4"))
+    try fm.copyItem(at:folder.appendingPathComponent("VB02.mp4"),to:selected.appendingPathComponent("B.mp4"))
+    let tracks = queue["tracks"] as! [[String:Any]]
+    var metadata = try JSONSerialization.jsonObject(with:Data(contentsOf:folder.appendingPathComponent("Tape.json"))) as! [String:Any]
+    var decks = metadata["decks"] as! [[String:Any]]
+    decks[1].merge(["bytes":tracks[1]["bytes"]!, "sha256":tracks[1]["sha256"]!, "label":"VB02.mp4"]) { _,new in new }
+    metadata["decks"] = decks
+    metadata["review_id"] = NSNull()
+    let manifest = try JSONSerialization.data(withJSONObject:metadata)
+    try manifest.write(to:selected.appendingPathComponent("Tape.json"))
+    let digest = SHA256.hash(data:manifest).map { String(format:"%02x",$0) }.joined()
+    let review: [String:Any] = ["schema":"ensomnia.review.v2","tape_id":digest,"tape_sha256":digest,
+        "variant":"VB02","selected_review_id":NSNull(),"tracks":tracks,"recipe":recipe,"history":[]]
+    try JSONSerialization.data(withJSONObject:review).write(to:selected.appendingPathComponent("Review.json"))
+    let reopened = try Tape.reopen(selected,progress:progress())
+    check(reopened.reviewRecipe?.variants.count == 1 && reopened.reviewRecipe?.variants.first?.codec == "libsvtav1",
+          "selected AV1 worker recipe")
+    // Alter the recipe and recompute its digest. The codec readback still
+    // rules out this otherwise valid replacement.
+    let index = folder.appendingPathComponent("Queue.json")
+    var changed = try JSONSerialization.jsonObject(with:Data(contentsOf:index)) as! [String:Any]
+    let wrong = Data(String(decoding:settings,as:UTF8.self).replacingOccurrences(of:"libsvtav1",with:"libx265").utf8)
+    changed["sweep_sha256"] = SHA256.hash(data:wrong).map { String(format:"%02x",$0) }.joined()
+    try wrong.write(to:folder.appendingPathComponent("sweep.json"))
+    try JSONSerialization.data(withJSONObject:changed).write(to:index)
+    expectRefusal("queue codec mismatch") { _ = try Tape.reopen(folder,progress:progress()) }
+    print("PASS generated AVC + AV1 queue, both grants, exact settings, selected AV1 review, codec substitution refused")
+}
+
 func save() throws {
     try fm.createDirectory(at: library, withIntermediateDirectories: false)
     try bytes.write(to:a, options: .withoutOverwriting)
@@ -951,6 +1056,12 @@ func save() throws {
     let sources = ["a": Pick(a)!, "b": Pick(b)!]
     let p = progress()
     let tape = try Tape.save(settings, files: sources, inside: library, progress: p)
+    var history = RecentTapes()
+    let meta = Pick(tape.appendingPathComponent("Tape.json"))!
+    history.record(manifest:meta, labels:["Original.mp4","Second.mov"])
+    history.record(manifest:meta, labels:["Original.mp4","Second.mov"])
+    check(history.entries.count == 1 && history.entries[0].title.contains("Second.mov"),"recent label and deduplication")
+    try history.data!.write(to:recentData)
     check(p.completedUnitCount == bytes.count + other.count, "all bytes")
     let before = try names(library)
     check(before == [tape.lastPathComponent], "one tape")
@@ -981,7 +1092,34 @@ func reopen() throws {
     let children = try names(library)
     check(children.count == 1, "one saved tape")
     let tape = library.appendingPathComponent(children[0])
-    let restored = try Tape.reopen(tape, progress:progress())
+    var history = RecentTapes(data:try Data(contentsOf:recentData))
+    check(history.entries.count == 1, "reloaded recent tape")
+    let entry = history.entries[0]
+    check(try entry.checkedFolder().path == tape.path, "reveal tape folder")
+    let restored = try entry.reopen(progress:progress())
+    let transfer = String(decoding:try JSONEncoder().encode(restored.transfer),as:UTF8.self)
+    check(!transfer.contains(root.path), "no recent path in window transfer")
+    history.clear()
+    check(history.entries.isEmpty && history.data == nil, "clear recent list")
+    check(try names(library) == children, "clearing history does not remove a tape")
+    check(RecentTapes(data:Data("bad".utf8)).entries.isEmpty, "malformed history")
+    // A stored path on a disconnected drive must not trigger a lookup at
+    // startup. The user can clear it without touching the unavailable folder.
+    let offline = RecentTapes.Entry(path:root.appendingPathComponent("absent volume/tape").path,
+        title:entry.title, date:entry.date, device:entry.device, inode:entry.inode, size:entry.size,
+        modified:entry.modified)
+    var unavailable = RecentTapes(data:try PropertyListEncoder().encode([offline]))
+    check(unavailable.entries == [offline], "offline volume remains listed")
+    expectRefusal("offline recent tape") { _ = try unavailable.entries[0].reopen(progress:progress()) }
+    unavailable.clear()
+    check(unavailable.data == nil, "offline listing cleared")
+    let moved = library.appendingPathComponent("moved")
+    try fm.moveItem(at:tape,to:moved)
+    expectRefusal("moved recent tape") { _ = try entry.checkedFolder() }
+    try fm.createSymbolicLink(at:tape,withDestinationURL:moved)
+    expectRefusal("symlinked recent tape") { _ = try entry.reopen(progress:progress()) }
+    try fm.removeItem(at:tape)
+    try fm.moveItem(at:moved,to:tape)
     check(restored.picks.map(\.label) == ["Original.mp4","Second.mov"], "labels")
     let saved = restored.manifest.settings
     check(saved.experiment == nil && saved.delivery == nil && saved.selection == nil && saved.likely == nil &&
@@ -1012,6 +1150,8 @@ func reopen() throws {
         expectRefusal(why) { _ = try Tape.reopen(tape, progress:progress()) }
     }
     try Data(repeating: 90, count: other.count).write(to:right, options:.atomic)
+    expectRefusal("changed recent media") { _ = try entry.reopen(progress:progress()) }
+    print("PASS recent tape restart, deduplication, clear, offline path, moved folder, symlink and changed clip")
     refuse("equal size change")
     try fm.removeItem(at:right)
     refuse("missing B")
@@ -1039,7 +1179,8 @@ func reopen() throws {
     print("PASS separate process, source removal, cues, preview warnings, digest, link guards, invalid manifests, single B and delete")
 }
 do {
-    if args[1] == "save" { try save() }
+    if args[1] == "save" { try testWorkerRecipes(); try save() }
+    else if args[1] == "queue" { try testExport() }
     else if args[1] == "reopen" { try reopen() }
     else { exit(2) }
 } catch { print("FAIL",error); exit(1) }

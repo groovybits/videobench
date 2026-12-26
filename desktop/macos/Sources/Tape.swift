@@ -19,7 +19,7 @@ enum Tape {
 
     // Synthesized Decodable ignores unknown names. Inspect the original keys
     // as well for records with a closed schema.
-    fileprivate struct Field: CodingKey {
+    struct Field: CodingKey {
         let stringValue: String
         var intValue: Int? { nil }
         init(stringValue: String) { self.stringValue = stringValue }
@@ -436,6 +436,8 @@ enum Tape {
         private static let integers: [String:ClosedRange<Int>] = [
             "bitrate":100...200000, "maxrate":0...400000, "bufsize":0...800000, "muxrate":0...500000,
             "crf":0...51, "gop":1...600, "bframes":0...8, "audioRate":32...512,
+            "transportId":1...65535, "networkId":1...65535, "tableVersion":0...31,
+            "pmtPid":0...8186, "pcrPeriod":0...1000, "patPeriod":0...10000, "sdtPeriod":0...10000,
             "videoPid":32...8186, "audioPid":32...8186, "service":1...65535, "segment":1...30,
             "videoIndex":0...255, "audioIndex":0...255, "cropLeft":0...7680, "cropRight":0...7680,
             "cropTop":0...7680, "cropBottom":0...7680, "refs":0...16, "sceneThreshold":0...100,
@@ -460,7 +462,7 @@ enum Tape {
                 guard let range = Self.integers[name], value.utf8.count <= 6,
                       value.utf8.allSatisfy({ (48...57).contains($0) }), let number = Int(value)
                 else { return false }
-                return range.contains(number)
+                return range.contains(number) && (name != "pmtPid" || number == 0 || number >= 32)
             }
         }
     }
@@ -944,8 +946,8 @@ enum Tape {
         for (i,v) in queue.variants.enumerated() {
             let slot = String(format:"VB%02d",i+1)
             let track = v.readback
-            guard v.id == slot, v.attempts > 0, track.valid, recipe.variants[i].valid(for:track),
-                  v.manifest_sha256.count == 64, v.manifest_sha256.allSatisfy({ $0.isHexDigit })
+            guard v.id == slot, (1...9_007_199_254_740_991).contains(v.attempts),
+                  track.valid, recipe.variants[i].valid(for:track), validDigest(v.manifest_sha256)
             else { throw Failure.invalid }
             if i > 0 {
                 members.append(Deck(side:slot,label:slot+".mp4",ext:"mp4",bytes:v.bytes,sha256:v.sha256))

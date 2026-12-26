@@ -1,20 +1,20 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio0613';
-import { mountBrowserModel, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
+import { mountBrowserModel, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
-import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio100';
+import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio110';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0713';
-import { mountPreview, prepareActivity } from './preview.js?v=studio100';
-import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio100';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio100';
+import { mountPreview, prepareActivity } from './preview.js?v=studio110';
+import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio110';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio110';
 import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
-import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio100';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio100';
-import { mountVmaf } from './quality.js?v=studio100';
+import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio110';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio110';
+import { mountVmaf } from './quality.js?v=studio110';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
@@ -42,7 +42,12 @@ const DECK_LIMIT = 20000;
 const IDLE_LIMIT = 2500;
 const SEEK_STEP_US = 100000;
 const files = {a:null, b:null};
-const deckFormat=mountTapeFormats();
+// Only a confirmed native delivery binds the original to this playback File.
+// Retain the readout, not another reference to the original movie.
+const av1Deliveries=new WeakMap();
+const deckFormat=mountTapeFormats(av1Deliveries,side=>{
+    if (side==='a' && desktop && $('encoder-view').open) deliveryEditor?.sync();
+});
 // Only the original in-memory File identities qualify for demo defaults.
 // A user's own clip, even with the same filename, is always an ordinary input.
 const reelFiles = new WeakMap();
@@ -260,7 +265,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio100');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio110');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -346,7 +351,7 @@ function mountTransportTabs() {
 }
 mountTransportTabs();
 
-const desk = mountConsole({seekTime, reviewRate, files, saveRows, stop: () => player.stop(),
+const desk = mountConsole({seekTime, reviewRate, files, av1Deliveries, saveRows, stop: () => player.stop(),
     transportProgram:side=>recordings[side]?.selection,
     ratesChanged:text=>reportLine('report-rates',text,'streams'),
     audioChanged:automatic=>{
@@ -2084,10 +2089,14 @@ function linkSources(after,data) {
 }
 function stopWriting() {
     if (autoWrite) {
+        pauseSections();
         clearTimeout(autoWrite.timer);
         autoWrite.controller.abort();
         autoWrite=null;
     }
+    $('reading-progress').hidden=true;
+    $('reading-progress').textContent='';
+    $('reading-list').querySelectorAll('.reading-note').forEach(node=>node.remove());
     $('gi-written').hidden=true;
     $('gi-written').textContent='';
     $('gi-overview').querySelector('.gi-sources')?.remove();
@@ -2130,10 +2139,12 @@ function updatePromptPreview() {
     $('prompt-preview').textContent=previewRequest(mode,$('ollama-model').value,
         question,request.evidence,$('gi-style').value,request.instructions,prefs.settings);
 }
-async function writeReport(question,evidence,event,signal) {
+async function writeReport(question,evidence,event,signal,section=false) {
     const prefs=promptPreferences();
     if(!prefs)return null;
-    const {evidence:facts,instructions}=reportRequest(question,evidence,prefs.instructions);
+    const {evidence:facts,instructions}=reportRequest(question,evidence,section ?
+        'Explain just this measured topic in one sentence. Suggest a specific check and why. Do not repeat numbers or assume a cause.' :
+        prefs.instructions);
     const {settings}=prefs;
     if (event ? !event.isTrusted : !$('gi-auto-write').checked || question!=='') return null;
     const mode=$('gi-model').value, style=$('gi-style').value;
@@ -2583,17 +2594,70 @@ function refreshWriterButton() {
     key.hidden=$('gi-overview').hidden || !['local','ollama'].includes($('gi-model').value) ||
         $('prompt-task').value===draftPost || hasLiveInput();
     key.disabled=!!extraRun || !!guideJob;
-    key.textContent=autoWrite && !autoWrite.done?'Stop summary':
+    key.textContent=autoWrite?.queue?'Stop explanations':autoWrite && !autoWrite.done?'Stop summary':
         $('gi-auto-write').checked?'Refresh summary':'Enable auto-summary';
-    key.title='Write summaries on this device with '+writerName()+'. Change Auto-summary in LLM AI to turn it off.';
+    key.title='Summarize on this device with '+writerName()+'. Open What changed? for explanations by topic. Turn off Auto-summary in LLM AI to stop.';
 }
 $('report-writer').onclick=event=>{
     if (!event.isTrusted) return;
-    const stop=autoWrite && !autoWrite.done;
+    const stop=autoWrite && (!autoWrite.done || autoWrite.queue);
     stopWriting();
     $('gi-auto-write').checked=!stop;
     $('gi-auto-write').dispatchEvent(new Event('change'));
 };
+// Run only while the operator has requested the breakdown. Closing it
+// cancels its queue but leaves the report summary and finished notes intact.
+function explainSections(job) {
+    const progress=$('reading-progress');
+    if (!job || autoWrite!==job || !job.done || !job.summary || job.queue ||
+        !$('reading-details').open || guideJob || !$('gi-auto-write').checked || hasLiveInput()) return;
+    const pending=job.sections.filter(item=>!job.attempted.has(item.id));
+    if (!pending.length) return;
+    const controller=job.queue=new AbortController();
+    const current=()=>autoWrite===job && job.result===result && job.queue===controller &&
+        !controller.signal.aborted && $('reading-details').open && !guideJob;
+    const total=job.sections.length;
+    progress.hidden=false;
+    const finish=()=>{
+        if (job.queue!==controller) return;
+        job.queue=null;
+        progress.textContent=job.written+' of '+total+' topics explained by '+job.name+
+            (job.written<total?' · The other topics show measurements only.':'');
+        refreshWriterButton();
+    };
+    refreshWriterButton();
+    withModelActivity(controller.signal,async()=>{
+        for (const item of pending) {
+            if (!current()) return;
+            progress.textContent='Explaining '+item.title.toLowerCase()+' · '+(job.attempted.size+1)+' of '+total+'…';
+            const answer=await writeReport('',item.evidence,null,controller.signal,true);
+            if (!current()) return;
+            job.attempted.add(item.id);
+            if (!answer || answer.length>420) continue;
+            const row=Array.from($('reading-list').children).find(el=>el.dataset.reading===item.id);
+            if (!row) continue;
+            const note=document.createElement('div');
+            note.className='reading-note';
+            const label=document.createElement('b');
+            label.textContent='AI · '+item.title;
+            note.append(label,document.createTextNode(answer));
+            row.append(note);
+            job.written++;
+        }
+    }).then(finish,finish);
+}
+function pauseSections() {
+    const controller=autoWrite?.queue;
+    if (!controller) return;
+    autoWrite.queue=null;
+    controller.abort();
+    $('reading-progress').hidden=true;
+    refreshWriterButton();
+}
+$('reading-details').addEventListener('toggle',()=>{
+    if ($('reading-details').open) explainSections(autoWrite);
+    else pauseSections();
+});
 function updateOverview() {
     updatePromptPreview();
     const data=readings();
@@ -2605,9 +2669,12 @@ function updateOverview() {
     if (!text || !['ollama','local'].includes($('gi-model').value) ||
         !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();
     const facts=reportFacts(data);
-    if (autoWrite?.result===result && autoWrite?.facts===facts) return;
+    const sections=reportSections([...focusRows.values()]);
+    const signature=JSON.stringify(sections);
+    if (autoWrite?.result===result && autoWrite?.facts===facts && autoWrite.signature===signature) return;
     stopWriting();
-    const job=autoWrite={controller:new AbortController(),facts,result};
+    const job=autoWrite={controller:new AbortController(),facts,result,sections,signature,
+        written:0,attempted:new Set(),name:writerName()};
     refreshWriterButton();
     job.timer=setTimeout(async()=>{
         if (autoWrite!==job) return;
@@ -2629,6 +2696,7 @@ function updateOverview() {
         if (answer) {
             job.summary=note.textContent;
             linkSources(note,data);
+            explainSections(job);
         }
     },500);
 }
@@ -3039,6 +3107,7 @@ async function askReport(event) {
     }
     const question=$('gsi-focus').hidden?'':field.value.trim();
     const rev=++guideRevision, response=$('gi-response');
+    pauseSections();
     const controller=guideJob=new AbortController();
     rememberAnswer();
     answerFacts=reportFacts(readings());
@@ -3068,6 +3137,7 @@ async function askReport(event) {
         guideJob=null;
         refreshWriterButton();
         if (!autoWrite && $('gi-auto-write').checked) queueMicrotask(updateOverview);
+        else explainSections(autoWrite);
         $('gi-cancel').hidden=true;
         focusChoice.disabled=button.hidden=button.disabled=field.readOnly=$('gi-clear').disabled=false;
         if (rev===guideRevision) {
@@ -3563,7 +3633,7 @@ const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSu
     match: (decks,signal) => compareWindows(decks,{a:0,b:0},signal,true),
     ready: () => !task && canScore(),
     pause: () => player.stop()});
-const viewer=mountGraphViewer({seekTime,stop:()=>player.stop(),read:()=>result,
+const viewer=mountGraphViewer({seekTime,saveRows,stop:()=>player.stop(),read:()=>result,
     alternatives:()=>{
         if (variants.length<2 || !comparisonSnapshot()) return;
         return {active:activeVariant,score:fileMeasurement(),slots:variants.map(({saved,file},slot)=>
@@ -4046,7 +4116,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio100');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio110');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -5970,7 +6040,7 @@ function mountReviewCopy() {
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value,includeScores));
-            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio100');
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio110');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,sound:selected,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
@@ -7321,6 +7391,8 @@ function deliveryArgs(v, describe=false) {
     bitrate: [8000,100,200000], maxrate: [0,0,400000], bufsize: [0,0,800000], muxrate: [0,0,500000],
     crf: [23,0,51], gop: [60,1,600], bframes: [2,0,8], audioRate: [192,32,512],
     audioHz: [48000,44100,96000], channels: [2,1,6], videoPid: [256,32,8186], audioPid: [257,32,8186],
+    transportId: [1,1,65535], networkId: [65281,1,65535], tableVersion: [0,0,31],
+    pmtPid: [0,0,8186], pcrPeriod: [0,0,1000], patPeriod: [0,0,10000], sdtPeriod: [0,0,10000],
     service: [1,1,65535], segment: [6,1,30], videoIndex: [0,0,255], audioIndex: [0,0,255],
     cropLeft: [0,0,7680], cropRight: [0,0,7680], cropTop: [0,0,7680], cropBottom: [0,0,7680],
     trimStart: [0,0,86400], trimLength: [0,0,86400], refs: [0,0,16], sceneThreshold: [0,0,100],
@@ -7441,6 +7513,9 @@ function deliveryArgs(v, describe=false) {
     if (mpeg || x264 || x265) args.push("-bf",String(s.bframes));
     if (mpeg && interlaced) args.push("-flags:v","+ildct+ilme");
     if (c === "av1") args.push("-preset",String(s.avSpeed));
+    // Keep closely spaced camera pictures on their own ticks in Source mode.
+    if (c === "av1" && f === "mp4" && s.fps === "source" && s.scan === "progressive")
+      args.push("-fps_mode:v","passthrough","-enc_time_base:v","demux");
     if (c === "vp9") args.push("-cpu-used",String(s.avSpeed));
   }
   if (x264 || x265) {
@@ -7472,9 +7547,17 @@ function deliveryArgs(v, describe=false) {
   if (f === "mov" || f === "mp4") args.push("-movflags","+faststart");
   if (f === "ts") {
     check(a === "none" || s.videoPid !== s.audioPid, "Choose different video and audio PIDs.");
-    const pmt = [4096,4097,4098].filter(n => n !== s.videoPid && n !== s.audioPid)[0];
+    const pmt = s.pmtPid || [4096,4097,4098].filter(n => n !== s.videoPid && n !== s.audioPid)[0];
+    check(pmt >= 32, "Set the PMT PID to 32–8186 or use 0 for automatic selection.");
+    check(pmt !== s.videoPid && (a === "none" || pmt !== s.audioPid), "Choose different PMT, video and audio PIDs.");
     args.push("-mpegts_service_id",String(s.service),"-mpegts_pmt_start_pid",String(pmt),"-streamid","0:" + s.videoPid);
     if (a !== "none") args.push("-streamid","1:" + s.audioPid);
+    if (s.transportId !== 1) args.push("-mpegts_transport_stream_id",String(s.transportId));
+    if (s.networkId !== 65281) args.push("-mpegts_original_network_id",String(s.networkId));
+    if (s.tableVersion) args.push("-tables_version",String(s.tableVersion));
+    if (s.pcrPeriod) args.push("-pcr_period",String(s.pcrPeriod));
+    if (s.patPeriod) args.push("-pat_period",s.patPeriod + "ms");
+    if (s.sdtPeriod) args.push("-sdt_period",s.sdtPeriod + "ms");
     if (s.muxrate) {
       check((s.mode !== "crf" || s.maxrate) && s.muxrate > (s.maxrate || s.bitrate) + (a === "none" ? 0 : s.audioRate), "Allow headroom above video and audio rates in the TS mux rate. Set a maximum for CRF.");
       args.push("-muxrate",s.muxrate + "k");
@@ -7811,6 +7894,16 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     scalar(stream,'videoPid','Video PID',256,32,8186);
     scalar(stream,'audioPid','Audio PID',257,32,8186);
     scalar(stream,'muxrate','Mux kb/s · 0 auto',0,0,500000);
+    const transportKeys='transportId networkId tableVersion pmtPid pcrPeriod patPeriod sdtPeriod';
+    scalar(stream,'transportId','Transport stream ID',1,1,65535);
+    scalar(stream,'networkId','Original network ID',65281,1,65535);
+    scalar(stream,'tableVersion','Tables version',0,0,31);
+    scalar(stream,'pmtPid','PMT PID · 0 auto',0,0,8186);
+    scalar(stream,'pcrPeriod','PCR ms · 0 auto',0,0,1000);
+    scalar(stream,'patPeriod','PAT/PMT ms · 0 auto',0,0,10000);
+    scalar(stream,'sdtPeriod','SDT ms · 0 auto',0,0,10000);
+    const timingHelp=node('p','','Set intervals in milliseconds. Allow mux headroom for repeated tables and check actual timing in output.ts.');
+    panels.mux.append(timingHelp);
     const audio=group('sound','Audio & track selection');
     const sound=option(audio,'audio','Audio encoder','aac',[['aac','AAC'],['mp2','MPEG Layer II'],['ac3','Dolby AC-3'],['pcm','PCM'],['opus','Opus'],['none','No audio']]);
     scalar(audio,'audioRate','Audio kb/s',192,32,512);
@@ -7923,6 +8016,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         captions:'subtitle text track -c:s mov_text',
         size:'resolution scale dimensions',fps:'frame rate framerate -r',scan:'interlace deinterlace field order',
         mode:'bitrate crf vbr cbr',bitrate:'bitrate -b:v',segment:'hls_time length',service:'mpegts_service_id program',
+        transportId:'mpegts_transport_stream_id tsid',networkId:'mpegts_original_network_id onid',tableVersion:'tables_version PSI',
+        pmtPid:'mpegts_pmt_start_pid program map',pcrPeriod:'pcr_period clock reference interval',
+        patPeriod:'pat_period program association map interval',sdtPeriod:'sdt_period service description interval',
         videoPid:'streamid',audioPid:'streamid',audio:'codec -c:a',audioRate:'bitrate -b:a',audioHz:'frequency -ar',
         channels:'layout -ac',audioIndex:'map',videoIndex:'map',gop:'keyframe interval group of pictures -g',
         bframes:'-bf',refs:'-refs',lookahead:'rc-lookahead',sceneThreshold:'sc_threshold',maxrate:'maxrate bitrate',
@@ -8082,7 +8178,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         visible(!['pcm','none'].includes(sound.value),'audioRate');
         panels.mux.hidden=!['ts','hls'].includes(fmt);
         visible(fmt==='hls','segment');
-        visible(fmt==='ts','service videoPid muxrate');
+        visible(fmt==='ts','service videoPid muxrate '+transportKeys);
+        timingHelp.hidden=fmt!=='ts';
         visible(fmt==='ts' && sound.value!=='none','audioPid');
         refreshSearch();
         const data={};
@@ -8101,7 +8198,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             if (size.value==='custom')data.size=controls.width.value+'x'+controls.height.value;
             if (pro) { data.gop='1'; data.bframes='0'; }
             if (modern) data.bframes='0';
-            // Keep the original tape shape when no subtitle track is requested.
+            // Keep older tape snapshots round-trippable when new controls use defaults.
+            for (const key of transportKeys.split(' ')) if (data[key]===defaults[key]) delete data[key];
             if (data.captions==='omit') delete data.captions;
             const args=deliveryArgs(data);
             const quote=v=>/^[\w.:/+=,%@-]+$/.test(v)?v:"'"+v.replaceAll("'","'\\''")+"'";
@@ -8150,6 +8248,17 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (changed.length) throw Error('Requires FFmpeg · '+changed.join(', ')+'. Use the command or apply browser defaults.');
         return quick;
     }
+    function aspectWarning() {
+        if (!desktop || !active || edited || active.size==='source' || !getSource() || +active.videoIndex) return '';
+        const video=deckFormat.video('a');
+        if (!video?.width || !video.height) return '';
+        const [w,h]=active.size.split('x').map(Number);
+        if (Math.abs((w/h)/(video.width/video.height)-1)<=.015) return '';
+        const cropped=['Left','Right','Top','Bottom'].some(k=>+active['crop'+k]);
+        return video.width+'×'+video.height+' → '+w+'×'+h+' changes the aspect ratio. '+
+            (cropped?'':'FFmpeg will add padding. ')+'Direct comparison will be unavailable. '+
+            (cropped?'Clear the crop and choose ':'Choose ')+'Frame size → Source to match A.';
+    }
     // Keep only the result for the current immutable take. A late read
     // cannot enable Replace B for a different source or audio choice.
     let soundCheck;
@@ -8160,7 +8269,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!file) return;
         const control=new AbortController();
         const state=soundCheck={file,control,status:'checking'};
-        import('./quick-encode.js?v=studio100').then(({recordingAudioStatus})=>
+        import('./quick-encode.js?v=studio110').then(({recordingAudioStatus})=>
             recordingAudioStatus(file,control.signal)).catch(()=>'unverified').then(status=>{
             if (state!==soundCheck || file!==localFiles.a) return;
             state.status=status;
@@ -8231,6 +8340,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!reviewOption.hidden && !edited) why.textContent=(reviewTS.checked?'':'Select the review.mp4 option above. ')+
             'Copy the command, replace input.mov and run it in a new folder. Choose Load finished file into B… and select review.mp4. Keep output.ts for transport checks.'+
             (active.codec==='hevc'?' If this browser cannot play HEVC, B stays unchanged.':'');
+        const warning=aspectWarning();
+        if (warning) {
+            if (!reason) why.dataset.state='warning';
+            why.textContent=warning+' '+why.textContent;
+        }
         // The same route is visible when the full editor is collapsed.
         if (!output.hidden) guideTarget.textContent=!active?'Check the advanced settings.':edited?'Edited command · Restore to record here.':
             !fitB.hidden?(desktop?'Save to a folder or switch to H.264 for B.':'FFmpeg command · Choose Apply browser defaults to try H.264 here.'):
@@ -8787,7 +8901,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
                         (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio100');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio110');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
@@ -8811,8 +8925,9 @@ function mountEncoderEditor(selectDeckFiles) {
                     message=>meter.show('loading',message),current);
                 guard();
                 const inputTracks=selectedTS()?[]:await trackBitrates(master,control.signal,'export');
+                const outputTracks=browserTrack?null:await trackBitrates(original || movie,control.signal,'export');
                 const rows=browserTrack?browserReadback(browserTrack,spec,spec.copyAudio,inputTracks):
-                    deliveryReadback(settings,inputTracks,await trackBitrates(original || movie,control.signal,'export'),!!file);
+                    deliveryReadback(settings,inputTracks,outputTracks,!!file);
                 const checkRow=outputCheck(rows,receipt?'B · MP4 review copy':file?'B · Imported movie':
                     browserTrack?'B · Browser':original?'B · AV1 original':'B · FFmpeg');
                 guard();
@@ -8826,6 +8941,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     pendingNative=false;
                     guard();
                     acceptedDeliveries.add(movie);
+                    if (original) av1Deliveries.set(movie,{size:original.size,
+                        videoBps:outputTracks.find(t=>t.kind==='video' && t.codec==='av01')?.bps});
                 }
                 if (!file) localEncodes.set(movie,deckId.a);
                 selectDeckFiles('b',[movie]);
@@ -8844,7 +8961,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 done.append(checkRow);
                 done.hidden=false;
                 ready=true;
-                if (!file) meter.finish('Ready in B · '+(movie.size/1048576).toFixed(2)+' MiB');
+                if (!file) meter.finish('Ready in B · '+(original?'AV1 original · ':'')+((original || movie).size/1048576).toFixed(2)+' MiB');
                 if (receipt) return receipt+'Ready in B · MP4 review copy from '+(settings.container==='ts'?'output.ts.':'the saved segments.');
                 return 'Ready in B · '+movie.name+' · '+(movie.size/1048576).toFixed(2)+' MiB. '+(file?'Check the trim and cue before comparing.':note);
             } catch (error) {
@@ -8978,7 +9095,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 throw new RangeError('AVI input. Convert it to an H.264 MP4 or MOV with FFmpeg to record a copy.');
         }
         if (desktop) return true;
-        const module=await import('./quick-encode.js?v=studio100');
+        const module=await import('./quick-encode.js?v=studio110');
         const input=await module.inspectRecordingInput(file,{transport,deviceTake},signal);
         return {input,module};
     }
@@ -9122,14 +9239,15 @@ function mountEncoderEditor(selectDeckFiles) {
         pairFields.hidden=!web();
         const hardware=v.codec.value.includes('_'), av1=v.codec.value==='libsvtav1';
         if (!web() && (av1 || hardware)) {
-            tips.textContent=hardware?'Hardware needs 8-bit 4:2:0 and a target bitrate. If the test fails, choose software H.264 or HEVC and export again.':
+            tips.textContent=hardware?'Hardware unverified here. Check the worker’s '+(v.pixel_format.value==='yuv420p10le'?'10-bit HEVC Main 10':'8-bit')+' MP4 test. No automatic software fallback.':
                 'SVT-AV1 uses 4:2:0 at 8 or 10 bits. Veryfast, fast, medium and slow request presets 12, 10, 8 and 6.';
         }
         for (const [k,input] of Object.entries(v)) {
             if (k==='box') continue;
             input.parentElement.hidden=web() ? !['width','height','bitrate_kbps'].includes(k)
                 : k==='bitrate_kbps'||k==='crf' ? k!==v.mode.value
-                : k==='max_b_frames' ? hardware || av1 : hardware && ['preset','mode','pixel_format'].includes(k);
+                : k==='max_b_frames' ? hardware || av1 : hardware && (k==='preset' || k==='mode' ||
+                    (k==='pixel_format' && !v.codec.value.startsWith('hevc_')));
         }
         v.width.min=v.height.min=!web() && (hardware || av1)?64:16;
         v.bitrate_kbps.max=web()?20000:1000000;
@@ -9261,7 +9379,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     !['veryfast','fast','medium','slow'].includes(option.value) : option.value==='default';
             if (v.preset.selectedOptions[0].disabled) v.preset.value=hardware?'default':'fast';
             for (const option of v.pixel_format.options)
-                option.disabled=option.hidden=hardware ? option.value!=='yuv420p' : av1 && !option.value.startsWith('yuv420p');
+                option.disabled=option.hidden=av1 || v.codec.value.startsWith('hevc_') ? !option.value.startsWith('yuv420p') :
+                    hardware && option.value!=='yuv420p';
             if (v.pixel_format.selectedOptions[0].disabled) v.pixel_format.value='yuv420p';
             if (hardware) v.mode.value='bitrate_kbps';
         }
@@ -9437,7 +9556,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (!currentRun()) return;
                 }
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio100');
+                const {encodeBrowser}=await import('./quick-encode.js?v=studio110');
                 if(!currentRun())return;
                 outputs=[];
                 const count=config.variants.length;

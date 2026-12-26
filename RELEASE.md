@@ -1,29 +1,29 @@
-# Perception Studio · 1.0.0
+# Perception Studio · 1.1.0
 
-**Release build** · Reproduce the browser player and Mac build 26.0 from the same clean `suite-v1.0.0` checkout. Run `export VIDEOBENCH_REVISION="$(git rev-parse HEAD)"` before staging and verifying. The player badge adds the first eight characters of that commit to `1.0.0`. Reserve `tools/bump_player.py` for subsequent player updates.
+**Release build** · Reproduce the browser player and Mac build 27.0 from the same clean `suite-v1.1.0` checkout. Run `export VIDEOBENCH_REVISION="$(git rev-parse HEAD)"` before staging and verifying. The player badge adds the first eight characters of that commit to `1.1.0`. Reserve `tools/bump_player.py` for subsequent player updates.
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
 
-**[Roadmap to 1.0.0](ROADMAP.md#road-to-100)** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
+**[Roadmap to 1.1.0](ROADMAP.md#road-to-110)** · [Install the suite](INSTALL.md), [inspect a recording](ANALYZERS.md#follow-a-finding) and [reopen an experiment](tools/QUEUE-TAPE.md).
 
-[Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 26.0](https://github.com/groovybits/videobench/blob/suite-v1.0.0/desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
+[Upgrade and reopen a saved experiment](INSTALL.md#upgrade-the-player-and-reopen-an-experiment). [Capture a feed](HOME.md#capture-a-feed) in the player container or [Mac build 27.0](https://github.com/groovybits/videobench/blob/suite-v1.1.0/desktop/macos/README.md). Rehearse a handoff with two recordings and save a verified archive in TapeDeck.
 
 [Browser preview and limits](tests/ui/PREVIEW.md) · [0.4 native comparison results](https://github.com/groovybits/ffmpeg-phalign/blob/6a1047ff8f4dceaec238842520d7b53013d13b79/benchmark/experiments/studio04/RESULTS.md)
 
-**Suite 1.0.0.** The [manifest](suite.json) pins FrameAlign 1.0.0, FFmpeg PHAlign 1.0.0 and [native TapeDeck 1.0.0](https://github.com/groovybits/tapedeck/tree/b3c9f8be10ff64fcb6a5943a266325a5ca738137). The WebAssembly matcher uses the same FrameAlign revision as the native build. The [published release](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0) includes the source ZIP, checksums, manifest and Compose file. [Downloads](https://ensomnia.net/lab/#downloads) links to the web player, container and command-line tools. The Mac app is available as source and the iOS target is a development project.
+**Suite 1.1.0.** The [manifest](suite.json) pins FrameAlign 1.1.0, FFmpeg PHAlign 1.1.0 and [native TapeDeck 1.1.0](https://github.com/groovybits/tapedeck/tree/b595cff11278b29c318427f9d753b1d0e817e211). The WebAssembly matcher uses the same FrameAlign revision as the native build. The [published release](https://github.com/groovybits/videobench/releases/tag/suite-v1.1.0) includes the source ZIP, checksums, manifest and Compose file. [Downloads](https://ensomnia.net/lab/#downloads) links to the web player, container and command-line tools. The Mac and iOS projects build separately. Check [native distribution](STORE-READINESS.md) for shipping versions.
 
-For [rollback](INSTALL.md#upgrade-the-player-and-reopen-an-experiment), keep the [0.8.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0.8.0), your previous Mac bundle and independent tape backups.
+For [rollback](INSTALL.md#upgrade-the-player-and-reopen-an-experiment), keep the [1.0.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0), your previous Mac bundle and independent tape backups.
 
 [Install and recover](INSTALL.md) · [Manifest](suite.json) · [Changelog](CHANGELOG.md) · [Run at home](HOME.md) · [Roadmap](https://ensomnia.net/lab/roadmap/)
 
-All four projects use `suite-v1.0.0`. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing the coordinated suite archive. Native package versions below identify the source builds. Use the pinned sources to reproduce the release checks. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
+All four projects use `suite-v1.1.0`. The [release workflow](.github/workflows/suite.yml) checks all four tags before publishing the coordinated suite archive. Native package versions below identify the source builds. Use the pinned sources to reproduce the release checks. The home player image is separate from the [offline analysis build](HOME.md#offline-analysis).
 
 | Project | Scope |
 | --- | --- |
-| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v1.0.0) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 1.0.0](matcher/README.md). |
-| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v1.0.0) | Rust CLI and library, source version `1.0.0` |
-| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v1.0.0) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `1.0.0` |
-| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v1.0.0) | Version 1.0.0, local Rust library, review exchange and optional remote storage |
+| [VideoBench](https://github.com/groovybits/videobench/tree/suite-v1.1.0) | Browser player and queue. The WebAssembly matcher uses [FrameAlign 1.1.0](matcher/README.md). |
+| [FrameAlign](https://github.com/groovybits/framealign/tree/suite-v1.1.0) | Rust CLI and library, source version `1.1.0` |
+| [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v1.1.0) | Patched FFmpeg with `framealign`, `phalign`, `audioalign` and `avalign`. Graph helper source version `1.1.0` |
+| [TapeDeck](https://github.com/groovybits/tapedeck/tree/suite-v1.1.0) | Version 1.1.0, local Rust library, review exchange and optional remote storage |
 
 ## Recover pairs in completed files
 
@@ -53,7 +53,7 @@ For long recordings, begin with a short aligned excerpt. A 1280 × 720 input fit
 
 When three consecutive accepted picture pairs establish two intervals at the same 1:2 or 2:1 rate, the native regional pass can now check unfilled positions inside those intervals. For example, three confirmed pairs at A0/B0, A4/B2 and A8/B4 suggest looking at A2/B1 and A6/B3. Each proposal must pass picture checks before the tools emit a new pair.
 
-The [shared Rust implementation](https://github.com/groovybits/framealign/blob/ba79add4e26a5fa19a3947df899ec19426a8e441/CRATE.md#filling-gaps-at-double-or-half-rate) checks both neighboring pictures on each input. At least five of nine moving regions must agree, together with the whole picture and color checks. Shared black side bars can change where the regions fall. Both FFmpeg outputs retain their original pixels. An added pair cannot authorize another search.
+The [shared Rust implementation](https://github.com/groovybits/framealign/blob/bd44a4128a650e6389f4ae52dde1ddaad06b7be9/CRATE.md#filling-gaps-at-double-or-half-rate) checks both neighboring pictures on each input. At least five of nine moving regions must agree, together with the whole picture and color checks. Shared black side bars can change where the regions fall. Both FFmpeg outputs retain their original pixels. An added pair cannot authorize another search.
 
 Use the commands above on completed inputs of at most 256 pictures each. Irregular timing or a disagreement between elapsed times can prevent recovery. This extra check uses decoded pictures in the Rust CLI and the Rust-backed FFmpeg filter. The browser uses thumbnails and the separate C filter retains its existing behavior.
 
@@ -95,7 +95,7 @@ On the tools page, **Filters** includes the FFmpeg command for an audio-assisted
 
 ## Verification scope
 
-**1.0.0 checks** · Compare a saved pair and gap, [reopen the audio](tools/QUEUE-TAPE.md#reopen-saved-audio) and [check the replay](tools/QUEUE-TAPE.md#check-a-replay). Interrupt one of two workers and resume it. Restore the source tape and both reviewed encodes in a fresh library. Verify each source link and separately imported outlet decision. A local eligibility check does not enforce viewer access.
+**1.1.0 checks** · Compare a saved pair and gap, [reopen the audio](tools/QUEUE-TAPE.md#reopen-saved-audio) and [check the replay](tools/QUEUE-TAPE.md#check-a-replay). Interrupt one of two workers and resume it. Restore the source tape and both reviewed encodes in a fresh library. Verify each source link and separately imported outlet decision. A local eligibility check does not enforce viewer access.
 
 The earlier benchmark results below describe their named versions.
 
@@ -145,7 +145,7 @@ For the native frame tests, [repeat the 386 comparisons](https://github.com/groo
 Use a fresh folder with Git, Python 3.11+, NumPy, Rust and Cargo with Clippy, Node.js 24, Make, a C and C++ toolchain, pkg-config, libvmaf, a general FFmpeg and ffprobe with H.264, AAC, FFV1, VP9 and test sources. Run the checks as an ordinary user. The commands below retrieve source and the native build scripts download FFmpeg 9.0.1. The application never installs system packages.
 
 ```sh
-tag=suite-v1.0.0
+tag=suite-v1.1.0
 for repo in videobench framealign ffmpeg-phalign tapedeck
 do
     git clone --branch "$tag" --depth 1 "https://github.com/groovybits/$repo.git" "$repo" || exit 1
@@ -187,7 +187,7 @@ From the tagged checkout, `python3 tools/suite.py --remote` checks the four publ
 
 ## First use and community
 
-For 1.0.0, test the published pages as a new reader on narrow and wide screens.
+For 1.1.0, test the published pages as a new reader on narrow and wide screens.
 
 - [ ] VideoBench opens from its README. Run the test card and find 23 pairs and one gap. Check the current screenshot against what appears. Start from a clean checkout and verify the local launcher and a private GitHub Codespace separately.
 - [ ] TapeDeck shows how one master connects to multiple encodes and reviews. Add, verify and reopen a generated tape in a disposable library.
@@ -199,7 +199,7 @@ For 1.0.0, test the published pages as a new reader on narrow and wide screens.
 
 Every alpha, beta, release candidate and stable milestone gets one shared tag across all four active projects starting with Beta 8, a version manifest, release notes, evidence and a list of exceptions. Unchanged packages keep the same commit and Cargo version. The suite manifest also pins the standalone package-test harness separately. Changes land on main. Decimal steps are tasks within one beta. Release the complete set once at the numbered milestone.
 
-[Public roadmap through 1.0.0](https://ensomnia.net/lab/roadmap/#road-to-1-0) · [Field checks and limits](ROADMAP.md#06--field-testing-and-everyday-reliability)
+[Public roadmap through 1.1.0](https://ensomnia.net/lab/roadmap/#road-to-1-0) · [Field checks and limits](ROADMAP.md#06--field-testing-and-everyday-reliability)
 
 Beta 1 included file recovery and optional audio evidence. Beta 2 added [perceptual frame activity](#perceptual-frame-activity). Beta 3 fixed the comparison set. Beta 4 added first matches in low-motion footage and audio support across cuts. Beta 5 checks gaps inside a verified half- or double-rate sequence and adds full-length local playback and selectable analysis intervals.
 
@@ -426,9 +426,9 @@ See [supported formats and scoring limits](NATIVE-VMAF.md), [run a repeatable ex
 
 #### After stable
 
-The [1.0.0 checks](ROADMAP.md#steps-to-100) cover first use, access, backup, installation and recovery. The [iPhone and iPad pilot](ROADMAP.md#iphone-and-ipad-pilot-at-100) is separate from store distribution.
+The [1.1.0 checks](ROADMAP.md#steps-to-100) cover first use, access, backup, installation and recovery. The [iPhone and iPad pilot](ROADMAP.md#iphone-and-ipad-pilot-at-100) is separate from store distribution.
 
-The [broadcast and streaming plan](ROADMAP.md#one-media-library-for-broadcast-and-streaming) puts station scheduling, private playout rehearsals and the full two-way bridge between MPEG-TS and adaptive streaming after 1.0.0.
+The [broadcast and streaming plan](ROADMAP.md#one-media-library-for-broadcast-and-streaming) puts station scheduling, private playout rehearsals and the full two-way bridge between MPEG-TS and adaptive streaming after 1.1.0.
 
 The [AWS cloud encoding phase](ROADMAP.md#aws-cloud-encoding) is a proposal for optional temporary EC2 encoder fleets. Start only after approval of the inputs, recipe and limits. Bring renditions and measurements back into TapeDeck and stop the workers after completion or cancellation.
 

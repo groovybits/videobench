@@ -1,9 +1,9 @@
 {
   "suite": "Ensomnia Labs Perception Studio",
-  "version": "1.0.0",
-  "tag": "suite-v1.0.0",
+  "version": "1.1.0",
+  "tag": "suite-v1.1.0",
   "stage": "stable",
-  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0",
+  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v1.1.0",
   "share_card": {
     "path": "lab/videobench-preview-v4.jpg",
     "sha256": "6d34d25f1e004cf3fd420f4b97820bd16c6f0a8bb16fbca13652bcad45c86581"
@@ -11,19 +11,19 @@
   "components": {
     "videobench": {
       "source": "groovybits/videobench",
-      "revision": "suite-v1.0.0"
+      "revision": "suite-v1.1.0"
     },
     "core": {
       "source": "groovybits/framealign",
-      "revision": "ba79add4e26a5fa19a3947df899ec19426a8e441",
+      "revision": "bd44a4128a650e6389f4ae52dde1ddaad06b7be9",
       "crate": "framealign",
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     "filter": {
       "source": "groovybits/ffmpeg-phalign",
-      "revision": "bd99a19f39bd4dbb60c1fa3e0b2b0d745413c0fd",
+      "revision": "2afea84740fecd0bd6d4447cfd7cceb66c3ea866",
       "crate": "ffmpeg-phalign",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "filters": [
         "framealign",
         "phalign",
@@ -33,19 +33,19 @@
     },
     "gallery": {
       "source": "groovybits/tapedeck",
-      "revision": "b3c9f8be10ff64fcb6a5943a266325a5ca738137",
-      "version": "1.0.0"
+      "revision": "b595cff11278b29c318427f9d753b1d0e817e211",
+      "version": "1.1.0"
     }
   },
   "browser_matcher": {
     "source": "groovybits/framealign",
-    "version": "1.0.0",
-    "revision": "ba79add4e26a5fa19a3947df899ec19426a8e441"
+    "version": "1.1.0",
+    "revision": "bd44a4128a650e6389f4ae52dde1ddaad06b7be9"
   },
   "test_support": {
     "ph": {
       "source": "groovybits/ffmpeg-phalign",
-      "revision": "bd99a19f39bd4dbb60c1fa3e0b2b0d745413c0fd",
+      "revision": "2afea84740fecd0bd6d4447cfd7cceb66c3ea866",
       "path": "crate-test"
     }
   }

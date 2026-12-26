@@ -269,3 +269,15 @@ For practice, choose **Test Signals → Captions → Teletext**. On page 888 the
 The reader supports GA94 caption data in MPEG-2 video, AVC and HEVC, a subset of CEA-708 and Level 1 Latin teletext text from up to four declared PIDs. Graphics, extended character sets, precise fonts and effects are outside this view. The displayed text stays in the current view and is excluded from automatic sharing and AI prompts. A separately generated transport report made with `--captions` contains readable text.
 
 See the [caption delivery checks](transport/CAPTION-DELIVERY.md) for examples of preserving text through HLS segments and catching a missing service after a remux.
+
+### Automatic explanations by topic
+
+Choose a built-in local writer or local Ollama, enable **Auto-summary**, then expand **Report → What changed?**. The writer first summarizes the comparison. It then works through measured topics one at a time. Each note appears with its source reading. Closing the breakdown pauses pending explanations. Reopen it to continue, or ask a question to give that request priority.
+
+Topic notes use a fixed short prompt and the readings for that topic. The main summary still uses your selected writing instructions. Missing scores stay unavailable, and an unsuccessful reply leaves the readings intact. No automatic requests go to paired computers or external services. Live inputs and draft posts are excluded. Topic notes are temporary. **Save measurements** exports the readings alone.
+
+### Inspect a limit crossing
+
+Open **Graphs → Range & limits**, choose a metric, set the scene or in and out points, then enter one or both limits. Select a duration bar to jump to the start of a crossing. The five longest appear first. **Inspect** lists every crossing, including isolated readings. Only consecutive readings outside the same limit contribute time. Gaps break a run.
+
+**Plots only** gives both traces more space while keeping the time display and scrub controls. Use **Controls** to return to the same limits and position. **Save range CSV** exports the primary metric's selected rows, including gaps, source time in microseconds, one-based reading number, lower waveform sample, limits and out-of-range flag. An empty value means no reading. A measured zero stays zero.

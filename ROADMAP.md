@@ -1,12 +1,30 @@
 # Perception Studio · Release roadmap
 
-**[Perception Studio 1.0.0](RELEASE-NOTES.md)** brings together VideoBench, TapeDeck, FrameAlign and FFmpeg PHAlign. [Open VideoBench](https://ensomnia.net/lab/videobench/) and try **Test Signals → Quick test card**. Step through a missing picture, compare the two clocks and save the matched pairs as a CSV.
+**[Perception Studio 1.1.0](RELEASE-NOTES.md)** brings together VideoBench, TapeDeck, FrameAlign and FFmpeg PHAlign. [Open VideoBench](https://ensomnia.net/lab/videobench/) and try **Test Signals → Quick test card**. Step through a missing picture, compare the two clocks and save the matched pairs as a CSV.
 
 [Downloads](https://ensomnia.net/lab/#install) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#after-100)
 
+## Road to 1.1.0
+
+The six steps below ship as one coordinated source release. Look for the player version on the bench and a separate version on each installer.
+
+- **1.0.12 · Camera and local tapes.** The Mac source build preserves variable frame timing, offers a verified copy for a specific camera color conflict and separates AV1 originals from playback copies. Find a recent save under **File → Recent Local Tapes**.
+- **1.0.13 · Frame matching.** Replay screening checks distant partial repeats. The [generated tests](https://github.com/groovybits/ffmpeg-phalign/blob/suite-v1.1.0/upstream/optional/ACCURACY.md) distinguish missed, incorrect and ambiguous pairs. Very short replays can still be ambiguous.
+- **1.0.14 · AI explanations.** Enable **Auto-summary** with a supported local writer. Open the breakdown for topic notes linked to the underlying readings. Close it to pause. The notes never change the scores.
+- **1.0.15 · Graphs.** Inspect the longest threshold crossings first. Disconnected samples and gaps add no duration.
+- **1.0.16 · Encoding.** Set transport and network identifiers, PMT PID, table version and repetition intervals. Check worker HEVC Main 10 support independently from 8-bit HEVC. TapeDeck preserves validated AV1 and hardware recipes.
+- **1.0.17 · Release checks.** Test long-running player cleanup, private sharing, local worker cancellation, saved measurement integrity and restoring reviews across versions.
+
+### Follow-up checks
+
+- Confirm camera range with a known signal before using any corrected copy for measurement. Unverified levels stay unscored.
+- Repeat the hardware checks on Intel QSV and NVIDIA. Keep the advertised formats dependent on actual encode and decode results.
+- Measure short repeats on independent footage. Report uncertain occurrences separately from dropped pictures.
+- Confirm native downloads and store status independently of the source release.
+
 ## Updates since 1.0.0
 
-The [hosted player](https://ensomnia.net/lab/videobench/) is **1.0.11**. The [Test Signals link](https://ensomnia.net/lab/videobench/#signals) opens the sample tapes directly. Earlier [signal reports](https://ensomnia.net/lab/videobench/tools.html#signals-panel) remain available. The player can [record the beginning of a long MOV or MP4](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), check the first picture without starting playback and show pair counts while paused. It also fixes the first tap on **Record** after editing a bitrate. The Linux `edge` image includes these recording changes. The [1.0.0 suite](suite.json), numbered container and command-line packages remain at their release versions.
+The [hosted player](https://ensomnia.net/lab/videobench/) shows its current version above the decks. [Open Test Signals](https://ensomnia.net/lab/videobench/#signals) to start without personal footage.
 
 ## Player roadmap · 1.0.6 through 1.0.11
 
@@ -21,7 +39,7 @@ The [live roadmap](https://ensomnia.net/lab/roadmap/#next) tracks player work in
 
 ### FrameAlign for FFmpeg
 
-Prepare a standalone library and a small optional C filter. Verify timing, gaps, coverage, resource limits and parity on generated clips before proposing upstream integration. An upstream decision is independent of the player releases.
+The separately installed [matching library](https://github.com/groovybits/framealign/tree/suite-v1.1.0/c-api) has a versioned C interface. The [optional two-input filter prototype](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v1.1.0/upstream) buffers both inputs to the end. At 1080p the current pixel limit allows 64 frames per side. It is for bounded experiments. Long-file handling, additional color formats, broader toolchain checks and a design review remain open. No proposal has been submitted upstream.
 
 ## Steps to 1.0.0
 

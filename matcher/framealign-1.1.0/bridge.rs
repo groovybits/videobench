@@ -50,6 +50,13 @@ mod texture;
 mod timeline;
 mod window;
 
+/// C ABI version shared with framealign/framealign.h. High 16 bits are the
+/// compatibility major, low 16 bits count additive extensions.
+#[no_mangle]
+pub extern "C" fn framealign_abi_version() -> u32 {
+    1 << 16
+}
+
 const LIMIT: usize = 2048;
 // Exclusive ABI selection for the standalone tracker's default settings.
 const CLI_DEFAULTS: u32 = 1 << 8;
@@ -279,7 +286,7 @@ fn compare(
 /// Each non-null input points to count * 3072 initialized bytes. Frames contain
 /// a full-range gray plane followed by Cb and Cr, all 32 by 32 and tightly packed.
 /// Both position arrays are aligned input slices of count i64 timestamps in microseconds.
-/// The output is writable, properly aligned, has capacity entries and cannot
+/// The output is initialized, writable, properly aligned, has capacity entries and cannot
 /// overlap either input. The caller retains ownership throughout this call.
 #[no_mangle]
 pub unsafe extern "C" fn framealign_batch_v1(

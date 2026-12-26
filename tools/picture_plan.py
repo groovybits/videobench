@@ -19,7 +19,7 @@ def even(value):
 HLG = dict(color_range='tv', color_space='bt2020nc', color_primaries='bt2020', color_transfer='arib-std-b67')
 
 
-def plan(probe, options, *, allow_12bit=False, hlg_codes=False, clockwise=0):
+def plan(probe, options, *, allow_12bit=False, hlg_codes=False, clockwise=0, convert_srgb=False):
     """Build a filter from validated measurements, never from raw filter text."""
     frames = probe['frames']
     require(len(probe['streams']) == 1 and frames, 'Choose one video track with pictures.')
@@ -54,6 +54,12 @@ def plan(probe, options, *, allow_12bit=False, hlg_codes=False, clockwise=0):
     valid = re.fullmatch(r'yuv(?:j?4(?:20|22|44)p|4(?:20|22|44)p10le)', fmt or '')
     require(valid or (allow_12bit and re.fullmatch(r'yuv4(?:20|22|44)p12le', fmt or '')),
             'Use 8 or 10-bit planar 4:2:0, 4:2:2 or 4:4:4 YUV.')
+    if convert_srgb:
+        # Only the offline scorer opts in. Require explicit and uniform camera
+        # tags. An assumption for an untagged movie cannot authorize this path.
+        require(not hlg_codes and fmt == 'yuv420p' and uniform('color_range') in ('pc', 'tv') and
+                uniform('color_space') == uniform('color_primaries') == 'bt709' and
+                uniform('color_transfer') == 'iec61966-2-1', 'Expected a tagged SDR camera capture.')
     depth = 12 if fmt.endswith('12le') else 10 if fmt.endswith('10le') else 8
     warnings = []
     tags = {}
@@ -63,7 +69,7 @@ def plan(probe, options, *, allow_12bit=False, hlg_codes=False, clockwise=0):
             require(value == HLG[key] and depth == 10, 'HLG diagnostics require tagged 10-bit BT.2020.')
         else:
             require(value not in ('smpte2084', 'arib-std-b67'), 'PQ and HLG require separate HDR preparation.')
-            require(value in (None, 'bt709'), f'Prepare non-BT.709 {name} separately. No color conversion applied.')
+            require(value in (None, 'bt709') or (convert_srgb and name == 'transfer' and value == 'iec61966-2-1'), f'Prepare non-BT.709 {name} separately. No color conversion applied.')
         tags[name] = value
         if not value:
             warnings.append('unknown ' + name)
@@ -112,7 +118,13 @@ def plan(probe, options, *, allow_12bit=False, hlg_codes=False, clockwise=0):
         filters.extend(['scale=iw:ih:in_range=pc:out_range=pc', 'format='+fmt.replace('yuvj', 'yuv')])
     if any(crop):
         filters.append(f'crop={w}:{h}:{left}:{top}')
-    if nominal == 'full':
+    if convert_srgb:
+        # Convert the transfer and range together, once, before resampling.
+        # Leaving out "fast" is essential: fast bypasses transfer conversion.
+        inp = 'pc' if nominal == 'full' else 'tv'
+        filters.append('colorspace=ispace=bt709:iprimaries=bt709:itrc=srgb:irange='+inp+
+                       ':all=bt709:range=tv:format=yuv420p:fast=0')
+    elif nominal == 'full':
         # FFmpeg's automatic conversion can clip excursions before remapping.
         # Map the entire integer domain to legal Y and C codes exactly once.
         unit, peak = 1 << (depth - 8), (1 << depth) - 1
@@ -137,6 +149,8 @@ def plan(probe, options, *, allow_12bit=False, hlg_codes=False, clockwise=0):
                f' · crop {",".join(map(str, crop))} · borders {",".join(map(str, pad))}')
     if clockwise:
         summary += f' · {clockwise}° clockwise'
+    if convert_srgb:
+        summary += ' · sRGB transfer converted to BT.709'
     if warnings:
         summary += ' · ' + ', '.join(warnings)
     return dict(target=[tw, th], content=[cw, ch], crop=crop, pad=pad, kernel=kernel,

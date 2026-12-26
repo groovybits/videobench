@@ -110,8 +110,8 @@ final class PlaybackCopy {
 
     // Both tools read the same private bytes. Never reopen a replaceable
     // user pathname in a subprocess or let an MP4 reference another file.
-    private func snapshot(_ source: Pick) throws {
-        let fd = open(folder.appendingPathComponent("input.mp4").path, O_WRONLY | O_EXCL | O_CREAT | O_CLOEXEC, 0o600)
+    static func snapshot(_ source: Pick, to destination: URL) throws {
+        let fd = open(destination.path, O_WRONLY | O_EXCL | O_CREAT | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw Failure.size }
         let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? output.close() }
@@ -141,7 +141,7 @@ final class PlaybackCopy {
         let free = try FileManager.default.attributesOfFileSystem(forPath: folder.path)[.systemFreeSize] as? NSNumber
         let room = min(Self.limit, (free?.intValue ?? 0) - source.size - 64 * 1024 * 1024)
         guard room > 0 else { throw Failure.size }
-        try snapshot(source)
+        try Self.snapshot(source, to: folder.appendingPathComponent("input.mp4"))
         let env = ["HOME=" + folder.path, "TMPDIR=" + folder.path, "LC_ALL=C"]
         let input = ["-v", "error", "-protocol_whitelist", "file", "-f", "mov", "-max_streams", "32",
                      "-enable_drefs", "0", "-use_absolute_path", "0"]
