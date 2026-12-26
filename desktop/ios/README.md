@@ -38,6 +38,8 @@ If the address is busy, close any other local server using it or wait a minute, 
 
 ## Build
 
+The separate [StoreMac scheme and checks](STORE-MAC.md) cover the Mac App Store candidate. Both Apple targets share a marketing version and build number in `Studio.xcconfig`. The web player has an independent patch version.
+
 Open `desktop/ios/PerceptionStudio.xcodeproj` in Xcode 26 or later and select an installed iOS simulator. For an unsigned build from the repository root, run
 
 ```sh

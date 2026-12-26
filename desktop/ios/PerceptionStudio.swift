@@ -44,6 +44,11 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             configuration.allowsInlineMediaPlayback = true
             configuration.allowsAirPlayForMediaPlayback = false
             configuration.mediaTypesRequiringUserActionForPlayback = []
+            #if targetEnvironment(macCatalyst)
+            // Match the desktop player. A file comparison can keep running
+            // without audio or visible playback while the user changes windows.
+            configuration.preferences.inactiveSchedulingPolicy = .none
+            #endif
             configuration.preferences.isElementFullscreenEnabled = true
             configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
             configuration.userContentController.addScriptMessageHandler(notes, contentWorld: .page, name: "videoBenchNotes")
@@ -189,6 +194,11 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             reportFailed()
             return
         }
+        #if targetEnvironment(macCatalyst)
+        let panel = UIDocumentPickerViewController(forExporting: [reportURL], asCopy: true)
+        panel.delegate = self
+        present(panel, animated: true)
+        #else
         let sheet = UIActivityViewController(activityItems: [reportURL], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY,
@@ -199,6 +209,7 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             if error != nil { self.showExportError("Choose Save to Files or try another destination.") }
         }
         present(sheet, animated: true)
+        #endif
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -278,3 +289,16 @@ private final class NoteBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 }
+
+#if targetEnvironment(macCatalyst)
+// Export a copy through the system panel. The temporary file must outlive the panel.
+extension BenchController: UIDocumentPickerDelegate {
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        clearReport()
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        clearReport()
+    }
+}
+#endif

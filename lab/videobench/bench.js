@@ -4318,8 +4318,13 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
         hasLocalCopy(side));
     const eligible=bounded && !queue && !inspect && ((!recordings.a && !recordings.b) || transportCopy) &&
         !(trustedPreview && $('avc-control').checked);
-    const direct=eligible && sides.some(side=>
-            reelFiles.has(localFiles[side]) || localEncodes.has(localFiles[side]) || localFiles[side].type==='video/quicktime' || /\.(mov|qt)$/i.test(localFiles[side].name));
+    // A local MP4 restored from TapeDeck has no recording association.
+    // In the embedded Apple player the playback clock can stall even after
+    // reopening the exact bytes. Keep both decks on the bounded file path.
+    const appMovies=eligible && nativeNotes && sides.every(side=>
+        localFiles[side].type==='video/mp4' || /\.(mp4|m4v)$/i.test(localFiles[side].name));
+    const direct=appMovies || (eligible && sides.some(side=>
+            reelFiles.has(localFiles[side]) || localEncodes.has(localFiles[side]) || localFiles[side].type==='video/quicktime' || /\.(mov|qt)$/i.test(localFiles[side].name)));
     const hlgPair=eligible && !direct && await hlgPreviewPair(localFiles.a,localFiles.b,signal);
     check(signal);
     const movie=direct || !!hlgPair;

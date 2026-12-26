@@ -20,13 +20,13 @@ The web player, signed desktop app, TestFlight build and public store listing ca
 Keep nightly builds and verified web patches independent of store releases. Group features into [minor app milestones](ROADMAP.md#in-progress-and-next). Use app patch versions for fixes. Run `python3 -B tools/bump_player.py` once per visible web batch and verify the generated badge and tools page. Set the Apple marketing version separately in `desktop/ios/Studio.xcconfig` and increment its build number for each upload. For an urgent repair, isolate the change on the affected release line, reproduce the fault, verify the fix and repeat the quick checks and relevant high-risk tests before promotion.
 
 - [ ] **Freeze the candidate.** Record the exact commit, embedded player revision, build number and artifact hashes. A changed binary gets a fresh build number and a new test run.
-- [ ] **Compare with the last stable build.** Use the same devices, fixtures and settings. Run the quick checks below, then exercise high-risk changes in recording, playback, saved tapes and scoring. Compare frame counts, audio timing, scores, memory and completion times. Record differences and any untested paths.
-- [ ] **Decide whether to release.** Block promotion for a crash, data loss, privacy failure, wrong deck, misleading score or broken upgrade. Identify the rollback owner and verify recovery with the previous release and a copy of the test library. Retest each fix on the exact replacement candidate.
+- [ ] **Compare with the last stable build.** Use the same devices, fixtures and settings. Run the quick checks below, then exercise high-risk changes in recording, playback, saved tapes and scoring. Set acceptable timing, score, memory and completion time differences before testing. Require exact frame counts and pair identities on deterministic fixtures. Compare the measurements with the baseline. Record differences and any untested paths.
+- [ ] **Decide whether to release.** Block promotion for a crash, hang, data loss, privacy failure, wrong deck, misleading score or broken upgrade. Identify the rollback owner and verify recovery with the previous release and a copy of the test library. Retest each fix on the exact replacement candidate.
 
 ### Time and evidence for each milestone
 
 - [ ] Set the scope and a time budget per work area. Write down the expected outcome, fixtures, responsible tester and one observable release condition for each change. Keep unfinished experiments off by default.
-- [ ] Track active engineering time, stability testing and store review separately. Run the frozen candidate for at least 48 hours across two sessions on each affected platform for a planned minor release. Record device, OS, actions, crashes, hangs and any failures. A timer alone never qualifies a build.
+- [ ] Track active engineering time, stability testing and store review separately. Observe each frozen minor release candidate for at least 48 hours of elapsed time. Run two or more test sessions on every affected platform, including a cold launch near the end of the window. Record device, OS, actions, crashes, hangs and any failures. A timer alone never qualifies a build.
 - [ ] Record pass, hold or out of scope per platform. Any change to a candidate restarts the affected checks. Roll back a failed web deployment with the verified prior package. For a store incident, pause a phased release if available and prepare a corrected build. Do not assume an installed app can be downgraded.
 - [ ] After publication verify a clean install and an upgrade. Log actual time against the estimate and use it to size the next milestone.
 
@@ -72,7 +72,7 @@ With the [UI dependencies](CONTRIBUTING.md#verify-the-release), also run [`node 
 ## Check each app
 
 - [ ] **Mac website download.** Follow [Developer ID and DMG packaging](tools/DEVELOPER-ID.md). Verify both architectures, sign the app, obtain its notary ticket, staple and validate. Build and sign the DMG, obtain its own ticket, staple and verify again. Mount read-only, verify the enclosed app, test a fresh install and upgrade, then hash the final image. Publish the DMG and checksum together. Verify a new download from a different browser. Keep intermediate ZIPs private.
-- [ ] **Mac App Store draft.** Test the sandboxed app independently of the DMG. Check file access, recording, saving and reopening on a clean Mac without external tools. Record unsupported features and keep the draft separate from the direct download.
+- [ ] **Mac App Store draft.** Run the [StoreMac archive and repeated saved-tape checks](desktop/ios/STORE-MAC.md#run-the-checks) independently of the DMG. Check file access, recording, saving and reopening on a clean Mac without external tools. Record unsupported features and keep the draft separate from the direct download.
 - [ ] **iPhone and iPad.** Check [archive and simulator steps](desktop/ios/README.md#release-archive), bundle, version, unique build number, entitlements, privacy, permissions and supported families. Verify an authorized signed archive, upload receipt, processing and actual TestFlight group access. Run on a physical iPhone and iPad, with Apple Intelligence available and unavailable. An internal-only build cannot serve as a public candidate.
 - [ ] **App Review.** [Apple allows one app version in review per platform](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/overview-of-submitting-for-review/). Keep the iOS 1.0 build 51 exchange open. The proposed 1.2.0 build 53 is for TestFlight. Do not submit it for review or replace build 51 while awaiting a reply. Check the exact submitted build, review messages, listing, screenshots, support and privacy URLs, rights, export answers, countries, price and release setting. Keep reviewer contact details private. Verify approval, release and public download separately.
 - [ ] **Store links.** Confirm the public Apple page identifies the correct product, publisher, country and version. Test the link logged out. Verify actual device eligibility before advertising the iPad app on Apple silicon. The full desktop DMG is separate. Until public, link to [store status](https://ensomnia.net/lab/#apple-store). Keep Android and Windows instructions on the web app route.
@@ -87,7 +87,13 @@ With the [UI dependencies](CONTRIBUTING.md#verify-the-release), also run [`node 
 
 ## Handoff
 
-Copy this table into the private release log. Fill only relevant rows and give a reason for every skipped check. Keep notes short enough for the next session to resume without private chat history.
+Copy these tables into the private release log. For each planned minor version, record the engineering budget once per work area and track each platform separately. Count shared work once. Record testing and review in elapsed time.
+
+| Version and platform | Owner and scope | Planned / actual work days | Frozen build and test dates (UTC) | Evidence and decision | Review wait |
+| --- | --- | --- | --- | --- | --- |
+| | | | | | |
+
+Fill only relevant rows and give a reason for every skipped check. Keep notes short enough for the next session to resume without private chat history.
 
 | Channel | Owner, version and full source pin | State and last check in UTC | Proof, link or digest | Blocker and next action |
 | --- | --- | --- | --- | --- |

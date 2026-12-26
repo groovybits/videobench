@@ -16,7 +16,7 @@ Public app updates group tested features into stable minor releases. Nightly bui
 
 | App milestone | Focus | Estimated effort |
 | --- | --- | --- |
-| **1.2.0** | Verify recording routes, stream details and reopening saved comparisons. Target build **53** for TestFlight. Test the direct Mac download separately from the Mac App Store draft. | 3–5 active engineering days + 48 hours of testing |
+| **1.2.0** | Verify recording routes, stream details and reopening saved comparisons. Target build **53** for TestFlight. Test the direct Mac download separately from the Mac App Store draft. | 3–5 active engineering days |
 | **1.3.0** | Link AI explanations to graph positions, units and score coverage. Keep the measurements usable when AI is unavailable. | 5–8 active engineering days |
 | **1.4.0** | Expand encoding options. Verify software and hardware presets against actual output, including Intel and NVIDIA where available. | 5–10 active engineering days |
 
@@ -24,7 +24,7 @@ Use the first day of 1.2.0 to check the deck controls and stream details against
 
 For 1.3.0, each explanation must link to the right evidence and omit unavailable values. For 1.4.0, check codec, dimensions, frame timing, sound and color against the resulting file, then reopen it in the lab.
 
-These are planning estimates. Release dates depend on the results. Apple processing and review time are excluded. Check [distribution status](STORE-READINESS.md) separately for each platform.
+Each minor version is a release decision for each app. Budget **13–23 active engineering days** across the three milestones, plus a separate stability window of **at least 48 hours** for each. Run at least two test sessions on each affected platform during that window. Platforms can test in parallel. Allow extra time for fixes, retesting, Apple processing and review. Check [distribution status](STORE-READINESS.md) separately for each platform.
 
 **Parallel FFmpeg work.** The [optional filter prototype](https://github.com/groovybits/ffmpeg-phalign/blob/suite-v1.1.0/upstream/README.md) in 1.1.0 buffers both inputs. The experimental rolling window needs more tests for memory, early output, cuts, repeats, rate changes, uneven endings and slow consumers. Compare it with a two-pass file workflow. Keep uncertain pairs out of scoring. Review licensing, portability and cleanup before seeking feedback. App releases can proceed independently of any upstream proposal or acceptance.
 

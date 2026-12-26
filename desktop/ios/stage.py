@@ -6,8 +6,15 @@ import sys
 
 if __name__ == "__main__":
     app = Path(sys.argv[1])
-    if sys.argv[1:] != ["--update-list"] and (app.suffix != ".app" or app.is_symlink()):
-        raise SystemExit("Expected the generated iOS application bundle")
+    # Catalyst uses Contents/Resources inside the Mac app. Validate both
+    # bundle layouts before creating any subdirectories or writing assets.
+    mac = app.parts[-2:] == ("Contents", "Resources")
+    bundle = app.parent.parent if mac else app
+    if sys.argv[1:] != ["--update-list"] and (
+        bundle.suffix != ".app" or bundle.is_symlink() or
+        (mac and (app.is_symlink() or app.parent.is_symlink()))
+    ):
+        raise SystemExit("Expected the generated application resources")
     shared = runpy.run_path(str(Path(__file__).resolve().parents[1] / "macos/scripts/stage-assets.py"))
     files = shared["player_files"]()
     # Xcode permits writes to each declared output. Listing just Web/
