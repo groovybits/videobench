@@ -12,7 +12,7 @@
 
 ### 1.4.0 · One combined release
 
-Invited testers can install **1.4.0 (56)** through internal TestFlight on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). This candidate combines recording, reports and encoding in one release. [Read the changes and known issue](CHANGELOG.md#perception-studio-140--internal-testflight).
+Invited testers can install **1.4.0 (56)** through internal TestFlight on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). This candidate combines recording, reports and encoding in one release. [Read the changes and known issues](CHANGELOG.md#perception-studio-140--internal-testflight).
 
 Stability checks are in progress. Each affected platform needs at least two sessions, including a cold launch near the end of the [48-hour minimum](RELEASE-CHECKLIST.md#stable-app-updates). A changed binary restarts its checks. Verify [public availability](STORE-READINESS.md) separately for each channel.
 
@@ -21,6 +21,18 @@ Stability checks are in progress. Each affected platform needs at least two sess
 | Recording | Record a copy from either deck. Inspect QuickTime stream details, save a tape and reopen it. | Check the destination, audio after restart, ratings, timeline and export. |
 | Reports | Follow a suggested check to the affected packet or graph. Zoom and change tabs. | Confirm units, coverage and selected time. Keep measurements available if the writer is unavailable. |
 | Encoding | Record an H.264 copy. For advanced delivery, export an FFmpeg command to run separately. | Verify the codec, dimensions, timing, color and audio of the output. |
+
+### Planned point updates
+
+We group related fixes into small, tested releases. Web updates can go live as soon as their checks pass. About once a week we collect the verified changes into a minor version for Apple. Each candidate needs [stability checks](RELEASE-CHECKLIST.md#stable-app-updates) and review. These are targets, not promised store dates.
+
+| Target | What changes | How to check it |
+| --- | --- | --- |
+| 1.4.1 | Refresh automatic VMAF after replacing B | Replace the encode twice. Look for one new run per eligible replacement and no stale score. Check that disabling automatic scoring still works. |
+| 1.4.2 | Handle camera recording timestamps and explain failed imports | Open a new take and a saved original. Keep both decks intact when the input cannot be encoded. |
+| 1.4.3 | Make saved tapes easy to find and expand the quick tests | Save, close and reopen a tape with its settings and ratings. Find a sample signal without importing footage. |
+| 1.4.4 | Show graph units, selection times and export limits together | Switch graphs and compare the displayed interval with the exported data. |
+| 1.4.5 | Link the report summary to recorded evidence | Open the underlying measurement from the summary. Read the same evidence without a writer. |
 
 ### Goals for later releases
 
