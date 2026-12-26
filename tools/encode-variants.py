@@ -49,7 +49,8 @@ def profile(codec):
                 fallback={'h264':'libx264', 'hevc':'libx265'}.get(CODECS[codec]) if device else None,
                 presets=['default'] if device else list(SVT_PRESETS) if svt else PRESETS,
                 rate_controls=['bitrate_kbps'] if device else ['crf', 'bitrate_kbps'],
-                formats=FORMATS[:1] if device else FORMATS[:2] if svt else FORMATS,
+                formats=FORMATS[:2] if svt or (device and CODECS[codec] == 'hevc') else
+                        FORMATS[:1] if device else FORMATS,
                 min_side=64 if svt or device else 16, b_frames=not (device or svt))
 
 
@@ -60,19 +61,27 @@ def device_args(codec):
     return []
 
 
-def upload(codec):
-    return ',format=nv12,hwupload=extra_hw_frames=64' if HARDWARE.get(codec) == 'qsv' else ''
+def upload(codec, pixel):
+    if HARDWARE.get(codec) != 'qsv':
+        return ''
+    layout = 'p010le' if pixel == 'yuv420p10le' else 'nv12'
+    return f',format={layout},hwupload=extra_hw_frames=64'
 
 
 def input_pixel(codec, pixel):
-    return 'qsv' if HARDWARE.get(codec) == 'qsv' else pixel
+    # The recipe names the decoded layout. The hardware needs a surface format.
+    if HARDWARE.get(codec) == 'qsv':
+        return 'qsv'
+    return 'p010le' if codec in HARDWARE and pixel == 'yuv420p10le' else pixel
 
 
-def encoder_args(codec, preset):
+def encoder_args(codec, preset, pixel):
     if codec == 'libsvtav1':
         return ['-preset', SVT_PRESETS[preset], '-svtav1-params', 'lp=1']
     if codec in HARDWARE:
         args = ['-allow_sw', '0'] if HARDWARE[codec] == 'videotoolbox' else []
+        if pixel == 'yuv420p10le':
+            args += ['-profile:v', 'main10']
     else:
         args = ['-preset', preset]
         if codec == 'libx265':
@@ -214,30 +223,32 @@ def supported_formats(codec, **limits):
     return [fmt for fmt in profile(codec)['formats'] if input_pixel(codec, fmt) in listed]
 
 
-def test_encoder(codec):
+def test_encoder(codec, pixel):
     """Probe only generated pictures. Never accept an encoder listing as hardware evidence."""
     preset = 'default' if codec in HARDWARE else 'fast'
+    expected = dict(codec_name=CODECS[codec], pix_fmt=pixel, width=640, height=360, nb_read_frames='8')
+    if codec in HARDWARE and pixel == 'yuv420p10le':
+        expected['profile'] = 'Main 10'
     with tempfile.TemporaryDirectory(prefix='vb-probe-') as folder:
         movie = str(Path(folder) / 'probe.mp4')
         run('ffmpeg', '-nostdin', '-hide_banner', '-v', 'error', '-xerror', '-n',
             *device_args(codec), '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30',
-            '-vf', 'setpts=PTS-STARTPTS' + upload(codec), '-an', '-frames:v', '8',
-            '-c:v', codec, '-threads:v', '1', '-pix_fmt', input_pixel(codec, 'yuv420p'),
-            *encoder_args(codec, preset), '-b:v', '1200k', movie, timeout=5)
+            '-vf', 'setpts=PTS-STARTPTS' + upload(codec, pixel), '-an', '-frames:v', '8',
+            '-c:v', codec, '-threads:v', '1', '-pix_fmt', input_pixel(codec, pixel),
+            *encoder_args(codec, preset, pixel), '-b:v', '1200k', movie, timeout=5)
         readback = run('ffprobe', '-v', 'error', *INPUT, '-select_streams', 'V:0',
-                       '-count_frames', '-show_entries', 'stream=codec_name,pix_fmt,width,height,nb_read_frames',
+                       '-count_frames', '-show_entries', 'stream=' + ','.join(expected),
                        '-of', 'json', movie, timeout=4)
-        expected = dict(codec_name=CODECS[codec], pix_fmt='yuv420p', width=640, height=360, nb_read_frames='8')
         if readback.stderr or json.loads(readback.stdout).get('streams') != [expected]:
             raise ValueError('Unexpected encoder readback.')
 
 
-def require_hardware(codec):
+def require_hardware(codec, pixel):
     try:
-        test_encoder(codec)
+        test_encoder(codec, pixel)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         raise argparse.ArgumentTypeError(
-            f"{codec} failed a local MP4 test. Retry or explicitly choose {profile(codec)['fallback']}.") from exc
+            f"{codec} failed a local {pixel} MP4 test. Retry or explicitly choose {profile(codec)['fallback']}.") from exc
 
 
 @lru_cache(maxsize=1)
@@ -280,9 +291,10 @@ def check_formats(specs, source=None):
     for item in specs:
         if item.pixel_format not in supported_formats(item.codec):
             raise argparse.ArgumentTypeError(f'This {item.codec} build does not support {item.pixel_format}.')
-        if item.codec in HARDWARE and source is None and item.codec not in tested:
-            require_hardware(item.codec)
-            tested.add(item.codec)
+        key = item.codec, item.pixel_format
+        if item.codec in HARDWARE and source is None and key not in tested:
+            require_hardware(*key)
+            tested.add(key)
         if item.audio_kbps:
             check_aac()
         if source is None and not item.width:
@@ -512,8 +524,10 @@ def encode_receipt(spec, master, output, start, seconds):
     rate = output['measured_file_kbps']
     add('Rate', f'{target} kb/s' if target else f'CRF {spec.crf}', crf or bitrate,
         f'{rate:.1f} kb/s file average' if rate is not None else 'File rate unavailable', 'info')
-    resolved = encoder_args(spec.codec, spec.preset)
-    for flag in ('-preset', '-svtav1-params', '-allow_sw', '-tag:v', '-x265-params'):
+    resolved = encoder_args(spec.codec, spec.preset, spec.pixel_format)
+    if '-profile:v' in resolved:
+        require(profile == 'Main 10', 'Output HEVC profile')
+    for flag in ('-preset', '-svtav1-params', '-allow_sw', '-tag:v', '-x265-params', '-profile:v'):
         option(flag, resolved[resolved.index(flag)+1] if flag in resolved else None)
     device = device_args(spec.codec)
     for flag in ('-init_hw_device', '-filter_hw_device'):
@@ -539,9 +553,9 @@ def encode_receipt(spec, master, output, start, seconds):
     # An explicit fps filter is valid on a matching grid too. Describe what
     # actually ran, checking any request to pass through the source clock.
     fps = f'fps=fps={spec.fps}:round=near' if spec.fps else ''
-    if fps and ','.join(filter(None, (window, scale))) + upload(spec.codec) in argv:
+    if fps and ','.join(filter(None, (window, scale))) + upload(spec.codec, spec.pixel_format) in argv:
         fps = resample_filter(spec.fps, master)
-    option('-vf', ','.join(filter(None, (window, fps, scale))) + upload(spec.codec))
+    option('-vf', ','.join(filter(None, (window, fps, scale))) + upload(spec.codec, spec.pixel_format))
     dimensions = f"{output['width']}x{output['height']}"
     add('Size', dimensions if scale else 'Source size', scale or 'No scaling', dimensions)
 
@@ -639,11 +653,11 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
                 *(['-copyts'] if spec.audio_kbps else []),
                 *INPUT, '-i', '{master}', '-map', '0:V:0', *audio_options(spec, master), '-sn', '-dn',
                 '-map_metadata', '-1', '-map_metadata:s:v', '-1', '-map_chapters', '-1',
-                '-vf', filters + upload(spec.codec), '-fps_mode', 'passthrough',
+                '-vf', filters + upload(spec.codec, spec.pixel_format), '-fps_mode', 'passthrough',
                 '-enc_time_base:v', 'filter' if fps else 'demux',
                 *(['-frames:v', str(MAX_PICTURES + 1)] if fps else source_packet_duration(master)),
                 '-c:v', spec.codec, '-threads:v', '1', '-pix_fmt', input_pixel(spec.codec, spec.pixel_format),
-                *encoder_args(spec.codec, spec.preset),
+                *encoder_args(spec.codec, spec.preset, spec.pixel_format),
                 *rate_args, *(['-g', str(gop)] if gop else []),
                 *(['-bf', str(b_frames)] if b_frames is not None else []),
                 *(['-fs', str(limit)] if limit else []), '-movflags', '+faststart', '{variant}']

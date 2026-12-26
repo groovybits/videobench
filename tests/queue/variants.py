@@ -75,6 +75,48 @@ class Capabilities(unittest.TestCase):
                     avc.check_formats([spec])
             self.assertNotIn('/private', json.dumps(report))
 
+    def test_main10_requires_its_own_readback(self):
+        avc = api['avc']
+        def probe(codec, pixel):
+            if pixel == 'yuv420p10le':
+                raise ValueError('/private/path')
+        with patch.object(avc, 'formats_for', return_value=['yuv420p', 'p010le', 'qsv']), \
+             patch.object(avc, 'test_encoder', side_effect=probe) as check:
+            report = api['capabilities']()
+            for backend in ('videotoolbox', 'nvenc', 'qsv'):
+                codec = 'hevc_' + backend
+                data = report['encoders'][codec]
+                self.assertEqual(data['test'], 'passed')
+                self.assertEqual(data['format_tests'], {'yuv420p': 'passed', 'yuv420p10le': 'failed'})
+                spec = avc.recipe(codec=codec, preset='default', bitrate_kbps=1200)
+                ten = spec._replace(pixel_format='yuv420p10le')
+                check.reset_mock()
+                with self.assertRaisesRegex(argparse.ArgumentTypeError, 'yuv420p10le'):
+                    avc.check_formats([spec, spec, ten])
+                self.assertEqual([c.args for c in check.call_args_list], [(codec,'yuv420p'),(codec,'yuv420p10le')])
+                with self.assertRaises(argparse.ArgumentTypeError):
+                    avc.recipe(codec='h264_' + backend, preset='default', bitrate_kbps=1200, pixel_format='yuv420p10le')
+            self.assertNotIn('/private', json.dumps(report))
+
+    def test_main10_device_input_and_wrong_profile(self):
+        avc = api['avc']
+        for backend in ('videotoolbox', 'nvenc', 'qsv'):
+            codec = 'hevc_' + backend
+            stream = dict(codec_name='hevc', pix_fmt='yuv420p10le', profile='Main',
+                          width=640, height=360, nb_read_frames='8')
+            readback = subprocess.CompletedProcess([], 0, stdout=json.dumps({'streams':[stream]}), stderr=b'')
+            with patch.object(avc, 'run', return_value=readback) as run:
+                with self.assertRaisesRegex(ValueError, 'readback'):
+                    avc.test_encoder(codec, 'yuv420p10le')
+                command = run.call_args_list[0].args
+                self.assertEqual(command[command.index('-profile:v')+1], 'main10')
+                self.assertEqual(command[command.index('-pix_fmt')+1], 'qsv' if backend=='qsv' else 'p010le')
+                if backend == 'qsv':
+                    self.assertIn('qsv=vb:hw', command)
+                    self.assertIn('format=p010le,hwupload', command[command.index('-vf')+1])
+                if backend == 'videotoolbox':
+                    self.assertEqual(command[command.index('-allow_sw')+1], '0')
+
     def test_invalid_recipe_cannot_supply_arguments(self):
         avc, lab = api['avc'], api['lab']
         for change in (dict(command='invalid'), dict(encode_argv=['-y']), dict(output='test.mp4'),
@@ -100,9 +142,12 @@ class Capabilities(unittest.TestCase):
                 svt = codec == 'libsvtav1'
                 variants = [dict(codec=codec, preset='fast' if svt else 'default',
                                  bitrate_kbps=1000, audio_kbps=128, max_gop=48)]
-                if svt and 'yuv420p10le' in report['video'][codec]:
+                if svt and entry['format_tests']['yuv420p10le'] == 'passed':
                     variants.append(dict(codec=codec, preset='medium', crf=26, pixel_format='yuv420p10le',
                                          width=320, height=180, fps='30'))
+                elif not svt and entry['format_tests'].get('yuv420p10le') == 'passed':
+                    variants.append(dict(codec=codec, preset='default', bitrate_kbps=1200,
+                                         pixel_format='yuv420p10le', max_gop=24))
                 cfg.write_text(json.dumps(dict(schema='videobench.sweep.v1', seconds='end', variants=variants)))
                 command('init', queue, movie, cfg)
                 command('worker', queue, '--name', 'local', '--idle-seconds', '0')
@@ -115,8 +160,11 @@ class Capabilities(unittest.TestCase):
                     self.assertEqual(row['window_pictures'], int(spec.get('fps', 24)))
                     self.assertEqual(row['pixel_format'], spec.get('pixel_format', 'yuv420p'))
                     self.assertEqual(row['audio_codec'], 'aac' if i==1 else None)
-                    if i==1:
+                    if not spec.get('fps'):
                         self.assertTrue(row['same_window_pts'])
+                    if not svt and i==2:
+                        self.assertEqual(row['profile'], 'Main 10')
+                        self.assertIn('-profile:v main10', row['receipt']['rows'][2]['resolved'])
                     if svt:
                         self.assertEqual(row['receipt']['rows'][2]['resolved'], '-preset 10' if i==1 else '-preset 8')
                     elif entry['backend'] == 'videotoolbox':

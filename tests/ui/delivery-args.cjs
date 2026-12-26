@@ -69,6 +69,8 @@ const invalid = [
   [],null,123,false,JSON.parse('{"__proto__":"mp4"}'),{constructor:3},{toString:'x'},
   {container:'webm'},{codec:'prores',container:'mov'},{codec:'hevc',container:'mxf'},
   {codec:'vp9',container:'webm',audio:'none',mode:'cbr'},{container:'ts',videoPid:257},
+  ...[{pmtPid:31},{pmtPid:8187},{pmtPid:256},{pmtPid:257},{transportId:0},{networkId:65536},
+      {tableVersion:32},{pcrPeriod:1001},{patPeriod:'50ms'},{sdtPeriod:-1}].map(item=>({container:'ts',...item})),
   {container:'ts',muxrate:8000},{container:'ts',service:'1 -i xyz'},{codec:'vp9 x'},
   {size:'640x480,foo'},{size:'65x80'},{gop:'foo'},{bframes:1,gop:1},{refs:17},
   {cropTop:1},{trimLength:'0.0012'},{trimStart:null},{audioIndex:2.5},{audioRate:-1},
@@ -139,11 +141,44 @@ const extra = [
   ['HEVC PQ tags', {codec:'hevc',pixel:'yuv422p10le',profile:'main422-10',refs:3,lookahead:12,sceneThreshold:20,tune:'animation',audio:'ac3',channels:6,range:'limited',color:'bt2020-pq'}],
   ['TS PID collision avoidance', {container:'ts',cropRight:4,cropLeft:6,cropTop:8,cropBottom:6,size:'576x320',mode:'crf',maxrate:4500,bufsize:9000,crf:22,range:'full',color:'bt709',videoPid:4096,audioPid:4097}],
   ['TS BFF', {container:'ts',scan:'bff',service:40,videoPid:400,audioPid:401,mode:'cbr',size:'720x480',fps:'30000/1001',color:'bt601-ntsc'}],
+  ['TS tables and clock', {container:'ts',size:'640x360',fps:'25',mode:'cbr',bitrate:2000,muxrate:4000,
+    service:35,videoPid:510,audioPid:511,pmtPid:520,transportId:33,networkId:441,tableVersion:12,
+    pcrPeriod:15,patPeriod:65,sdtPeriod:180,trimLength:1.3}],
   ['TS TFF mux rate', {codec:'mpeg2',container:'ts',size:'720x576',fps:'25',scan:'tff',audio:'mp2',mode:'cbr',gop:12,service:901,videoPid:513,audioPid:514,muxrate:12000,color:'bt601-pal'}],
   ['MOV trimmed', {container:'mov',mode:'crf',scan:'deinterlace',pixel:'yuv422p10le',profile:'high422',tune:'film',refs:4,sceneThreshold:30,lookahead:12,range:'limited',color:'bt709',cropLeft:16,cropTop:16,trimStart:0.01,trimLength:0.2,audio:'none'}],
   ['Baseline', {profile:'baseline',bframes:0,tune:'zerolatency',size:'source',fps:'source',color:'bt709',range:'full'}],
   ['4:4:4 AAC 5.1', {pixel:'yuv444p10le',audioHz:96000,channels:6,profile:'high444',range:'full',color:'bt709',size:'720x576'}]
 ];
+
+// Inspect single-packet PSI sections and clock repetition in our generated CBR fixture.
+function verifyTables(bytes,s) {
+  const arrivals = new Map([[0,[]],[17,[]],[s.pmtPid,[]],[s.videoPid,[]]]);
+  for (let i=0; i<bytes.length; i+=188) {
+    const p=bytes.subarray(i,i+188);
+    assert.equal(p[0],0x47);
+    const pid=p.readUInt16BE(1)&8191;
+    if (!arrivals.has(pid)) continue;
+    const adaptation=p[3]&32;
+    if (pid===s.videoPid) {
+      if (!adaptation || p[4]<7 || !(p[5]&16)) continue;
+    } else {
+      if (!(p[1]&64) || !(p[3]&16)) continue;
+      const start=4+(adaptation ? 1+p[4] : 0);
+      const section=p.subarray(start+1+p[start]);
+      assert.equal(section[0],pid===0 ? 0 : pid===17 ? 0x42 : 2);
+      assert.equal(section.readUInt16BE(3),pid===s.pmtPid ? s.service : s.transportId);
+      assert.equal(section[5]>>1 & 31,s.tableVersion);
+      if (pid===17) assert.equal(section.readUInt16BE(8),s.networkId);
+    }
+    arrivals.get(pid).push(i*8/s.muxrate);
+  }
+  for (const [pid,period] of [[0,s.patPeriod],[s.pmtPid,s.patPeriod],[17,s.sdtPeriod],[s.videoPid,s.pcrPeriod]]) {
+    const times=arrivals.get(pid);
+    assert(times.length>=4,'Too few packets for PID '+pid);
+    const average=(times.at(-1)-times[0])/(times.length-1);
+    assert(Math.abs(average-period)<2,'PID '+pid+' average interval '+average+' ms, expected '+period);
+  }
+}
 
 function verifyOutput(dir, settings, output) {
   const {container='mp4',codec='h264',audio='aac',fps='30000/1001',size='1920x1080',pixel='yuv420p'} = settings;
@@ -171,6 +206,11 @@ function verifyOutput(dir, settings, output) {
   }
   if (container === 'ts') {
     assert.equal(info.programs[0].program_id,settings.service || 1);
+    if (settings.pmtPid) {
+      assert.equal(info.programs[0].pmt_pid,settings.pmtPid);
+      assert.equal(info.programs[0].pcr_pid,settings.videoPid);
+      verifyTables(fs.readFileSync(path.join(dir,output)),settings);
+    }
     assert.equal(Number(video.id),settings.videoPid || 256);
     if (sound) assert.equal(Number(sound.id),settings.audioPid || 257);
   }

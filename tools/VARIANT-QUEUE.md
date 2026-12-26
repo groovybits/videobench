@@ -14,13 +14,16 @@ python3 -IB tools/variant-queue.py capabilities
 
 The `videobench.encoders.v1` inventory separates recipe limits under `encoders` from the local build’s compatible output formats under `video`. For example, `yuv420p` means 8-bit 4:2:0 and `yuv422p10le` means 10-bit 4:2:2. An empty list means no shared formats. A `null` encoder or a `false` check means the probe could not confirm support. Check `aac` before requesting audio and `ffprobe` before any run. The `muxers` section reports installed output formats. Batch jobs always write MP4. Use the delivery editor for other containers.
 
-Each encoder reports a test result. **passed** means FFmpeg encoded eight generated 640×360 pictures at 30 fps, 8-bit 4:2:0 and 1,200 kb/s, and FFprobe decoded all eight from the MP4 with the expected format and dimensions. **failed** means that check failed. **listed** means the build reports a compatible format but the test could not run. **unavailable** means no compatible format was found. The job checks the real file separately. Test the recipe and source with `tools/framealign-lab --config tools/framealign-lab.example.json --out run-01 --dry-run master.mp4`.
+Check `encoders` → your encoder → `format_tests` for the requested format. The older `test` field covers only 8-bit 4:2:0. A separate test runs for 10-bit 4:2:0 where available. **passed** means FFmpeg encoded eight generated 640×360 pictures at 30 fps and 1,200 kb/s, and FFprobe decoded all eight from the MP4 with the expected codec, format and dimensions. **failed** means that check failed. **listed** means the build reports a compatible format without an encode test. This includes 4:2:2 and 4:4:4 formats. **unavailable** means no compatible format was found. The job checks the real file separately. Test the recipe and source with `tools/framealign-lab --config tools/framealign-lab.example.json --out run-01 --dry-run master.mp4`.
 
 | Encoder in a sweep | Accepted controls |
 | --- | --- |
 | `libx264`, `libx265` | Software H.264 and HEVC. Choose CRF or target bitrate, a speed preset and optional B-frame limit. |
 | `libsvtav1` | AV1 with CRF or target bitrate and 8- or 10-bit 4:2:0. The presets `veryfast`, `fast`, `medium` and `slow` request SVT presets 12, 10, 8 and 6. Omit `max_b_frames`. |
-| `h264_videotoolbox`, `hevc_videotoolbox`, `h264_nvenc`, `hevc_nvenc`, `h264_qsv`, `hevc_qsv` | Hardware MP4 with 8-bit 4:2:0. Set `preset` to `default` and specify `bitrate_kbps`. Omit CRF and B-frame limits. |
+| `h264_videotoolbox`, `h264_nvenc`, `h264_qsv` | Hardware H.264 with 8-bit 4:2:0. Set `preset` to `default` and specify `bitrate_kbps`. Omit CRF and B-frame limits. |
+| `hevc_videotoolbox`, `hevc_nvenc`, `hevc_qsv` | Same hardware controls with HEVC. Keep the 8-bit default or select `"pixel_format": "yuv420p10le"` for Main 10. |
+
+For example, a 10-bit Apple hardware variant uses `{"codec":"hevc_videotoolbox","preset":"default","bitrate_kbps":6000,"pixel_format":"yuv420p10le"}`. Check `encoders.hevc_videotoolbox.format_tests.yuv420p10le` in the capability report. The worker uses P010 surfaces and requires a decoded Main 10 profile and 10-bit 4:2:0 for both the test and the actual output. Encoding an 8-bit master this way cannot recover additional picture detail or produce HDR by itself.
 
 AV1 and hardware profiles require even dimensions of at least 64 pixels per side. The worker tests the requested hardware before it reads the source for encoding. A failed test stops that path. Choose the listed software alternative explicitly and use a fresh queue. A driver, available session count or a source format can still affect the real encode. Confirm device playback independently. The HLS packager below requires H.264.
 

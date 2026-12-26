@@ -58,16 +58,18 @@ def capabilities():
             video[codec] = avc.supported_formats(codec, timeout=2)
         except errors:
             video[codec] = None
-        state = 'unavailable'
-        if video[codec]:
-            state = 'listed'
-            if ffprobe and muxers['mp4'] and 'yuv420p' in video[codec]:
+        profile = avc.profile(codec)
+        tests = dict.fromkeys(profile['formats'], 'unavailable')
+        for pixel in video[codec] or ():
+            tests[pixel] = 'listed'
+            if ffprobe and muxers['mp4'] and pixel in ('yuv420p', 'yuv420p10le'):
                 try:
-                    avc.test_encoder(codec)
-                    state = 'passed'
+                    avc.test_encoder(codec, pixel)
+                    tests[pixel] = 'passed'
                 except errors:
-                    state = 'failed'
-        encoders[codec] = dict(avc.profile(codec), test=state)
+                    tests[pixel] = 'failed'
+        # Retain the v1 8-bit result. A pass never applies to other formats.
+        encoders[codec] = dict(profile, test=tests['yuv420p'], format_tests=tests)
     return dict(schema='videobench.encoders.v1', video=video, aac=aac, ffprobe=ffprobe,
                 muxers=muxers, encoders=encoders,
                 test=dict(container='mp4', width=640, height=360, fps=30, frames=8,

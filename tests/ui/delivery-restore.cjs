@@ -26,10 +26,13 @@ require('./local-player.cjs')(async(page,file)=>{
     await preset.selectOption({label});
     const index=Number(await preset.inputValue());
     await q('out-size').selectOption('custom');
-    const fields={width:'1024',height:'576',bitrate:'7250',service:'41',videoPid:'510',audioPid:'511'};
+    const fields={width:'1024',height:'576',bitrate:'7250',service:'41',videoPid:'510',audioPid:'511',
+        transportId:'7',networkId:'101',tableVersion:'12',pmtPid:'520',pcrPeriod:'20',patPeriod:'70',sdtPeriod:'250'};
     for (const [key,value] of Object.entries(fields)) await q('out-'+key).fill(value);
     const generated=await command.inputValue();
     assert.match(generated,/scale=1024:576.*-b:v 7250k.*-mpegts_service_id 41.*0:510.*1:511.*output\.ts$/);
+    assert.match(generated,/-mpegts_pmt_start_pid 520.*-mpegts_transport_stream_id 7 -mpegts_original_network_id 101/);
+    assert.match(generated,/-tables_version 12 -pcr_period 20 -pat_period 70ms -sdt_period 250ms/);
     await page.locator('#delivery-panel .delivery-expert summary').click();
     await command.fill('ffmpeg -i expert-only-marker.mov');
     await q('encoder-close').click();
