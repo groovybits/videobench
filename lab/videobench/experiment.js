@@ -500,7 +500,7 @@ export async function rankNativeNotes(items,signal) {
     return !signal?.aborted && Number.isInteger(index) && index>=0 && index<keys.length ? index : null;
 }
 
-export function mountModelSetup($) {
+export function mountModelSetup($,appleChanged) {
     const panel=$('model-setup'), dialog=$('options-view'), check=$('model-check');
     const install=$('model-install'), meter=$('model-progress'), status=$('model-status');
     const labels=new Map([['available','ready'],['downloadable','download available'],
@@ -529,6 +529,9 @@ export function mountModelSetup($) {
     $('gi-read').addEventListener('click',keepChoice,{once:true});
     function updateSource(available) {
         const selected=chooser.value==='local';
+        // The native option doubles as a route to device setup. A failed probe
+        // must never remove the route or switch an existing conversation.
+        if (!available && native) return;
         local.hidden=local.disabled=!available;
         if (available) {
             if (!local.isConnected) chooser.add(local,0);
@@ -553,6 +556,14 @@ export function mountModelSetup($) {
         'Measured notes work on this device. A supported built-in text model can answer questions about the report. Optional downloads may use several GB.';
     const result=$('model-result'), action=$('model-action'), use=$('model-use');
     let request=null, attempts=0, ready=false;
+    function showApple(label,message) {
+        local.textContent='Apple Intelligence'+(label?' · '+label:'');
+        $('apple-model-status').textContent=message;
+        $('apple-idle').hidden=false;
+        $('apple-idle').textContent=message;
+        $('apple-retry').disabled=check.disabled;
+        appleChanged(ready);
+    }
     async function refresh(message='',manual=false) {
         if (check.disabled) return;
         const number=++attempts;
@@ -568,16 +579,18 @@ export function mountModelSetup($) {
         try {
             if (manual) result.scrollIntoView({block:'nearest'});
             if (native) {
+                showApple('Checking','Checking Apple Intelligence on this device…');
                 const state=await nativeModelRequest({op:'modelAvailability'});
                 ready=state==='available';
                 const messages=new Map([
                     ['available','Text · ready. Apple Intelligence can explain your measurements.'],
                     ['disabled','Apple Intelligence is off. You can enable it in '+(nativeNotes?'Settings':'System Settings')+' → Apple Intelligence & Siri.'],
-                    ['preparing','The on-device model is not ready. Check again later.'],
+                    ['preparing','Apple Intelligence is preparing the on-device model. Check again later.'],
                     ['ineligible','This device is not eligible for Apple Intelligence.'],
-                    ['unsupported','Use '+(nativeNotes?'iOS':'macOS')+' 26 or later and a build with Foundation Models support.']
+                    ['unsupported','Apple Intelligence needs '+(nativeNotes?'iOS':'macOS')+' 26 or later and an app build with Foundation Models support.'],
+                    ['unavailable','Apple Intelligence is unavailable right now. Try again or choose Measurements.']
                 ]);
-                status.textContent=messages.get(state) ?? 'The on-device text model is unavailable. Measured notes are ready.';
+                status.textContent=messages.get(state) ?? 'Could not check Apple Intelligence. Try again or choose Measurements.';
                 return;
             }
             const model=globalThis.LanguageModel;
@@ -627,6 +640,7 @@ export function mountModelSetup($) {
                 fallback==='writing-tools'?'Use Apple Writing Tools':'Use measured notes';
             check.textContent='Check again';
             check.disabled=false;
+            if (native) showApple(ready?'':'Check setup',status.textContent);
             if (manual && panel.open && dialog.open) result.scrollIntoView({block:'nearest'});
         }
     }
@@ -647,9 +661,18 @@ export function mountModelSetup($) {
         try {state=await model.availability(modelOptions());} catch {return;}
         if (!attempts && state==='available') updateSource(true);
     }
-    local.remove();
-    if (native) void refresh();
-    else void checkBrowserText();
+    if (native) {
+        $('apple-retry').onclick=()=>refresh();
+        function resume() {
+            if (!document.hidden && !ready && !check.disabled) void refresh();
+        }
+        document.addEventListener('visibilitychange',resume);
+        window.addEventListener('pageshow',event=>{if (event.persisted) resume();});
+        void refresh();
+    } else {
+        local.remove();
+        void checkBrowserText();
+    }
     panel.addEventListener('toggle',()=>{if (panel.open && dialog.open) refresh();});
     check.onclick=()=>refresh('',true);
     $('model-open').onclick=()=>{
