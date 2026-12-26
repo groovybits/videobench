@@ -1,8 +1,8 @@
 # Perception Studio for macOS
 
-**[Download VideoBench 1.0.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip)** · [SHA-256](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
+**[Download VideoBench 1.0.0 for Mac · DMG](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.dmg)** · [DMG checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.dmg.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
 
-The signed and notarized app runs on Intel and Apple silicon Macs with macOS 14 or later. The download contains **VideoBench 1.0.0 · Mac build 26.0** with player revision `df08f70b`. Unzip the download, move **VideoBench.app** to Applications and open it. The app appears as **Perception Studio** in the menu bar.
+The signed and notarized app runs on Intel and Apple silicon Macs with macOS 14 or later. The download contains **VideoBench 1.0.0 · Mac build 26.0** with player revision `df08f70b`. Open the disk image and drag **VideoBench** to the **Applications** folder. Eject the disk when copying finishes and open **VideoBench** from Applications. The app appears as **Perception Studio** in the menu bar.
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
 
