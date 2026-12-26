@@ -95,13 +95,26 @@ export function createMeter(sampleRate, duration = DEFAULT_SECONDS) {
 export async function measurePackets(track,{start,duration,signal,progress},decode) {
     const {hz,channels,sizes,bytes,edit}=track;
     const first=Math.round(start*hz)+(edit?.start??0);
-    const count=Math.floor(duration*hz);
+    let count=Math.floor(duration*hz);
+    // The preview extrapolates two rounded PTS. Check it against the
+    // original video end (within 2 us). Only a complete AAC edit ending
+    // on the nearest millisecond may shorten this whole-movie reading.
+    const available=track.duration-first, endUs=track.wholeMovieEndUs;
+    if (start===0 && Number.isSafeInteger(endUs) && track.movieHz===1e6 && duration===track.videoSpan/1e6 &&
+        Math.abs(endUs-track.videoSpan)<=2 && Math.max(endUs,track.videoSpan)-track.span<=500 &&
+        edit?.span===track.span && track.span%1000===0 && track.span*hz===available*1e6 &&
+        count>available && first+count<=sizes.length*1024) {
+        count=available;
+        duration=count/hz;
+    }
     const end=first+count;
     const unavailable=()=>new Error('Could not measure the selected AAC interval.');
     if (edit?.delay || !Number.isSafeInteger(first) || first<0 || count<1 ||
         end>sizes.length*1024 || end>track.duration+1 ||
         first-(edit?.start??0)+count>Math.round(track.span*hz/track.movieHz)+1) throw unavailable();
-    const meter=createMeter(hz,duration);
+    // The meter floors its input. Keep the exact sample count even when
+    // converting an integer through seconds would round just below it.
+    const meter=createMeter(hz,(count+.5)/hz);
     const offsets=new Uint32Array(sizes.length+1);
     for (let i=0;i<sizes.length;++i) offsets[i+1]=offsets[i]+sizes[i];
     if (offsets.at(-1)!==bytes.length) throw unavailable();

@@ -4288,6 +4288,8 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
             duration:durationUs/1e6,analysisDuration:(Math.min(endUs,durationUs)-startUs)/1e6,
             mime:movie?mime:queue?'video/mp4':'video/mp2t',bytes:file.size,remote:false,seek:false,overview:false,
             decoded,retained:samples.length};
+        // Even a selected end beyond EOF is an explicit interval for audio.
+        if (movie && frame.end && startUs===0 && span==null) metadata.wholeMovie=true;
         return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
     } finally { worker.terminate(); }
 }

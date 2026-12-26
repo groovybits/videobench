@@ -915,7 +915,7 @@ async function audioTrack(file,signal,clock,excerpt=false) {
     if(!tracks.some(t=>single(single(t,'mdia'),'hdlr').getUint32(8)===0x736f756e)) return null;
     const movieHz=movieRate(moov);
     const chunks=[];
-    let audio, videoSpan, total=0;
+    let audio, videoSpan, videoEndUs, total=0;
     for(const track of tracks) {
         const media=single(track,'mdia'), type=single(media,'hdlr').getUint32(8);
         const info=single(media,'minf'), table=single(info,'stbl');
@@ -933,6 +933,7 @@ async function audioTrack(file,signal,clock,excerpt=false) {
             // A review excerpt uses the validated original picture span below.
             const original=clock.trim?.sourceSeconds??clock.ticks/clock.hz;
             check(!videoSpan && (excerpt || Math.abs(display/hz-original)<=0.000000501),badClock);
+            videoEndUs=Math.round(display/hz*1e6);
             videoSpan=Math.round(display/hz*movieHz);
             check(videoSpan>0 && videoSpan<0xffffffff,badClock);
         }
@@ -987,6 +988,11 @@ async function audioTrack(file,signal,clock,excerpt=false) {
         const runs=count===audio.sizes.length?audio.runs:[count,1024];
         const edit=delay?{delay,start,span:span-delay}:{start,span};
         const prefixBytes=sizes.reduce((sum,n)=>sum+n,0);
+        // Keep the original video end for the meter only when the source
+        // edit and the untrimmed media agree on the exact last audio sample.
+        if (clock.wholeMovie && audio.edit && !audio.edit.delay && duration===audio.duration &&
+            audio.edit.span*hz===(duration-start)*audio.movieHz)
+            audio.wholeMovieEndUs=videoEndUs;
         audio={...audio,movieHz,span,edit,sizes,runs,duration,prefixBytes};
     }
     return loadAAC(file,signal,audio,videoSpan);
@@ -1043,7 +1049,9 @@ export async function meterAAC(file, end, signal, program, info) {
     if (!Number.isFinite(end) || end<=0) return null;
     if (program?.file===file) return selectedAudio(program,info,signal);
     if (info?.ts || end>120) return null;
-    const clock={hz:1000000,ticks:Math.round(end*1e6),trim:true};
+    const wholeMovie=info?.wholeMovie===true && info.fileDecode && info.durationEstimated &&
+        !info.remote && info.duration===end && info.analysisDuration===end;
+    const clock={hz:1000000,ticks:Math.round(end*1e6),trim:true,wholeMovie};
     try {
         return await audioTrack(file,signal,clock,true);
     } catch (error) {

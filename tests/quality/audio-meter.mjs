@@ -131,3 +131,48 @@ console.log('Audio meter passed precision, block boundaries, silence, peaks, cor
     }),{name:'AbortError'});
     console.log('PASS AAC edit, cue, sample-exact batch boundaries, invalid PCM and cancellation');
 }
+
+// An estimated 47-picture preview at 24 fps asks for 94,000 frames. The
+// stereo AAC edit ends on the nearest millisecond, after 93,984 frames.
+{
+    const hz=48000, lead=1024, signal=new AbortController().signal;
+    const track={hz,channels:2,movieHz:1e6,wholeMovieEndUs:1958333,videoSpan:1958334,
+        span:1958000,duration:lead+93984,edit:{start:lead,span:1958000},
+        sizes:Array(93).fill(2),bytes:Uint8Array.from({length:186},(_,i)=>i>>1)};
+    const options={start:0,duration:track.videoSpan/1e6,signal};
+    const decode=({sizes,bytes})=>{
+        const begin=Buffer.from(bytes,'base64')[0]*1024;
+        return [1,-1].map(sign=>{
+            const samples=Float32Array.from({length:sizes.length*1024},(_,i)=>{
+                const n=begin+i;
+                // Sentinel peaks just outside the edit must never reach the graph.
+                return sign*(n<lead || n>=track.duration ? 1 : n===track.duration-1 ? .75 : .25);
+            });
+            return Buffer.from(samples.buffer).toString('base64');
+        });
+    };
+    const data=await measurePackets(track,options,decode);
+    assert.equal(data.frames,93984);
+    assert.equal(data.duration,1.958);
+    assert.equal(data.channels[0].max.at(-1),.75);
+    assert.equal(data.channels[1].min.at(-1),-.75);
+    assert.deepEqual(data,await measurePackets(track,{...options,duration:1.958},decode));
+    const reject=(changes,opts={})=>assert.rejects(measurePackets({...track,...changes},{...options,...opts},
+        ()=>assert.fail('Invalid interval reached decoder')),/AAC interval/);
+    await reject({wholeMovieEndUs:undefined});
+    await reject({wholeMovieEndUs:1958337});
+    await reject({}, {start:.25,duration:options.duration-.25});
+    await reject({}, {duration:1.9583});
+    await reject({wholeMovieEndUs:1958501,videoSpan:1958500},{duration:1.9585});
+    await reject({wholeMovieEndUs:1958500,videoSpan:1958501},{duration:1.958501});
+    await reject({edit:{...track.edit,delay:1}});
+    await reject({duration:track.duration-1});
+    await reject({sizes:track.sizes.slice(1),bytes:track.bytes.slice(2)});
+    await reject({bytes:track.bytes.slice(1)});
+    await reject({span:1958125,duration:lead+93990,edit:{start:lead,span:1958125}});
+    // Floating-point seconds can round a whole sample count down by one.
+    const brief={...track,span:71000,videoSpan:71500,wholeMovieEndUs:71500,duration:lead+3408,edit:{start:lead,span:71000},
+        sizes:track.sizes.slice(0,5),bytes:track.bytes.slice(0,10)};
+    assert.equal((await measurePackets(brief,{...options,duration:.0715},decode)).frames,3408);
+    console.log('PASS estimated movie end, exact AAC edit, explicit intervals, packet and sample limits');
+}
