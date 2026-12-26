@@ -61,6 +61,11 @@ require('./local-player.cjs')(async(page,file)=>{
         await q('next').click();
         await view.click();
         await gap();
+        await q('graphs-open').click();
+        assert.equal(await q('graphs-picture').textContent(),'Unpaired · '+side);
+        assert.equal(await q('graphs-'+side.toLowerCase()).getAttribute('aria-label'),side+' 0.625000 s');
+        assert.equal(await q('graphs-position').inputValue(),'15');
+        await q('graphs-close').click();
         if (!(await q('span').isVisible())) await q('deck-setup').click();
         await q('span').fill('1');
         await q('compare').click();

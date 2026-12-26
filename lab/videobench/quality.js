@@ -879,8 +879,8 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     const {map,series}=entry.data, rows=scoreRows(map);
     return series.map(({key,label,values})=>({
       name:/^(VMAF|PSNR) /.test(label)?label.split(' · ')[0]:label,
-      side:0,unit:key.startsWith('psnr_')?'dB':'',
-      quality:true,
+      side:0,unit:key.startsWith('psnr_')?'dB':key==='float_ssim'?'ratio':'points',
+      quality:true,scoreKey:key,candidateCount:map.candidate_count,
       points:map.times_us[0].map((us,a)=>{
         const row=rows[a], b=map.pairs[row]?.[1];
         return {timeUs:us+starts[0],value:values[row]??null,

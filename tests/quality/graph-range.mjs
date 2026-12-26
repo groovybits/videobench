@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+import assert from 'node:assert/strict';
+globalThis.ResizeObserver=class {};
+const {graphRange,graphScenes,variantCurve}=await import('../../lab/videobench/console.js');
+delete globalThis.ResizeObserver;
+
+// Values exactly on limits count as inside. An interruption, a blank and a
+// crossing from one side of the band to the other all split a run.
+const rows=[0,0,10,15,20,null,19,25,30,-1].map((value,i)=>({timeUs:i*i*1000,value,gap:i===7}));
+const result=graphRange(rows,0,9,1,15);
+assert.deepEqual(result.percentiles, [ -1,15,30 ]);
+assert.equal(result.n,9);
+assert.equal(result.observedUs,48000);
+assert.equal(result.outsideUs,16000);
+assert.equal(result.outside,7);
+assert.deepEqual(result.runs.map(r=>[r.start,r.end]),[[0,1],[4,4],[6,6],[7,8],[9,9]]);
+assert.deepEqual(graphRange(rows,5,5).percentiles,[]);
+assert.equal(graphRange(rows,6,6,0,2).outsideUs,0);
+assert.deepEqual(graphRange(rows,2,4).percentiles,[10,15,20]);
+const wave=graphRange([{min:-.8,value:.45,timeUs:0},{min:-.6,value:.2,timeUs:1800}],0,1,-.5,.5);
+assert.deepEqual(wave.percentiles,[.6,.6,.8]);
+assert.equal(wave.outsideUs,1800);
+
+const points=[0,10,20,30,40].map((timeUs,i)=>({timeUs,value:i===1?null:5}));
+assert.deepEqual(graphScenes(points,[{timeUs:13,cue:'cut'},{timeUs:20,cue:'flash'}],
+    [{timeUs:5},{timeUs:37}]),[{start:1,end:1,number:1},{start:2,end:3,number:2}]);
+assert.deepEqual(graphScenes(points,[],points),[]);
+const slot={snapshot:{result:{
+    sequences:[[0,10,21,30,40].map(timeUs=>({timeUs})),null],
+    pairs:[0,1,2,3,4].map(i=>({reference:i,candidate:i,distance:i})),
+}}};
+const other=variantCurve({points,pairKey:'distance'},slot);
+assert.equal(other.common,3);
+assert.deepEqual(other.points.map(p=>p.value),[0,1,null,3,4]);
+assert(other.points[3].gap);
+assert(!other.points[4].gap);
+
+const score={counts:[5,4],source_sha256:['same A','B1'],target:[640,360],assumed709:[false,false]};
+const graph={score:{...score,source_sha256:['same A','B2']},
+    data:{columns:['neg'],rows:[[0,0,1,95],[3,1,1,74],[4,3,1,85]]}};
+const line={quality:true,points,scoreKey:'neg'};
+const quality=variantCurve(line,{graph},score);
+assert.deepEqual(quality.points.map(p=>p.value),[95,null,null,74,85]);
+assert(quality.points[4].gap,'B-only missing row');
+for (const change of [{source_sha256:['new A','B1']},{target:[320,180]},
+    {signal:'hlg-code-values'},{kernel:'lanczos'},{counts:[4,4]},{assumed709:[true,false]}])
+    assert.equal(variantCurve(line,{graph},{...score,...change}),undefined);
+console.log('PASS nearest-rank range statistics, gaps, duration, clock joins and variant eligibility.');

@@ -860,7 +860,9 @@ function parkVariant() {
         });
         snapshot.result={...result,sequences:saved};
     }
+    const score=variants.length>1 && fileMeasurement();
     item.saved={snapshot, pixels, files:completed.files, blob:files.b, gap:gapCursor(),
+        graph:score?{score,data:item.measurement?.vmaf_graph || vmaf.tapeGraph()}:null,
         assume709:$('vmaf-assume').checked, reviewCopy:reviewCopy.snapshot()};
 }
 async function unpackVariant({snapshot,pixels},signal) {
@@ -3411,6 +3413,11 @@ const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSu
     ready: () => !task && canScore(),
     pause: () => player.stop()});
 const viewer=mountGraphViewer({seekTime,stop:()=>player.stop(),read:()=>result,
+    alternatives:()=>{
+        if (variants.length<2 || !comparisonSnapshot()) return;
+        return {active:activeVariant,score:fileMeasurement(),slots:variants.map(({saved,file},slot)=>
+            slot!==activeVariant && saved?.files.a===localFiles.a && saved.files.b===file ? saved : null)};
+    },
     traces:()=>[...vmaf.traces(),...signals.traces(),...desk.traces()]});
 function showTransportSummary() {
     const panel=$('ts-overview'), data=tsReport.summary();
@@ -4478,7 +4485,11 @@ function summarize(sequences, pairs) {
                 ranges.push(sides[j].toUpperCase() + ' ' + (start[j]+1) + last);
             }
         }
-        if (ranges.length) gaps.push({start:start[0],pos:Math.min(i, pairs.length-1), label:ranges.join(' and ')});
+        if (ranges.length) {
+            const side=start[0]<end[0]?0:1;
+            gaps.push({start:start[0],pos:Math.min(i, pairs.length-1), label:ranges.join(' and '),
+                side,timeUs:sequences[side][start[side]].timeUs});
+        }
     }
     return {sequences, pairs, gaps, used, mean:pairs.length ? total / pairs.length : null};
 }
@@ -5019,7 +5030,12 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     for (const gap of gaps) {
         const item = document.createElement('li');
         const start=gap.start;
-        item.textContent = gap.label+(result.copyHints?.has(start)?' · Likely pairs · Unscored':'');
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent = gap.label+(result.copyHints?.has(start)?' · Likely pairs · Unscored':'');
+        button.title='Open this unpaired picture in Graphs';
+        button.onclick=()=>{if (!task && seekTime(gap.side,gap.timeUs)) viewer.openAt(gap.side);};
+        item.append(button);
         $('gaps').append(item);
     }
     show('results', true);

@@ -1005,6 +1005,9 @@ export function mountPreview(panel, save, saveRows) {
         add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag to seek · A solid / B dashed · Gold unpaired / red gaps.'));
         const runs = previewIntervals(columns);
         const scenes = previewScenes(columns,result.sequences);
+        // Keep the expanded plots on the same measured cut and flash cues.
+        for (const {first,kind,decks} of scenes) for (const k of ['a','b'])
+            if (decks==='both' || decks===k) columns[first][k].cue=kind;
         // Share the help row so adding intervals doesn't push the compact
         // desktop console past the bottom of the screen.
         const actions = runs.length || scenes.length ? add(panel,'div','pa-controls') : panel;
@@ -1068,6 +1071,7 @@ export function mountPreview(panel, save, saveRows) {
             for(const [name,key,unit] of pictureMetrics){
                 if (!rows.some(r=>Number.isFinite(r[key]))) continue;
                 lines.push({side,name,unit,pictureMetric:key,points:rows.map(r=>({timeUs:r.timeUs,value:r[key]??null,
+                    cue:r.cue,region:key==='peak'?r.region:null,
                     gap:r.gap==='capture'||r.gap==='clock'}))});
             }
         }

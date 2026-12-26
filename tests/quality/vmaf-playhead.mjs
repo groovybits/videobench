@@ -61,7 +61,7 @@ panel.track(75000,42000);
 await panel.open(true);
 const traces=panel.traces();
 assert.equal(traces.length,10);
-assert.deepEqual(traces[0],{name:'VMAF NEG',side:0,unit:'',quality:true,points:[
+assert.deepEqual(traces[0],{name:'VMAF NEG',side:0,unit:'points',scoreKey:'neg',candidateCount:2,quality:true,points:[
     {timeUs:5000,value:80,otherUs:0,gap:false},{timeUs:35000,value:null,otherUs:null,gap:false},
     {timeUs:75000,value:92,otherUs:42000,gap:false}]});
 assert.equal(traces.find(t=>t.name==='PSNR Y').unit,'dB');
