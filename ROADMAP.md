@@ -6,7 +6,7 @@
 
 ## Updates since 1.0.0
 
-The [hosted player](https://ensomnia.net/lab/videobench/) is **1.0.4+488c57f3**. It can [record the beginning of a long MOV or MP4](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), check the first picture without starting playback and show pair counts while paused. It also fixes the first tap on **Record** after editing a bitrate. The Linux `edge` image includes these recording changes. The [1.0.0 suite](suite.json), numbered container and command-line packages remain at their release versions.
+The [hosted player](https://ensomnia.net/lab/videobench/) is **1.0.5+f15e8c1a**. The [Test Signals link](https://ensomnia.net/lab/videobench/#signals) opens the sample tapes directly. Earlier [signal reports](https://ensomnia.net/lab/videobench/tools.html#signals-panel) remain available. The player can [record the beginning of a long MOV or MP4](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), check the first picture without starting playback and show pair counts while paused. It also fixes the first tap on **Record** after editing a bitrate. The Linux `edge` image includes these recording changes. The [1.0.0 suite](suite.json), numbered container and command-line packages remain at their release versions.
 
 ## Steps to 1.0.0
 

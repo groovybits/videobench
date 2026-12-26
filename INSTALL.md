@@ -4,7 +4,7 @@
 
 | Where to run it | What to use |
 | --- | --- |
-| Browser, including Android and Windows | The hosted player is **1.0.4+488c57f3**. Use [the player guide](PLAYER.md) to compare your own clips. |
+| Browser, including Android and Windows | The hosted player is **1.0.5+f15e8c1a**. Try the [sample tapes](https://ensomnia.net/lab/videobench/#signals) or use [the player guide](PLAYER.md) to compare your own clips. |
 | Mac | [Install the signed and notarized app](#install-videobench-on-a-mac) for macOS 14 or later. |
 | iPhone and iPad | Use the web player or [Perception Studio via TestFlight](desktop/ios/README.md) if invited. Build 51 is waiting for App Review. |
 | Local server or Linux container | Run the [1.0.0 source](#run-the-100-source-release) or the [published image](#run-the-player-in-a-container). |
