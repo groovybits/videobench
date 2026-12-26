@@ -10,7 +10,9 @@ Invited testers can install build 56 on iPhone, iPad and Mac. See [Downloads](ht
 - **Analysis.** Keep measured results visible when switching writers. On supported Apple devices, return from Settings to refresh Apple Intelligence availability.
 - **Delivery.** Check how to review an output before exporting an FFmpeg command. Advanced settings explain size and duration limits for HLS previews.
 
-**Reported issue.** Automatic VMAF may not restart after you replace the encode on deck B. If scoring stays idle, open **Analysis → VMAF** and start a new run for the current decks.
+**Reported camera issue.** Some iPhone recordings stop at “Checking frame times” before encoding begins. Keep the original recording and follow the [recording help](https://ensomnia.net/lab/support/#record). The cause is still under investigation.
+
+**Reported scoring issue.** Automatic VMAF may not restart after you replace the encode on deck B. If scoring stays idle, open **Analysis → VMAF** and start a new run for the current decks.
 
 ## VideoBench web player 1.1.1
 

@@ -36,6 +36,7 @@ The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape 
 | What happened | What to try |
 | --- | --- |
 | Record dismissed the keyboard | On iPhone or iPad build 51, finish editing the bitrate and dismiss the keyboard first. If the progress bar has not started, tap **Record A → B** or **Replace B**. The hosted player includes the first-tap fix. |
+| REC stops at “Checking frame times” | Keep the original recording. If you imported an edited copy, try the original from Camera. If that also fails, use TestFlight feedback and include the import route, source and destination decks, preset and exact message. No footage is needed. |
 | Recording reached 99% | Wait for the first picture check. When the copy is ready, close **Record** and choose **Play B**. The new copy starts paused. |
 | Scoring stays idle after replacing B | Check that the new encode is on B, then open **Analysis → VMAF** and start a new run for the current decks. See the [1.4.0 release notes](CHANGELOG.md#perception-studio-140--internal-testflight). |
 | The recording finished but B did not change | If the player offers **Save MP4**, save the completed file **before closing Record**. Try playing that file separately. The previous B stays in place if the picture check fails. Try a smaller picture size or a shorter clip. |

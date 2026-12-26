@@ -17,6 +17,13 @@ The web player, signed desktop app, TestFlight build and public store listing ca
 
 ## Stable app updates
 
+Aim for one minor Apple candidate each week, such as 1.5.0 after the 1.4.x series. Use the third number for frequent tested batches, such as 1.4.1 and 1.4.2. Keep each batch within 24 active engineering hours including tests, documentation and release verification. Sum concurrent work once per contributor. Track unattended waits and Apple review separately. Split larger goals before starting and ship only independently usable changes.
+
+- Publish verified web fixes with the actual revision. Track platform-specific fixes separately until tested there. Keep the current public installer and store links until their replacements are available.
+- Select completed batches for the weekly candidate. Freeze early enough for the 48-hour minimum and final sessions. Keep later work separate. If a platform misses a check, hold that platform for the next opportunity.
+- Record the submission separately from approval and public availability. Preserve existing review conversations. Do not start another submission just to meet a calendar date.
+- During distribution, check the [release roadmap](ROADMAP.md#planned-point-updates), website, downloads, support and package receipts together. Distinguish the suite tag from unchanged component versions.
+
 Keep nightly builds and verified web patches independent of store releases. Group features into [minor app milestones](ROADMAP.md#in-progress-and-next). Use app patch versions for fixes. Run `python3 -B tools/bump_player.py` once per visible web batch and verify the generated badge and tools page. Set the Apple marketing version separately in `desktop/ios/Studio.xcconfig` and increment its build number for each upload. For an urgent repair, isolate the change on the affected release line, reproduce the fault, verify the fix and repeat the quick checks and relevant high-risk tests before promotion.
 
 - [ ] **Freeze the candidate.** Record the exact commit, embedded player revision, build number and artifact hashes. A changed binary gets a fresh build number and a new test run.
