@@ -564,3 +564,22 @@ export function fieldQuestion(row,question) {
     }
     return {facts,missing:row.state==='unavailable' || row.state==='not run' || row.state==='measuring' || row.state==='stopped'?facts:null};
 }
+
+// One bounded request per measured subject. Use only the existing evidence
+// allowlist. Never send a recording, free-text caption, or the active question.
+export function reportSections(rows) {
+    const sections=[];
+    for (const [title,pattern] of [
+        ['Alignment',/^alignment\./],['Picture quality',/^quality\./],
+        ['Data rate',/^file\./],['Transport',/^transport\./],
+        ['Audio',/^audio\.[ab]$/],['Captions',/^text\./],['Dimensions',/^format\./]
+    ]) {
+        const fields=rows.filter(row=>pattern.test(row.id) &&
+            (row.state==='measured' || row.state==='derived') && row.value!=null);
+        if (!fields.length) continue;
+        const evidence=fields.map(fieldEvidence).join('\n');
+        if (evidence.length>3200) continue;
+        sections.push({title,id:fields[0].id,evidence});
+    }
+    return sections;
+}

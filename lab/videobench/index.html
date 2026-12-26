@@ -413,6 +413,7 @@
       <b id="gi-title">Results at a glance</b>
       <p id="gi-facts"></p>
       <details id="reading-details"><summary>What changed?</summary>
+        <p id="reading-progress" role="status" hidden></p>
         <div id="reading-list"></div>
         <button type="button" class="console-key" id="save-readings">Save measurements ↓</button>
       </details>
@@ -619,7 +620,7 @@
                 <option value="playful">Playful</option>
               </select>
             </label>
-            <label id="gi-auto-option" title="Summarize each new analysis in Report"><input type="checkbox" id="gi-auto-write" autocomplete="off">Auto-summary</label>
+            <label id="gi-auto-option" title="Summarize each analysis and explain measured topics when What changed? is open"><input type="checkbox" id="gi-auto-write" autocomplete="off">Auto-summary</label>
           </div>
 
           <label>Start with a task

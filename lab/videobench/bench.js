@@ -1,6 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio0613';
-import { mountBrowserModel, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
+import { mountBrowserModel, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio100';
@@ -2089,10 +2089,14 @@ function linkSources(after,data) {
 }
 function stopWriting() {
     if (autoWrite) {
+        pauseSections();
         clearTimeout(autoWrite.timer);
         autoWrite.controller.abort();
         autoWrite=null;
     }
+    $('reading-progress').hidden=true;
+    $('reading-progress').textContent='';
+    $('reading-list').querySelectorAll('.reading-note').forEach(node=>node.remove());
     $('gi-written').hidden=true;
     $('gi-written').textContent='';
     $('gi-overview').querySelector('.gi-sources')?.remove();
@@ -2135,10 +2139,12 @@ function updatePromptPreview() {
     $('prompt-preview').textContent=previewRequest(mode,$('ollama-model').value,
         question,request.evidence,$('gi-style').value,request.instructions,prefs.settings);
 }
-async function writeReport(question,evidence,event,signal) {
+async function writeReport(question,evidence,event,signal,section=false) {
     const prefs=promptPreferences();
     if(!prefs)return null;
-    const {evidence:facts,instructions}=reportRequest(question,evidence,prefs.instructions);
+    const {evidence:facts,instructions}=reportRequest(question,evidence,section ?
+        'Explain just this measured topic in one sentence. Suggest a specific check and why. Do not repeat numbers or assume a cause.' :
+        prefs.instructions);
     const {settings}=prefs;
     if (event ? !event.isTrusted : !$('gi-auto-write').checked || question!=='') return null;
     const mode=$('gi-model').value, style=$('gi-style').value;
@@ -2588,17 +2594,70 @@ function refreshWriterButton() {
     key.hidden=$('gi-overview').hidden || !['local','ollama'].includes($('gi-model').value) ||
         $('prompt-task').value===draftPost || hasLiveInput();
     key.disabled=!!extraRun || !!guideJob;
-    key.textContent=autoWrite && !autoWrite.done?'Stop summary':
+    key.textContent=autoWrite?.queue?'Stop explanations':autoWrite && !autoWrite.done?'Stop summary':
         $('gi-auto-write').checked?'Refresh summary':'Enable auto-summary';
-    key.title='Write summaries on this device with '+writerName()+'. Change Auto-summary in LLM AI to turn it off.';
+    key.title='Summarize on this device with '+writerName()+'. Open What changed? for explanations by topic. Turn off Auto-summary in LLM AI to stop.';
 }
 $('report-writer').onclick=event=>{
     if (!event.isTrusted) return;
-    const stop=autoWrite && !autoWrite.done;
+    const stop=autoWrite && (!autoWrite.done || autoWrite.queue);
     stopWriting();
     $('gi-auto-write').checked=!stop;
     $('gi-auto-write').dispatchEvent(new Event('change'));
 };
+// Run only while the operator has requested the breakdown. Closing it
+// cancels its queue but leaves the report summary and finished notes intact.
+function explainSections(job) {
+    const progress=$('reading-progress');
+    if (!job || autoWrite!==job || !job.done || !job.summary || job.queue ||
+        !$('reading-details').open || guideJob || !$('gi-auto-write').checked || hasLiveInput()) return;
+    const pending=job.sections.filter(item=>!job.attempted.has(item.id));
+    if (!pending.length) return;
+    const controller=job.queue=new AbortController();
+    const current=()=>autoWrite===job && job.result===result && job.queue===controller &&
+        !controller.signal.aborted && $('reading-details').open && !guideJob;
+    const total=job.sections.length;
+    progress.hidden=false;
+    const finish=()=>{
+        if (job.queue!==controller) return;
+        job.queue=null;
+        progress.textContent=job.written+' of '+total+' topics explained by '+job.name+
+            (job.written<total?' · The other topics show measurements only.':'');
+        refreshWriterButton();
+    };
+    refreshWriterButton();
+    withModelActivity(controller.signal,async()=>{
+        for (const item of pending) {
+            if (!current()) return;
+            progress.textContent='Explaining '+item.title.toLowerCase()+' · '+(job.attempted.size+1)+' of '+total+'…';
+            const answer=await writeReport('',item.evidence,null,controller.signal,true);
+            if (!current()) return;
+            job.attempted.add(item.id);
+            if (!answer || answer.length>420) continue;
+            const row=Array.from($('reading-list').children).find(el=>el.dataset.reading===item.id);
+            if (!row) continue;
+            const note=document.createElement('div');
+            note.className='reading-note';
+            const label=document.createElement('b');
+            label.textContent='AI · '+item.title;
+            note.append(label,document.createTextNode(answer));
+            row.append(note);
+            job.written++;
+        }
+    }).then(finish,finish);
+}
+function pauseSections() {
+    const controller=autoWrite?.queue;
+    if (!controller) return;
+    autoWrite.queue=null;
+    controller.abort();
+    $('reading-progress').hidden=true;
+    refreshWriterButton();
+}
+$('reading-details').addEventListener('toggle',()=>{
+    if ($('reading-details').open) explainSections(autoWrite);
+    else pauseSections();
+});
 function updateOverview() {
     updatePromptPreview();
     const data=readings();
@@ -2610,9 +2669,12 @@ function updateOverview() {
     if (!text || !['ollama','local'].includes($('gi-model').value) ||
         !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();
     const facts=reportFacts(data);
-    if (autoWrite?.result===result && autoWrite?.facts===facts) return;
+    const sections=reportSections([...focusRows.values()]);
+    const signature=JSON.stringify(sections);
+    if (autoWrite?.result===result && autoWrite?.facts===facts && autoWrite.signature===signature) return;
     stopWriting();
-    const job=autoWrite={controller:new AbortController(),facts,result};
+    const job=autoWrite={controller:new AbortController(),facts,result,sections,signature,
+        written:0,attempted:new Set(),name:writerName()};
     refreshWriterButton();
     job.timer=setTimeout(async()=>{
         if (autoWrite!==job) return;
@@ -2634,6 +2696,7 @@ function updateOverview() {
         if (answer) {
             job.summary=note.textContent;
             linkSources(note,data);
+            explainSections(job);
         }
     },500);
 }
@@ -3044,6 +3107,7 @@ async function askReport(event) {
     }
     const question=$('gsi-focus').hidden?'':field.value.trim();
     const rev=++guideRevision, response=$('gi-response');
+    pauseSections();
     const controller=guideJob=new AbortController();
     rememberAnswer();
     answerFacts=reportFacts(readings());
@@ -3073,6 +3137,7 @@ async function askReport(event) {
         guideJob=null;
         refreshWriterButton();
         if (!autoWrite && $('gi-auto-write').checked) queueMicrotask(updateOverview);
+        else explainSections(autoWrite);
         $('gi-cancel').hidden=true;
         focusChoice.disabled=button.hidden=button.disabled=field.readOnly=$('gi-clear').disabled=false;
         if (rev===guideRevision) {
