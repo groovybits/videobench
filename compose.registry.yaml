@@ -8,6 +8,6 @@ services:
       VIDEOBENCH_JOBS: "${VIDEOBENCH_JOBS:-1}"
     read_only: true
     cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
+    security_opt: ["no-new-privileges:true"]
     pids_limit: 96
     restart: unless-stopped
